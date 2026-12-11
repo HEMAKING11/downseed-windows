@@ -68,6 +68,34 @@ public sealed partial class ShellView : UserControl
         RefreshEmptyState();
 
         Diag.Log("engine started, rows=" + _rows.Count);
+        if (App.ChainUrl is { Length: > 0 } chainUrl)
+        {
+            try
+            {
+                await ChainAsync(chainUrl);
+            }
+            catch (Exception ex)
+            {
+                Diag.Log("CHAIN FAILED: " + ex);
+                Application.Current.Exit();
+            }
+            return;
+        }
+
+        if (App.ShotsDir is { Length: > 0 } shotsDir)
+        {
+            try
+            {
+                await ShotsAsync(shotsDir);
+            }
+            catch (Exception ex)
+            {
+                Diag.Log("SHOTS FAILED: " + ex);
+                Application.Current.Exit();
+            }
+            return;
+        }
+
         if (App.ShotPath is { Length: > 0 } path)
         {
             try
@@ -460,6 +488,159 @@ public sealed partial class ShellView : UserControl
         Diag.Log("shot written " + png.Length + " bytes to " + path);
 
         Application.Current.Exit();
+    }
+
+    /// <summary>The whole real chain on a runner: page in, quality out, a download started and watched, then stopped.</summary>
+    private async Task ChainAsync(string url)
+    {
+        Diag.Log("chain: scanning " + url);
+        var outcome = await _site.ScanAsync(url);
+        Diag.Log("chain: ok=" + outcome.Ok + " kind=" + outcome.Kind + " message=" + outcome.Message);
+        if (!outcome.Ok || outcome.Result is null)
+        {
+            Diag.Log("chain: no qualities. nothing started");
+            Application.Current.Exit();
+            return;
+        }
+
+        var result = outcome.Result;
+        Diag.Log("chain: title=" + result.Title);
+        Diag.Log("chain: qualities=" + string.Join(", ", result.Links.Select(l => l.Quality + " " + l.SizeText)));
+        foreach (var link in result.Links.Take(3)) Diag.Log("chain: link " + link.Quality + " -> " + link.DirectUrl);
+        if (result.Unresolved.Count > 0) Diag.Log("chain: unresolved " + string.Join("; ", result.Unresolved.Take(3)));
+
+        var first = result.Links[0];
+        var row = await _engine.AddAsync(new DownloadRequest
+        {
+            Url = first.DirectUrl,
+            PageUrl = result.PageUrl,
+            Title = result.Title,
+            Quality = first.Quality,
+            Referer = first.Referer,
+            ExpectedSize = first.SizeBytes,
+            Folder = _settings.Folder,
+            PosterUrl = result.Poster,
+        });
+        Diag.Log("chain: row " + row.Id + " queued " + first.Quality);
+
+        var deadline = DateTimeOffset.Now.AddSeconds(75);
+        while (DateTimeOffset.Now < deadline)
+        {
+            await Task.Delay(1000);
+            var current = _engine.Get(row.Id);
+            if (current is null) break;
+            if (current.BytesDone >= 40L * 1024 * 1024) break;
+            if (current.State is DownloadState.Done or DownloadState.Failed or DownloadState.Canceled) break;
+        }
+
+        var final = _engine.Get(row.Id);
+        if (final is not null)
+        {
+            Diag.Log("chain: state=" + final.State + " statusKey=" + final.StatusKey);
+            Diag.Log("chain: statusLine=" + final.StatusLine);
+            Diag.Log("chain: bytes=" + final.BytesDone + " of " + final.TotalBytes + " sizeKnown=" + final.SizeKnown);
+            Diag.Log("chain: speed=" + (long)final.BytesPerSecond + " B/s attempt=" + final.Attempt + "/" + final.MaxAttempts);
+            Diag.Log("chain: reason=" + final.ReasonCode + " " + final.ReasonArabic);
+            Diag.Log("chain: integrity=" + final.Integrity + " path=" + final.FinalPath);
+            await _engine.CancelAsync(row.Id, deleteBytes: false);
+        }
+
+        await _engine.ShutdownAsync();
+        Application.Current.Exit();
+    }
+
+    /// <summary>Every state at once, for the design review.</summary>
+    private async Task ShotsAsync(string dir)
+    {
+        Directory.CreateDirectory(dir);
+        Root.Width = 1366;
+        Root.Height = 768;
+        Root.HorizontalAlignment = HorizontalAlignment.Left;
+        Root.VerticalAlignment = VerticalAlignment.Top;
+
+        SeedStates();
+        ShowPage("downloads");
+        await Task.Delay(700);
+        await CaptureAsync(Path.Combine(dir, "01-downloads-states.png"));
+
+        if (RowsList.ContainerFromIndex(0) is ListViewItem first)
+        {
+            VisualStateManager.GoToState(first, "PointerOver", false);
+            await Task.Delay(300);
+            await CaptureAsync(Path.Combine(dir, "02-row-hover.png"));
+            VisualStateManager.GoToState(first, "Normal", false);
+            first.Focus(FocusState.Keyboard);
+            await Task.Delay(300);
+            await CaptureAsync(Path.Combine(dir, "03-row-focus.png"));
+        }
+
+        _rows.Clear();
+        RefreshEmptyState();
+        await Task.Delay(400);
+        await CaptureAsync(Path.Combine(dir, "04-empty.png"));
+
+        ShowPage("settings");
+        await Task.Delay(400);
+        await CaptureAsync(Path.Combine(dir, "05-settings.png"));
+
+        Application.Current.Exit();
+    }
+
+    private async Task CaptureAsync(string path)
+    {
+        Root.UpdateLayout();
+        await Task.Delay(250);
+        var bitmap = new RenderTargetBitmap();
+        await bitmap.RenderAsync(Root);
+        var buffer = await bitmap.GetPixelsAsync();
+        var pixels = new byte[buffer.Length];
+        using (var reader = Windows.Storage.Streams.DataReader.FromBuffer(buffer)) reader.ReadBytes(pixels);
+
+        using var stream = new Windows.Storage.Streams.InMemoryRandomAccessStream();
+        var encoder = await Windows.Graphics.Imaging.BitmapEncoder.CreateAsync(Windows.Graphics.Imaging.BitmapEncoder.PngEncoderId, stream);
+        encoder.SetPixelData(Windows.Graphics.Imaging.BitmapPixelFormat.Bgra8, Windows.Graphics.Imaging.BitmapAlphaMode.Premultiplied,
+            (uint)bitmap.PixelWidth, (uint)bitmap.PixelHeight, 96, 96, pixels);
+        await encoder.FlushAsync();
+
+        var size = (int)stream.Size;
+        using var input = stream.GetInputStreamAt(0);
+        using var dataReader = new Windows.Storage.Streams.DataReader(input);
+        await dataReader.LoadAsync((uint)size);
+        var png = new byte[size];
+        dataReader.ReadBytes(png);
+        await File.WriteAllBytesAsync(path, png);
+        Diag.Log("shot written " + png.Length + " bytes to " + path);
+    }
+
+    private void SeedStates()
+    {
+        var folder = _settings.Folder;
+        var now = DateTimeOffset.Now;
+        DownloadRow Row(string id, string title, string quality, DownloadState state, long total, long done, double speed, string key, string line, string reason = "", string reasonCode = "")
+            => new()
+            {
+                Id = id, Title = title, Quality = quality, State = state, TotalBytes = total, BytesDone = done, SizeKnown = total > 0,
+                BytesPerSecond = speed, TimeRemaining = speed > 1 ? TimeSpan.FromSeconds((total - done) / speed) : null,
+                Progress = total > 0 ? (double)done / total : double.NaN, StatusKey = key, StatusLine = line,
+                ReasonArabic = reason, ReasonCode = reasonCode,
+                CanPause = state is DownloadState.Running or DownloadState.Retrying,
+                CanResume = state is DownloadState.Paused or DownloadState.Failed,
+                CanRetry = state is DownloadState.Failed,
+                CanCancel = state is not (DownloadState.Done or DownloadState.Canceled),
+                Folder = folder, FinalPath = Path.Combine(folder, title + ".mp4"), Attempt = 1, MaxAttempts = 5,
+                CompletedAt = state == DownloadState.Done ? now.AddMinutes(-8) : null,
+            };
+
+        _rows.Add(new DownloadRowVm(Row("s1", "فيلم Clayface 2026 مترجم", "1080p", DownloadState.Running, 2_254_857_830, 1_395_586_611, 12_600_000, "downloading", "جارٍ التحميل"), _text));
+        _rows.Add(new DownloadRowVm(Row("s2", "مسلسل Good Daughter الموسم الأول الحلقة 4", "720p", DownloadState.Paused, 734_003_200, 128_849_018, 0, "paused", "متوقف مؤقتًا"), _text));
+        _rows.Add(new DownloadRowVm(Row("s3", "فيلم 6 ساعات 2026 مترجم", "1080p", DownloadState.Verifying, 3_221_225_472, 3_221_225_472, 0, "verifying", "جارٍ التحقق من الملف"), _text));
+        _rows.Add(new DownloadRowVm(Row("s4", "مسلسل The Reckoning الموسم الثاني الحلقة 7", "480p", DownloadState.Failed, 524_288_000, 209_715_200, 0, "failed", "فشل التحميل",
+            "متوقف: أعاد الخادم صفحة ويب لا ملفًا؛ البايتات محفوظة في التحميلات", "not_a_file"), _text));
+        _rows.Add(new DownloadRowVm(Row("s5", "فيلم The Social Reckoning 2026 مترجم", "2160p", DownloadState.Done, 6_871_947_674, 6_871_947_674, 0, "done", "اكتمل التحميل"), _text));
+        _rows.Add(new DownloadRowVm(Row("s6", "مسلسل Clayface الموسم الأول الحلقة 2", "720p", DownloadState.Done, 812_646_400, 812_646_400, 0, "done", "اكتمل التحميل",
+            "لم يعد ملف هذا التحميل موجودًا", "file_gone"), _text));
+
+        RefreshEmptyState();
     }
 
     /// <summary>Three rows for the screenshot only: real-looking states, not a running engine.</summary>

@@ -25,6 +25,8 @@ public partial class App : Application
 
     /// <summary>Set from the command line: --shot &lt;path&gt; [--lang ar|en] renders one screen and exits.</summary>
     public static string? ShotPath { get; private set; }
+    public static string? ShotsDir { get; private set; }
+    public static string? ChainUrl { get; private set; }
     public static string ShotLanguage { get; private set; } = "ar";
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
@@ -34,6 +36,8 @@ public partial class App : Application
         {
             if (commandLine[i] == "--shot" && i + 1 < commandLine.Length) ShotPath = commandLine[i + 1];
             if (commandLine[i] == "--lang" && i + 1 < commandLine.Length) ShotLanguage = commandLine[i + 1];
+            if (commandLine[i] == "--shots" && i + 1 < commandLine.Length) ShotsDir = commandLine[i + 1];
+            if (commandLine[i] == "--chain" && i + 1 < commandLine.Length) ChainUrl = commandLine[i + 1];
         }
 
         Diag.Log("launched; shot=" + (ShotPath ?? "none"));
