@@ -38,6 +38,8 @@ public sealed class DownloadManager : IDownloadEngine
     private readonly SemaphoreSlim _globalConnections = new(GlobalConnectionCap);
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _hostSlots = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, byte> _running = new();
+    /// <summary>Saved files, keyed by their path, so "do I already have this" is a lookup and not a scan.</summary>
+    private readonly Dictionary<string, CompletedFile> _completed = new(StringComparer.OrdinalIgnoreCase);
 
     private EngineSettings _settings;
     private ILinkResolver? _resolver;
@@ -59,6 +61,7 @@ public sealed class DownloadManager : IDownloadEngine
     public event EventHandler<DownloadRow>? RowAdded;
     public event EventHandler<string>? RowRemoved;
     public event EventHandler? RowsReloaded;
+    public event EventHandler<CompletedFile>? FileCompleted;
 
     public EngineSettings Settings => _settings;
     public string QueueFile => _store.Path;
@@ -97,6 +100,56 @@ public sealed class DownloadManager : IDownloadEngine
                 return _jobs.Select(j => j.Snapshot(now)).ToList();
             }
         }
+    }
+
+    public IReadOnlyList<CompletedFile> CompletedFiles
+    {
+        get { lock (_lock) return _completed.Values.OrderBy(c => c.CompletedAt).ToList(); }
+    }
+
+    public CompletedFile? CompletedAt(string savedPath)
+    {
+        if (string.IsNullOrWhiteSpace(savedPath)) return null;
+        lock (_lock) return _completed.TryGetValue(NormalisePath(savedPath), out var record) ? record : null;
+    }
+
+    public CompletedFile? FindCompleted(string groupKey, int season, int episode, string quality = "")
+    {
+        lock (_lock)
+        {
+            return _completed.Values
+                .Where(c => string.Equals(c.GroupKey, groupKey ?? "", StringComparison.OrdinalIgnoreCase)
+                            && c.Season == season && c.Episode == episode
+                            && (string.IsNullOrEmpty(quality) || string.Equals(c.Quality, quality, StringComparison.OrdinalIgnoreCase)))
+                .OrderByDescending(c => c.CompletedAt)
+                .FirstOrDefault();
+        }
+    }
+
+    private static string NormalisePath(string path)
+    {
+        try { return System.IO.Path.GetFullPath(path); } catch (ArgumentException) { return path; }
+    }
+
+    /// <summary>Turn a finished row into the record the shell reads, and keep it keyed by its path.</summary>
+    private void RecordCompleted(Job job)
+    {
+        if (job.FinalPath.Length == 0) return;
+        var record = new CompletedFile
+        {
+            Path = job.FinalPath,
+            Title = job.Title,
+            Quality = job.Quality,
+            GroupKey = job.GroupKey,
+            Season = job.Season,
+            Episode = job.Episode,
+            EpisodeLabel = job.EpisodeLabel,
+            CompletedAt = job.CompletedAt ?? DateTimeOffset.Now,
+            Size = job.Total ?? job.BytesDone,
+            Verified = job.Verified,
+        };
+        lock (_lock) _completed[NormalisePath(job.FinalPath)] = record;
+        try { FileCompleted?.Invoke(this, record); } catch { /* a subscriber's failure is not the engine's */ }
     }
 
     public DownloadRow? Get(string id)
@@ -262,6 +315,8 @@ public sealed class DownloadManager : IDownloadEngine
         job.State = string.Equals(r.Status, "canceled", StringComparison.OrdinalIgnoreCase)
             ? DownloadState.Canceled
             : DownloadState.Done;
+        if (job.State == DownloadState.Done)
+            RecordCompleted(job);
         if (job.State == DownloadState.Done && job.FinalPath.Length > 0 && !File.Exists(job.FinalPath))
         {
             job.NoteCode = "file_gone";
@@ -448,6 +503,7 @@ public sealed class DownloadManager : IDownloadEngine
         job.StopCause = StopCause.None;
         job.NoteCode = "";
         job.NoteWhy = "";
+        job.NoteSentence = "";
         job.FolderBlocked = false;
         job.Stalled = false;
         if (clearFailure)
@@ -464,24 +520,52 @@ public sealed class DownloadManager : IDownloadEngine
         return Task.CompletedTask;
     }
 
-    public Task CancelAsync(string id, bool deleteBytes)
+    public async Task CancelAsync(string id, bool deleteBytes)
     {
         Job? job;
         lock (_lock) job = _jobs.FirstOrDefault(j => j.Id == id);
-        if (job is null) return Task.CompletedTask;
+        if (job is null) return;
         if (job.Committing)
         {
             // The bytes are whole and the rename is under way: deleting a finished file because the press
             // arrived late would be the app undoing its own work.
             job.CancelMissed = true;
-            return Task.CompletedTask;
+            return;
         }
         job.State = DownloadState.Canceled;
+        job.DeleteBytesOnStop = deleteBytes;
         job.Cts?.Cancel();
-        if (deleteBytes) TryDelete(job.PartPath);
         Notify(job);
+
+        // The worker holds the part file open. On Windows a delete attempted while it does is a sharing
+        // violation, and swallowing that failure is how a cancelled 2 GB film sat on his disk holding 2 GB.
+        // So: wait for the worker to let go, then delete, and if the delete still fails the row says so.
+        var worker = job.Worker;
+        if (worker is not null)
+        {
+            try { await Task.WhenAny(worker, Task.Delay(TimeSpan.FromSeconds(15))).ConfigureAwait(false); }
+            catch { /* the worker's own failure is already on the row */ }
+        }
+        if (deleteBytes) DeletePartAndReport(job);
         SaveNow();
-        return Task.CompletedTask;
+    }
+
+    /// <summary>Remove the bytes a cancelled row was holding, and put the failure on the row if it will not go.</summary>
+    private void DeletePartAndReport(Job job)
+    {
+        if (string.IsNullOrEmpty(job.PartPath)) return;
+        try
+        {
+            if (File.Exists(job.PartPath)) File.Delete(job.PartPath);
+            job.DeleteBytesOnStop = false;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // Surfaced, not swallowed: the person can delete it, but only if he is told it is there.
+            job.NoteCode = "part_delete_failed";
+            job.NoteWhy = e.Message;
+            Notify(job);
+        }
     }
 
     public async Task RemoveAsync(string id, bool keepFile)
@@ -499,7 +583,16 @@ public sealed class DownloadManager : IDownloadEngine
             Notify(job);
             return;
         }
-        if (!keepFile) TryDelete(job.PartPath);
+        if (!keepFile)
+        {
+            var worker = job.Worker;
+            if (worker is not null)
+            {
+                try { await Task.WhenAny(worker, Task.Delay(TimeSpan.FromSeconds(15))).ConfigureAwait(false); }
+                catch { /* already reported on the row */ }
+            }
+            DeletePartAndReport(job);
+        }
         lock (_lock) _jobs.Remove(job);
         RowRemoved?.Invoke(this, id);
         SaveNow();
@@ -687,7 +780,8 @@ public sealed class DownloadManager : IDownloadEngine
         }
         catch (IOException io) when (IsDiskFull(io))
         {
-            throw new FolderException("no_space", Arabic.Sentence("no_space"));
+            throw new FolderException("no_space",
+                Arabic.Sentence("no_space", ("folder", job.DestDir), ("need", ""), ("free", "0B")));
         }
         catch (IOException)
         {
@@ -709,7 +803,8 @@ public sealed class DownloadManager : IDownloadEngine
             Arabic.Sentence("name_no_room", ("folder", job.DestDir))),
         DirectoryNotFoundException => new FolderException("folder_missing",
             Arabic.Sentence("folder_missing", ("folder", job.DestDir))),
-        IOException io when IsDiskFull(io) => new FolderException("no_space", Arabic.Sentence("no_space")),
+        IOException io when IsDiskFull(io) => new FolderException("no_space",
+            Arabic.Sentence("no_space", ("folder", job.DestDir), ("need", FormatBytes(job.Total ?? 0)), ("free", "0B"))),
         IOException io => new DroppedException(io.Message),
         HttpRequestException http => new DroppedException(http.Message),
         ObjectDisposedException => new DroppedException("the file handle was closed under the transfer"),
@@ -717,14 +812,76 @@ public sealed class DownloadManager : IDownloadEngine
         _ => new DroppedException(e.Message),
     };
 
-    /// <summary>Whether this I/O failure is the disk being full, on either platform.</summary>
-    private static bool IsDiskFull(IOException e)
+    /// <summary>
+    /// Whether this I/O failure is the disk being full, on either platform. Windows raises it as an
+    /// IOException carrying 0x80070070 (ERROR_DISK_FULL) or 0x80070027 (ERROR_HANDLE_DISK_FULL); the full
+    /// HResult is checked as well as its low word, because the low word alone is what missed the real error
+    /// on the runner and reported a full disk as a dropped connection.
+    /// </summary>
+    internal static bool IsDiskFull(IOException e)
     {
-        const int ErrorDiskFull = 112;      // Windows ERROR_DISK_FULL
-        const int ErrorHandleDiskFull = 39; // Windows ERROR_HANDLE_DISK_FULL
-        int code = e.HResult & 0xFFFF;
-        if (code is ErrorDiskFull or ErrorHandleDiskFull) return true;
-        return e.Message.Contains("No space left", StringComparison.OrdinalIgnoreCase);
+        const int ErrorDiskFull = 112;       // ERROR_DISK_FULL
+        const int ErrorHandleDiskFull = 39;  // ERROR_HANDLE_DISK_FULL
+        const int ErrorDiskQuota = 0x8005;   // ERROR_DISK_QUOTA_EXCEEDED
+        const int Enospc = 28;               // Unix ENOSPC
+        const int Edquot = 122;              // Unix EDQUOT
+
+        int low = e.HResult & 0xFFFF;
+        if (low is ErrorDiskFull or ErrorHandleDiskFull or ErrorDiskQuota) return true;
+        if (e.HResult is unchecked((int)0x80070070) or unchecked((int)0x80070027)
+            or unchecked((int)0x8007005D)) return true;
+        if (low is Enospc or Edquot) return true;
+        return e.Message.Contains("No space left", StringComparison.OrdinalIgnoreCase)
+            || e.Message.Contains("not enough space", StringComparison.OrdinalIgnoreCase)
+            || e.Message.Contains("Disk full", StringComparison.OrdinalIgnoreCase)
+            || e.Message.Contains("disk quota", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// The room this file needs before a byte is written. Asking up front is what stops a 200 MB download on a
+    /// volume with 68 MB free from filling the disk and then retrying the network for an hour: the disk is the
+    /// cause, it is knowable before the transfer, and the row says so instead of downloading until it hurts.
+    /// </summary>
+    internal static long FreeSpace(string folder)
+    {
+        try
+        {
+            var root = System.IO.Path.GetPathRoot(System.IO.Path.GetFullPath(folder));
+            if (string.IsNullOrEmpty(root)) return long.MaxValue;
+            return new DriveInfo(root).AvailableFreeSpace;
+        }
+        catch (Exception e) when (e is IOException or ArgumentException or UnauthorizedAccessException)
+        {
+            return long.MaxValue;   // a folder whose free space cannot be read is not a folder to refuse
+        }
+    }
+
+    /// <summary>Free space, as a test can override it: a test machine has no small volume to fill.</summary>
+    internal Func<string, long>? FreeSpaceProbe { get; set; }
+
+    /// <summary>Room kept free on the volume so the machine itself keeps working.</summary>
+    internal const long DiskHeadroom = 64L * 1024 * 1024;
+
+    private void EnsureRoomForFile(Job job, long total)
+    {
+        if (total <= 0) return;
+        long free = (FreeSpaceProbe ?? FreeSpace)(job.DestDir);
+        if (free == long.MaxValue) return;
+        long alreadyOnDisk = job.BytesDone;
+        long needed = Math.Max(0, total - alreadyOnDisk);
+        if (free >= needed + Math.Min(DiskHeadroom, Math.Max(0, needed / 100)))
+            return;
+        throw new FolderException("no_space",
+            Arabic.Sentence("no_space", ("folder", job.DestDir), ("need", FormatBytes(needed)), ("free", FormatBytes(free))));
+    }
+
+    private static string FormatBytes(long bytes)
+    {
+        string[] units = { "B", "KB", "MB", "GB", "TB" };
+        double value = Math.Max(0, bytes);
+        int u = 0;
+        while (value >= 1024 && u < units.Length - 1) { value /= 1024; u++; }
+        return value.ToString("0.#") + units[u];
     }
 
     private static void TryDelete(string path)
@@ -752,6 +909,7 @@ public sealed class DownloadManager : IDownloadEngine
             job.Stalled = false;
             job.NoteCode = "";
             job.NoteWhy = "";
+            job.NoteSentence = "";
             job.StopCause = StopCause.None;
             job.LastByteAt = DateTimeOffset.Now;
             job.LastProgressAt = DateTimeOffset.Now;
@@ -776,6 +934,7 @@ public sealed class DownloadManager : IDownloadEngine
 
             job.State = DownloadState.Done;
             job.CompletedAt = DateTimeOffset.Now;
+            RecordCompleted(job);
             job.NoteCode = "";
             job.NoteWhy = "";
             job.Speed = 0;
@@ -808,6 +967,9 @@ public sealed class DownloadManager : IDownloadEngine
         finally
         {
             try { part?.Dispose(); } catch (IOException) { } catch (ObjectDisposedException) { }
+            // A cancelled row frees its bytes here, after the handle is closed: the worker is the only thing
+            // that can close it, and on Windows a delete before that is a sharing violation.
+            if (job.State == DownloadState.Canceled && job.DeleteBytesOnStop) DeletePartAndReport(job);
             if (generation == job.RunGeneration)
             {
                 job.ActiveConnections = 0;
@@ -882,6 +1044,9 @@ public sealed class DownloadManager : IDownloadEngine
         // What this host actually does is remembered, so the next download on it does not start by asking a
         // question this one already answered.
         _hosts.RecordProbe(HostOf(job.Url), probe.Ranged, probe.Total);
+        // The room check comes first: a volume that cannot hold this file is the more specific answer, and it
+        // is the one the person can act on before anything is fetched.
+        EnsureRoomForFile(job, Math.Max(probe.Total ?? 0, job.ExpectedSize));
         CheckAdvertisedSize(job, probe.Total);
 
         if (probe.NotMediaCode is not null)
@@ -1176,7 +1341,16 @@ public sealed class DownloadManager : IDownloadEngine
                 int usable = (int)Math.Min(n, chunk.Remaining);
                 var fault = WriteFault?.Invoke(job);
                 if (fault is not null) throw Classify(fault, job);
-                await RandomAccess.WriteAsync(part.SafeFileHandle, buffer.AsMemory(0, usable), chunk.Pos, ct).ConfigureAwait(false);
+                try
+                {
+                    await RandomAccess.WriteAsync(part.SafeFileHandle, buffer.AsMemory(0, usable), chunk.Pos, ct).ConfigureAwait(false);
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    // The write itself is where a full disk surfaces. Classified here so the row names the disk
+                    // and the folder instead of being handed to the network ladder.
+                    throw Classify(e, job);
+                }
                 lock (job.Sync)
                 {
                     if (!job.ChunkHashes.TryGetValue(chunk.Start, out var hash))
@@ -1401,6 +1575,11 @@ public sealed class DownloadManager : IDownloadEngine
         {
             job.Part?.Flush(true);
         }
+        catch (IOException e) when (IsDiskFull(e))
+        {
+            throw new FolderException("no_space",
+                Arabic.Sentence("no_space", ("folder", job.DestDir), ("need", FormatBytes(job.Total ?? 0)), ("free", "0B")));
+        }
         catch (IOException e)
         {
             throw new EngineException(e.Message, "flush_failed", Arabic.Sentence("flush_failed", ("folder", job.DestDir)));
@@ -1495,6 +1674,7 @@ public sealed class DownloadManager : IDownloadEngine
             job.FolderBlocked = true;
             job.NoteCode = e.Code;
             job.NoteWhy = e.Why;
+            job.NoteSentence = e.Why;
             job.AutoAt = default;
             Notify(job);
             SaveNow(flush: true);

@@ -81,7 +81,7 @@
             <TextBox x:Name="LinkBox" AutomationProperties.Name="رابط الحلقة أو الفيلم" Grid.Column="0" Height="38" CornerRadius="8" FontSize="13" FontFamily="Segoe UI Variable Text, Segoe UI"
                      Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}" KeyDown="LinkBox_KeyDown" />
             <Button x:Name="PasteButton" AutomationProperties.Name="لصق من الحافظة" Grid.Column="1" Height="38" MinWidth="44" CornerRadius="8" Style="{StaticResource RowIconButton}"
-                    Click="PasteButton_Click" ToolTipService.ToolTip="لصق">
+                    Click="PasteButton_Click">
               <FontIcon Glyph="&#xE77F;" FontSize="15" />
             </Button>
             <Button x:Name="ScanButton" AutomationProperties.Name="فحص الرابط" Grid.Column="2" Height="38" MinWidth="96" CornerRadius="8"
@@ -103,21 +103,8 @@
               <ListView.ItemTemplate>
                 <DataTemplate x:DataType="core:DownloadRowVm">
                   <Border x:Name="Card" Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}" BorderThickness="1"
-                          CornerRadius="10" Padding="12,10" PointerEntered="Card_PointerEntered" PointerExited="Card_PointerExited"
+                          CornerRadius="10" Padding="12,10" PointerEntered="Card_PointerEntered" PointerExited="Card_PointerExited" RightTapped="Card_RightTapped"
                           DoubleTapped="Card_DoubleTapped">
-                    <Border.ContextFlyout>
-                      <MenuFlyout>
-                        <MenuFlyoutItem Text="إيقاف" Tag="pause" Click="MenuAction_Click" />
-                        <MenuFlyoutItem Text="أكمل" Tag="resume" Click="MenuAction_Click" />
-                        <MenuFlyoutItem Text="حاول تاني" Tag="retry" Click="MenuAction_Click" />
-                        <MenuFlyoutSeparator />
-                        <MenuFlyoutItem Text="افتح الملف" Tag="openfile" Click="MenuAction_Click" />
-                        <MenuFlyoutItem Text="افتح الفولدر" Tag="folder" Click="MenuAction_Click" />
-                        <MenuFlyoutItem Text="انسخ الرابط" Tag="copylink" Click="MenuAction_Click" />
-                        <MenuFlyoutSeparator />
-                        <MenuFlyoutItem Text="مسح" Tag="delete" Click="MenuAction_Click" />
-                      </MenuFlyout>
-                    </Border.ContextFlyout>
 
                     <Grid ColumnSpacing="12">
                       <Grid.ColumnDefinitions>
@@ -179,21 +166,8 @@
                         <FontIcon Glyph="{x:Bind PrimaryGlyph, Mode=OneWay}" FontSize="14" />
                       </Button>
 
-                      <Button Grid.Column="3" Style="{StaticResource RowIconButton}" Width="30" Height="32" VerticalAlignment="Center" AutomationProperties.Name="خيارات أكتر">
+                      <Button Grid.Column="3" Style="{StaticResource RowIconButton}" Width="30" Height="32" VerticalAlignment="Center" AutomationProperties.Name="خيارات أكتر" Click="OverflowButton_Click">
                         <FontIcon Glyph="&#xE712;" FontSize="14" />
-                        <Button.Flyout>
-                          <MenuFlyout>
-                            <MenuFlyoutItem Text="إيقاف" Tag="pause" Click="MenuAction_Click" />
-                            <MenuFlyoutItem Text="أكمل" Tag="resume" Click="MenuAction_Click" />
-                            <MenuFlyoutItem Text="حاول تاني" Tag="retry" Click="MenuAction_Click" />
-                            <MenuFlyoutSeparator />
-                            <MenuFlyoutItem Text="افتح الملف" Tag="openfile" Click="MenuAction_Click" />
-                            <MenuFlyoutItem Text="افتح الفولدر" Tag="folder" Click="MenuAction_Click" />
-                            <MenuFlyoutItem Text="انسخ الرابط" Tag="copylink" Click="MenuAction_Click" />
-                            <MenuFlyoutSeparator />
-                            <MenuFlyoutItem Text="مسح" Tag="delete" Click="MenuAction_Click" />
-                          </MenuFlyout>
-                        </Button.Flyout>
                       </Button>
                     </Grid>
                   </Border>

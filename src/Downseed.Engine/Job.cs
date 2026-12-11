@@ -83,6 +83,12 @@ internal sealed class Job
     public string NoteCode { get; set; } = "";
     /// <summary>Arabic detail for a note's {why} placeholder: the cause, not the code.</summary>
     public string NoteWhy { get; set; } = "";
+    /// <summary>
+    /// A note whose Arabic sentence is already complete, values and all. Used where the sentence carries numbers
+    /// the row cannot know (how much room was needed against how much there was); empty means the row renders
+    /// the catalogue sentence for the code.
+    /// </summary>
+    public string NoteSentence { get; set; } = "";
     public string Integrity { get; set; } = "";
     /// <summary>The checks that passed before the row said done: size, structure, readback.</summary>
     public string Verified { get; set; } = "";
@@ -111,6 +117,8 @@ internal sealed class Job
     /// not write the row's state: Pause then Resume within a second used to leave the row saying "paused".
     /// </summary>
     public int RunGeneration { get; set; }
+    /// <summary>The press asked for the bytes to go: the worker deletes them once it has closed the file.</summary>
+    public bool DeleteBytesOnStop { get; set; }
     public Ladder WaitingOn { get; set; } = Ladder.Retry;
     /// <summary>Wall-clock time the next attempt starts. 0 when no attempt is scheduled.</summary>
     public DateTimeOffset RetryAt { get; set; }
@@ -184,6 +192,23 @@ internal sealed class Job
         return stem;
     }
 
+    /// <summary>
+    /// The season number, read out of the episode label ("S01E04" gives 1). 0 when the label carries none, which
+    /// is the truth for a film and for an episode the caller labelled differently.
+    /// </summary>
+    public int Season
+    {
+        get
+        {
+            if (EpisodeLabel.Length < 3) return 0;
+            var text = EpisodeLabel.ToUpperInvariant();
+            int s = text.IndexOf('S');
+            int e = text.IndexOf('E');
+            if (s < 0 || e <= s + 1) return 0;
+            return int.TryParse(text.AsSpan(s + 1, e - s - 1), out var season) ? season : 0;
+        }
+    }
+
     /// <summary>The whole file name a finished download lands under, with the suffix it earned.</summary>
     public string FinalFileName()
     {
@@ -249,7 +274,9 @@ internal sealed class Job
         string reasonCode = NoteCode;
         string reasonArabic = reasonCode.Length == 0
             ? ""
-            : Arabic.Sentence(reasonCode, ("why", NoteWhy), ("folder", DestDir), ("hours", "72"),
+            : NoteSentence.Length > 0
+                ? NoteSentence
+                : Arabic.Sentence(reasonCode, ("why", NoteWhy), ("folder", DestDir), ("hours", "72"),
                 ("code", LastRefusalCode.ToString()), ("path", PartPath), ("reason", NoteWhy), ("secs", "300"));
 
         double progress = Total is > 0 ? Math.Clamp((double)BytesDone / Total.Value, 0, 1) : double.NaN;

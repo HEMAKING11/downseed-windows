@@ -5,6 +5,7 @@ using Downseed.Engine;
 using Downseed.Site;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Windows.ApplicationModel.DataTransfer;
@@ -395,6 +396,43 @@ public sealed partial class ShellView : UserControl
         {
             // An empty or locked clipboard is not an error worth a dialog.
         }
+    }
+
+    private void OverflowButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement element || element.DataContext is not DownloadRowVm vm) return;
+        ShowRowMenu(vm, element);
+    }
+
+    private void Card_RightTapped(object sender, Microsoft.UI.Xaml.Input.RightTappedRoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement element || element.DataContext is not DownloadRowVm vm) return;
+        ShowRowMenu(vm, element, e.GetPosition(element));
+    }
+
+    /// <summary>The row's whole command set, built per row so it always carries that row.</summary>
+    private void ShowRowMenu(DownloadRowVm vm, FrameworkElement anchor, Windows.Foundation.Point? at = null)
+    {
+        var menu = new MenuFlyout();
+        void Add(string text, string action, bool enabled = true)
+        {
+            var item = new MenuFlyoutItem { Text = text, IsEnabled = enabled };
+            item.Click += async (_, _) => await RunActionAsync(vm, action);
+            menu.Items.Add(item);
+        }
+
+        Add("إيقاف", "pause", vm.Row.CanPause);
+        Add("أكمل", "resume", vm.Row.CanResume);
+        Add("حاول تاني", "retry", vm.Row.CanRetry);
+        menu.Items.Add(new MenuFlyoutSeparator());
+        Add("افتح الملف", "openfile");
+        Add("افتح الفولدر", "folder");
+        Add("انسخ الرابط", "copylink");
+        menu.Items.Add(new MenuFlyoutSeparator());
+        Add("مسح", "delete");
+
+        if (at is { } point) menu.ShowAt(anchor, new FlyoutShowOptions { Position = point });
+        else menu.ShowAt(anchor);
     }
 
     private void Card_PointerEntered(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e)

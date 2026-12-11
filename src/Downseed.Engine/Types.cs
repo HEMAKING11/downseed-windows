@@ -20,6 +20,30 @@ public enum DownloadState
     Canceled,
 }
 
+/// <summary>
+/// A file this app has finished and saved. Keyed by its saved path, and carrying what the shell needs to answer
+/// "do I already have this episode" and "do I have it at another quality" without guessing from file names.
+/// It survives a restart beside the queue.
+/// </summary>
+public sealed record CompletedFile
+{
+    /// <summary>The full path of the saved file, as the engine wrote it.</summary>
+    public required string Path { get; init; }
+    public string Title { get; init; } = "";
+    public string Quality { get; init; } = "";
+    /// <summary>The series this episode belongs to, or empty for a film.</summary>
+    public string GroupKey { get; init; } = "";
+    /// <summary>1 for S01E04; 0 when the row had no episode label.</summary>
+    public int Season { get; init; }
+    public int Episode { get; init; }
+    /// <summary>The label the caller passed, e.g. "S01E04". Empty for a film.</summary>
+    public string EpisodeLabel { get; init; } = "";
+    public DateTimeOffset CompletedAt { get; init; }
+    public long Size { get; init; }
+    /// <summary>What was proved about the file: size, structure, readback.</summary>
+    public string Verified { get; init; } = "";
+}
+
 /// <summary>Why a running job stopped, which the row's state alone cannot say.</summary>
 public enum StopCause
 {
@@ -195,6 +219,24 @@ public interface IDownloadEngine : IAsyncDisposable
 
     /// <summary>A snapshot copy, safe to read from the UI thread.</summary>
     IReadOnlyList<DownloadRow> Rows { get; }
+
+    /// <summary>
+    /// Every file this app has saved, newest last, restored from the queue file at start. The shell reads this
+    /// instead of keeping a second list of its own.
+    /// </summary>
+    IReadOnlyList<CompletedFile> CompletedFiles { get; }
+
+    /// <summary>The record for a saved path, or null when this app did not save that file.</summary>
+    CompletedFile? CompletedAt(string savedPath);
+
+    /// <summary>
+    /// The record for this episode at this quality, when it has already been saved. Empty quality matches any
+    /// quality, which is how "do I have this episode at all" and "do I have it at 1080p" are the same call.
+    /// </summary>
+    CompletedFile? FindCompleted(string groupKey, int season, int episode, string quality = "");
+
+    /// <summary>Fired when a file finishes and is recorded.</summary>
+    event EventHandler<CompletedFile>? FileCompleted;
     DownloadRow? Get(string id);
 
     /// <summary>
