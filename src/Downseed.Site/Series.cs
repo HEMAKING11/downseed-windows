@@ -43,6 +43,7 @@ public sealed record EpisodeInfo(int Number, string Title, string Url, int Seaso
 /// <param name="ActiveEpisodeUrl">The episode this page is on, "" for a page that is not an episode.</param>
 /// <param name="Seasons">The seasons the page names, in its own order. Empty when it names none.</param>
 /// <param name="Episodes">The episodes the page shows, in its own order. Empty is a real answer, not a failure.</param>
+/// <param name="CsrfToken">The token the site's season request needs, as the page states it; "" when it states none.</param>
 public sealed record SeriesResult(
     string Title,
     string PageTitle,
@@ -53,7 +54,8 @@ public sealed record SeriesResult(
     string SeasonName,
     string ActiveEpisodeUrl,
     IReadOnlyList<SeasonInfo> Seasons,
-    IReadOnlyList<EpisodeInfo> Episodes)
+    IReadOnlyList<EpisodeInfo> Episodes,
+    string CsrfToken = "")
 {
     /// <summary>True when the page named no season and showed no episode: an empty series, not a failure.</summary>
     public bool IsEmpty => Seasons.Count == 0 && Episodes.Count == 0;
@@ -86,7 +88,7 @@ public sealed record SeriesOutcome(bool Ok, SeriesResult? Result, string Message
 /// The season switcher is rendered by the site's own script on some days, so a page can name only the season
 /// it shows. That is reported as one season, never as a list invented from the name.
 /// </summary>
-public static class SeriesPage
+public static partial class SeriesPage
 {
     private static readonly string[] SeasonWords = { "الموسم", "موسم", "Season", "season" };
     private static readonly string[] EpisodeWords = { "الحلقة", "حلقة", "Episode", "episode" };
@@ -151,7 +153,7 @@ public static class SeriesPage
         var seriesUrl = SeriesUrlFrom(crumbs, pageUrl, title);
 
         return new SeriesResult(title, pageTitle, poster, pageUrl, seriesUrl, seasonUrl, seasonLabel, active,
-            seasons, episodes);
+            seasons, episodes, CsrfTokenOf(doc));
     }
 
     /// <summary>The series title: the page's title with a season or episode clause the page appended cut off.</summary>
@@ -237,33 +239,80 @@ public static class SeriesPage
         // "more like this" strip) must not be folded into the series.
         foreach (var list in doc.QuerySelectorAll("ul.episodes__list"))
         {
-            var episodes = new List<EpisodeInfo>();
-            var seen = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var li in list.QuerySelectorAll("li"))
-            {
-                var anchor = li.QuerySelector("a[href]");
-                if (anchor is null) continue;
-                var url = UrlUtils.Resolve(pageUrl, anchor.GetAttribute("href") ?? "");
-                if (!UrlUtils.IsHttp(url) || !seen.Add(url)) continue;
-
-                var (number, own) = NumberAndTitle(li);
-                var term = (li.GetAttribute("data-term") ?? anchor.GetAttribute("data-term") ?? "").Trim();
-                var index = fallbackIndex;
-                var label = fallbackLabel;
-                if (term.Length > 0)
-                {
-                    var match = seasons.FirstOrDefault(s => string.Equals(s.Term, term, StringComparison.Ordinal));
-                    if (match is not null)
-                    {
-                        index = match.Index;
-                        label = match.Name;
-                    }
-                }
-                episodes.Add(new EpisodeInfo(number, own, url, index, label));
-            }
+            var episodes = ReadEpisodeList(list, pageUrl, seasons, fallbackIndex, fallbackLabel);
             if (episodes.Count > 0) return episodes;
         }
         return new List<EpisodeInfo>();
+    }
+
+    /// <summary>
+    /// One list of episode rows. Shared with the season answer, whose body is the same &lt;li&gt; markup as
+    /// the page's own list, so there is one reader for both and no second set of rules to drift.
+    /// </summary>
+    private static List<EpisodeInfo> ReadEpisodeList(IElement list, string pageUrl, IReadOnlyList<SeasonInfo> seasons,
+        int fallbackIndex, string fallbackLabel)
+    {
+        var episodes = new List<EpisodeInfo>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var li in list.QuerySelectorAll("li"))
+        {
+            var anchor = li.QuerySelector("a[href]");
+            if (anchor is null) continue;
+            var url = UrlUtils.Resolve(pageUrl, anchor.GetAttribute("href") ?? "");
+            if (!UrlUtils.IsHttp(url) || !seen.Add(url)) continue;
+
+            var (number, own) = NumberAndTitle(li);
+            var term = (li.GetAttribute("data-term") ?? anchor.GetAttribute("data-term") ?? "").Trim();
+            var index = fallbackIndex;
+            var label = fallbackLabel;
+            if (term.Length > 0)
+            {
+                var match = seasons.FirstOrDefault(s => string.Equals(s.Term, term, StringComparison.Ordinal));
+                if (match is not null)
+                {
+                    index = match.Index;
+                    label = match.Name;
+                }
+            }
+            episodes.Add(new EpisodeInfo(number, own, url, index, label));
+        }
+        return episodes;
+    }
+
+    /// <summary>The token the site's own script keeps for its season request; "" when the page has none.</summary>
+    public static string CsrfTokenOf(IDocument doc)
+    {
+        foreach (var script in doc.QuerySelectorAll("script:not([src])"))
+        {
+            var text = script.TextContent ?? "";
+            var at = text.IndexOf("csrf__token", StringComparison.Ordinal);
+            if (at < 0) at = text.IndexOf("csrf_token", StringComparison.Ordinal);
+            if (at < 0) continue;
+            var value = ValueAfter(text, at);
+            if (value.Length > 0) return value;
+        }
+        return (doc.QuerySelector("input[name=csrf_token]")?.GetAttribute("value") ?? "").Trim();
+    }
+
+    /// <summary>The value written after <paramref name="at"/> as <c>: "x"</c>, <c>: 'x'</c>, <c>= "x"</c> or <c>=x</c>.</summary>
+    private static string ValueAfter(string text, int at)
+    {
+        var colon = text.IndexOf(':', at);
+        var equals = text.IndexOf('=', at);
+        var marker = equals >= 0 && (colon < 0 || equals < colon) ? equals : colon;
+        if (marker < 0) return "";
+        var i = marker + 1;
+        while (i < text.Length && (text[i] == ' ' || text[i] == '\t')) i++;
+        if (i >= text.Length) return "";
+        var quote = text[i];
+        if (quote is '"' or '\'')
+        {
+            var end = text.IndexOf(quote, i + 1);
+            return end > i ? text[(i + 1)..end].Trim() : "";
+        }
+        var stop = i;
+        while (stop < text.Length && (char.IsLetterOrDigit(text[stop]) || text[stop] == '-' || text[stop] == '_')) stop++;
+        return text[i..stop].Trim();
     }
 
     /// <summary>The number and the row's own words, never the number said twice.</summary>

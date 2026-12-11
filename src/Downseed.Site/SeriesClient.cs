@@ -4,6 +4,12 @@ namespace Downseed.Site;
 public interface ISeriesClient
 {
     Task<SeriesOutcome> ScanSeriesAsync(string url, CancellationToken ct = default);
+
+    /// <summary>The episodes of a season the scanned page named, by that season's own id.</summary>
+    Task<SeasonOutcome> LoadSeasonAsync(SeriesResult series, SeasonInfo season, CancellationToken ct = default);
+
+    /// <summary>The series page's own season list when this page shows only the season it is on.</summary>
+    Task<SeriesOutcome> WithEverySeasonAsync(SeriesResult series, CancellationToken ct = default);
 }
 
 /// <summary>
@@ -20,6 +26,18 @@ public sealed class SeriesClient : ISeriesClient, IDisposable
     {
         using var http = new SiteHttp(string.IsNullOrEmpty(_userAgent) ? DefaultUserAgent : _userAgent);
         return await SeriesPage.ReadAsync(http, url.Trim(), ct).ConfigureAwait(false);
+    }
+
+    public async Task<SeasonOutcome> LoadSeasonAsync(SeriesResult series, SeasonInfo season, CancellationToken ct = default)
+    {
+        using var http = new SiteHttp(string.IsNullOrEmpty(_userAgent) ? DefaultUserAgent : _userAgent);
+        return await SeriesPage.LoadSeasonAsync(http, series, season, ct).ConfigureAwait(false);
+    }
+
+    public async Task<SeriesOutcome> WithEverySeasonAsync(SeriesResult series, CancellationToken ct = default)
+    {
+        using var http = new SiteHttp(string.IsNullOrEmpty(_userAgent) ? DefaultUserAgent : _userAgent);
+        return await SeriesPage.WithEverySeasonAsync(http, series, ct).ConfigureAwait(false);
     }
 
     private const string DefaultUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";

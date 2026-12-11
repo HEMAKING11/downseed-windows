@@ -31,11 +31,18 @@ public sealed record SiteResponse(
     public string? Location => Headers.TryGetValue("location", out var v) ? v : null;
 }
 
-/// <summary>One GET, redirects not followed. Tests supply their own implementation.</summary>
+/// <summary>One GET or one form POST, redirects not followed. Tests supply their own implementation.</summary>
 public interface ISiteHttp
 {
     Task<SiteResponse> GetAsync(string url, CancellationToken ct = default);
     void SetReferer(string referer);
+
+    /// <summary>
+    /// One form POST, redirects not followed. A transport that only reads answers throws, so every existing
+    /// implementation keeps compiling and the one caller that needs to post says plainly when it cannot.
+    /// </summary>
+    Task<SiteResponse> PostAsync(string url, string form, CancellationToken ct = default)
+        => throw new NotSupportedException("this transport cannot post");
 }
 
 /// <summary>Real network code. One GET, redirects NOT followed here.</summary>
@@ -69,6 +76,24 @@ public sealed class SiteHttp : ISiteHttp, IDisposable
     public async Task<SiteResponse> GetAsync(string url, CancellationToken ct = default)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        return await SendAsync(request, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// One form POST, the way the site's own script makes it: url-encoded, asking for JSON, marked as the
+    /// page's own XHR. The body is the caller's; the site's season request puts its season id and token there.
+    /// </summary>
+    public async Task<SiteResponse> PostAsync(string url, string form, CancellationToken ct = default)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, url);
+        request.Headers.TryAddWithoutValidation("Accept", "application/json, text/javascript, */*; q=0.01");
+        request.Headers.TryAddWithoutValidation("X-Requested-With", "XMLHttpRequest");
+        request.Content = new StringContent(form ?? "", System.Text.Encoding.UTF8, "application/x-www-form-urlencoded");
+        return await SendAsync(request, ct).ConfigureAwait(false);
+    }
+
+    private async Task<SiteResponse> SendAsync(HttpRequestMessage request, CancellationToken ct)
+    {
         if (!string.IsNullOrEmpty(_referer)) request.Headers.Referrer = new Uri(_referer);
         HttpResponseMessage response;
         try
@@ -104,7 +129,7 @@ public sealed class SiteHttp : ISiteHttp, IDisposable
                     (body, truncated) = await ReadCappedAsync(stream, ct).ConfigureAwait(false);
                 }
             }
-            return new SiteResponse(status, headers, url, body, truncated);
+            return new SiteResponse(status, headers, request.RequestUri?.ToString() ?? "", body, truncated);
         }
     }
 
@@ -185,3 +210,4 @@ public sealed class Fetcher
         return (r.Location is { Length: > 0 } loc ? UrlUtils.Resolve(url, loc) : null, r);
     }
 }
+
