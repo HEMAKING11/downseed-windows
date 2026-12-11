@@ -10,9 +10,16 @@ public static class UrlUtils
     public static string Resolve(string baseUrl, string reference)
     {
         if (string.IsNullOrWhiteSpace(reference)) return baseUrl;
-        if (Uri.TryCreate(reference, UriKind.Absolute, out var absolute)) return absolute.ToString();
-        if (Uri.TryCreate(baseUrl, UriKind.Absolute, out var b) && Uri.TryCreate(b, reference, out var combined)) return combined.ToString();
-        return reference;
+        var href = reference.Trim();
+        var baseIsHttp = Uri.TryCreate(baseUrl, UriKind.Absolute, out var b)
+                         && (b.Scheme == Uri.UriSchemeHttp || b.Scheme == Uri.UriSchemeHttps);
+        // A root-relative or protocol-relative href is a path on the page's own host, never a file URI:
+        // Uri.TryCreate("/download/", Absolute) answers file:///download/, which is not this site.
+        if (baseIsHttp && href.StartsWith("//", StringComparison.Ordinal)) return b!.Scheme + ":" + href;
+        if (baseIsHttp && href.StartsWith('/')) return b!.Scheme + "://" + b.Authority + href;
+        if (Uri.TryCreate(href, UriKind.Absolute, out var absolute)) return absolute.ToString();
+        if (Uri.TryCreate(baseUrl, UriKind.Absolute, out var from) && Uri.TryCreate(from, href, out var combined)) return combined.ToString();
+        return href;
     }
 
     public static string Host(string url)
@@ -73,3 +80,4 @@ public static class UrlUtils
         return new string(chars);
     }
 }
+
