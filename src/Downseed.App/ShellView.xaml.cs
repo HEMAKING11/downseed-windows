@@ -475,7 +475,7 @@ public sealed partial class ShellView : UserControl
         if (sender is FrameworkElement element && element.DataContext is DownloadRowVm vm) OpenFile(vm);
     }
 
-    private async Task LoadPosterAsync(Image image, string url)
+    private static async Task LoadPosterAsync(Image image, string url)
     {
         try
         {
