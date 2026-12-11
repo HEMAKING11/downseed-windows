@@ -450,9 +450,18 @@ public sealed partial class ShellView : UserControl
         if (sender is FrameworkElement element && element.DataContext is DownloadRowVm vm) OpenFile(vm);
     }
 
-    private void Poster_ImageFailed(object sender, ExceptionRoutedEventArgs e)
+    /// <summary>
+    /// The poster is set here, not through an x:Bind converter in the template: that construct made the
+    /// XAML compiler fail the whole app project with a masked WMC9999 (bisected on the runner, commit 234a690).
+    /// </summary>
+    private void Poster_Loaded(object sender, RoutedEventArgs e)
     {
-        if (sender is Image image) image.Source = null;
+        if (sender is not Image image || image.DataContext is not DownloadRowVm vm) return;
+        if (image.Source is not null) return;
+        if (!Uri.TryCreate(vm.PosterUrl, UriKind.Absolute, out var uri)) return;
+        var bitmap = new BitmapImage(uri);
+        bitmap.ImageFailed += (_, _) => image.Source = null;
+        image.Source = bitmap;
     }
 
     private void OpenFile(DownloadRowVm vm)
