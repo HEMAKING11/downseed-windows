@@ -49,7 +49,11 @@ internal sealed class Job
     }
 
     public const string DefaultReferer = "https://m.myseed.tv/";
-    public const int MaxConnections = 16;
+    /// <summary>
+    /// The most connections a row can be given. It is the connection policy's own ceiling, not a larger
+    /// number: a row that says 16 while the engine never asks for more than 8 is a row telling a lie.
+    /// </summary>
+    public const int MaxConnections = ConnPolicy.Max;
 
     public string Id { get; set; }
     public string Url { get; set; }
@@ -80,6 +84,10 @@ internal sealed class Job
     /// <summary>Arabic detail for a note's {why} placeholder: the cause, not the code.</summary>
     public string NoteWhy { get; set; } = "";
     public string Integrity { get; set; } = "";
+    /// <summary>The checks that passed before the row said done: size, structure, readback.</summary>
+    public string Verified { get; set; } = "";
+    /// <summary>How far the server's length was from the page's listing, when it was outside the tolerance.</summary>
+    public long SizeGap { get; set; }
     public int GateFails { get; set; }
 
     public string PartPath { get; set; } = "";
@@ -93,6 +101,16 @@ internal sealed class Job
     public int BusyAttempt { get; set; }
     /// <summary>How many times a connection died on this job, over its whole life.</summary>
     public int Drops { get; set; }
+    /// <summary>
+    /// Why the last stop happened. The row's state alone cannot tell a press from a stall, and treating a
+    /// stall as the person's own pause is how a download that could have come back waited for ever.
+    /// </summary>
+    public StopCause StopCause { get; set; }
+    /// <summary>
+    /// Which run of this job the current worker belongs to. A worker that is no longer the current run must
+    /// not write the row's state: Pause then Resume within a second used to leave the row saying "paused".
+    /// </summary>
+    public int RunGeneration { get; set; }
     public Ladder WaitingOn { get; set; } = Ladder.Retry;
     /// <summary>Wall-clock time the next attempt starts. 0 when no attempt is scheduled.</summary>
     public DateTimeOffset RetryAt { get; set; }
@@ -226,11 +244,9 @@ internal sealed class Job
             statusLine = Arabic.StateLine(State);
         }
 
-        // A finished row normally carries no reason. The one it can carry is "the file is gone": the download
-        // did finish, and the row must not claim a file that is no longer on the disk.
-        bool carriesReason = State is DownloadState.Paused or DownloadState.Failed or DownloadState.Retrying
-                             || (State == DownloadState.Done && NoteCode.Length > 0);
-        string reasonCode = carriesReason ? NoteCode : "";
+        // A row carries a reason whenever it has one to give: a stop, a failure, a refused press on a row
+        // that is still writing ("stop it first, then remove it"), or a finished row whose file has gone.
+        string reasonCode = NoteCode;
         string reasonArabic = reasonCode.Length == 0
             ? ""
             : Arabic.Sentence(reasonCode, ("why", NoteWhy), ("folder", DestDir), ("hours", "72"),
@@ -263,6 +279,7 @@ internal sealed class Job
             Stalled = Stalled,
             WaitingOnClock = State == DownloadState.Paused && AutoAt != default,
             Integrity = Integrity,
+            Verified = Verified,
             CanPause = CanPause,
             CanResume = CanResume,
             CanRetry = CanRetry,

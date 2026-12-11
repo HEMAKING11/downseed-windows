@@ -156,6 +156,12 @@ public sealed class HostProfiles
         public int Cap { get; set; }
         public double LastRefusalAt { get; set; }
         public int OkStreak { get; set; }
+        /// <summary>Whether this host honours Range at all. Null until it has been asked.</summary>
+        public bool? Ranged { get; set; }
+        /// <summary>The throughput one connection last got here, in bytes per second.</summary>
+        public double Rate { get; set; }
+        /// <summary>The length the host last named for a file, so a different length is visible next time.</summary>
+        public long LastSize { get; set; }
     }
 
     public HostProfiles(string path = "") 
@@ -237,6 +243,62 @@ public sealed class HostProfiles
         }
         Save();
         return cap;
+    }
+
+    /// <summary>What the probe learned about this host, remembered so the next download does not re-ask.</summary>
+    public void RecordProbe(string host, bool ranged, long? size)
+    {
+        lock (_lock)
+        {
+            if (!_hosts.TryGetValue(host ?? "", out var rec))
+            {
+                rec = new HostRecord { Cap = ConnPolicy.Max };
+                _hosts[host ?? ""] = rec;
+            }
+            rec.Ranged = ranged;
+            if (size is > 0) rec.LastSize = size.Value;
+        }
+        Save();
+    }
+
+    /// <summary>One measured window of throughput on this host, smoothed so one burst does not become the truth.</summary>
+    public void RecordRate(string host, double bytesPerSecond)
+    {
+        if (bytesPerSecond <= 0) return;
+        lock (_lock)
+        {
+            if (!_hosts.TryGetValue(host ?? "", out var rec))
+            {
+                rec = new HostRecord { Cap = ConnPolicy.Max };
+                _hosts[host ?? ""] = rec;
+            }
+            rec.Rate = rec.Rate <= 0 ? bytesPerSecond : rec.Rate * 0.7 + bytesPerSecond * 0.3;
+        }
+        Save();
+    }
+
+    /// <summary>Whether this host is known to refuse Range. Null when it has never been asked.</summary>
+    public bool? Ranged(string host)
+    {
+        lock (_lock) return _hosts.TryGetValue(host ?? "", out var rec) ? rec.Ranged : null;
+    }
+
+    /// <summary>
+    /// The connection count to start with on this host, from what was measured rather than from a constant:
+    /// a host that refused Range gets one connection, a slow host gets two, and a host measured fast starts at
+    /// its own ceiling. Nothing measured yet falls back to the policy's own start.
+    /// </summary>
+    public int PreferredConnections(string host, int maximum = ConnPolicy.Max)
+    {
+        lock (_lock)
+        {
+            if (!_hosts.TryGetValue(host ?? "", out var rec)) return Math.Min(ConnPolicy.Start, maximum);
+            if (rec.Ranged == false) return 1;
+            if (rec.Rate <= 0) return Math.Min(ConnPolicy.Start, maximum);
+            if (rec.Rate < 2 * 1024 * 1024) return Math.Min(2, maximum);          // a slow line: more connections only add noise
+            if (rec.Rate > 8 * 1024 * 1024) return maximum;                        // a fast line: ask for the ceiling at once
+            return Math.Min(ConnPolicy.Start, maximum);
+        }
     }
 
     /// <summary>A download on this host finished. Enough of them in a row earn one more connection.</summary>

@@ -63,6 +63,20 @@ public sealed class DownloadManager : IDownloadEngine
     public EngineSettings Settings => _settings;
     public string QueueFile => _store.Path;
 
+    /// <summary>
+    /// Test seam: asked before every block of bytes is written to the part file, and any exception it returns
+    /// is thrown in the transfer's own place. It exists so a test can produce a failure a test machine cannot
+    /// (a full disk, a write that fails under the engine) and prove the row's behaviour for it. Null in
+    /// production, and it never changes a decision the engine makes on its own.
+    /// </summary>
+    internal Func<Job, Exception?>? WriteFault { get; set; }
+
+    /// <summary>The last failure to write the queue file, or null. A queue that cannot be saved is not silent.</summary>
+    public string? QueueError { get; private set; }
+
+    /// <summary>A note about the queue file that is not an error: a newer build's file, or one kept aside.</summary>
+    public string QueueNote { get; private set; } = "";
+
     public void SetLinkResolver(ILinkResolver? resolver) => _resolver = resolver;
 
     public void ApplySettings(EngineSettings settings)
@@ -100,7 +114,16 @@ public sealed class DownloadManager : IDownloadEngine
     {
         var result = _store.Load();
         if (result.Outcome == QueueStore.LoadOutcome.NewerVersion)
+        {
+            // Left exactly where it is, and this session will not save over it. That has to be visible: the
+            // window can then say why the list it shows will not be the list it keeps.
             _stateFromNewerVersion = _store.Path;
+            QueueNote = Arabic.Sentence("newer_state");
+        }
+        else if (result.Outcome == QueueStore.LoadOutcome.Broken)
+        {
+            QueueNote = Arabic.Sentence("state_broken");
+        }
 
         lock (_lock)
         {
@@ -256,6 +279,9 @@ public sealed class DownloadManager : IDownloadEngine
         }
         foreach (var job in SnapshotJobs())
         {
+            // The app is closing, not the person pressing Pause: the row must not come back saying he stopped it.
+            if (job.State is DownloadState.Running or DownloadState.Verifying or DownloadState.Pausing)
+                job.StopCause = StopCause.Shutdown;
             job.Cts?.Cancel();
         }
         foreach (var job in SnapshotJobs())
@@ -308,14 +334,29 @@ public sealed class DownloadManager : IDownloadEngine
                 folder = System.IO.Path.Combine(folder, FileNames.Sanitize(request.GroupKey, "Series"));
             Directory.CreateDirectory(folder);
 
-            var hostCap = Math.Max(1, Math.Min(ConnPolicy.Max, _hosts.Cap(HostOf(request.Url))));
+            var host = HostOf(request.Url);
+            var hostCap = Math.Max(1, Math.Min(ConnPolicy.Max, _hosts.Cap(host)));
+            var startConnections = Math.Max(1, Math.Min(hostCap, _hosts.PreferredConnections(host, hostCap)));
             var job = new Job(request, folder)
             {
                 Connections = request.Connections > 0 ? Math.Clamp(request.Connections, 1, Job.MaxConnections) : Math.Clamp(_settings.Connections, 1, Job.MaxConnections),
             };
-            job.Policy = new ConnPolicy(1, Math.Min(ConnPolicy.Max, Math.Max(1, _hosts.Cap(HostOf(job.Url)))));
-            var name = FileNames.FitToFolder(job.Name, folder);
-            job.PartPath = System.IO.Path.Combine(folder, name + ".part");
+            job.Policy = new ConnPolicy(startConnections, hostCap);
+            try
+            {
+                var name = FileNames.FitToFolder(job.Name, folder);
+                job.PartPath = System.IO.Path.Combine(folder, name + ".part");
+            }
+            catch (FileNames.NoRoomForNameException)
+            {
+                // The folder plus this title is longer than Windows allows. The press still gets its row, and
+                // the row says what is wrong and what to change; throwing out of AddAsync lost both.
+                job.PartPath = "";
+                job.FolderBlocked = true;
+                job.NoteCode = "name_no_room";
+                job.NoteWhy = folder;
+                job.State = DownloadState.Paused;
+            }
             _jobs.Add(job);
             var row = job.Snapshot(DateTimeOffset.Now);
             RowAdded?.Invoke(this, row);
@@ -358,6 +399,7 @@ public sealed class DownloadManager : IDownloadEngine
         {
             // The press landed and the worker has not stopped yet: saying "paused" now would be the row
             // claiming something the disk contradicts.
+            job.StopCause = StopCause.User;
             job.State = DownloadState.Pausing;
             Notify(job);
             job.Cts?.Cancel();
@@ -387,11 +429,23 @@ public sealed class DownloadManager : IDownloadEngine
         if (job.State is DownloadState.Done or DownloadState.Canceled) return Task.CompletedTask;
         if (job.State == DownloadState.Running) return Task.CompletedTask;
 
+        // A press is a new decision by the person, so every budget the last failure spent is given back: the
+        // drop count, the fresh-link passes, the refusal code, the range-lost verdict. Without this the first
+        // attempt after the press walked straight back into the exhausted ceiling and stopped again.
         job.UserPaused = false;
         job.Attempt = 0;
         job.BusyAttempt = 0;
+        job.Drops = 0;
+        job.LinkPasses = 0;
+        job.Refreshes = 0;
+        job.SameLinkInARow = 0;
+        job.ChangesSeen = 0;
+        job.StaleTwice = false;
+        job.LastRefusalCode = 0;
+        job.ForceSingle = false;
         job.RetryAt = default;
         job.AutoAt = default;
+        job.StopCause = StopCause.None;
         job.NoteCode = "";
         job.NoteWhy = "";
         job.FolderBlocked = false;
@@ -402,6 +456,7 @@ public sealed class DownloadManager : IDownloadEngine
             job.RestoreFailed = false;
         }
         if (job.RestoreFailed) return Task.CompletedTask;   // nothing to resume: the bytes are gone
+        job.RunGeneration++;                                // the old worker may not write this row any more
         job.State = DownloadState.Queued;
         job.Cts?.Dispose();
         job.Cts = new CancellationTokenSource();
@@ -504,11 +559,13 @@ public sealed class DownloadManager : IDownloadEngine
             job.Cts?.Dispose();
             job.Cts = new CancellationTokenSource();
             var token = job.Cts.Token;
+            job.RunGeneration++;
+            var generation = job.RunGeneration;
             job.Worker = Task.Run(async () =>
             {
                 try
                 {
-                    await RunJobAsync(job, token).ConfigureAwait(false);
+                    await RunJobAsync(job, generation, token).ConfigureAwait(false);
                 }
                 finally
                 {
@@ -559,8 +616,10 @@ public sealed class DownloadManager : IDownloadEngine
         if (job.State != DownloadState.Running) return;
         if (job.Saving || job.Checking) return;
         if ((now - job.LastByteAt).TotalSeconds < StallTimeout) return;
-        // The read loop has a 30 s timeout, so this is the outer guard for a server that answers the headers
-        // and then holds the connection open for ever.
+        // The read loop has its own timeout, so this is the outer guard for a server that answers the headers
+        // and then holds the connection open for ever. It is a stall, not a press: the row must be able to
+        // come back by itself.
+        job.StopCause = StopCause.Stall;
         job.Cts?.Cancel();
     }
 
@@ -584,7 +643,7 @@ public sealed class DownloadManager : IDownloadEngine
                 // a flush that fails is recorded by the next attempt; the offsets stay a lower bound
             }
         }
-        _store.Save(jobs);
+        QueueError = _store.Save(jobs);
         _lastSave = DateTimeOffset.Now;
     }
 
@@ -597,6 +656,75 @@ public sealed class DownloadManager : IDownloadEngine
     {
         var row = job.Snapshot(DateTimeOffset.Now);
         try { RowChanged?.Invoke(this, row); } catch { /* a subscriber's failure is not the engine's */ }
+    }
+
+    /// <summary>
+    /// Is the save folder able to take a file right now? Asked before the network, because a folder that
+    /// refuses writes, a full disk or a missing folder is a cause a fresh link cannot cure, and reporting it
+    /// as a dropped connection sends the person to look at the wrong thing.
+    /// </summary>
+    private static void EnsureFolderWritable(Job job)
+    {
+        if (!Directory.Exists(job.DestDir))
+            throw new FolderException("folder_missing", Arabic.Sentence("folder_missing", ("folder", job.DestDir)));
+        var probe = System.IO.Path.Combine(job.DestDir, ".downseed-write-" + Guid.NewGuid().ToString("N")[..8]);
+        try
+        {
+            using var fs = new FileStream(probe, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose);
+            fs.WriteByte(0);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            throw new FolderException("folder_readonly", Arabic.Sentence("folder_readonly", ("folder", job.DestDir)));
+        }
+        catch (DirectoryNotFoundException)
+        {
+            throw new FolderException("folder_missing", Arabic.Sentence("folder_missing", ("folder", job.DestDir)));
+        }
+        catch (PathTooLongException)
+        {
+            throw new FolderException("name_no_room", Arabic.Sentence("name_no_room", ("folder", job.DestDir)));
+        }
+        catch (IOException io) when (IsDiskFull(io))
+        {
+            throw new FolderException("no_space", Arabic.Sentence("no_space"));
+        }
+        catch (IOException)
+        {
+            // a folder that answers with something else is still a folder problem, not a network one
+            throw new FolderException("folder_unchecked", Arabic.Sentence("folder_unchecked"));
+        }
+    }
+
+    /// <summary>
+    /// Every exception that reaches the worker turned into the engine's own kind, with the catalogue code that
+    /// names the cause. An unclassified exception used to leave the row at "running" for ever.
+    /// </summary>
+    private static EngineException Classify(Exception e, Job job) => e switch
+    {
+        EngineException engine => engine,
+        UnauthorizedAccessException => new FolderException("folder_readonly",
+            Arabic.Sentence("folder_readonly", ("folder", job.DestDir))),
+        PathTooLongException => new FolderException("name_no_room",
+            Arabic.Sentence("name_no_room", ("folder", job.DestDir))),
+        DirectoryNotFoundException => new FolderException("folder_missing",
+            Arabic.Sentence("folder_missing", ("folder", job.DestDir))),
+        IOException io when IsDiskFull(io) => new FolderException("no_space", Arabic.Sentence("no_space")),
+        IOException io => new DroppedException(io.Message),
+        HttpRequestException http => new DroppedException(http.Message),
+        ObjectDisposedException => new DroppedException("the file handle was closed under the transfer"),
+        ArgumentException => new FolderException("name_refused", Arabic.Sentence("name_refused")),
+        _ => new DroppedException(e.Message),
+    };
+
+    /// <summary>Whether this I/O failure is the disk being full, on either platform.</summary>
+    private static bool IsDiskFull(IOException e)
+    {
+        const int ErrorDiskFull = 112;      // Windows ERROR_DISK_FULL
+        const int ErrorHandleDiskFull = 39; // Windows ERROR_HANDLE_DISK_FULL
+        int code = e.HResult & 0xFFFF;
+        if (code is ErrorDiskFull or ErrorHandleDiskFull) return true;
+        return e.Message.Contains("No space left", StringComparison.OrdinalIgnoreCase);
     }
 
     private static void TryDelete(string path)
@@ -612,8 +740,9 @@ public sealed class DownloadManager : IDownloadEngine
 
     // ---- one job's life --------------------------------------------------------------------
 
-    private async Task RunJobAsync(Job job, CancellationToken ct)
+    private async Task RunJobAsync(Job job, int generation, CancellationToken ct)
     {
+        FileStream? part = null;
         try
         {
             job.State = DownloadState.Running;
@@ -621,14 +750,21 @@ public sealed class DownloadManager : IDownloadEngine
             job.RunBytes0 = job.BytesDone;
             job.WaitingFirstByte = true;
             job.Stalled = false;
+            job.NoteCode = "";
+            job.NoteWhy = "";
+            job.StopCause = StopCause.None;
             job.LastByteAt = DateTimeOffset.Now;
             job.LastProgressAt = DateTimeOffset.Now;
             job.LastBytes = job.BytesDone;
             lock (job.Sync) job.Samples.Clear();
             Notify(job);
 
-            await ProbeAndPlanAsync(job, ct).ConfigureAwait(false);
-            await TransferAsync(job, ct).ConfigureAwait(false);
+            // The folder is asked before the network: a folder that refuses writes is not a connection that
+            // dropped, and retrying the network against it for hours names the wrong cause.
+            EnsureFolderWritable(job);
+
+            part = await ProbeAndPlanAsync(job, ct).ConfigureAwait(false);
+            await TransferAsync(job, part, ct).ConfigureAwait(false);
 
             job.State = DownloadState.Verifying;
             job.Checking = true;
@@ -649,56 +785,93 @@ public sealed class DownloadManager : IDownloadEngine
         }
         catch (OperationCanceledException)
         {
-            OnStopped(job);
+            OnStopped(job, generation);
         }
         catch (PausedSignal)
         {
-            OnStopped(job);
+            OnStopped(job, generation);
         }
         catch (CanceledSignal)
         {
-            job.State = DownloadState.Canceled;
-            Notify(job);
+            if (generation == job.RunGeneration)
+            {
+                job.State = DownloadState.Canceled;
+                Notify(job);
+            }
         }
-        catch (EngineException e)
+        catch (Exception e)
         {
-            HandleFailure(job, e);
-        }
-        catch (Exception e) when (e is IOException or HttpRequestException or UnauthorizedAccessException)
-        {
-            HandleFailure(job, new EngineException(e.Message, "dropped", "انقطع الاتصال أثناء الكتابة"));
+            // Every failure is classified, and nothing is allowed to escape: an exception that leaves this
+            // method used to strand the row at "running" for ever, with no way back but a restart.
+            if (generation == job.RunGeneration) HandleFailure(job, Classify(e, job));
         }
         finally
         {
-            job.ActiveConnections = 0;
-            job.Checking = false;
-            job.Saving = false;
-            try { job.Part?.Dispose(); } catch (IOException) { }
-            job.Part = null;
-            Notify(job);
-            SaveNow();
+            try { part?.Dispose(); } catch (IOException) { } catch (ObjectDisposedException) { }
+            if (generation == job.RunGeneration)
+            {
+                job.ActiveConnections = 0;
+                job.Checking = false;
+                job.Saving = false;
+                job.Part = null;
+                Notify(job);
+                SaveNow();
+            }
+            // A worker that is no longer the current run leaves the new run's file handle alone.
         }
     }
 
-    private void OnStopped(Job job)
+    /// <summary>
+    /// A running job stopped without failing. What the row says depends on why, and only the person's own
+    /// press may set UserPaused: a stall the engine ended is a connection that died, not a pause he asked for,
+    /// and it has to be able to come back by itself.
+    /// </summary>
+    private void OnStopped(Job job, int generation)
     {
+        if (generation != job.RunGeneration) return;   // an older worker: the row belongs to a newer run now
         if (job.State == DownloadState.Canceled) return;
         job.Recount();
-        job.State = DownloadState.Paused;
-        job.UserPaused = true;
-        job.NoteCode = "user_pause";
-        job.NoteWhy = "";
         job.Speed = 0;
         job.ActiveConnections = 0;
-        job.RetryAt = default;
-        Notify(job);
+        var cause = job.StopCause;
+        job.StopCause = StopCause.None;
+
+        switch (cause)
+        {
+            case StopCause.User:
+                job.State = DownloadState.Paused;
+                job.UserPaused = true;
+                job.NoteCode = "user_pause";
+                job.NoteWhy = "";
+                job.RetryAt = default;
+                Notify(job);
+                break;
+            case StopCause.Shutdown:
+                // The app is closing, not the person pressing Pause: paused, and not his press, so the next
+                // launch may continue it.
+                job.State = DownloadState.Paused;
+                job.UserPaused = false;
+                job.NoteCode = "";
+                job.NoteWhy = "";
+                job.RetryAt = default;
+                Notify(job);
+                break;
+            default:
+                // The connection died: the stall guard, a read timeout, a server that closed. The long ladder
+                // says when it will try again, in Arabic, and every byte stays on the disk.
+                job.Attempt++;
+                job.NoteCode = "network";
+                job.NoteWhy = "";
+                Wait(job, DateTimeOffset.Now, RetryLadder.Delay(Ladder.Retry, job.Attempt - 1));
+                break;
+        }
     }
 
     /// <summary>
     /// Decide how this file can be fetched, and either continue from the bytes already on the disk or plan
     /// the chunks for a fresh start.
     /// </summary>
-    private async Task ProbeAndPlanAsync(Job job, CancellationToken ct)
+    private async Task<FileStream> ProbeAndPlanAsync(Job job, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(job.Url))
             job.Url = await FreshLinkAsync(job, ct).ConfigureAwait(false);
@@ -706,6 +879,10 @@ public sealed class DownloadManager : IDownloadEngine
         var probe = await _client.ProbeAsync(job.Url, job.Referer, ct).ConfigureAwait(false);
         if (!string.IsNullOrWhiteSpace(probe.ContentType)) job.ContentType = probe.ContentType;
         if (job.Extension.Length == 0) job.Extension = FileNames.ResolveExtension(job.Url, job.ContentType);
+        // What this host actually does is remembered, so the next download on it does not start by asking a
+        // question this one already answered.
+        _hosts.RecordProbe(HostOf(job.Url), probe.Ranged, probe.Total);
+        CheckAdvertisedSize(job, probe.Total);
 
         if (probe.NotMediaCode is not null)
             throw new BadCopyException(probe.NotMediaCode, Sniff.ArabicCause(probe.NotMediaCode, ""));
@@ -719,14 +896,13 @@ public sealed class DownloadManager : IDownloadEngine
             bool sameFile = total == job.Total && string.Equals(probe.Etag, job.Etag, StringComparison.Ordinal);
             bool partThere = job.PartPath.Length > 0 && File.Exists(job.PartPath)
                              && new FileInfo(job.PartPath).Length == job.Total.Value;
-            if (sameFile && partThere && ChunkPlan.Tile(job.Chunks, job.Total.Value))
+            if (!job.ForceSingle && sameFile && partThere && ChunkPlan.Tile(job.Chunks, job.Total.Value))
             {
                 job.Etag = probe.Etag;
                 job.SizeKnown = true;
                 job.TotalEstimated = false;
                 job.Recount();
-                job.Part = OpenPart(job, truncate: false);
-                return;   // continue from the recorded bytes
+                return OpenPart(job, truncate: false);   // continue from the recorded bytes
             }
             if (!sameFile)
             {
@@ -743,7 +919,7 @@ public sealed class DownloadManager : IDownloadEngine
             }
         }
 
-        if (!segmented)
+        if (!segmented || job.ForceSingle)
         {
             // One connection, no pause, a dropped connection restarts from zero.
             job.Mode = JobMode.Single;
@@ -754,8 +930,7 @@ public sealed class DownloadManager : IDownloadEngine
             job.BytesDone = 0;
             if (job.PartPath.Length == 0)
                 job.PartPath = System.IO.Path.Combine(job.DestDir, FileNames.FitToFolder(job.Name, job.DestDir) + ".part");
-            job.Part = OpenPart(job, truncate: true);
-            return;
+            return OpenPart(job, truncate: true);
         }
 
         job.Mode = JobMode.Segmented;
@@ -767,7 +942,24 @@ public sealed class DownloadManager : IDownloadEngine
         job.BytesDone = 0;
         if (job.PartPath.Length == 0)
             job.PartPath = System.IO.Path.Combine(job.DestDir, FileNames.FitToFolder(job.Name, job.DestDir) + ".part");
-        job.Part = OpenPart(job, truncate: true, length: total.Value);
+        return OpenPart(job, truncate: true, length: total.Value);
+    }
+
+    /// <summary>
+    /// The size the page listed against the size the server names. A gap inside the listing's own rounding is
+    /// silent; a gap outside it is recorded and the download goes on, because the completion gate is what
+    /// decides whether a file is whole. Only a body too small to be the download at all is refused here: that
+    /// is an error page wearing a file's address, not a file.
+    /// </summary>
+    private static void CheckAdvertisedSize(Job job, long? served)
+    {
+        if (served is not > 0 || job.ExpectedSize <= 0) return;
+        long gap = Math.Abs(served.Value - job.ExpectedSize);
+        if (gap <= job.SizeTolerance) return;
+        job.SizeGap = gap;
+        long floor = Math.Min(1024 * 1024, job.ExpectedSize / 100);
+        if (served.Value < floor)
+            throw new BadCopyException("wrong_file", Arabic.Sentence("wrong_file"));
     }
 
     private void DiscardChunks(Job job)
@@ -780,17 +972,25 @@ public sealed class DownloadManager : IDownloadEngine
     /// <summary>The part file, preallocated to its final length so a region never written still has the right size.</summary>
     private static FileStream OpenPart(Job job, bool truncate, long length = -1)
     {
-        var stream = new FileStream(job.PartPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.Read,
-            64 * 1024, FileOptions.Asynchronous | FileOptions.RandomAccess);
-        if (truncate && length >= 0 && stream.Length != length) stream.SetLength(length);
-        return stream;
+        try
+        {
+            var stream = new FileStream(job.PartPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.Read,
+                64 * 1024, FileOptions.Asynchronous | FileOptions.RandomAccess);
+            if (truncate && length >= 0 && stream.Length != length) stream.SetLength(length);
+            return stream;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or PathTooLongException
+                                      or DirectoryNotFoundException or ArgumentException)
+        {
+            // A part file that cannot be opened is a folder problem, and the row says which one.
+            throw Classify(e, job);
+        }
     }
 
     // ---- the transfer ----------------------------------------------------------------------
 
-    private async Task TransferAsync(Job job, CancellationToken ct)
+    private async Task TransferAsync(Job job, FileStream part, CancellationToken ct)
     {
-        var part = job.Part ?? throw new FolderException("folder_missing", Arabic.Sentence("folder_missing", ("folder", job.DestDir)));
         if (job.Mode == JobMode.Single)
         {
             await TransferSingleAsync(job, part, ct).ConfigureAwait(false);
@@ -866,10 +1066,21 @@ public sealed class DownloadManager : IDownloadEngine
                 long bytes = job.Recount();
                 double rate = Math.Max(0, (bytes - lastObserveBytes) / span);
                 job.Policy.Observe(rate, host);
+                _hosts.RecordRate(host, rate);
                 lastObserve = now;
                 lastObserveBytes = bytes;
             }
         }
+    }
+
+    /// <summary>One read, bounded. A server that sends headers and then goes quiet is ended here.</summary>
+    private static readonly TimeSpan ReadTimeout = TimeSpan.FromSeconds(30);
+
+    private static async Task<int> ReadWithTimeoutAsync(Stream body, Memory<byte> buffer, CancellationToken ct)
+    {
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        cts.CancelAfter(ReadTimeout);
+        return await body.ReadAsync(buffer, cts.Token).ConfigureAwait(false);
     }
 
     private async Task DownloadChunkAsync(Job job, Chunk chunk, FileStream part, CancellationToken ct)
@@ -947,7 +1158,7 @@ public sealed class DownloadManager : IDownloadEngine
                 int n;
                 try
                 {
-                    n = await body.ReadAsync(buffer.AsMemory(0, buffer.Length), ct).ConfigureAwait(false);
+                    n = await ReadWithTimeoutAsync(body, buffer.AsMemory(0, buffer.Length), ct).ConfigureAwait(false);
                 }
                 catch (IOException e)
                 {
@@ -963,6 +1174,8 @@ public sealed class DownloadManager : IDownloadEngine
                 if (n <= 0) break;
 
                 int usable = (int)Math.Min(n, chunk.Remaining);
+                var fault = WriteFault?.Invoke(job);
+                if (fault is not null) throw Classify(fault, job);
                 await RandomAccess.WriteAsync(part.SafeFileHandle, buffer.AsMemory(0, usable), chunk.Pos, ct).ConfigureAwait(false);
                 lock (job.Sync)
                 {
@@ -1053,7 +1266,7 @@ public sealed class DownloadManager : IDownloadEngine
             int n;
             try
             {
-                n = await body.ReadAsync(buffer.AsMemory(), ct).ConfigureAwait(false);
+                n = await ReadWithTimeoutAsync(body, buffer.AsMemory(), ct).ConfigureAwait(false);
             }
             catch (IOException e)
             {
@@ -1090,6 +1303,17 @@ public sealed class DownloadManager : IDownloadEngine
             throw new FolderException("folder_missing", Arabic.Sentence("folder_missing", ("folder", job.DestDir)));
 
         long onDisk = new FileInfo(path).Length;
+        var verified = new List<string>();
+
+        // Check one: the bytes on the disk against the length the server gave. This is the check a "completed"
+        // row may never skip, because a short file that says done is exactly what he finds out about later.
+        if (job.SizeKnown && job.Total is > 0)
+        {
+            if (onDisk != job.Total.Value)
+                throw new BadCopyException("size_mismatch",
+                    Arabic.Sentence("size_mismatch", ("got", onDisk.ToString()), ("want", job.Total.Value.ToString())));
+            verified.Add("size");
+        }
 
         // Not media at all is positive evidence, and it is caught before the container walk.
         var head = new byte[Math.Min(4096, onDisk)];
@@ -1126,6 +1350,9 @@ public sealed class DownloadManager : IDownloadEngine
         job.Integrity = verdict.Verdict == IntegrityVerdict.StructureOk
             ? (hashed ? "structure_and_checksum_ok" : "structure_ok")
             : "not_checked";
+        if (verdict.Verdict == IntegrityVerdict.StructureOk) verified.Add("structure");
+        if (hashed) verified.Add("readback");
+        job.Verified = string.Join(",", verified);
     }
 
     /// <summary>Read the assembled file once and compare each chunk with the hash kept while it was written.</summary>
@@ -1196,9 +1423,11 @@ public sealed class DownloadManager : IDownloadEngine
             job.Part = null;
             File.Move(job.PartPath, final, overwrite: false);
         }
-        catch (IOException e)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or PathTooLongException)
         {
             job.Committing = false;
+            if (e is UnauthorizedAccessException)
+                throw new FolderException("folder_readonly", Arabic.Sentence("folder_readonly", ("folder", job.DestDir)));
             throw new FolderException("commit_failed", Arabic.Sentence("commit_failed", ("why", e.Message)));
         }
         finally
@@ -1213,8 +1442,8 @@ public sealed class DownloadManager : IDownloadEngine
         // What actually landed on disk, not what the bar said.
         long landed = new FileInfo(final).Length;
         if (job.Total is > 0 && landed != job.Total.Value)
-            throw new FolderException("bad_file_stuck",
-                Arabic.Sentence("bad_file_stuck", ("reason", "الحجم النهائي لا يطابق ما ذكره الخادم"), ("folder", job.DestDir), ("path", final)));
+            throw new FolderException("size_mismatch",
+                Arabic.Sentence("size_mismatch", ("got", landed.ToString()), ("want", job.Total.Value.ToString())));
 
         await Task.CompletedTask.ConfigureAwait(false);
     }

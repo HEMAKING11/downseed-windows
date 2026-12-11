@@ -41,13 +41,15 @@ internal sealed class RangeClient : IDisposable
 
     public void Dispose() => _http.Dispose();
 
-    public Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, TimeSpan readTimeout, CancellationToken ct)
+    public async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, TimeSpan readTimeout, CancellationToken ct)
     {
-        // The read timeout is enforced by the caller's read loop; this is only a backstop for a server that
-        // accepts the connection and then never answers.
+        // The timeout covers the wait for the response headers. It has to be awaited here: returning the task
+        // disposed the CTS on the way out, which killed CancelAfter, and a server that accepted the connection
+        // and never answered held the row until the stall guard two minutes later. The body is bounded by the
+        // caller's own read timeout.
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         cts.CancelAfter(readTimeout);
-        return _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cts.Token);
+        return await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cts.Token).ConfigureAwait(false);
     }
 
     public sealed record Probe(bool Ranged, long? Total, string Etag, string ContentType, int Status, string? NotMediaCode);

@@ -20,6 +20,18 @@ public enum DownloadState
     Canceled,
 }
 
+/// <summary>Why a running job stopped, which the row's state alone cannot say.</summary>
+public enum StopCause
+{
+    None,
+    /// <summary>The person pressed Pause.</summary>
+    User,
+    /// <summary>The stall guard ended a connection that had sent nothing for too long.</summary>
+    Stall,
+    /// <summary>The app is closing.</summary>
+    Shutdown,
+}
+
 /// <summary>What the caller asks for. Everything the row needs to draw itself is here or on the page.</summary>
 public sealed record DownloadRequest
 {
@@ -113,6 +125,13 @@ public sealed record DownloadRow
     /// <summary>What the container check established: structure_ok, structure_and_checksum_ok, not_checked, or empty.</summary>
     public string Integrity { get; init; } = "";
 
+    /// <summary>
+    /// The checks that actually passed before the row said done, comma separated: size (the bytes on the disk
+    /// against the length the server gave), structure (the container is whole), readback (the assembled file
+    /// matches what was written into it). Empty when nothing was proved.
+    /// </summary>
+    public string Verified { get; init; } = "";
+
     public bool CanPause { get; init; }
     public bool CanResume { get; init; }
     public bool CanRetry { get; init; }
@@ -177,6 +196,18 @@ public interface IDownloadEngine : IAsyncDisposable
     /// <summary>A snapshot copy, safe to read from the UI thread.</summary>
     IReadOnlyList<DownloadRow> Rows { get; }
     DownloadRow? Get(string id);
+
+    /// <summary>
+    /// The last failure to write the queue file, or null. A queue that cannot be saved is not silent: the
+    /// window can say so, because the list it shows will not come back after a restart.
+    /// </summary>
+    string? QueueError { get; }
+
+    /// <summary>
+    /// A note about the queue file that is not an error: today, that the file was written by a newer version
+    /// of the app, so this session leaves it alone and will not save over it. Empty when there is nothing.
+    /// </summary>
+    string QueueNote { get; }
 
     EngineSettings Settings { get; }
     /// <summary>A change applies to downloads that start after it; nothing already moving is re-shaped.</summary>
