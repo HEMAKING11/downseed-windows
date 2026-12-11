@@ -18,6 +18,7 @@ public static class PosterLoader
     {
         lock (Cache) if (Cache.TryGetValue(url, out var cached)) return cached;
 
+        Diag.Log("poster: start " + url);
         await Gate.WaitAsync().ConfigureAwait(false);
         try
         {

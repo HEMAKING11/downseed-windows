@@ -813,7 +813,7 @@ public sealed partial class ShellView : UserControl
 
         SeedStates();
         ShowPage("downloads");
-        await Task.Delay(700);
+        await Task.Delay(3500);
         await CaptureAsync(Path.Combine(dir, "01-downloads-states.png"));
 
         if (RowsList.ContainerFromIndex(0) is ListViewItem first)
