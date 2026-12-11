@@ -149,6 +149,8 @@
                           </StackPanel>
                           <TextBlock Text="{x:Bind EtaText, Mode=OneWay}" FontSize="11" Foreground="{StaticResource TextMuted}"
                                      Visibility="{x:Bind HasEta, Mode=OneWay, Converter={StaticResource BoolToVis}}" />
+                          <TextBlock Text="{x:Bind MetaText, Mode=OneWay}" FontSize="11" Foreground="{StaticResource TextMuted}"
+                                     Visibility="{x:Bind HasMeta, Mode=OneWay, Converter={StaticResource BoolToVis}}" />
                           <TextBlock Text="{x:Bind ReasonText, Mode=OneWay}" FontSize="11" Foreground="{StaticResource ErrorText}" TextWrapping="Wrap" MaxLines="2"
                                      Visibility="{x:Bind HasReason, Mode=OneWay, Converter={StaticResource BoolToVis}}" />
                         </StackPanel>

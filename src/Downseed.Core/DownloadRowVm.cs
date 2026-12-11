@@ -81,7 +81,7 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     public bool ShowRetry => _row.CanRetry;
     public bool ShowCancel => _row.CanCancel;
     public bool ShowOpenFolder => _row.State is DownloadState.Done or DownloadState.Paused or DownloadState.Running or DownloadState.Failed;
-    public bool ShowProgressBar => _row.SizeKnown && _row.State is not (DownloadState.Done or DownloadState.Canceled);
+    public bool ShowProgressBar => _row.SizeKnown && _row.State is not (DownloadState.Done or DownloadState.Canceled or DownloadState.Verifying);
     public bool IsActive => _row.State is DownloadState.Running or DownloadState.Retrying or DownloadState.Verifying;
 
     public string AttemptText => _row.Attempt > 1 && _row.MaxAttempts > 0
@@ -145,6 +145,8 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         _ => "",
     };
 
+    public bool HasMeta => MetaText.Length > 0;
+
     /// <summary>The numbers under the bar: percentage, speed, time left while running; the percentage alone when stopped.</summary>
     public string MetaLine
     {
@@ -180,7 +182,7 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         nameof(ShowPause), nameof(ShowResume), nameof(ShowRetry), nameof(ShowCancel), nameof(ShowOpenFolder),
         nameof(ShowProgressBar), nameof(BarFraction), nameof(IsActive), nameof(AttemptText), nameof(HasAttempt), nameof(ReasonText), nameof(HasReason),
         nameof(PosterUrl), nameof(HasPoster), nameof(PosterLetter), nameof(EpisodeLabel), nameof(HasEpisodeLabel), nameof(Folder),
-        nameof(PrimaryAction), nameof(HasPrimaryAction), nameof(PrimaryGlyph), nameof(PercentOrEmpty), nameof(HasPercent), nameof(PrimaryActionName), nameof(ProgressAutomationName), nameof(ShowVerifyingBar), nameof(MetaText), nameof(MetaLine),
+        nameof(PrimaryAction), nameof(HasPrimaryAction), nameof(PrimaryGlyph), nameof(PercentOrEmpty), nameof(HasPercent), nameof(HasMeta), nameof(PrimaryActionName), nameof(ProgressAutomationName), nameof(ShowVerifyingBar), nameof(MetaText), nameof(MetaLine),
     };
 
     private void Raise([CallerMemberName] string? name = null)
