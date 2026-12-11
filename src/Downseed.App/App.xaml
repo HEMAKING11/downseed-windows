@@ -24,15 +24,6 @@
       <Style TargetType="TextBlock">
         <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI" />
       </Style>
-      <Style TargetType="TextBox">
-        <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI" />
-      </Style>
-      <Style TargetType="Button">
-        <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI" />
-      </Style>
-      <Style TargetType="NumberBox">
-        <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI" />
-      </Style>
 
       <local:BoolToVisibilityConverter x:Key="BoolToVis" />
       <local:ToneToBrushConverter x:Key="ToneToBrush" />

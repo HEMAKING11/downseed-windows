@@ -46,7 +46,7 @@ public partial class App : Application
         }
         catch (Exception ex)
         {
-            Diag.Log("WINDOW FAILED: " + ex);
+            Diag.Log("WINDOW FAILED: " + ex.HResult + " " + ex + " inner=" + ex.InnerException);
             throw;
         }
     }

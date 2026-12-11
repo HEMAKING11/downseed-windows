@@ -31,6 +31,20 @@ jobs:
       - name: Publish app (framework-dependent)
         run: dotnet publish src/Downseed.App/Downseed.App.csproj -c Release -r win-x64 -p:Platform=x64 -p:SelfContained=false -p:WindowsAppSDKSelfContained=false -o publish-fx --nologo
 
+      - name: Report artifact size
+        shell: pwsh
+        run: |
+          foreach ($dir in @('publish', 'publish-fx')) {
+            if (-not (Test-Path $dir)) { continue }
+            $files = Get-ChildItem $dir -Recurse -File
+            $total = ($files | Measure-Object -Property Length -Sum).Sum
+            Write-Host ("{0}: files {1}, total {2} bytes ({3:N1} MB)" -f $dir, $files.Count, $total, ($total / 1MB))
+            $zip = "$dir.zip"
+            Compress-Archive -Path "$dir\*" -DestinationPath $zip -Force
+            Write-Host ("{0}: zipped {1} bytes ({2:N1} MB)" -f $dir, (Get-Item $zip).Length, ((Get-Item $zip).Length / 1MB))
+            $files | Sort-Object Length -Descending | Select-Object -First 6 Name, @{n='MB';e={[math]::Round($_.Length/1MB,1)}} | Format-Table | Out-String | Write-Host
+          }
+
       - name: Screenshot 1366x768 Arabic
         continue-on-error: true
         shell: pwsh
