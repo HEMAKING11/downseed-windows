@@ -88,7 +88,7 @@
               <FontIcon Glyph="&#xE77F;" FontSize="15" />
             </Button>
             <Button x:Name="ScanButton" AutomationProperties.Name="فحص الرابط" Grid.Column="2" Height="38" MinWidth="96" CornerRadius="8"
-                    Background="{StaticResource Accent}" Foreground="White" BorderThickness="0" Click="ScanButton_Click" />
+                    Style="{StaticResource PrimaryButton}" Height="38" Click="ScanButton_Click" />
           </Grid>
 
           <Grid Grid.Row="2" Margin="0,14,0,0">

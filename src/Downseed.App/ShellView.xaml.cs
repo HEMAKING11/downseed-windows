@@ -409,7 +409,13 @@ public sealed partial class ShellView : UserControl
             DefaultButton = ContentDialogButton.Primary,
         };
 
-        // The dialog is part of the app, not the operating system: one accent, the same red the primary action uses.
+        // The dialog is part of the app, not the operating system: one accent, the same red the primary action uses,
+        // the same surface, and the same quiet secondary button.
+        dialog.Background = (Brush)Application.Current.Resources["Surface"];
+        dialog.BorderBrush = (Brush)Application.Current.Resources["Line"];
+        dialog.BorderThickness = new Thickness(1);
+        dialog.PrimaryButtonStyle = (Style)Application.Current.Resources["PrimaryButton"];
+        dialog.CloseButtonStyle = (Style)Application.Current.Resources["QuietButton"];
         dialog.Resources["AccentFillColorDefaultBrush"] = Application.Current.Resources["Accent"];
         dialog.Resources["AccentFillColorSecondaryBrush"] = Application.Current.Resources["Accent"];
         dialog.Resources["AccentFillColorTertiaryBrush"] = Application.Current.Resources["Accent"];
@@ -951,6 +957,12 @@ public sealed partial class ShellView : UserControl
     {
         Directory.CreateDirectory(dir);
         SizeWindow();
+        // The film shows the window as it is, not a page forced wider than the window: otherwise a dialog,
+        // which centres in the window, appears off centre in the frame.
+        Root.Width = double.NaN;
+        Root.Height = double.NaN;
+        Root.HorizontalAlignment = HorizontalAlignment.Stretch;
+        Root.VerticalAlignment = VerticalAlignment.Stretch;
         ShowPage("downloads");
 
         // A clean list: whatever the earlier runner steps left in the queue would otherwise walk into shot one.
