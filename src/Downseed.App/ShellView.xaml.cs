@@ -41,6 +41,7 @@ public sealed partial class ShellView : UserControl
         _engine = new DownloadManager(_settings);
 
         RowsList.ItemsSource = _rows;
+        RowsList.ContainerContentChanging += RowsList_ContainerContentChanging;
         _rows.CollectionChanged += (_, _) =>
         {
             RefreshEmptyState();
@@ -489,6 +490,38 @@ public sealed partial class ShellView : UserControl
     /// The poster is set here, not through an x:Bind converter in the template: that construct made the
     /// XAML compiler fail the whole app project with a masked WMC9999 (bisected on the runner, commit 234a690).
     /// </summary>
+    /// <summary>
+    /// The container is where a row's template actually exists, so the poster is set from here rather than
+    /// from an element event that may fire before the row's DataContext is attached.
+    /// </summary>
+    private void RowsList_ContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
+    {
+        if (args.InRecycleQueue) return;
+        if (args.Item is not DownloadRowVm vm) return;
+        if (args.ItemContainer is null) return;
+        var image = FindPoster(args.ItemContainer);
+        if (image is null) return;
+        if (!Uri.TryCreate(vm.PosterUrl, UriKind.Absolute, out _))
+        {
+            if (image.Parent is FrameworkElement frame) frame.Visibility = Visibility.Collapsed;
+            return;
+        }
+        _ = LoadPosterAsync(image, vm.PosterUrl);
+    }
+
+    private static Image? FindPoster(DependencyObject root)
+    {
+        var count = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(root);
+        for (var i = 0; i < count; i++)
+        {
+            var child = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(root, i);
+            if (child is Image image && image.Name == "PosterImage") return image;
+            var found = FindPoster(child);
+            if (found is not null) return found;
+        }
+        return null;
+    }
+
     private void Poster_Loaded(object sender, RoutedEventArgs e) => TryLoadPoster(sender);
 
     private void Poster_DataContextChanged(FrameworkElement sender, DataContextChangedEventArgs args) => TryLoadPoster(sender);
