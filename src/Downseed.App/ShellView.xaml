@@ -89,7 +89,7 @@
           </Grid>
 
           <Grid Grid.Row="2" Margin="0,14,0,0">
-            <ListView x:Name="RowsList" AutomationProperties.Name="قائمة التحميلات" Padding="0,0,0,8" SelectionMode="Single" IsItemClickEnabled="True" Padding="0"
+            <ListView x:Name="RowsList" AutomationProperties.Name="قائمة التحميلات" SelectionMode="Single" IsItemClickEnabled="True" Padding="0,0,0,8"
                       Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollMode="Disabled">
               <ListView.ItemContainerStyle>
                 <Style TargetType="ListViewItem">

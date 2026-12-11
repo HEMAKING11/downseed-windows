@@ -25,12 +25,17 @@ for path in SOURCES:
         known.add(match.group(1))
 
 failures = []
+
+ATTR = re.compile(r'([A-Za-z_:][A-Za-z0-9_:.\-]*)\s*=\s*"')
 for path in XAML:
     full = os.path.join(ROOT, path)
     if not os.path.exists(full):
         continue
     text = open(full, encoding="utf-8").read()
     for number, line in enumerate(text.splitlines(), 1):
+        names = ATTR.findall(line)
+        for attribute in sorted({a for a in names if names.count(a) > 1}):
+            failures.append(f"{path}:{number}  attribute {attribute} appears twice on one element")
         for name in BIND.findall(line):
             if name not in known:
                 failures.append(f"{path}:{number}  x:Bind {name} - no such public property")
