@@ -8,7 +8,7 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d">
 
-  <Grid x:Name="Root" Background="{StaticResource AppBackground}" FontFamily="Segoe UI Variable Text, Segoe UI">
+  <Grid x:Name="Root" Background="{StaticResource AppBackground}">
     <Grid.RowDefinitions>
       <RowDefinition Height="36" />
       <RowDefinition Height="*" />

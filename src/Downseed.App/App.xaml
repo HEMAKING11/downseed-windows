@@ -21,6 +21,19 @@
       <SolidColorBrush x:Key="Accent" Color="#E5484D" />
       <SolidColorBrush x:Key="AccentSoft" Color="#2A1416" />
 
+      <Style TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI" />
+      </Style>
+      <Style TargetType="TextBox">
+        <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI" />
+      </Style>
+      <Style TargetType="Button">
+        <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI" />
+      </Style>
+      <Style TargetType="NumberBox">
+        <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI" />
+      </Style>
+
       <local:BoolToVisibilityConverter x:Key="BoolToVis" />
       <local:ToneToBrushConverter x:Key="ToneToBrush" />
 
@@ -33,6 +46,7 @@
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="Foreground" Value="#B0B7C0" />
         <Setter Property="FontSize" Value="14" />
+        <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI" />
       </Style>
 
       <Style x:Key="NavButton" TargetType="Button">
@@ -45,6 +59,7 @@
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="Foreground" Value="#B0B7C0" />
         <Setter Property="FontSize" Value="13" />
+        <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI" />
       </Style>
     </ResourceDictionary>
   </Application.Resources>
