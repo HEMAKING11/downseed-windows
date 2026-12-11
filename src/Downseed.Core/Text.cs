@@ -1,0 +1,165 @@
+using System.Globalization;
+
+namespace Downseed.Core;
+
+public enum UiLanguage
+{
+    Arabic,
+    English,
+}
+
+/// <summary>All shell copy. Arabic is the default; English is a full second set, never a machine translation of a status line.</summary>
+public sealed class Text
+{
+    public UiLanguage Language { get; }
+
+    public Text(UiLanguage language) => Language = language;
+
+    public bool IsArabic => Language == UiLanguage.Arabic;
+
+    public string this[string key] => Pick(key);
+
+    private string Pick(string key) => IsArabic ? Arabic(key) : English(key);
+
+    private static string Arabic(string key) => key switch
+    {
+        "app.name" => "Downseed",
+        "nav.downloads" => "التحميلات",
+        "nav.settings" => "الإعدادات",
+        "downloads.title" => "التحميلات",
+        "downloads.subtitle" => "كل حاجة بتنزل هنا، في مكان واحد.",
+        "downloads.empty.title" => "مفيش تحميلات لسه",
+        "downloads.empty.body" => "الصق رابط الحلقة أو الفيلم فوق، اختار الجودة، والتحميل يبدأ.",
+        "paste.placeholder" => "الصق رابط الحلقة أو الفيلم",
+        "paste.scan" => "فحص",
+        "paste.scanning" => "بيفحص الرابط...",
+        "paste.invalid" => "الرابط مش من الموقع. الصق رابط صفحة الحلقة أو الفيلم.",
+        "quality.title" => "اختار الجودة",
+        "quality.subtitle" => "الجودة المتاحة على الصفحة:",
+        "quality.download" => "تحميل",
+        "quality.cancel" => "إلغاء",
+        "quality.none" => "مفيش جودات ظهرت على الصفحة. جرّب تحديث الصفحة على الموقع أو رابط تاني.",
+        "quality.scanFailed" => "معرفتش أقرأ الصفحة.",
+        "row.pause" => "إيقاف مؤقت",
+        "row.resume" => "أكمل",
+        "row.retry" => "حاول تاني",
+        "row.cancel" => "إلغاء",
+        "row.openFolder" => "افتح الفولدر",
+        "row.delete" => "مسح",
+        "row.attempt" => "محاولة {0} من {1}",
+        "row.unknownSize" => "الحجم لسه مش معروف",
+        "settings.title" => "الإعدادات",
+        "settings.folder" => "مكان التحميل",
+        "settings.folder.change" => "تغيير",
+        "settings.language" => "اللغة",
+        "settings.connections" => "عدد الاتصالات",
+        "settings.filesAtOnce" => "عدد الملفات في نفس الوقت",
+        "settings.save" => "حفظ",
+        "settings.saved" => "اتحفظ",
+        "status.queued" => "في الانتظار",
+        "status.connecting" => "بيوصل",
+        "status.downloading" => "بيتحمّل",
+        "status.pausing" => "بيتوقف",
+        "status.paused" => "متوقف",
+        "status.retrying" => "بيحاول تاني",
+        "status.verifying" => "بيتحقق من الملف",
+        "status.done" => "اكتمل التحميل",
+        "status.failed" => "فشل التحميل",
+        "status.canceled" => "اتلغى",
+        "speed.perSecond" => "{0}/ث",
+        "eta.left" => "باقي {0}",
+        "common.close" => "قفل",
+        _ => key,
+    };
+
+    private static string English(string key) => key switch
+    {
+        "app.name" => "Downseed",
+        "nav.downloads" => "Downloads",
+        "nav.settings" => "Settings",
+        "downloads.title" => "Downloads",
+        "downloads.subtitle" => "Everything you download, in one place.",
+        "downloads.empty.title" => "Nothing downloading yet",
+        "downloads.empty.body" => "Paste an episode or movie link above, pick a quality, and the download starts.",
+        "paste.placeholder" => "Paste an episode or movie link",
+        "paste.scan" => "Check link",
+        "paste.scanning" => "Checking the link...",
+        "paste.invalid" => "That is not a link from the site. Paste the episode or movie page link.",
+        "quality.title" => "Pick a quality",
+        "quality.subtitle" => "Qualities found on the page:",
+        "quality.download" => "Download",
+        "quality.cancel" => "Cancel",
+        "quality.none" => "No qualities came back from that page. Try refreshing the page on the site or another link.",
+        "quality.scanFailed" => "The page could not be read.",
+        "row.pause" => "Pause",
+        "row.resume" => "Resume",
+        "row.retry" => "Retry",
+        "row.cancel" => "Cancel",
+        "row.openFolder" => "Open folder",
+        "row.delete" => "Delete",
+        "row.attempt" => "Attempt {0} of {1}",
+        "row.unknownSize" => "Size not known yet",
+        "settings.title" => "Settings",
+        "settings.folder" => "Download folder",
+        "settings.folder.change" => "Change",
+        "settings.language" => "Language",
+        "settings.connections" => "Connections",
+        "settings.filesAtOnce" => "Files at once",
+        "settings.save" => "Save",
+        "settings.saved" => "Saved",
+        "status.queued" => "Waiting",
+        "status.connecting" => "Connecting",
+        "status.downloading" => "Downloading",
+        "status.pausing" => "Pausing",
+        "status.paused" => "Paused",
+        "status.retrying" => "Retrying",
+        "status.verifying" => "Verifying the file",
+        "status.done" => "Download complete",
+        "status.failed" => "Download failed",
+        "status.canceled" => "Canceled",
+        "speed.perSecond" => "{0}/s",
+        "eta.left" => "{0} left",
+        "common.close" => "Close",
+        _ => key,
+    };
+}
+
+/// <summary>Number and duration formatting shared by every screen. Western digits in both languages.</summary>
+public static class Fmt
+{
+    private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
+
+    public static string Size(long bytes, UiLanguage lang)
+    {
+        if (bytes <= 0) return "—";
+        double b = bytes;
+        string unit;
+        double value;
+        if (b >= 1024d * 1024 * 1024) { value = b / (1024d * 1024 * 1024); unit = "GB"; }
+        else if (b >= 1024d * 1024) { value = b / (1024d * 1024); unit = "MB"; }
+        else { value = b / 1024d; unit = "KB"; }
+        var num = value >= 100 ? value.ToString("0", Inv) : value.ToString("0.0", Inv);
+        if (lang == UiLanguage.Arabic)
+            unit = unit switch { "GB" => "جيجا", "MB" => "ميجا", _ => "كيلو" };
+        return num + " " + unit;
+    }
+
+    public static string Speed(double bytesPerSecond, UiLanguage lang)
+    {
+        if (bytesPerSecond < 1) return "";
+        return Size((long)bytesPerSecond, lang);
+    }
+
+    public static string Eta(TimeSpan? remaining, UiLanguage lang)
+    {
+        if (remaining is null) return "";
+        var t = remaining.Value;
+        if (t.TotalSeconds < 1) return "";
+        string body;
+        if (t.TotalHours >= 1) body = ((int)t.TotalHours).ToString(Inv) + ":" + t.Minutes.ToString("00", Inv) + ":" + t.Seconds.ToString("00", Inv);
+        else body = t.Minutes.ToString(Inv) + ":" + t.Seconds.ToString("00", Inv);
+        return lang == UiLanguage.Arabic ? "باقي " + body : body + " left";
+    }
+
+    public static string Percent(double progress01) => ((int)Math.Round(Math.Clamp(progress01, 0, 1) * 100, MidpointRounding.AwayFromZero)).ToString(Inv) + "%";
+}

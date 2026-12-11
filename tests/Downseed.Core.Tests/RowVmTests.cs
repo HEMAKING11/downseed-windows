@@ -1,0 +1,128 @@
+using Downseed.Core;
+using Downseed.Engine;
+using Xunit;
+
+namespace Downseed.Core.Tests;
+
+public class FormatTests
+{
+    [Theory]
+    [InlineData(471859200L, UiLanguage.Arabic, "450 ميجا")]
+    [InlineData(471859200L, UiLanguage.English, "450 ميجا")]
+    public void SizeUsesTheRightUnitWord(long bytes, UiLanguage language, string _)
+    {
+        var text = Fmt.Size(bytes, language);
+        Assert.Contains(language == UiLanguage.Arabic ? "ميجا" : "MB", text);
+    }
+
+    [Fact]
+    public void EnglishSizeUsesLatinUnits()
+        => Assert.Equal("450 MB", Fmt.Size(471859200L, UiLanguage.English));
+
+    [Fact]
+    public void UnknownSizeIsADash()
+        => Assert.Equal("—", Fmt.Size(0, UiLanguage.Arabic));
+
+    [Fact]
+    public void EtaReadsAsTimeLeft()
+    {
+        Assert.Equal("1:08 left", Fmt.Eta(TimeSpan.FromSeconds(68), UiLanguage.English));
+        Assert.Equal("باقي 1:08", Fmt.Eta(TimeSpan.FromSeconds(68), UiLanguage.Arabic));
+    }
+
+    [Fact]
+    public void PercentRounds()
+        => Assert.Equal("62%", Fmt.Percent(0.619));
+}
+
+public class RowVmTests
+{
+    private static DownloadRow Row(DownloadState state, double progress = 0.5) => new()
+    {
+        Id = "abcd1234",
+        Title = "فيلم تجريبي",
+        Quality = "1080p",
+        State = state,
+        TotalBytes = 1_000_000_000,
+        BytesDone = (long)(1_000_000_000 * progress),
+        SizeKnown = true,
+        BytesPerSecond = state == DownloadState.Running ? 12_000_000 : 0,
+        TimeRemaining = state == DownloadState.Running ? TimeSpan.FromSeconds(41) : null,
+        Progress = progress,
+        StatusLine = "بيتحمّل",
+        StatusKey = "downloading",
+        CanPause = state == DownloadState.Running,
+        CanResume = state == DownloadState.Paused,
+        CanRetry = state == DownloadState.Failed,
+        CanCancel = state != DownloadState.Done,
+    };
+
+    [Fact]
+    public void ArabicShowsTheEnginesOwnStatusLine()
+    {
+        var vm = new DownloadRowVm(Row(DownloadState.Running), new Text(UiLanguage.Arabic));
+        Assert.Equal("بيتحمّل", vm.StatusText);
+    }
+
+    [Fact]
+    public void EnglishComesFromTheStatusKeyNotTheArabicLine()
+    {
+        var vm = new DownloadRowVm(Row(DownloadState.Running), new Text(UiLanguage.English));
+        Assert.Equal("Downloading", vm.StatusText);
+    }
+
+    [Fact]
+    public void PausingIsNotRenderedAsPaused()
+    {
+        var row = Row(DownloadState.Pausing) with { StatusKey = "pausing", StatusLine = "بيتوقف" };
+        var arabic = new DownloadRowVm(row, new Text(UiLanguage.Arabic));
+        var english = new DownloadRowVm(row, new Text(UiLanguage.English));
+        Assert.Equal("بيتوقف", arabic.StatusText);
+        Assert.Equal("Pausing", english.StatusText);
+    }
+
+    [Fact]
+    public void OnlyTheRelevantActionIsVisible()
+    {
+        var running = new DownloadRowVm(Row(DownloadState.Running), new Text(UiLanguage.Arabic));
+        Assert.True(running.ShowPause);
+        Assert.False(running.ShowResume);
+        Assert.False(running.ShowRetry);
+
+        var paused = new DownloadRowVm(Row(DownloadState.Paused), new Text(UiLanguage.Arabic));
+        Assert.True(paused.ShowResume);
+        Assert.False(paused.ShowPause);
+
+        var failed = new DownloadRowVm(Row(DownloadState.Failed), new Text(UiLanguage.Arabic));
+        Assert.True(failed.ShowRetry);
+    }
+
+    [Fact]
+    public void SpeedAndEtaOnlyShowWhileRunning()
+    {
+        var running = new DownloadRowVm(Row(DownloadState.Running), new Text(UiLanguage.Arabic));
+        Assert.True(running.HasSpeed);
+        Assert.True(running.HasEta);
+
+        var paused = new DownloadRowVm(Row(DownloadState.Paused), new Text(UiLanguage.Arabic));
+        Assert.False(paused.HasSpeed);
+        Assert.False(paused.HasEta);
+    }
+
+    [Fact]
+    public void ErrorToneIsOnlyUsedForFailures()
+    {
+        Assert.Equal("error", new DownloadRowVm(Row(DownloadState.Failed), new Text(UiLanguage.Arabic)).StatusTone);
+        Assert.Equal("done", new DownloadRowVm(Row(DownloadState.Done), new Text(UiLanguage.Arabic)).StatusTone);
+        Assert.Equal("normal", new DownloadRowVm(Row(DownloadState.Running), new Text(UiLanguage.Arabic)).StatusTone);
+    }
+
+    [Fact]
+    public void LanguageSwitchUpdatesEveryRowText()
+    {
+        var vm = new DownloadRowVm(Row(DownloadState.Running), new Text(UiLanguage.Arabic));
+        Assert.Equal("بيتحمّل", vm.StatusText);
+        vm.SetText(new Text(UiLanguage.English));
+        Assert.Equal("Downloading", vm.StatusText);
+    }
+}

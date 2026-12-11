@@ -1,0 +1,367 @@
+using System.Text.RegularExpressions;
+using AngleSharp.Dom;
+
+namespace Downseed.Site;
+
+public sealed record FileInfo(string DirectLink, string FileName, string FileSize);
+
+public sealed record Pick(string? Url, string Why = "");
+
+public sealed record Anchor(IElement Element, string Href);
+
+/// <summary>
+/// The download-page and gateway steps, ported from the mobile scraper: page structure to a file link.
+/// Positive evidence only; ambiguity is reported and never guessed; steps are bounded; a challenge is reported, never bypassed.
+/// </summary>
+public sealed class Gateway
+{
+    private readonly Fetcher _fetch;
+    private readonly List<string> _observed = new();
+    private readonly Dictionary<string, bool> _hostVerdict = new(StringComparer.OrdinalIgnoreCase);
+
+    public Gateway(Fetcher fetch) => _fetch = fetch;
+
+    public string LastFailure { get; private set; } = "";
+
+    public IReadOnlyList<string> Observed => _observed;
+
+    public void Observe(params string[] urls)
+    {
+        _observed.Clear();
+        foreach (var url in urls.Where(u => !string.IsNullOrWhiteSpace(u))) _observed.Add(url);
+    }
+
+    public void AddObserved(string url)
+    {
+        if (!string.IsNullOrWhiteSpace(url) && !_observed.Contains(url)) _observed.Add(url);
+    }
+
+    public void ResetHostVerdicts() => _hostVerdict.Clear();
+
+    private IEnumerable<string> SiteUrls(string site) => new[] { site }.Concat(_observed);
+
+    public bool IsSite(string url, string site) => SiteUrls(site).Any(s => UrlUtils.SameFamily(url, s));
+
+    public bool IsGateway(string url, string site) => url.Length > 0 && IsSite(url, site) && Discovery.GatewayRe.IsMatch(url);
+
+    private static string Abs(string baseUrl, IElement a) => UrlUtils.Resolve(baseUrl, a.GetAttribute("href") ?? "");
+
+    private static bool Htmlish(SiteResponse r)
+    {
+        var contentType = r.Headers.TryGetValue("content-type", out var v) ? v.ToLowerInvariant() : "";
+        return contentType.Length == 0 || contentType.Contains("html") || contentType.Contains("text") || contentType.Contains("xml") || contentType.Contains("json");
+    }
+
+    /// <summary>Link from the content page to its download/quality page, scored by structure and wording.</summary>
+    public Pick FindDownloadPage(IDocument doc, string pageUrl)
+    {
+        var scores = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var a in doc.QuerySelectorAll("a[href]"))
+        {
+            var href = Abs(pageUrl, a);
+            if (!UrlUtils.IsHttp(href)) continue;
+            if (href.Split('#')[0] == pageUrl) continue;
+            var cls = Html.ClassBlob(a).ToLowerInvariant();
+            var text = Html.Text(a).ToLowerInvariant();
+            var score = 0;
+            if (Regex.IsMatch(UrlUtils.Path(href), "/download/?$")) score += 3;
+            if (cls.Contains("download", StringComparison.Ordinal)) score += 2;
+            if (text.Contains("تحميل") || text.Contains("download")) score += 1;
+            if (Regex.IsMatch(cls, "nav|next|prev|episode")) score -= 5;
+            if (score > 0) scores[href] = Math.Max(scores.TryGetValue(href, out var old) ? old : -9, score);
+        }
+
+        var ranked = scores.OrderByDescending(kv => kv.Value).ToList();
+        if (ranked.Count == 0 || ranked[0].Value < 2) return new Pick(null, "no link on the page looks like a download page");
+        if (ranked.Count > 1 && ranked[1].Value == ranked[0].Value)
+            return new Pick(null, "ambiguous: several different links look equally like the download page: " + string.Join(", ", ranked.Take(3).Select(kv => kv.Key)));
+        return new Pick(ranked[0].Key);
+    }
+
+    /// <summary>Server links grouped by quality: anchors outside nav/header/footer that are /l/&lt;base64&gt; wrappers or sit in a block with a quality.</summary>
+    public Dictionary<string, List<Anchor>> ServerCandidates(IDocument doc, string pageUrl)
+    {
+        var groups = new Dictionary<string, List<Anchor>>(StringComparer.Ordinal);
+        var order = new List<string>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var a in doc.QuerySelectorAll("a[href]"))
+        {
+            if (Html.Inside(a, "nav", "header", "footer")) continue;
+            var href = Abs(pageUrl, a);
+            if (!UrlUtils.IsHttp(href)) continue;
+            if (href.Split('#')[0] == pageUrl) continue;
+            var quality = Discovery.QualityOf(a);
+            if (Discovery.DecodeWrapperDestination(href).Length == 0 && quality == "Unknown") continue;
+            if (!seen.Add(quality + "\u0000" + href)) continue;
+            if (!groups.TryGetValue(quality, out var list))
+            {
+                list = new List<Anchor>();
+                groups[quality] = list;
+                order.Add(quality);
+            }
+            list.Add(new Anchor(a, href));
+        }
+
+        // Keep discovery order for the caller.
+        var ordered = new Dictionary<string, List<Anchor>>(StringComparer.Ordinal);
+        foreach (var q in order) ordered[q] = groups[q];
+        return ordered;
+    }
+
+    /// <summary>Follow a server link one hop at a time until a gateway URL on the observed site shows up. Bounded.</summary>
+    public async Task<(string? Gateway, List<string> Trail)> FindGatewayAsync(string href, string site, CancellationToken ct)
+    {
+        var trail = new List<string>();
+        var visited = new HashSet<string>(StringComparer.Ordinal);
+        var external = 0;
+        var url = href;
+
+        for (var i = 0; i < Fetcher.MaxRedirectHops; i++)
+        {
+            if (!visited.Add(url)) return (null, trail);
+            var (next, response) = await _fetch.HopAsync(url, ct).ConfigureAwait(false);
+            trail.Add(UrlUtils.Host(url) is { Length: > 0 } host ? host : "?");
+            if (next is null)
+            {
+                if (Htmlish(response) && response.Body.Length > 0)
+                {
+                    var baseUrl = response.Url.Length > 0 ? response.Url : url;
+                    var doc = Html.Parse(response.Body);
+                    foreach (var a in doc.QuerySelectorAll("a[href]"))
+                    {
+                        var candidate = Abs(baseUrl, a);
+                        if (IsGateway(candidate, site)) return (candidate, trail);
+                    }
+                }
+                return (null, trail);
+            }
+
+            if (IsGateway(next, site)) return (next, trail);
+            if (!IsSite(next, site))
+            {
+                external++;
+                if (external > Discovery.MaxExternalHops) return (null, trail);
+            }
+            url = next;
+        }
+        return (null, trail);
+    }
+
+    /// <summary>Positive evidence only: a link whose path has a media/archive extension.</summary>
+    public Pick FinalFileHref(IDocument doc, string pageUrl)
+    {
+        var extLinks = new List<string>();
+        var extButtons = new List<string>();
+        foreach (var a in doc.QuerySelectorAll("a[href]"))
+        {
+            var href = Abs(pageUrl, a);
+            if (!UrlUtils.IsHttp(href)) continue;
+            if (Discovery.FileExt.IsMatch(UrlUtils.Path(href)))
+            {
+                if (Discovery.ButtonLike(a)) extButtons.Add(href);
+                else extLinks.Add(href);
+            }
+        }
+        var pool = (extButtons.Count > 0 ? extButtons : extLinks).Distinct().ToList();
+        return pool.Count switch
+        {
+            1 => new Pick(pool[0]),
+            > 1 => new Pick(null, "ambiguous: several different file links on the page"),
+            _ => new Pick(null),
+        };
+    }
+
+    /// <summary>Last resort: one extensionless button-like external link and a visible file size on the same page.</summary>
+    public string? LooseFileHref(IDocument doc, string pageUrl, string site)
+    {
+        if (!Discovery.HasPositiveSize(Html.Text(doc.Body ?? doc.DocumentElement))) return null;
+        static string Norm(string u) => u.Split('#')[0].TrimEnd('/');
+        var found = doc.QuerySelectorAll("a[href]")
+            .Select(a => (Href: Abs(pageUrl, a), Element: a))
+            .Where(t => UrlUtils.IsHttp(t.Href) && Discovery.ButtonLike(t.Element) && !IsSite(t.Href, site) && Norm(t.Href) != Norm(pageUrl))
+            .Select(t => t.Href)
+            .Distinct()
+            .ToList();
+        return found.Count == 1 ? found[0] : null;
+    }
+
+    public Pick NextStepHref(IDocument doc, string pageUrl, string site, HashSet<string> visited)
+    {
+        var currentPath = UrlUtils.Path(pageUrl);
+        var currentQuery = Uri.TryCreate(pageUrl, UriKind.Absolute, out var u) ? u.Query : "";
+        var scored = new Dictionary<string, int>(StringComparer.Ordinal);
+        var labels = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        foreach (var a in doc.QuerySelectorAll("a[href]"))
+        {
+            var href = Abs(pageUrl, a);
+            if (visited.Contains(href) || !UrlUtils.IsHttp(href) || !IsSite(href, site)) continue;
+            var score = 0;
+            if (Discovery.ButtonLike(a)) score += 2;
+            var hrefQuery = Uri.TryCreate(href, UriKind.Absolute, out var hu) ? hu.Query : "";
+            if (UrlUtils.Path(href) == currentPath && hrefQuery != currentQuery && hrefQuery.Contains(currentQuery, StringComparison.Ordinal)) score += 2;
+            if (score >= 2)
+            {
+                scored[href] = Math.Max(scored.TryGetValue(href, out var old) ? old : 0, score);
+                if (!labels.ContainsKey(href)) labels[href] = Html.Text(a).Trim();
+            }
+        }
+
+        if (scored.Count == 0) return new Pick(null, "no next-step or file button found");
+        var ranked = scored.OrderByDescending(kv => kv.Value).ToList();
+        if (ranked.Count > 1 && ranked[1].Value == ranked[0].Value)
+            return new Pick(null, "ambiguous next step: " + string.Join(", ", ranked.Take(3).Select(kv => Short(kv.Key) + (labels.TryGetValue(kv.Key, out var l) && l.Length > 0 ? " [" + l + "]" : ""))));
+        return new Pick(ranked[0].Key);
+    }
+
+    public (string Name, string? Size) ExtractFileDetails(IDocument doc, string fileLink)
+    {
+        var name = Html.Collapse(doc.QuerySelector(".TitleCenteral h3 span")?.TextContent);
+        if (name.Length == 0) name = "";
+        var size = Html.Collapse(doc.QuerySelector(".TitleCenteral h3:nth-of-type(2) span")?.TextContent);
+        if (size.Length == 0)
+        {
+            var m = Regex.Match(Html.Text(doc.Body ?? doc.DocumentElement), "([\\d.,]+\\s*(?:MB|GB|KB|ميجا\\s*بايت|جيجا\\s*بايت|كيلو\\s*بايت))", RegexOptions.IgnoreCase);
+            if (m.Success) size = m.Groups[1].Value;
+        }
+        if (size.Length > 0 && !Discovery.HasPositiveSize(size)) size = "";
+        if (name.Length == 0)
+        {
+            name = fileLink.Length > 0
+                ? Uri.UnescapeDataString(UrlUtils.Path(fileLink).Split('/')[^1])
+                : "unknown";
+        }
+        return (name, size.Length > 0 ? size : null);
+    }
+
+    private static string Short(string url)
+    {
+        var host = UrlUtils.Host(url);
+        if (host.Length == 0) return url.Length > 40 ? url[..40] : url;
+        var path = Uri.UnescapeDataString(UrlUtils.Path(url));
+        if (path.Length > 40) path = path[..40] + "…";
+        return host + path;
+    }
+
+    private static string PageNote(IDocument doc, SiteResponse response)
+    {
+        var title = Regex.Replace(doc.Title ?? "", "\\s+", " ").Trim();
+        if (title.Length > 60) title = title[..60];
+        var body = Regex.Replace(Html.Collapse(doc.Body?.TextContent), "\\s+", " ").Trim();
+        if (body.Length > 80) body = body[..80];
+        var host = UrlUtils.Host(response.Url) is { Length: > 0 } h ? h : "?";
+        return " [page: HTTP " + response.Status + ", " + host + ", " + doc.QuerySelectorAll("a[href]").Length + " links"
+            + (title.Length > 0 ? ", title \"" + title + "\"" : "")
+            + (body.Length > 0 ? ", text \"" + body + "\"" : "") + "]";
+    }
+
+    /// <summary>Walk the gateway pages (bounded) until the final file link. Null plus LastFailure otherwise.</summary>
+    public async Task<FileInfo?> FollowGatewayAsync(string gatewayLink, string site, CancellationToken ct)
+    {
+        var visited = new HashSet<string>(StringComparer.Ordinal) { gatewayLink };
+        var url = gatewayLink;
+
+        for (var step = 1; step <= Discovery.MaxGatewaySteps + 1; step++)
+        {
+            var response = await _fetch.GetAsync(url, follow: true, ct).ConfigureAwait(false);
+            var actual = response.Url.Length > 0 ? response.Url : url;
+            if (PlaceholderPage.Matches(response.Body))
+            {
+                LastFailure = "gateway step " + step + ": the host answered with its placeholder page (it expects a Referer or a browser visit); nothing was guessed";
+                return null;
+            }
+            if (actual != url && !visited.Add(actual))
+            {
+                LastFailure = "gateway step " + step + ": redirect loop";
+                return null;
+            }
+            visited.Add(actual);
+            url = actual;
+
+            var doc = Html.Parse(Htmlish(response) ? response.Body : "");
+            var (file, why) = FinalFileHref(doc, url);
+            if (why.Length > 0)
+            {
+                LastFailure = "gateway step " + step + ": " + why + PageNote(doc, response);
+                return null;
+            }
+            if (file is not null)
+            {
+                var (name, size) = ExtractFileDetails(doc, file);
+                return new FileInfo(file.Replace(" ", "."), name, size ?? "Unknown");
+            }
+
+            var (next, why2) = NextStepHref(doc, url, site, visited);
+            if (next is null)
+            {
+                var loose = LooseFileHref(doc, url, site);
+                if (loose is not null && !why2.StartsWith("ambiguous", StringComparison.Ordinal))
+                {
+                    var (name, size) = ExtractFileDetails(doc, loose);
+                    return new FileInfo(loose.Replace(" ", "."), name, size ?? "Unknown");
+                }
+                LastFailure = "gateway step " + step + ": " + why2 + PageNote(doc, response);
+                return null;
+            }
+            visited.Add(next);
+            url = next;
+        }
+
+        LastFailure = "gateway chain deeper than " + Discovery.MaxGatewaySteps + " steps";
+        return null;
+    }
+
+    /// <summary>Try one quality's server links in a discovered order; keep the first whose redirect chain returns a file.</summary>
+    public async Task<FileInfo?> DownloadInfoAsync(IReadOnlyList<Anchor> candidates, string referer, string site, CancellationToken ct)
+    {
+        var ordered = candidates
+            .Select((anchor, index) => (anchor, index))
+            .OrderBy(t => HostVerdict(HostOf(t.anchor.Element, t.anchor.Href)) ? 0 : 1)
+            .ThenByDescending(t => Discovery.RankHintScore(t.anchor.Element))
+            .ThenBy(t => t.index)
+            .Take(8)
+            .ToList();
+
+        var failed = new List<string>();
+        foreach (var (anchor, _) in ordered)
+        {
+            var host = HostOf(anchor.Element, anchor.Href);
+            try
+            {
+                var (gateway, _) = await FindGatewayAsync(anchor.Href, site, ct).ConfigureAwait(false);
+                if (gateway is null)
+                {
+                    failed.Add(host + ": no gateway");
+                    continue;
+                }
+                var info = await FollowGatewayAsync(gateway, site, ct).ConfigureAwait(false);
+                if (info is not null)
+                {
+                    _hostVerdict[host] = true;
+                    return info;
+                }
+                failed.Add(host + ": " + (LastFailure.Length > 0 ? LastFailure : "chain broke"));
+            }
+            catch (SiteHttpException ex) when (ex.Kind == SiteFailureKind.Refused)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                failed.Add(host + ": error " + ex.GetType().Name);
+            }
+        }
+
+        LastFailure = "no server link produced a file; " + (failed.Count > 0 ? string.Join("; ", failed) : "no candidates");
+        return null;
+    }
+
+    private bool HostVerdict(string host) => _hostVerdict.TryGetValue(host, out var ok) && ok;
+
+    private static string HostOf(IElement a, string href)
+    {
+        var destination = Discovery.DecodeWrapperDestination(href);
+        return UrlUtils.Host(destination.Length > 0 ? destination : href) is { Length: > 0 } host ? host : "?";
+    }
+}

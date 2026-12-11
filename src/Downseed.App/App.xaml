@@ -1,0 +1,51 @@
+<Application
+    x:Class="Downseed.App.App"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Downseed.App"
+    RequestedTheme="Dark">
+  <Application.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
+      </ResourceDictionary.MergedDictionaries>
+
+      <SolidColorBrush x:Key="AppBackground" Color="#0B0C0F" />
+      <SolidColorBrush x:Key="SidebarBackground" Color="#101216" />
+      <SolidColorBrush x:Key="Surface" Color="#14161B" />
+      <SolidColorBrush x:Key="SurfaceHover" Color="#191C22" />
+      <SolidColorBrush x:Key="Line" Color="#22262E" />
+      <SolidColorBrush x:Key="TextPrimary" Color="#EDEEF1" />
+      <SolidColorBrush x:Key="TextSecondary" Color="#98A0AA" />
+      <SolidColorBrush x:Key="TextMuted" Color="#6E7681" />
+      <SolidColorBrush x:Key="Accent" Color="#E5484D" />
+      <SolidColorBrush x:Key="AccentSoft" Color="#2A1416" />
+
+      <local:BoolToVisibilityConverter x:Key="BoolToVis" />
+      <local:ToneToBrushConverter x:Key="ToneToBrush" />
+
+      <Style x:Key="RowIconButton" TargetType="Button">
+        <Setter Property="Width" Value="32" />
+        <Setter Property="Height" Value="30" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="CornerRadius" Value="6" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Foreground" Value="#B0B7C0" />
+        <Setter Property="FontSize" Value="14" />
+      </Style>
+
+      <Style x:Key="NavButton" TargetType="Button">
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="HorizontalContentAlignment" Value="Right" />
+        <Setter Property="Height" Value="38" />
+        <Setter Property="Padding" Value="12,0" />
+        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Foreground" Value="#B0B7C0" />
+        <Setter Property="FontSize" Value="13" />
+      </Style>
+    </ResourceDictionary>
+  </Application.Resources>
+</Application>

@@ -1,0 +1,110 @@
+using System.ComponentModel;
+using System.Runtime.CompilerServices;
+using Downseed.Engine;
+
+namespace Downseed.Core;
+
+/// <summary>
+/// One downloads row on screen. It copies an engine snapshot and never derives a state from counters:
+/// the state comes from <see cref="DownloadRow.State"/>, the status words from StatusLine (Arabic) or StatusKey (English).
+/// </summary>
+public sealed class DownloadRowVm : INotifyPropertyChanged
+{
+    private DownloadRow _row;
+    private Text _text;
+
+    public DownloadRowVm(DownloadRow row, Text text)
+    {
+        _row = row;
+        _text = text;
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    public DownloadRow Row => _row;
+    public string Id => _row.Id;
+
+    public void Apply(DownloadRow row)
+    {
+        _row = row;
+        RaiseAll();
+    }
+
+    public void SetText(Text text)
+    {
+        _text = text;
+        RaiseAll();
+    }
+
+    public string Title => string.IsNullOrWhiteSpace(_row.Title) ? "—" : _row.Title;
+
+    public string Quality => _row.Quality;
+
+    public string SizeText => _row.SizeKnown && _row.TotalBytes > 0
+        ? Fmt.Size(_row.TotalBytes, _text.Language)
+        : _text["row.unknownSize"];
+
+    public double ProgressValue => Math.Clamp(_row.Progress, 0, 1) * 100;
+
+    public string PercentText => Fmt.Percent(_row.Progress);
+
+    public string SpeedText => _row.State == DownloadState.Running && _row.BytesPerSecond >= 1
+        ? string.Format(_text["speed.perSecond"], Fmt.Speed(_row.BytesPerSecond, _text.Language))
+        : "";
+
+    public string EtaText => _row.State == DownloadState.Running ? Fmt.Eta(_row.TimeRemaining, _text.Language) : "";
+
+    public bool HasSpeed => SpeedText.Length > 0;
+    public bool HasEta => EtaText.Length > 0;
+
+    public string StatusText => _text.IsArabic
+        ? (string.IsNullOrWhiteSpace(_row.StatusLine) ? _text["status." + _row.StatusKey] : _row.StatusLine)
+        : _text["status." + _row.StatusKey];
+
+    /// <summary>error | done | normal. The row paints one accent for errors and nothing else.</summary>
+    public string StatusTone => _row.State switch
+    {
+        DownloadState.Failed => "error",
+        DownloadState.Done => "done",
+        _ => "normal",
+    };
+
+    public bool ShowPause => _row.CanPause;
+    public bool ShowResume => _row.CanResume;
+    public bool ShowRetry => _row.CanRetry;
+    public bool ShowCancel => _row.CanCancel;
+    public bool ShowOpenFolder => _row.State is DownloadState.Done or DownloadState.Paused or DownloadState.Running or DownloadState.Failed;
+    public bool ShowProgressBar => _row.State is not (DownloadState.Done or DownloadState.Canceled);
+    public bool IsActive => _row.State is DownloadState.Running or DownloadState.Retrying or DownloadState.Verifying;
+
+    public string AttemptText => _row.Attempt > 1 && _row.MaxAttempts > 0
+        ? string.Format(_text["row.attempt"], _row.Attempt, _row.MaxAttempts)
+        : "";
+
+    public bool HasAttempt => AttemptText.Length > 0;
+
+    public string PosterUrl => _row.PosterUrl;
+    public bool HasPoster => !string.IsNullOrWhiteSpace(_row.PosterUrl);
+
+    public string EpisodeLabel => _row.EpisodeLabel ?? "";
+    public bool HasEpisodeLabel => EpisodeLabel.Length > 0;
+
+    public string Folder => _row.Folder;
+
+    private void RaiseAll()
+    {
+        foreach (var name in Names) Raise(name);
+    }
+
+    private static readonly string[] Names =
+    {
+        nameof(Title), nameof(Quality), nameof(SizeText), nameof(ProgressValue), nameof(PercentText),
+        nameof(SpeedText), nameof(EtaText), nameof(HasSpeed), nameof(HasEta), nameof(StatusText), nameof(StatusTone),
+        nameof(ShowPause), nameof(ShowResume), nameof(ShowRetry), nameof(ShowCancel), nameof(ShowOpenFolder),
+        nameof(ShowProgressBar), nameof(IsActive), nameof(AttemptText), nameof(HasAttempt),
+        nameof(PosterUrl), nameof(HasPoster), nameof(EpisodeLabel), nameof(HasEpisodeLabel), nameof(Folder),
+    };
+
+    private void Raise([CallerMemberName] string? name = null)
+        => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+}
