@@ -16,10 +16,13 @@ public sealed partial class BoolToVisibilityConverter : IValueConverter
 /// <summary>A 0..1 fraction as a star width, so a bar can be drawn with two columns and no measuring.</summary>
 public sealed partial class FractionToLengthConverter : IValueConverter
 {
+    /// <summary>True for the empty part of the bar.</summary>
+    public bool Rest { get; set; }
+
     public object Convert(object value, Type targetType, object parameter, string language)
     {
         var fraction = value is double d && !double.IsNaN(d) ? Math.Clamp(d, 0, 1) : 0;
-        if ((parameter as string) == "rest") fraction = 1 - fraction;
+        if (Rest) fraction = 1 - fraction;
         return new GridLength(fraction, GridUnitType.Star);
     }
 

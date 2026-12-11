@@ -174,7 +174,7 @@
                               Visibility="{x:Bind ShowProgressBar, Mode=OneWay, Converter={StaticResource BoolToVis}}">
                           <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="{x:Bind BarFraction, Mode=OneWay, Converter={StaticResource BarLength}}" />
-                            <ColumnDefinition Width="{x:Bind BarFraction, Mode=OneWay, Converter={StaticResource BarLength}, ConverterParameter=rest}" />
+                            <ColumnDefinition Width="{x:Bind BarFraction, Mode=OneWay, Converter={StaticResource BarLengthRest}}" />
                           </Grid.ColumnDefinitions>
                           <Border Grid.Column="0" Background="{StaticResource Accent}" CornerRadius="2" />
                           <Border Grid.Column="1" Background="#2A303A" CornerRadius="2" />
