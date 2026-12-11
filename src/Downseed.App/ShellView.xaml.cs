@@ -1107,16 +1107,36 @@ public sealed partial class ShellView : UserControl
     {
         Root.UpdateLayout();
         if (settleMs > 0) await Task.Delay(settleMs);
-        var bitmap = new RenderTargetBitmap();
-        await bitmap.RenderAsync(Root);
-        var buffer = await bitmap.GetPixelsAsync();
-        var pixels = new byte[buffer.Length];
-        using (var reader = Windows.Storage.Streams.DataReader.FromBuffer(buffer)) reader.ReadBytes(pixels);
+
+        var (pixels, width, height) = await RenderAsync(Root);
+
+        // A ContentDialog or a flyout lives in the window's popup layer, which is not a child of the page,
+        // so rendering the page alone loses it. Render each open popup on top at its own offset: without
+        // this the film showed a dialog that was up on screen as if it had never opened.
+        var xamlRoot = Root.XamlRoot;
+        if (xamlRoot is not null)
+        {
+            foreach (var popup in VisualTreeHelper.GetOpenPopupsForXamlRoot(xamlRoot))
+            {
+                if (popup.Child is not UIElement child) continue;
+                try
+                {
+                    var offset = child.TransformToVisual(Root).TransformPoint(new Windows.Foundation.Point(0, 0));
+                    var (layer, layerWidth, layerHeight) = await RenderAsync(child);
+                    Blend(pixels, width, height, layer, layerWidth, layerHeight, (int)Math.Round(offset.X), (int)Math.Round(offset.Y));
+                    Diag.Log("capture: popup " + layerWidth + "x" + layerHeight + " at " + (int)offset.X + "," + (int)offset.Y);
+                }
+                catch (Exception ex)
+                {
+                    Diag.Log("capture: popup failed " + ex.GetType().Name);
+                }
+            }
+        }
 
         using var stream = new Windows.Storage.Streams.InMemoryRandomAccessStream();
         var encoder = await Windows.Graphics.Imaging.BitmapEncoder.CreateAsync(Windows.Graphics.Imaging.BitmapEncoder.PngEncoderId, stream);
         encoder.SetPixelData(Windows.Graphics.Imaging.BitmapPixelFormat.Bgra8, Windows.Graphics.Imaging.BitmapAlphaMode.Premultiplied,
-            (uint)bitmap.PixelWidth, (uint)bitmap.PixelHeight, 96, 96, pixels);
+            (uint)width, (uint)height, 96, 96, pixels);
         await encoder.FlushAsync();
 
         var size = (int)stream.Size;
@@ -1127,6 +1147,40 @@ public sealed partial class ShellView : UserControl
         dataReader.ReadBytes(png);
         await File.WriteAllBytesAsync(path, png);
         Diag.Log("shot written " + png.Length + " bytes to " + path);
+    }
+
+    private static async Task<(byte[] Pixels, int Width, int Height)> RenderAsync(UIElement element)
+    {
+        var bitmap = new RenderTargetBitmap();
+        await bitmap.RenderAsync(element);
+        var buffer = await bitmap.GetPixelsAsync();
+        var pixels = new byte[buffer.Length];
+        using (var reader = Windows.Storage.Streams.DataReader.FromBuffer(buffer)) reader.ReadBytes(pixels);
+        return (pixels, bitmap.PixelWidth, bitmap.PixelHeight);
+    }
+
+    /// <summary>Draws a premultiplied layer over the page pixels, clipped to the page.</summary>
+    private static void Blend(byte[] target, int targetWidth, int targetHeight, byte[] layer, int layerWidth, int layerHeight, int originX, int originY)
+    {
+        for (var y = 0; y < layerHeight; y++)
+        {
+            var row = originY + y;
+            if (row < 0 || row >= targetHeight) continue;
+            for (var x = 0; x < layerWidth; x++)
+            {
+                var column = originX + x;
+                if (column < 0 || column >= targetWidth) continue;
+                var source = (y * layerWidth + x) * 4;
+                var destination = (row * targetWidth + column) * 4;
+                var alpha = layer[source + 3] / 255.0;
+                if (alpha <= 0) continue;
+                for (var channel = 0; channel < 3; channel++)
+                {
+                    target[destination + channel] = (byte)Math.Clamp(layer[source + channel] + target[destination + channel] * (1 - alpha), 0, 255);
+                }
+                target[destination + 3] = 255;
+            }
+        }
     }
 
     private void SeedStates()

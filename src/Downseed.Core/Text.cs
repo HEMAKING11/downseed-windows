@@ -69,7 +69,7 @@ public sealed class Text
         "speed.perSecond" => "{0}/ث",
         "eta.left" => "باقي {0}",
         "common.close" => "إغلاق",
-        "reason.not_a_file" => "أعاد الخادم صفحة ويب لا ملفًا.",
+        "reason.not_a_file" => "الخادم رجّع صفحة ويب بدل الملف.",
         "reason.wrong_file" => "أرسل الخادم ملفًا مختلفًا؛ مُسح الجزء ويبدأ من الأول.",
         "reason.empty_file" => "وصل ملف فارغ.",
         "reason.file_gone" => "الملف مش موجود على الجهاز.",
