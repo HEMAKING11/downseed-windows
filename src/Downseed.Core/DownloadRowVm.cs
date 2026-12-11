@@ -99,7 +99,7 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     {
         DownloadState.Failed => "retry",
         DownloadState.Paused or DownloadState.Pausing => "resume",
-        DownloadState.Running or DownloadState.Retrying or DownloadState.Queued => "pause",
+        DownloadState.Running or DownloadState.Retrying => "pause",
         DownloadState.Done => "openfile",
         _ => "",
     };

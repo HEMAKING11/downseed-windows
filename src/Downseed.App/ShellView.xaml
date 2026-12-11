@@ -176,7 +176,8 @@
 
                       <!-- One bar, one geometry: it spans the card on every row, so two rows at 50% draw the same length. -->
                       <Grid Grid.Row="1" Height="6">
-                        <Border BorderBrush="#5A6472" BorderThickness="1" CornerRadius="3" />
+                        <Border BorderBrush="#5A6472" BorderThickness="1" CornerRadius="3"
+                                Visibility="{x:Bind ShowProgressBar, Mode=OneWay, Converter={StaticResource BoolToVis}}" />
                         <Grid Visibility="{x:Bind ShowProgressBar, Mode=OneWay, Converter={StaticResource BoolToVis}}">
                           <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="{x:Bind BarFraction, Mode=OneWay, Converter={StaticResource BarLength}}" />
