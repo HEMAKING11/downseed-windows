@@ -41,7 +41,11 @@ public sealed partial class ShellView : UserControl
         _engine = new DownloadManager(_settings);
 
         RowsList.ItemsSource = _rows;
-        _rows.CollectionChanged += (_, _) => RefreshEmptyState();
+        _rows.CollectionChanged += (_, _) =>
+        {
+            RefreshEmptyState();
+            UpdateSidebarStats();
+        };
 
         WireEngine();
         ApplyLanguage();

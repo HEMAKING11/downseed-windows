@@ -45,6 +45,9 @@ jobs:
             $files | Sort-Object Length -Descending | Select-Object -First 6 Name, @{n='MB';e={[math]::Round($_.Length/1MB,1)}} | Format-Table | Out-String | Write-Host
           }
 
+      - name: Bindings exist
+        run: python tools/bind-check.py .
+
       - name: Accessibility gate (reports; becomes blocking at zero)
         continue-on-error: true
         run: python tools/a11y-check.py .

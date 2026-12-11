@@ -4,22 +4,32 @@
 Static checks over the app's XAML and C# that fail loudly on the things a
 screen reader, a keyboard and an Arabic reader all depend on:
 
-  1. every interactive control has an accessible name (AutomationProperties.Name
-     or a visible text label), and icon-only buttons are named explicitly;
-  2. the row list exposes a name per row and a real progress value;
-  3. no Arabic UI string is hardcoded outside the Text catalogue, and the Arabic
-     and English catalogues carry the same keys;
-  4. text that holds a file path is pinned LTR inside an RTL line;
-  5. every foreground/background pair in the palette meets WCAG AA.
+  A  names      every interactive control has an accessible name, either
+                AutomationProperties.Name in XAML (literal or binding) or
+                AutomationProperties.SetName for it in code; rows carry their
+                own name; progress is a real ProgressBar; the row does not
+                cost a Tab stop per action; the row menu and the list keys exist.
+  C  copy       no Arabic UI string hardcoded in C#, no accessible name frozen
+                in Arabic in XAML, Arabic and English catalogues carry the same
+                keys, and a row's reason goes through the catalogue.
+  R  rtl        paths are pinned LTR, dialogs take the window's flow direction,
+                the title bar does not mirror and reserves the caption insets.
+  K  contrast   every foreground/background pair the app actually paints meets
+                WCAG AA, including the converter's own colours, the accent as a
+                fill, the progress fill against its track, and the selected
+                navigation state.
 
 Usage:  python3 a11y-check.py <repo-root>
 Exit code 0 when clean, 1 when anything failed. No dependencies.
 """
+import glob
 import os
 import re
 import sys
 
 FAIL = []
+CONTROL_TAGS = ["Button", "TextBox", "NumberBox", "CheckBox", "ComboBox",
+                "ToggleSwitch", "RadioButton", "Slider", "HyperlinkButton"]
 
 
 def fail(check, where, msg):
@@ -31,128 +41,94 @@ def read(path):
         return f.read()
 
 
-# --------------------------------------------------------------------------- xaml
-CONTROL_TAGS = ["Button", "TextBox", "NumberBox", "CheckBox", "ComboBox",
-                "ToggleSwitch", "RadioButton", "Slider", "ListView", "HyperlinkButton"]
-# Controls whose accessible name cannot come from their own text content.
-ICON_ONLY = re.compile(r"<(Button|HyperlinkButton)\b[^>]*>\s*<FontIcon\b", re.S)
+def app_cs(root):
+    return {p: read(p) for p in glob.glob(os.path.join(root, "src/Downseed.App/*.cs"))}
 
 
-def xaml_controls(src, name):
-    """Yield (tag, line, block) for each interactive control in a XAML file."""
-    for m in re.finditer(r"<(%s)\b(.*?)(/>|>(.*?)</\1>)" % "|".join(CONTROL_TAGS),
-                         src, re.S):
-        tag, attrs, block = m.group(1), m.group(2), m.group(4) or ""
-        line = src[: m.start()].count("\n") + 1
-        yield tag, line, attrs, block, m.group(0)
-
-
-def has_name(attrs, block):
-    if "AutomationProperties.Name" in attrs:
-        return True
-    # A control whose content is plain text gets its name from that text.
-    text = re.sub(r"<[^>]+>", "", block).strip()
-    return bool(text)
+# ------------------------------------------------------------------ A: names
+def xaml_controls(src):
+    for m in re.finditer(r"<(%s)\b(.*?)(/>|>(.*?)</\1>)" % "|".join(CONTROL_TAGS), src, re.S):
+        yield m.group(1), src[: m.start()].count("\n") + 1, m.group(2), m.group(4) or ""
 
 
 def check_names(root):
     path = os.path.join(root, "src/Downseed.App/ShellView.xaml")
     src = read(path)
-    for tag, line, attrs, block, whole in xaml_controls(src, path):
-        if tag in ("ListView",):
+    code = "\n".join(app_cs(root).values())
+    named_in_code = set(re.findall(r"AutomationProperties\.SetName\(\s*(\w+)", code))
+
+    for tag, line, attrs, block in xaml_controls(src):
+        if tag == "ListView":
             continue
-        if not has_name(attrs, block):
-            kind = "icon-only" if re.search(r"<FontIcon\b", block) else "no label"
-            fail("A1 name", "%s:%d" % (path, line),
-                 "<%s> has no accessible name (%s)" % (tag, kind))
+        if "AutomationProperties.Name" in attrs:
+            continue
+        name = re.search(r'x:Name="(\w+)"', attrs)
+        if name and name.group(1) in named_in_code:
+            continue
+        if re.sub(r"<[^>]+>", "", block).strip():
+            continue  # its own text is its name
+        kind = "icon-only" if re.search(r"<FontIcon\b", block) else "no label"
+        fail("A1 name", "%s:%d" % (path, line), "<%s> has no accessible name (%s)" % (tag, kind))
 
-    # Rows: the ListViewItem container needs a name of its own; a DataTemplate root
-    # does not become the item's name.
-    if "AutomationProperties.Name" not in src.split("<ListView.ItemContainerStyle>")[1].split("</ListView.ItemContainerStyle>")[0] \
-            if "<ListView.ItemContainerStyle>" in src else True:
-        fail("A2 row name", "%s" % path,
-             "ListViewItem container style sets no AutomationProperties.Name: rows "
-             "are announced from the data object (no ToString) or not at all")
+    style = src.split("<ListView.ItemContainerStyle>")[1].split("</ListView.ItemContainerStyle>")[0] \
+        if "<ListView.ItemContainerStyle>" in src else ""
+    if "AutomationProperties.Name" not in style:
+        fail("A2 row name", path,
+             "the ListViewItem container style sets no AutomationProperties.Name: rows are "
+             "announced from the data object, which has no ToString")
 
-    # Progress: a drawn bar reports no value to UIA.
-    if "<ProgressBar" not in src and "ShowProgressBar" in src:
-        fail("A3 progress", "%s" % path,
-             "the row progress is drawn from two Borders, not a ProgressBar, so UIA "
-             "gets no RangeValuePattern and the bar has no name")
+    if "<ProgressBar" not in src:
+        fail("A3 progress", path,
+             "the row progress is not a ProgressBar, so UIA gets no value for it")
+    elif "AutomationProperties.Name" not in src.split("<ProgressBar", 1)[1][:400]:
+        fail("A3 progress", path, "the ProgressBar carries no accessible name")
 
-    # Tab stops per row.
     tpl = src.split("<ListView.ItemTemplate>")[1].split("</ListView.ItemTemplate>")[0] \
         if "<ListView.ItemTemplate>" in src else ""
     stops = len(re.findall(r"<Button\b", tpl))
     if stops > 2:
-        fail("A4 tab stops", "%s" % path,
-             "%d tab-stoppable buttons inside every row template: a list of 30 rows is "
-             "%d Tab presses end to end" % (stops, stops * 30))
+        fail("A4 tab stops", path,
+             "%d tab-stoppable buttons inside every row template: a list of 30 rows is %d Tab "
+             "presses end to end" % (stops, stops * 30))
 
-    # Row keyboard: no context menu, no Enter/Space handling.
-    if "MenuFlyout" not in src:
-        fail("A5 keyboard", "%s" % path,
-             "no MenuFlyout anywhere: Shift+F10 / the Menu key opens nothing on a row")
-    code = read(os.path.join(root, "src/Downseed.App/ShellView.xaml.cs"))
-    if not re.search(r"(RowsList|ListView)[^\n]*KeyDown|KeyboardAccelerator", code + src):
+    if "MenuFlyout" not in code and "MenuFlyout" not in src:
+        fail("A5 menu", path, "no MenuFlyout anywhere: a row has no context menu at all")
+    keys = code + src
+    if not re.search(r"(RowsList|ListView)[^\n]*KeyDown|KeyDown=\"RowsList|ContextRequested|KeyboardAccelerator", keys):
         fail("A5 keyboard", "src/Downseed.App/ShellView.xaml.cs",
              "nothing handles Enter/Space/Shift+F10 on the row list")
+    if "VirtualKey.Menu" not in code and "VirtualKey.F10" not in code and "ContextRequested" not in code:
+        fail("A5 keyboard", "src/Downseed.App/ShellView.xaml.cs",
+             "the row menu has no keyboard route (Shift+F10 / the Menu key / ContextRequested)")
 
 
-def check_rtl(root):
-    app = os.path.join(root, "src/Downseed.App/ShellView.xaml")
-    src = read(app)
-    # Path text inside an RTL line must be pinned LTR or bidi reorders it.
-    for m in re.finditer(r'<TextBlock[^>]*x:Name="(FolderText|PathText)"[^>]*>', src):
-        if "FlowDirection" not in m.group(0):
-            fail("R1 bidi path", "%s:%d" % (app, src[: m.start()].count("\n") + 1),
-                 "<TextBlock x:Name=\"%s\"> holds a file path but keeps the RTL flow "
-                 "direction: bidi reorders the segments" % m.group(1))
-    # A ContentDialog is not in the page's flow-direction tree.
-    code = read(os.path.join(root, "src/Downseed.App/ShellView.xaml.cs"))
-    dialogs = code.count("new ContentDialog")
-    withdir = len(re.findall(r"new ContentDialog\s*\{[^}]*FlowDirection", code, re.S))
-    if dialogs and withdir < dialogs:
-        fail("R2 dialog rtl", "src/Downseed.App/ShellView.xaml.cs",
-             "%d of %d ContentDialogs set no FlowDirection: they open LTR inside an "
-             "Arabic window" % (dialogs - withdir, dialogs))
-    # The title bar is chrome: it must not mirror, and it must reserve the caption area.
-    tb = src.split('x:Name="TitleBar"')[0].rsplit("<Grid", 1)[-1]
-    if 'FlowDirection="LeftToRight"' not in src.split('x:Name="TitleBar"')[1][:400]:
-        fail("R3 titlebar", "%s" % app,
-             "the title bar grid mirrors with the content; its controls move under the "
-             "system caption buttons (right on LTR Windows, left on RTL Windows)")
-    if "RightInset" not in code and "LeftInset" not in code:
-        fail("R3 titlebar", "src/Downseed.App/ShellView.xaml.cs",
-             "nothing reserves AppWindow.TitleBar.LeftInset/RightInset: title-bar "
-             "content sits under the caption buttons")
-
-
+# ------------------------------------------------------------------ C: copy
 def check_copy(root):
-    code = read(os.path.join(root, "src/Downseed.App/ShellView.xaml.cs"))
-    # Demo rows exist only for the screenshot run; their titles are not UI copy.
-    seed = code.split("private void SeedStates()")[-1]
-    seed_start = code[: code.index("private void SeedStates()")].count("\n") + 1
-    seed_end = code.index("private void SeedStates()") + len(seed)
-    arabic = re.compile(r'"([^"\n]*[\u0600-\u06FF][^"\n]*)"')
-    offset = 0
-    for i, line in enumerate(code.split("\n"), 1):
-        start = offset
-        offset += len(line) + 1
-        if line.strip().startswith("//"):
-            continue
-        if seed_start <= i <= code.count("\n"):
-            # inside the screenshot seeds: demo titles, not shipped copy
-            if start >= code.index("private void SeedStates()"):
+    for path, code in app_cs(root).items():
+        arabic = re.compile(r'"([^"\n]*[\u0600-\u06FF][^"\n]*)"')
+        seed = code.find("private void SeedStates()")
+        for i, line in enumerate(code.split("\n"), 1):
+            start = sum(len(x) + 1 for x in code.split("\n")[: i - 1])
+            if line.strip().startswith("//"):
                 continue
-        for m in arabic.finditer(line):
-            if "ArabicButton.Content" in line or "EnglishButton.Content" in line:
-                continue  # a language's own name is the same in both
-            fail("C1 hardcoded", "src/Downseed.App/ShellView.xaml.cs:%d" % i,
-                 "Arabic UI text outside the Text catalogue: %s" % m.group(1)[:40])
-        for m in re.finditer(r'_text\.IsArabic\s*\?\s*"', line):
-            fail("C1 hardcoded", "src/Downseed.App/ShellView.xaml.cs:%d" % i,
-                 "language picked inline instead of a Text key")
+            if seed >= 0 and start >= seed:
+                continue  # screenshot seeds are demo data, not shipped copy
+            for m in arabic.finditer(line):
+                if "ArabicButton" in line or "EnglishButton" in line:
+                    continue  # a language's own name is the same in both
+                fail("C1 hardcoded", "%s:%d" % (path, i),
+                     "Arabic UI text outside the Text catalogue: %s" % m.group(1)[:40])
+            if re.search(r'_text\.IsArabic\s*\?\s*"', line):
+                fail("C1 hardcoded", "%s:%d" % (path, i),
+                     "language picked inline instead of a Text key")
+
+    xaml = read(os.path.join(root, "src/Downseed.App/ShellView.xaml"))
+    for m in re.finditer(r'AutomationProperties\.Name="([^"]*)"', xaml):
+        if re.search(r"[\u0600-\u06FF]", m.group(1)):
+            fail("C4 name language", "src/Downseed.App/ShellView.xaml:%d"
+                 % (xaml[: m.start()].count("\n") + 1),
+                 "accessible name frozen in Arabic (%r): it stays Arabic after the English switch"
+                 % m.group(1)[:30])
 
     text = read(os.path.join(root, "src/Downseed.Core/Text.cs"))
     ar = text.split("private static string Arabic")[1].split("private static string English")[0]
@@ -164,19 +140,49 @@ def check_copy(root):
     for k in sorted(ekeys - akeys):
         fail("C2 parity", "src/Downseed.Core/Text.cs", "key %r is English-only" % k)
 
-    # Engine reasons reach the row as Arabic sentences only.
-    if "ReasonArabic" in read(os.path.join(root, "src/Downseed.Core/DownloadRowVm.cs")):
+    vm = read(os.path.join(root, "src/Downseed.Core/DownloadRowVm.cs"))
+    reason = re.search(r"public string ReasonText[^\n]*", vm)
+    if reason and "_text.Reason(" not in reason.group(0):
         fail("C3 reason", "src/Downseed.Core/DownloadRowVm.cs",
-             "ReasonText returns the engine's Arabic sentence for both languages: "
-             "English rows show Arabic failure reasons")
+             "ReasonText does not go through the catalogue: English rows get the Arabic sentence")
 
 
-# --------------------------------------------------------------------------- colour
-def hexes(src):
-    return {m.group(1): m.group(2) for m in
-            re.finditer(r'x:Key="([\w]+)"\s+Color="(#[0-9A-Fa-f]{6,8})"', src)}
+# ------------------------------------------------------------------ R: rtl
+def check_rtl(root):
+    path = os.path.join(root, "src/Downseed.App/ShellView.xaml")
+    src = read(path)
+    code = "\n".join(app_cs(root).values())
+
+    for m in re.finditer(r'<TextBlock[^>]*x:Name="(FolderText|PathText)"[^>]*>', src):
+        if "FlowDirection" not in m.group(0):
+            fail("R1 bidi path", "%s:%d" % (path, src[: m.start()].count("\n") + 1),
+                 "this TextBlock holds a file path but keeps the RTL flow direction: bidi "
+                 "reorders the segments")
+
+    dialogs = code.count("new ContentDialog")
+    withdir = len(re.findall(r"new ContentDialog\s*\{[^}]*FlowDirection", code, re.S))
+    if dialogs and withdir < dialogs:
+        fail("R2 dialog rtl", "src/Downseed.App/ShellView.xaml.cs",
+             "%d of %d ContentDialogs set no FlowDirection: they open LTR inside an Arabic "
+             "window" % (dialogs - withdir, dialogs))
+
+    title = src.split('x:Name="TitleBar"')[1][:300] if 'x:Name="TitleBar"' in src else ""
+    if 'FlowDirection="LeftToRight"' not in title:
+        fail("R3 titlebar", path,
+             "the title bar mirrors with the content: its controls move under the system caption "
+             "buttons (right on LTR Windows, left on RTL Windows)")
+
+    # The caption insets can be reserved from any file in the app project, and with any of the
+    # constructs WinUI offers: title-bar insets, drag rectangles, or the non-client input source.
+    insets = re.compile(r"(LeftInset|RightInset|SetDragRectangles|InputNonClientPointerSource|"
+                        r"NonClientRegionKind)")
+    if not insets.search(code):
+        fail("R3 titlebar", "src/Downseed.App/*.cs",
+             "nothing reserves the caption-button area (AppWindow.TitleBar LeftInset/RightInset, "
+             "SetDragRectangles or InputNonClientPointerSource)")
 
 
+# ------------------------------------------------------------------ K: contrast
 def lum(h):
     h = h.lstrip("#")
     if len(h) == 8:
@@ -192,51 +198,94 @@ def contrast(a, b):
     return (hi + 0.05) / (lo + 0.05)
 
 
-PAIRS = [
-    ("TextPrimary", "AppBackground", 4.5),
-    ("TextSecondary", "Surface", 4.5),
-    ("TextMuted", "Surface", 4.5),
-    ("TextMuted", "AppBackground", 4.5),
-    ("TextMuted", "SidebarBackground", 4.5),
-    ("Accent", "AccentSoft", 4.5),          # the quality chip
-    ("Accent", "Surface", 4.5),             # the error status line
-    ("SurfaceHover", "Surface", 1.0),       # placeholder, keeps the table honest
-]
+def palette(root):
+    app = read(os.path.join(root, "src/Downseed.App/App.xaml"))
+    return {m.group(1): m.group(2) for m in
+            re.finditer(r'x:Key="([\w]+)"\s+Color="(#[0-9A-Fa-f]{6,8})"', app)}
 
 
 def check_colour(root):
-    app = read(os.path.join(root, "src/Downseed.App/App.xaml"))
-    pal = hexes(app)
-    for fg, bg, need in PAIRS:
-        if fg not in pal or bg not in pal:
-            continue
-        r = contrast(pal[fg], pal[bg])
-        if r < need:
+    pal = palette(root)
+    TEXT = 4.5     # normal-size text
+    UI = 3.0       # a component or state that must be perceivable
+
+    # Pairs the shell actually paints as text.
+    pairs = [
+        ("TextPrimary", "Surface", TEXT),
+        ("TextPrimary", "AppBackground", TEXT),
+        ("TextSecondary", "Surface", TEXT),
+        ("TextSecondary", "AppBackground", TEXT),
+        ("TextMuted", "Surface", TEXT),
+        ("TextMuted", "SidebarBackground", TEXT),
+        ("TextMuted", "AppBackground", TEXT),
+        ("AccentText", "AccentSoft", TEXT),
+        ("ErrorText", "ErrorSoft", TEXT),
+    ]
+    for fg, bg, need in pairs:
+        if fg in pal and bg in pal and contrast(pal[fg], pal[bg]) < need:
             fail("K1 contrast", "src/Downseed.App/App.xaml",
-                 "%s %s on %s %s = %.2f:1, needs %.1f:1" % (fg, pal[fg], bg, pal[bg], r, need))
-    # White text on a filled accent button.
+                 "%s %s on %s %s = %.2f:1, needs %.1f:1"
+                 % (fg, pal[fg], bg, pal[bg], contrast(pal[fg], pal[bg]), need))
+
     if "Accent" in pal:
-        r = contrast("#FFFFFF", pal["Accent"])
-        if r < 4.5:
+        if contrast("#FFFFFF", pal["Accent"]) < TEXT:
             fail("K1 contrast", "src/Downseed.App/App.xaml",
-                 "white on Accent %s = %.2f:1, needs 4.5:1 for the 13px button label"
-                 % (pal["Accent"], r))
-    # The bar's empty track against the card it sits on.
-    m = re.search(r'Background="#([0-9A-Fa-f]{6})"[^>]*CornerRadius="2"', app + read(
-        os.path.join(root, "src/Downseed.App/ShellView.xaml")))
-    if m and "Surface" in pal:
-        r = contrast("#" + m.group(1), pal["Surface"])
-        if r < 3.0:
-            fail("K2 contrast", "src/Downseed.App/ShellView.xaml",
-                 "progress track #%s on Surface = %.2f:1, needs 3:1 to read as a track"
-                 % (m.group(1), r))
+                 "white on Accent %s = %.2f:1, needs %.1f:1 for the button label"
+                 % (pal["Accent"], contrast("#FFFFFF", pal["Accent"]), TEXT))
+        for bg in ("Surface", "AppBackground"):
+            if bg in pal and contrast(pal["Accent"], pal[bg]) < UI:
+                fail("K1 contrast", "src/Downseed.App/App.xaml",
+                     "the Accent fill %s on %s %s = %.2f:1, needs %.1f:1 as a button boundary"
+                     % (pal["Accent"], bg, pal[bg], contrast(pal["Accent"], pal[bg]), UI))
+
+    # The tone converter carries its own colours, outside the palette.
+    conv = read(os.path.join(root, "src/Downseed.App/Converters.cs"))
+    tones = re.finditer(
+        r"(\w+)\s*=\s*new\(Microsoft\.UI\.ColorHelper\.FromArgb\(255,\s*(\d+),\s*(\d+),\s*(\d+)\)\)",
+        conv)
+    for m in tones:
+        name = m.group(1)
+        hexcol = "#%02X%02X%02X" % (int(m.group(2)), int(m.group(3)), int(m.group(4)))
+        line = conv[: m.start()].count("\n") + 1
+        if "Surface" in pal and contrast(hexcol, pal["Surface"]) < TEXT:
+            fail("K1 contrast", "src/Downseed.App/Converters.cs:%d" % line,
+                 "the %s tone %s on Surface = %.2f:1, needs %.1f:1 for a 12px status line"
+                 % (name, hexcol, contrast(hexcol, pal["Surface"]), TEXT))
+
+    # The progress bar: the fill against the track carries the value, so that pair must pass;
+    # the track only has to be visible against the card it sits on.
+    if "Accent" in pal and "Track" in pal:
+        fill_vs_track = contrast(pal["Accent"], pal["Track"])
+        track_vs_card = contrast(pal["Track"], pal["Surface"]) if "Surface" in pal else 9
+        if fill_vs_track < UI:
+            fail("K2 progress", "src/Downseed.App/App.xaml",
+                 "progress fill %s on track %s = %.2f:1, needs %.1f:1: the filled part is "
+                 "indistinguishable from the empty part" % (pal["Accent"], pal["Track"], fill_vs_track, UI))
+        if track_vs_card < 1.15:
+            fail("K2 progress", "src/Downseed.App/App.xaml",
+                 "the progress track %s is %.2f:1 against the card: the bar's extent is invisible"
+                 % (pal["Track"], track_vs_card))
+
+    # The selected navigation state: its soft fill is far too close to the sidebar, so the
+    # state has to be carried by something that passes on its own.
+    shell = read(os.path.join(root, "src/Downseed.App/ShellView.xaml.cs"))
+    if "AccentSoft" in pal and "SidebarBackground" in pal:
+        if contrast(pal["AccentSoft"], pal["SidebarBackground"]) < UI:
+            if not re.search(r"Nav\w+\.BorderBrush", shell):
+                fail("K3 state", "src/Downseed.App/ShellView.xaml.cs",
+                     "the selected nav fill %s is %.2f:1 against the sidebar and nothing else "
+                     "marks the selected item" % (pal["AccentSoft"], contrast(pal["AccentSoft"], pal["SidebarBackground"])))
+            elif "Accent" in pal and contrast(pal["Accent"], pal["SidebarBackground"]) < UI:
+                fail("K3 state", "src/Downseed.App/App.xaml",
+                     "the selected-state edge %s is %.2f:1 against the sidebar, needs %.1f:1"
+                     % (pal["Accent"], contrast(pal["Accent"], pal["SidebarBackground"]), UI))
 
 
 def main():
     root = sys.argv[1] if len(sys.argv) > 1 else "."
     check_names(root)
-    check_rtl(root)
     check_copy(root)
+    check_rtl(root)
     check_colour(root)
     by = {}
     for c, w, m in FAIL:
