@@ -11,6 +11,7 @@ using Microsoft.UI.Xaml.Media.Imaging;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.Graphics;
 using Windows.Storage.Pickers;
+using Windows.Storage.Streams;
 
 namespace Downseed.App;
 
@@ -474,17 +475,46 @@ public sealed partial class ShellView : UserControl
         if (sender is FrameworkElement element && element.DataContext is DownloadRowVm vm) OpenFile(vm);
     }
 
-    private static async Task LoadPosterAsync(Image image, string url)
+    private async Task LoadPosterAsync(Image image, string url)
     {
-        var bitmap = await PosterLoader.LoadAsync(url);
-        Diag.Log("poster: loaded=" + (bitmap is null ? "null" : "ok") + " " + url);
-        if (bitmap is null)
+        try
         {
-            // A poster that will not load collapses: a row must never print a letter where a picture belongs.
-            if (image.Parent is FrameworkElement frame) frame.Visibility = Visibility.Collapsed;
-            return;
+            var png = await PosterLoader.LoadPngAsync(url);
+            if (png is null)
+            {
+                Diag.Log("poster: loaded=null " + url);
+                CollapsePoster(image);
+                return;
+            }
+
+            // Built here, on the UI thread: a BitmapImage has thread affinity, and creating one from the
+            // threadpool after the decode threw an exception the fire-and-forget call swallowed silently.
+            var bitmap = new BitmapImage();
+            using (var stream = new InMemoryRandomAccessStream())
+            {
+                using (var writer = new DataWriter(stream.GetOutputStreamAt(0)))
+                {
+                    writer.WriteBytes(png);
+                    await writer.StoreAsync();
+                    writer.DetachStream();
+                }
+                stream.Seek(0);
+                await bitmap.SetSourceAsync(stream);
+            }
+            image.Source = bitmap;
+            Diag.Log("poster: loaded=ok " + url);
         }
-        image.Source = bitmap;
+        catch (Exception ex)
+        {
+            Diag.Log("poster: bitmap failed " + ex.GetType().Name + " " + ex.Message + " " + url);
+            CollapsePoster(image);
+        }
+    }
+
+    /// <summary>A poster that will not load collapses: a row must never print a letter where a picture belongs.</summary>
+    private static void CollapsePoster(Image image)
+    {
+        if (image.Parent is FrameworkElement frame) frame.Visibility = Visibility.Collapsed;
     }
 
     /// <summary>

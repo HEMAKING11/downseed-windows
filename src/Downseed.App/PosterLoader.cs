@@ -1,24 +1,23 @@
-using Microsoft.UI.Xaml.Media.Imaging;
 using SixLabors.ImageSharp;
-using Windows.Storage.Streams;
 
 namespace Downseed.App;
 
 /// <summary>
-/// Loads a poster into a BitmapImage. The site serves webp, which WinUI cannot decode on a clean Windows,
-/// so the bytes are decoded here and re-encoded as png for the XAML image. Results are cached per URL.
+/// Turns a poster URL into png bytes. The site serves webp, which WinUI cannot decode on a clean Windows,
+/// so the bytes are decoded here with ImageSharp and re-encoded as png. Results are cached per URL.
+/// This class never touches XAML: a BitmapImage has thread affinity, so the caller builds it on the UI thread.
 /// </summary>
 public static class PosterLoader
 {
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(15) };
-    private static readonly Dictionary<string, BitmapImage?> Cache = new(StringComparer.Ordinal);
+    private static readonly Dictionary<string, byte[]?> Cache = new(StringComparer.Ordinal);
     private static readonly SemaphoreSlim Gate = new(4);
 
-    public static async Task<BitmapImage?> LoadAsync(string url)
+    public static async Task<byte[]?> LoadPngAsync(string url)
     {
         lock (Cache) if (Cache.TryGetValue(url, out var cached)) return cached;
 
-        Diag.Log("poster: start " + url);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
         await Gate.WaitAsync().ConfigureAwait(false);
         try
         {
@@ -29,10 +28,11 @@ public static class PosterLoader
             }
             catch (Exception ex)
             {
-                Diag.Log("poster: fetch failed " + ex.GetType().Name + " " + url);
+                Diag.Log("poster: fetch failed " + ex.GetType().Name + " ms=" + clock.ElapsedMilliseconds + " " + url);
                 Remember(url, null);
                 return null;
             }
+            Diag.Log("poster: fetch ok bytes=" + bytes.Length + " ms=" + clock.ElapsedMilliseconds);
 
             byte[] png;
             try
@@ -44,24 +44,14 @@ public static class PosterLoader
             }
             catch (Exception ex)
             {
-                Diag.Log("poster: decode failed " + ex.GetType().Name + " " + url);
+                Diag.Log("poster: decode failed " + ex.GetType().Name + " ms=" + clock.ElapsedMilliseconds + " " + url);
                 Remember(url, null);
                 return null;
             }
 
-            var bitmap = new BitmapImage();
-            using var stream = new InMemoryRandomAccessStream();
-            using (var writer = new DataWriter(stream.GetOutputStreamAt(0)))
-            {
-                writer.WriteBytes(png);
-                await writer.StoreAsync();
-                await writer.FlushAsync();
-                writer.DetachStream();
-            }
-            stream.Seek(0);
-            await bitmap.SetSourceAsync(stream);
-            Remember(url, bitmap);
-            return bitmap;
+            Diag.Log("poster: decode ok png=" + png.Length + " ms=" + clock.ElapsedMilliseconds);
+            Remember(url, png);
+            return png;
         }
         finally
         {
@@ -69,8 +59,8 @@ public static class PosterLoader
         }
     }
 
-    private static void Remember(string url, BitmapImage? image)
+    private static void Remember(string url, byte[]? png)
     {
-        lock (Cache) Cache[url] = image;
+        lock (Cache) Cache[url] = png;
     }
 }
