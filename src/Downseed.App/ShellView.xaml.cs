@@ -473,7 +473,7 @@ public sealed partial class ShellView : UserControl
         if (sender is FrameworkElement element && element.DataContext is DownloadRowVm vm) OpenFile(vm);
     }
 
-    private async Task LoadPosterAsync(Image image, string url)
+    private static async Task LoadPosterAsync(Image image, string url)
     {
         var bitmap = await PosterLoader.LoadAsync(url);
         if (bitmap is null)
@@ -489,11 +489,17 @@ public sealed partial class ShellView : UserControl
     /// The poster is set here, not through an x:Bind converter in the template: that construct made the
     /// XAML compiler fail the whole app project with a masked WMC9999 (bisected on the runner, commit 234a690).
     /// </summary>
-    private void Poster_Loaded(object sender, RoutedEventArgs e)
+    private void Poster_Loaded(object sender, RoutedEventArgs e) => TryLoadPoster(sender);
+
+    private void Poster_DataContextChanged(FrameworkElement sender, DataContextChangedEventArgs args) => TryLoadPoster(sender);
+
+    private static void TryLoadPoster(object sender)
     {
         if (sender is not Image image || image.DataContext is not DownloadRowVm vm) return;
         if (image.Source is not null) return;
         if (!Uri.TryCreate(vm.PosterUrl, UriKind.Absolute, out _)) return;
+        if (image.Tag as string == vm.PosterUrl) return;
+        image.Tag = vm.PosterUrl;
         _ = LoadPosterAsync(image, vm.PosterUrl);
     }
 

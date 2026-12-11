@@ -126,7 +126,7 @@
 
                         <Border x:Name="PosterFrame" Grid.Column="0" Width="40" Height="56" CornerRadius="6" Background="#20252D" VerticalAlignment="Top"
                                 Visibility="{x:Bind HasPoster, Mode=OneWay, Converter={StaticResource BoolToVis}}">
-                          <Image x:Name="PosterImage" Stretch="UniformToFill" Loaded="Poster_Loaded" />
+                          <Image x:Name="PosterImage" Stretch="UniformToFill" Loaded="Poster_Loaded" DataContextChanged="Poster_DataContextChanged" />
                         </Border>
 
                         <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
