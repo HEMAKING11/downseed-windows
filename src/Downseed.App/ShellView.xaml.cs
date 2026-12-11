@@ -502,12 +502,6 @@ public sealed partial class ShellView : UserControl
         if (args.ItemContainer is null) return;
         var container = args.ItemContainer;
         DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => AttachPoster(container, vm));
-        if (!Uri.TryCreate(vm.PosterUrl, UriKind.Absolute, out _))
-        {
-            if (image.Parent is FrameworkElement frame) frame.Visibility = Visibility.Collapsed;
-            return;
-        }
-        _ = LoadPosterAsync(image, vm.PosterUrl);
     }
 
     private void AttachPoster(DependencyObject container, DownloadRowVm vm)
