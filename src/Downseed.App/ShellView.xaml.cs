@@ -7,6 +7,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
+using Windows.ApplicationModel.DataTransfer;
 using Windows.Graphics;
 using Windows.Storage.Pickers;
 
@@ -147,6 +148,18 @@ public sealed partial class ShellView : UserControl
         if (existing is not null) _rows.Remove(existing);
     }
 
+    private void UpdateSidebarStats()
+    {
+        var active = _rows.Count(r => r.Row.State is DownloadState.Running or DownloadState.Retrying or DownloadState.Verifying);
+        var speed = _rows.Where(r => r.Row.State == DownloadState.Running).Sum(r => r.Row.BytesPerSecond);
+        var total = _rows.Count;
+        SidebarStats.Text = active > 0
+            ? (_text.IsArabic
+                ? active + " شغال · " + Fmt.Speed(speed, _text.Language) + "/ث"
+                : active + " active · " + Fmt.Speed(speed, _text.Language) + "/s")
+            : (_text.IsArabic ? total + " تحميل" : total + " downloads");
+    }
+
     private void RefreshEmptyState()
     {
         var empty = _rows.Count == 0;
@@ -163,6 +176,7 @@ public sealed partial class ShellView : UserControl
 
         SidebarTagline.Text = arabic ? "تحميل من ماي سيد" : "MySeed downloads";
         SidebarFooter.Text = "1.2.0 · Windows";
+        UpdateSidebarStats();
 
         NavDownloadsText.Text = _text["nav.downloads"];
         NavSettingsText.Text = _text["nav.settings"];
@@ -186,7 +200,6 @@ public sealed partial class ShellView : UserControl
         ConnectionsBox.Value = _settings.Connections;
         FilesBox.Value = _settings.FilesAtOnce;
 
-        LanguageButton.Content = arabic ? "EN" : "AR";
         ArabicButton.Content = "العربية";
         EnglishButton.Content = "English";
         ArabicButton.Background = arabic ? (Brush)Application.Current.Resources["Accent"] : (Brush)Application.Current.Resources["SurfaceHover"];
@@ -195,12 +208,6 @@ public sealed partial class ShellView : UserControl
         EnglishButton.Foreground = arabic ? (Brush)Application.Current.Resources["TextPrimary"] : new SolidColorBrush(Microsoft.UI.Colors.White);
 
         foreach (var row in _rows) row.SetText(_text);
-    }
-
-    private void LanguageButton_Click(object sender, RoutedEventArgs e)
-    {
-        _text = new Text(_text.IsArabic ? UiLanguage.English : UiLanguage.Arabic);
-        ApplyLanguage();
     }
 
     private void LanguageChoice_Click(object sender, RoutedEventArgs e)
@@ -342,10 +349,77 @@ public sealed partial class ShellView : UserControl
 
     // ---- row actions --------------------------------------------------------------------------------
 
+    private async void PasteButton_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var view = Clipboard.GetContent();
+            if (view.Contains(StandardDataFormats.Text))
+            {
+                LinkBox.Text = await view.GetTextAsync();
+                LinkBox.Focus(FocusState.Programmatic);
+            }
+        }
+        catch
+        {
+            // An empty or locked clipboard is not an error worth a dialog.
+        }
+    }
+
+    private void Card_PointerEntered(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e)
+    {
+        if (sender is Border card) card.Background = (Brush)Application.Current.Resources["SurfaceHover"];
+    }
+
+    private void Card_PointerExited(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e)
+    {
+        if (sender is Border card) card.Background = (Brush)Application.Current.Resources["Surface"];
+    }
+
+    private void Card_DoubleTapped(object sender, Microsoft.UI.Xaml.Input.DoubleTappedRoutedEventArgs e)
+    {
+        if (sender is FrameworkElement element && element.DataContext is DownloadRowVm vm) OpenFile(vm);
+    }
+
+    private void Poster_ImageFailed(object sender, ExceptionRoutedEventArgs e)
+    {
+        if (sender is Image image) image.Source = null;
+    }
+
+    private void OpenFile(DownloadRowVm vm)
+    {
+        try
+        {
+            var path = vm.Row.FinalPath;
+            if (path.Length > 0 && File.Exists(path))
+                Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+        }
+        catch
+        {
+            // A file that will not open is not worth a dialog over the row.
+        }
+    }
+
+    private async void PrimaryAction_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button button || button.DataContext is not DownloadRowVm vm) return;
+        await RunActionAsync(vm, button.Tag as string ?? vm.PrimaryAction);
+    }
+
+    private async void MenuAction_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not MenuFlyoutItem item || item.DataContext is not DownloadRowVm vm) return;
+        await RunActionAsync(vm, item.Tag as string ?? "");
+    }
+
     private async void RowAction_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button button || button.DataContext is not DownloadRowVm vm) return;
-        var action = button.Tag as string ?? "";
+        await RunActionAsync(vm, button.Tag as string ?? "");
+    }
+
+    private async Task RunActionAsync(DownloadRowVm vm, string action)
+    {
         switch (action)
         {
             case "pause":
@@ -362,6 +436,21 @@ public sealed partial class ShellView : UserControl
                 break;
             case "folder":
                 OpenFolder(vm);
+                break;
+            case "openfile":
+                OpenFile(vm);
+                break;
+            case "copylink":
+                try
+                {
+                    var package = new DataPackage();
+                    package.SetText(vm.Row.PageUrl.Length > 0 ? vm.Row.PageUrl : vm.Row.FinalPath);
+                    Clipboard.SetContent(package);
+                }
+                catch
+                {
+                    // Clipboard can be busy; nothing to report on the row.
+                }
                 break;
             case "delete":
                 await DeleteRowAsync(vm);
@@ -631,13 +720,22 @@ public sealed partial class ShellView : UserControl
                 CompletedAt = state == DownloadState.Done ? now.AddMinutes(-8) : null,
             };
 
-        _rows.Add(new DownloadRowVm(Row("s1", "فيلم Clayface 2026 مترجم", "1080p", DownloadState.Running, 2_254_857_830, 1_395_586_611, 12_600_000, "downloading", "جارٍ التحميل"), _text));
-        _rows.Add(new DownloadRowVm(Row("s2", "مسلسل Good Daughter الموسم الأول الحلقة 4", "720p", DownloadState.Paused, 734_003_200, 128_849_018, 0, "paused", "متوقف مؤقتًا"), _text));
-        _rows.Add(new DownloadRowVm(Row("s3", "فيلم 6 ساعات 2026 مترجم", "1080p", DownloadState.Verifying, 3_221_225_472, 3_221_225_472, 0, "verifying", "جارٍ التحقق من الملف"), _text));
-        _rows.Add(new DownloadRowVm(Row("s4", "مسلسل The Reckoning الموسم الثاني الحلقة 7", "480p", DownloadState.Failed, 524_288_000, 209_715_200, 0, "failed", "فشل التحميل",
+        DownloadRow P(string id, string title, string quality, DownloadState state, long total, long done, double speed, string key, string line, string poster, string reason = "", string reasonCode = "")
+        {
+            var row = Row(id, title, quality, state, total, done, speed, key, line, reason, reasonCode);
+            return row with { PosterUrl = poster };
+        }
+
+        const string poster = "https://m.myseed.tv/wp-content/uploads/2026/11/wXTaGcqX3jvdXSKCJAkl5jZyrKp-scaled-622x350.webp";
+
+        _rows.Add(new DownloadRowVm(P("s1", "فيلم Clayface 2026 مترجم", "1080p", DownloadState.Running, 2_254_857_830, 1_395_586_611, 12_600_000, "downloading", "جارٍ التحميل", poster), _text));
+        _rows.Add(new DownloadRowVm(P("s2", "مسلسل Good Daughter الموسم الأول الحلقة 4", "720p", DownloadState.Queued, 734_003_200, 0, 0, "queued", "في الانتظار", ""), _text));
+        _rows.Add(new DownloadRowVm(P("s3", "مسلسل Good Daughter الموسم الأول الحلقة 5", "720p", DownloadState.Paused, 741_294_080, 128_849_018, 0, "paused", "متوقف مؤقتًا", ""), _text));
+        _rows.Add(new DownloadRowVm(P("s4", "فيلم 6 ساعات 2026 مترجم", "1080p", DownloadState.Verifying, 3_221_225_472, 3_221_225_472, 0, "verifying", "جارٍ التحقق من الملف", poster), _text));
+        _rows.Add(new DownloadRowVm(P("s5", "مسلسل The Reckoning الموسم الثاني الحلقة 7", "480p", DownloadState.Failed, 524_288_000, 209_715_200, 0, "failed", "فشل التحميل", "",
             "متوقف: أعاد الخادم صفحة ويب لا ملفًا؛ البايتات محفوظة في التحميلات", "not_a_file"), _text));
-        _rows.Add(new DownloadRowVm(Row("s5", "فيلم The Social Reckoning 2026 مترجم", "2160p", DownloadState.Done, 6_871_947_674, 6_871_947_674, 0, "done", "اكتمل التحميل"), _text));
-        _rows.Add(new DownloadRowVm(Row("s6", "مسلسل Clayface الموسم الأول الحلقة 2", "720p", DownloadState.Done, 812_646_400, 812_646_400, 0, "done", "اكتمل التحميل",
+        _rows.Add(new DownloadRowVm(P("s6", "فيلم The Social Reckoning 2026 مترجم", "2160p", DownloadState.Done, 6_871_947_674, 6_871_947_674, 0, "done", "اكتمل التحميل", ""), _text));
+        _rows.Add(new DownloadRowVm(P("s7", "مسلسل Clayface الموسم الأول الحلقة 2", "720p", DownloadState.Done, 812_646_400, 812_646_400, 0, "done", "اكتمل التحميل", "",
             "لم يعد ملف هذا التحميل موجودًا", "file_gone"), _text));
 
         RefreshEmptyState();

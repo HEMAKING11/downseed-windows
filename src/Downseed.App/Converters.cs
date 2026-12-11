@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Data;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
 
 namespace Downseed.App;
 
@@ -11,6 +12,20 @@ public sealed partial class BoolToVisibilityConverter : IValueConverter
 
     public object ConvertBack(object value, Type targetType, object parameter, string language)
         => value is Visibility.Visible;
+}
+
+/// <summary>A poster URL as an image source. A URL that fails simply leaves the fallback letter showing.</summary>
+public sealed partial class UrlToImageConverter : IValueConverter
+{
+    public object? Convert(object value, Type targetType, object parameter, string language)
+    {
+        var url = value as string;
+        if (string.IsNullOrWhiteSpace(url)) return null;
+        return Uri.TryCreate(url, UriKind.Absolute, out var uri) ? new BitmapImage(uri) : null;
+    }
+
+    public object ConvertBack(object value, Type targetType, object parameter, string language)
+        => throw new NotSupportedException();
 }
 
 /// <summary>A 0..1 fraction as a star width, so a bar can be drawn with two columns and no measuring.</summary>

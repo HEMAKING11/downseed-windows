@@ -65,6 +65,10 @@ internal sealed class Job
     public bool TotalEstimated { get; set; }
     public bool SizeKnown { get; set; } = true;
     public string Etag { get; set; } = "";
+    /// <summary>The extension the file must land with, resolved from the address or the content type.</summary>
+    public string Extension { get; set; } = "";
+    /// <summary>What the server called the body. Only used to name the file when the address has no suffix.</summary>
+    public string ContentType { get; set; } = "";
     public JobMode Mode { get; set; } = JobMode.Pending;
     public List<Chunk> Chunks { get; set; } = new();
     public long BytesDone { get; set; }
@@ -147,6 +151,31 @@ internal sealed class Job
     [JsonIgnore] public long RunBytes0 { get; set; }
     [JsonIgnore] public long LastSavedBytes { get; set; }
     [JsonIgnore] public DateTimeOffset LastSavedAt { get; set; }
+
+    /// <summary>
+    /// The name a saved file gets, without its suffix. The mobile app's shape is the reference: a series
+    /// episode is "‹series› - S01E04 - 1080p", so two qualities of one episode are two files instead of
+    /// "… (1)", and a film is "‹title› - 1080p" for the same reason. The quality is only added when the
+    /// title does not already carry it.
+    /// </summary>
+    public string BaseName()
+    {
+        string stem = GroupKey.Length > 0 && EpisodeLabel.Length > 0 ? GroupKey + " - " + EpisodeLabel : Title;
+        if (Quality.Length > 0 && !stem.Contains(Quality, StringComparison.OrdinalIgnoreCase))
+            stem = stem + " - " + Quality;
+        return stem;
+    }
+
+    /// <summary>The whole file name a finished download lands under, with the suffix it earned.</summary>
+    public string FinalFileName()
+    {
+        var stem = FileNames.Sanitize(BaseName());
+        // A name that already carries a media suffix keeps it: a caller that passes "movie.mp4" must not end
+        // up with "movie.mp4.mp4".
+        if (FileNames.HasMediaExtension(stem)) return FileNames.FitToFolder(stem, DestDir);
+        var ext = Extension.Length > 0 ? Extension : FileNames.ResolveExtension(Url, ContentType);
+        return FileNames.FitToFolder(stem + ext, DestDir);
+    }
 
     public bool IsTerminal => State is DownloadState.Done or DownloadState.Failed or DownloadState.Canceled;
     public bool IsLive => State is DownloadState.Queued or DownloadState.Running or DownloadState.Retrying

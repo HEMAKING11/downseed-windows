@@ -91,6 +91,50 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     public bool HasAttempt => AttemptText.Length > 0;
 
     public string PosterUrl => _row.PosterUrl;
+
+    public string PosterLetter => string.IsNullOrWhiteSpace(_row.Title) ? "?" : _row.Title.Trim()[..1];
+
+    /// <summary>The one action the row offers outside the menu: pause, resume or retry.</summary>
+    public string PrimaryAction => _row.CanPause ? "pause" : _row.CanResume ? "resume" : _row.CanRetry ? "retry" : "";
+
+    public bool HasPrimaryAction => PrimaryAction.Length > 0;
+
+    public string PrimaryGlyph => PrimaryAction switch
+    {
+        "pause" => "\uE769",
+        "resume" => "\uE768",
+        "retry" => "\uE72C",
+        _ => "",
+    };
+
+    /// <summary>Verifying is a phase with no percentage: it gets an indeterminate bar, never 100%.</summary>
+    public bool ShowVerifyingBar => _row.State == DownloadState.Verifying;
+
+    /// <summary>Size and completion time for a finished row; empty otherwise.</summary>
+    public string MetaText => _row.State switch
+    {
+        DownloadState.Done => _row.CompletedAt is { } when
+            ? (_text.IsArabic ? "اكتمل " + when.ToLocalTime().ToString("HH:mm") : "finished " + when.ToLocalTime().ToString("HH:mm"))
+            : "",
+        _ => "",
+    };
+
+    /// <summary>The numbers under the bar: percentage, speed, time left while running; the percentage alone when stopped.</summary>
+    public string MetaLine
+    {
+        get
+        {
+            if (_row.State == DownloadState.Verifying) return "";
+            if (_row.State == DownloadState.Done) return Fmt.Size(_row.TotalBytes, _text.Language);
+            var parts = new List<string>();
+            if (_row.SizeKnown && !double.IsNaN(_row.Progress)) parts.Add(Fmt.Percent(_row.Progress));
+            var speed = SpeedText;
+            if (speed.Length > 0) parts.Add(speed);
+            var eta = EtaText;
+            if (eta.Length > 0) parts.Add(eta);
+            return string.Join("   ", parts);
+        }
+    }
     public bool HasPoster => !string.IsNullOrWhiteSpace(_row.PosterUrl);
 
     public string EpisodeLabel => _row.EpisodeLabel;
@@ -109,7 +153,8 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         nameof(SpeedText), nameof(EtaText), nameof(HasSpeed), nameof(HasEta), nameof(StatusText), nameof(StatusTone),
         nameof(ShowPause), nameof(ShowResume), nameof(ShowRetry), nameof(ShowCancel), nameof(ShowOpenFolder),
         nameof(ShowProgressBar), nameof(BarFraction), nameof(IsActive), nameof(AttemptText), nameof(HasAttempt), nameof(ReasonText), nameof(HasReason),
-        nameof(PosterUrl), nameof(HasPoster), nameof(EpisodeLabel), nameof(HasEpisodeLabel), nameof(Folder),
+        nameof(PosterUrl), nameof(HasPoster), nameof(PosterLetter), nameof(EpisodeLabel), nameof(HasEpisodeLabel), nameof(Folder),
+        nameof(PrimaryAction), nameof(HasPrimaryAction), nameof(PrimaryGlyph), nameof(ShowVerifyingBar), nameof(MetaText), nameof(MetaLine),
     };
 
     private void Raise([CallerMemberName] string? name = null)

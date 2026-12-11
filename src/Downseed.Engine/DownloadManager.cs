@@ -302,6 +302,10 @@ public sealed class DownloadManager : IDownloadEngine
 
             var folder = string.IsNullOrWhiteSpace(request.Folder) ? _settings.Folder : request.Folder;
             if (string.IsNullOrWhiteSpace(folder)) folder = DefaultFolder();
+            // The mobile app's shape, which he expects on the desktop too: a series saves into a folder named
+            // after the series, one folder for the whole show and no season subfolders.
+            if (!string.IsNullOrWhiteSpace(request.GroupKey))
+                folder = System.IO.Path.Combine(folder, FileNames.Sanitize(request.GroupKey, "Series"));
             Directory.CreateDirectory(folder);
 
             var hostCap = Math.Max(1, Math.Min(ConnPolicy.Max, _hosts.Cap(HostOf(request.Url))));
@@ -700,6 +704,8 @@ public sealed class DownloadManager : IDownloadEngine
             job.Url = await FreshLinkAsync(job, ct).ConfigureAwait(false);
 
         var probe = await _client.ProbeAsync(job.Url, job.Referer, ct).ConfigureAwait(false);
+        if (!string.IsNullOrWhiteSpace(probe.ContentType)) job.ContentType = probe.ContentType;
+        if (job.Extension.Length == 0) job.Extension = FileNames.ResolveExtension(job.Url, job.ContentType);
 
         if (probe.NotMediaCode is not null)
             throw new BadCopyException(probe.NotMediaCode, Sniff.ArabicCause(probe.NotMediaCode, ""));
@@ -1026,7 +1032,10 @@ public sealed class DownloadManager : IDownloadEngine
         if (status is 403 or 404 or 410 or 400 or 401) throw new RefusedException(status, pasted: job.PageUrl is null);
         if (status != 200) throw new DroppedException($"unexpected status {status}");
 
-        string? notMedia = Sniff.NotMedia(ReadOnlySpan<byte>.Empty, resp.Content.Headers.ContentType?.ToString());
+        var contentType = resp.Content.Headers.ContentType?.ToString() ?? "";
+        if (contentType.Length > 0) job.ContentType = contentType;
+        if (job.Extension.Length == 0) job.Extension = FileNames.ResolveExtension(job.Url, contentType);
+        string? notMedia = Sniff.NotMedia(ReadOnlySpan<byte>.Empty, contentType);
         if (notMedia is not null) throw new BadCopyException(notMedia, Sniff.ArabicCause(notMedia, ""));
 
         long? declared = resp.Content.Headers.ContentLength;
@@ -1212,7 +1221,9 @@ public sealed class DownloadManager : IDownloadEngine
 
     private static string ReserveName(Job job)
     {
-        var baseName = FileNames.FitToFolder(job.Name, job.DestDir);
+        // The name a saved file gets: series - episode - quality, with the suffix the address or the server's
+        // content type names. Without the suffix Windows does not know what the file is.
+        var baseName = job.FinalFileName();
         var candidate = System.IO.Path.Combine(job.DestDir, baseName);
         if (!File.Exists(candidate)) return candidate;
         var (stem, ext) = (System.IO.Path.GetFileNameWithoutExtension(baseName), System.IO.Path.GetExtension(baseName));

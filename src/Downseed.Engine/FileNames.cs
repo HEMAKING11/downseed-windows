@@ -85,6 +85,82 @@ public static class FileNames
         }
     }
 
+
+    /// <summary>
+    /// The extensions a download can honestly carry. A URL path often ends in something else - ".php",
+    /// ".html", ".aspx" - and a page address is not the file's name, so only a media extension is taken
+    /// from it. Anything else falls through to the response's content type.
+    /// </summary>
+    private static readonly HashSet<string> MediaExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "mp4", "m4v", "mkv", "webm", "avi", "mov", "ts", "m2ts", "mts", "flv", "wmv",
+        "mpg", "mpeg", "3gp", "ogv", "ogm", "divx", "vob", "m2v", "mxf", "asf",
+    };
+
+    /// <summary>Whether this name already ends in a media suffix, so no second one is added.</summary>
+    public static bool HasMediaExtension(string name)
+    {
+        var ext = Path.GetExtension(name).TrimStart('.');
+        return ext.Length > 0 && MediaExtensions.Contains(ext);
+    }
+
+    /// <summary>The extension the file's own address states, or empty when it states none we can trust.</summary>
+    public static string ExtensionFromUrl(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url)) return "";
+        try
+        {
+            var path = new Uri(url, UriKind.Absolute).AbsolutePath;
+            var ext = Path.GetExtension(path).TrimStart('.');
+            if (ext.Length is > 0 and <= 5 && MediaExtensions.Contains(ext)) return "." + ext.ToLowerInvariant();
+        }
+        catch (UriFormatException)
+        {
+            // not a URL we can read: the content type gets the next say
+        }
+        return "";
+    }
+
+    /// <summary>
+    /// The extension the server's own content type names. A signed CDN link usually has no extension in
+    /// its path ("/hls/…?token=…"), so without this the file lands with no suffix and Windows does not know
+    /// what it is. A type this does not recognise says nothing, and the file is left without a suffix
+    /// rather than given a wrong one.
+    /// </summary>
+    public static string ExtensionFromContentType(string? contentType)
+    {
+        if (string.IsNullOrWhiteSpace(contentType)) return "";
+        var media = contentType.Split(';')[0].Trim().ToLowerInvariant();
+        return media switch
+        {
+            "video/mp4" => ".mp4",
+            "video/x-m4v" or "video/m4v" => ".m4v",
+            "video/x-matroska" or "video/mkv" => ".mkv",
+            "video/webm" => ".webm",
+            "video/x-msvideo" or "video/avi" => ".avi",
+            "video/quicktime" => ".mov",
+            "video/mp2t" => ".ts",
+            "video/x-flv" => ".flv",
+            "video/x-ms-wmv" or "video/x-ms-asf" => ".wmv",
+            "video/mpeg" => ".mpg",
+            "video/3gpp" => ".3gp",
+            "video/ogg" => ".ogv",
+            _ => "",
+        };
+    }
+
+    /// <summary>
+    /// The suffix a download lands with: the address's own extension first, then the server's content type,
+    /// and only then nothing. A file with no suffix is a file Windows cannot open by double-click, which is
+    /// why the order matters and why "nothing" is the last resort rather than the default.
+    /// </summary>
+    public static string ResolveExtension(string? url, string? contentType)
+    {
+        var fromUrl = ExtensionFromUrl(url);
+        if (fromUrl.Length > 0) return fromUrl;
+        return ExtensionFromContentType(contentType);
+    }
+
     private static (string Stem, string Ext) SplitExtension(string name)
     {
         int dot = name.LastIndexOf('.');

@@ -20,6 +20,8 @@
       <SolidColorBrush x:Key="TextMuted" Color="#6E7681" />
       <SolidColorBrush x:Key="Accent" Color="#E5484D" />
       <SolidColorBrush x:Key="AccentSoft" Color="#2A1416" />
+      <SolidColorBrush x:Key="ErrorSoft" Color="#1E1113" />
+      <SolidColorBrush x:Key="ErrorText" Color="#F2A6A9" />
 
       <Style TargetType="TextBlock">
         <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI" />
@@ -29,6 +31,7 @@
       <local:ToneToBrushConverter x:Key="ToneToBrush" />
       <local:FractionToLengthConverter x:Key="BarLength" />
       <local:FractionToLengthConverter x:Key="BarLengthRest" Rest="True" />
+      <local:UrlToImageConverter x:Key="UrlImage" />
 
       <Style x:Key="RowIconButton" TargetType="Button">
         <Setter Property="Width" Value="32" />
