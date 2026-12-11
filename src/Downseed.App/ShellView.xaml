@@ -103,8 +103,8 @@
               <ListView.ItemTemplate>
                 <DataTemplate x:DataType="core:DownloadRowVm">
                   <Border x:Name="Card" Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}" BorderThickness="1"
-                          CornerRadius="10" Padding="12,10"
-                         >
+                          CornerRadius="10" Padding="12,10" PointerEntered="Card_PointerEntered" PointerExited="Card_PointerExited" RightTapped="Card_RightTapped"
+                          DoubleTapped="Card_DoubleTapped">
 
                     <Grid ColumnSpacing="12">
                       <Grid.ColumnDefinitions>
@@ -114,7 +114,15 @@
                         <ColumnDefinition Width="Auto" />
                       </Grid.ColumnDefinitions>
 
-                      
+                      <!-- Poster: 40x56, 6px radius, leading edge. A failed image falls back to the title's first letter. -->
+                      <Border Grid.Column="0" Width="40" Height="56" CornerRadius="6" Background="#1B1F26" VerticalAlignment="Top"
+                              Visibility="{x:Bind ShowPoster, Mode=OneWay, Converter={StaticResource BoolToVis}}">
+                        <Grid>
+                          <Image Source="{x:Bind PosterUrl, Mode=OneWay, Converter={StaticResource UrlImage}}" Stretch="UniformToFill" />
+                          <TextBlock Text="{x:Bind PosterLetter, Mode=OneWay}" FontSize="16" Foreground="{StaticResource TextMuted}"
+                                     HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Grid>
+                      </Border>
 
                       <StackPanel Grid.Column="1" Spacing="5">
                         <StackPanel Spacing="2">
