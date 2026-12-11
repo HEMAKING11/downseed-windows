@@ -15,6 +15,7 @@ public sealed partial class MainWindow : Window
         SetTitleBar(Shell.TitleBarHost);
         AppWindow.Resize(new SizeInt32(1160, 726));
 
+        Diag.Log("main window ready");
         Shell.Host = this;
         _ = Shell.StartAsync();
     }

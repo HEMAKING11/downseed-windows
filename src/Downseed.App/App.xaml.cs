@@ -6,7 +6,22 @@ public partial class App : Application
 {
     private Window? _window;
 
-    public App() => InitializeComponent();
+    public App()
+    {
+        Diag.Log("app ctor");
+        UnhandledException += (_, e) => Diag.Log("UNHANDLED: " + e.Exception);
+        AppDomain.CurrentDomain.UnhandledException += (_, e) => Diag.Log("DOMAIN UNHANDLED: " + e.ExceptionObject);
+        try
+        {
+            InitializeComponent();
+            Diag.Log("app resources loaded");
+        }
+        catch (Exception ex)
+        {
+            Diag.Log("INIT FAILED: " + ex);
+            throw;
+        }
+    }
 
     /// <summary>Set from the command line: --shot &lt;path&gt; [--lang ar|en] renders one screen and exits.</summary>
     public static string? ShotPath { get; private set; }
@@ -21,7 +36,18 @@ public partial class App : Application
             if (commandLine[i] == "--lang" && i + 1 < commandLine.Length) ShotLanguage = commandLine[i + 1];
         }
 
-        _window = new MainWindow();
-        _window.Activate();
+        Diag.Log("launched; shot=" + (ShotPath ?? "none"));
+        try
+        {
+            _window = new MainWindow();
+            Diag.Log("window created");
+            _window.Activate();
+            Diag.Log("window activated");
+        }
+        catch (Exception ex)
+        {
+            Diag.Log("WINDOW FAILED: " + ex);
+            throw;
+        }
     }
 }

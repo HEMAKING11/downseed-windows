@@ -50,6 +50,7 @@ public sealed partial class ShellView : UserControl
 
     private async Task InitializeAsync()
     {
+        Diag.Log("view init start");
         try
         {
             Directory.CreateDirectory(_settings.Folder);
@@ -66,7 +67,19 @@ public sealed partial class ShellView : UserControl
         foreach (var row in _engine.Rows) AddRow(row);
         RefreshEmptyState();
 
-        if (App.ShotPath is { Length: > 0 } path) await ShotAsync(path);
+        Diag.Log("engine started, rows=" + _rows.Count);
+        if (App.ShotPath is { Length: > 0 } path)
+        {
+            try
+            {
+                await ShotAsync(path);
+            }
+            catch (Exception ex)
+            {
+                Diag.Log("SHOT FAILED: " + ex);
+                Application.Current.Exit();
+            }
+        }
     }
 
     private void WireEngine()
@@ -417,6 +430,7 @@ public sealed partial class ShellView : UserControl
         Root.UpdateLayout();
         await Task.Delay(300);
 
+        Diag.Log("render start, root " + Root.ActualWidth + "x" + Root.ActualHeight);
         var bitmap = new RenderTargetBitmap();
         await bitmap.RenderAsync(Root);
         var buffer = await bitmap.GetPixelsAsync();
@@ -441,6 +455,7 @@ public sealed partial class ShellView : UserControl
         dataReader.ReadBytes(png);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         await File.WriteAllBytesAsync(path, png);
+        Diag.Log("shot written " + png.Length + " bytes to " + path);
 
         Application.Current.Exit();
     }

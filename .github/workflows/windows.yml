@@ -25,8 +25,11 @@ jobs:
       - name: Shell tests
         run: dotnet test tests/Downseed.Core.Tests/Downseed.Core.Tests.csproj -c Release --nologo
 
-      - name: Publish app
+      - name: Publish app (self-contained)
         run: dotnet publish src/Downseed.App/Downseed.App.csproj -c Release -r win-x64 -p:Platform=x64 -o publish --nologo
+
+      - name: Publish app (framework-dependent)
+        run: dotnet publish src/Downseed.App/Downseed.App.csproj -c Release -r win-x64 -p:Platform=x64 -p:SelfContained=false -p:WindowsAppSDKSelfContained=false -o publish-fx --nologo
 
       - name: Screenshot 1366x768 Arabic
         continue-on-error: true
@@ -38,9 +41,12 @@ jobs:
           $p = Start-Process -FilePath $exe -ArgumentList @('--shot', $shot, '--lang', 'ar') -PassThru
           $deadline = (Get-Date).AddSeconds(120)
           while (-not (Test-Path $shot) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 500 }
+          $log = Join-Path $env:TEMP 'downseed-shot.log'
+          if (Test-Path $log) { Copy-Item $log (Join-Path (Resolve-Path shots).Path 'shot.log'); Get-Content $log | Write-Host }
           if (Test-Path $shot) {
             Write-Host ("screenshot: {0} bytes" -f (Get-Item $shot).Length)
           } else {
+            Write-Host ("process exited: {0} code: {1}" -f $p.HasExited, $(if ($p.HasExited) { $p.ExitCode } else { 'running' }))
             if (-not $p.HasExited) { $p.Kill() }
             Write-Error "screenshot was not produced"
           }
@@ -48,17 +54,23 @@ jobs:
       - name: Report artifact size
         shell: pwsh
         run: |
-          $files = Get-ChildItem publish -Recurse -File
-          $total = ($files | Measure-Object -Property Length -Sum).Sum
-          Write-Host ("files: {0}" -f $files.Count)
-          Write-Host ("publish total: {0} bytes ({1:N1} MB)" -f $total, ($total / 1MB))
-          Write-Host "largest:"
-          $files | Sort-Object Length -Descending | Select-Object -First 8 Name, @{n='MB';e={[math]::Round($_.Length/1MB,1)}} | Format-Table | Out-String | Write-Host
+          foreach ($dir in @('publish', 'publish-fx')) {
+            if (-not (Test-Path $dir)) { continue }
+            $files = Get-ChildItem $dir -Recurse -File
+            $total = ($files | Measure-Object -Property Length -Sum).Sum
+            Write-Host ("{0}: files {1}, total {2} bytes ({3:N1} MB)" -f $dir, $files.Count, $total, ($total / 1MB))
+            Compress-Archive -Path (Join-Path $dir '*') -DestinationPath (Join-Path $dir 'zip') -CompressionLevel Optimal -Force
+            $zip = Get-ChildItem (Join-Path $dir 'zip') -File | Select-Object -First 1
+            Write-Host ("{0}: zipped {1} bytes ({2:N1} MB)" -f $dir, $zip.Length, ($zip.Length / 1MB))
+            $files | Sort-Object Length -Descending | Select-Object -First 6 Name, @{n='MB';e={[math]::Round($_.Length/1MB,1)}} | Format-Table | Out-String | Write-Host
+          }
 
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: downseed-win-x64
           path: |
             publish/**
+            publish-fx/**
             shots/**
           if-no-files-found: warn
