@@ -908,6 +908,16 @@ public sealed partial class ShellView : UserControl
         Root.HorizontalAlignment = HorizontalAlignment.Left;
         Root.VerticalAlignment = VerticalAlignment.Top;
         ShowPage("downloads");
+
+        // A clean list: whatever the earlier runner steps left in the queue would otherwise walk into shot one.
+        foreach (var leftover in _engine.Rows.ToList())
+        {
+            try { await _engine.RemoveAsync(leftover.Id, keepFile: true); } catch (Exception ex) { Diag.Log("film: leftover " + leftover.Id + " " + ex.GetType().Name); }
+        }
+        _rows.Clear();
+        RefreshEmptyState();
+        UpdateSidebarStats();
+
         SeedFilmRows();
         await Task.Delay(400);
 
@@ -927,7 +937,11 @@ public sealed partial class ShellView : UserControl
         await Task.Delay(600);
 
         ScanButton_Click(ScanButton, new RoutedEventArgs());
-        var picked = await ClickWhenReadyAsync(_text["quality.download"], 30000);
+        var offered = await WaitForButtonAsync(_text["quality.download"], 30000);
+        Diag.Log("film: qualities offered=" + offered + " at " + clock.ElapsedMilliseconds + "ms");
+        // Let the dialog sit on screen long enough to be seen, then take the download button.
+        await Task.Delay(2200);
+        var picked = ClickByName(_text["quality.download"]);
         Diag.Log("film: quality picked=" + picked + " at " + clock.ElapsedMilliseconds + "ms");
 
         var running = await WaitForRunningAsync(25000);
@@ -1076,13 +1090,15 @@ public sealed partial class ShellView : UserControl
 
     private bool ClickByTag(string tag) => ClickWhere(b => b.Tag as string == tag);
 
-    private async Task<bool> ClickWhenReadyAsync(string name, int timeoutMs)
+    private async Task<bool> WaitForButtonAsync(string name, int timeoutMs)
     {
         var deadline = DateTimeOffset.Now.AddMilliseconds(timeoutMs);
         while (DateTimeOffset.Now < deadline)
         {
-            if (ClickByName(name)) return true;
-            await Task.Delay(150);
+            foreach (var tree in Trees())
+                foreach (var node in Walk(tree))
+                    if (node is Button b && b.IsEnabled && (AutomationProperties.GetName(b) == name || (b.Content as string) == name)) return true;
+            await Task.Delay(120);
         }
         return false;
     }
