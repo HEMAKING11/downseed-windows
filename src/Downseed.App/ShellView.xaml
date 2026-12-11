@@ -68,7 +68,10 @@
           </Grid.RowDefinitions>
 
           <StackPanel Spacing="3">
-            <TextBlock x:Name="DownloadsTitle" FontSize="24" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
+            <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+              <TextBlock x:Name="DownloadsTitle" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center" />
+              <TextBlock x:Name="PageSummary" FontSize="12" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" />
+            </StackPanel>
             <TextBlock x:Name="DownloadsSubtitle" FontSize="12" Foreground="{StaticResource TextSecondary}" />
           </StackPanel>
 

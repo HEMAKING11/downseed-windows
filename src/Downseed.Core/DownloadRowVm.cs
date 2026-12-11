@@ -127,7 +127,8 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     };
 
     /// <summary>Percent is shown only when a real length is known and the row is not verifying.</summary>
-    public string PercentOrEmpty => _row.SizeKnown && !double.IsNaN(_row.Progress) && _row.State != DownloadState.Verifying
+    public string PercentOrEmpty => _row.SizeKnown && !double.IsNaN(_row.Progress)
+        && _row.State is not (DownloadState.Verifying or DownloadState.Queued or DownloadState.Canceled)
         ? Fmt.Percent(_row.Progress)
         : "";
 

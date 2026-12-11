@@ -164,11 +164,30 @@ public sealed partial class ShellView : UserControl
         var active = _rows.Count(r => r.Row.State is DownloadState.Running or DownloadState.Retrying or DownloadState.Verifying);
         var speed = _rows.Where(r => r.Row.State == DownloadState.Running).Sum(r => r.Row.BytesPerSecond);
         var total = _rows.Count;
-        SidebarStats.Text = active > 0
+        PageSummary.Text = active > 0
             ? (_text.IsArabic
                 ? active + " شغال · " + Fmt.Speed(speed, _text.Language) + "/ث"
                 : active + " active · " + Fmt.Speed(speed, _text.Language) + "/s")
             : (_text.IsArabic ? total + " تحميل" : total + " downloads");
+
+        SidebarStats.Text = FreeSpaceText();
+    }
+
+    private string FreeSpaceText()
+    {
+        try
+        {
+            var root = Path.GetPathRoot(_settings.Folder);
+            if (string.IsNullOrEmpty(root)) return "";
+            var drive = new DriveInfo(root);
+            if (!drive.IsReady) return "";
+            var free = Fmt.Size(drive.AvailableFreeSpace, _text.Language);
+            return _text.IsArabic ? "مساحة فاضية " + free : free + " free";
+        }
+        catch
+        {
+            return "";
+        }
     }
 
     private void RefreshEmptyState()
@@ -454,6 +473,18 @@ public sealed partial class ShellView : UserControl
         if (sender is FrameworkElement element && element.DataContext is DownloadRowVm vm) OpenFile(vm);
     }
 
+    private async Task LoadPosterAsync(Image image, string url)
+    {
+        var bitmap = await PosterLoader.LoadAsync(url);
+        if (bitmap is null)
+        {
+            // A poster that will not load collapses: a row must never print a letter where a picture belongs.
+            if (image.Parent is FrameworkElement frame) frame.Visibility = Visibility.Collapsed;
+            return;
+        }
+        image.Source = bitmap;
+    }
+
     /// <summary>
     /// The poster is set here, not through an x:Bind converter in the template: that construct made the
     /// XAML compiler fail the whole app project with a masked WMC9999 (bisected on the runner, commit 234a690).
@@ -462,15 +493,8 @@ public sealed partial class ShellView : UserControl
     {
         if (sender is not Image image || image.DataContext is not DownloadRowVm vm) return;
         if (image.Source is not null) return;
-        if (!Uri.TryCreate(vm.PosterUrl, UriKind.Absolute, out var uri)) return;
-        var bitmap = new BitmapImage(uri);
-        bitmap.ImageFailed += (_, _) =>
-        {
-            image.Source = null;
-            // A poster that will not load collapses: a row must never print a letter where a picture belongs.
-            if (image.Parent is FrameworkElement frame) frame.Visibility = Visibility.Collapsed;
-        };
-        image.Source = bitmap;
+        if (!Uri.TryCreate(vm.PosterUrl, UriKind.Absolute, out _)) return;
+        _ = LoadPosterAsync(image, vm.PosterUrl);
     }
 
     private void OpenFile(DownloadRowVm vm)
@@ -835,7 +859,7 @@ public sealed partial class ShellView : UserControl
             "متوقف: أعاد الخادم صفحة ويب لا ملفًا؛ البايتات محفوظة في التحميلات", "not_a_file"), _text));
         _rows.Add(new DownloadRowVm(P("s6", "فيلم The Social Reckoning 2026 مترجم", "2160p", DownloadState.Done, 6_871_947_674, 6_871_947_674, 0, "done", "اكتمل التحميل", ""), _text));
         _rows.Add(new DownloadRowVm(P("s7", "مسلسل Clayface الموسم الأول الحلقة 2", "720p", DownloadState.Done, 812_646_400, 812_646_400, 0, "done", "اكتمل التحميل", "",
-            "لم يعد ملف هذا التحميل موجودًا", "file_gone"), _text));
+            "الملف نفسه مش موجود على الجهاز", "file_gone"), _text));
 
         RefreshEmptyState();
     }
