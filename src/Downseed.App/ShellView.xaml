@@ -116,7 +116,7 @@
 
                       <!-- Poster: 40x56, 6px radius, leading edge. A failed image falls back to the title's first letter. -->
                       <Border Grid.Column="0" Width="40" Height="56" CornerRadius="6" Background="#1B1F26" VerticalAlignment="Top"
-                              Visibility="{x:Bind ShowPoster, Mode=OneWay, Converter={StaticResource BoolToVis}}">
+                              Visibility="{x:Bind HasPoster, Mode=OneWay, Converter={StaticResource BoolToVis}}">
                         <Grid>
                           <Image x:Name="PosterImage" Stretch="UniformToFill" Loaded="Poster_Loaded" />
                           <TextBlock Text="{x:Bind PosterLetter, Mode=OneWay}" FontSize="16" Foreground="{StaticResource TextMuted}"
