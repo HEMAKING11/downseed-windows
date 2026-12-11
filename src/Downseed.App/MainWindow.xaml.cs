@@ -410,6 +410,7 @@ public sealed partial class MainWindow : Window
 
     private async Task ShotAsync(string path)
     {
+        AppWindow.Resize(new SizeInt32(1366, 768));
         SeedDemoRows();
         ShowPage("downloads");
         await Task.Delay(900);
