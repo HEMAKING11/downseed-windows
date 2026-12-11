@@ -13,6 +13,20 @@ public sealed partial class BoolToVisibilityConverter : IValueConverter
         => value is Visibility.Visible;
 }
 
+/// <summary>A 0..1 fraction as a star width, so a bar can be drawn with two columns and no measuring.</summary>
+public sealed partial class FractionToLengthConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, string language)
+    {
+        var fraction = value is double d && !double.IsNaN(d) ? Math.Clamp(d, 0, 1) : 0;
+        if ((parameter as string) == "rest") fraction = 1 - fraction;
+        return new GridLength(fraction, GridUnitType.Star);
+    }
+
+    public object ConvertBack(object value, Type targetType, object parameter, string language)
+        => throw new NotSupportedException();
+}
+
 /// <summary>One accent for errors, a quiet gray for done, normal text otherwise. No other colour is used on a row.</summary>
 public sealed partial class ToneToBrushConverter : IValueConverter
 {

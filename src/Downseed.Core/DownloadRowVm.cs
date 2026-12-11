@@ -46,6 +46,9 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
 
     public double ProgressValue => double.IsNaN(_row.Progress) ? 0 : Math.Clamp(_row.Progress, 0, 1) * 100;
 
+    /// <summary>The bar's own fraction, 0..1, with no NaN and no rounding.</summary>
+    public double BarFraction => double.IsNaN(_row.Progress) ? 0 : Math.Clamp(_row.Progress, 0, 1);
+
     public string PercentText => double.IsNaN(_row.Progress) ? "" : Fmt.Percent(_row.Progress);
 
     public string SpeedText => _row.State == DownloadState.Running && _row.BytesPerSecond >= 1
@@ -105,7 +108,7 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         nameof(Title), nameof(Quality), nameof(SizeText), nameof(ProgressValue), nameof(PercentText),
         nameof(SpeedText), nameof(EtaText), nameof(HasSpeed), nameof(HasEta), nameof(StatusText), nameof(StatusTone),
         nameof(ShowPause), nameof(ShowResume), nameof(ShowRetry), nameof(ShowCancel), nameof(ShowOpenFolder),
-        nameof(ShowProgressBar), nameof(IsActive), nameof(AttemptText), nameof(HasAttempt), nameof(ReasonText), nameof(HasReason),
+        nameof(ShowProgressBar), nameof(BarFraction), nameof(IsActive), nameof(AttemptText), nameof(HasAttempt), nameof(ReasonText), nameof(HasReason),
         nameof(PosterUrl), nameof(HasPoster), nameof(EpisodeLabel), nameof(HasEpisodeLabel), nameof(Folder),
     };
 

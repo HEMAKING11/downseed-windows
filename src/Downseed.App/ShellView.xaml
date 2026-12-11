@@ -170,9 +170,15 @@
                           <ColumnDefinition Width="Auto" />
                           <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <ProgressBar Grid.Column="0" Value="{x:Bind ProgressValue, Mode=OneWay}" Maximum="100" Height="4" CornerRadius="2" BorderThickness="0"
-                                     Foreground="{StaticResource Accent}" Background="#2A303A" VerticalAlignment="Center"
-                                     Visibility="{x:Bind ShowProgressBar, Mode=OneWay, Converter={StaticResource BoolToVis}}" />
+                        <Grid Grid.Column="0" Height="4" VerticalAlignment="Center"
+                              Visibility="{x:Bind ShowProgressBar, Mode=OneWay, Converter={StaticResource BoolToVis}}">
+                          <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="{x:Bind BarFraction, Mode=OneWay, Converter={StaticResource BarLength}}" />
+                            <ColumnDefinition Width="{x:Bind BarFraction, Mode=OneWay, Converter={StaticResource BarLength}, ConverterParameter=rest}" />
+                          </Grid.ColumnDefinitions>
+                          <Border Grid.Column="0" Background="{StaticResource Accent}" CornerRadius="2" />
+                          <Border Grid.Column="1" Background="#2A303A" CornerRadius="2" />
+                        </Grid>
                         <TextBlock Grid.Column="1" Text="{x:Bind PercentText, Mode=OneWay}" FontSize="11" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" />
                         <TextBlock Grid.Column="2" Text="{x:Bind SpeedText, Mode=OneWay}" FontSize="11" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center"
                                    Visibility="{x:Bind HasSpeed, Mode=OneWay, Converter={StaticResource BoolToVis}}" />
