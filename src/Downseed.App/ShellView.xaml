@@ -115,11 +115,11 @@
                       </Grid.ColumnDefinitions>
 
                       <!-- Poster: 40x56, 6px radius, leading edge. A failed image falls back to the title's first letter. -->
-                      <Border Grid.Column="0" Width="40" Height="56" CornerRadius="6" Background="#1B1F26" VerticalAlignment="Top"
+                      <Border Grid.Column="0" Width="40" Height="56" CornerRadius="6" Background="#20252D" VerticalAlignment="Top"
                               Visibility="{x:Bind HasPoster, Mode=OneWay, Converter={StaticResource BoolToVis}}">
                         <Grid>
                           <Image x:Name="PosterImage" Stretch="UniformToFill" Loaded="Poster_Loaded" />
-                          <TextBlock Text="{x:Bind PosterLetter, Mode=OneWay}" FontSize="16" Foreground="{StaticResource TextMuted}"
+                          <TextBlock Text="{x:Bind PosterLetter, Mode=OneWay}" FontSize="18" Foreground="{StaticResource TextSecondary}"
                                      HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Grid>
                       </Border>
@@ -152,8 +152,8 @@
                                        Background="#4A525E" Foreground="{StaticResource Accent}"
                                        AutomationProperties.Name="تقدم التحميل"
                                        Visibility="{x:Bind ShowProgressBar, Mode=OneWay, Converter={StaticResource BoolToVis}}" />
-                          <ProgressBar Grid.Column="0" IsIndeterminate="True" Height="4" Background="Transparent" Foreground="{StaticResource Accent}" AutomationProperties.Name="تقدم التحميل"
-                                       Visibility="{x:Bind ShowVerifyingBar, Mode=OneWay, Converter={StaticResource BoolToVis}}" />
+                          <Border Grid.Column="0" Height="1" VerticalAlignment="Center" Background="#2A303A" CornerRadius="1"
+                                  Visibility="{x:Bind ShowVerifyingBar, Mode=OneWay, Converter={StaticResource BoolToVis}}" />
                           <TextBlock Grid.Column="1" Text="{x:Bind MetaLine, Mode=OneWay}" FontSize="11" Foreground="{StaticResource TextSecondary}"
                                      VerticalAlignment="Center" />
                         </Grid>

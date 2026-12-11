@@ -681,6 +681,7 @@ public sealed partial class ShellView : UserControl
 
         var result = outcome.Result;
         Diag.Log("chain: title=" + result.Title);
+        Diag.Log("chain: poster=" + result.Poster);
         Diag.Log("chain: qualities=" + string.Join(", ", result.Links.Select(l => l.Quality + " " + l.SizeText)));
         foreach (var link in result.Links.Take(3)) Diag.Log("chain: link " + link.Quality + " -> " + link.DirectUrl);
         if (result.Unresolved.Count > 0) Diag.Log("chain: unresolved " + string.Join("; ", result.Unresolved.Take(3)));
