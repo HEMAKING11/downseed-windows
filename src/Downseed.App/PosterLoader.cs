@@ -26,8 +26,9 @@ public static class PosterLoader
             {
                 bytes = await Http.GetByteArrayAsync(url).ConfigureAwait(false);
             }
-            catch
+            catch (Exception ex)
             {
+                Diag.Log("poster: fetch failed " + ex.GetType().Name + " " + url);
                 Remember(url, null);
                 return null;
             }
@@ -40,8 +41,9 @@ public static class PosterLoader
                 await image.SaveAsPngAsync(output).ConfigureAwait(false);
                 png = output.ToArray();
             }
-            catch
+            catch (Exception ex)
             {
+                Diag.Log("poster: decode failed " + ex.GetType().Name + " " + url);
                 Remember(url, null);
                 return null;
             }

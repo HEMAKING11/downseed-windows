@@ -477,6 +477,7 @@ public sealed partial class ShellView : UserControl
     private static async Task LoadPosterAsync(Image image, string url)
     {
         var bitmap = await PosterLoader.LoadAsync(url);
+        Diag.Log("poster: loaded=" + (bitmap is null ? "null" : "ok") + " " + url);
         if (bitmap is null)
         {
             // A poster that will not load collapses: a row must never print a letter where a picture belongs.
@@ -499,7 +500,20 @@ public sealed partial class ShellView : UserControl
         if (args.InRecycleQueue) return;
         if (args.Item is not DownloadRowVm vm) return;
         if (args.ItemContainer is null) return;
-        var image = FindPoster(args.ItemContainer);
+        var container = args.ItemContainer;
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => AttachPoster(container, vm));
+        if (!Uri.TryCreate(vm.PosterUrl, UriKind.Absolute, out _))
+        {
+            if (image.Parent is FrameworkElement frame) frame.Visibility = Visibility.Collapsed;
+            return;
+        }
+        _ = LoadPosterAsync(image, vm.PosterUrl);
+    }
+
+    private void AttachPoster(DependencyObject container, DownloadRowVm vm)
+    {
+        var image = FindPoster(container);
+        Diag.Log("poster: frame=" + (image is null ? "missing" : "found") + " url=" + vm.PosterUrl);
         if (image is null) return;
         if (!Uri.TryCreate(vm.PosterUrl, UriKind.Absolute, out _))
         {
