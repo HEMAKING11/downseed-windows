@@ -17,8 +17,7 @@
     <!-- Title bar: native drag, native caption buttons, no custom chrome. -->
     <Grid x:Name="TitleBar" Grid.Row="0" Background="Transparent" Padding="14,0">
       <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-        <Border Width="14" Height="14" CornerRadius="4" Background="{StaticResource Accent}" />
-        <TextBlock x:Name="AppNameText" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center" />
+        <Border Width="13" Height="13" CornerRadius="4" Background="{StaticResource Accent}" />
       </StackPanel>
       <Button x:Name="LanguageButton" HorizontalAlignment="Right" VerticalAlignment="Center" Style="{StaticResource RowIconButton}"
               Width="Auto" Padding="10,0" Click="LanguageButton_Click" />
@@ -171,8 +170,8 @@
                           <ColumnDefinition Width="Auto" />
                           <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <ProgressBar Grid.Column="0" Value="{x:Bind ProgressValue, Mode=OneWay}" Maximum="100" Height="3" CornerRadius="2"
-                                     Foreground="{StaticResource Accent}" Background="#1E222A" VerticalAlignment="Center"
+                        <ProgressBar Grid.Column="0" Value="{x:Bind ProgressValue, Mode=OneWay}" Maximum="100" Height="4" CornerRadius="2" BorderThickness="0"
+                                     Foreground="{StaticResource Accent}" Background="#2A303A" VerticalAlignment="Center"
                                      Visibility="{x:Bind ShowProgressBar, Mode=OneWay, Converter={StaticResource BoolToVis}}" />
                         <TextBlock Grid.Column="1" Text="{x:Bind PercentText, Mode=OneWay}" FontSize="11" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" />
                         <TextBlock Grid.Column="2" Text="{x:Bind SpeedText, Mode=OneWay}" FontSize="11" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center"

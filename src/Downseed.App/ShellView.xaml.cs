@@ -133,7 +133,6 @@ public sealed partial class ShellView : UserControl
         var arabic = _text.IsArabic;
         Root.FlowDirection = arabic ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
 
-        AppNameText.Text = _text["app.name"];
         SidebarTagline.Text = arabic ? "تحميل من ماي سيد" : "MySeed downloads";
         SidebarFooter.Text = "1.2.0 · Windows";
 
@@ -423,7 +422,10 @@ public sealed partial class ShellView : UserControl
 
     private async Task ShotAsync(string path)
     {
-        Host?.AppWindow.Resize(new SizeInt32(1366, 768));
+        Root.Width = 1366;
+        Root.Height = 768;
+        Root.HorizontalAlignment = HorizontalAlignment.Left;
+        Root.VerticalAlignment = VerticalAlignment.Top;
         SeedDemoRows();
         ShowPage("downloads");
         await Task.Delay(900);
