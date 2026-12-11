@@ -464,7 +464,12 @@ public sealed partial class ShellView : UserControl
         if (image.Source is not null) return;
         if (!Uri.TryCreate(vm.PosterUrl, UriKind.Absolute, out var uri)) return;
         var bitmap = new BitmapImage(uri);
-        bitmap.ImageFailed += (_, _) => image.Source = null;
+        bitmap.ImageFailed += (_, _) =>
+        {
+            image.Source = null;
+            // A poster that will not load collapses: a row must never print a letter where a picture belongs.
+            if (image.Parent is FrameworkElement frame) frame.Visibility = Visibility.Collapsed;
+        };
         image.Source = bitmap;
     }
 

@@ -95,7 +95,14 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     public string PosterLetter => string.IsNullOrWhiteSpace(_row.Title) ? "?" : _row.Title.Trim()[..1];
 
     /// <summary>The one action the row offers outside the menu: pause, resume or retry.</summary>
-    public string PrimaryAction => _row.CanPause ? "pause" : _row.CanResume ? "resume" : _row.CanRetry ? "retry" : "";
+    public string PrimaryAction => _row.State switch
+    {
+        DownloadState.Failed => "retry",
+        DownloadState.Paused or DownloadState.Pausing => "resume",
+        DownloadState.Running or DownloadState.Retrying or DownloadState.Queued => "pause",
+        DownloadState.Done => "openfile",
+        _ => "",
+    };
 
     public bool HasPrimaryAction => PrimaryAction.Length > 0;
 
@@ -115,8 +122,16 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         "pause" => "\uE769",
         "resume" => "\uE768",
         "retry" => "\uE72C",
+        "openfile" => "\uE8E5",
         _ => "",
     };
+
+    /// <summary>Percent is shown only when a real length is known and the row is not verifying.</summary>
+    public string PercentOrEmpty => _row.SizeKnown && !double.IsNaN(_row.Progress) && _row.State != DownloadState.Verifying
+        ? Fmt.Percent(_row.Progress)
+        : "";
+
+    public bool HasPercent => PercentOrEmpty.Length > 0;
 
     /// <summary>Verifying is a phase with no percentage: it gets an indeterminate bar, never 100%.</summary>
     public bool ShowVerifyingBar => _row.State == DownloadState.Verifying;
@@ -165,7 +180,7 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         nameof(ShowPause), nameof(ShowResume), nameof(ShowRetry), nameof(ShowCancel), nameof(ShowOpenFolder),
         nameof(ShowProgressBar), nameof(BarFraction), nameof(IsActive), nameof(AttemptText), nameof(HasAttempt), nameof(ReasonText), nameof(HasReason),
         nameof(PosterUrl), nameof(HasPoster), nameof(PosterLetter), nameof(EpisodeLabel), nameof(HasEpisodeLabel), nameof(Folder),
-        nameof(PrimaryAction), nameof(HasPrimaryAction), nameof(PrimaryGlyph), nameof(PrimaryActionName), nameof(ProgressAutomationName), nameof(ShowVerifyingBar), nameof(MetaText), nameof(MetaLine),
+        nameof(PrimaryAction), nameof(HasPrimaryAction), nameof(PrimaryGlyph), nameof(PercentOrEmpty), nameof(HasPercent), nameof(PrimaryActionName), nameof(ProgressAutomationName), nameof(ShowVerifyingBar), nameof(MetaText), nameof(MetaLine),
     };
 
     private void Raise([CallerMemberName] string? name = null)

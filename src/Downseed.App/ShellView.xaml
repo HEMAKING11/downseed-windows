@@ -89,7 +89,7 @@
           </Grid>
 
           <Grid Grid.Row="2" Margin="0,14,0,0">
-            <ListView x:Name="RowsList" AutomationProperties.Name="قائمة التحميلات" SelectionMode="Single" IsItemClickEnabled="True" Padding="0"
+            <ListView x:Name="RowsList" AutomationProperties.Name="قائمة التحميلات" Padding="0,0,0,8" SelectionMode="Single" IsItemClickEnabled="True" Padding="0"
                       Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollMode="Disabled">
               <ListView.ItemContainerStyle>
                 <Style TargetType="ListViewItem">
@@ -103,72 +103,84 @@
               <ListView.ItemTemplate>
                 <DataTemplate x:DataType="core:DownloadRowVm">
                   <Border x:Name="Card" Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}" BorderThickness="1"
-                          CornerRadius="10" Padding="12,10" PointerEntered="Card_PointerEntered" PointerExited="Card_PointerExited" RightTapped="Card_RightTapped"
-                          DoubleTapped="Card_DoubleTapped">
+                          CornerRadius="10" Padding="12,10,12,8" PointerEntered="Card_PointerEntered" PointerExited="Card_PointerExited"
+                          DoubleTapped="Card_DoubleTapped" RightTapped="Card_RightTapped" Height="80">
+                    <Grid RowSpacing="8">
+                      <Grid.RowDefinitions>
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                      </Grid.RowDefinitions>
 
-                    <Grid ColumnSpacing="12">
-                      <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="Auto" />
-                      </Grid.ColumnDefinitions>
+                      <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="40" />
+                          <ColumnDefinition Width="*" />
+                          <ColumnDefinition Width="84" />
+                          <ColumnDefinition Width="96" />
+                          <ColumnDefinition Width="170" />
+                          <ColumnDefinition Width="76" />
+                        </Grid.ColumnDefinitions>
 
-                      <!-- Poster: 40x56, 6px radius, leading edge. A failed image falls back to the title's first letter. -->
-                      <Border Grid.Column="0" Width="40" Height="56" CornerRadius="6" Background="#20252D" VerticalAlignment="Top"
-                              Visibility="{x:Bind HasPoster, Mode=OneWay, Converter={StaticResource BoolToVis}}">
-                        <Grid>
+                        <Border x:Name="PosterFrame" Grid.Column="0" Width="40" Height="56" CornerRadius="6" Background="#20252D" VerticalAlignment="Top"
+                                Visibility="{x:Bind HasPoster, Mode=OneWay, Converter={StaticResource BoolToVis}}">
                           <Image x:Name="PosterImage" Stretch="UniformToFill" Loaded="Poster_Loaded" />
-                          <TextBlock Text="{x:Bind PosterLetter, Mode=OneWay}" FontSize="18" Foreground="{StaticResource TextSecondary}"
-                                     HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        </Grid>
-                      </Border>
-
-                      <StackPanel Grid.Column="1" Spacing="5">
-                        <StackPanel Spacing="2">
-                          <TextBlock Text="{x:Bind Title, Mode=OneWay}" FontSize="14" MaxLines="1" TextTrimming="CharacterEllipsis"
-                                     Foreground="{StaticResource TextPrimary}" />
-                          <StackPanel Orientation="Horizontal" Spacing="8">
-                            <TextBlock Text="{x:Bind StatusText, Mode=OneWay}" FontSize="12"
-                                       Foreground="{x:Bind StatusTone, Mode=OneWay, Converter={StaticResource ToneToBrush}}" />
-                            <TextBlock Text="{x:Bind AttemptText, Mode=OneWay}" FontSize="12" Foreground="{StaticResource TextMuted}"
-                                       Visibility="{x:Bind HasAttempt, Mode=OneWay, Converter={StaticResource BoolToVis}}" />
-                            <TextBlock Text="{x:Bind MetaText, Mode=OneWay}" FontSize="12" Foreground="{StaticResource TextMuted}" />
-                          </StackPanel>
-                        </StackPanel>
-
-                        <Border Background="{StaticResource ErrorSoft}" CornerRadius="6" Padding="8,5"
-                                Visibility="{x:Bind HasReason, Mode=OneWay, Converter={StaticResource BoolToVis}}">
-                          <TextBlock Text="{x:Bind ReasonText, Mode=OneWay}" FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource ErrorText}" />
                         </Border>
 
-                        <Grid ColumnSpacing="10">
+                        <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                          <TextBlock Text="{x:Bind Title, Mode=OneWay}" FontSize="14" FontWeight="SemiBold" MaxLines="1" TextTrimming="CharacterEllipsis"
+                                     Foreground="{StaticResource TextPrimary}" />
+                          <TextBlock Text="{x:Bind StatusText, Mode=OneWay}" FontSize="12"
+                                     Foreground="{x:Bind StatusTone, Mode=OneWay, Converter={StaticResource ToneToBrush}}" />
+                        </StackPanel>
+
+                        <Border Grid.Column="2" Background="{StaticResource AccentSoft}" CornerRadius="5" Padding="8,3" VerticalAlignment="Center" HorizontalAlignment="Left">
+                          <TextBlock Text="{x:Bind Quality, Mode=OneWay}" FontSize="11" Foreground="{StaticResource AccentText}" />
+                        </Border>
+
+                        <TextBlock Grid.Column="3" Text="{x:Bind SizeText, Mode=OneWay}" FontSize="12" Foreground="{StaticResource TextSecondary}"
+                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+
+                        <StackPanel Grid.Column="4" Spacing="2" VerticalAlignment="Center">
+                          <StackPanel Orientation="Horizontal" Spacing="8">
+                            <TextBlock Text="{x:Bind PercentOrEmpty, Mode=OneWay}" FontSize="12" Foreground="{StaticResource TextPrimary}"
+                                       Visibility="{x:Bind HasPercent, Mode=OneWay, Converter={StaticResource BoolToVis}}" />
+                            <TextBlock Text="{x:Bind SpeedText, Mode=OneWay}" FontSize="12" Foreground="{StaticResource TextSecondary}"
+                                       Visibility="{x:Bind HasSpeed, Mode=OneWay, Converter={StaticResource BoolToVis}}" />
+                          </StackPanel>
+                          <TextBlock Text="{x:Bind EtaText, Mode=OneWay}" FontSize="11" Foreground="{StaticResource TextMuted}"
+                                     Visibility="{x:Bind HasEta, Mode=OneWay, Converter={StaticResource BoolToVis}}" />
+                          <TextBlock Text="{x:Bind ReasonText, Mode=OneWay}" FontSize="11" Foreground="{StaticResource ErrorText}" TextWrapping="Wrap" MaxLines="2"
+                                     Visibility="{x:Bind HasReason, Mode=OneWay, Converter={StaticResource BoolToVis}}" />
+                        </StackPanel>
+
+                        <Grid Grid.Column="5" ColumnSpacing="4" VerticalAlignment="Center">
                           <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                           </Grid.ColumnDefinitions>
-                          <ProgressBar Grid.Column="0" Height="4" CornerRadius="2" BorderThickness="0"
-                                       Value="{x:Bind ProgressValue, Mode=OneWay}" Maximum="100"
-                                       Background="#4A525E" Foreground="{StaticResource Accent}"
-                                       AutomationProperties.Name="تقدم التحميل"
-                                       Visibility="{x:Bind ShowProgressBar, Mode=OneWay, Converter={StaticResource BoolToVis}}" />
-                          <Border Grid.Column="0" Height="1" VerticalAlignment="Center" Background="#2A303A" CornerRadius="1"
-                                  Visibility="{x:Bind ShowVerifyingBar, Mode=OneWay, Converter={StaticResource BoolToVis}}" />
-                          <TextBlock Grid.Column="1" Text="{x:Bind MetaLine, Mode=OneWay}" FontSize="11" Foreground="{StaticResource TextSecondary}"
-                                     VerticalAlignment="Center" />
+                          <Button Style="{StaticResource RowIconButton}" Width="34" Height="32" AutomationProperties.Name="إجراء التحميل"
+                                  Tag="{x:Bind PrimaryAction, Mode=OneWay}" Click="PrimaryAction_Click"
+                                  Visibility="{x:Bind HasPrimaryAction, Mode=OneWay, Converter={StaticResource BoolToVis}}">
+                            <FontIcon Glyph="{x:Bind PrimaryGlyph, Mode=OneWay}" FontSize="14" />
+                          </Button>
+                          <Button Grid.Column="1" Style="{StaticResource RowIconButton}" Width="26" Height="32" AutomationProperties.Name="خيارات أكتر" Click="OverflowButton_Click">
+                            <FontIcon Glyph="&#xE712;" FontSize="13" />
+                          </Button>
                         </Grid>
-                      </StackPanel>
+                      </Grid>
 
-                      <!-- One primary action for the row's state; everything else lives in the overflow menu. -->
-                      <Button Grid.Column="2" Style="{StaticResource RowIconButton}" Width="34" Height="32" VerticalAlignment="Center" AutomationProperties.Name="إجراء التحميل"
-                              Tag="{x:Bind PrimaryAction, Mode=OneWay}" Click="PrimaryAction_Click"
-                              Visibility="{x:Bind HasPrimaryAction, Mode=OneWay, Converter={StaticResource BoolToVis}}">
-                        <FontIcon Glyph="{x:Bind PrimaryGlyph, Mode=OneWay}" FontSize="14" />
-                      </Button>
-
-                      <Button Grid.Column="3" Style="{StaticResource RowIconButton}" Width="30" Height="32" VerticalAlignment="Center" AutomationProperties.Name="خيارات أكتر" Click="OverflowButton_Click">
-                        <FontIcon Glyph="&#xE712;" FontSize="14" />
-                      </Button>
+                      <!-- One bar, one geometry: it spans the card on every row, so two rows at 50% draw the same length. -->
+                      <Grid Grid.Row="1" Height="6">
+                        <Border BorderBrush="#5A6472" BorderThickness="1" CornerRadius="3" />
+                        <Grid Visibility="{x:Bind ShowProgressBar, Mode=OneWay, Converter={StaticResource BoolToVis}}">
+                          <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="{x:Bind BarFraction, Mode=OneWay, Converter={StaticResource BarLength}}" />
+                            <ColumnDefinition Width="{x:Bind BarFraction, Mode=OneWay, Converter={StaticResource BarLengthRest}}" />
+                          </Grid.ColumnDefinitions>
+                          <Border Grid.Column="0" Background="{StaticResource Accent}" CornerRadius="3" Margin="1" />
+                          <Border Grid.Column="1" Background="#21252C" CornerRadius="3" Margin="1" />
+                        </Grid>
+                      </Grid>
                     </Grid>
                   </Border>
                 </DataTemplate>
