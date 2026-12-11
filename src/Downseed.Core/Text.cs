@@ -68,9 +68,30 @@ public sealed class Text
         "status.canceled" => "اتلغى",
         "speed.perSecond" => "{0}/ث",
         "eta.left" => "باقي {0}",
-        "common.close" => "قفل",
+        "common.close" => "إغلاق",
+        "reason.not_a_file" => "أعاد الخادم صفحة ويب لا ملفًا.",
+        "reason.wrong_file" => "أرسل الخادم ملفًا مختلفًا؛ مُسح الجزء ويبدأ من الأول.",
+        "reason.empty_file" => "وصل ملف فارغ.",
+        "reason.file_gone" => "لم يعد ملف هذا التحميل موجودًا.",
+        "reason.bad_copy_kept" => "توقف: النسخة لم تجتز الفحص، والبايتات محفوظة.",
+        "reason.bad_copy_lost" => "النسخة لم تجتز الفحص ولم يكن ممكنًا الاحتفاظ بها.",
+        "reason.range_lost" => "لا يستطيع الخادم استكمال هذا الملف، والبايتات محفوظة.",
+        "reason.range_gone" => "اختفى الملف من الرابط، والبايتات محفوظة.",
+        "reason.refused" => "رفض الموقع الطلب.",
+        "reason.network" => "انقطع الاتصال.",
+        "reason.part_lost_at_resume" => "البايتات التي تم تنزيلها لم تعد موجودة على القرص.",
         _ => key,
     };
+
+    /// <summary>A row's reason sentence, from the same catalogue as every other string.</summary>
+    public string Reason(string code, string arabicFallback)
+    {
+        if (string.IsNullOrEmpty(code)) return arabicFallback;
+        var key = "reason." + code;
+        var text = this[key];
+        if (text != key) return text;
+        return IsArabic ? arabicFallback : "Stopped: " + code.Replace('_', ' ') + ".";
+    }
 
     private static string English(string key) => key switch
     {
@@ -120,6 +141,17 @@ public sealed class Text
         "speed.perSecond" => "{0}/s",
         "eta.left" => "{0} left",
         "common.close" => "Close",
+        "reason.not_a_file" => "The server sent a web page instead of the file.",
+        "reason.wrong_file" => "The server sent a different file; the part was cleared and it starts over.",
+        "reason.empty_file" => "The server sent an empty file.",
+        "reason.file_gone" => "This download's file is no longer on disk.",
+        "reason.bad_copy_kept" => "Stopped: the copy failed its check, and the bytes are kept.",
+        "reason.bad_copy_lost" => "The copy failed its check and could not be kept.",
+        "reason.range_lost" => "The server cannot resume this file; the bytes are kept.",
+        "reason.range_gone" => "The file disappeared from the link; the bytes are kept.",
+        "reason.refused" => "The site refused the request.",
+        "reason.network" => "The connection dropped.",
+        "reason.part_lost_at_resume" => "The bytes already downloaded are gone from disk.",
         _ => key,
     };
 }

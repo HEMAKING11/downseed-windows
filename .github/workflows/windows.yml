@@ -45,6 +45,10 @@ jobs:
             $files | Sort-Object Length -Descending | Select-Object -First 6 Name, @{n='MB';e={[math]::Round($_.Length/1MB,1)}} | Format-Table | Out-String | Write-Host
           }
 
+      - name: Accessibility gate (reports; becomes blocking at zero)
+        continue-on-error: true
+        run: python tools/a11y-check.py .
+
       - name: Screens 1366x768 Arabic
         continue-on-error: true
         shell: pwsh
@@ -54,14 +58,13 @@ jobs:
           $exe = (Resolve-Path publish\Downseed.exe).Path
           $p = Start-Process -FilePath $exe -ArgumentList @('--shots', $dir, '--lang', 'ar') -PassThru
           $deadline = (Get-Date).AddSeconds(150)
-          while ((Get-ChildItem $dir -Filter *.png).Count -lt 5 -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 500 }
+          while ((Get-ChildItem $dir -Filter *.png).Count -lt 6 -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 500 }
           if (-not $p.HasExited) { $p.WaitForExit(15000) | Out-Null; if (-not $p.HasExited) { $p.Kill() } }
           Get-ChildItem $dir -Filter *.png | ForEach-Object { Write-Host ("{0}: {1} bytes" -f $_.Name, $_.Length) }
           $log = Join-Path $env:TEMP 'downseed-shot.log'
           if (Test-Path $log) { Copy-Item $log (Join-Path $dir 'shot.log'); Get-Content $log | Write-Host }
 
       - name: Real chain against the site
-        continue-on-error: true
         shell: pwsh
         run: |
           $exe = (Resolve-Path publish\Downseed.exe).Path

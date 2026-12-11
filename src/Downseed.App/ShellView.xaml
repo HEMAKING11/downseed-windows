@@ -15,7 +15,7 @@
     </Grid.RowDefinitions>
 
     <!-- Title bar: native drag region, native caption buttons. No app chrome lives here. -->
-    <Grid x:Name="TitleBar" Grid.Row="0" Background="Transparent" />
+    <Grid x:Name="TitleBar" Grid.Row="0" Background="Transparent" FlowDirection="LeftToRight" />
 
     <Grid Grid.Row="1">
       <Grid.ColumnDefinitions>
@@ -38,13 +38,13 @@
           </StackPanel>
 
           <StackPanel Grid.Row="1" Spacing="4">
-            <Button x:Name="NavDownloads" Style="{StaticResource NavButton}" Click="NavDownloads_Click">
+            <Button x:Name="NavDownloads" Style="{StaticResource NavButton}" Click="NavDownloads_Click" AutomationProperties.Name="التحميلات">
               <StackPanel Orientation="Horizontal" Spacing="10">
                 <FontIcon Glyph="&#xE896;" FontSize="15" />
                 <TextBlock x:Name="NavDownloadsText" FontSize="13" VerticalAlignment="Center" />
               </StackPanel>
             </Button>
-            <Button x:Name="NavSettings" Style="{StaticResource NavButton}" Click="NavSettings_Click">
+            <Button x:Name="NavSettings" Style="{StaticResource NavButton}" Click="NavSettings_Click" AutomationProperties.Name="الإعدادات">
               <StackPanel Orientation="Horizontal" Spacing="10">
                 <FontIcon Glyph="&#xE713;" FontSize="15" />
                 <TextBlock x:Name="NavSettingsText" FontSize="13" VerticalAlignment="Center" />
@@ -78,18 +78,18 @@
               <ColumnDefinition Width="Auto" />
               <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <TextBox x:Name="LinkBox" Grid.Column="0" Height="38" CornerRadius="8" FontSize="13" FontFamily="Segoe UI Variable Text, Segoe UI"
+            <TextBox x:Name="LinkBox" AutomationProperties.Name="رابط الحلقة أو الفيلم" Grid.Column="0" Height="38" CornerRadius="8" FontSize="13" FontFamily="Segoe UI Variable Text, Segoe UI"
                      Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}" KeyDown="LinkBox_KeyDown" />
-            <Button x:Name="PasteButton" Grid.Column="1" Height="38" MinWidth="44" CornerRadius="8" Style="{StaticResource RowIconButton}"
+            <Button x:Name="PasteButton" AutomationProperties.Name="لصق من الحافظة" Grid.Column="1" Height="38" MinWidth="44" CornerRadius="8" Style="{StaticResource RowIconButton}"
                     Click="PasteButton_Click" ToolTipService.ToolTip="لصق">
               <FontIcon Glyph="&#xE77F;" FontSize="15" />
             </Button>
-            <Button x:Name="ScanButton" Grid.Column="2" Height="38" MinWidth="96" CornerRadius="8"
+            <Button x:Name="ScanButton" AutomationProperties.Name="فحص الرابط" Grid.Column="2" Height="38" MinWidth="96" CornerRadius="8"
                     Background="{StaticResource Accent}" Foreground="White" BorderThickness="0" Click="ScanButton_Click" />
           </Grid>
 
           <Grid Grid.Row="2" Margin="0,14,0,0">
-            <ListView x:Name="RowsList" SelectionMode="Single" IsItemClickEnabled="True" Padding="0"
+            <ListView x:Name="RowsList" AutomationProperties.Name="قائمة التحميلات" SelectionMode="Single" IsItemClickEnabled="True" Padding="0"
                       Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollMode="Disabled">
               <ListView.ItemContainerStyle>
                 <Style TargetType="ListViewItem">
@@ -160,15 +160,12 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                           </Grid.ColumnDefinitions>
-                          <Grid Height="4" VerticalAlignment="Center" Visibility="{x:Bind ShowProgressBar, Mode=OneWay, Converter={StaticResource BoolToVis}}">
-                            <Grid.ColumnDefinitions>
-                              <ColumnDefinition Width="{x:Bind BarFraction, Mode=OneWay, Converter={StaticResource BarLength}}" />
-                              <ColumnDefinition Width="{x:Bind BarFraction, Mode=OneWay, Converter={StaticResource BarLengthRest}}" />
-                            </Grid.ColumnDefinitions>
-                            <Border Grid.Column="0" Background="{StaticResource Accent}" CornerRadius="2" />
-                            <Border Grid.Column="1" Background="#2A303A" CornerRadius="2" />
-                          </Grid>
-                          <ProgressBar Grid.Column="0" IsIndeterminate="True" Height="3" Background="Transparent" Foreground="{StaticResource Accent}"
+                          <ProgressBar Grid.Column="0" Height="4" CornerRadius="2" BorderThickness="0"
+                                       Value="{x:Bind ProgressValue, Mode=OneWay}" Maximum="100"
+                                       Background="#4A525E" Foreground="{StaticResource Accent}"
+                                       AutomationProperties.Name="{x:Bind ProgressAutomationName, Mode=OneWay}"
+                                       Visibility="{x:Bind ShowProgressBar, Mode=OneWay, Converter={StaticResource BoolToVis}}" />
+                          <ProgressBar Grid.Column="0" IsIndeterminate="True" Height="4" Background="Transparent" Foreground="{StaticResource Accent}" AutomationProperties.Name="{x:Bind ProgressAutomationName, Mode=OneWay}"
                                        Visibility="{x:Bind ShowVerifyingBar, Mode=OneWay, Converter={StaticResource BoolToVis}}" />
                           <TextBlock Grid.Column="1" Text="{x:Bind MetaLine, Mode=OneWay}" FontSize="11" Foreground="{StaticResource TextSecondary}"
                                      VerticalAlignment="Center" />
@@ -176,13 +173,13 @@
                       </StackPanel>
 
                       <!-- One primary action for the row's state; everything else lives in the overflow menu. -->
-                      <Button Grid.Column="2" Style="{StaticResource RowIconButton}" Width="34" Height="32" VerticalAlignment="Center"
+                      <Button Grid.Column="2" Style="{StaticResource RowIconButton}" Width="34" Height="32" VerticalAlignment="Center" AutomationProperties.Name="{x:Bind PrimaryActionName, Mode=OneWay}"
                               Tag="{x:Bind PrimaryAction, Mode=OneWay}" Click="PrimaryAction_Click"
                               Visibility="{x:Bind HasPrimaryAction, Mode=OneWay, Converter={StaticResource BoolToVis}}">
                         <FontIcon Glyph="{x:Bind PrimaryGlyph, Mode=OneWay}" FontSize="14" />
                       </Button>
 
-                      <Button Grid.Column="3" Style="{StaticResource RowIconButton}" Width="30" Height="32" VerticalAlignment="Center">
+                      <Button Grid.Column="3" Style="{StaticResource RowIconButton}" Width="30" Height="32" VerticalAlignment="Center" AutomationProperties.Name="خيارات أكتر">
                         <FontIcon Glyph="&#xE712;" FontSize="14" />
                         <Button.Flyout>
                           <MenuFlyout>
@@ -223,8 +220,8 @@
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                   </Grid.ColumnDefinitions>
-                  <TextBlock x:Name="FolderText" FontSize="13" Foreground="{StaticResource TextPrimary}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                  <Button x:Name="FolderButton" Grid.Column="1" Height="32" CornerRadius="7" Click="FolderButton_Click" />
+                  <TextBlock x:Name="FolderText" FlowDirection="LeftToRight" FontSize="13" Foreground="{StaticResource TextPrimary}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                  <Button x:Name="FolderButton" AutomationProperties.Name="تغيير مكان التحميل" Grid.Column="1" Height="32" CornerRadius="7" Click="FolderButton_Click" />
                 </Grid>
               </StackPanel>
             </Border>
@@ -233,8 +230,8 @@
               <StackPanel Spacing="10">
                 <TextBlock x:Name="SettingsLanguageLabel" FontSize="12" Foreground="{StaticResource TextSecondary}" />
                 <StackPanel Orientation="Horizontal" Spacing="8">
-                  <Button x:Name="ArabicButton" Tag="ar" Height="32" MinWidth="96" CornerRadius="7" Click="LanguageChoice_Click" />
-                  <Button x:Name="EnglishButton" Tag="en" Height="32" MinWidth="96" CornerRadius="7" Click="LanguageChoice_Click" />
+                  <Button x:Name="ArabicButton" AutomationProperties.Name="العربية" Tag="ar" Height="32" MinWidth="96" CornerRadius="7" Click="LanguageChoice_Click" />
+                  <Button x:Name="EnglishButton" AutomationProperties.Name="English" Tag="en" Height="32" MinWidth="96" CornerRadius="7" Click="LanguageChoice_Click" />
                 </StackPanel>
               </StackPanel>
             </Border>
@@ -243,14 +240,14 @@
               <StackPanel Spacing="12">
                 <StackPanel Spacing="6">
                   <TextBlock x:Name="SettingsConnectionsLabel" FontSize="12" Foreground="{StaticResource TextSecondary}" />
-                  <NumberBox FontFamily="Segoe UI Variable Text, Segoe UI" x:Name="ConnectionsBox" Minimum="1" Maximum="16" SpinButtonPlacementMode="Compact" Width="140" HorizontalAlignment="Left" />
+                  <NumberBox AutomationProperties.Name="عدد الاتصالات" FontFamily="Segoe UI Variable Text, Segoe UI" x:Name="ConnectionsBox" Minimum="1" Maximum="16" SpinButtonPlacementMode="Compact" Width="140" HorizontalAlignment="Left" />
                 </StackPanel>
                 <StackPanel Spacing="6">
                   <TextBlock x:Name="SettingsFilesLabel" FontSize="12" Foreground="{StaticResource TextSecondary}" />
-                  <NumberBox FontFamily="Segoe UI Variable Text, Segoe UI" x:Name="FilesBox" Minimum="1" Maximum="6" SpinButtonPlacementMode="Compact" Width="140" HorizontalAlignment="Left" />
+                  <NumberBox AutomationProperties.Name="عدد الملفات في نفس الوقت" FontFamily="Segoe UI Variable Text, Segoe UI" x:Name="FilesBox" Minimum="1" Maximum="6" SpinButtonPlacementMode="Compact" Width="140" HorizontalAlignment="Left" />
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                  <Button x:Name="SaveSettingsButton" Height="32" MinWidth="96" CornerRadius="7" Click="SaveSettings_Click" />
+                  <Button x:Name="SaveSettingsButton" AutomationProperties.Name="حفظ الإعدادات" Height="32" MinWidth="96" CornerRadius="7" Click="SaveSettings_Click" />
                   <TextBlock x:Name="SavedNote" FontSize="12" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" Visibility="Collapsed" />
                 </StackPanel>
               </StackPanel>

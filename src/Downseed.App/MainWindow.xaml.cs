@@ -1,4 +1,5 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 using Windows.Graphics;
 
 namespace Downseed.App;
@@ -22,6 +23,13 @@ public sealed partial class MainWindow : Window
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(Shell.TitleBarHost);
         AppWindow.Resize(new SizeInt32(1160, 726));
+
+        // Keep the custom title bar out from under the caption buttons, in either flow direction.
+        if (Shell.TitleBarHost is Grid bar)
+        {
+            var titleBar = AppWindow.TitleBar;
+            bar.Padding = new Thickness(titleBar.LeftInset, 0, titleBar.RightInset, 0);
+        }
 
         Diag.Log("main window ready");
         Shell.Host = this;

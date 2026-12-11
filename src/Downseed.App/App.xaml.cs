@@ -9,7 +9,11 @@ public partial class App : Application
     public App()
     {
         Diag.Log("app ctor");
-        UnhandledException += (_, e) => Diag.Log("UNHANDLED: " + e.Exception);
+        UnhandledException += (_, e) =>
+        {
+            Diag.Log("UNHANDLED: " + e.Exception);
+            e.Handled = true;
+        };
         AppDomain.CurrentDomain.UnhandledException += (_, e) => Diag.Log("DOMAIN UNHANDLED: " + e.ExceptionObject);
         try
         {

@@ -1,0 +1,48 @@
+using System.Text.Json;
+
+namespace Downseed.App;
+
+/// <summary>What the app remembers between launches. One small file beside the engine's queue.</summary>
+public sealed record AppSettings
+{
+    public string Folder { get; init; } = "";
+    public string Language { get; init; } = "ar";
+    public int Connections { get; init; } = 4;
+    public int FilesAtOnce { get; init; } = 2;
+}
+
+public static class SettingsStore
+{
+    public static string Path { get; } = System.IO.Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Downseed", "settings.json");
+
+    public static AppSettings Load()
+    {
+        try
+        {
+            if (File.Exists(Path))
+            {
+                var loaded = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(Path));
+                if (loaded is not null) return loaded;
+            }
+        }
+        catch
+        {
+            // A settings file that cannot be read falls back to defaults; it must never stop the app.
+        }
+        return new AppSettings();
+    }
+
+    public static void Save(AppSettings settings)
+    {
+        try
+        {
+            Directory.CreateDirectory(System.IO.Path.GetDirectoryName(Path)!);
+            File.WriteAllText(Path, JsonSerializer.Serialize(settings, new JsonSerializerOptions { WriteIndented = true }));
+        }
+        catch
+        {
+            // Failing to persist is reported by the caller's own note, not by a crash.
+        }
+    }
+}

@@ -17,9 +17,10 @@
       <SolidColorBrush x:Key="Line" Color="#22262E" />
       <SolidColorBrush x:Key="TextPrimary" Color="#EDEEF1" />
       <SolidColorBrush x:Key="TextSecondary" Color="#98A0AA" />
-      <SolidColorBrush x:Key="TextMuted" Color="#6E7681" />
-      <SolidColorBrush x:Key="Accent" Color="#E5484D" />
-      <SolidColorBrush x:Key="AccentSoft" Color="#2A1416" />
+      <SolidColorBrush x:Key="TextMuted" Color="#8A929C" />
+      <SolidColorBrush x:Key="Accent" Color="#C93A3F" />
+      <SolidColorBrush x:Key="AccentSoft" Color="#1E0F11" />
+      <SolidColorBrush x:Key="AccentText" Color="#F0666A" />
       <SolidColorBrush x:Key="ErrorSoft" Color="#1E1113" />
       <SolidColorBrush x:Key="ErrorText" Color="#F2A6A9" />
 

@@ -61,7 +61,7 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     public bool HasEta => EtaText.Length > 0;
 
     /// <summary>The engine's own Arabic sentence for why a row stopped or lost its file. Empty when nothing went wrong.</summary>
-    public string ReasonText => _row.ReasonArabic;
+    public string ReasonText => _text.Reason(_row.ReasonCode, _row.ReasonArabic);
     public bool HasReason => _row.ReasonArabic.Length > 0;
 
     public string StatusText => _text.IsArabic
@@ -98,6 +98,17 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     public string PrimaryAction => _row.CanPause ? "pause" : _row.CanResume ? "resume" : _row.CanRetry ? "retry" : "";
 
     public bool HasPrimaryAction => PrimaryAction.Length > 0;
+
+    /// <summary>The primary button's accessible name, from the same catalogue as its tooltip.</summary>
+    public string PrimaryActionName => _text[PrimaryAction switch
+    {
+        "pause" => "row.pause",
+        "resume" => "row.resume",
+        "retry" => "row.retry",
+        _ => "row.openFolder",
+    }];
+
+    public string ProgressAutomationName => (_text.IsArabic ? "تقدم التحميل " : "Download progress ") + PercentText;
 
     public string PrimaryGlyph => PrimaryAction switch
     {
@@ -154,7 +165,7 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         nameof(ShowPause), nameof(ShowResume), nameof(ShowRetry), nameof(ShowCancel), nameof(ShowOpenFolder),
         nameof(ShowProgressBar), nameof(BarFraction), nameof(IsActive), nameof(AttemptText), nameof(HasAttempt), nameof(ReasonText), nameof(HasReason),
         nameof(PosterUrl), nameof(HasPoster), nameof(PosterLetter), nameof(EpisodeLabel), nameof(HasEpisodeLabel), nameof(Folder),
-        nameof(PrimaryAction), nameof(HasPrimaryAction), nameof(PrimaryGlyph), nameof(ShowVerifyingBar), nameof(MetaText), nameof(MetaLine),
+        nameof(PrimaryAction), nameof(HasPrimaryAction), nameof(PrimaryGlyph), nameof(PrimaryActionName), nameof(ProgressAutomationName), nameof(ShowVerifyingBar), nameof(MetaText), nameof(MetaLine),
     };
 
     private void Raise([CallerMemberName] string? name = null)

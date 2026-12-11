@@ -16,6 +16,8 @@ namespace Downseed.App;
 public sealed partial class ShellView : UserControl
 {
     private Text _text;
+    private AppSettings _saved = SettingsStore.Load();
+    private bool _dialogOpen;
     private readonly IDownloadEngine _engine;
     private readonly ISiteClient _site = new SiteClient();
     private readonly ObservableCollection<DownloadRowVm> _rows = new();
@@ -26,10 +28,14 @@ public sealed partial class ShellView : UserControl
     {
         InitializeComponent();
 
-        _text = new Text(App.ShotLanguage == "en" ? UiLanguage.English : UiLanguage.Arabic);
+        _text = new Text(App.ShotLanguage == "en" || _saved.Language == "en" ? UiLanguage.English : UiLanguage.Arabic);
         _settings = new EngineSettings
         {
-            Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads", "Downseed"),
+            Folder = string.IsNullOrWhiteSpace(_saved.Folder)
+                ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads", "Downseed")
+                : _saved.Folder,
+            Connections = _saved.Connections,
+            FilesAtOnce = _saved.FilesAtOnce,
         };
         _engine = new DownloadManager(_settings);
 
@@ -175,7 +181,8 @@ public sealed partial class ShellView : UserControl
         Root.FlowDirection = arabic ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
 
         SidebarTagline.Text = arabic ? "تحميل من ماي سيد" : "MySeed downloads";
-        SidebarFooter.Text = "1.2.0 · Windows";
+        var version = typeof(ShellView).Assembly.GetName().Version;
+        SidebarFooter.Text = (version is null ? "0.2.0" : version.ToString(3)) + " · Windows";
         UpdateSidebarStats();
 
         NavDownloadsText.Text = _text["nav.downloads"];
@@ -213,7 +220,10 @@ public sealed partial class ShellView : UserControl
     private void LanguageChoice_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button button) return;
-        _text = new Text((button.Tag as string) == "en" ? UiLanguage.English : UiLanguage.Arabic);
+        var language = (button.Tag as string) == "en" ? UiLanguage.English : UiLanguage.Arabic;
+        _saved = _saved with { Language = language == UiLanguage.English ? "en" : "ar" };
+        SettingsStore.Save(_saved);
+        _text = new Text(language);
         ApplyLanguage();
     }
 
@@ -312,9 +322,11 @@ public sealed partial class ShellView : UserControl
         }
         radios[0].IsChecked = true;
 
+        if (_dialogOpen) return null;
         var dialog = new ContentDialog
         {
             XamlRoot = Root.XamlRoot,
+            FlowDirection = Root.FlowDirection,
             Title = _text["quality.title"],
             Content = new StackPanel
             {
@@ -330,21 +342,40 @@ public sealed partial class ShellView : UserControl
             DefaultButton = ContentDialogButton.Primary,
         };
 
-        var answer = await dialog.ShowAsync();
+        _dialogOpen = true;
+        ContentDialogResult answer;
+        try
+        {
+            answer = await dialog.ShowAsync();
+        }
+        finally
+        {
+            _dialogOpen = false;
+        }
         if (answer != ContentDialogResult.Primary) return null;
         return radios.FirstOrDefault(r => r.IsChecked == true)?.Tag as QualityLink;
     }
 
     private async Task ShowMessageAsync(string message)
     {
+        if (_dialogOpen) return;
         var dialog = new ContentDialog
         {
             XamlRoot = Root.XamlRoot,
+            FlowDirection = Root.FlowDirection,
             Title = _text["app.name"],
             Content = new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, FontSize = 13 },
             CloseButtonText = _text["common.close"],
         };
-        await dialog.ShowAsync();
+        _dialogOpen = true;
+        try
+        {
+            await dialog.ShowAsync();
+        }
+        finally
+        {
+            _dialogOpen = false;
+        }
     }
 
     // ---- row actions --------------------------------------------------------------------------------
@@ -483,6 +514,7 @@ public sealed partial class ShellView : UserControl
             var dialog = new ContentDialog
             {
                 XamlRoot = Root.XamlRoot,
+                FlowDirection = Root.FlowDirection,
                 Title = vm.Title,
                 Content = new TextBlock
                 {
@@ -519,6 +551,8 @@ public sealed partial class ShellView : UserControl
         var folder = await picker.PickSingleFolderAsync();
         if (folder is null) return;
         _settings = _settings with { Folder = folder.Path };
+        _saved = _saved with { Folder = folder.Path };
+        SettingsStore.Save(_saved);
         FolderText.Text = _settings.Folder;
     }
 
@@ -531,6 +565,8 @@ public sealed partial class ShellView : UserControl
             FilesAtOnce = (int)Math.Clamp(double.IsNaN(FilesBox.Value) ? 2 : FilesBox.Value, 1, 6),
         };
         _engine.ApplySettings(_settings);
+        _saved = _saved with { Folder = _settings.Folder, Connections = _settings.Connections, FilesAtOnce = _settings.FilesAtOnce };
+        SettingsStore.Save(_saved);
         SavedNote.Text = _text["settings.saved"];
         SavedNote.Visibility = Visibility.Visible;
     }
@@ -671,6 +707,12 @@ public sealed partial class ShellView : UserControl
         ShowPage("settings");
         await Task.Delay(400);
         await CaptureAsync(Path.Combine(dir, "05-settings.png"));
+
+        _text = new Text(UiLanguage.English);
+        ApplyLanguage();
+        ShowPage("downloads");
+        await Task.Delay(400);
+        await CaptureAsync(Path.Combine(dir, "06-downloads-en.png"));
 
         Application.Current.Exit();
     }
