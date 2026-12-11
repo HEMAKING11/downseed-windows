@@ -78,6 +78,22 @@ jobs:
           if (-not $p.WaitForExit(180000)) { $p.Kill(); Write-Host 'chain run was killed at 180s' }
           if (Test-Path $log) { Copy-Item $log 'shots\chain.log' -Force; Get-Content $log | Write-Host } else { Write-Host 'no log written' }
 
+      - name: Film 25s Arabic walkthrough
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $dir = (Resolve-Path shots).Path
+          $film = Join-Path $dir 'film'
+          New-Item -ItemType Directory -Force -Path $film | Out-Null
+          $exe = (Resolve-Path publish\Downseed.exe).Path
+          $log = Join-Path $env:TEMP 'downseed-shot.log'
+          Remove-Item $log -ErrorAction SilentlyContinue
+          $url = 'https://m.myseed.tv/%d9%81%d9%8a%d9%84%d9%85-clayface-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/'
+          $p = Start-Process -FilePath $exe -ArgumentList @('--film', $film, '--chain', $url, '--lang', 'ar') -PassThru
+          if (-not $p.WaitForExit(240000)) { $p.Kill(); Write-Host 'film run was killed at 240s' }
+          Write-Host ("frames: " + (Get-ChildItem $film -Filter *.png).Count)
+          if (Test-Path $log) { Copy-Item $log (Join-Path $film 'film.log') -Force; Get-Content $log | Write-Host }
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:

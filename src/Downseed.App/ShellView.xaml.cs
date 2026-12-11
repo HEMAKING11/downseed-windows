@@ -7,6 +7,9 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
+using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.Graphics;
@@ -82,6 +85,20 @@ public sealed partial class ShellView : UserControl
         RefreshEmptyState();
 
         Diag.Log("engine started, rows=" + _rows.Count);
+        if (App.FilmDir is { Length: > 0 } filmDir)
+        {
+            try
+            {
+                await FilmAsync(filmDir);
+            }
+            catch (Exception ex)
+            {
+                Diag.Log("FILM FAILED: " + ex);
+                Application.Current.Exit();
+            }
+            return;
+        }
+
         if (App.ChainUrl is { Length: > 0 } chainUrl)
         {
             try
@@ -875,10 +892,205 @@ public sealed partial class ShellView : UserControl
         Application.Current.Exit();
     }
 
-    private async Task CaptureAsync(string path)
+    // ---- film mode ----------------------------------------------------------------------------------
+
+    /// <summary>
+    /// A walkthrough of the running app for the design review: paste a link, pick a quality, start a real
+    /// download, watch it move, pause it, resume it, and show a completion and a failure. The download is the
+    /// real engine against the real CDN. The completion and the failure are seeded states, because no real
+    /// file finishes inside half a minute. Every click goes through the app's own buttons.
+    /// </summary>
+    private async Task FilmAsync(string dir)
+    {
+        Directory.CreateDirectory(dir);
+        Root.Width = 1366;
+        Root.Height = 768;
+        Root.HorizontalAlignment = HorizontalAlignment.Left;
+        Root.VerticalAlignment = VerticalAlignment.Top;
+        ShowPage("downloads");
+        SeedFilmRows();
+        await Task.Delay(400);
+
+        var clock = Stopwatch.StartNew();
+        using var stop = new CancellationTokenSource();
+        var film = CaptureFilmAsync(dir, stop.Token);
+
+        var url = App.ChainUrl ?? "";
+        LinkBox.Text = "";
+        LinkBox.Focus(FocusState.Programmatic);
+        for (var i = 1; i <= url.Length; i++)
+        {
+            LinkBox.Text = url[..i];
+            await Task.Delay(18);
+        }
+        Diag.Log("film: typed " + url.Length + " chars at " + clock.ElapsedMilliseconds + "ms");
+        await Task.Delay(600);
+
+        ScanButton_Click(ScanButton, new RoutedEventArgs());
+        var picked = await ClickWhenReadyAsync(_text["quality.download"], 30000);
+        Diag.Log("film: quality picked=" + picked + " at " + clock.ElapsedMilliseconds + "ms");
+
+        var running = await WaitForRunningAsync(25000);
+        Diag.Log("film: running=" + running + " at " + clock.ElapsedMilliseconds + "ms");
+        await Task.Delay(5000);
+
+        Diag.Log("film: pause click=" + ClickByTag("pause") + " at " + clock.ElapsedMilliseconds + "ms");
+        await Task.Delay(3000);
+        Diag.Log("film: resume click=" + ClickByTag("resume") + " at " + clock.ElapsedMilliseconds + "ms");
+        await Task.Delay(3500);
+
+        CompleteFilmRow();
+        Diag.Log("film: completion shown at " + clock.ElapsedMilliseconds + "ms");
+        await Task.Delay(4500);
+
+        stop.Cancel();
+        await film;
+        Diag.Log("film: stopped at " + clock.ElapsedMilliseconds + "ms");
+        try { await _engine.ShutdownAsync(); } catch (Exception ex) { Diag.Log("film: shutdown " + ex.GetType().Name); }
+        Application.Current.Exit();
+    }
+
+    /// <summary>Two rows that are already in the list when the film opens: one failure with its reason, one waiting.</summary>
+    private void SeedFilmRows()
+    {
+        var folder = _settings.Folder;
+        DownloadRow Make(string id, string title, string quality, DownloadState state, long total, long done, string key, string line, string reason = "", string reasonCode = "")
+            => new()
+            {
+                Id = id, Title = title, Quality = quality, State = state, TotalBytes = total, BytesDone = done, SizeKnown = total > 0,
+                Progress = total > 0 ? (double)done / total : double.NaN, StatusKey = key, StatusLine = line,
+                ReasonArabic = reason, ReasonCode = reasonCode,
+                CanPause = false, CanResume = state == DownloadState.Failed, CanRetry = state == DownloadState.Failed,
+                CanCancel = state is not (DownloadState.Done or DownloadState.Canceled),
+                Folder = folder, FinalPath = Path.Combine(folder, title + ".mp4"), Attempt = 3, MaxAttempts = 5,
+            };
+
+        _rows.Add(new DownloadRowVm(Make("f1", "مسلسل The Reckoning الموسم الثاني الحلقة 7", "480p", DownloadState.Failed,
+            524_288_000, 209_715_200, "failed", "فشل التحميل",
+            "متوقف: أعاد الخادم صفحة ويب لا ملفًا؛ البايتات محفوظة في التحميلات", "not_a_file"), _text));
+        _rows.Add(new DownloadRowVm(Make("f2", "مسلسل Good Daughter الموسم الأول الحلقة 4", "720p", DownloadState.Queued,
+            734_003_200, 0, "queued", "في الانتظار"), _text));
+        RefreshEmptyState();
+        UpdateSidebarStats();
+    }
+
+    /// <summary>The waiting row finishes, so the film shows what a completed row looks like.</summary>
+    private void CompleteFilmRow()
+    {
+        var vm = _rows.FirstOrDefault(r => r.Id == "f2");
+        if (vm is null) return;
+        var row = vm.Row with
+        {
+            State = DownloadState.Done,
+            BytesDone = vm.Row.TotalBytes,
+            Progress = 1,
+            StatusKey = "done",
+            StatusLine = "اكتمل التحميل",
+            BytesPerSecond = 0,
+            TimeRemaining = null,
+            CanCancel = false,
+            CompletedAt = DateTimeOffset.Now,
+        };
+        vm.Apply(row);
+    }
+
+    private async Task<bool> WaitForRunningAsync(int timeoutMs)
+    {
+        var deadline = DateTimeOffset.Now.AddMilliseconds(timeoutMs);
+        while (DateTimeOffset.Now < deadline)
+        {
+            if (_engine.Rows.Any(r => r.State is DownloadState.Running or DownloadState.Retrying)) return true;
+            await Task.Delay(150);
+        }
+        return false;
+    }
+
+    /// <summary>Frames for the film, as fast as the render and the encoder allow.</summary>
+    private async Task CaptureFilmAsync(string dir, CancellationToken token)
+    {
+        var timings = new List<string>();
+        var clock = Stopwatch.StartNew();
+        var index = 0;
+        while (!token.IsCancellationRequested)
+        {
+            var name = "frame-" + index.ToString("D4") + ".png";
+            try
+            {
+                await CaptureAsync(Path.Combine(dir, name), 0);
+                timings.Add(name + " " + clock.ElapsedMilliseconds);
+            }
+            catch (Exception ex)
+            {
+                Diag.Log("film: frame " + index + " failed " + ex.GetType().Name);
+            }
+            index++;
+        }
+        await File.WriteAllLinesAsync(Path.Combine(dir, "frames.log"), timings);
+        Diag.Log("film: " + timings.Count + " frames in " + clock.ElapsedMilliseconds + "ms");
+    }
+
+    // ---- clicking the app's own buttons, for the film ------------------------------------------------
+
+    private IEnumerable<DependencyObject> Trees()
+    {
+        yield return Root;
+        var xamlRoot = Root.XamlRoot;
+        if (xamlRoot is null) yield break;
+        foreach (var popup in VisualTreeHelper.GetOpenPopupsForXamlRoot(xamlRoot))
+        {
+            if (popup.Child is DependencyObject child) yield return child;
+        }
+    }
+
+    private static IEnumerable<DependencyObject> Walk(DependencyObject root)
+    {
+        var count = VisualTreeHelper.GetChildrenCount(root);
+        for (var i = 0; i < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            yield return child;
+            foreach (var deeper in Walk(child)) yield return deeper;
+        }
+    }
+
+    private bool ClickWhere(Func<Button, bool> match)
+    {
+        foreach (var tree in Trees())
+        {
+            foreach (var node in Walk(tree))
+            {
+                if (node is not Button button || !button.IsEnabled || button.Visibility != Visibility.Visible) continue;
+                if (!match(button)) continue;
+                var peer = new ButtonAutomationPeer(button);
+                if (peer.GetPattern(PatternInterface.Invoke) is IInvokeProvider invoke)
+                {
+                    invoke.Invoke();
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private bool ClickByName(string name) => ClickWhere(b => AutomationProperties.GetName(b) == name || (b.Content as string) == name);
+
+    private bool ClickByTag(string tag) => ClickWhere(b => b.Tag as string == tag);
+
+    private async Task<bool> ClickWhenReadyAsync(string name, int timeoutMs)
+    {
+        var deadline = DateTimeOffset.Now.AddMilliseconds(timeoutMs);
+        while (DateTimeOffset.Now < deadline)
+        {
+            if (ClickByName(name)) return true;
+            await Task.Delay(150);
+        }
+        return false;
+    }
+
+    private async Task CaptureAsync(string path, int settleMs = 250)
     {
         Root.UpdateLayout();
-        await Task.Delay(250);
+        if (settleMs > 0) await Task.Delay(settleMs);
         var bitmap = new RenderTargetBitmap();
         await bitmap.RenderAsync(Root);
         var buffer = await bitmap.GetPixelsAsync();

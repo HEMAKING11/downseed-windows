@@ -62,11 +62,23 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
 
     /// <summary>The engine's own Arabic sentence for why a row stopped or lost its file. Empty when nothing went wrong.</summary>
     public string ReasonText => _text.Reason(_row.ReasonCode, _row.ReasonArabic);
-    public bool HasReason => _row.ReasonArabic.Length > 0;
 
-    public string StatusText => _text.IsArabic
-        ? (string.IsNullOrWhiteSpace(_row.StatusLine) ? _text["status." + _row.StatusKey] : _row.StatusLine)
-        : _text["status." + _row.StatusKey];
+    private bool HasReasonRaw => _row.ReasonArabic.Length > 0;
+
+    /// <summary>
+    /// A finished row that also carries a reason ("the file is gone from the machine") must never print
+    /// "download complete" above it: the two sentences contradict each other. The reason wins, and it takes
+    /// the status line's place so the row says exactly one thing.
+    /// </summary>
+    private bool DoneWithReason => _row.State == DownloadState.Done && HasReasonRaw;
+
+    public bool HasReason => HasReasonRaw && !DoneWithReason;
+
+    public string StatusText => DoneWithReason
+        ? ReasonText
+        : _text.IsArabic
+            ? (string.IsNullOrWhiteSpace(_row.StatusLine) ? _text["status." + _row.StatusKey] : _row.StatusLine)
+            : _text["status." + _row.StatusKey];
 
     /// <summary>error | done | normal. The row paints one accent for errors and nothing else.</summary>
     public string StatusTone => _row.State switch
