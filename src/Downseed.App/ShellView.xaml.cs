@@ -295,9 +295,31 @@ public sealed partial class ShellView : UserControl
         if (e.Key == Windows.System.VirtualKey.Enter) ScanButton_Click(sender, e);
     }
 
+    /// <summary>The link exactly as it was pasted, kept so a readable field never changes what we request.</summary>
+    private string? _pastedUrl;
+
+    private static string Readable(string url)
+    {
+        try { return Uri.UnescapeDataString(url); }
+        catch (Exception) { return url; }
+    }
+
+    private void SetLink(string raw)
+    {
+        _pastedUrl = raw;
+        LinkBox.Text = Readable(raw);
+    }
+
+    private string LinkValue()
+    {
+        var typed = LinkBox.Text.Trim();
+        if (_pastedUrl is { Length: > 0 } pasted && Readable(pasted) == typed) return pasted;
+        return typed;
+    }
+
     private async void ScanButton_Click(object sender, RoutedEventArgs e)
     {
-        var url = LinkBox.Text.Trim();
+        var url = LinkValue();
         if (url.Length == 0 || _scanning) return;
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || (uri.Scheme != "http" && uri.Scheme != "https"))
         {
@@ -330,6 +352,7 @@ public sealed partial class ShellView : UserControl
                 PosterUrl = outcome.Result.Poster,
             });
             LinkBox.Text = "";
+            _pastedUrl = null;
         }
         finally
         {
@@ -358,7 +381,8 @@ public sealed partial class ShellView : UserControl
         foreach (var link in result.Links)
         {
             var label = link.Quality;
-            if (link.SizeText.Length > 0 && !link.SizeText.Equals("Unknown", StringComparison.OrdinalIgnoreCase)) label += "   ·   " + link.SizeText;
+            var size = link.SizeBytes > 0 ? Fmt.Size(link.SizeBytes, _text.Language) : link.SizeText;
+            if (size.Length > 0 && !size.Equals("Unknown", StringComparison.OrdinalIgnoreCase)) label += "   ·   " + size;
             var radio = new RadioButton { Content = label, Tag = link, GroupName = "quality", FontSize = 13 };
             radios.Add(radio);
             panel.Children.Add(radio);
@@ -384,6 +408,13 @@ public sealed partial class ShellView : UserControl
             CloseButtonText = _text["quality.cancel"],
             DefaultButton = ContentDialogButton.Primary,
         };
+
+        // The dialog is part of the app, not the operating system: one accent, the same red the primary action uses.
+        dialog.Resources["AccentFillColorDefaultBrush"] = Application.Current.Resources["Accent"];
+        dialog.Resources["AccentFillColorSecondaryBrush"] = Application.Current.Resources["Accent"];
+        dialog.Resources["AccentFillColorTertiaryBrush"] = Application.Current.Resources["Accent"];
+        dialog.Resources["RadioButtonOuterEllipseCheckedFill"] = Application.Current.Resources["Accent"];
+        dialog.Resources["RadioButtonOuterEllipseCheckedFillPointerOver"] = Application.Current.Resources["Accent"];
 
         _dialogOpen = true;
         ContentDialogResult answer;
@@ -430,7 +461,7 @@ public sealed partial class ShellView : UserControl
             var view = Clipboard.GetContent();
             if (view.Contains(StandardDataFormats.Text))
             {
-                LinkBox.Text = await view.GetTextAsync();
+                SetLink(await view.GetTextAsync());
                 LinkBox.Focus(FocusState.Programmatic);
             }
         }
@@ -747,12 +778,31 @@ public sealed partial class ShellView : UserControl
 
     // ---- screenshot mode ----------------------------------------------------------------------------
 
-    private async Task ShotAsync(string path)
+    /// <summary>
+    /// The design size is the window's, not the page's. Forcing the page wider than the window made every
+    /// frame a measurement of something the app never shows, and pushed popups off centre.
+    /// </summary>
+    private void SizeWindow()
     {
+        try
+        {
+            Host?.AppWindow.ResizeClient(new Windows.Graphics.SizeInt32(1366, 768));
+            var client = Host?.AppWindow.ClientSize;
+            Diag.Log("window client " + client?.Width + "x" + client?.Height);
+        }
+        catch (Exception ex)
+        {
+            Diag.Log("window resize failed " + ex.GetType().Name);
+        }
         Root.Width = 1366;
         Root.Height = 768;
         Root.HorizontalAlignment = HorizontalAlignment.Left;
         Root.VerticalAlignment = VerticalAlignment.Top;
+    }
+
+    private async Task ShotAsync(string path)
+    {
+        SizeWindow();
         SeedDemoRows();
         ShowPage("downloads");
         await Task.Delay(900);
@@ -853,10 +903,7 @@ public sealed partial class ShellView : UserControl
     private async Task ShotsAsync(string dir)
     {
         Directory.CreateDirectory(dir);
-        Root.Width = 1366;
-        Root.Height = 768;
-        Root.HorizontalAlignment = HorizontalAlignment.Left;
-        Root.VerticalAlignment = VerticalAlignment.Top;
+        SizeWindow();
 
         SeedStates();
         ShowPage("downloads");
@@ -903,10 +950,7 @@ public sealed partial class ShellView : UserControl
     private async Task FilmAsync(string dir)
     {
         Directory.CreateDirectory(dir);
-        Root.Width = 1366;
-        Root.Height = 768;
-        Root.HorizontalAlignment = HorizontalAlignment.Left;
-        Root.VerticalAlignment = VerticalAlignment.Top;
+        SizeWindow();
         ShowPage("downloads");
 
         // A clean list: whatever the earlier runner steps left in the queue would otherwise walk into shot one.
@@ -925,7 +969,9 @@ public sealed partial class ShellView : UserControl
         using var stop = new CancellationTokenSource();
         var film = CaptureFilmAsync(dir, stop.Token);
 
-        var url = App.ChainUrl ?? "";
+        var raw = App.ChainUrl ?? "";
+        var url = Readable(raw);
+        _pastedUrl = raw;
         LinkBox.Text = "";
         LinkBox.Focus(FocusState.Programmatic);
         for (var i = 1; i <= url.Length; i++)
