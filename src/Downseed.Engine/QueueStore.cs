@@ -1,0 +1,256 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace Downseed.Engine;
+
+/// <summary>
+/// The queue file: what a restart needs to continue instead of starting over.
+///
+/// Ported from the Python engine's version-2 record, with the same rules that were learned the hard way:
+///
+/// - The offsets are read BEFORE the part file is flushed, and the state file is written after the flush
+///   returns. Every byte the record claims is therefore on the disk, so a hard kill or a power cut costs
+///   at most the bytes written since the last save (half a second), never the whole file.
+/// - The file is written to a temp name, fsynced, then moved into place, so a crash never leaves a torn
+///   queue. A queue written by a newer build is never overwritten: it is the only copy of the state.
+/// - No file address is stored for a row that has a page: the address is signed and dies, and on resume it
+///   is re-resolved from the page. Only a link the person pasted is kept.
+/// </summary>
+internal sealed class QueueStore
+{
+    public const int Version = 2;
+
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        WriteIndented = false,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        PropertyNameCaseInsensitive = true,
+    };
+
+    public QueueStore(string path) => Path = path;
+
+    public string Path { get; }
+
+    public sealed class Record
+    {
+        public string? Id { get; set; }
+        public string? Name { get; set; }
+        public string? Title { get; set; }
+        public string? Label { get; set; }
+        public string? DestDir { get; set; }
+        public string? FinalPath { get; set; }
+        public string? Part { get; set; }
+        public long? Total { get; set; }
+        public string? Etag { get; set; }
+        public string? Status { get; set; }
+        public long Bytes { get; set; }
+        public long ExpectedSize { get; set; }
+        public bool SizeKnown { get; set; } = true;
+        public bool TotalEstimated { get; set; }
+        public List<long[]>? Chunks { get; set; }
+        public string? PageUrl { get; set; }
+        public string? Quality { get; set; }
+        public string? Url { get; set; }
+        public string? Referer { get; set; }
+        public int Connections { get; set; } = 4;
+        public string? Mode { get; set; }
+        public bool UserPaused { get; set; }
+        public int RetryAttempt { get; set; }
+        public int ChangesSeen { get; set; }
+        public bool StaleTwice { get; set; }
+        public bool LinkGone { get; set; }
+        public string? Integrity { get; set; }
+        public string? NoteCode { get; set; }
+        public string? NoteWhy { get; set; }
+        public string? PosterUrl { get; set; }
+        public string? Synopsis { get; set; }
+        public string? GroupKey { get; set; }
+        public string? EpisodeLabel { get; set; }
+        public int Episode { get; set; }
+        public double LastSpeed { get; set; }
+        public long SizeTolerance { get; set; }
+        public DateTimeOffset? CompletedAt { get; set; }
+        public bool RestoreFailed { get; set; }
+    }
+
+    private sealed class FileShape
+    {
+        public int Version { get; set; }
+        public List<Record> Jobs { get; set; } = new();
+        /// <summary>
+        /// Finished rows, kept so a restart does not show an empty list beside a folder full of saved files.
+        /// Only what the row needs to draw itself is written: no bytes, no address.
+        /// </summary>
+        public List<Record> History { get; set; } = new();
+    }
+
+    public enum LoadOutcome
+    {
+        Ok,
+        Missing,
+        /// <summary>Written by a newer build: the file is left untouched and this session must not save over it.</summary>
+        NewerVersion,
+        /// <summary>Unreadable: moved aside as .broken-&lt;timestamp&gt; so the evidence survives.</summary>
+        Broken,
+    }
+
+    public sealed record LoadResult(LoadOutcome Outcome, List<Record> Records, string Note = "", List<Record>? History = null);
+
+    public LoadResult Load()
+    {
+        if (string.IsNullOrEmpty(Path) || !File.Exists(Path)) return new LoadResult(LoadOutcome.Missing, new List<Record>());
+        try
+        {
+            using var fs = new FileStream(Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            var shape = JsonSerializer.Deserialize<FileShape>(fs, JsonOptions);
+            if (shape is null) throw new JsonException("empty queue file");
+            if (shape.Version > Version)
+                return new LoadResult(LoadOutcome.NewerVersion, new List<Record>(), "newer_state");
+            return new LoadResult(LoadOutcome.Ok, shape.Jobs ?? new List<Record>(), "", shape.History ?? new List<Record>());
+        }
+        catch (Exception e) when (e is JsonException or IOException or NotSupportedException)
+        {
+            try
+            {
+                File.Move(Path, Path + ".broken-" + DateTimeOffset.UtcNow.ToUnixTimeSeconds(), overwrite: true);
+            }
+            catch (IOException)
+            {
+                // keeping the evidence aside failed; nothing else to do, and the queue stays on disk
+            }
+            return new LoadResult(LoadOutcome.Broken, new List<Record>(), "the saved download list could not be read (" + e.GetType().Name + "); kept aside");
+        }
+    }
+
+    /// <summary>
+    /// Write the resumable rows atomically and durably. A failure is returned, never thrown: a state write
+    /// must not kill the worker that called it.
+    /// </summary>
+    public string? Save(IEnumerable<Job> jobs)
+    {
+        if (string.IsNullOrEmpty(Path)) return null;
+        try
+        {
+            var shape = new FileShape { Version = Version };
+            foreach (var j in jobs)
+            {
+                bool kept = j.State == DownloadState.Failed && j.Chunks.Count > 0 && j.PartPath.Length > 0;
+                if (j.State is DownloadState.Done or DownloadState.Canceled)
+                {
+                    // A finished row is a record, not a transfer: it is written to the history so the list
+                    // comes back after a restart, and nothing in it can claim a file that is not there.
+                    if (shape.History.Count < MaxHistory) shape.History.Add(HistoryRecord(j));
+                    continue;
+                }
+                if (j.IsTerminal && !kept) continue;
+                shape.Jobs.Add(new Record
+                {
+                    Id = j.Id,
+                    Name = j.Name,
+                    Title = j.Title,
+                    DestDir = j.DestDir,
+                    FinalPath = j.FinalPath,
+                    Part = j.PartPath,
+                    Total = j.Total,
+                    Etag = j.Etag,
+                    Status = j.State.ToString().ToLowerInvariant(),
+                    Bytes = j.BytesDone,
+                    ExpectedSize = j.ExpectedSize,
+                    SizeKnown = j.SizeKnown,
+                    TotalEstimated = j.TotalEstimated,
+                    Chunks = j.Chunks.Select(c => new[] { c.Start, c.End, c.Pos }).ToList(),
+                    PageUrl = j.PageUrl,
+                    Quality = j.Quality,
+                    // only a URL the person pasted is stored; a scraped one never is
+                    Url = j.PageUrl is null ? j.OrigUrl : "",
+                    Referer = j.Referer,
+                    Connections = j.Connections,
+                    Mode = j.Mode.ToString().ToLowerInvariant(),
+                    UserPaused = kept || j.UserPaused,
+                    RetryAttempt = j.Attempt,
+                    ChangesSeen = j.ChangesSeen,
+                    StaleTwice = j.StaleTwice,
+                    LinkGone = j.LinkGone,
+                    Integrity = j.Integrity,
+                    NoteCode = j.NoteCode,
+                    NoteWhy = j.NoteWhy,
+                    PosterUrl = j.PosterUrl,
+                    Synopsis = j.Synopsis,
+                    GroupKey = j.GroupKey,
+                    EpisodeLabel = j.EpisodeLabel,
+                    Episode = j.Episode,
+                    LastSpeed = j.LastSpeed,
+                    SizeTolerance = j.SizeTolerance,
+                    CompletedAt = j.CompletedAt,
+                    RestoreFailed = j.RestoreFailed,
+                });
+            }
+
+            var dir = System.IO.Path.GetDirectoryName(Path);
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+            var tmp = Path + "." + Environment.ProcessId + ".tmp";
+            var bytes = JsonSerializer.SerializeToUtf8Bytes(shape, JsonOptions);
+            using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None))
+            {
+                fs.Write(bytes, 0, bytes.Length);
+                fs.Flush(true);   // the new content is on the disk before it replaces the old file
+            }
+            File.Move(tmp, Path, overwrite: true);
+            return null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return e.GetType().Name + ": " + e.Message;
+        }
+    }
+
+    public const int MaxHistory = 200;
+
+    private static Record HistoryRecord(Job j) => new()
+    {
+        Id = j.Id,
+        Name = j.Name,
+        Title = j.Title,
+        DestDir = j.DestDir,
+        FinalPath = j.FinalPath,
+        Total = j.Total,
+        Bytes = j.Total ?? j.BytesDone,
+        Status = j.State.ToString().ToLowerInvariant(),
+        Quality = j.Quality,
+        PageUrl = j.PageUrl,
+        Url = j.PageUrl is null ? j.OrigUrl : "",
+        Referer = j.Referer,
+        Connections = j.Connections,
+        Mode = j.Mode.ToString().ToLowerInvariant(),
+        SizeKnown = j.SizeKnown,
+        Integrity = j.Integrity,
+        PosterUrl = j.PosterUrl,
+        Synopsis = j.Synopsis,
+        GroupKey = j.GroupKey,
+        EpisodeLabel = j.EpisodeLabel,
+        Episode = j.Episode,
+        CompletedAt = j.CompletedAt,
+        ExpectedSize = j.ExpectedSize,
+        SizeTolerance = j.SizeTolerance,
+    };
+
+    /// <summary>The engine's own default: the user's local app data, never a temporary folder.</summary>
+    public static string DefaultPath()
+    {
+        string root;
+        if (OperatingSystem.IsWindows())
+        {
+            root = System.IO.Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Downseed");
+        }
+        else
+        {
+            var xdg = Environment.GetEnvironmentVariable("XDG_DATA_HOME");
+            root = !string.IsNullOrEmpty(xdg)
+                ? System.IO.Path.Combine(xdg!, "Downseed")
+                : System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "share", "Downseed");
+        }
+        return System.IO.Path.Combine(root, "queue.json");
+    }
+}

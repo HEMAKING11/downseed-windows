@@ -1,0 +1,68 @@
+namespace Downseed.Engine;
+
+/// <summary>Which ladder a wait belongs to.</summary>
+public enum Ladder
+{
+    /// <summary>A failure that needs a long rest: 30 s, then 2 min, then 10 min, then 10 min for ever.</summary>
+    Retry,
+    /// <summary>A busy edge, which heals in seconds: 1.5, 3, 5, 10, 15, 30.</summary>
+    Busy,
+    /// <summary>The link itself was refused and a fresh one is asked for from the page.</summary>
+    Link,
+    /// <summary>Every attempt ceiling walked: 5 min, 15 min, 30 min, then hourly.</summary>
+    Ceiling,
+}
+
+/// <summary>
+/// The waits the engine chooses, and the jitter that keeps rows that failed together from coming back
+/// together. Ported from the Python engine with its numbers: they were chosen against a real CDN, and the
+/// busy ladder in particular exists because three tries were not enough for a server throttling for five
+/// seconds.
+/// </summary>
+public static class RetryLadder
+{
+    public static readonly double[] RetryDelays = { 30.0, 120.0, 600.0 };
+    public static readonly double[] BusyDelays = { 1.5, 3.0, 5.0, 10.0, 15.0, 30.0 };
+    public static readonly double[] LinkDelays = { 120.0, 600.0, 1800.0, 3600.0 };
+    public static readonly double[] CeilingDelays = { 300.0, 900.0, 1800.0, 3600.0 };
+    public static readonly double[] RefreshSpacing = { 0.0, 5.0, 20.0 };
+
+    public const double Jitter = 0.2;
+    public const int MaxAutoRetries = 3;
+    public const int MaxRefreshes = 3;
+    public const int MaxLinkPasses = 5;
+    /// <summary>A job may drop this many times in total before it stops with its bytes kept.</summary>
+    public const int MaxDropsPerJob = 40;
+    /// <summary>No byte for this long and the job stops waiting by itself: paused with every byte kept, never failed.</summary>
+    public const double GiveUpAfterSeconds = 72 * 3600;
+    /// <summary>A connection that died before carrying a byte is not a file that needs a long rest.</summary>
+    public const double DropBackoff = 1.5;
+
+    /// <summary>
+    /// The wait before the next attempt on this ladder. Past the last rung the last rung repeats: a
+    /// failure that can heal is never the end of a job.
+    /// </summary>
+    public static TimeSpan Delay(Ladder ladder, int attempt, Random? random = null)
+    {
+        var table = ladder switch
+        {
+            Ladder.Busy => BusyDelays,
+            Ladder.Link => LinkDelays,
+            Ladder.Ceiling => CeilingDelays,
+            _ => RetryDelays,
+        };
+        int index = Math.Clamp(attempt, 0, table.Length - 1);
+        double baseDelay = table[index];
+        double spread = baseDelay * Jitter;
+        double delta = ((random ?? Random.Shared).NextDouble() * 2 - 1) * spread;
+        return TimeSpan.FromSeconds(Math.Max(0.0, baseDelay + delta));
+    }
+
+    public static int Rungs(Ladder ladder) => ladder switch
+    {
+        Ladder.Busy => BusyDelays.Length,
+        Ladder.Link => LinkDelays.Length,
+        Ladder.Ceiling => CeilingDelays.Length,
+        _ => RetryDelays.Length,
+    };
+}

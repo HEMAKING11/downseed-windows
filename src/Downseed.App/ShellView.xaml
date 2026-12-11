@@ -107,6 +107,7 @@
                       <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
                       </Grid.RowDefinitions>
                       <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
@@ -159,7 +160,11 @@
                         </Button>
                       </StackPanel>
 
-                      <Grid Grid.Row="1" Grid.ColumnSpan="4" ColumnSpacing="10">
+                      <TextBlock Grid.Row="1" Grid.ColumnSpan="4" Text="{x:Bind ReasonText, Mode=OneWay}" FontSize="12"
+                                 Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap"
+                                 Visibility="{x:Bind HasReason, Mode=OneWay, Converter={StaticResource BoolToVis}}" />
+
+                      <Grid Grid.Row="2" Grid.ColumnSpan="4" ColumnSpacing="10">
                         <Grid.ColumnDefinitions>
                           <ColumnDefinition Width="*" />
                           <ColumnDefinition Width="Auto" />

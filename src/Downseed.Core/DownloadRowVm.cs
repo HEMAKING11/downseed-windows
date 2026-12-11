@@ -44,9 +44,9 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         ? Fmt.Size(_row.TotalBytes, _text.Language)
         : _text["row.unknownSize"];
 
-    public double ProgressValue => Math.Clamp(_row.Progress, 0, 1) * 100;
+    public double ProgressValue => double.IsNaN(_row.Progress) ? 0 : Math.Clamp(_row.Progress, 0, 1) * 100;
 
-    public string PercentText => Fmt.Percent(_row.Progress);
+    public string PercentText => double.IsNaN(_row.Progress) ? "" : Fmt.Percent(_row.Progress);
 
     public string SpeedText => _row.State == DownloadState.Running && _row.BytesPerSecond >= 1
         ? string.Format(_text["speed.perSecond"], Fmt.Speed(_row.BytesPerSecond, _text.Language))
@@ -56,6 +56,10 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
 
     public bool HasSpeed => SpeedText.Length > 0;
     public bool HasEta => EtaText.Length > 0;
+
+    /// <summary>The engine's own Arabic sentence for why a row stopped or lost its file. Empty when nothing went wrong.</summary>
+    public string ReasonText => _row.ReasonArabic;
+    public bool HasReason => _row.ReasonArabic.Length > 0;
 
     public string StatusText => _text.IsArabic
         ? (string.IsNullOrWhiteSpace(_row.StatusLine) ? _text["status." + _row.StatusKey] : _row.StatusLine)
@@ -74,7 +78,7 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     public bool ShowRetry => _row.CanRetry;
     public bool ShowCancel => _row.CanCancel;
     public bool ShowOpenFolder => _row.State is DownloadState.Done or DownloadState.Paused or DownloadState.Running or DownloadState.Failed;
-    public bool ShowProgressBar => _row.State is not (DownloadState.Done or DownloadState.Canceled);
+    public bool ShowProgressBar => _row.SizeKnown && _row.State is not (DownloadState.Done or DownloadState.Canceled);
     public bool IsActive => _row.State is DownloadState.Running or DownloadState.Retrying or DownloadState.Verifying;
 
     public string AttemptText => _row.Attempt > 1 && _row.MaxAttempts > 0
@@ -86,7 +90,7 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     public string PosterUrl => _row.PosterUrl;
     public bool HasPoster => !string.IsNullOrWhiteSpace(_row.PosterUrl);
 
-    public string EpisodeLabel => _row.EpisodeLabel ?? "";
+    public string EpisodeLabel => _row.EpisodeLabel;
     public bool HasEpisodeLabel => EpisodeLabel.Length > 0;
 
     public string Folder => _row.Folder;
@@ -101,7 +105,7 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         nameof(Title), nameof(Quality), nameof(SizeText), nameof(ProgressValue), nameof(PercentText),
         nameof(SpeedText), nameof(EtaText), nameof(HasSpeed), nameof(HasEta), nameof(StatusText), nameof(StatusTone),
         nameof(ShowPause), nameof(ShowResume), nameof(ShowRetry), nameof(ShowCancel), nameof(ShowOpenFolder),
-        nameof(ShowProgressBar), nameof(IsActive), nameof(AttemptText), nameof(HasAttempt),
+        nameof(ShowProgressBar), nameof(IsActive), nameof(AttemptText), nameof(HasAttempt), nameof(ReasonText), nameof(HasReason),
         nameof(PosterUrl), nameof(HasPoster), nameof(EpisodeLabel), nameof(HasEpisodeLabel), nameof(Folder),
     };
 

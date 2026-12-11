@@ -2,7 +2,6 @@ using System.Collections.ObjectModel;
 using System.Diagnostics;
 using Downseed.Core;
 using Downseed.Engine;
-using Downseed.Engine.Fake;
 using Downseed.Site;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -31,7 +30,7 @@ public sealed partial class ShellView : UserControl
         {
             Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads", "Downseed"),
         };
-        _engine = new FakeDownloadEngine();
+        _engine = new DownloadManager(_settings);
 
         RowsList.ItemsSource = _rows;
         _rows.CollectionChanged += (_, _) => RefreshEmptyState();
@@ -61,7 +60,7 @@ public sealed partial class ShellView : UserControl
         }
 
         _engine.SetLinkResolver(_site);
-        await _engine.ApplySettingsAsync(_settings);
+        _engine.ApplySettings(_settings);
         await _engine.StartAsync();
 
         foreach (var row in _engine.Rows) AddRow(row);
@@ -394,7 +393,7 @@ public sealed partial class ShellView : UserControl
         FolderText.Text = _settings.Folder;
     }
 
-    private async void SaveSettings_Click(object sender, RoutedEventArgs e)
+    private void SaveSettings_Click(object sender, RoutedEventArgs e)
     {
         _settings = _settings with
         {
@@ -402,7 +401,7 @@ public sealed partial class ShellView : UserControl
             Connections = (int)Math.Clamp(double.IsNaN(ConnectionsBox.Value) ? 4 : ConnectionsBox.Value, 1, 16),
             FilesAtOnce = (int)Math.Clamp(double.IsNaN(FilesBox.Value) ? 2 : FilesBox.Value, 1, 6),
         };
-        await _engine.ApplySettingsAsync(_settings);
+        _engine.ApplySettings(_settings);
         SavedNote.Text = _text["settings.saved"];
         SavedNote.Visibility = Visibility.Visible;
     }

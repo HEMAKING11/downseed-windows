@@ -1,0 +1,191 @@
+using System.Globalization;
+
+namespace Downseed.Engine;
+
+/// <summary>
+/// The Arabic sentences the engine puts on a row, and the counts inside them.
+///
+/// Two rules come from the app's own history and are not style choices:
+///
+/// 1. A row never shows a generic "the download failed". A person reads the row to find out what to do
+///    next, so every sentence names the cause that was actually seen (the server sent a web page, the
+///    file is cut short, the folder refuses writes) and what happened to the bytes.
+///
+/// 2. Arabic counts have four shapes, so a sentence that counts something must choose the right one.
+///    "3 محاولة" and "3 محاولات" are both wrong for three; the catalogue carries one key per shape for
+///    exactly this reason.
+/// </summary>
+public static class Arabic
+{
+    /// <summary>Numbers stay Latin (his rule from the Android app), so 18 is "18" in both languages.</summary>
+    private static string N(long n) => n.ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>A count of seconds in the shape Arabic uses for it: one, two, a few (3-10) and the rest.</summary>
+    public static string Seconds(long n)
+    {
+        if (n <= 0) return "أقل من ثانية";
+        if (n == 1) return "ثانية واحدة";
+        if (n == 2) return "ثانيتين";
+        if (n >= 3 && n <= 10) return N(n) + " ثوان";
+        return N(n) + " ثانية";
+    }
+
+    /// <summary>A count of attempts in the shape Arabic uses for it.</summary>
+    public static string Attempts(long n)
+    {
+        if (n == 1) return "محاولة واحدة";
+        if (n == 2) return "محاولتين";
+        if (n >= 3 && n <= 10) return N(n) + " محاولات";
+        return N(n) + " محاولة";
+    }
+
+    public static string Minutes(long n)
+    {
+        if (n == 1) return "دقيقة";
+        if (n == 2) return "دقيقتين";
+        if (n >= 3 && n <= 10) return N(n) + " دقائق";
+        return N(n) + " دقيقة";
+    }
+
+    public static string Hours(long n)
+    {
+        if (n == 1) return "ساعة";
+        if (n == 2) return "ساعتين";
+        if (n >= 3 && n <= 10) return N(n) + " ساعات";
+        return N(n) + " ساعة";
+    }
+
+    /// <summary>
+    /// The countdown a waiting row shows, counted down live: the wait, then which attempt this is.
+    /// Past the ladder's own steps the wait has no count to promise, so the row says only the wait.
+    /// </summary>
+    public static string RetryCountdown(TimeSpan left, int attempt, int maxAttempts, bool busyLadder = false, int busyAttempt = 0, int busyMax = 0)
+    {
+        long secs = (long)Math.Max(0, Math.Round(left.TotalSeconds));
+        string head = "إعادة المحاولة بعد " + Seconds(secs);
+        if (busyLadder && attempt < 1 && busyAttempt >= 1)
+            return head + " (" + N(busyAttempt) + " من " + N(busyMax) + ")";
+        if (attempt >= 1 && attempt <= maxAttempts)
+            return head + " (" + N(attempt) + " من " + N(maxAttempts) + ")";
+        return head;
+    }
+
+    /// <summary>The sentence for a state that carries no failure.</summary>
+    public static string StateLine(DownloadState state) => state switch
+    {
+        DownloadState.Queued => "في الانتظار",
+        DownloadState.Running => "جارٍ التحميل",
+        DownloadState.Pausing => "جارٍ الإيقاف",
+        DownloadState.Paused => "متوقف مؤقتًا",
+        DownloadState.Retrying => "إعادة المحاولة",
+        DownloadState.Verifying => "جارٍ التحقق من الملف",
+        DownloadState.Done => "اكتمل التحميل",
+        DownloadState.Failed => "فشل التحميل",
+        DownloadState.Canceled => "أُلغي التحميل",
+        _ => "",
+    };
+
+    /// <summary>
+    /// The catalogue: code -> Arabic sentence. A code is what the engine sets at the site that found the
+    /// problem; the sentence is never guessed from the code's letters.
+    /// </summary>
+    private static readonly Dictionary<string, string> Catalogue = new(StringComparer.Ordinal)
+    {
+        // ---- the copy on disk failed its check ------------------------------------------------
+        // The engine keeps the bytes exactly where they are, so the sentence says so instead of
+        // claiming anything was moved or deleted.
+        ["bad_copy_kept"] =
+            "متوقف: النسخة لم تجتز الفحص ({why}) والبايتات محفوظة في {folder}؛ «استئناف» يعيد المحاولة على نفس البايتات",
+        ["bad_copy_lost"] =
+            "النسخة لم تجتز الفحص ولم يكن ممكنًا الاحتفاظ بها في {folder}؛ حُذفت، فلم يبق منها ما يمكن فحصه",
+        ["not_a_file"] = "أعاد الخادم صفحة ويب لا ملفًا",
+        ["wrong_file"] = "أرسل الخادم ملفًا مختلفًا: مُسح الجزء الذي تم تحميله، ويبدأ من الأول",
+        ["empty_file"] = "وصل ملف فارغ (0 بايت)، فلا يوجد ما يمكن تنزيله",
+        ["short_file_done"] =
+            "ذكر الخادم حجمًا أكبر من الذي أرسله، والملف هو ما أرسله، فلم يُقارن طوله بما ذكره الخادم",
+
+        // ---- the server's answers to range requests -------------------------------------------
+        ["range_start"] = "متوقف: استأنف الخادم من بايت خطأ؛ البايتات محفوظة، ويعيد المحاولة تلقائيًا",
+        ["range_long"] = "متوقف: تجاوز جزء الخادم الحد؛ البايتات محفوظة، ويعيد المحاولة تلقائيًا",
+        ["range_no_header"] = "متوقف: لم يرسل الخادم نطاق المحتوى؛ البايتات محفوظة، ويعيد المحاولة تلقائيًا",
+        ["range_extra"] = "متوقف: أرسل الخادم بيانات أكثر من المطلوب؛ البايتات محفوظة، ويعيد المحاولة تلقائيًا",
+        ["range_encoded"] = "متوقف: ضغط الخادم الجزء؛ البايتات محفوظة، ويعيد المحاولة تلقائيًا",
+        ["range_lost"] =
+            "لا يستطيع الخادم استكمال هذا الملف من حيث توقف، والبايتات محفوظة، والبدء من الأول ينزل الملف كله مرة أخرى",
+        ["range_gone"] = "متوقف: اختفى الملف من الرابط بعد أن ذكر حجمه؛ البايتات محفوظة",
+        ["part_gone"] = "متوقف: ملف الجزء المؤقت اختفى؛ البايتات المتبقية محفوظة",
+        ["part_gone_twice"] = "متوقف: اختفى ملف الجزء المؤقت مرتين، فلن يعيد المحاولة",
+        ["part_lost_at_resume"] =
+            "البايتات التي تم تنزيلها لم تعد موجودة على القرص. لن يبدأ التحميل من الصفر إلا بطلبك",
+        ["stale_part"] = "متوقف: الجزء المؤقت يخص نسخة أقدم من الملف؛ البايتات محفوظة",
+        ["size_mismatch"] = "متوقف: حجم الجزء المؤقت لا يطابق ما ذكره الخادم؛ البايتات محفوظة",
+        ["short_chunks"] = "متوقف: أجزاء من الملف لم تصل كاملة؛ البايتات محفوظة، ويعيد المحاولة",
+        ["restore_missing"] = "تعذّر استرجاعه: ملف الجزء المؤقت غير موجود ({path})",
+        ["changed_at_end"] = "متوقف: تغيّر الملف على الخادم قبل نهايته؛ البايتات هي النسخة القديمة",
+        ["changed_at_end_twice"] = "متوقف: تغيّر الملف مرتين، فالبرنامج يتوقف بدلًا من تنزيله ثالثة",
+        ["same_file_unconfirmed"] = "متوقف: لم يتأكد أن الرابط الجديد هو نفس الملف؛ البايتات محفوظة",
+
+        // ---- the link side --------------------------------------------------------------------
+        ["no_link"] = "متوقف: الصفحة لا تحمل رابط تحميل بعد؛ والبرنامج يسألها من جديد تلقائيًا",
+        ["no_file"] = "لا يوجد ملف بهذا الرابط",
+        ["refused_expired"] = "رفض الموقع الطلب (HTTP {code})؛ غالبًا انتهت صلاحية الرابط",
+        ["refused_fresh"] = "رفض الموقع الطلب (HTTP {code}) حتى بعد رابط جديد",
+        ["refused"] = "رفض الموقع الطلب؛ غالبًا انتهت صلاحية الرابط",
+        ["refused_pasted"] = "رفض الموقع الرابط",
+        ["link_passes_spent"] = "رفض الخادم الرابط 5 مرات؛ لم يتم تحميل أي شيء",
+        ["link_passes_paused"] =
+            "متوقف مؤقتًا: رفض الموقع هذا الرابط 5 مرات؛ ما تم تحميله محفوظ؛ «استئناف» يطلب رابطًا جديدًا",
+
+        // ---- the host, the line, the ladder ---------------------------------------------------
+        ["busy"] = "الخادم مشغول أو يمنع الطلبات المتكررة",
+        ["host_busy_soon"] = "الخادم يرفض الطلبات الآن؛ ينتظر قليلًا ثم يعيد المحاولة",
+        ["host_breaker"] = "رفض الخادم خمسة طلبات في دقيقة؛ بقية التحميلات تكمل، وهذا ينتظر",
+        ["ceiling_spent"] = "استُنفدت كل درجات الانتظار والرابط ما زال يرفض؛ البايتات محفوظة",
+        ["give_up"] = "محفوظ على القرص: ما زال منتظرًا بعد {hours} ساعة؛ اضغط «استئناف» للمحاولة من جديد",
+        ["dropped"] = "انقطع الاتصال؛ يعيد المحاولة تلقائيًا",
+        ["network"] = "انقطع الاتصال بالشبكة؛ يعيد المحاولة عند عودتها",
+
+        // ---- the folder, the disk, the name ---------------------------------------------------
+        ["disk_full"] = "لا توجد مساحة كافية في {folder}",
+        ["too_big"] = "هذا المجلد لا يمكنه استيعاب ملف بهذا الحجم: {folder} — صيغة القرص تحدد الحد الأقصى؛ اختر مجلدًا آخر",
+        ["folder_missing"] = "مجلد الحفظ غير موجود: {folder}",
+        ["folder_readonly"] = "متوقف: تعذّرت الكتابة في {folder}؛ التحميل محفوظ",
+        ["folder_unchecked"] = "متوقف: لم يمكن التأكد أن مجلد الحفظ يقبل الملفات؛ التحميل محفوظ",
+        ["name_no_room"] = "هذا المجلد لا يترك مساحة لاسم الملف: {folder} — المسار كله أطول مما يسمح به النظام؛ اختر مجلدًا أقصر",
+        ["name_refused"] = "رفض القرص اسم الملف: طويل جدًا أو اسم محجوز في ويندوز. يمكن تغيير اسم الملف أو مجلد الحفظ.",
+        ["write_denied"] = "المجلد يرفض الكتابة. يمكن تغيير مجلد الحفظ من الإعدادات",
+        ["no_space"] = "لا توجد مساحة كافية — أفرغ مساحة أو اختر مجلدًا آخر",
+        ["commit_failed"] = "متوقف: نزل الملف لكن تعذّر حفظه في مكانه ({why})؛ التحميل محفوظ",
+        ["flush_failed"] = "تعذّر ضمان كتابة الملف النهائي على القرص في {folder}؛ التحميل محفوظ",
+        ["flush_unsupported"] = "نظام الملفات في هذا المجلد لا يدعم ضمان الكتابة على القرص؛ حُفظ الملف دون ذلك الضمان",
+        ["save_slow"] = "لم يكتمل حفظ الملف خلال {secs}s؛ البايتات محفوظة، يحاول تلقائيًا",
+        ["bad_file_stuck"] = "{reason} — ولم يكن ممكنًا حذف ملف بطول خاطئ من {folder}: {path}؛ احذفه قبل استخدام هذا الاسم",
+        ["file_locked"] = "برنامج آخر يستخدم هذا الملف. أغلقه",
+        ["held"] = "متوقف: الملف مستخدم في برنامج آخر ولم يُفحص بعد؛ البايتات محفوظة، ويعيد المحاولة تلقائيًا",
+        ["unreadable"] = "الملف غير مقروء فحُفظ جانبًا",
+        ["file_gone"] = "لم يعد ملف هذا التحميل موجودًا",
+        ["newer_state"] = "القائمة محفوظة من إصدار أحدث من البرنامج؛ لم نلمسها، ولن نحفظ قائمتنا فوقها.",
+
+        // ---- the person's own press -----------------------------------------------------------
+        ["user_pause"] = "متوقف بأمرك",
+        ["single_pause"] = "متوقف: هذا الخادم لا يكمّل الملف؛ فيبدأ من الأول",
+        ["cancel_too_late"] = "وصل الملف قبل أن يصل الإلغاء، فحُفظ ولم يُطرح شيء",
+        ["remove_while_running"] = "أوقفه أولًا ثم أزل الصف",
+    };
+
+    /// <summary>
+    /// The Arabic sentence for a code, with {placeholders} filled from <paramref name="values"/>.
+    /// A code with no sentence returns the code itself: a caller that sees a code in the window knows the
+    /// catalogue is missing an entry, which is better than a sentence nobody wrote.
+    /// </summary>
+    public static string Sentence(string code, params (string Key, string Value)[] values)
+    {
+        if (string.IsNullOrEmpty(code)) return "";
+        if (!Catalogue.TryGetValue(code, out var text)) return code;
+        foreach (var (key, value) in values)
+            text = text.Replace("{" + key + "}", value ?? "", StringComparison.Ordinal);
+        return text;
+    }
+
+    public static bool Has(string code) => !string.IsNullOrEmpty(code) && Catalogue.ContainsKey(code);
+}

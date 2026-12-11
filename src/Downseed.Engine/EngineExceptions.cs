@@ -1,0 +1,86 @@
+namespace Downseed.Engine;
+
+/// <summary>
+/// The engine's own control-flow exceptions. Each one carries the catalogue code and the Arabic detail that
+/// names the cause, so the row can say what happened without anybody matching on a message.
+/// </summary>
+internal class EngineException : Exception
+{
+    public EngineException(string message, string code = "", string why = "") : base(message)
+    {
+        Code = code;
+        Why = why;
+    }
+
+    public string Code { get; }
+    public string Why { get; }
+}
+
+/// <summary>The site refused the link (403/404/410/400/401): one fresh link may cure it.</summary>
+internal sealed class RefusedException : EngineException
+{
+    public RefusedException(int status, bool pasted)
+        : base($"refused {status}", pasted ? "refused_pasted" : (status is 404 or 410 ? "no_file" : "refused_expired"),
+               status.ToString())
+    {
+        Status = status;
+    }
+
+    public int Status { get; }
+}
+
+/// <summary>The edge is busy (429/503 or a refusal of the parts): short ladder, fewer connections.</summary>
+internal sealed class BusyException : EngineException
+{
+    public BusyException(int status, TimeSpan? retryAfter)
+        : base($"busy {status}", "busy", status.ToString())
+    {
+        Status = status;
+        RetryAfter = retryAfter;
+    }
+
+    public int Status { get; }
+    public TimeSpan? RetryAfter { get; }
+}
+
+/// <summary>The object cannot continue from where it stopped: the whole file is fetched again.</summary>
+internal sealed class RangeLostException : EngineException
+{
+    public RangeLostException(string why) : base(why, "range_lost", why) { }
+}
+
+/// <summary>The connection died before the chunk was whole.</summary>
+internal sealed class DroppedException : EngineException
+{
+    public DroppedException(string why) : base(why, "dropped", why) { }
+}
+
+/// <summary>The page has no link to give this pass.</summary>
+internal sealed class NoLinkException : EngineException
+{
+    public NoLinkException(string code = "no_link", string why = "") : base(code, code, why) { }
+}
+
+/// <summary>The copy on the disk is provably not the file that was asked for.</summary>
+internal sealed class BadCopyException : EngineException
+{
+    public BadCopyException(string code, string arabicWhy) : base("bad copy: " + code, code, arabicWhy) { }
+}
+
+/// <summary>The folder, the disk or the name cannot take this file.</summary>
+internal sealed class FolderException : EngineException
+{
+    public FolderException(string code, string arabicWhy) : base("folder: " + code, code, arabicWhy) { }
+}
+
+/// <summary>Internal: the job was asked to stop. Never reaches a row.</summary>
+internal sealed class PausedSignal : Exception
+{
+    public PausedSignal() : base("paused") { }
+}
+
+/// <summary>Internal: the job was canceled. Never reaches a row.</summary>
+internal sealed class CanceledSignal : Exception
+{
+    public CanceledSignal() : base("canceled") { }
+}

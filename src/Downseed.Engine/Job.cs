@@ -1,0 +1,255 @@
+using System.Security.Cryptography;
+using System.Text.Json.Serialization;
+
+namespace Downseed.Engine;
+
+public enum JobMode
+{
+    /// <summary>Not probed yet: nothing is known about how the file can be fetched.</summary>
+    Pending,
+    /// <summary>206 + a total + a strong ETag: several connections, pause and resume.</summary>
+    Segmented,
+    /// <summary>Anything else: one connection, no pause, a dropped connection restarts from zero.</summary>
+    Single,
+}
+
+/// <summary>
+/// One download. The Python engine's Job carries about 150 fields, one per failure the owner actually hit;
+/// this is the port of the ones the ported behaviour needs, and each one says why it exists.
+/// </summary>
+internal sealed class Job
+{
+    public Job(DownloadRequest request, string folder)
+    {
+        Id = Guid.NewGuid().ToString("N")[..8];
+        Url = OrigUrl = request.Url;
+        PageUrl = string.IsNullOrWhiteSpace(request.PageUrl) ? null : request.PageUrl!.Trim();
+        Quality = request.Quality ?? "";
+        Title = string.IsNullOrWhiteSpace(request.Title) ? FileNames.FromUrl(request.Url) : request.Title;
+        Name = FileNames.Sanitize(Title);
+        DestDir = string.IsNullOrWhiteSpace(folder) ? request.Folder : folder;
+        Referer = string.IsNullOrWhiteSpace(request.Referer) ? DefaultReferer : request.Referer;
+        ExpectedSize = request.ExpectedSize;
+        SizeTolerance = Math.Max(0, request.SizeTolerance);
+        PosterUrl = request.PosterUrl ?? "";
+        Synopsis = request.Synopsis ?? "";
+        GroupKey = request.GroupKey ?? "";
+        EpisodeLabel = request.EpisodeLabel ?? "";
+        Episode = request.Episode;
+        Connections = Math.Clamp(request.Connections > 0 ? request.Connections : 4, 1, MaxConnections);
+        State = DownloadState.Queued;
+        if (ExpectedSize > 0)
+        {
+            // The page listed this quality at this size, so the row can say what it is downloading and how
+            // much is left from its first second. The server's own number replaces it the moment it arrives.
+            Total = ExpectedSize;
+            TotalEstimated = true;
+            SizeKnown = false;
+        }
+    }
+
+    public const string DefaultReferer = "https://m.myseed.tv/";
+    public const int MaxConnections = 16;
+
+    public string Id { get; set; }
+    public string Url { get; set; }
+    public string OrigUrl { get; set; }
+    public string? PageUrl { get; set; }
+    public string Quality { get; set; }
+    public string Title { get; set; }
+    public string Name { get; set; }
+    public string DestDir { get; set; }
+    public string Referer { get; set; }
+
+    public long? Total { get; set; }
+    public bool TotalEstimated { get; set; }
+    public bool SizeKnown { get; set; } = true;
+    public string Etag { get; set; } = "";
+    public JobMode Mode { get; set; } = JobMode.Pending;
+    public List<Chunk> Chunks { get; set; } = new();
+    public long BytesDone { get; set; }
+    public long ExpectedSize { get; set; }
+    public long SizeTolerance { get; set; }
+
+    public DownloadState State { get; set; }
+    public string NoteCode { get; set; } = "";
+    /// <summary>Arabic detail for a note's {why} placeholder: the cause, not the code.</summary>
+    public string NoteWhy { get; set; } = "";
+    public string Integrity { get; set; } = "";
+    public int GateFails { get; set; }
+
+    public string PartPath { get; set; } = "";
+    public string FinalPath { get; set; } = "";
+    public string UnverifiedPath { get; set; } = "";
+
+    public int Connections { get; set; }
+    /// <summary>Automatic attempts spent on the retry ladder.</summary>
+    public int Attempt { get; set; }
+    public int MaxAttempts { get; set; } = RetryLadder.MaxAutoRetries;
+    public int BusyAttempt { get; set; }
+    /// <summary>How many times a connection died on this job, over its whole life.</summary>
+    public int Drops { get; set; }
+    public Ladder WaitingOn { get; set; } = Ladder.Retry;
+    /// <summary>Wall-clock time the next attempt starts. 0 when no attempt is scheduled.</summary>
+    public DateTimeOffset RetryAt { get; set; }
+    public bool UserPaused { get; set; }
+    /// <summary>Wall-clock time the engine brings a job it paused itself back (default: never).</summary>
+    public DateTimeOffset AutoAt { get; set; }
+
+    public double Speed { get; set; }
+    public double LastSpeed { get; set; }
+    public long LastBytes { get; set; }
+    public DateTimeOffset LastByteAt { get; set; }
+    public DateTimeOffset LastProgressAt { get; set; }
+    /// <summary>This attempt has delivered nothing yet: the row says "connecting", not "downloading".</summary>
+    public bool WaitingFirstByte { get; set; } = true;
+    public bool Stalled { get; set; }
+    public bool Checking { get; set; }
+    public bool Saving { get; set; }
+
+    public int ActiveConnections { get; set; }
+    public int PeakConnections { get; set; }
+
+    /// <summary>Fresh links asked for in this pass; only the page can raise it.</summary>
+    public int Refreshes { get; set; }
+    public int LinkPasses { get; set; }
+    public int SameLinkInARow { get; set; }
+    public int ChangesSeen { get; set; }
+    public bool StaleTwice { get; set; }
+    public bool LinkGone { get; set; }
+    public int LastRefusalCode { get; set; }
+    /// <summary>The object cannot range: take it whole, from zero, in one connection.</summary>
+    public bool ForceSingle { get; set; }
+    /// <summary>The folder itself is why this row stopped: a fresh link cannot help.</summary>
+    public bool FolderBlocked { get; set; }
+    public bool CancelMissed { get; set; }
+    public bool Committing { get; set; }
+    public bool RestoreFailed { get; set; }
+
+    public string PosterUrl { get; set; } = "";
+    public string Synopsis { get; set; } = "";
+    public string GroupKey { get; set; } = "";
+    public string EpisodeLabel { get; set; } = "";
+    public int Episode { get; set; }
+    public DateTimeOffset? CompletedAt { get; set; }
+
+    // ---- runtime only, never written to the queue file -------------------------------------
+    [JsonIgnore] public CancellationTokenSource? Cts { get; set; }
+    [JsonIgnore] public Task? Worker { get; set; }
+    /// <summary>The open .part file for this attempt. Held open so the queue file can flush a durable watermark.</summary>
+    [JsonIgnore] public FileStream? Part { get; set; }
+    /// <summary>(time, bytes) readings over the speed window, so the row's rate is an average, not a burst.</summary>
+    [JsonIgnore] public List<(DateTimeOffset At, long Bytes)> Samples { get; } = new();
+    [JsonIgnore] public ConnPolicy Policy { get; set; } = new();
+    [JsonIgnore] public Dictionary<long, IncrementalHash> ChunkHashes { get; } = new();
+    [JsonIgnore] public object Sync { get; } = new();
+    [JsonIgnore] public DateTimeOffset RunStartedAt { get; set; }
+    [JsonIgnore] public long RunBytes0 { get; set; }
+    [JsonIgnore] public long LastSavedBytes { get; set; }
+    [JsonIgnore] public DateTimeOffset LastSavedAt { get; set; }
+
+    public bool IsTerminal => State is DownloadState.Done or DownloadState.Failed or DownloadState.Canceled;
+    public bool IsLive => State is DownloadState.Queued or DownloadState.Running or DownloadState.Retrying
+        or DownloadState.Paused or DownloadState.Pausing or DownloadState.Verifying;
+
+    /// <summary>The bytes the engine can honestly claim: recorded chunk positions, or the single-mode counter.</summary>
+    public long Recount()
+    {
+        if (Chunks.Count > 0)
+        {
+            long sum = 0;
+            foreach (var c in Chunks) sum += c.Have;
+            BytesDone = sum;
+        }
+        return BytesDone;
+    }
+
+    public string StatusKey => State switch
+    {
+        DownloadState.Queued => "queued",
+        DownloadState.Running => WaitingFirstByte && BytesDone == 0 ? "connecting" : "downloading",
+        DownloadState.Pausing => "pausing",
+        DownloadState.Paused => "paused",
+        DownloadState.Retrying => "retrying",
+        DownloadState.Verifying => "verifying",
+        DownloadState.Done => "done",
+        DownloadState.Failed => "failed",
+        _ => "canceled",
+    };
+
+    public bool CanPause => State is DownloadState.Queued or DownloadState.Running or DownloadState.Retrying
+        && !Saving && !ForceSingle;
+    public bool CanResume => State is DownloadState.Paused or DownloadState.Failed && !RestoreFailed;
+    public bool CanRetry => CanResume;
+    public bool CanCancel => !IsTerminal;
+
+    public DownloadRow Snapshot(DateTimeOffset now)
+    {
+        string statusLine;
+        if (State == DownloadState.Retrying && RetryAt != default)
+        {
+            var left = RetryAt - now;
+            if (left < TimeSpan.Zero) left = TimeSpan.Zero;
+            statusLine = Arabic.RetryCountdown(left, Attempt, MaxAttempts, WaitingOn == Ladder.Busy, BusyAttempt, RetryLadder.BusyDelays.Length);
+        }
+        else
+        {
+            statusLine = Arabic.StateLine(State);
+        }
+
+        // A finished row normally carries no reason. The one it can carry is "the file is gone": the download
+        // did finish, and the row must not claim a file that is no longer on the disk.
+        bool carriesReason = State is DownloadState.Paused or DownloadState.Failed or DownloadState.Retrying
+                             || (State == DownloadState.Done && NoteCode.Length > 0);
+        string reasonCode = carriesReason ? NoteCode : "";
+        string reasonArabic = reasonCode.Length == 0
+            ? ""
+            : Arabic.Sentence(reasonCode, ("why", NoteWhy), ("folder", DestDir), ("hours", "72"),
+                ("code", LastRefusalCode.ToString()), ("path", PartPath), ("reason", NoteWhy), ("secs", "300"));
+
+        double progress = Total is > 0 ? Math.Clamp((double)BytesDone / Total.Value, 0, 1) : double.NaN;
+        TimeSpan? eta = null;
+        if (State == DownloadState.Running && Speed > 0 && Total is > 0)
+        {
+            long left = Math.Max(0, Total.Value - BytesDone);
+            eta = TimeSpan.FromSeconds(left / Speed);
+        }
+
+        return new DownloadRow
+        {
+            Id = Id,
+            Title = Title,
+            Quality = Quality,
+            State = State,
+            StatusKey = StatusKey,
+            TotalBytes = Total ?? 0,
+            BytesDone = BytesDone,
+            SizeKnown = SizeKnown && Total is not null,
+            BytesPerSecond = State == DownloadState.Running ? Speed : 0,
+            TimeRemaining = eta,
+            Progress = progress,
+            StatusLine = statusLine,
+            ReasonCode = reasonCode,
+            ReasonArabic = reasonArabic,
+            Stalled = Stalled,
+            WaitingOnClock = State == DownloadState.Paused && AutoAt != default,
+            Integrity = Integrity,
+            CanPause = CanPause,
+            CanResume = CanResume,
+            CanRetry = CanRetry,
+            CanCancel = CanCancel,
+            Attempt = Attempt,
+            MaxAttempts = MaxAttempts,
+            FinalPath = FinalPath,
+            Folder = DestDir,
+            PosterUrl = PosterUrl,
+            PageUrl = PageUrl ?? "",
+            ExpectedSize = ExpectedSize,
+            ActiveConnections = ActiveConnections,
+            GroupKey = GroupKey,
+            EpisodeLabel = EpisodeLabel,
+            Episode = Episode,
+            CompletedAt = CompletedAt,
+        };
+    }
+}

@@ -10,12 +10,11 @@ Dark Fluent shell, right-side navigation, downloads built from rows.
 | `src/Downseed.App` | net8.0-windows | The WinUI 3 window, navigation, downloads screen, settings. |
 | `src/Downseed.Core` | net8.0 | Row view models, copy (Arabic/English), number formatting. No UI dependency, tested on Linux. |
 | `src/Downseed.Site` | net8.0 | The site integration: page fetch, download page, quality list, gateway chain, direct CDN link. |
-| `src/Downseed.Engine.Contracts` | net8.0 | The download-engine contract the shell codes against. |
-| `src/Downseed.Engine.Fake` | net8.0 | Simulated engine used for shell development until the real engine lands. |
+| `src/Downseed.Engine` | net8.0 | The download engine (ported from the Python app, 37 tests of its own) behind `IDownloadEngine`. |
 | `tests/*` | net8.0 | Unit tests (26 green on Linux). |
 
-The real engine (`Downseed.Engine`) is written by another agent behind `IDownloadEngine`; the shell is built
-against the contract and the fake until it lands.
+The shell talks to the engine only through `IDownloadEngine`: rows arrive as immutable snapshots on a worker
+thread, and the window never derives a state from counters.
 
 ## Build
 

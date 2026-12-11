@@ -1,0 +1,186 @@
+namespace Downseed.Engine;
+
+/// <summary>
+/// The states a row can be in. These are the engine's, not the window's: a row is never derived from a
+/// counter. <see cref="Pausing"/> exists because a press that landed on a running transfer has not stopped
+/// it yet, and <see cref="Verifying"/> exists because the completion gate is a real phase: the bytes are
+/// all on the disk, the file is being checked, and jumping straight to Done would hide the one moment a
+/// copy can still be rejected.
+/// </summary>
+public enum DownloadState
+{
+    Queued,
+    Running,
+    Pausing,
+    Paused,
+    Retrying,
+    Verifying,
+    Done,
+    Failed,
+    Canceled,
+}
+
+/// <summary>What the caller asks for. Everything the row needs to draw itself is here or on the page.</summary>
+public sealed record DownloadRequest
+{
+    /// <summary>The direct file address. Required when there is no page to resolve from.</summary>
+    public string Url { get; init; } = "";
+
+    /// <summary>
+    /// The page this file was read from. When it is set, an expired link is re-issued from here and the
+    /// file address itself is never written to the queue file (it is signed and dies).
+    /// </summary>
+    public string? PageUrl { get; init; }
+
+    public string Title { get; init; } = "";
+    public string Quality { get; init; } = "";
+    public string Referer { get; init; } = "";
+    /// <summary>The size the page listed for this quality. 0 when it listed none.</summary>
+    public long ExpectedSize { get; init; }
+    public string Folder { get; init; } = "";
+    public string PosterUrl { get; init; } = "";
+    public string Synopsis { get; init; } = "";
+    /// <summary>The series this episode belongs to, or empty for a film.</summary>
+    public string GroupKey { get; init; } = "";
+    /// <summary>A label the caller already knows, e.g. "S01E04". Empty when it has none.</summary>
+    public string EpisodeLabel { get; init; } = "";
+    public int Episode { get; init; }
+    /// <summary>How far the listing's own rounding can be off, in bytes.</summary>
+    public long SizeTolerance { get; init; }
+    /// <summary>Connections to ask for. 0 means "use the engine's setting".</summary>
+    public int Connections { get; init; }
+}
+
+public sealed record EngineSettings
+{
+    public string Folder { get; init; } = "";
+    public int FilesAtOnce { get; init; } = 2;
+    public int Connections { get; init; } = 4;
+    public long SpeedLimitBytesPerSecond { get; init; }
+
+    /// <summary>
+    /// Where the queue file lives. Empty means the engine's own choice
+    /// (%LOCALAPPDATA%\Downseed\queue.json on Windows, ~/.local/share/Downseed/queue.json elsewhere).
+    /// Set it for tests, or for a portable install that keeps its queue beside the app.
+    /// </summary>
+    public string? QueueFile { get; init; }
+
+    public static EngineSettings Default { get; } = new();
+}
+
+/// <summary>
+/// One immutable snapshot of a row. The window binds to this and never reads engine state, so a
+/// half-written job cannot be rendered, and it is safe to read from any thread.
+/// </summary>
+public sealed record DownloadRow
+{
+    public required string Id { get; init; }
+    public required string Title { get; init; }
+    public required string Quality { get; init; }
+    public required DownloadState State { get; init; }
+
+    /// <summary>
+    /// A stable token for the state, for a caller with its own strings:
+    /// queued, connecting, downloading, pausing, paused, retrying, verifying, done, failed, canceled.
+    /// The engine never sends UI chrome text.
+    /// </summary>
+    public string StatusKey { get; init; } = "queued";
+
+    public long TotalBytes { get; init; }
+    public long BytesDone { get; init; }
+    /// <summary>False when no length was ever given: completeness cannot be proven, and no bar is drawn.</summary>
+    public bool SizeKnown { get; init; } = true;
+
+    public double BytesPerSecond { get; init; }
+    public TimeSpan? TimeRemaining { get; init; }
+    /// <summary>0..1, or NaN when the size is not known.</summary>
+    public double Progress { get; init; }
+
+    /// <summary>Arabic, ready to show: the state sentence, with the retry countdown when there is one.</summary>
+    public string StatusLine { get; init; } = "";
+    /// <summary>The catalogue code behind <see cref="ReasonArabic"/>, for a caller with its own strings.</summary>
+    public string ReasonCode { get; init; } = "";
+    /// <summary>Arabic sentence naming the real cause. Empty when nothing went wrong.</summary>
+    public string ReasonArabic { get; init; } = "";
+
+    /// <summary>The connection is held and has sent nothing: a state, not a stop.</summary>
+    public bool Stalled { get; init; }
+    /// <summary>
+    /// The row is paused and the engine will bring it back by itself. A paused row that is NOT waiting on a
+    /// clock waits for the person's press, and a window can say which without reading engine state.
+    /// </summary>
+    public bool WaitingOnClock { get; init; }
+    /// <summary>What the container check established: structure_ok, structure_and_checksum_ok, not_checked, or empty.</summary>
+    public string Integrity { get; init; } = "";
+
+    public bool CanPause { get; init; }
+    public bool CanResume { get; init; }
+    public bool CanRetry { get; init; }
+    public bool CanCancel { get; init; }
+
+    public int Attempt { get; init; }
+    public int MaxAttempts { get; init; }
+
+    public string FinalPath { get; init; } = "";
+    public string Folder { get; init; } = "";
+    public string PosterUrl { get; init; } = "";
+    public string PageUrl { get; init; } = "";
+    public long ExpectedSize { get; init; }
+    public int ActiveConnections { get; init; }
+
+    /// <summary>The series this episode belongs to, or empty for a film.</summary>
+    public string GroupKey { get; init; } = "";
+    /// <summary>"S01E04" when the caller knows it; empty otherwise.</summary>
+    public string EpisodeLabel { get; init; } = "";
+    public int Episode { get; init; }
+    /// <summary>When the file finished, for a finished row. Null while it is not finished.</summary>
+    public DateTimeOffset? CompletedAt { get; init; }
+}
+
+/// <summary>
+/// The site side. The engine never scrapes: when a link is refused or has expired it asks this for a
+/// fresh one, once per pass, and gives up the way the ladder says.
+/// </summary>
+public interface ILinkResolver
+{
+    /// <summary>
+    /// A fresh direct link for <paramref name="quality"/> on <paramref name="pageUrl"/>, or null when the
+    /// page has nothing to give. Throwing is allowed: the engine treats it as "no link this pass".
+    /// </summary>
+    Task<string?> FreshLinkAsync(string pageUrl, string quality, CancellationToken cancellationToken);
+}
+
+public interface IDownloadEngine : IAsyncDisposable
+{
+    /// <summary>Fired on a worker thread when a row changed (coalesced). The consumer marshals to its own thread.</summary>
+    event EventHandler<DownloadRow>? RowChanged;
+    /// <summary>A row appeared: added by the caller, or restored from the queue file at start.</summary>
+    event EventHandler<DownloadRow>? RowAdded;
+    /// <summary>A row left the list. The argument is the row id.</summary>
+    event EventHandler<string>? RowRemoved;
+    /// <summary>Fired once after <see cref="StartAsync"/> finished restoring, so a window can rebind its list.</summary>
+    event EventHandler? RowsReloaded;
+
+    /// <summary>Restores the saved queue as paused and starts the tick loop. Nothing resumes on its own.</summary>
+    Task StartAsync(CancellationToken cancellationToken = default);
+
+    Task<DownloadRow> AddAsync(DownloadRequest request, CancellationToken cancellationToken = default);
+    Task PauseAsync(string id);
+    Task ResumeAsync(string id);
+    Task RetryAsync(string id);
+    Task CancelAsync(string id, bool deleteBytes);
+    Task RemoveAsync(string id, bool keepFile);
+
+    /// <summary>Flush the queue, stop every worker, keep the part files.</summary>
+    Task ShutdownAsync();
+
+    /// <summary>A snapshot copy, safe to read from the UI thread.</summary>
+    IReadOnlyList<DownloadRow> Rows { get; }
+    DownloadRow? Get(string id);
+
+    EngineSettings Settings { get; }
+    /// <summary>A change applies to downloads that start after it; nothing already moving is re-shaped.</summary>
+    void ApplySettings(EngineSettings settings);
+
+    void SetLinkResolver(ILinkResolver? resolver);
+}

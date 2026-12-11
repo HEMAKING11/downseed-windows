@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Downseed.Engine.Contracts\Downseed.Engine.Contracts.csproj" />
+    <ProjectReference Include="..\Downseed.Engine\Downseed.Engine.csproj" />
   </ItemGroup>
 
   <ItemGroup>

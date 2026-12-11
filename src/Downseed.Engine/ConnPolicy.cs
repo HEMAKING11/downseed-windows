@@ -1,0 +1,260 @@
+namespace Downseed.Engine;
+
+/// <summary>
+/// How many connections one download should use, decided by measurement rather than by the user.
+///
+/// Ported from the Python engine, whose numbers were measured on the real CDN on 2026-12-02 with 128 KB
+/// range requests: one and two connections were answered everywhere, four was the most worth asking for,
+/// and sixteen was a way to be refused (14 of 16 refused on one edge). The count is also not a constant:
+/// on a warm object one connection can saturate the link, and on a busy edge the extra connections are
+/// what gets refused.
+///
+/// The rule: start at four, climb to the host's ceiling one connection per measured window, give a
+/// connection back when two windows in a row bring no gain, and drop on a refusal. A host that refused at
+/// a given count is remembered for the session, so the count is never ramped back to it.
+/// </summary>
+public sealed class ConnPolicy
+{
+    public const int Start = 4;
+    public const int Max = 8;
+    public const int Min = 1;
+    public const double Gain = 0.25;      // a window must be 25% faster to earn a connection
+    public const double Window = 1.5;     // seconds of clean measurement before one more is asked for
+    public const int FlatWindows = 2;     // this many windows with no gain give a connection back
+    public const int ProbeAfter = 1;      // steady windows before the next count is tried once on purpose
+
+    private readonly int _maximum;
+    private readonly double _gain;
+    private readonly int _flatWindows;
+    private readonly int _probeAfter;
+    private readonly HashSet<int> _tried = new();
+    private readonly Dictionary<string, int> _hostCaps = new(StringComparer.OrdinalIgnoreCase);
+    private double _lastRate;
+    private bool _pending;
+    private int _flat;
+    private int _steady;
+
+    public ConnPolicy(int start = Start, int maximum = Max, double gain = Gain,
+                      int flatWindows = FlatWindows, int probeAfter = ProbeAfter)
+    {
+        Target = Math.Max(Min, start);
+        _maximum = Math.Max(Target, maximum);
+        _gain = gain;
+        _flatWindows = Math.Max(1, flatWindows);
+        _probeAfter = Math.Max(1, probeAfter);
+    }
+
+    public int Target { get; private set; }
+    /// <summary>How many times a connection has been added, for the tests.</summary>
+    public int Added { get; private set; }
+
+    public int CapFor(string host) =>
+        Math.Max(Min, Math.Min(_maximum, _hostCaps.TryGetValue(host ?? "", out var cap) ? cap : _maximum));
+
+    /// <summary>The edge refused parts. Come down a step, and remember this host will not take that many.</summary>
+    public int Refused(string host = "", int at = 0)
+    {
+        at = at > 0 ? at : Target;
+        if (!string.IsNullOrEmpty(host))
+            _hostCaps[host] = Math.Max(Min, Math.Min(CapFor(host), at - 1));
+        Target = Math.Max(Min, Target - 1);
+        _pending = false;
+        _flat = 0;
+        _steady = 0;
+        return Target;
+    }
+
+    /// <summary>
+    /// The whole download fell to a fraction of the window before it. A slow edge taking its time looks
+    /// the same for one window, so this is only called on a fall the engine judges as push-back.
+    /// </summary>
+    public int Collapse(string host = "", int at = 0) => Refused(host, at);
+
+    /// <summary>
+    /// One measured window: rate is bytes per second over the last <see cref="Window"/> seconds.
+    /// A connection that was just added has to pay for itself within <see cref="FlatWindows"/> windows,
+    /// or it is given back and that step is not tried again this session.
+    /// </summary>
+    public int Observe(double rate, string host = "")
+    {
+        double previous = _lastRate;
+        _lastRate = Math.Max(0, rate);
+        int ceiling = CapFor(host);
+        double gain = previous > 0 ? (_lastRate - previous) / previous : 0.0;
+
+        if (Target < ceiling)
+        {
+            // The climb to the ceiling is one connection per window, on purpose and without asking for a
+            // gain at every step: the count is what carries the speed on a fast server.
+            Target++;
+            Added++;
+            _pending = false;
+            _steady = 0;
+            return Target;
+        }
+
+        if (_pending)
+        {
+            if (gain >= _gain)             // it paid: keep it
+            {
+                _pending = false;
+                _flat = 0;
+                _steady = 0;
+                return Target;
+            }
+            _flat++;
+            if (_flat < _flatWindows) return Target;
+            _pending = false;
+            _flat = 0;
+            _steady = 0;
+            _tried.Add(Target);
+            Target = Math.Max(Min, Target - 1);
+            return Target;
+        }
+
+        if (gain >= _gain && Target < ceiling && !_tried.Contains(Target + 1))
+        {
+            Target++;
+            Added++;
+            _pending = true;
+            _steady = 0;
+            return Target;
+        }
+
+        _steady++;
+        if (_steady >= _probeAfter && Target < ceiling && !_tried.Contains(Target + 1))
+        {
+            Target++;
+            Added++;
+            _pending = true;
+            _steady = 0;
+        }
+        return Target;
+    }
+}
+
+/// <summary>
+/// What each host has been measured to accept, kept between runs.
+///
+/// One host answered four connections all night and refused eight; the next launch started at eight
+/// again and spent the first seconds of every download being refused, which is exactly the pressure that
+/// makes a host refuse everything. This remembers the safe ceiling per host, and forgets it slowly.
+/// Nothing here is a fact about the internet: it is what this machine measured.
+/// </summary>
+public sealed class HostProfiles
+{
+    public const long DecayAfterSeconds = 24 * 3600;
+    public const int OkStreakToRaise = 3;
+    public const int MinCap = 1;
+
+    private readonly string _path;
+    private readonly Dictionary<string, HostRecord> _hosts = new(StringComparer.OrdinalIgnoreCase);
+    private readonly object _lock = new();
+
+    public sealed class HostRecord
+    {
+        public int Cap { get; set; }
+        public double LastRefusalAt { get; set; }
+        public int OkStreak { get; set; }
+    }
+
+    public HostProfiles(string path = "") 
+    {
+        _path = path ?? "";
+        Load();
+    }
+
+    private void Load()
+    {
+        if (string.IsNullOrEmpty(_path) || !File.Exists(_path)) return;
+        try
+        {
+            var data = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, HostRecord>>(File.ReadAllText(_path));
+            if (data is null) return;
+            lock (_lock)
+                foreach (var (k, v) in data) if (v is not null) _hosts[k] = v;
+        }
+        catch
+        {
+            // a profile we cannot read is a profile we do not have
+        }
+    }
+
+    public void Save()
+    {
+        if (string.IsNullOrEmpty(_path)) return;
+        try
+        {
+            lock (_lock)
+            {
+                var dir = Path.GetDirectoryName(_path);
+                if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+                var tmp = _path + ".tmp";
+                File.WriteAllText(tmp, System.Text.Json.JsonSerializer.Serialize(_hosts));
+                File.Move(tmp, _path, overwrite: true);
+            }
+        }
+        catch
+        {
+            // a profile is never worth a failed download
+        }
+    }
+
+    /// <summary>The highest count this host is known to accept, or <paramref name="maximum"/> when nothing is known.</summary>
+    public int Cap(string host, int maximum = ConnPolicy.Max)
+    {
+        lock (_lock)
+        {
+            if (!_hosts.TryGetValue(host ?? "", out var rec)) return maximum;
+            int cap = rec.Cap > 0 ? rec.Cap : maximum;
+            double now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            if (rec.LastRefusalAt > 0 && now - rec.LastRefusalAt >= DecayAfterSeconds)
+            {
+                // The refusal is a day old. Try one more connection, and let the next refusal teach us again.
+                cap = Math.Min(maximum, cap + 1);
+                rec.Cap = cap;
+                rec.LastRefusalAt = 0;
+            }
+            return Math.Max(MinCap, Math.Min(maximum, cap));
+        }
+    }
+
+    /// <summary>The host refused this many connections: the safe ceiling is one below it, and it is saved.</summary>
+    public int Refused(string host, int at, double? now = null)
+    {
+        int cap;
+        lock (_lock)
+        {
+            if (!_hosts.TryGetValue(host ?? "", out var rec))
+            {
+                rec = new HostRecord { Cap = at - 1 };
+                _hosts[host ?? ""] = rec;
+            }
+            rec.Cap = Math.Max(MinCap, Math.Min(rec.Cap > 0 ? rec.Cap : at - 1, at - 1));
+            rec.LastRefusalAt = now ?? DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            rec.OkStreak = 0;
+            cap = rec.Cap;
+        }
+        Save();
+        return cap;
+    }
+
+    /// <summary>A download on this host finished. Enough of them in a row earn one more connection.</summary>
+    public int Succeeded(string host, int maximum = ConnPolicy.Max)
+    {
+        int cap;
+        lock (_lock)
+        {
+            if (!_hosts.TryGetValue(host ?? "", out var rec)) return maximum;
+            rec.OkStreak++;
+            if (rec.OkStreak >= OkStreakToRaise && rec.Cap < maximum)
+            {
+                rec.Cap++;
+                rec.OkStreak = 0;
+            }
+            cap = rec.Cap;
+        }
+        Save();
+        return cap;
+    }
+}

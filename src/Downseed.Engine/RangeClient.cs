@@ -1,0 +1,181 @@
+using System.Globalization;
+using System.Net;
+using System.Net.Http.Headers;
+
+namespace Downseed.Engine;
+
+/// <summary>
+/// Everything that talks HTTP. Kept apart from the job logic so the transfer code can be read without the
+/// protocol details in the way.
+///
+/// Two rules from the Python engine are the whole reason this class exists in this shape:
+///
+/// - The mode is decided by a probe (<c>Range: bytes=0-0</c>), and a strong ETag is required for several
+///   connections: it is the only validator that proves the bytes of two requests belong to the same file.
+///   Range support alone is not enough.
+/// - Every range answer is validated (206, a Content-Range with exactly the requested start, the same
+///   total, the same ETag, no content-encoding). A changed file fails the job; bytes of two versions are
+///   never mixed.
+/// </summary>
+internal sealed class RangeClient : IDisposable
+{
+    private readonly HttpClient _http;
+
+    public RangeClient()
+    {
+        var handler = new SocketsHttpHandler
+        {
+            AutomaticDecompression = DecompressionMethods.None,   // a compressed part is a range answer we cannot use
+            ConnectTimeout = TimeSpan.FromSeconds(20),
+            PooledConnectionLifetime = TimeSpan.FromMinutes(5),
+            MaxConnectionsPerServer = 32,
+            AllowAutoRedirect = true,
+        };
+        _http = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
+        _http.DefaultRequestHeaders.UserAgent.ParseAdd(UserAgent);
+    }
+
+    /// <summary>One agent for the whole program: a browser's own string, because the CDN refuses a bot's.</summary>
+    public const string UserAgent =
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
+    public void Dispose() => _http.Dispose();
+
+    public Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, TimeSpan readTimeout, CancellationToken ct)
+    {
+        // The read timeout is enforced by the caller's read loop; this is only a backstop for a server that
+        // accepts the connection and then never answers.
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        cts.CancelAfter(readTimeout);
+        return _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cts.Token);
+    }
+
+    public sealed record Probe(bool Ranged, long? Total, string Etag, string ContentType, int Status, string? NotMediaCode);
+
+    /// <summary>
+    /// Ask the server what it can do with this file. A cold CDN object answers the first probe with a plain
+    /// 200 and the next with 206, so a plain 200 is asked again twice before the file is called single.
+    /// </summary>
+    public async Task<Probe> ProbeAsync(string url, string referer, CancellationToken ct)
+    {
+        Probe? last = null;
+        for (int attempt = 0; attempt <= 2; attempt++)
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Get, url);
+            req.Headers.Range = new RangeHeaderValue(0, 0);
+            req.Headers.TryAddWithoutValidation("Referer", referer);
+            req.Headers.TryAddWithoutValidation("Accept", "*/*");
+            req.Headers.TryAddWithoutValidation("Accept-Encoding", "identity");
+
+            using var resp = await SendAsync(req, TimeSpan.FromSeconds(30), ct).ConfigureAwait(false);
+            int status = (int)resp.StatusCode;
+            string etag = resp.Headers.ETag?.ToString() ?? "";
+            string contentType = resp.Content.Headers.ContentType?.ToString() ?? "";
+
+            if (status == 206)
+            {
+                var (start, end, total) = ParseContentRange(resp.Content.Headers.ContentRange?.ToString());
+                if (total is > 0 && start == 0 && IsStrongEtag(etag))
+                    return new Probe(true, total, etag, contentType, status, null);
+                last = new Probe(false, total, etag, contentType, status, null);
+                return last;
+            }
+            if (status == 200)
+            {
+                long? total = resp.Content.Headers.ContentLength;
+                last = new Probe(false, total, etag, contentType, status, Sniff.NotMedia(ReadOnlySpan<byte>.Empty, contentType));
+                // A cold object can answer 200 to the first range probe and 206 to the next: give it two
+                // more asks, a moment apart, before the file is called single for its whole life.
+                if (attempt < 2)
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(0.6 * (attempt + 1)), ct).ConfigureAwait(false);
+                    continue;
+                }
+                return last;
+            }
+            if (status is 429 or 503)
+                throw new BusyException(status, RetryAfter(resp));
+            if (status is 416)
+                throw new RangeLostException("the server answered 416 to a one-byte range probe");
+            if (status is 404 or 410)
+                throw new RefusedException(status, pasted: false);
+            if (status is 400 or 401 or 403)
+                throw new RefusedException(status, pasted: false);
+            throw new DroppedException($"unexpected status {status} from the probe");
+        }
+        return last ?? new Probe(false, null, "", "", 0, null);
+    }
+
+    public static bool IsStrongEtag(string etag) =>
+        !string.IsNullOrWhiteSpace(etag) && !etag.TrimStart().StartsWith("W/", StringComparison.Ordinal);
+
+    public static TimeSpan? RetryAfter(HttpResponseMessage resp)
+    {
+        var ra = resp.Headers.RetryAfter;
+        if (ra?.Delta is { } delta) return delta > TimeSpan.FromSeconds(300) ? TimeSpan.FromSeconds(300) : delta;
+        if (ra?.Date is { } date)
+        {
+            var wait = date - DateTimeOffset.UtcNow;
+            if (wait < TimeSpan.Zero) return TimeSpan.Zero;
+            return wait > TimeSpan.FromSeconds(300) ? TimeSpan.FromSeconds(300) : wait;
+        }
+        return null;
+    }
+
+    /// <summary>"bytes start-end/total" into its three numbers; any part may be null when absent.</summary>
+    public static (long? Start, long? End, long? Total) ParseContentRange(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return (null, null, null);
+        var text = value.Trim();
+        if (text.StartsWith("bytes", StringComparison.OrdinalIgnoreCase)) text = text[5..].Trim();
+        long? start = null, end = null, total = null;
+        int slash = text.IndexOf('/');
+        if (slash >= 0)
+        {
+            var totalText = text[(slash + 1)..].Trim();
+            if (long.TryParse(totalText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var t)) total = t;
+            text = text[..slash];
+        }
+        int dash = text.IndexOf('-');
+        if (dash > 0)
+        {
+            if (long.TryParse(text[..dash].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var s)) start = s;
+            if (long.TryParse(text[(dash + 1)..].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var e)) end = e;
+        }
+        return (start, end, total);
+    }
+}
+
+/// <summary>
+/// A token bucket for the optional global speed limit. Shared by every connection of every job, so the
+/// limit is the app's own rate, not one connection's.
+/// </summary>
+internal sealed class RateLimiter
+{
+    private readonly object _lock = new();
+    private long _limit;
+    private double _tokens;
+    private DateTimeOffset _last = DateTimeOffset.UtcNow;
+
+    public void SetLimit(long bytesPerSecond) { lock (_lock) { _limit = Math.Max(0, bytesPerSecond); } }
+
+    public async Task TakeAsync(int bytes, CancellationToken ct)
+    {
+        long limit;
+        lock (_lock) limit = _limit;
+        if (limit <= 0) return;
+        double waitSeconds;
+        lock (_lock)
+        {
+            var now = DateTimeOffset.UtcNow;
+            double elapsed = (now - _last).TotalSeconds;
+            _last = now;
+            _tokens = Math.Min(limit, _tokens + elapsed * limit);
+            _tokens -= bytes;
+            if (_tokens >= 0) return;
+            waitSeconds = -_tokens / limit;
+        }
+        if (waitSeconds > 0)
+            await Task.Delay(TimeSpan.FromSeconds(Math.Min(waitSeconds, 5)), ct).ConfigureAwait(false);
+    }
+}

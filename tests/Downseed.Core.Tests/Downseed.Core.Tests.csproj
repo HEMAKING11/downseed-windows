@@ -24,6 +24,7 @@
     <ProjectReference Include="..\..\src\Downseed.Core\Downseed.Core.csproj" />
     <ProjectReference Include="..\..\src\Downseed.Engine.Contracts\Downseed.Engine.Contracts.csproj" />
     <ProjectReference Include="..\..\src\Downseed.Engine.Fake\Downseed.Engine.Fake.csproj" />
+    <ProjectReference Include="..\..\src\Downseed.Engine\Downseed.Engine.csproj" />
   </ItemGroup>
 
 </Project>
