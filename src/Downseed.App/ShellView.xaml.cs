@@ -856,7 +856,7 @@ public sealed partial class ShellView : UserControl
         // press carries the same sentence as its name for anyone tabbing to it, but marking the button too
         // would speak every count twice, and the gate fails an element that is marked and never raised.
         AutomationProperties.SetLiveSetting(footer, AutomationLiveSetting.Polite);
-        AutomationProperties.SetName(footerButton, _text["series.pickAll"]);
+        AutomationProperties.SetName(footerButton, _text["series.pickAll"] + " · " + footer.Text);
         // A list whose items are in the dialog's own tree: a flyout is a separate popup root, so a screen
         // reader announces a button with no list behind it and anything walking the tree cannot reach the
         // choices at all. The combo is one control, keyboard first, and its items are the dialog's items.
