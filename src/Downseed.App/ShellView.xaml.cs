@@ -965,7 +965,38 @@ public sealed partial class ShellView : UserControl
             Refresh();
         };
 
+        var refreshing = false;
+        var refreshPending = false;
+
+        /// <summary>
+        /// The one way the dialog updates itself. Re-entrant calls are folded into a single follow-up pass
+        /// instead of running inside the pass already in flight: a visual-tree update started from inside
+        /// another one is what a native fault in the dispatcher looks like.
+        /// </summary>
         void Refresh()
+        {
+            if (refreshing)
+            {
+                refreshPending = true;
+                return;
+            }
+            refreshing = true;
+            try
+            {
+                RefreshCore();
+            }
+            finally
+            {
+                refreshing = false;
+            }
+            if (refreshPending)
+            {
+                refreshPending = false;
+                Refresh();
+            }
+        }
+
+        void RefreshCore()
         {
             // A recommendation is applied, not offered: a ticked option the app then refuses to start on is
             // the app arguing with itself. When no quality is shared by the ticked episodes there is nothing
@@ -1041,7 +1072,30 @@ public sealed partial class ShellView : UserControl
             }
         }
 
-        async Task OnTick(EpisodeInfo episode, CheckBox box)
+        // One queue and one worker for pricing episodes: links arrive on a single continuation, so a refresh
+        // from a link that landed late can never run inside the next tick.
+        var pricing = new Queue<EpisodeInfo>();
+        var pricingBusy = false;
+
+        void Price(EpisodeInfo episode)
+        {
+            pricing.Enqueue(episode);
+            if (pricingBusy) return;
+            pricingBusy = true;
+            _ = Task.Run(async () =>
+            {
+                while (true)
+                {
+                    EpisodeInfo next;
+                    lock (pricing) { if (pricing.Count == 0) break; next = pricing.Dequeue(); }
+                    try { await LinksOf(next.Url); } catch (Exception ex) { Diag.Log("series price failed: " + ex.GetType().Name); }
+                    DispatcherQueue.TryEnqueue(Refresh);
+                }
+                pricingBusy = false;
+            });
+        }
+
+        void OnTick(EpisodeInfo episode, CheckBox box)
         {
             // What the handler saw, before and after: a click that leaves no tick is either a handler that
             // never ran or a set that something cleared again, and the log has to say which.
@@ -1063,9 +1117,7 @@ public sealed partial class ShellView : UserControl
             }
             Diag.Log("series tick: episode=" + episode.Number + " checked=" + wasChecked + " ticked " + before + "->" + ticked.Count);
             Refresh();
-            await LinksOf(episode.Url);
-            Refresh();
-            Diag.Log("series tick: after links episode=" + episode.Number + " ticked=" + ticked.Count);
+            Price(episode);
         }
 
         void SetAll(bool on)
@@ -1080,16 +1132,7 @@ public sealed partial class ShellView : UserControl
             Refresh();
             // Staggered by a beat each: the gate caps how many run at once, and this keeps them from leaving
             // in one burst the moment the dialog opens.
-            var slot = 0;
-            foreach (var row in rows.Where(r => r.Box.IsChecked == true))
-            {
-                var wait = slot++ * 120;
-                _ = Task.Delay(wait).ContinueWith(async _ =>
-                {
-                    await LinksOf(row.Episode.Url);
-                    DispatcherQueue.TryEnqueue(Refresh);
-                }, TaskScheduler.Default);
-            }
+            foreach (var row in rows.Where(r => r.Box.IsChecked == true)) Price(row.Episode);
         }
 
         footerButton.Click += (_, _) => SetAll(ticked.Count < rows.Count(r => r.Box.IsEnabled));
@@ -1177,7 +1220,7 @@ public sealed partial class ShellView : UserControl
                     };
                 }
 
-                box.Click += async (_, _) => await OnTick(episode, box);
+                box.Click += (_, _) => OnTick(episode, box);
                 Grid.SetColumn(box, 1);
                 grid.Children.Add(number);
                 grid.Children.Add(box);
