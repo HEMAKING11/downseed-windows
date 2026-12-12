@@ -4,13 +4,78 @@ on:
   # Dispatch only: pushing freely is free, and a verification run is asked for when there is something to
   # verify. Every push used to buy a Windows run at 2x.
   workflow_dispatch:
+    inputs:
+      mode:
+        description: 'empty for the app build, search-mock for the saved-page search stills'
+        default: ''
 
 concurrency:
   group: windows-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  search-mock:
+    # The saved-page search stills, on this branch only: a workflow that exists on the default branch is what a
+    # dispatch can reach, so the mode lives here rather than in a file GitHub has never seen on main.
+    if: ${{ inputs.mode == 'search-mock' }}
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Restore
+        run: dotnet restore src/Downseed.App/Downseed.App.csproj -p:Platform=x64
+
+      - name: Publish the app
+        run: dotnet publish src/Downseed.App/Downseed.App.csproj -c Release -r win-x64 -p:Platform=x64 -o publish --nologo
+
+      - name: Draw the search pane from the saved pages
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:GITHUB_WORKSPACE 'shots\search'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $env:DOWNSEED_DIAG = $dir
+          $exe = (Resolve-Path publish\Downseed.exe).Path
+          $fx = Join-Path $env:GITHUB_WORKSPACE 'tests\Downseed.Site.Tests\Fixtures'
+          $p = Start-Process -FilePath $exe -ArgumentList @('--search-mock', $dir, '--search-fixtures', $fx, '--lang', 'ar') -PassThru
+          if (-not $p.WaitForExit(180000)) { $p.Kill(); Write-Host 'the search mock was killed at 180s' }
+          Write-Host ("exit code: {0}" -f $p.ExitCode)
+          Get-ChildItem $dir -File | ForEach-Object { Write-Host ("{0}: {1} bytes" -f $_.Name, $_.Length) }
+          $log = Join-Path $dir 'downseed-shot.log'
+          if (Test-Path $log) { Get-Content $log | Write-Host } else { Write-Host 'no log written' }
+
+      - name: The run left what it promised
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:GITHUB_WORKSPACE 'shots\search'
+          $stills = @('20-search-results.png', '21-search-selected.png', '22-search-empty.png', '23-search-blocked.png')
+          $missing = @($stills | Where-Object { -not (Test-Path (Join-Path $dir $_)) })
+          if ($missing.Count -gt 0) { throw ("missing stills: " + ($missing -join ', ')) }
+          $log = Get-Content (Join-Path $dir 'downseed-shot.log') -Raw
+          foreach ($needle in @('search-mock: results', 'search-mock: selected', 'search-mock: empty', 'search-mock: blocked', 'engineStarted=no')) {
+            if ($log -notmatch [regex]::Escape($needle)) { throw "the log never said: $needle" }
+          }
+          if ($log -notmatch 'field=https://example\.invalid/') { throw 'the selected result did not leave a fake address in the field' }
+          if ($log -match 'myseed\.tv') { throw 'a live site address appears in the log' }
+          foreach ($m in [regex]::Matches($log, 'https?://[^\s"]+')) {
+            if ($m.Value -notmatch '^https?://example\.invalid/') { throw ("a real address appears in the log: " + $m.Value) }
+          }
+          if ($log -match '[A-Za-z]:\\') { throw 'a machine path appears in the log' }
+          Write-Host 'four stills, four log lines, a fake address, and the engine never started'
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: search-mock-stills
+          path: shots/search
+          if-no-files-found: error
+
   build:
+    if: ${{ inputs.mode != 'search-mock' }}
     runs-on: windows-latest
     timeout-minutes: 40
     steps:
