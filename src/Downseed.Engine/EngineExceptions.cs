@@ -84,3 +84,18 @@ internal sealed class CanceledSignal : Exception
 {
     public CanceledSignal() : base("canceled") { }
 }
+
+/// <summary>
+/// The server marked its own answer as an access challenge (a check meant for a browser and a person). The app
+/// does not answer it, does not change how it identifies itself, and does not ask again: the row stops and says so.
+/// </summary>
+internal sealed class ChallengeException : EngineException
+{
+    public ChallengeException(int status)
+        : base($"challenge {status}", "access_challenge", status.ToString())
+    {
+        Status = status;
+    }
+
+    public int Status { get; }
+}

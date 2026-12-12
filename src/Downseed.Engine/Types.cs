@@ -143,6 +143,12 @@ public sealed record DownloadRow
     public string StatusLine { get; init; } = "";
     /// <summary>The catalogue code behind <see cref="ReasonArabic"/>, for a caller with its own strings.</summary>
     public string ReasonCode { get; init; } = "";
+    /// <summary>
+    /// The HTTP status behind a terminal "the file is gone" ending (404 or 410), 0 for every other row. Set only
+    /// with ReasonCode file_gone_404 / file_gone_410, which the engine emits only for a row that has an episode
+    /// page, after a real 404/410 answer and a refresh that was spent or returned the same dead address.
+    /// </summary>
+    public int HttpStatus { get; init; }
     /// <summary>Arabic sentence naming the real cause. Empty when nothing went wrong.</summary>
     public string ReasonArabic { get; init; } = "";
 

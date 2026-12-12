@@ -84,11 +84,29 @@ public sealed class DownloadManager : IDownloadEngine
     public event EventHandler<EngineDiagnostic>? Diagnostic;
 
     /// <summary>One diagnostic line. A subscriber's failure is not the engine's.</summary>
+    private static readonly System.Text.RegularExpressions.Regex UrlLike =
+        new(@"[A-Za-z][A-Za-z0-9+.\-]*://\S+", System.Text.RegularExpressions.RegexOptions.Compiled);
+    private static readonly System.Text.RegularExpressions.Regex PathLike =
+        new(@"([A-Za-z]:[\\/][^\s'""]*|(?<![A-Za-z0-9])/[^\s'""]+/[^\s'""]*|\\\\[^\s'""]+)", System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    /// <summary>
+    /// Diagnostics leave the process (the app writes them to a log that can end up in a public CI artifact). An
+    /// exception message can carry the signed address, a query string or a folder under the person's name, so
+    /// every address and every path is replaced before the line is emitted; host and status are kept.
+    /// </summary>
+    internal static string Redact(string text)
+    {
+        if (string.IsNullOrEmpty(text)) return text;
+        text = UrlLike.Replace(text, "<url>");
+        text = PathLike.Replace(text, "<path>");
+        return text;
+    }
+
     private void Diag(Job job, string what, string detail)
     {
         var handler = Diagnostic;
         if (handler is null) return;
-        try { handler(this, new EngineDiagnostic(job.Id, job.Attempt, HostOf(job.Url), what, detail)); }
+        try { handler(this, new EngineDiagnostic(job.Id, job.Attempt, HostOf(job.Url), what, Redact(detail))); }
         catch { /* a subscriber's failure is not the engine's */ }
     }
 
@@ -703,6 +721,8 @@ public sealed class DownloadManager : IDownloadEngine
         job.ChangesSeen = 0;
         job.StaleTwice = false;
         job.LastRefusalCode = 0;
+        job.LastGoneUrl = "";
+        job.LastGoneStatus = 0;
         job.ForceSingle = false;
         job.RetryAt = default;
         job.AutoAt = default;
@@ -1597,6 +1617,7 @@ public sealed class DownloadManager : IDownloadEngine
                     throw new DroppedException("the server answered a range with 200 and no body: the connection was cut");
                 throw new RangeLostException("the server answered a range request with the whole file");
             }
+            if (RangeClient.IsChallenge(resp)) throw new ChallengeException(status);
             if (status is 429 or 503)
             {
                 // A busy edge is a moment, not a measurement: it lowers this session's count and is not written
@@ -1740,6 +1761,7 @@ public sealed class DownloadManager : IDownloadEngine
             return req;
         }, TimeSpan.FromSeconds(45), ct).ConfigureAwait(false);
         int status = (int)resp.StatusCode;
+        if (RangeClient.IsChallenge(resp)) throw new ChallengeException(status);
         if (status is 429 or 503) throw new BusyException(status, RangeClient.RetryAfter(resp));
         if (status is 403 or 404 or 410 or 400 or 401) throw new RefusedException(status, pasted: job.PageUrl is null);
         if (status != 200) throw new DroppedException($"unexpected status {status}");
@@ -1980,18 +2002,24 @@ public sealed class DownloadManager : IDownloadEngine
         await Task.CompletedTask.ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Anything at this path, file or folder (or a link to either). File.Exists is false for a folder, and a move
+    /// onto a folder's name goes inside the folder on Windows: the person's folder would then hold the download.
+    /// </summary>
+    private static bool Occupied(string path) => File.Exists(path) || Directory.Exists(path) || new FileInfo(path).LinkTarget is not null;
+
     private static string ReserveName(Job job)
     {
         // The name a saved file gets: series - episode - quality, with the suffix the address or the server's
         // content type names. Without the suffix Windows does not know what the file is.
         var baseName = job.FinalFileName();
         var candidate = System.IO.Path.Combine(job.DestDir, baseName);
-        if (!File.Exists(candidate)) return candidate;
+        if (!Occupied(candidate)) return candidate;
         var (stem, ext) = (System.IO.Path.GetFileNameWithoutExtension(baseName), System.IO.Path.GetExtension(baseName));
         for (int i = 1; i <= 999; i++)
         {
             candidate = System.IO.Path.Combine(job.DestDir, $"{stem} ({i}){ext}");
-            if (!File.Exists(candidate)) return candidate;
+            if (!Occupied(candidate)) return candidate;
         }
         throw new FolderException("name_no_room", Arabic.Sentence("name_no_room", ("folder", job.DestDir)));
     }
@@ -2013,13 +2041,34 @@ public sealed class DownloadManager : IDownloadEngine
         job.ActiveConnections = 0;
         job.WaitingFirstByte = false;
         var now = Now();
-        Diag(job, "failed", e.GetType().Name + " code=" + (e.Code.Length > 0 ? e.Code : "-") + " why=" + e.Message
+        Diag(job, "failed", e.GetType().Name + " code=" + (e.Code.Length > 0 ? e.Code : "-")
+                          + (e switch { RefusedException r => " status=" + r.Status, BusyException b => " status=" + b.Status,
+                                        ChallengeException c => " status=" + c.Status, _ => "" })
+                          // The message text is deliberately not logged: it can carry an address or a path, and
+                          // the log may be public. Type, code and status are what the next run needs.
                           + " after " + job.BytesDone + " bytes");
+
+        // An explicit access challenge ends the row at once: no second request, no change of identity, no counting
+        // as a drop. Bytes already on disk stay where they are and the sentence says what the server asked for.
+        if (e is ChallengeException challenge)
+        {
+            job.State = job.BytesDone > 0 ? DownloadState.Paused : DownloadState.Failed;
+            job.NoteCode = "access_challenge";
+            job.NoteWhy = "HTTP " + challenge.Status;
+            job.NoteSentence = Arabic.Sentence("access_challenge", ("why", job.NoteWhy));
+            job.UserPaused = false;
+            job.AutoAt = default;
+            job.RetryAt = default;
+            Diag(job, "gave-up", "the server answered with an access challenge (HTTP " + challenge.Status + "); not retried");
+            Notify(job);
+            SaveNow(flush: true);
+            return;
+        }
 
         // A transfer that has never received a byte is not a link having a bad minute: it is a link that does not
         // work. Three attempts with nothing at all, and the row stops with the reason instead of sitting in
         // "retrying" for the rest of the evening. Bad copies and folder problems have their own ending below.
-        if (job.BytesDone == 0 && e is not (BadCopyException or FolderException or RangeLostException))
+        if (job.BytesDone == 0 && e is not (BadCopyException or FolderException or RangeLostException or BusyException))
         {
             job.ZeroByteAttempts++;
             Diag(job, "no-byte", "attempt " + job.ZeroByteAttempts + " produced nothing");
@@ -2027,7 +2076,7 @@ public sealed class DownloadManager : IDownloadEngine
             // had its one fresh address: asking a third time changes nothing, so the row names it now. Other
             // statuses (403, 429, 5xx, drops) can be a bad minute and keep their bounded retries.
             bool gone = e is RefusedException { Status: 404 or 410 }
-                        && (job.PageUrl is null || _resolver is null || job.Refreshes >= 1);
+                        && (job.PageUrl is null || _resolver is null || job.LastGoneStatus != 0);
             if (gone || job.ZeroByteAttempts >= 3)
             {
                 // The sentence names what the server actually said, not the engine's own vocabulary: "HTTP 403"
@@ -2039,10 +2088,24 @@ public sealed class DownloadManager : IDownloadEngine
                     _ => e.Code.Length > 0 ? e.Code : e.Message,
                 };
                 job.State = DownloadState.Failed;
-                job.NoteCode = "no_bytes";
-                job.NoteWhy = why;
-                job.NoteSentence = Arabic.Sentence("no_bytes", ("why", why),
-                                                   ("tries", job.ZeroByteAttempts.ToString()));
+                // The terminal "file is gone" code is the shell's cue to offer another quality, so it is
+                // narrow: a real 404/410 on a row that has an episode page and a resolver, after its one
+                // same-quality refresh was spent or handed back the same dead address. Pasted links, no-link,
+                // ordinary refusals, challenges and plain zero bytes never carry it.
+                bool pageRow = job.PageUrl is not null && _resolver is not null && job.LastGoneStatus != 0;
+                if (gone && pageRow && e is RefusedException goneRefusal)
+                {
+                    job.NoteCode = "file_gone_" + goneRefusal.Status;
+                    job.NoteWhy = why;
+                    job.NoteSentence = Arabic.Sentence(job.NoteCode);
+                }
+                else
+                {
+                    job.NoteCode = "no_bytes";
+                    job.NoteWhy = why;
+                    job.NoteSentence = Arabic.Sentence("no_bytes", ("why", why),
+                                                       ("tries", job.ZeroByteAttempts.ToString()));
+                }
                 job.UserPaused = false;
                 job.AutoAt = default;
                 job.RetryAt = default;
@@ -2113,6 +2176,9 @@ public sealed class DownloadManager : IDownloadEngine
             {
                 _breaker.ReleaseProbe(host);   // the turn moves: this row is not the probe any more
                 ParkHostOnCeiling(host, now);
+                // The sweep leaves running rows alone, and this row is still marked running while it takes its own
+                // answer: without this it was the one row nobody parked, and it sat as "downloading" at zero bytes.
+                if (job.State is DownloadState.Running or DownloadState.Queued) { ParkOnCeiling(job, now); SaveNow(); }
                 return;
             }
             if (job.BusyAttempt < RetryLadder.BusyDelays.Length)
@@ -2140,6 +2206,11 @@ public sealed class DownloadManager : IDownloadEngine
                 job.NoteCode = e.Code is "no_file" ? "no_file" : (job.LastRefusalCode > 0 ? "refused_expired" : "refused");
                 job.NoteWhy = e.Why;
                 job.RetryAt = now + TimeSpan.FromSeconds(RetryLadder.RefreshSpacing[Math.Min(job.Refreshes, RetryLadder.RefreshSpacing.Length) - 1]);
+                if (e is RefusedException { Status: 404 or 410 } gone404)
+                {
+                    job.LastGoneUrl = job.Url;
+                    job.LastGoneStatus = gone404.Status;
+                }
                 job.Url = "";
                 Notify(job);
                 SaveNow();
@@ -2285,6 +2356,10 @@ public sealed class DownloadManager : IDownloadEngine
             throw new NoLinkException("no_link", "الصفحة لا تحمل رابط تحميل بعد");
         if (string.Equals(fresh, job.OrigUrl, StringComparison.Ordinal))
             job.SameLinkInARow++;
+        // The page handed back the very address that just said 404/410: asking it again cannot differ, so the
+        // answer already in hand is the answer, with no second request to the host.
+        if (job.LastGoneStatus != 0 && string.Equals(fresh, job.LastGoneUrl, StringComparison.Ordinal))
+            throw new RefusedException(job.LastGoneStatus, pasted: false);
         job.Url = fresh!;
         return fresh!;
     }
