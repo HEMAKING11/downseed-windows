@@ -812,6 +812,7 @@ public sealed partial class ShellView : UserControl
     {
         FolderLineText.Text = _settings.Folder;
         FolderLine.Visibility = _settings.Folder.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        Diag.Log("folder line: " + FolderLine.Visibility + " " + _settings.Folder);
     }
 
     private async void PasteButton_Click(object sender, RoutedEventArgs e)
@@ -1898,11 +1899,16 @@ public sealed partial class ShellView : UserControl
     private async Task<bool> WaitAndClickByTagAsync(string tag, int timeoutMs)
     {
         var deadline = DateTimeOffset.Now.AddMilliseconds(timeoutMs);
+        var seen = new List<string>();
         while (DateTimeOffset.Now < deadline)
         {
             if (ClickByTag(tag)) return true;
-            await Task.Delay(150);
+            foreach (var tree in Trees())
+                foreach (var node in Walk(tree))
+                    if (node is Button b && b.Tag is string t && !seen.Contains(t + "/" + b.Visibility)) seen.Add(t + "/" + b.Visibility);
+            await Task.Delay(200);
         }
+        Diag.Log("film: no button tagged " + tag + "; saw " + string.Join(", ", seen));
         return false;
     }
 
