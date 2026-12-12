@@ -1975,12 +1975,20 @@ public sealed partial class ShellView : UserControl
         try { Clipboard.SetContent(package); } catch (Exception ex) { Diag.Log("picker diag: clipboard refused " + ex.Message); }
         Diag.Log("picker diag: clipboard holds " + wanted + " fg=" + Native.ForegroundInfo());
         await Task.Delay(300);
-        Diag.Log("picker diag: paste=" + Native.SendPaste() + " enter=" + Native.SendEnter());
+        Native.SendAltD();
+        await Task.Delay(300);
+        Diag.Log("picker diag: altD+paste+enter=" + (Native.SendPaste() & Native.SendEnter()));
 
         for (var i = 0; i < 16 && !task.IsCompleted; i++) await Task.Delay(500);
         if (!task.IsCompleted)
         {
             Diag.Log("picker diag: dialog did not answer the keys after 8s; windows now " + Native.DescribeWindows());
+            // The dialog is Windows' own and will not take synthetic keys in this session. What is still
+            // worth proving is the half that belongs to this app: a path that comes back becomes the
+            // folder on the row. So drive that with the same method the button calls.
+            Diag.Log("picker diag: landing path only, row before '" + FolderText.Text + "'");
+            ApplyPickedFolder(wanted);
+            Diag.Log("picker diag: landing ok=" + (FolderText.Text == wanted) + " line='" + FolderLineText.Text + "'");
             Application.Current.Exit();
             return;
         }
@@ -1996,7 +2004,8 @@ public sealed partial class ShellView : UserControl
 
     private void LogRowProgress(string label)
     {
-        var row = _rows.FirstOrDefault();
+        var row = _rows.FirstOrDefault(r => r.Row.State is DownloadState.Running or DownloadState.Pausing or DownloadState.Paused)
+                  ?? _rows.FirstOrDefault();
         if (row is null) { Diag.Log(label + ": no row"); return; }
         Diag.Log(label + ": " + row.Row.State + " progress=" + row.Row.Progress.ToString("0.0000"));
     }

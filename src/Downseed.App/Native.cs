@@ -49,6 +49,15 @@ internal static class Native
         return true;
     }
 
+    /// <summary>Alt+D focuses the address bar of a shell dialog.</summary>
+    public static bool SendAltD()
+    {
+        keybd_event(0x12, 0, 0, UIntPtr.Zero);          // Alt down
+        Tap(0x44);                                       // D
+        keybd_event(0x12, 0, KEYUP, UIntPtr.Zero);       // Alt up
+        return true;
+    }
+
     public static bool SendEnter()
     {
         Tap(VK_RETURN);
