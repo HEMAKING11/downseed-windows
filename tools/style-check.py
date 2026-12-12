@@ -98,7 +98,11 @@ def check_icons():
             if "AutomationProperties.Name" not in block:
                 fail(10, where, "icon-only button has no name")
             if "ToolTipService.ToolTip" not in block:
-                fail(10, where, "icon-only button has no tooltip")
+                # a tooltip set from the catalogue on every language pass is the same tooltip
+                code = open(os.path.join(XAML, "ShellView.xaml.cs"), encoding="utf-8").read()
+                named = re.findall(r'x:Name="(\w+)"', block)
+                if not (named and ("ToolTipService.SetToolTip(%s," % named[0]) in code):
+                    fail(10, where, "icon-only button has no tooltip")
             width = re.search(r'Width="(\d+)"', block)
             height = re.search(r'Height="(\d+)"', block)
             if not width or not height or int(width.group(1)) < 28 or int(height.group(1)) < 28:

@@ -210,31 +210,16 @@ public sealed partial class ShellView : UserControl
         {
             if (RowsList.ContainerFromIndex(i) is not ListViewItem container) continue;
             if (container.ContentTemplateRoot is not Border border || border.Child is not Grid grid) continue;
-            if (grid.ColumnDefinitions.Count < 9) continue;
+            if (grid.ColumnDefinitions.Count < 10) continue;
             var vm = _rows[i];
             var paused = vm.Row.State is DownloadState.Paused or DownloadState.Pausing;
-            // A row whose episode is already on disk says so, in the same words the series dialog uses, and
-            // pressing it opens that file. A finished row is the file, so it does not need telling.
             // A row that is moving bytes is a row asking him to wait: it never claims he already has it. The
             // word belongs to a row that is not moving and whose page really is on disk.
             var moving = vm.Row.State is DownloadState.Running or DownloadState.Queued or DownloadState.Retrying or DownloadState.Verifying;
             var have = moving ? null : _engine.FindCompletedByPage(vm.Row.PageUrl, vm.Row.Episode);
             if (have is not null && !File.Exists(have.Path)) have = null;
             var words = paused || have is not null;
-            var wide = Root.ActualWidth >= 1200;
-            // The words take the room the bar would have used, so the row keeps its width and nothing is
-            // pushed off a narrow window. The percent stays either way; in a wide window the bar stays too.
-            grid.ColumnDefinitions[7].Width = words
-                ? new GridLength(140)
-                : Root.ActualWidth < 1100 ? new GridLength(0) : new GridLength(64);
-            grid.ColumnDefinitions[4].Width = words
-                ? (wide ? new GridLength(140) : new GridLength(0))
-                : Root.ActualWidth < 1000 ? new GridLength(0) : new GridLength(140);
-            if (FindInGrid(grid, "StateWordText") is TextBlock note && !_haveNoteWired.Contains(note))
-            {
-                _haveNoteWired.Add(note);
-                note.Tapped += (_, _) => OpenPath(note.Tag as string);
-            }
+            _ = words;
             if (FindInGrid(grid, "StateGlyphIcon") is FontIcon glyph)
             {
                 glyph.Glyph = vm.StateGlyph;
@@ -317,7 +302,6 @@ public sealed partial class ShellView : UserControl
         NavSettingsText.Text = _text["nav.settings"];
 
         DownloadsTitle.Text = _text["downloads.title"];
-        DownloadsSubtitle.Text = _text["downloads.subtitle"];
         LinkBox.PlaceholderText = _text["paste.placeholder"];
         ScanButton.Content = _scanning ? _text["paste.scanning"] : _text["paste.scan"];
 
@@ -343,6 +327,15 @@ public sealed partial class ShellView : UserControl
         AutomationProperties.SetName(ConnectionsBox, _text["settings.connections"]);
         AutomationProperties.SetName(FilesBox, _text["settings.filesAtOnce"]);
         AutomationProperties.SetName(FolderButton, _text["settings.folder.change"]);
+        // The hover text is the same words as the name; both come from the catalogue, or an English
+        // window shows Arabic on hover.
+        AutomationProperties.SetName(ArabicButton, _text["a11y.lang.ar"]);
+        AutomationProperties.SetName(EnglishButton, _text["a11y.lang.en"]);
+        ToolTipService.SetToolTip(NavDownloads, _text["nav.downloads"]);
+        ToolTipService.SetToolTip(NavSettings, _text["nav.settings"]);
+        ToolTipService.SetToolTip(FolderLine, _text["folder.open"]);
+        ToolTipService.SetToolTip(PasteButton, _text["paste.paste"]);
+        ToolTipService.SetToolTip(QualityChevron, _text["quality.more"]);
         UpdateFolderLine();
         AdvancedHeader.Text = _text["settings.advanced"];
         AdvancedWarning.Text = _text["settings.advancedWarning"];
@@ -690,6 +683,10 @@ public sealed partial class ShellView : UserControl
         var ticked = new List<EpisodeInfo>();
         var loading = new TextBlock { Text = "", FontSize = 12, Foreground = (Brush)Application.Current.Resources["TextSecondary"], TextWrapping = TextWrapping.Wrap };
         var footer = new TextBlock { FontSize = 12, Foreground = (Brush)Application.Current.Resources["TextPrimary"] };
+        // Both change while the dialog is open, so both are announced: the footer is the running count
+        // and size, and the loading line is the season fetch and every way it can end.
+        AutomationProperties.SetLiveSetting(loading, AutomationLiveSetting.Polite);
+        AutomationProperties.SetLiveSetting(footer, AutomationLiveSetting.Polite);
         var footerButton = new Button { Content = footer, Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), BorderThickness = new Thickness(0), Padding = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Left };
         AutomationProperties.SetName(footerButton, _text["series.pickAll"]);
         var qualityButton = new Button { Content = _text["series.chooseQuality"], FontSize = 13, MinHeight = 32, MinWidth = 160, HorizontalAlignment = HorizontalAlignment.Stretch };
@@ -699,6 +696,7 @@ public sealed partial class ShellView : UserControl
         ContentDialog? dialog = null;
         var gate = new SemaphoreSlim(3);
         var all = new List<EpisodeInfo>();
+        var pending = 0;   // season loads in flight
 
         async Task<IReadOnlyList<QualityLink>> LinksOf(string url)
         {
@@ -731,11 +729,18 @@ public sealed partial class ShellView : UserControl
         void Refresh()
         {
             var plan = PlanOf();
-            var sizeKnown = ticked.All(e => linksOf.ContainsKey(e.Url));
+            // A size of zero is not a known size: counting it as one made the total quietly short.
+            var unknown = ticked.Count(e => !linksOf.TryGetValue(e.Url, out var l) || l.Count == 0 || l.All(x => x.SizeBytes <= 0));
+            var sizeKnown = unknown == 0;
             footer.Text = chosenQuality.Length == 0
                 ? string.Format(_text["series.count"], all.Count)
                 : string.Format(_text["series.picked"], plan.Count, all.Count,
-                    sizeKnown ? Fmt.Size(plan.TotalBytes, _text.Language) : _text["series.calculating"]);
+                    sizeKnown ? Fmt.Size(plan.TotalBytes, _text.Language) : _text["series.calculating"])
+                  + (sizeKnown ? "" : " · " + string.Format(_text["series.unknownSize"], unknown));
+            AutomationProperties.SetName(footerButton, footer.Text);
+            // The line is a button, so its own text is not its name: the name has to carry both what the
+            // press does and the count it is showing, or a screen reader hears "pick all" and nothing else.
+            AutomationProperties.SetName(footerButton, _text["series.pickAll"] + " · " + footer.Text);
             // A ticked row that cannot deliver the chosen quality says so, and is not counted.
             foreach (var row in rows)
             {
@@ -760,6 +765,7 @@ public sealed partial class ShellView : UserControl
 
         async Task OnTick(EpisodeInfo episode, CheckBox box)
         {
+            if (pending > 0) return;   // a season is loading; the list on screen is about to be replaced
             if (box.IsChecked == true)
             {
                 if (!ticked.Contains(episode)) ticked.Add(episode);
@@ -829,15 +835,22 @@ public sealed partial class ShellView : UserControl
                 var have = _engine.FindCompletedByPage(episode.Url, episode.Number);
                 if (have is not null)
                 {
+                    // He already has it: unticked and disabled so it cannot be ticked by accident. A
+                    // disabled control cannot take focus, so the row's Tab stop is the button beside it,
+                    // and both carry the episode's name so the row is never skipped in silence.
                     box.IsEnabled = false;
                     box.Content = label + "  ·  " + _text["series.have"];
+                    AutomationProperties.SetName(box, label + " · " + _text["series.have"]);
                     escape = new Button { Content = _text["series.again"], FontSize = 12, MinHeight = 28 };
+                    AutomationProperties.SetName(escape, label + " · " + _text["series.again"]);
+                    AutomationProperties.SetHelpText(escape, _text["series.haveHint"]);
                     Grid.SetColumn(escape, 2);
                     escape.Click += (_, _) =>
                     {
                         box.IsEnabled = true;
                         box.IsChecked = false;
                         box.Content = label;
+                        AutomationProperties.SetName(box, label);
                         escape!.Visibility = Visibility.Collapsed;
                     };
                 }
@@ -899,6 +912,7 @@ public sealed partial class ShellView : UserControl
         if (series.Seasons.Count > 1)
         {
             var seasons = new ComboBox { FontSize = 13, MinWidth = 240, HorizontalAlignment = HorizontalAlignment.Left };
+            AutomationProperties.SetName(seasons, _text["series.season"]);
             foreach (var season in series.Seasons) seasons.Items.Add(season.Name.Length > 0 ? season.Name : _text["series.season"] + " " + season.Number);
             var current = series.Seasons.FirstOrDefault(x => x.Selected) ?? series.Seasons[0];
             seasons.SelectedIndex = Math.Max(0, series.Seasons.ToList().IndexOf(current));
@@ -908,19 +922,27 @@ public sealed partial class ShellView : UserControl
                 if (index < 0 || index >= series.Seasons.Count) return;
                 if (ReferenceEquals(series.Seasons[index], current)) return;
                 current = series.Seasons[index];
-                seasons.IsEnabled = false;
+                // The combo stays enabled: disabling the control that holds focus throws the keyboard user
+                // out of the dialog. Re-entry is blocked with the counter, and a load that has been overtaken
+                // leaves the panel to the newer one instead of filling it with a stale season.
+                pending++;
                 panel.IsHitTestVisible = false;
                 panel.Opacity = 0.4;
                 loading.Text = _text["series.loadingSeason"];
                 var loaded = await _series.LoadSeasonAsync(series, series.Seasons[index]);
                 Diag.Log("series: season " + index + " ok=" + loaded.Ok + " load=" + loaded.Load + " episodes=" + loaded.Episodes.Count);
+                pending--;
+                if (seasons.SelectedIndex != index) return;
                 loading.Text = "";
                 panel.IsHitTestVisible = true;
                 panel.Opacity = 1;
-                seasons.IsEnabled = true;
                 if (loaded.Ok || loaded.Load == SeasonLoad.Empty)
                 {
                     Fill(loaded.Episodes);
+                    // Fill rebuilt the list and took the focused checkbox with it; without this the
+                    // keyboard user is left with focus nowhere.
+                    var first = rows.FirstOrDefault(r => r.Box.IsEnabled);
+                    if (first.Box is not null) first.Box.Focus(FocusState.Programmatic);
                     return;
                 }
                 Fill(Array.Empty<EpisodeInfo>());
@@ -977,6 +999,12 @@ public sealed partial class ShellView : UserControl
         var final = PlanOf();
         foreach (var skip in final.Skips)
             Diag.Log("series: skip episode " + skip.Episode + " reason=" + skip.Reason + " quality=" + chosenQuality);
+        if (final.Skips.Count > 0)
+        {
+            var numbers = string.Join(_text["list.separator"], final.Skips.Select(x => x.Episode.ToString()));
+            Diag.Log("series: skipped " + numbers);
+            await ShowMessageAsync(string.Format(_text["series.skipped"], numbers), _text["series.title"]);
+        }
         var picks = new List<EpisodePick>();
         foreach (var pick in final.Picks)
         {
@@ -1196,9 +1224,17 @@ public sealed partial class ShellView : UserControl
         }
     }
 
+    /// <summary>The last two parts of a path: "Downloads\Downseed", not a name that belongs to this machine.</summary>
+    private static string TailOfPath(string path)
+    {
+        var parts = path.Split(new[] { '\\', '/' }, StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 0) return path;
+        return parts.Length == 1 ? parts[0] : parts[^2] + "\\" + parts[^1];
+    }
+
     private void UpdateFolderLine()
     {
-        FolderLineText.Text = _settings.Folder;
+        FolderLineText.Text = TailOfPath(_settings.Folder);
         FolderLine.Visibility = _settings.Folder.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         Diag.Log("folder line: " + FolderLine.Visibility + " " + _settings.Folder);
     }
@@ -1303,13 +1339,12 @@ public sealed partial class ShellView : UserControl
     private void ApplyLayoutTo(Microsoft.UI.Xaml.Controls.Primitives.SelectorItem container)
     {
         if (container.ContentTemplateRoot is not Border border || border.Child is not Grid grid) return;
-        if (grid.ColumnDefinitions.Count < 9) return;
+        if (grid.ColumnDefinitions.Count < 10) return;
         var width = Root.ActualWidth;
+        // The columns are the same in every row and every state: speed 72, time 64, bar 140, state words 88.
+        // A state that needed more room used to slide every column left of it and make one row a different table.
         grid.ColumnDefinitions[6].Width = width < 1200 ? new GridLength(0) : new GridLength(72);
-        // A paused row keeps the column its time would sit in, whatever the window width: the words that say
-        // it is paused are the whole point of the row, and they must survive the trim.
-        var paused = (container.DataContext as DownloadRowVm)?.Row.State is DownloadState.Paused or DownloadState.Pausing;
-        grid.ColumnDefinitions[7].Width = paused ? new GridLength(140) : width < 1100 ? new GridLength(0) : new GridLength(64);
+        grid.ColumnDefinitions[7].Width = width < 1100 ? new GridLength(0) : new GridLength(64);
         grid.ColumnDefinitions[4].Width = width < 1000 ? new GridLength(0) : new GridLength(140);
     }
 
@@ -1322,10 +1357,9 @@ public sealed partial class ShellView : UserControl
         {
             if (RowsList.ContainerFromIndex(i) is not ListViewItem container) continue;
             if (container.ContentTemplateRoot is not Border border || border.Child is not Grid grid) continue;
-            if (grid.ColumnDefinitions.Count < 9) continue;
+            if (grid.ColumnDefinitions.Count < 10) continue;
             grid.ColumnDefinitions[6].Width = width < 1200 ? new GridLength(0) : new GridLength(72);
-            var paused = (container.DataContext as DownloadRowVm)?.Row.State is DownloadState.Paused or DownloadState.Pausing;
-            grid.ColumnDefinitions[7].Width = paused ? new GridLength(140) : width < 1100 ? new GridLength(0) : new GridLength(64);
+            grid.ColumnDefinitions[7].Width = width < 1100 ? new GridLength(0) : new GridLength(64);
             grid.ColumnDefinitions[4].Width = width < 1000 ? new GridLength(0) : new GridLength(140);
         }
     }
@@ -2092,6 +2126,12 @@ public sealed partial class ShellView : UserControl
         ApplyRowLayout();
         await CaptureAsync(Path.Combine(dir, "12-twenty-1028-window.png"));
 
+        // The empty state at the small window: the first screen a new person sees.
+        _rows.Clear();
+        RefreshEmptyState();
+        await Task.Delay(600);
+        await CaptureAsync(Path.Combine(dir, "13-empty-1028.png"));
+
         try
         {
             Host?.AppWindow.ResizeClient(new Windows.Graphics.SizeInt32(1366, 768));
@@ -2104,6 +2144,8 @@ public sealed partial class ShellView : UserControl
         Root.Height = 768;
         await Task.Delay(500);
         ApplyRowLayout();
+        SeedTwentyRows();
+        await Task.Delay(500);
 
         // A real series page: the episodes the site lists, inside the app.
         _pastedUrl = null;

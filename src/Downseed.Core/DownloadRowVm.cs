@@ -267,6 +267,20 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
             return string.Join("   ", parts);
         }
     }
+    /// <summary>
+    /// What a screen reader announces for the whole row: the episode, its state, and the numbers under it.
+    /// It is the ListViewItem's name, because a container's name never comes from its template.
+    /// </summary>
+    public string RowAccessibleName
+    {
+        get
+        {
+            var parts = new List<string> { Title, StatusText };
+            if (MetaLine.Length > 0) parts.Add(MetaLine);
+            return string.Join(_text["list.separator"], parts);
+        }
+    }
+
     public bool HasPoster => !string.IsNullOrWhiteSpace(_row.PosterUrl);
 
     public string EpisodeLabel => _row.EpisodeLabel;
@@ -286,7 +300,7 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         nameof(ShowPause), nameof(ShowResume), nameof(ShowRetry), nameof(ShowCancel), nameof(ShowOpenFolder),
         nameof(ShowProgressBar), nameof(ShowEmptyTrack), nameof(HasReasonRegion), nameof(StateWord), nameof(HasStateWord), nameof(BarFraction), nameof(IsActive), nameof(AttemptText), nameof(HasAttempt), nameof(ReasonText), nameof(HasReason),
         nameof(PosterUrl), nameof(HasPoster), nameof(PosterLetter), nameof(EpisodeLabel), nameof(HasEpisodeLabel), nameof(Folder),
-        nameof(PrimaryAction), nameof(HasPrimaryAction), nameof(PrimaryGlyph), nameof(StateGlyph), nameof(HasStateGlyph), nameof(StateGlyphTone), nameof(PercentOrEmpty), nameof(HasPercent), nameof(HasMeta), nameof(PrimaryActionName), nameof(ProgressAutomationName), nameof(ShowVerifyingBar), nameof(VerifyingText), nameof(FileGone), nameof(HasVerifyingText), nameof(MetaText), nameof(MetaLine),
+        nameof(PrimaryAction), nameof(HasPrimaryAction), nameof(PrimaryGlyph), nameof(StateGlyph), nameof(HasStateGlyph), nameof(StateGlyphTone), nameof(PercentOrEmpty), nameof(HasPercent), nameof(HasMeta), nameof(PrimaryActionName), nameof(ProgressAutomationName), nameof(ShowVerifyingBar), nameof(VerifyingText), nameof(FileGone), nameof(HasVerifyingText), nameof(MetaText), nameof(MetaLine), nameof(RowAccessibleName),
     };
 
     private void Raise([CallerMemberName] string? name = null)
