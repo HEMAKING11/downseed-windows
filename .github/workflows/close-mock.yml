@@ -65,6 +65,7 @@ jobs:
             'close-mock: no-tray active=2 tray=False decision=KeepWindow announce=True',
             'close-mock: no-tray hidden=False visible=True sentence=shown',
             'close-mock: preflight-blocked outcome=Failed flushed=False code=save_failed',
+            'recover: skipped in the harness',
             'close-mock: quit-failed outcome=Failed iconRemoved=False exited=False code=save_failed',
             'close-mock: force-cancelled done=False iconRemoved=False exited=False',
             'close-mock: force-confirmed done=True iconRemoved=True exited=True',
@@ -76,7 +77,7 @@ jobs:
           # The harness must not have made a real icon or touched anything outside its own folder.
           if ($log -match 'tray: added') { throw 'the harness created a real notification-area icon' }
           if ($log -match 'myseed\.tv') { throw 'a site address reached the log' }
-          Write-Host 'eleven rules, one hidden window, a failed save that kept the app, a confirmed force quit, no icon and no site'
+          Write-Host 'twelve rules, one hidden window, a failed save that kept the app, a confirmed force quit, no icon and no site'
 
       - uses: actions/upload-artifact@v4
         # Always, so a failing run hands back the log that says why.

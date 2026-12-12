@@ -616,12 +616,42 @@ public sealed partial class ShellView : UserControl
         Diag.Log("quit: outcome=" + outcome + " force=" + force + " code=" + (_quit.FailureCode ?? "none"));
         if (outcome != QuitOutcome.Failed) return;
 
-        // Still running, still holding the queue, and reachable: the window comes back and says why.
+        // Still running, still holding the queue, and reachable: the window comes back, the engine comes back,
+        // and the sentence says what can be done without restarting the app.
         ShowFromTray();
         _tray?.SetForceOffered(true);
-        BatchNote.Text = _text["quit.failed"];
+        var recovered = await RecoverEngineAsync();
+        BatchNote.Text = recovered ? _text["quit.recovered"] : _text["quit.failed"];
         BatchNote.Visibility = Visibility.Visible;
         Say(BatchNote);
+    }
+
+    /// <summary>
+    /// A save that failed after the shutdown ran leaves the engine stopped, so the window restarts it in place.
+    /// The rows come back paused, exactly as a launch would leave them, and pressing Resume continues from the
+    /// part file - no app restart, and nothing resumes on its own.
+    /// </summary>
+    private async Task<bool> RecoverEngineAsync()
+    {
+        if (App.CloseMockDir is { Length: > 0 })
+        {
+            // The harness never starts the engine and must not create a queue file.
+            Diag.Log("recover: skipped in the harness");
+            return false;
+        }
+
+        try
+        {
+            await _engine.StartAsync();
+            _quit = null;   // the next quit is a fresh attempt, with its own preflight
+            Diag.Log("recover: engine restarted rows=" + _rows.Count);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Diag.Log("recover: failed " + ex.GetType().Name);
+            return false;
+        }
     }
 
     /// <summary>

@@ -354,6 +354,64 @@ public class CloseBehaviourTests
         }
     }
 
+    /// <summary>A queue file with one paused row and its part file, so a restart has something real to restore.</summary>
+    private static (string Root, string Queue, EngineSettings Settings) SeededQueue()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "downseed-recover-" + Guid.NewGuid().ToString("n"));
+        var files = Path.Combine(root, "files");
+        Directory.CreateDirectory(files);
+        var queue = Path.Combine(root, "queue.json");
+        var part = Path.Combine(files, "fixture S01E05 - 720p.mp4.seed-1.part");
+        File.WriteAllBytes(part, new byte[1024]);
+        var json = "{\"version\":2,\"jobs\":[{" +
+                   "\"id\":\"seed-1\",\"name\":\"fixture S01E05 - 720p.mp4\",\"title\":\"fixture S01E05\"," +
+                   "\"destDir\":\"" + files.Replace("\\", "\\\\") + "\"," +
+                   "\"finalPath\":\"" + Path.Combine(files, "fixture S01E05 - 720p.mp4").Replace("\\", "\\\\") + "\"," +
+                   "\"part\":\"" + part.Replace("\\", "\\\\") + "\",\"total\":262144,\"status\":\"paused\"," +
+                   "\"bytes\":1024,\"expectedSize\":262144,\"sizeKnown\":true,\"chunks\":[[0,262143,1024]]," +
+                   "\"url\":\"https://example.invalid/file.mp4\",\"quality\":\"720p\",\"mode\":\"manual\"," +
+                   "\"userPaused\":false}]}";
+        File.WriteAllText(queue, json);
+        return (root, queue, new EngineSettings { Folder = files, QueueFile = queue });
+    }
+
+    [Fact]
+    public async Task A_restart_after_a_failed_save_brings_the_rows_back_without_duplicates()
+    {
+        // The in-session recovery: the save failed and the engine is stopped, so the window restarts it rather
+        // than asking the person to restart the app. The rows come back paused, exactly as a launch would leave
+        // them, and pressing Resume continues from the part file.
+        var (root, queue, settings) = SeededQueue();
+        var blocker = queue + "." + Environment.ProcessId + ".tmp";
+        try
+        {
+            await using var engine = new DownloadManager(settings);
+            await engine.StartAsync();
+            Assert.Single(engine.Rows);
+
+            // A save cannot be made while something already sits at the temp name the store writes to.
+            Directory.CreateDirectory(blocker);
+            await engine.ShutdownAsync();
+            Assert.False(string.IsNullOrEmpty(engine.QueueError));
+            Assert.Single(engine.Rows);
+
+            // In place, with nothing restarted but the engine.
+            Directory.Delete(blocker);
+            await engine.StartAsync();
+            Assert.Single(engine.Rows);
+            Assert.Equal(DownloadState.Paused, engine.Rows[0].State);
+
+            // And once the obstacle is gone the same engine saves on the next shutdown.
+            await engine.ShutdownAsync();
+            Assert.Null(engine.QueueError);
+            Assert.True(File.Exists(queue));
+        }
+        finally
+        {
+            try { Directory.Delete(root, true); } catch { /* the test's own folder */ }
+        }
+    }
+
     [Fact]
     public async Task The_engine_itself_reports_a_queue_it_could_not_save()
     {
