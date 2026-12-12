@@ -210,6 +210,9 @@ function Test-Blank($bmp) {
 
 function Get-Fingerprint($root) {
     $t = (Texts $root) -join '|'
+    foreach ($e in (Find-All $root ([System.Windows.Automation.ControlType]::Edit))) {
+        try { $vp = $e.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern); $t = $t + '#' + $vp.Current.Value } catch { }
+    }
     $b = @()
     foreach ($e in (Find-All $root ([System.Windows.Automation.ControlType]::Button))) { try { $b += $e.Current.Name } catch { } }
     return ($t + '||' + ($b -join '|'))
@@ -328,17 +331,32 @@ function Invoke-Pass([string]$lang) {
     Log ('######## PASS ' + $lang)
     Reset-State
     [void](Set-Clip $FilmUrl)
-    $app = Start-App
-    $script:window = Get-AppWindow $app.Id
+    $script:app = Start-App
+    $script:window = Get-AppWindow $script:app.Id
     if ($null -eq $script:window) {
         Log 'UI Automation could not find the window'
-        Stop-App $app
+        Stop-App $script:app
         return
     }
     Start-Sleep -Milliseconds 800
 
+    if ($lang -eq 'en') {
+        $navSet0 = BtnByName $script:window 'الإعدادات'
+        [void](Press $navSet0 'setup: open settings')
+        Start-Sleep -Milliseconds 700
+        $en0 = BtnByName $script:window 'English'
+        [void](Press-And-Watch $script:window $en0 'setup: switch the app to English')
+        Start-Sleep -Milliseconds 700
+        $navDl0 = BtnByName $script:window 'التحميلات'
+        [void](Press $navDl0 'setup: back to the downloads page')
+        Start-Sleep -Milliseconds 700
+        $t0en = Texts $script:window
+        Ev 'screen' 'the app in English before the walkthrough' ($t0en -join ' ~ ')
+    }
+
     # ---- task 1: a film from a link you are given ------------------------------------------------
     Begin-Task '1-download-film'
+    & {
     try {
         $t0 = Texts $script:window
         Ev 'screen' 'first run texts' ($t0 -join ' ~ ')
@@ -351,8 +369,14 @@ function Invoke-Pass([string]$lang) {
         [void](Press-And-Watch $script:window $paste 'paste from clipboard')
         $val = Get-LinkBoxValue $script:window
         Ev 'field' 'link box after paste' $val
+        if ($val.Length -eq 0) {
+            foreach ($e in (Find-All $script:window ([System.Windows.Automation.ControlType]::Edit))) {
+                try { $vp = $e.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern); $vp.SetValue($FilmUrl); $script:keys += 1; Ev 'field' 'typed the link because paste left the box empty' $FilmUrl } catch { }
+                break
+            }
+        }
 
-        $scan = BtnLike $script:window @('هات الجودات', 'Get qualities')
+        $scan = BtnLike $script:window @('فحص الرابط', 'هات الجودات', 'Get qualities')
         [void](Press $scan 'get the qualities')
 
         $dlgOk = $null
@@ -412,8 +436,10 @@ function Invoke-Pass([string]$lang) {
         End-Task 'fail' ('threw: ' + $_.Exception.Message)
     }
 
+    }
     # ---- task 2: pause, then continue ------------------------------------------------------------
     Begin-Task '2-pause-resume'
+    & {
     try {
         $pct = Wait-Percent $script:window 4 90
         Ev 'state' 'progress before pause' ($pct.ToString() + '%')
@@ -439,8 +465,10 @@ function Invoke-Pass([string]$lang) {
         End-Task 'fail' ('threw: ' + $_.Exception.Message)
     }
 
+    }
     # ---- task 3: find where the file went ---------------------------------------------------------
     Begin-Task '3-find-the-file'
+    & {
     try {
         $t = Texts $script:window
         $mentions = @()
@@ -472,8 +500,10 @@ function Invoke-Pass([string]$lang) {
         End-Task 'fail' ('threw: ' + $_.Exception.Message)
     }
 
+    }
     # ---- task 4: change the folder files are saved to ---------------------------------------------
     Begin-Task '4-change-folder'
+    & {
     try {
         $nav = BtnByName $script:window 'الإعدادات'
         [void](Press-And-Watch $script:window $nav 'open settings')
@@ -493,7 +523,7 @@ function Invoke-Pass([string]$lang) {
         $picker = $null
         $deadline = (Get-Date).AddSeconds(30)
         while ((Get-Date) -lt $deadline) {
-            $cond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ProcessIdProperty, $app.Id)
+            $cond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ProcessIdProperty, $script:app.Id)
             $kids = [System.Windows.Automation.AutomationElement]::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $cond)
             foreach ($k in $kids) {
                 try { if ([IntPtr]$k.Current.NativeWindowHandle -ne $hwndMain) { $picker = $k; break } } catch { }
@@ -546,8 +576,10 @@ function Invoke-Pass([string]$lang) {
         End-Task 'fail' ('threw: ' + $_.Exception.Message)
     }
 
+    }
     # ---- task 5: switch to the other language and back -------------------------------------------
     Begin-Task '5-language'
+    & {
     try {
         $other = 'English'
         if ($lang -eq 'en') { $other = 'العربية' }
@@ -591,8 +623,10 @@ function Invoke-Pass([string]$lang) {
         End-Task 'fail' ('threw: ' + $_.Exception.Message)
     }
 
+    }
     # ---- task 6: the same download again, without pasting the link -------------------------------
     Begin-Task '6-download-again'
+    & {
     try {
         $navDl = BtnByName $script:window 'التحميلات'
         [void](Press $navDl 'go to downloads')
@@ -621,15 +655,16 @@ function Invoke-Pass([string]$lang) {
         Save-Frame '17-after-pressing-finished-row'
 
         # The only route the app offers is the file-gone row: the file has to be deleted behind its back.
-        Stop-App $app
+        Stop-App $script:app
         $files = @()
         $folderNow = $defaultFolder
         if (Test-Path $appSettings) { $folderNow = (Get-Content $appSettings -Raw | ConvertFrom-Json).Folder }
         if (Test-Path $folderNow) { $files = @(Get-ChildItem $folderNow -File | Where-Object { $_.Name -notlike '*.part' }) }
         Ev 'state' 'finished files in ' $folderNow ($files.Count.ToString() + ' file(s): ' + (($files | ForEach-Object { $_.Name }) -join ' ~ '))
         foreach ($f in $files) { Remove-Item $f.FullName -Force -ErrorAction SilentlyContinue }
-        $app = Start-App
-        $script:window = Get-AppWindow $app.Id
+        Remove-Item $appLog -Force -ErrorAction SilentlyContinue
+        $script:app = Start-App
+        $script:window = Get-AppWindow $script:app.Id
         Start-Sleep -Milliseconds 900
         $gone = Wait-Text $script:window @('الملف مش موجود', 'File is missing') 60
         Ev 'screen' 'after deleting the file and reopening' ($gone + '')
@@ -651,7 +686,8 @@ function Invoke-Pass([string]$lang) {
         End-Task 'fail' ('threw: ' + $_.Exception.Message)
     }
 
-    Stop-App $app
+    }
+    Stop-App $script:app
     if (Test-Path $appLog) { Copy-Item $appLog (Join-Path $OutDir ('diag-' + $lang + '.log')) -Force }
 }
 
