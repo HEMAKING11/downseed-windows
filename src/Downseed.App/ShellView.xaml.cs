@@ -1669,7 +1669,10 @@ public sealed partial class ShellView : UserControl
     /// <summary>The press that carries the quality: one button, the recommended quality named on it.</summary>
     private async Task StartQualityAsync(ScanResult result, QualityLink link)
     {
-        await _engine.AddAsync(new DownloadRequest
+        // The one-press flow is still a press: it goes through the same helper as every other enqueue, so a
+        // dedupe onto a restored row is handled the same way instead of being swallowed.
+        Diag.Log("press: fast flow enqueue quality=" + link.Quality);
+        await EnqueueAsync(new DownloadRequest
         {
             Url = link.DirectUrl,
             PageUrl = result.PageUrl,
