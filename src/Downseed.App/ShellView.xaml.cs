@@ -1061,11 +1061,8 @@ public sealed partial class ShellView : UserControl
             // automation property change raised while the tree is being updated. The line is a button, so its
             // own text is not its name: the name carries what the press does and the count it shows. The toggle
             // says what it will do to the selection, not what it takes away.
-            // Only what changes is in the name: the season count is a fixed fact already in the text, and hearing
-            // it again every time focus lands here is noise on top of the live region.
-            var footerName = allTicked
-                ? _text["series.pickSome"]
-                : _text["series.pickAll"] + (chosen > 0 ? " · " + string.Format(_text["series.downloadCount"], chosen) : "");
+            // The name is built from the line the button carries: what the press does, then what the line says.
+            var footerName = (allTicked ? _text["series.pickSome"] : _text["series.pickAll"]) + " · " + footer.Text;
             if (footerName != _footerName)
             {
                 _footerName = footerName;
