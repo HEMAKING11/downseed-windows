@@ -1617,6 +1617,7 @@ public sealed class DownloadManager : IDownloadEngine
                     throw new DroppedException("the server answered a range with 200 and no body: the connection was cut");
                 throw new RangeLostException("the server answered a range request with the whole file");
             }
+            if (RangeClient.IsChallenge(resp)) throw new ChallengeException(status);
             if (status is 429 or 503)
             {
                 // A busy edge is a moment, not a measurement: it lowers this session's count and is not written
@@ -1760,6 +1761,7 @@ public sealed class DownloadManager : IDownloadEngine
             return req;
         }, TimeSpan.FromSeconds(45), ct).ConfigureAwait(false);
         int status = (int)resp.StatusCode;
+        if (RangeClient.IsChallenge(resp)) throw new ChallengeException(status);
         if (status is 429 or 503) throw new BusyException(status, RangeClient.RetryAfter(resp));
         if (status is 403 or 404 or 410 or 400 or 401) throw new RefusedException(status, pasted: job.PageUrl is null);
         if (status != 200) throw new DroppedException($"unexpected status {status}");
@@ -2033,8 +2035,29 @@ public sealed class DownloadManager : IDownloadEngine
         job.ActiveConnections = 0;
         job.WaitingFirstByte = false;
         var now = Now();
-        Diag(job, "failed", e.GetType().Name + " code=" + (e.Code.Length > 0 ? e.Code : "-") + " why=" + e.Message
+        Diag(job, "failed", e.GetType().Name + " code=" + (e.Code.Length > 0 ? e.Code : "-")
+                          + (e switch { RefusedException r => " status=" + r.Status, BusyException b => " status=" + b.Status,
+                                        ChallengeException c => " status=" + c.Status, _ => "" })
+                          // The message text is deliberately not logged: it can carry an address or a path, and
+                          // the log may be public. Type, code and status are what the next run needs.
                           + " after " + job.BytesDone + " bytes");
+
+        // An explicit access challenge ends the row at once: no second request, no change of identity, no counting
+        // as a drop. Bytes already on disk stay where they are and the sentence says what the server asked for.
+        if (e is ChallengeException challenge)
+        {
+            job.State = job.BytesDone > 0 ? DownloadState.Paused : DownloadState.Failed;
+            job.NoteCode = "access_challenge";
+            job.NoteWhy = "HTTP " + challenge.Status;
+            job.NoteSentence = Arabic.Sentence("access_challenge", ("why", job.NoteWhy));
+            job.UserPaused = false;
+            job.AutoAt = default;
+            job.RetryAt = default;
+            Diag(job, "gave-up", "the server answered with an access challenge (HTTP " + challenge.Status + "); not retried");
+            Notify(job);
+            SaveNow(flush: true);
+            return;
+        }
 
         // A transfer that has never received a byte is not a link having a bad minute: it is a link that does not
         // work. Three attempts with nothing at all, and the row stops with the reason instead of sitting in

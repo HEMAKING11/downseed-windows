@@ -126,6 +126,7 @@ internal sealed class RangeClient : IDisposable
         {
             using var resp = await SendAsync(() => ProbeRequest(url, referer), TimeSpan.FromSeconds(30), ct).ConfigureAwait(false);
             int status = (int)resp.StatusCode;
+            if (IsChallenge(resp)) throw new ChallengeException(status);
             string etag = resp.Headers.ETag?.ToString() ?? "";
             string contentType = resp.Content.Headers.ContentType?.ToString() ?? "";
 
@@ -165,6 +166,19 @@ internal sealed class RangeClient : IDisposable
 
     public static bool IsStrongEtag(string etag) =>
         !string.IsNullOrWhiteSpace(etag) && !etag.TrimStart().StartsWith("W/", StringComparison.Ordinal);
+
+    /// <summary>
+    /// Whether the server said, in its own words, that this answer is a challenge. Only the explicit marker counts
+    /// (the Cloudflare "cf-mitigated: challenge" header, on a 403, 429 or 503): a plain 403 is a refusal, which
+    /// has its own bounded handling, and no body or look of a page is read as a challenge.
+    /// </summary>
+    public static bool IsChallenge(HttpResponseMessage resp)
+    {
+        int status = (int)resp.StatusCode;
+        if (status is not (403 or 429 or 503)) return false;
+        return resp.Headers.TryGetValues("cf-mitigated", out var values)
+               && values.Any(v => v.Contains("challenge", StringComparison.OrdinalIgnoreCase));
+    }
 
     public static TimeSpan? RetryAfter(HttpResponseMessage resp)
     {
