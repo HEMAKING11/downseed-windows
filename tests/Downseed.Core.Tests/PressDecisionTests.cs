@@ -14,8 +14,8 @@ public class PressDecisionTests
     private const string New = @"C:\Users\x\Downloads\Elsewhere";
 
     [Fact]
-    public void AZeroByteRowSwitchingFolderIsReplacedWhereThePersonAsked()
-        => Assert.Equal(PressOutcome.ReplaceEmpty, Press.Decide(Old, New, 0, "save_path_blocked", canResume: false, canRetry: false));
+    public void AFolderStoppedEmptyRowSwitchingFolderIsRetargetedInPlace()
+        => Assert.Equal(PressOutcome.Retarget, Press.Decide(Old, New, 0, "save_path_blocked", canResume: false, canRetry: true));
 
     [Fact]
     public void ARowWithBytesAtTheOldFolderKeepsThatFolder()
@@ -40,6 +40,8 @@ public class PressDecisionTests
         Assert.Equal(PressOutcome.KeepOldFolder, Press.Decide(Old, New, 0, "no_file", false, true));
         // name_no_room is also thrown at commit time, on a row whose bytes are all on disk: never replaceable.
         Assert.Equal(PressOutcome.KeepOldFolder, Press.Decide(Old, New, 0, "name_no_room", false, true));
+        // Paused by the person wins over everything, including a folder change.
+        Assert.Equal(PressOutcome.PausedByPerson, Press.Decide(Old, New, 0, "save_path_blocked", true, false));
     }
 
     [Fact]

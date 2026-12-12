@@ -2112,39 +2112,11 @@ public sealed partial class ShellView : UserControl
             BatchNote.Visibility = Visibility.Visible;
             Say(BatchNote);
         }
-        if (outcome == PressOutcome.ReplaceEmpty)
+        if (outcome == PressOutcome.Retarget)
         {
-            // A row that never wrote a byte because the folder was the problem, and the person has now asked for
-            // another folder. Removing it is safe; losing it is not, so if the new folder refuses the request the
-            // old row is put back exactly where it was and the line says what happened.
-            Diag.Log("press: folder-stopped empty row at another folder; replacing it");
-            await _engine.RemoveAsync(row.Id, keepFile: true);
-            try
-            {
-                return await _engine.AddAsync(request);
-            }
-            catch (Exception ex)
-            {
-                Diag.Log("press: add at the new folder failed type=" + ex.GetType().Name + "; restoring the old row");
-                try
-                {
-                    var restored = await _engine.AddAsync(request with { Folder = row.Folder });
-                    BatchNote.Text = _text["press.replaceFailed"];
-                    BatchNote.Visibility = Visibility.Visible;
-                    Say(BatchNote);
-                    return restored;
-                }
-                catch (Exception again)
-                {
-                    // Both folders refused. Nothing is represented on the row list any more, and the press must not
-                    // vanish silently: the line says so and the log carries the two types, never a message.
-                    Diag.Log("press: restoring the old row also failed type=" + again.GetType().Name);
-                    BatchNote.Text = _text["press.replaceLost"];
-                    BatchNote.Visibility = Visibility.Visible;
-                    Say(BatchNote);
-                    return null;
-                }
-            }
+            // The engine's retarget call is not in this build yet. Until it is, the press retries in the row's own
+            // folder: safe, keeps the record, and visible in the log as the one route still waiting on the engine.
+            Diag.Log("press: retarget wanted, engine has no retarget call in this build; retrying in the old folder");
         }
         // Retry, never remove. The engine's restart clears the restore verdict, gives every budget back, keeps the
         // bytes already on disk and re-creates a folder that was blocked; removing the row instead would drop its

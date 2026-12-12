@@ -23,6 +23,13 @@ public enum PressOutcome
     ReplaceEmpty,
 
     /// <summary>
+    /// A paused row stopped by its save path, with nothing downloaded: the engine can retarget it in place
+    /// rather than the window removing and re-adding it. Reserved for the engine's own retarget call - until
+    /// that exists the shell treats this as a retry in the old folder, which is the safe direction.
+    /// </summary>
+    Retarget,
+
+    /// <summary>
     /// A different destination with bytes already on disk. The bytes are not moved and nothing is redirected:
     /// the row retries where its data is, and the window says which folder it is continuing in.
     /// </summary>
@@ -50,6 +57,7 @@ public static class Press
         // name cannot be found at commit time, on a row whose bytes are all on disk. So a row carrying it keeps
         // its folder, whatever its counter says.
         var provablyEmpty = reasonCode == "save_path_blocked";
-        return bytesDone == 0 && provablyEmpty ? PressOutcome.ReplaceEmpty : PressOutcome.KeepOldFolder;
+        if (bytesDone == 0 && provablyEmpty) return PressOutcome.Retarget;
+        return PressOutcome.KeepOldFolder;
     }
 }
