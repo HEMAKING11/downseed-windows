@@ -685,19 +685,23 @@ public sealed partial class ShellView : UserControl
         }
         try
         {
-            var fresh = await _engine.FreshLinkAsync(row.PageUrl, row.Quality);
-            if (string.IsNullOrEmpty(fresh))
+            var outcome = await _site.ScanAsync(row.PageUrl);
+            var link = outcome.Ok && outcome.Result is not null
+                ? outcome.Result.Links.FirstOrDefault(l => l.Quality == row.Quality) ?? outcome.Result.Links.FirstOrDefault()
+                : null;
+            if (link is null)
             {
                 await ShowMessageAsync(_text["redownload.noLink"]);
                 return;
             }
             await _engine.AddAsync(new DownloadRequest
             {
-                Url = fresh,
+                Url = link.DirectUrl,
                 PageUrl = row.PageUrl,
                 Title = row.Title,
-                Quality = row.Quality,
-                Referer = row.PageUrl,
+                Quality = link.Quality,
+                Referer = link.Referer,
+                ExpectedSize = link.SizeBytes,
                 Folder = _settings.Folder,
                 PosterUrl = row.PosterUrl,
                 GroupKey = row.GroupKey,
