@@ -23,13 +23,22 @@ public class StateGlyphTests
 
     [Theory]
     [InlineData(DownloadState.Failed, "\uE783")]
-    [InlineData(DownloadState.Paused, "\uE769")]
     [InlineData(DownloadState.Verifying, "\uE895")]
     [InlineData(DownloadState.Done, "\uE73E")]
     public void EachStateHasItsGlyph(DownloadState state, string glyph)
     {
         Assert.Equal(glyph, Vm(state).StateGlyph);
         Assert.True(Vm(state).HasStateGlyph);
+    }
+
+    [Fact]
+    public void APausedRowIsDrawnNotAGlyph()
+    {
+        // The icon font's pause is two thin bars that read as «00» at the head of a row; paused is two solid
+        // bars in the row itself, so the glyph slot stays empty.
+        Assert.Equal("", Vm(DownloadState.Paused).StateGlyph);
+        Assert.True(Vm(DownloadState.Paused).ShowPausedBars);
+        Assert.False(Vm(DownloadState.Running).ShowPausedBars);
     }
 
     [Fact]

@@ -269,6 +269,8 @@ public sealed partial class ShellView : UserControl
             var have = moving ? null : OnDisk(vm.Row.PageUrl, vm.Row.Episode);
             var words = paused || have is not null;
             _ = words;
+            if (FindInGrid(grid, "PausedBars") is StackPanel pausedBars)
+                pausedBars.Visibility = vm.ShowPausedBars ? Visibility.Visible : Visibility.Collapsed;
             if (FindInGrid(grid, "StateGlyphIcon") is FontIcon glyph)
             {
                 glyph.Glyph = vm.StateGlyph;

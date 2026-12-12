@@ -163,10 +163,11 @@ public class RowTitleTests
     }
 
     [Fact]
-    public void APausedRowKeepsThePauseGlyph()
+    public void APausedRowIsMarkedByDrawnBarsRatherThanAGlyph()
     {
         var vm = new DownloadRowVm(Episodic("مسلسل الهيبة S04E01", "S04E01", DownloadState.Paused), new Text(UiLanguage.Arabic));
-        Assert.NotEqual("", vm.StateGlyph);
+        Assert.True(vm.ShowPausedBars);
+        Assert.Equal("", vm.StateGlyph);
     }
 }
 
@@ -216,4 +217,36 @@ public class PausedWithReasonTests
     [Fact]
     public void APausedRowThePersonPausedOffersResume()
         => Assert.Equal("resume", Vm("").PrimaryAction);
+}
+
+public class StoppedWithReasonTests
+{
+    private static DownloadRowVm Vm(DownloadState state, string code, string arabic) => new(new DownloadRow
+    {
+        Id = "x", Title = "t", Quality = "480p", State = state, SizeKnown = true, TotalBytes = 1000,
+        BytesDone = 0, Progress = 0.0, StatusLine = "", StatusKey = "paused",
+        ReasonCode = code, ReasonArabic = arabic, CanRetry = code.Length > 0, CanResume = code.Length == 0,
+        CanCancel = true,
+    }, new Text(UiLanguage.Arabic));
+
+    [Fact]
+    public void APausedRowWithAReasonShowsTheReasonAndNotTheGenericWord()
+    {
+        var vm = Vm(DownloadState.Paused, "save_path_blocked", "تعذّر إنشاء مجلد الحفظ");
+        Assert.True(vm.HasReasonRegion);
+        Assert.Contains("الفولدر", vm.ReasonText);
+        Assert.Equal("", vm.StateWord);
+    }
+
+    [Fact]
+    public void APausedRowWithoutAReasonStillSaysPaused()
+    {
+        var vm = Vm(DownloadState.Paused, "", "");
+        Assert.False(vm.HasReasonRegion);
+        Assert.NotEqual("", vm.StateWord);
+    }
+
+    [Fact]
+    public void AFailedRowWithAReasonStillShowsIt()
+        => Assert.True(Vm(DownloadState.Failed, "no_file", "الملف مش موجود").HasReasonRegion);
 }

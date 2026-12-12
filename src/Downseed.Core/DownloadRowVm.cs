@@ -146,7 +146,12 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     /// <summary>A queued row shows an empty track: the wait has a place in the queue but no length yet.</summary>
     public bool ShowEmptyTrack => _row.State == DownloadState.Queued;
 
-    public bool HasReasonRegion => _row.State == DownloadState.Failed && HasReasonRaw;
+    /// <summary>
+    /// Any row that stopped with a reason shows it, not only a failed one. A paused row used to say «متوقف مؤقت…»
+    /// and nothing else, so a save path the app could not write to looked like a pause the person had caused.
+    /// </summary>
+    public bool HasReasonRegion => HasReasonRaw && _row.State is DownloadState.Failed or DownloadState.Paused
+        or DownloadState.Pausing or DownloadState.Canceled;
 
     public bool IsActive => _row.State is DownloadState.Running or DownloadState.Retrying or DownloadState.Verifying;
 
@@ -203,7 +208,7 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     public string StateGlyph => _row.State switch
     {
         DownloadState.Failed => "\uE783",
-        DownloadState.Paused or DownloadState.Pausing => "\uE769",
+        DownloadState.Paused or DownloadState.Pausing => "",
         // A row that has not started has nothing to pause: the pause bars at the head of a queued row read as
         // a state it is not in, and at 16px they read as two zeroes.
         DownloadState.Queued => "",
@@ -214,6 +219,9 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     };
 
     public bool HasStateGlyph => StateGlyph.Length > 0;
+
+    /// <summary>Paused is two solid bars drawn in the row, not the icon font's thin ones.</summary>
+    public bool ShowPausedBars => _row.State is DownloadState.Paused or DownloadState.Pausing;
 
     /// <summary>error | muted | normal. Only a failure gets a colour; the rest are quiet.</summary>
     public string StateGlyphTone => _row.State switch
@@ -261,6 +269,8 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     /// </summary>
     public string StateWord => _row.State switch
     {
+        // With a reason, the reason is the sentence: a generic "paused" beside it would be the only thing seen.
+        DownloadState.Paused or DownloadState.Pausing when _row.ReasonCode.Length > 0 => "",
         DownloadState.Paused or DownloadState.Pausing => _text["row.pausedNote"],
         // A queued row used to say nothing at all: a title, a size and an empty track. Waiting is a state and
         // it has a word.
@@ -334,7 +344,7 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         nameof(ShowPause), nameof(ShowResume), nameof(ShowRetry), nameof(ShowCancel), nameof(ShowOpenFolder),
         nameof(ShowProgressBar), nameof(ShowEmptyTrack), nameof(HasReasonRegion), nameof(StateWord), nameof(HasStateWord), nameof(BarFraction), nameof(IsActive), nameof(AttemptText), nameof(HasAttempt), nameof(ReasonText), nameof(HasReason),
         nameof(PosterUrl), nameof(HasPoster), nameof(PosterLetter), nameof(EpisodeLabel), nameof(HasEpisodeLabel), nameof(Folder),
-        nameof(PrimaryAction), nameof(HasPrimaryAction), nameof(IsPauseAction), nameof(PrimaryGlyph), nameof(StateGlyph), nameof(HasStateGlyph), nameof(StateGlyphTone), nameof(PercentOrEmpty), nameof(HasPercent), nameof(HasMeta), nameof(PrimaryActionName), nameof(ProgressAutomationName), nameof(ShowVerifyingBar), nameof(VerifyingText), nameof(FileGone), nameof(HasVerifyingText), nameof(MetaText), nameof(MetaLine), nameof(RowAccessibleName),
+        nameof(PrimaryAction), nameof(HasPrimaryAction), nameof(IsPauseAction), nameof(PrimaryGlyph), nameof(StateGlyph), nameof(HasStateGlyph), nameof(ShowPausedBars), nameof(StateGlyphTone), nameof(PercentOrEmpty), nameof(HasPercent), nameof(HasMeta), nameof(PrimaryActionName), nameof(ProgressAutomationName), nameof(ShowVerifyingBar), nameof(VerifyingText), nameof(FileGone), nameof(HasVerifyingText), nameof(MetaText), nameof(MetaLine), nameof(RowAccessibleName),
     };
 
     private void Raise([CallerMemberName] string? name = null)
