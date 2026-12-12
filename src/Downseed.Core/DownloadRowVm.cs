@@ -173,6 +173,31 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
 
     public string ProgressAutomationName => (_text.IsArabic ? "تقدم التحميل " : "Download progress ") + PercentText;
 
+    /// <summary>
+    /// The row's state as one glyph, at the head of the row, before any words are read. Running has none:
+    /// its bar and percentage already say it is moving.
+    /// </summary>
+    public string StateGlyph => _row.State switch
+    {
+        DownloadState.Failed => "\uE783",
+        DownloadState.Paused or DownloadState.Pausing => "\uE769",
+        DownloadState.Queued => "\uE823",
+        DownloadState.Verifying => "\uE895",
+        DownloadState.Done => "\uE73E",
+        DownloadState.Canceled => "\uE711",
+        _ => "",
+    };
+
+    public bool HasStateGlyph => StateGlyph.Length > 0;
+
+    /// <summary>error | muted | normal. Only a failure gets a colour; the rest are quiet.</summary>
+    public string StateGlyphTone => _row.State switch
+    {
+        DownloadState.Failed => "error",
+        DownloadState.Queued or DownloadState.Verifying => "muted",
+        _ => "normal",
+    };
+
     public string PrimaryGlyph => PrimaryAction switch
     {
         "pause" => "\uE769",
@@ -261,7 +286,7 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         nameof(ShowPause), nameof(ShowResume), nameof(ShowRetry), nameof(ShowCancel), nameof(ShowOpenFolder),
         nameof(ShowProgressBar), nameof(ShowEmptyTrack), nameof(HasReasonRegion), nameof(StateWord), nameof(HasStateWord), nameof(BarFraction), nameof(IsActive), nameof(AttemptText), nameof(HasAttempt), nameof(ReasonText), nameof(HasReason),
         nameof(PosterUrl), nameof(HasPoster), nameof(PosterLetter), nameof(EpisodeLabel), nameof(HasEpisodeLabel), nameof(Folder),
-        nameof(PrimaryAction), nameof(HasPrimaryAction), nameof(PrimaryGlyph), nameof(PercentOrEmpty), nameof(HasPercent), nameof(HasMeta), nameof(PrimaryActionName), nameof(ProgressAutomationName), nameof(ShowVerifyingBar), nameof(VerifyingText), nameof(FileGone), nameof(HasVerifyingText), nameof(MetaText), nameof(MetaLine),
+        nameof(PrimaryAction), nameof(HasPrimaryAction), nameof(PrimaryGlyph), nameof(StateGlyph), nameof(HasStateGlyph), nameof(StateGlyphTone), nameof(PercentOrEmpty), nameof(HasPercent), nameof(HasMeta), nameof(PrimaryActionName), nameof(ProgressAutomationName), nameof(ShowVerifyingBar), nameof(VerifyingText), nameof(FileGone), nameof(HasVerifyingText), nameof(MetaText), nameof(MetaLine),
     };
 
     private void Raise([CallerMemberName] string? name = null)

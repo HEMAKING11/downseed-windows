@@ -145,10 +145,10 @@
                     <Border x:Name="SelectBar" Grid.Column="0" Width="2" HorizontalAlignment="Left" CornerRadius="1"
                             Background="{StaticResource Accent}" Visibility="Collapsed" />
 
-                    <!-- A failed or paused row carries its own 2px leading bar; nothing else does. -->
-                    <Border Grid.Column="0" Width="2" HorizontalAlignment="Left" CornerRadius="1"
-                            Visibility="{x:Bind HasReasonRegion, Mode=OneWay, Converter={StaticResource BoolToVis}}"
-                            Background="{StaticResource ErrorSoft}" />
+                    <!-- One glyph at the head of the row says failed, paused or waiting before a word is read.
+                         Set in code with the row's words, for the same reason: it must not miss an update. -->
+                    <FontIcon x:Name="StateGlyphIcon" Grid.Column="0" FontSize="12" HorizontalAlignment="Center"
+                              VerticalAlignment="Center" Visibility="Collapsed" />
 
                     <TextBlock Grid.Column="1" Text="{x:Bind RowTitle, Mode=OneWay}" FontSize="14" LineHeight="22" FontWeight="SemiBold"
                                MaxLines="1" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"

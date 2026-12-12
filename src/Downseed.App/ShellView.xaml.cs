@@ -235,7 +235,22 @@ public sealed partial class ShellView : UserControl
                 _haveNoteWired.Add(note);
                 note.Tapped += (_, _) => OpenPath(note.Tag as string);
             }
+            if (FindInGrid(grid, "StateGlyphIcon") is FontIcon glyph)
+            {
+                glyph.Glyph = vm.StateGlyph;
+                glyph.Visibility = vm.HasStateGlyph ? Visibility.Visible : Visibility.Collapsed;
+                glyph.Foreground = vm.StateGlyphTone switch
+                {
+                    "error" => (Brush)Application.Current.Resources["ErrorText"],
+                    "muted" => (Brush)Application.Current.Resources["TextMuted"],
+                    _ => (Brush)Application.Current.Resources["TextSecondary"],
+                };
+                AutomationProperties.SetName(glyph, vm.StatusText);
+            }
             if (FindInGrid(grid, "StateWordText") is not TextBlock text) continue;
+            // Which sentence wins when a row is both paused and already on disk: the paused one. It is about
+            // this row and it is the thing he can act on; that a copy exists is secondary, and the file opens
+            // from the row's menu.
             text.Text = paused ? vm.StateWord : have is not null ? _text["series.have"] : "";
             text.Tag = paused ? null : have?.Path;
             text.Visibility = text.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -1582,6 +1597,20 @@ public sealed partial class ShellView : UserControl
             Diag.Log("chain: have rule ok=" + (inFlightWord.Length == 0 && finishedWord == _text["series.have"]));
             await CaptureAsync(Path.Combine("shots", "chain-have.png"));
             Diag.Log("chain: have frame written");
+
+            // Which sentence wins when a row is both paused and already on disk: the paused one.
+            await _engine.PauseAsync(second.Id);
+            var pauseWait = DateTimeOffset.Now.AddSeconds(20);
+            while (DateTimeOffset.Now < pauseWait)
+            {
+                await Task.Delay(300);
+                if (_engine.Get(second.Id)?.State == DownloadState.Paused) break;
+            }
+            var pausedRow = _rows.FirstOrDefault(r => r.Id == second.Id);
+            var pausedWords = pausedRow is null ? "missing" : WordsOf(pausedRow);
+            Diag.Log("chain: paused+have words='" + pausedWords + "' expect='" + (pausedRow?.StateWord ?? "") + "' ok=" + (pausedRow is not null && pausedWords == pausedRow.StateWord));
+            await CaptureAsync(Path.Combine("shots", "chain-paused-have.png"));
+            Diag.Log("chain: paused frame written");
         }
 
         await _engine.ShutdownAsync();
