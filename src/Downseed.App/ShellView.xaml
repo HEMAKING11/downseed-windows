@@ -184,6 +184,7 @@
                           Visibility="{x:Bind ShowVerifyingBar, Mode=OneWay, Converter={StaticResource BoolToVis}}">
                       <Border Background="{StaticResource TrackFill}" CornerRadius="2" />
                       <ProgressBar IsIndeterminate="True" Height="3" BorderThickness="0" CornerRadius="2"
+                                   AutomationProperties.Name="{x:Bind ProgressAutomationName, Mode=OneWay}"
                                    Foreground="{StaticResource Accent}" Background="Transparent" />
                     </Grid>
 
@@ -226,7 +227,7 @@
                                Foreground="{StaticResource TextPrimary}" />
 
                     <Button Grid.Column="8" Style="{StaticResource RowIconButton}" Width="32" Height="32"
-                            AutomationProperties.Name="إجراء التحميل" ToolTipService.ToolTip="إجراء التحميل" Tag="{x:Bind PrimaryAction, Mode=OneWay}"
+                            AutomationProperties.Name="{x:Bind PrimaryActionName, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind PrimaryActionName, Mode=OneWay}" Tag="{x:Bind PrimaryAction, Mode=OneWay}"
                             Click="PrimaryAction_Click"
                             Visibility="{x:Bind HasPrimaryAction, Mode=OneWay, Converter={StaticResource BoolToVis}}">
                       <FontIcon Glyph="{x:Bind PrimaryGlyph, Mode=OneWay}" FontSize="14" />

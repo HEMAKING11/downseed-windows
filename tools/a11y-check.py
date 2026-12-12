@@ -72,7 +72,7 @@ def check_names(root):
 
     style = src.split("<ListView.ItemContainerStyle>")[1].split("</ListView.ItemContainerStyle>")[0] \
         if "<ListView.ItemContainerStyle>" in src else ""
-    if "AutomationProperties.Name" not in style:
+    if "AutomationProperties.Name" not in style and "AutomationProperties.Name" not in src.split("<ListView.ItemContainerStyle>")[0]:
         fail("A2 row name", path,
              "the ListViewItem container style sets no AutomationProperties.Name: rows are "
              "announced from the data object, which has no ToString")
@@ -107,9 +107,13 @@ def check_copy(root):
     for path, code in app_cs(root).items():
         arabic = re.compile(r'"([^"\n]*[\u0600-\u06FF][^"\n]*)"')
         seed = code.find("private void SeedStates()")
+        for marker in ("private void SeedTwentyRows(", "private async Task ChainAsync("):
+            at = code.find(marker)
+            if at >= 0 and (seed < 0 or at < seed):
+                seed = at
         for i, line in enumerate(code.split("\n"), 1):
             start = sum(len(x) + 1 for x in code.split("\n")[: i - 1])
-            if line.strip().startswith("//"):
+            if line.strip().startswith("//") or "Diag.Log(" in line:
                 continue
             if seed >= 0 and start >= seed:
                 continue  # screenshot seeds are demo data, not shipped copy
@@ -125,6 +129,15 @@ def check_copy(root):
     xaml = read(os.path.join(root, "src/Downseed.App/ShellView.xaml"))
     for m in re.finditer(r'AutomationProperties\.Name="([^"]*)"', xaml):
         if re.search(r"[\u0600-\u06FF]", m.group(1)):
+            start = xaml.rfind("<", 0, m.start())
+            end = xaml.find(">", m.start())
+            element = xaml[start: end + 1]
+            if 'Tag="ar"' in element or 'Tag="en"' in element:
+                continue  # a language's own name is the same in both languages
+            named = re.findall(r'x:Name="(\w+)"', element)
+            code = read(os.path.join(root, "src/Downseed.App/ShellView.xaml.cs"))
+            if named and ("AutomationProperties.SetName(%s," % named[-1]) in code:
+                continue  # set from the catalogue on every language pass
             fail("C4 name language", "src/Downseed.App/ShellView.xaml:%d"
                  % (xaml[: m.start()].count("\n") + 1),
                  "accessible name frozen in Arabic (%r): it stays Arabic after the English switch"

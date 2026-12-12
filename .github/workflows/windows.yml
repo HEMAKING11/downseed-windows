@@ -48,8 +48,7 @@ jobs:
       - name: Bindings exist
         run: python tools/bind-check.py .
 
-      - name: Accessibility gate (reports; becomes blocking at zero)
-        continue-on-error: true
+      - name: Accessibility gate
         run: python tools/a11y-check.py .
 
       - name: Screens 1366x768 Arabic

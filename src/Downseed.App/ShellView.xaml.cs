@@ -271,12 +271,8 @@ public sealed partial class ShellView : UserControl
         var speed = _rows.Where(r => r.Row.State == DownloadState.Running).Sum(r => r.Row.BytesPerSecond);
         var total = _rows.Count;
         PageSummary.Text = active > 0
-            ? (_text.IsArabic
-                ? active + " شغال · " + Fmt.Speed(speed, _text.Language) + "/ث"
-                : active + " active · " + Fmt.Speed(speed, _text.Language) + "/s")
-            : (_text.IsArabic
-                ? total + (total == 1 ? " تحميل" : " تحميلات")
-                : total == 1 ? "1 download" : total + " downloads");
+            ? string.Format(_text["summary.active"], active, Fmt.Speed(speed, _text.Language))
+            : total == 1 ? _text["summary.oneDownload"] : string.Format(_text["summary.downloads"], total);
 
         SidebarStats.Text = FreeSpaceText();
     }
@@ -290,7 +286,7 @@ public sealed partial class ShellView : UserControl
             var drive = new DriveInfo(root);
             if (!drive.IsReady) return "";
             var free = Fmt.Size(drive.AvailableFreeSpace, _text.Language);
-            return _text.IsArabic ? "مساحة فاضية " + free : free + " free";
+            return string.Format(_text["sidebar.free"], free);
         }
         catch
         {
@@ -312,7 +308,7 @@ public sealed partial class ShellView : UserControl
         var arabic = _text.IsArabic;
         Root.FlowDirection = arabic ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
 
-        SidebarTagline.Text = arabic ? "تحميل من ماي سيد" : "MySeed downloads";
+        SidebarTagline.Text = _text["sidebar.tagline"];
         var version = typeof(ShellView).Assembly.GetName().Version;
         SidebarFooter.Text = (version is null ? "0.2.0" : version.ToString(3)) + " · Windows";
         UpdateSidebarStats();
@@ -342,6 +338,11 @@ public sealed partial class ShellView : UserControl
         if (_pendingScan is not null) ShowPending();
         AutomationProperties.SetName(PasteButton, _text["paste.paste"]);
         AutomationProperties.SetName(RowsList, _text["downloads.title"]);
+        AutomationProperties.SetName(FolderLine, _text["folder.open"]);
+        AutomationProperties.SetName(QualityChevron, _text["quality.more"]);
+        AutomationProperties.SetName(ConnectionsBox, _text["settings.connections"]);
+        AutomationProperties.SetName(FilesBox, _text["settings.filesAtOnce"]);
+        AutomationProperties.SetName(FolderButton, _text["settings.folder.change"]);
         UpdateFolderLine();
         AdvancedHeader.Text = _text["settings.advanced"];
         AdvancedWarning.Text = _text["settings.advancedWarning"];
@@ -380,8 +381,15 @@ public sealed partial class ShellView : UserControl
 
         var accent = (Brush)Application.Current.Resources["AccentSoft"];
         var clear = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        var marker = (Brush)Application.Current.Resources["Accent"];
         NavDownloads.Background = downloads ? accent : clear;
         NavSettings.Background = downloads ? clear : accent;
+        // The selection marker the system asks for: a 2px accent edge on the selected item, so the state is
+        // not carried by a fill that measures 1.01:1 against the sidebar.
+        NavDownloads.BorderBrush = downloads ? marker : clear;
+        NavSettings.BorderBrush = downloads ? marker : clear;
+        NavDownloads.BorderThickness = new Thickness(downloads ? 2 : 0, 0, 0, 0);
+        NavSettings.BorderThickness = new Thickness(downloads ? 0 : 2, 0, 0, 0);
     }
 
     private void NavDownloads_Click(object sender, RoutedEventArgs e) => ShowPage("downloads");
@@ -1104,6 +1112,14 @@ public sealed partial class ShellView : UserControl
         if (args.Item is not DownloadRowVm vm) return;
         if (args.ItemContainer is null) return;
         var container = args.ItemContainer;
+        // A row is announced by its title and its state: a screen reader reading a bare data object says nothing.
+        AutomationProperties.SetName(container, vm.RowTitle + " · " + vm.StatusText);
+        container.ContextRequested += (_, e) =>
+        {
+            // The keyboard route to a row's commands: Shift+F10 or the menu key, on the focused row.
+            ShowRowMenu(vm, container, new Windows.Foundation.Point(8, 24));
+            e.Handled = true;
+        };
         container.GotFocus += (_, _) => SetRowFocus(container, true);
         container.LostFocus += (_, _) => SetRowFocus(container, false);
         ApplyLayoutTo(container);
@@ -1323,7 +1339,7 @@ public sealed partial class ShellView : UserControl
                 Title = vm.Title,
                 Content = new TextBlock
                 {
-                    Text = _text.IsArabic ? "تمسح الملف من الجهاز كمان؟" : "Delete the file from disk as well?",
+                    Text = _text["row.deleteAsk"],
                     TextWrapping = TextWrapping.Wrap,
                 },
                 PrimaryButtonText = _text["row.delete"],
