@@ -1783,9 +1783,36 @@ public sealed partial class ShellView : UserControl
         await Task.Delay(600);
         ApplyRowLayout();
         await CaptureAsync(Path.Combine(dir, "10-twenty-1024.png"));
+
+        // The real small window: the window itself at 1028, not the page squeezed inside a 1366 one. This is
+        // the size a person actually has on a 1024 screen, and the one the films run at.
+        try
+        {
+            Host?.AppWindow.ResizeClient(new Windows.Graphics.SizeInt32(1028, 779));
+            Diag.Log("shots: window client now " + Host?.AppWindow.ClientSize.Width + "x" + Host?.AppWindow.ClientSize.Height);
+        }
+        catch (Exception ex)
+        {
+            Diag.Log("shots: small window resize failed " + ex.GetType().Name);
+        }
+        Root.Width = 1028;
+        Root.Height = 779;
+        await Task.Delay(900);
+        ApplyRowLayout();
+        await CaptureAsync(Path.Combine(dir, "12-twenty-1028-window.png"));
+
+        try
+        {
+            Host?.AppWindow.ResizeClient(new Windows.Graphics.SizeInt32(1366, 768));
+        }
+        catch (Exception ex)
+        {
+            Diag.Log("shots: restore resize failed " + ex.GetType().Name);
+        }
         Root.Width = 1366;
         Root.Height = 768;
-        await Task.Delay(400);
+        await Task.Delay(500);
+        ApplyRowLayout();
 
         // A real series page: the episodes the site lists, inside the app.
         _pastedUrl = null;
