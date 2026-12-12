@@ -1950,7 +1950,7 @@ public sealed partial class ShellView : UserControl
         for (var i = 0; i < 14 && !task.IsCompleted; i++)
         {
             await Task.Delay(500);
-            Diag.Log("picker diag: t=" + ((i + 1) * 500) + "ms " + Native.DescribeWindows());
+            Diag.Log("picker diag: t=" + ((i + 1) * 500) + "ms fg=" + Native.ForegroundInfo() + " " + Native.DescribeWindows());
         }
         if (task.IsCompleted)
             Diag.Log("picker diag: returned " + (task.Result is null ? "null (cancelled or refused)" : task.Result.Path));

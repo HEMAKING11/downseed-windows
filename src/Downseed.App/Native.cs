@@ -23,7 +23,22 @@ internal static class Native
 
     [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hWnd);
 
+    [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+
     public static bool Foreground(IntPtr hWnd) => SetForegroundWindow(hWnd);
+
+    /// <summary>Which window a person's eyes are on right now, and whether it is the folder dialog.</summary>
+    public static string ForegroundInfo()
+    {
+        var h = GetForegroundWindow();
+        if (h == IntPtr.Zero) return "none";
+        GetWindowThreadProcessId(h, out var owner);
+        var cls = new StringBuilder(64);
+        GetClassName(h, cls, 64);
+        var title = new StringBuilder(128);
+        GetWindowText(h, title, 128);
+        return "pid=" + owner + " " + cls + " '" + title + "'";
+    }
 
     public static string DescribeWindows()
     {
