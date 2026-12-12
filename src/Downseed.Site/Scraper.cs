@@ -37,6 +37,13 @@ public sealed class Scraper
 
     public string LastFailure => _gateway.LastFailure;
 
+    /// <summary>The last page the gateway walk read and would not advance on, and its address, so a caller can save
+    /// exactly the page instead of describing it.</summary>
+    public string LastFailurePage => _gateway.LastFailurePage;
+
+    /// <summary>The address of <see cref="LastFailurePage"/> after redirects.</summary>
+    public string LastFailureUrl => _gateway.LastFailureUrl;
+
     public async Task<ScanOutcome> ScanEpisodeAsync(string startUrl, CancellationToken ct)
     {
         try

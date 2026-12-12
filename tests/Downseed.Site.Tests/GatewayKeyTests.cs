@@ -261,4 +261,60 @@ public class GatewayKeyTests
         Assert.Contains("moved", outcome.Message);
         Assert.Contains("m.myseed.tv", outcome.Message);
     }
+
+    [Fact]
+    public async Task A_lone_button_that_points_at_another_host_is_still_taken()
+    {
+        // Measured shape of the runner's failing step: one download button, no quality block, and it never advanced.
+        // Inside the site's own gateway a single button is the way on, whatever host it names.
+        const string otherStep = "https://cdn-mirror.example/dl/step";
+        const string file = "https://cdnfdc05.cdn.makeup/d/x/[arabseed].Boston.Blue.S01E02.720p.mp4";
+
+        var http = new MapHttp(url => url == GatewayUrl
+            ? MapHttp.Html(GatewayUrl, "<html><body><a class=\"downloadbtn\" href=\"" + otherStep + "\">تحميل</a></body></html>")
+            : url == otherStep
+                ? MapHttp.Html(otherStep, "<html><body><a class=\"downloadbtn\" href=\"" + file + "\">تحميل</a></body></html>")
+                : null);
+        var gateway = new Gateway(new Fetcher(http), http);
+
+        var info = await gateway.FollowGatewayAsync(GatewayUrl, Site, CancellationToken.None);
+
+        Assert.NotNull(info);
+        Assert.Equal(file, info!.DirectLink);
+    }
+
+    [Fact]
+    public async Task A_page_whose_buttons_all_go_elsewhere_names_them_in_the_failure()
+    {
+        const string first = "https://a.example/one";
+        const string second = "https://b.example/two";
+        var http = new MapHttp(url => url == GatewayUrl
+            ? MapHttp.Html(GatewayUrl,
+                "<html><body><a class=\"downloadbtn\" href=\"" + first + "\">x</a>"
+                + "<a class=\"downloadbtn\" href=\"" + second + "\">y</a></body></html>")
+            : null);
+        var gateway = new Gateway(new Fetcher(http), http);
+
+        var info = await gateway.FollowGatewayAsync(GatewayUrl, Site, CancellationToken.None);
+
+        Assert.Null(info);
+        Assert.Contains("buttons point at", gateway.LastFailure);
+        Assert.Contains("a.example", gateway.LastFailure);
+        Assert.Contains("b.example", gateway.LastFailure);
+    }
+
+    [Fact]
+    public async Task The_page_that_would_not_advance_is_kept_so_it_can_be_saved()
+    {
+        var http = new MapHttp(url => url == GatewayUrl
+            ? MapHttp.Html(GatewayUrl, "<html><body><a class=\"downloadbtn\" href=\"https://a.example/one\">x</a>"
+                + "<a class=\"downloadbtn\" href=\"https://b.example/two\">y</a></body></html>")
+            : null);
+        var gateway = new Gateway(new Fetcher(http), http);
+
+        await gateway.FollowGatewayAsync(GatewayUrl, Site, CancellationToken.None);
+
+        Assert.Contains("downloadbtn", gateway.LastFailurePage);
+        Assert.Equal(GatewayUrl, gateway.LastFailureUrl);
+    }
 }

@@ -35,6 +35,13 @@ public sealed class Gateway
 
     public string LastFailure { get; private set; } = "";
 
+    /// <summary>The last page the gateway walk read, and its address. Set before any failure, so a caller can save
+    /// exactly the page that would not advance instead of describing it.</summary>
+    public string LastFailurePage { get; private set; } = "";
+
+    /// <summary>The address of <see cref="LastFailurePage"/> after redirects.</summary>
+    public string LastFailureUrl { get; private set; } = "";
+
     /// <summary>
     /// What the last failure actually was, so a scan does not collapse every host's reason into one kind. A site that
     /// answers with its home page, or refuses to hand over the file step, is not a changed markup.
@@ -274,7 +281,22 @@ public sealed class Gateway
             }
         }
 
-        if (scored.Count == 0) return new Pick(null, "no next-step or file button found");
+        if (scored.Count == 0)
+        {
+            // A gateway page can point its one button at another host: a mirror, a CDN gate, or the site's own second
+            // domain during a move. We are already inside the site's own gateway, so a lone button is taken even
+            // when the site family rejects it. Measured 2026-12-12: the runner's failing step carried exactly one
+            // download button and no quality block, and it never advanced.
+            var offSite = doc.QuerySelectorAll("a[href]")
+                .Select(a => (Href: Abs(pageUrl, a), Element: a))
+                .Where(t => UrlUtils.IsHttp(t.Href) && Discovery.ButtonLike(t.Element))
+                .Where(t => !visited.Contains(t.Href) && t.Href.Split('#')[0] != pageUrl)
+                .Select(t => t.Href)
+                .Distinct()
+                .ToList();
+            if (offSite.Count == 1) return new Pick(offSite[0]);
+            return new Pick(null, "no next-step or file button found");
+        }
         var ranked = scored.OrderByDescending(kv => kv.Value).ToList();
         if (ranked.Count > 1 && ranked[1].Value == ranked[0].Value)
             return new Pick(null, "ambiguous next step: " + string.Join(", ", ranked.Take(3).Select(kv => Short(kv.Key) + (labels.TryGetValue(kv.Key, out var l) && l.Length > 0 ? " [" + l + "]" : ""))));
@@ -322,7 +344,14 @@ public sealed class Gateway
         }
         if (!HasDownloadStep(doc))
             return ("the page carries no download step at all: no download button, no quality block, no server list", SiteFailureKind.Refused);
-        return (why, SiteFailureKind.MarkupChanged);
+        var buttons = doc.QuerySelectorAll("a[href]")
+            .Where(a => Discovery.ButtonLike(a))
+            .Select(a => Short(Abs(pageUrl, a)))
+            .Distinct()
+            .Take(3)
+            .ToList();
+        var where = buttons.Count > 0 ? " (its buttons point at: " + string.Join(", ", buttons) + ")" : "";
+        return (why + where, SiteFailureKind.MarkupChanged);
     }
 
     private static string Short(string url)
@@ -384,6 +413,8 @@ public sealed class Gateway
             url = actual;
 
             var doc = Html.Parse(Htmlish(response) ? response.Body : "");
+            LastFailurePage = response.Body;
+            LastFailureUrl = actual;
             var (file, why) = FinalFileHref(doc, url);
             if (why.Length > 0)
             {

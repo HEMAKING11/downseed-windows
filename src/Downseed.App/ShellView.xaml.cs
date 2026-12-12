@@ -765,6 +765,7 @@ public sealed partial class ShellView : UserControl
                     // Nothing in the queue loop may open a dialog: a modal between the plan and the rows is a
                     // batch that never starts. The reason is named once, after the rows are in.
                     Diag.Log("series: episode scan failed " + episodeNumber + " kind=" + episode.Kind);
+                    DumpFailurePage(episodeUrl);
                     dropped.Add(episodeNumber > 0 ? episodeNumber.ToString() : episodeUrl);
                     continue;
                 }
@@ -826,6 +827,26 @@ public sealed partial class ShellView : UserControl
         Diag.Log("series: folder=" + _settings.Folder + " files=" + FolderFileCount(_settings.Folder));
         LinkBox.Text = "";
         _pastedUrl = null;
+    }
+
+    /// <summary>
+    /// The page the site actually returned when a scan failed, written where the run can pick it up. Guessing
+    /// what a gateway handed back has cost more runs than anything else; this ends the guessing.
+    /// </summary>
+    private void DumpFailurePage(string url)
+    {
+        try
+        {
+            var page = _site.LastFailurePage;
+            if (string.IsNullOrEmpty(page)) return;
+            var dir = App.ShotsDir;
+            if (string.IsNullOrEmpty(dir)) return;
+            Directory.CreateDirectory(dir);
+            var path = Path.Combine(dir, "failed-page.html");
+            File.WriteAllText(path, page);
+            Diag.Log("series: failed page written " + path + " bytes=" + page.Length + " url=" + _site.LastFailureUrl + " asked=" + url);
+        }
+        catch (Exception ex) { Diag.Log("series: failed page not written " + ex.Message); }
     }
 
     /// <summary>The file's real length, or -1 when there is no file: a record's own size is a claim, not a fact.</summary>
@@ -931,6 +952,7 @@ public sealed partial class ShellView : UserControl
                     // A refused or broken scan is a moment, not a fact about the episode: caching the empty
                     // list made one transient failure leave that episode unpickable for the rest of the dialog.
                     Diag.Log("series: link scan failed url=" + url + " kind=" + scan.Kind + " why=" + scan.Message);
+                    DumpFailurePage(url);
                     return Array.Empty<QualityLink>();
                 }
                 var links = scan.Result.Links;
