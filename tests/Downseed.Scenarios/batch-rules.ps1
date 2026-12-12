@@ -600,8 +600,11 @@ function Start-SiteStub {
                 if ($path -eq '/download/') {
                     $n = '1'
                     if ($query -match 'ep=(\d+)') { $n = $Matches[1] }
+                    # Episode 2 is the dead-link fixture: its 480p address answers 404 every time, so the row
+                    # reaches a confirmed file_gone_404, while its 720p is alive for the explicit choice.
+                    $four80 = if ($n -eq '2') { $base + '/files/gone.mp4' } else { $base + '/file/' + $n + '?q=480' }
                     $html = '<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>تحميل الحلقة ' + $n + '</title></head><body>' +
-                            '<div class="quality" data-quality="480"><a href="' + $base + '/file/' + $n + '?q=480">تحميل 480</a></div>' +
+                            '<div class="quality" data-quality="480"><a href="' + $four80 + '">تحميل 480</a></div>' +
                             '<div class="quality" data-quality="720"><a href="' + $base + '/file/' + $n + '?q=720">تحميل 720</a></div>' +
                             '</body></html>'
                     Send-Html $ctx $html
@@ -628,6 +631,11 @@ function Start-SiteStub {
                              "<a class=""btn"" href=""$base/files/$ep.mp4"">تحميل الملف</a>" +
                              '</body></html>'
                     Send-Html $ctx $html
+                    continue
+                }
+                if ($path -eq '/files/gone.mp4') {
+                    # A real 404 for a file the page still lists: what the engine must treat as a dead file.
+                    Send-Html $ctx '<!DOCTYPE html><html><head><title>not here</title></head><body>لا يوجد شيء هنا</body></html>' 404
                     continue
                 }
                 if ($path -match '^/files/(\d+)\.mp4$') {
@@ -1821,6 +1829,148 @@ function Set-FolderThroughSettings([string]$good, $result, $labels) {
     return [pscustomobject]@{ Ok = $true; Step = 'settings view, change-location, picker, back to downloads'; Window = $window }
 }
 
+function Run-AltQuality {
+    # One episode whose 480p file is gone and whose 720p is alive, downloaded through the window. The row has
+    # to end as a confirmed dead file, offer the other quality as its one action, keep the original untouched
+    # when the offer is dismissed, and land the explicit choice beside it in the same series folder - not one
+    # series inside another. No blocked folder and no challenge are involved.
+    $result = New-Result 'alt-quality'
+    $app = $null
+    $root = Join-Path $env:TEMP ('downseed-quality-' + [guid]::NewGuid().ToString('N'))
+    try {
+        Reset-AppState
+        New-Item -ItemType Directory -Force -Path $root | Out-Null
+        Set-AppFolderSetting $root
+        $labels = @{ '<download-root>' = $root }
+        $result.Metrics['scope'] = 'episode 2: 480p answers 404, 720p alive; no blocked folder, no challenge'
+        $app = Start-App @()
+        $window = Get-AppWindow $app.Id
+        if ($null -eq $window) { return (Finish $result 'blocked' 'UI Automation could not attach to the app window') }
+        Start-Sleep -Seconds 3
+        Paste-And-Scan $window ($script:stub.Base + '/series.html')
+        $listed = Wait-Until { $script:boxes = Get-ByType $window ([System.Windows.Automation.ControlType]::CheckBox); $script:boxes.Count -gt 1 } 180 700
+        if (-not $listed) { return (Finish $result 'blocked' 'the local series page did not list two episodes') }
+        foreach ($box in $script:boxes) { try { if ((Get-ToggleState $box) -eq 'On') { Toggle-Element $box | Out-Null } } catch { } }
+        Start-Sleep -Milliseconds 800
+        try { Toggle-Element $script:boxes[1] | Out-Null } catch { }
+        Start-Sleep -Milliseconds 800
+        Choose-Quality $window '480p' | Out-Null
+        Start-Sleep -Seconds 2
+        $primary = Get-PrimaryButton $window
+        if ($null -eq $primary) { return (Finish $result 'fail' 'the batch download button was not in the dialog') }
+        Invoke-Element $primary | Out-Null
+
+        # The dead file has to be a confirmed fact on the row, not a slow failure.
+        # A row that stopped can be in the queue's jobs or in its history, so both are read as one list.
+        $dead = Wait-Until {
+            $f = Get-QueueFacts
+            $all = @($f.Jobs) + @($f.History)
+            $r = $all | Select-Object -First 1
+            $null -ne $r -and ([string]$r.status -match 'Failed|Paused') -and
+            ($null -ne $r.PSObject.Properties['reasonCode']) -and ([string]$r.reasonCode -match 'file_gone_4(04|10)')
+        } 240 1000
+        $facts = Get-QueueFacts
+        $first = @($facts.Jobs) + @($facts.History) | Select-Object -First 1
+        $firstId = if ($null -ne $first -and $null -ne $first.PSObject.Properties['id']) { [string]$first.id } else { '' }
+        $firstCode = if ($null -ne $first -and $null -ne $first.PSObject.Properties['reasonCode']) { [string]$first.reasonCode } else { 'reason code not in the queue file' }
+        $firstQuality = if ($null -ne $first -and $null -ne $first.PSObject.Properties['quality']) { [string]$first.quality } else { 'quality not in the queue file' }
+        $result.Metrics['rowAfterDead'] = if ($null -ne $first) { $first.title + ' ' + $first.status + ' ' + $firstQuality + ' ' + $firstCode } else { 'no row' }
+        if (-not $dead) { return (Finish $result 'fail' ('the 480p row never became a confirmed dead file; it is: ' + $result.Metrics['rowAfterDead'])) }
+
+        # The action the row offers, and nothing else, has to be the other quality.
+        $actions = Get-RowActions $window
+        $result.Metrics['rowActions'] = if ($actions.Count -gt 0) { $actions -join ' | ' } else { 'none' }
+        $qualityAction = $null
+        foreach ($b in (Get-ByType $window ([System.Windows.Automation.ControlType]::Button))) {
+            try { $n = $b.Current.Name; if ($n -and ($n -like '*غيّر الجودة*' -or $n -like '*another quality*')) { $qualityAction = $b; break } } catch { }
+        }
+        $result.Metrics['primaryActionIsOtherQuality'] = if ($null -ne $qualityAction) { 'yes: «غيّر الجودة» is on the row' } else { 'no: no change-quality action on the row' }
+        if ($null -eq $qualityAction) { return (Finish $result 'fail' ('the dead row does not offer the other quality; its actions are: ' + $result.Metrics['rowActions'])) }
+
+        # No automatic downgrade: still one row, still 480p, and nothing of the other quality on the disk.
+        $filesNow = @(if (Test-Path $root) { Get-ChildItem $root -File -Recurse -ErrorAction SilentlyContinue })
+        $rowsNow = @((Get-QueueFacts).Jobs) + @((Get-QueueFacts).History)
+        $result.Metrics['noAutoDowngrade'] = if ($filesNow.Count -eq 0 -and $rowsNow.Count -eq 1) { 'yes: one row, no file, nothing switched by itself' } else { 'no: ' + $filesNow.Count + ' file(s), ' + $rowsNow.Count + ' row(s)' }
+
+        # Dismissed: the original stays exactly as it was and nothing new appears.
+        $qualityAction = $null
+        foreach ($b in (Get-ByType $window ([System.Windows.Automation.ControlType]::Button))) {
+            try { $n = $b.Current.Name; if ($n -and ($n -like '*غيّر الجودة*' -or $n -like '*another quality*')) { $qualityAction = $b; break } } catch { }
+        }
+        if ($null -eq $qualityAction) { return (Finish $result 'fail' 'the change-quality action vanished before it could be pressed') }
+        Invoke-Element $qualityAction | Out-Null
+        $cancel = $null
+        $opened = Wait-Until {
+            $script:dialogCancel = $null
+            foreach ($b in (Get-ByType $window ([System.Windows.Automation.ControlType]::Button))) {
+                try { $n = $b.Current.Name; if ($n -and ($n -eq 'إلغاء' -or $n -eq 'Cancel')) { $script:dialogCancel = $b; break } } catch { }
+            }
+            $null -ne $script:dialogCancel
+        } 45 700
+        if (-not $opened) { return (Finish $result 'blocked' 'the other-quality offer never appeared, so its dismissal could not be judged') }
+        $cancel = $script:dialogCancel
+        Invoke-Element $cancel | Out-Null
+        Start-Sleep -Seconds 2
+        $rowsAfterCancel = @((Get-QueueFacts).Jobs) + @((Get-QueueFacts).History)
+        $sameAfterCancel = @($rowsAfterCancel | Where-Object { $null -ne $_.PSObject.Properties['id'] -and [string]$_.id -eq $firstId }).Count -eq 1
+        $filesAfterCancel = @(if (Test-Path $root) { Get-ChildItem $root -File -Recurse -ErrorAction SilentlyContinue })
+        $result.Metrics['cancelKeptOriginal'] = if ($rowsAfterCancel.Count -eq 1 -and $sameAfterCancel -and $filesAfterCancel.Count -eq 0) { 'yes: one row, same id, no file, nothing added' } else { 'no: ' + $rowsAfterCancel.Count + ' row(s), same id ' + $sameAfterCancel + ', ' + $filesAfterCancel.Count + ' file(s)' }
+
+        # Explicit choice: the other quality, and it lands beside the original's folder, not inside a second one.
+        $qualityAction = $null
+        foreach ($b in (Get-ByType $window ([System.Windows.Automation.ControlType]::Button))) {
+            try { $n = $b.Current.Name; if ($n -and ($n -like '*غيّر الجودة*' -or $n -like '*another quality*')) { $qualityAction = $b; break } } catch { }
+        }
+        if ($null -eq $qualityAction) { return (Finish $result 'fail' 'the change-quality action was not on the row after the dismissal') }
+        Invoke-Element $qualityAction | Out-Null
+        $go = $null
+        $offered = Wait-Until {
+            $script:dialogGo = $null
+            foreach ($b in (Get-ByType $window ([System.Windows.Automation.ControlType]::Button))) {
+                try { $n = $b.Current.Name; if ($n -and ($n -eq 'نزّل' -or $n -eq 'Download')) { $script:dialogGo = $b; break } } catch { }
+            }
+            $null -ne $script:dialogGo
+        } 45 700
+        if (-not $offered) { return (Finish $result 'blocked' 'the other-quality offer did not come back for the explicit choice') }
+        $go = $script:dialogGo
+        Invoke-Element $go | Out-Null
+
+        $second = Wait-Until { (@((Get-QueueFacts).Jobs) + @((Get-QueueFacts).History)).Count -ge 2 } 120 1000
+        $landed = Wait-Until { (Test-Path $root) -and @(Get-ChildItem $root -File -Recurse -ErrorAction SilentlyContinue).Count -ge 1 } 180 1000
+        $factsEnd = Get-QueueFacts
+        $rowsEnd = @($factsEnd.Jobs) + @($factsEnd.History)
+        $files = @(if (Test-Path $root) { Get-ChildItem $root -File -Recurse -ErrorAction SilentlyContinue })
+        $result.Metrics['rowsAfterChoice'] = ($rowsEnd | ForEach-Object {
+            $q = if ($null -ne $_.PSObject.Properties['quality']) { [string]$_.quality } else { '?' }
+            ($_.title + ' ' + $_.status + ' ' + $q)
+        }) -join ' ; '
+        $originalStillThere = @($rowsEnd | Where-Object { $null -ne $_.PSObject.Properties['id'] -and [string]$_.id -eq $firstId }).Count -eq 1
+        $result.Metrics['originalKept'] = if ($originalStillThere) { 'yes' } else { 'no' }
+        if (-not $landed) { return (Finish $result 'fail' ('the explicit other quality never landed a file; rows: ' + $result.Metrics['rowsAfterChoice'])) }
+        $expectedSha = $script:stub.PayloadSha256
+        $landedSha = (Get-FileHash -Algorithm SHA256 -Path $files[0].FullName).Hash.ToLower()
+        $result.Metrics['explicitFileShaMatches'] = if ($landedSha -eq $expectedSha) { 'yes' } else { 'no' }
+        $rel = $files[0].FullName.Substring($root.Length).TrimStart([char]92, [char]47)
+        $result.Metrics['landedRelativeToRoot'] = '<download-root>' + [char]92 + $rel
+        $segments = @($rel.Split([char]92))
+        # Sibling, not nested: one series folder and the file, so no second copy of the series name.
+        $result.Metrics['exactSiblingDestination'] = if ($segments.Count -eq 2) { 'yes: one series folder and the file' } else { 'no: ' + $segments.Count + ' path segments' }
+        $result.Metrics['noDuplicateSeriesFolder'] = if (($segments.Count -ge 2) -and ($segments[0] -eq $segments[1])) { 'no: the series name repeats' } else { 'yes' }
+        Save-Frame $window (Join-Path $OutDir 'alt-quality.png')
+        if (-not $second) { return (Finish $result 'fail' ('the explicit choice added no row; rows: ' + $result.Metrics['rowsAfterChoice'])) }
+        if (-not $originalStillThere) { return (Finish $result 'fail' 'the original row was replaced by the other quality instead of kept') }
+        if ($result.Metrics['exactSiblingDestination'] -notlike 'yes*') { return (Finish $result 'fail' ('the file did not land beside the original: ' + $result.Metrics['landedRelativeToRoot'])) }
+        if ($landedSha -ne $expectedSha) { return (Finish $result 'fail' 'the file landed but its bytes are not the server bytes') }
+        return (Finish $result 'pass' ('dead 480p row offered the other quality, dismissal changed nothing, the explicit choice landed ' + $files[0].Name + ' at ' + $files[0].Length + ' bytes beside the original with the server sha256'))
+    } catch {
+        Write-Log $result ('EXCEPTION ' + $_)
+        return (Finish $result 'fail' ('the scenario threw: ' + $_))
+    } finally {
+        Stop-Hard $app
+        Remove-Item $root -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
 function Find-PickerTarget($appWindow) {
     # Found by what it holds, and the census is kept either way so a miss is a fact: class name and control
     # counts only, never a window title, a path or any text.
@@ -2066,6 +2216,7 @@ if (Should 'picker-probe') { $results.Add((Run-PickerProbe)) | Out-Null }
 if (Should 'settings-picker-route') { $results.Add((Run-SettingsPickerRoute)) | Out-Null }
 if (Should 'save-path-retarget-settings') { $results.Add((Run-SavePathRetargetSettings)) | Out-Null }
 if (Should 'picker-confirm') { $results.Add((Run-PickerConfirm)) | Out-Null }
+if (Should 'alt-quality') { $results.Add((Run-AltQuality)) | Out-Null }
 try { Stop-Job $script:stub.Job -ErrorAction SilentlyContinue } catch { }
 try { Remove-Job $script:stub.Job -Force -ErrorAction SilentlyContinue } catch { }
 
