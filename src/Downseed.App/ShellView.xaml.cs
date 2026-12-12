@@ -2233,7 +2233,7 @@ public sealed partial class ShellView : UserControl
         Diag.Log("series film: quality picked=" + qualityPicked + " at " + clock.ElapsedMilliseconds + "ms");
         await Task.Delay(1600);
 
-        var pressed = ClickByName(_text["series.downloadNeutral"]) || ClickByName(_text["series.download"]);
+        var pressed = ClickByNamePrefix(_text["series.downloadNeutral"]) || ClickByName(_text["series.download"]);
         Diag.Log("series film: press=" + pressed + " at " + clock.ElapsedMilliseconds + "ms");
         var running = await WaitForRunningAsync(40000);
         Diag.Log("series film: running=" + running + " rows=" + _rows.Count + " at " + clock.ElapsedMilliseconds + "ms");
@@ -2546,6 +2546,15 @@ public sealed partial class ShellView : UserControl
     }
 
     private bool ClickByName(string name) => ClickWhere(b => AutomationProperties.GetName(b) == name || (b.Content as string) == name);
+
+    /// <summary>A button whose words begin with this: the batch primary carries its count after the verb.</summary>
+    private bool ClickByNamePrefix(string prefix)
+        => ClickWhere(b =>
+        {
+            var label = AutomationProperties.GetName(b);
+            if (label.Length == 0) label = b.Content as string ?? "";
+            return label.StartsWith(prefix, StringComparison.Ordinal);
+        });
 
     private bool ClickByTag(string tag) => ClickWhere(b => b.Tag as string == tag);
 
