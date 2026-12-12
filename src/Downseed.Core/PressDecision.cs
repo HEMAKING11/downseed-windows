@@ -44,7 +44,12 @@ public static class Press
         // Nothing was ever written when the folder itself was the problem: the engine sets no part path in that
         // case, so there are provably no bytes and no part file to recover - not merely a counter that reads 0.
         // Every other row is treated as if it holds data, because the window cannot prove otherwise.
-        var folderStop = reasonCode is "save_path_blocked" or "name_no_room";
-        return bytesDone == 0 && folderStop ? PressOutcome.ReplaceEmpty : PressOutcome.KeepOldFolder;
+        // Only one reason is provably empty. `save_path_blocked` is set in exactly two places in the engine - a
+        // folder that could not be created when the row was added, and a restart whose part path is empty - and
+        // in both the row has no part file at all. `name_no_room` is NOT that: it is also thrown when the final
+        // name cannot be found at commit time, on a row whose bytes are all on disk. So a row carrying it keeps
+        // its folder, whatever its counter says.
+        var provablyEmpty = reasonCode == "save_path_blocked";
+        return bytesDone == 0 && provablyEmpty ? PressOutcome.ReplaceEmpty : PressOutcome.KeepOldFolder;
     }
 }

@@ -2119,11 +2119,24 @@ public sealed partial class ShellView : UserControl
             catch (Exception ex)
             {
                 Diag.Log("press: add at the new folder failed type=" + ex.GetType().Name + "; restoring the old row");
-                var restored = await _engine.AddAsync(request with { Folder = row.Folder });
-                BatchNote.Text = _text["press.replaceFailed"];
-                BatchNote.Visibility = Visibility.Visible;
-                Say(BatchNote);
-                return restored;
+                try
+                {
+                    var restored = await _engine.AddAsync(request with { Folder = row.Folder });
+                    BatchNote.Text = _text["press.replaceFailed"];
+                    BatchNote.Visibility = Visibility.Visible;
+                    Say(BatchNote);
+                    return restored;
+                }
+                catch (Exception again)
+                {
+                    // Both folders refused. Nothing is represented on the row list any more, and the press must not
+                    // vanish silently: the line says so and the log carries the two types, never a message.
+                    Diag.Log("press: restoring the old row also failed type=" + again.GetType().Name);
+                    BatchNote.Text = _text["press.replaceLost"];
+                    BatchNote.Visibility = Visibility.Visible;
+                    Say(BatchNote);
+                    return null;
+                }
             }
         }
         // Retry, never remove. The engine's restart clears the restore verdict, gives every budget back, keeps the

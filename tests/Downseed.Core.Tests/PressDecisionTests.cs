@@ -38,7 +38,8 @@ public class PressDecisionTests
         // A counter that reads zero is not proof: the window cannot see the part file. Only a folder stop, where
         // the engine never set a part path at all, is provably empty.
         Assert.Equal(PressOutcome.KeepOldFolder, Press.Decide(Old, New, 0, "no_file", false, true));
-        Assert.Equal(PressOutcome.ReplaceEmpty, Press.Decide(Old, New, 0, "name_no_room", false, true));
+        // name_no_room is also thrown at commit time, on a row whose bytes are all on disk: never replaceable.
+        Assert.Equal(PressOutcome.KeepOldFolder, Press.Decide(Old, New, 0, "name_no_room", false, true));
     }
 
     [Fact]
