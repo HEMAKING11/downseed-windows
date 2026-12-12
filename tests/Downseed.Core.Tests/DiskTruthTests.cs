@@ -91,7 +91,9 @@ public class DiskTruthTests
         var folder = Path.Combine(root, "out");
         Directory.CreateDirectory(folder);
         await using var manager = new DownloadManager(
-            new EngineSettings { Folder = folder, FilesAtOnce = 3, Connections = 2 }, Path.Combine(root, "queue.json"));
+            // One connection per job: the fixture server answers one connection at a time, and the thing under
+            // test is the file name in one folder, not the segmented path.
+            new EngineSettings { Folder = folder, FilesAtOnce = 3, Connections = 1 }, Path.Combine(root, "queue.json"));
         await manager.StartAsync();
 
         // The same show, the same folder, three episodes named the way the dialog names them.
