@@ -450,7 +450,7 @@ function Invoke-Pass([string]$lang) {
     if ($script:appDead) { End-Task 'skipped' 'the app died earlier in the walk'; return }
     try {
         $checks = Find-All $script:window ([System.Windows.Automation.ControlType]::CheckBox)
-        $n = [Math]::Min(3, $checks.Count)
+        $n = [Math]::Min(4, $checks.Count)
         for ($i = 0; $i -lt $n; $i++) {
             try { $checks[$i].GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle(); $script:clicks++; Ev 'click' ('tick row ' + ($i + 1)) 'toggled' } catch { if (-not $script:appDead) { Ev 'click' ('tick row ' + ($i + 1)) $_.Exception.Message $false } }
             Assert-Alive ('ticking row ' + ($i + 1))
@@ -468,7 +468,7 @@ function Invoke-Pass([string]$lang) {
         $primary = BtnRegex $script:window '^نزّل( \d+)?$|^Download( \d+)?$'
         if ($null -ne $primary) { Ev 'state' 'the primary after three ticks' ($primary.Current.Name + ' enabled=' + $primary.Current.IsEnabled) }
         Save-Frame '05-three-ticked'
-        End-Task 'pass' ('ticked ' + $n)
+        End-Task 'pass' ('ticked ' + $n + ' episodes, one at a time, checking the process after each')
     } catch { Save-Frame '05-exception'; End-Task 'fail' ('threw: ' + $_.Exception.Message) }
     }
 
