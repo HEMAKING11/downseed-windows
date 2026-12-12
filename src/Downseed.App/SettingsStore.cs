@@ -33,16 +33,19 @@ public static class SettingsStore
         return new AppSettings();
     }
 
-    public static void Save(AppSettings settings)
+    /// <summary>True when the settings reached the disk. A caller that shows "saved" must check this first.</summary>
+    public static bool Save(AppSettings settings)
     {
         try
         {
             Directory.CreateDirectory(System.IO.Path.GetDirectoryName(Path)!);
             File.WriteAllText(Path, JsonSerializer.Serialize(settings, new JsonSerializerOptions { WriteIndented = true }));
+            return true;
         }
         catch
         {
             // Failing to persist is reported by the caller's own note, not by a crash.
+            return false;
         }
     }
 }

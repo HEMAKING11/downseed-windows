@@ -234,22 +234,24 @@
               </StackPanel>
             </Border>
 
-            <Border Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="10" Padding="16">
+            <Expander x:Name="AdvancedExpander" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                      Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="10" Padding="16">
+              <Expander.Header>
+                <TextBlock x:Name="AdvancedHeader" FontSize="12" Foreground="{StaticResource TextSecondary}" />
+              </Expander.Header>
               <StackPanel Spacing="12">
+                <TextBlock x:Name="AdvancedWarning" FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" />
                 <StackPanel Spacing="6">
                   <TextBlock x:Name="SettingsConnectionsLabel" FontSize="12" Foreground="{StaticResource TextSecondary}" />
-                  <NumberBox AutomationProperties.Name="عدد الاتصالات" FontFamily="Segoe UI Variable Text, Segoe UI" x:Name="ConnectionsBox" Minimum="1" Maximum="16" SpinButtonPlacementMode="Compact" Width="140" HorizontalAlignment="Left" />
+                  <NumberBox AutomationProperties.Name="عدد الاتصالات" FontFamily="Segoe UI Variable Text, Segoe UI" x:Name="ConnectionsBox" Minimum="1" Maximum="16" SpinButtonPlacementMode="Compact" Width="140" HorizontalAlignment="Left" ValueChanged="AdvancedSetting_Changed" />
                 </StackPanel>
                 <StackPanel Spacing="6">
                   <TextBlock x:Name="SettingsFilesLabel" FontSize="12" Foreground="{StaticResource TextSecondary}" />
-                  <NumberBox AutomationProperties.Name="عدد الملفات في نفس الوقت" FontFamily="Segoe UI Variable Text, Segoe UI" x:Name="FilesBox" Minimum="1" Maximum="6" SpinButtonPlacementMode="Compact" Width="140" HorizontalAlignment="Left" />
+                  <NumberBox AutomationProperties.Name="عدد الملفات في نفس الوقت" FontFamily="Segoe UI Variable Text, Segoe UI" x:Name="FilesBox" Minimum="1" Maximum="6" SpinButtonPlacementMode="Compact" Width="140" HorizontalAlignment="Left" ValueChanged="AdvancedSetting_Changed" />
                 </StackPanel>
-                <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                  <Button x:Name="SaveSettingsButton" AutomationProperties.Name="حفظ الإعدادات" Height="32" MinWidth="96" CornerRadius="7" Click="SaveSettings_Click" />
-                  <TextBlock x:Name="SavedNote" FontSize="12" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" Visibility="Collapsed" />
-                </StackPanel>
+                <TextBlock x:Name="SavedNote" FontSize="12" Foreground="{StaticResource TextSecondary}" Visibility="Collapsed" TextWrapping="Wrap" />
               </StackPanel>
-            </Border>
+            </Expander>
           </StackPanel>
         </Grid>
       </Grid>

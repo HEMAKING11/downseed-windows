@@ -245,7 +245,8 @@ public sealed partial class ShellView : UserControl
         SettingsConnectionsLabel.Text = _text["settings.connections"];
         SettingsFilesLabel.Text = _text["settings.filesAtOnce"];
         FolderButton.Content = _text["settings.folder.change"];
-        SaveSettingsButton.Content = _text["settings.save"];
+        AdvancedHeader.Text = _text["settings.advanced"];
+        AdvancedWarning.Text = _text["settings.advancedWarning"];
         FolderText.Text = _settings.Folder;
         ConnectionsBox.Value = _settings.Connections;
         FilesBox.Value = _settings.FilesAtOnce;
@@ -265,7 +266,7 @@ public sealed partial class ShellView : UserControl
         if (sender is not Button button) return;
         var language = (button.Tag as string) == "en" ? UiLanguage.English : UiLanguage.Arabic;
         _saved = _saved with { Language = language == UiLanguage.English ? "en" : "ar" };
-        SettingsStore.Save(_saved);
+        ReportSave(SettingsStore.Save(_saved));
         _text = new Text(language);
         ApplyLanguage();
     }
@@ -846,22 +847,33 @@ public sealed partial class ShellView : UserControl
         if (folder is null) return;
         _settings = _settings with { Folder = folder.Path };
         _saved = _saved with { Folder = folder.Path };
-        SettingsStore.Save(_saved);
+        ReportSave(SettingsStore.Save(_saved));
         FolderText.Text = _settings.Folder;
     }
 
-    private void SaveSettings_Click(object sender, RoutedEventArgs e)
+    /// <summary>
+    /// Every setting applies the moment it changes. There is no Save button, so there is no way to walk away
+    /// from a change that never reached the disk, and a write that fails says so instead of claiming success.
+    /// </summary>
+    private void AdvancedSetting_Changed(NumberBox sender, NumberBoxValueChangedEventArgs args)
     {
+        if (double.IsNaN(ConnectionsBox.Value) || double.IsNaN(FilesBox.Value)) return;
         _settings = _settings with
         {
-            Folder = _settings.Folder,
-            Connections = (int)Math.Clamp(double.IsNaN(ConnectionsBox.Value) ? 4 : ConnectionsBox.Value, 1, 16),
-            FilesAtOnce = (int)Math.Clamp(double.IsNaN(FilesBox.Value) ? 2 : FilesBox.Value, 1, 6),
+            Connections = (int)Math.Clamp(ConnectionsBox.Value, 1, 16),
+            FilesAtOnce = (int)Math.Clamp(FilesBox.Value, 1, 6),
         };
         _engine.ApplySettings(_settings);
-        _saved = _saved with { Folder = _settings.Folder, Connections = _settings.Connections, FilesAtOnce = _settings.FilesAtOnce };
-        SettingsStore.Save(_saved);
-        SavedNote.Text = _text["settings.saved"];
+        _saved = _saved with { Connections = _settings.Connections, FilesAtOnce = _settings.FilesAtOnce };
+        ReportSave(SettingsStore.Save(_saved));
+    }
+
+    private void ReportSave(bool saved)
+    {
+        SavedNote.Text = saved ? _text["settings.saved"] : _text["settings.saveFailed"];
+        SavedNote.Foreground = saved
+            ? (Brush)Application.Current.Resources["TextSecondary"]
+            : (Brush)Application.Current.Resources["ErrorText"];
         SavedNote.Visibility = Visibility.Visible;
     }
 
