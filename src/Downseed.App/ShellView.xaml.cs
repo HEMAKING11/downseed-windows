@@ -2114,9 +2114,14 @@ public sealed partial class ShellView : UserControl
         }
         if (outcome == PressOutcome.Retarget)
         {
-            // The engine's retarget call is not in this build yet. Until it is, the press retries in the row's own
-            // folder: safe, keeps the record, and visible in the log as the one route still waiting on the engine.
-            Diag.Log("press: retarget wanted, engine has no retarget call in this build; retrying in the old folder");
+            // The engine's retarget call is not in this build yet. The press asked for a different folder, so
+            // retrying in the old one would be doing something other than what was asked: the row is left exactly
+            // as it is and the line says why nothing happened.
+            Diag.Log("press: retarget wanted, engine has no retarget call in this build; row left untouched");
+            BatchNote.Text = _text["press.retargetUnavailable"];
+            BatchNote.Visibility = Visibility.Visible;
+            Say(BatchNote);
+            return row;
         }
         // Retry, never remove. The engine's restart clears the restore verdict, gives every budget back, keeps the
         // bytes already on disk and re-creates a folder that was blocked; removing the row instead would drop its
