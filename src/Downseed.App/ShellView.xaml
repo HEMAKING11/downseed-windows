@@ -105,7 +105,7 @@
               </ListView.ItemContainerStyle>
               <ListView.ItemTemplate>
                 <DataTemplate x:DataType="core:DownloadRowVm">
-                  <Border x:Name="Card" Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}" BorderThickness="1"
+                  <Border x:Name="Card" Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}" BorderThickness="1,1,1,0"
                           CornerRadius="10" Padding="12,10,12,8" PointerEntered="Card_PointerEntered" PointerExited="Card_PointerExited"
                           DoubleTapped="Card_DoubleTapped" RightTapped="Card_RightTapped" Height="80">
                     <Grid RowSpacing="8">

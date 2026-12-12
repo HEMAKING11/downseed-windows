@@ -674,6 +674,42 @@ public sealed partial class ShellView : UserControl
         await RunActionAsync(vm, button.Tag as string ?? "");
     }
 
+    /// <summary>A finished download whose file vanished: fetch a fresh direct link and start it again, for real.</summary>
+    private async Task RedownloadAsync(DownloadRowVm vm)
+    {
+        var row = vm.Row;
+        if (row.PageUrl.Length == 0)
+        {
+            await ShowMessageAsync(_text["redownload.noLink"]);
+            return;
+        }
+        try
+        {
+            var fresh = await _engine.FreshLinkAsync(row.PageUrl, row.Quality);
+            if (string.IsNullOrEmpty(fresh))
+            {
+                await ShowMessageAsync(_text["redownload.noLink"]);
+                return;
+            }
+            await _engine.AddAsync(new DownloadRequest
+            {
+                Url = fresh,
+                PageUrl = row.PageUrl,
+                Title = row.Title,
+                Quality = row.Quality,
+                Referer = row.PageUrl,
+                Folder = _settings.Folder,
+                PosterUrl = row.PosterUrl,
+                GroupKey = row.GroupKey,
+            });
+        }
+        catch (Exception ex)
+        {
+            Diag.Log("redownload failed " + ex.GetType().Name + " " + ex.Message);
+            await ShowMessageAsync(_text["redownload.failed"]);
+        }
+    }
+
     private async Task RunActionAsync(DownloadRowVm vm, string action)
     {
         switch (action)
@@ -710,6 +746,9 @@ public sealed partial class ShellView : UserControl
                 break;
             case "delete":
                 await DeleteRowAsync(vm);
+                break;
+            case "redownload":
+                await RedownloadAsync(vm);
                 break;
         }
     }

@@ -72,9 +72,14 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     /// </summary>
     private bool DoneWithReason => _row.State == DownloadState.Done && HasReasonRaw;
 
+    /// <summary>A finished download whose file is no longer on the machine: a warning, not a completion.</summary>
+    public bool FileGone => DoneWithReason && _row.ReasonCode == "file_gone";
+
     public bool HasReason => HasReasonRaw && !DoneWithReason;
 
-    public string StatusText => DoneWithReason
+    public string StatusText => FileGone
+        ? _text["status.fileGone"]
+        : DoneWithReason
         ? ReasonText
         : _text.IsArabic
             ? (string.IsNullOrWhiteSpace(_row.StatusLine) ? _text["status." + _row.StatusKey] : _row.StatusLine)
@@ -84,7 +89,7 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     public string StatusTone => _row.State switch
     {
         DownloadState.Failed => "error",
-        DownloadState.Done => "done",
+        DownloadState.Done => FileGone ? "warning" : "done",
         _ => "normal",
     };
 
@@ -109,6 +114,7 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     /// <summary>The one action the row offers outside the menu: pause, resume or retry.</summary>
     public string PrimaryAction => _row.State switch
     {
+        DownloadState.Done when FileGone => "redownload",
         DownloadState.Failed => "retry",
         DownloadState.Paused or DownloadState.Pausing => "resume",
         DownloadState.Running or DownloadState.Retrying => "pause",
@@ -124,6 +130,7 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         "pause" => "row.pause",
         "resume" => "row.resume",
         "retry" => "row.retry",
+        "redownload" => "row.redownload",
         _ => "row.openFolder",
     }];
 
@@ -135,6 +142,7 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         "resume" => "\uE768",
         "retry" => "\uE72C",
         "openfile" => "\uE8E5",
+        "redownload" => "\uE896",
         _ => "",
     };
 
@@ -200,7 +208,7 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         nameof(ShowPause), nameof(ShowResume), nameof(ShowRetry), nameof(ShowCancel), nameof(ShowOpenFolder),
         nameof(ShowProgressBar), nameof(BarFraction), nameof(IsActive), nameof(AttemptText), nameof(HasAttempt), nameof(ReasonText), nameof(HasReason),
         nameof(PosterUrl), nameof(HasPoster), nameof(PosterLetter), nameof(EpisodeLabel), nameof(HasEpisodeLabel), nameof(Folder),
-        nameof(PrimaryAction), nameof(HasPrimaryAction), nameof(PrimaryGlyph), nameof(PercentOrEmpty), nameof(HasPercent), nameof(HasMeta), nameof(PrimaryActionName), nameof(ProgressAutomationName), nameof(ShowVerifyingBar), nameof(VerifyingText), nameof(HasVerifyingText), nameof(MetaText), nameof(MetaLine),
+        nameof(PrimaryAction), nameof(HasPrimaryAction), nameof(PrimaryGlyph), nameof(PercentOrEmpty), nameof(HasPercent), nameof(HasMeta), nameof(PrimaryActionName), nameof(ProgressAutomationName), nameof(ShowVerifyingBar), nameof(VerifyingText), nameof(FileGone), nameof(HasVerifyingText), nameof(MetaText), nameof(MetaLine),
     };
 
     private void Raise([CallerMemberName] string? name = null)

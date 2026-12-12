@@ -51,12 +51,14 @@ public sealed partial class ToneToBrushConverter : IValueConverter
     private static readonly SolidColorBrush Error = new(Microsoft.UI.ColorHelper.FromArgb(255, 229, 72, 77));
     private static readonly SolidColorBrush Done = new(Microsoft.UI.ColorHelper.FromArgb(255, 140, 148, 158));
     private static readonly SolidColorBrush Normal = new(Microsoft.UI.ColorHelper.FromArgb(255, 176, 183, 192));
+    private static readonly SolidColorBrush Warning = new(Microsoft.UI.ColorHelper.FromArgb(255, 224, 163, 62));
 
     public object Convert(object value, Type targetType, object parameter, string language)
         => (value as string) switch
         {
             "error" => Error,
             "done" => Done,
+            "warning" => Warning,
             _ => Normal,
         };
 
