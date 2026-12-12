@@ -61,6 +61,9 @@ public sealed partial class ShellView : UserControl
 
     }
 
+    /// <summary>The last accessible name written to the batch footer, so a tick does not rewrite an unchanged one.</summary>
+    private string _footerName = "";
+
     /// <summary>The episodes the planner left out of the last batch press, for the one sentence after it.</summary>
     private List<string> _batchSkipped = new();
 
@@ -970,7 +973,12 @@ public sealed partial class ShellView : UserControl
             // The line is one press that takes the whole season or gives it back, and it says which it will do.
             // The toggle says what it will do to the selection, not what it takes away: «اختار حلقات معينة»
             // is how a person who wants three episodes gets there, «شيل الكل» read like a destructive act.
-            AutomationProperties.SetName(footerButton, (allTicked ? _text["series.pickSome"] : _text["series.pickAll"]) + " · " + footer.Text);
+            var footerName = (allTicked ? _text["series.pickSome"] : _text["series.pickAll"]) + " · " + footer.Text;
+            if (footerName != _footerName)
+            {
+                _footerName = footerName;
+                AutomationProperties.SetName(footerButton, footerName);
+            }
             // A ticked row that cannot deliver the chosen quality says so, and is not counted.
             foreach (var row in rows)
             {
@@ -986,10 +994,12 @@ public sealed partial class ShellView : UserControl
             }
             if (dialog is not null)
             {
-                dialog.IsPrimaryButtonEnabled = chosen > 0 && chosenQuality.Length > 0;
-                dialog.PrimaryButtonText = chosen == 0
+                var enabled = chosen > 0 && chosenQuality.Length > 0;
+                var primaryText = chosen == 0
                     ? _text["series.downloadNeutral"]
                     : string.Format(_text["series.downloadCount"], chosen);
+                if (dialog.IsPrimaryButtonEnabled != enabled) dialog.IsPrimaryButtonEnabled = enabled;
+                if (dialog.PrimaryButtonText != primaryText) dialog.PrimaryButtonText = primaryText;
             }
         }
 
@@ -1080,12 +1090,9 @@ public sealed partial class ShellView : UserControl
                 // The number and the words live inside the box, so the whole row is the hit target: a person
                 // clicking «حلقة 1» expects the box to tick, and a 20px square is a target to miss.
                 var labelText = new TextBlock { Text = label, FontSize = 13, VerticalAlignment = VerticalAlignment.Center };
-                var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
-                content.Children.Add(number);
-                content.Children.Add(labelText);
                 var box = new CheckBox
                 {
-                    Content = content,
+                    Content = label,
                     FontSize = 13,
                     Tag = episode,
                     MinHeight = 28,
@@ -1124,8 +1131,8 @@ public sealed partial class ShellView : UserControl
                 }
 
                 box.Click += async (_, _) => await OnTick(episode, box);
-                Grid.SetColumn(box, 0);
-                Grid.SetColumnSpan(box, 2);
+                Grid.SetColumn(box, 1);
+                grid.Children.Add(number);
                 grid.Children.Add(box);
                 grid.Children.Add(escape is not null ? escape : note);
                 if (escape is not null)
