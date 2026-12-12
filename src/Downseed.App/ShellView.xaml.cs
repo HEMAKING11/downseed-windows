@@ -684,32 +684,32 @@ public sealed partial class ShellView : UserControl
     /// </summary>
     private async Task<List<EpisodePick>?> PickEpisodesAsync(SeriesResult series)
     {
-        var panel = new StackPanel { Spacing = 4 };
-        var rows = new List<(EpisodeInfo Episode, CheckBox Box, Button? Escape)>();
-        var sizes = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
-        var qualities = new Dictionary<string, IReadOnlyList<QualityLink>>(StringComparer.OrdinalIgnoreCase);
+        var panel = new StackPanel { Spacing = 2 };
+        var rows = new List<(EpisodeInfo Episode, CheckBox Box, TextBlock Number, TextBlock Note, Button? Escape)>();
+        var linksOf = new Dictionary<string, IReadOnlyList<QualityLink>>(StringComparer.OrdinalIgnoreCase);
         var ticked = new List<EpisodeInfo>();
         var loading = new TextBlock { Text = "", FontSize = 12, Foreground = (Brush)Application.Current.Resources["TextSecondary"], TextWrapping = TextWrapping.Wrap };
-        var footer = new TextBlock { FontSize = 12, Foreground = (Brush)Application.Current.Resources["TextPrimary"], TextWrapping = TextWrapping.Wrap };
-        var qualityBox = new ComboBox { FontSize = 13, HorizontalAlignment = HorizontalAlignment.Stretch, IsEnabled = false };
-        AutomationProperties.SetName(qualityBox, _text["series.quality"]);
-        var qualityRow = new StackPanel { Spacing = 4, Visibility = Visibility.Collapsed };
-        qualityRow.Children.Add(new TextBlock { Text = _text["series.quality"], FontSize = 12, Foreground = (Brush)Application.Current.Resources["TextSecondary"] });
-        qualityRow.Children.Add(qualityBox);
+        var footer = new TextBlock { FontSize = 12, Foreground = (Brush)Application.Current.Resources["TextPrimary"] };
+        var footerButton = new Button { Content = footer, Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), BorderThickness = new Thickness(0), Padding = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Left };
+        AutomationProperties.SetName(footerButton, _text["series.pickAll"]);
+        var qualityButton = new Button { Content = _text["series.chooseQuality"], FontSize = 13, MinHeight = 32, MinWidth = 160, HorizontalAlignment = HorizontalAlignment.Stretch };
+        AutomationProperties.SetName(qualityButton, _text["series.quality"]);
+        var chosenQuality = "";
 
         ContentDialog? dialog = null;
         var gate = new SemaphoreSlim(3);
+        var all = new List<EpisodeInfo>();
 
-        async Task<IReadOnlyList<QualityLink>> QualitiesOf(string url)
+        async Task<IReadOnlyList<QualityLink>> LinksOf(string url)
         {
-            if (qualities.TryGetValue(url, out var known)) return known;
+            if (linksOf.TryGetValue(url, out var known)) return known;
             await gate.WaitAsync();
             try
             {
-                if (qualities.TryGetValue(url, out known)) return known;
+                if (linksOf.TryGetValue(url, out known)) return known;
                 var scan = await _site.ScanAsync(url);
                 var links = scan.Ok && scan.Result is not null ? scan.Result.Links : Array.Empty<QualityLink>();
-                qualities[url] = links;
+                linksOf[url] = links;
                 return links;
             }
             finally
@@ -718,31 +718,43 @@ public sealed partial class ShellView : UserControl
             }
         }
 
-        void RefreshFooter()
+        // What will actually download, asked of the same planner the press uses, so the count, the total and
+        // the rows can never disagree with what lands on the disk.
+        BatchPlan PlanOf()
         {
-            var count = ticked.Count;
-            var chosen = qualityBox.SelectedItem as string ?? "";
-            long total = 0;
-            var known = 0;
-            foreach (var episode in ticked)
+            var input = ticked.Select(e => (e.Url, e.Number, linksOf.TryGetValue(e.Url, out var l)
+                ? l.Select(x => (x.Quality, x.SizeBytes)).ToList()
+                : new List<(string, long)>()));
+            return BatchPlanner.Plan(input, chosenQuality);
+        }
+
+        void Refresh()
+        {
+            var plan = PlanOf();
+            var sizeKnown = ticked.All(e => linksOf.ContainsKey(e.Url));
+            footer.Text = chosenQuality.Length == 0
+                ? string.Format(_text["series.count"], all.Count)
+                : string.Format(_text["series.picked"], plan.Count, all.Count,
+                    sizeKnown ? Fmt.Size(plan.TotalBytes, _text.Language) : _text["series.calculating"]);
+            // A ticked row that cannot deliver the chosen quality says so, and is not counted.
+            foreach (var row in rows)
             {
-                if (!qualities.TryGetValue(episode.Url, out var links) || links.Count == 0) continue;
-                var link = chosen.Length > 0
-                    ? links.FirstOrDefault(l => string.Equals(l.Quality, chosen, StringComparison.OrdinalIgnoreCase))
-                    : links[0];
-                if (link is null) continue;
-                total += link.SizeBytes;
-                known++;
+                if (chosenQuality.Length == 0 || row.Box.IsChecked != true)
+                {
+                    row.Note.Text = "";
+                    continue;
+                }
+                var links = linksOf.TryGetValue(row.Episode.Url, out var l) ? l : null;
+                if (links is null) { row.Note.Text = ""; continue; }
+                var has = links.Any(x => string.Equals(x.Quality, chosenQuality, StringComparison.OrdinalIgnoreCase));
+                row.Note.Text = has ? "" : _text["series.noQuality"];
             }
-            footer.Text = count == 0
-                ? (rows.Count > 0 ? string.Format(_text["series.count"], rows.Count) + " · " + _text["series.pickNothing"] : _text["series.pickNothing"])
-                : string.Format(_text["series.picked"], count, known > 0 ? Fmt.Size(total, _text.Language) : _text["series.calculating"]);
             if (dialog is not null)
             {
-                dialog.IsPrimaryButtonEnabled = count > 0 && qualityBox.SelectedIndex >= 0;
-                dialog.PrimaryButtonText = count == 0
+                dialog.IsPrimaryButtonEnabled = plan.Count > 0;
+                dialog.PrimaryButtonText = plan.Count == 0
                     ? _text["series.downloadNeutral"]
-                    : string.Format(_text["series.downloadCount"], count);
+                    : string.Format(_text["series.downloadCount"], plan.Count);
             }
         }
 
@@ -751,46 +763,76 @@ public sealed partial class ShellView : UserControl
             if (box.IsChecked == true)
             {
                 if (!ticked.Contains(episode)) ticked.Add(episode);
-                var links = await QualitiesOf(episode.Url);
-                if (links.Count > 0 && qualityBox.Items.Count == 0)
-                {
-                    foreach (var link in links) qualityBox.Items.Add(link.Quality);
-                    qualityBox.IsEnabled = true;
-                    qualityRow.Visibility = Visibility.Visible;
-                }
             }
             else
             {
                 ticked.Remove(episode);
             }
-            RefreshFooter();
+            Refresh();
+            await LinksOf(episode.Url);
+            Refresh();
         }
+
+        void SetAll(bool on)
+        {
+            foreach (var row in rows)
+            {
+                if (!row.Box.IsEnabled) continue;
+                row.Box.IsChecked = on;
+                if (on) { if (!ticked.Contains(row.Episode)) ticked.Add(row.Episode); }
+                else ticked.Remove(row.Episode);
+            }
+            Refresh();
+            foreach (var row in rows.Where(r => r.Box.IsChecked == true))
+            {
+                _ = LinksOf(row.Episode.Url).ContinueWith(_ => DispatcherQueue.TryEnqueue(Refresh), TaskScheduler.Default);
+            }
+        }
+
+        footerButton.Click += (_, _) => SetAll(ticked.Count < rows.Count(r => r.Box.IsEnabled));
 
         void Fill(IReadOnlyList<EpisodeInfo> episodes)
         {
             panel.Children.Clear();
             rows.Clear();
             ticked.Clear();
+            all = episodes.ToList();
             if (episodes.Count == 0)
             {
                 panel.Children.Add(new TextBlock { Text = _text["series.noEpisodes"], FontSize = 12, TextWrapping = TextWrapping.Wrap });
-                RefreshFooter();
+                Refresh();
                 return;
             }
             foreach (var episode in episodes)
             {
-                var label = (episode.SeasonLabel.Length > 0 ? episode.SeasonLabel + " · " : "")
-                            + (episode.Numbered ? _text["series.episode"] + " " + episode.Number : episode.Title);
-                var have = _engine.FindCompletedByPage(episode.Url, episode.Number);
-                var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-                var box = new CheckBox { Content = label, FontSize = 13, Tag = episode, MinHeight = 28 };
+                // The season is already on the line above, so the row says the episode and nothing else.
+                var grid = new Grid { MinHeight = 28, ColumnSpacing = 12 };
+                grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(40) });
+                grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+                var number = new TextBlock
+                {
+                    Text = episode.Numbered ? episode.Number.ToString() : "",
+                    FontSize = 13,
+                    HorizontalAlignment = HorizontalAlignment.Right,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Foreground = (Brush)Application.Current.Resources["TextSecondary"],
+                };
+                var label = episode.Numbered ? _text["series.episode"] : episode.Title;
+                if (episode.Title.Length > 0 && episode.Numbered) label += " · " + episode.Title;
+                var box = new CheckBox { Content = label, FontSize = 13, Tag = episode, MinHeight = 28, VerticalAlignment = VerticalAlignment.Center };
+                var note = new TextBlock { FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Foreground = (Brush)Application.Current.Resources["ErrorText"] };
+                Grid.SetColumn(note, 2);
                 Button? escape = null;
+
+                var have = _engine.FindCompletedByPage(episode.Url, episode.Number);
                 if (have is not null)
                 {
-                    // He already has it: unticked, disabled, and its own way to ask for another copy.
                     box.IsEnabled = false;
                     box.Content = label + "  ·  " + _text["series.have"];
-                    escape = new Button { Content = _text["series.again"], FontSize = 12, MinHeight = 28, Tag = episode };
+                    escape = new Button { Content = _text["series.again"], FontSize = 12, MinHeight = 28 };
+                    Grid.SetColumn(escape, 2);
                     escape.Click += (_, _) =>
                     {
                         box.IsEnabled = true;
@@ -799,14 +841,53 @@ public sealed partial class ShellView : UserControl
                         escape!.Visibility = Visibility.Collapsed;
                     };
                 }
+
                 box.Click += async (_, _) => await OnTick(episode, box);
-                line.Children.Add(box);
-                if (escape is not null) line.Children.Add(escape);
-                panel.Children.Add(line);
-                rows.Add((episode, box, escape));
+                Grid.SetColumn(box, 1);
+                grid.Children.Add(number);
+                grid.Children.Add(box);
+                grid.Children.Add(escape is not null ? escape : note);
+                if (escape is not null)
+                {
+                    var holder = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+                    holder.Children.Add(note);
+                    holder.Children.Add(escape);
+                    Grid.SetColumn(holder, 2);
+                    grid.Children.Remove(escape);
+                    grid.Children.Remove(note);
+                    grid.Children.Add(holder);
+                }
+                panel.Children.Add(grid);
+                rows.Add((episode, box, number, note, escape));
             }
-            RefreshFooter();
+            Refresh();
+            // A batch opens with what is not already on disk already chosen: thirty ticks is not a batch.
+            SetAll(true);
         }
+
+        // The quality is asked once, the way the link bar asks it: the chevron lists what the site offers and
+        // the label carries the answer. One probe is enough to know the list; the sizes follow per episode.
+        async Task AskQuality()
+        {
+            var probe = rows.FirstOrDefault(r => r.Box.IsEnabled);
+            if (probe.Episode is null) return;
+            var links = await LinksOf(probe.Episode.Url);
+            var menu = new MenuFlyout();
+            foreach (var link in links)
+            {
+                var item = new MenuFlyoutItem { Text = link.Quality };
+                item.Click += (_, _) =>
+                {
+                    chosenQuality = link.Quality;
+                    qualityButton.Content = link.Quality;
+                    Refresh();
+                };
+                menu.Items.Add(item);
+            }
+            menu.ShowAt(qualityButton);
+        }
+
+        qualityButton.Click += async (_, _) => await AskQuality();
 
         Fill(series.Episodes);
 
@@ -814,11 +895,10 @@ public sealed partial class ShellView : UserControl
         content.Children.Add(new TextBlock { Text = series.Title, FontSize = 12, Foreground = (Brush)Application.Current.Resources["TextSecondary"], TextWrapping = TextWrapping.Wrap });
         content.Children.Add(loading);
 
-        // The season control says only what the site actually said. A page that names one season is not a
-        // series with one season, and a dropdown that pretends otherwise hides the rest of the show.
+        var seasonRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         if (series.Seasons.Count > 1)
         {
-            var seasons = new ComboBox { FontSize = 13, HorizontalAlignment = HorizontalAlignment.Stretch };
+            var seasons = new ComboBox { FontSize = 13, MinWidth = 240, HorizontalAlignment = HorizontalAlignment.Left };
             foreach (var season in series.Seasons) seasons.Items.Add(season.Name.Length > 0 ? season.Name : _text["series.season"] + " " + season.Number);
             var current = series.Seasons.FirstOrDefault(x => x.Selected) ?? series.Seasons[0];
             seasons.SelectedIndex = Math.Max(0, series.Seasons.ToList().IndexOf(current));
@@ -828,7 +908,6 @@ public sealed partial class ShellView : UserControl
                 if (index < 0 || index >= series.Seasons.Count) return;
                 if (ReferenceEquals(series.Seasons[index], current)) return;
                 current = series.Seasons[index];
-                // Nothing from the season he left may stay pressable while the new one loads.
                 seasons.IsEnabled = false;
                 panel.IsHitTestVisible = false;
                 panel.Opacity = 0.4;
@@ -846,39 +925,25 @@ public sealed partial class ShellView : UserControl
                 }
                 Fill(Array.Empty<EpisodeInfo>());
                 loading.Text = SeasonSentence(loaded.Load);
-                var retry = new Button { Content = _text["series.retry"], FontSize = 12, MinHeight = 28 };
-                retry.Click += (_, _) =>
-                {
-                    loading.Text = _text["series.loadingSeason"];
-                    seasons.SelectedIndex = index == 0 ? 1 : 0;   // move off, then back, to re-run the load
-                    seasons.SelectedIndex = index;
-                };
-                panel.Children.Insert(0, retry);
             };
-            content.Children.Add(seasons);
+            seasonRow.Children.Add(seasons);
         }
-        else if (series.SeasonSource == SeasonListSource.Named)
+        else if (series.SeasonSource == SeasonListSource.Named && series.SeriesUrl.Length > 0)
         {
-            // The page names the season it shows and may have more: say so, and offer the series page.
-            var note = new StackPanel { Spacing = 4 };
-            note.Children.Add(new TextBlock { Text = _text["series.namedOnly"], FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = (Brush)Application.Current.Resources["TextSecondary"] });
-            if (series.SeriesUrl.Length > 0)
+            var open = new Button { Content = _text["series.openSeries"], FontSize = 12, MinHeight = 28 };
+            open.Click += (_, _) =>
             {
-                var open = new Button { Content = _text["series.openSeries"], FontSize = 12, MinHeight = 28 };
-                open.Click += (_, _) =>
-                {
-                    LinkBox.Text = series.SeriesUrl;
-                    _pastedUrl = series.SeriesUrl;
-                    dialog?.Hide();
-                };
-                note.Children.Add(open);
-            }
-            content.Children.Add(note);
+                LinkBox.Text = series.SeriesUrl;
+                _pastedUrl = series.SeriesUrl;
+                dialog?.Hide();
+            };
+            seasonRow.Children.Add(open);
+            content.Children.Add(new TextBlock { Text = _text["series.namedOnly"], FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = (Brush)Application.Current.Resources["TextSecondary"] });
         }
-
+        content.Children.Add(seasonRow);
+        content.Children.Add(qualityButton);
         content.Children.Add(new ScrollViewer { Content = panel, MaxHeight = 320, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
-        content.Children.Add(qualityRow);
-        content.Children.Add(footer);
+        content.Children.Add(footerButton);
 
         dialog = new ContentDialog
         {
@@ -886,14 +951,14 @@ public sealed partial class ShellView : UserControl
             FlowDirection = Root.FlowDirection,
             Title = _text["series.title"],
             Content = content,
-            PrimaryButtonText = _text["series.download"],
+            PrimaryButtonText = _text["series.downloadNeutral"],
             CloseButtonText = _text["quality.cancel"],
             DefaultButton = ContentDialogButton.None,
             IsPrimaryButtonEnabled = false,
         };
         StyleDialog(dialog);
-        qualityBox.SelectionChanged += (_, _) => RefreshFooter();
-        RefreshFooter();
+        dialog.Background = (Brush)Application.Current.Resources["Surface"];
+        Refresh();
 
         if (_dialogOpen) return null;
         _dialogOpen = true;
@@ -908,12 +973,16 @@ public sealed partial class ShellView : UserControl
         }
         if (answer != ContentDialogResult.Primary) return null;
 
-        var pickedQuality = qualityBox.SelectedItem as string ?? "";
+        // The same planner the footer read: what it says is what gets queued, and a skip is named, not swapped.
+        var final = PlanOf();
+        foreach (var skip in final.Skips)
+            Diag.Log("series: skip episode " + skip.Episode + " reason=" + skip.Reason + " quality=" + chosenQuality);
         var picks = new List<EpisodePick>();
-        foreach (var episode in ticked)
+        foreach (var pick in final.Picks)
         {
-            var links = qualities.TryGetValue(episode.Url, out var known) ? known : await QualitiesOf(episode.Url);
-            var link = links.FirstOrDefault(l => string.Equals(l.Quality, pickedQuality, StringComparison.OrdinalIgnoreCase)) ?? links.FirstOrDefault();
+            var episode = ticked.First(e => string.Equals(e.Url, pick.PageUrl, StringComparison.OrdinalIgnoreCase));
+            var links = linksOf.TryGetValue(pick.PageUrl, out var known) ? known : Array.Empty<QualityLink>();
+            var link = links.FirstOrDefault(l => string.Equals(l.Quality, pick.Quality, StringComparison.OrdinalIgnoreCase));
             if (link is null) continue;
             var seasonNumber = series.Seasons.FirstOrDefault(x => x.Index == episode.SeasonIndex)?.Number ?? 0;
             picks.Add(new EpisodePick(episode, link, seasonNumber));
@@ -2212,6 +2281,11 @@ public sealed partial class ShellView : UserControl
         Diag.Log("series film: list up=" + (firstRow.Length > 0) + " first='" + firstRow + "' at " + clock.ElapsedMilliseconds + "ms");
         await Task.Delay(2600);
 
+        // The season opens with everything not already on disk already ticked; the film shows the toggle
+        // clearing it, then three episodes chosen by hand.
+        Diag.Log("series film: clear all=" + ClickElementByName(_text["series.pickAll"]) + " at " + clock.ElapsedMilliseconds + "ms");
+        await Task.Delay(1200);
+
         for (var n = 1; n <= 3; n++)
         {
             var label = _text["series.episode"] + " " + n;
@@ -2221,7 +2295,7 @@ public sealed partial class ShellView : UserControl
         }
         await Task.Delay(1600);
 
-        var qualityOpen = ClickElementByName(FindQualityComboName());
+        var qualityOpen = ClickElementByName(_text["series.quality"]);
         Diag.Log("series film: quality open=" + qualityOpen + " at " + clock.ElapsedMilliseconds + "ms");
         await Task.Delay(900);
         var qualityPicked = ClickElementByName(FindQualityItemName());
@@ -2284,6 +2358,7 @@ public sealed partial class ShellView : UserControl
             foreach (var node in Walk(tree))
             {
                 if (node is ComboBoxItem item && item.Content is string text && text.Length > 0) return text;
+                if (node is MenuFlyoutItem fly && fly.Text.Length > 0) return fly.Text;
             }
         }
         return "";
