@@ -2261,6 +2261,14 @@ public sealed partial class ShellView : UserControl
             : row.Season is > 0 && row.Episode > 0 ? "S" + row.Season.Value.ToString("00") + "E" + row.Episode.ToString("00") : "";
         try
         {
+            // The row reports the folder it ended up in, series folder and all, and the engine builds a new
+            // row's folder as base plus the series. Handing both back would ask for the series inside the
+            // series; the translation keeps the row's actual destination and lets the engine build it once.
+            var group = row.GroupKey.Length > 0 ? row.GroupKey : "";
+            var (baseFolder, groupKey) = SeriesFolder.For(
+                row.Folder.Length > 0 ? row.Folder : _settings.Folder,
+                group,
+                FileNames.Sanitize(group, "Series"));
             var queued = await _engine.AddAsync(new DownloadRequest
             {
                 Url = link.DirectUrl,
@@ -2269,11 +2277,9 @@ public sealed partial class ShellView : UserControl
                 Quality = link.Quality,
                 Referer = link.Referer,
                 ExpectedSize = link.SizeBytes,
-                Folder = row.Folder.Length > 0 ? row.Folder : _settings.Folder,
+                Folder = baseFolder,
                 PosterUrl = row.PosterUrl,
-                // The series, not the episode: the row's title already carries the episode marker, and using it
-                // here would save the new quality into a folder named after the episode instead of the show.
-                GroupKey = row.GroupKey.Length > 0 ? row.GroupKey : row.Title,
+                GroupKey = groupKey,
                 Season = row.Season,
                 Episode = row.Episode,
                 EpisodeLabel = label,
