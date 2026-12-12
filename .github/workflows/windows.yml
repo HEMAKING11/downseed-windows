@@ -19,6 +19,10 @@ jobs:
       - name: Restore
         run: dotnet restore src/Downseed.App/Downseed.App.csproj -p:Platform=x64
 
+      - name: The WinUI surface compiles
+        shell: pwsh
+        run: sh tools/api-check.sh
+
       - name: The app compiles
         # First gate, because none of the local checks can compile a WinUI project: the XAML compiler is a
         # Windows binary. A tree that builds the libraries and not the app is not a green tree.
