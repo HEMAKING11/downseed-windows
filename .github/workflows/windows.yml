@@ -19,6 +19,11 @@ jobs:
       - name: Restore
         run: dotnet restore src/Downseed.App/Downseed.App.csproj -p:Platform=x64
 
+      - name: The app compiles
+        # First gate, because none of the local checks can compile a WinUI project: the XAML compiler is a
+        # Windows binary. A tree that builds the libraries and not the app is not a green tree.
+        run: dotnet build src/Downseed.App/Downseed.App.csproj -c Release -p:Platform=x64 --nologo
+
       - name: Site tests
         run: dotnet test tests/Downseed.Site.Tests/Downseed.Site.Tests.csproj -c Release --nologo
 

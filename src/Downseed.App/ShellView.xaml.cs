@@ -1318,9 +1318,6 @@ public sealed partial class ShellView : UserControl
                 if (loaded.Ok || loaded.Load == SeasonLoad.Empty)
                 {
                     Fill(loaded.Episodes);
-                    // Fill rebuilt the list and took the focused box with it: put focus on the first tickable row.
-                    var next = rows.FirstOrDefault(r => r.Box.IsEnabled);
-                    if (next.Box is not null) next.Box.Focus(FocusState.Programmatic);
                     // Fill rebuilt the list and took the focused checkbox with it; without this the
                     // keyboard user is left with focus nowhere.
                     var first = rows.FirstOrDefault(r => r.Box.IsEnabled);
