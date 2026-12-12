@@ -320,6 +320,9 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         get
         {
             var parts = new List<string> { Title, StatusText };
+            // The reason is painted on the row, so it has to be in the name the tree reads: a row that says
+            // "paused" to a screen reader while the screen shows a blocked folder is two different apps.
+            if (HasReason && ReasonText.Length > 0 && !parts.Contains(ReasonText)) parts.Add(ReasonText);
             if (MetaLine.Length > 0) parts.Add(MetaLine);
             return string.Join(_text["list.separator"], parts);
         }

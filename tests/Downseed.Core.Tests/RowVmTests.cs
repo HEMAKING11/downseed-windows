@@ -250,3 +250,19 @@ public class StoppedWithReasonTests
     public void AFailedRowWithAReasonStillShowsIt()
         => Assert.True(Vm(DownloadState.Failed, "no_file", "الملف مش موجود").HasReasonRegion);
 }
+
+public class ReasonInAccessibleNameTests
+{
+    [Fact]
+    public void TheReasonTheRowShowsIsAlsoInItsAccessibleName()
+    {
+        var vm = new DownloadRowVm(new DownloadRow
+        {
+            Id = "x", Title = "t", Quality = "480p", State = DownloadState.Paused, SizeKnown = true,
+            TotalBytes = 1000, BytesDone = 0, Progress = 0.0, StatusLine = "", StatusKey = "paused",
+            ReasonCode = "save_path_blocked", ReasonArabic = "تعذّر إنشاء مجلد الحفظ", CanRetry = true, CanCancel = true,
+        }, new Text(UiLanguage.Arabic));
+        Assert.Contains("الفولدر", vm.ReasonText);
+        Assert.Contains(vm.ReasonText, vm.RowAccessibleName);
+    }
+}
