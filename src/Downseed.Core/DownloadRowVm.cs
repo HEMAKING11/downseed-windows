@@ -38,6 +38,13 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
 
     public string Title => string.IsNullOrWhiteSpace(_row.Title) ? "—" : _row.Title;
 
+    /// <summary>
+    /// What the row prints as its name. When the row knows its episode marker, the marker leads, so a title
+    /// that has to trim at a narrow width still says which episode it is - the one thing a queue must not lose.
+    /// The full title stays in the tooltip.
+    /// </summary>
+    public string RowTitle => HasEpisodeLabel ? EpisodeLabel + " · " + Title : Title;
+
     public string Quality => _row.Quality;
 
     public string SizeText => _row.SizeKnown && _row.TotalBytes > 0
@@ -217,7 +224,7 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
 
     private static readonly string[] Names =
     {
-        nameof(Title), nameof(Quality), nameof(SizeText), nameof(ProgressValue), nameof(PercentText),
+        nameof(Title), nameof(RowTitle), nameof(Quality), nameof(SizeText), nameof(ProgressValue), nameof(PercentText),
         nameof(SpeedText), nameof(EtaText), nameof(HasSpeed), nameof(HasEta), nameof(StatusText), nameof(StatusTone),
         nameof(ShowPause), nameof(ShowResume), nameof(ShowRetry), nameof(ShowCancel), nameof(ShowOpenFolder),
         nameof(ShowProgressBar), nameof(ShowEmptyTrack), nameof(HasReasonRegion), nameof(BarFraction), nameof(IsActive), nameof(AttemptText), nameof(HasAttempt), nameof(ReasonText), nameof(HasReason),

@@ -92,7 +92,7 @@
           </Grid>
 
           <Grid Grid.Row="2" Margin="0,14,0,0">
-            <ListView x:Name="RowsList" AutomationProperties.Name="قائمة التحميلات" SelectionMode="Single" IsItemClickEnabled="True" ItemClick="RowsList_ItemClick" Padding="0,0,0,8"
+            <ListView x:Name="RowsList" AutomationProperties.Name="قائمة التحميلات" SelectionMode="Single" IsItemClickEnabled="True" ItemClick="RowsList_ItemClick" SelectionChanged="RowsList_SelectionChanged" SizeChanged="RowsList_SizeChanged" Padding="0,0,0,8"
                       Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollMode="Disabled">
               <ListView.ItemContainerStyle>
                 <Style TargetType="ListViewItem">
@@ -108,27 +108,31 @@
               <ListView.ItemTemplate>
                 <DataTemplate x:DataType="core:DownloadRowVm">
                   <!-- One line, 28px, fixed columns: a queue is text, and twenty of these fit where six cards did. -->
-                  <Grid Height="28" Padding="8,0" ColumnSpacing="12" Background="Transparent"
-                        PointerEntered="Card_PointerEntered" PointerExited="Card_PointerExited"
-                        DoubleTapped="Card_DoubleTapped" RightTapped="Card_RightTapped">
+                  <Border x:Name="RowBorder" Background="Transparent" BorderThickness="0" CornerRadius="4"
+                          PointerEntered="Card_PointerEntered" PointerExited="Card_PointerExited"
+                          DoubleTapped="Card_DoubleTapped" RightTapped="Card_RightTapped">
+                  <Grid x:Name="RowGrid" Height="28" Padding="8,0" ColumnSpacing="12" Background="Transparent">
                     <Grid.ColumnDefinitions>
                       <ColumnDefinition Width="16" />
-                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="*" MinWidth="240" />
                       <ColumnDefinition Width="56" />
                       <ColumnDefinition Width="72" />
-                      <ColumnDefinition Width="140" />
+                      <ColumnDefinition x:Name="BarColumn" Width="140" />
                       <ColumnDefinition Width="44" />
-                      <ColumnDefinition Width="72" />
-                      <ColumnDefinition Width="64" />
+                      <ColumnDefinition x:Name="SpeedColumn" Width="72" />
+                      <ColumnDefinition x:Name="EtaColumn" Width="64" />
                       <ColumnDefinition Width="56" />
                     </Grid.ColumnDefinitions>
+
+                    <Border x:Name="SelectBar" Grid.Column="0" Width="2" HorizontalAlignment="Left" CornerRadius="1"
+                            Background="{StaticResource Accent}" Visibility="Collapsed" />
 
                     <!-- A failed or paused row carries its own 2px leading bar; nothing else does. -->
                     <Border Grid.Column="0" Width="2" HorizontalAlignment="Left" CornerRadius="1"
                             Visibility="{x:Bind HasReasonRegion, Mode=OneWay, Converter={StaticResource BoolToVis}}"
                             Background="{StaticResource ErrorSoft}" />
 
-                    <TextBlock Grid.Column="1" Text="{x:Bind Title, Mode=OneWay}" FontSize="14" LineHeight="22" FontWeight="SemiBold"
+                    <TextBlock Grid.Column="1" Text="{x:Bind RowTitle, Mode=OneWay}" FontSize="14" LineHeight="22" FontWeight="SemiBold"
                                MaxLines="1" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
                                ToolTipService.ToolTip="{x:Bind Title, Mode=OneWay}"
                                Foreground="{StaticResource TextPrimary}" />
@@ -187,12 +191,12 @@
                                Visibility="{x:Bind HasEta, Mode=OneWay, Converter={StaticResource BoolToVis}}"
                                Foreground="{StaticResource TextMuted}" />
 
-                    <TextBlock Grid.Column="7" Text="{x:Bind MetaText, Mode=OneWay}" FontSize="12" LineHeight="18"
+                    <TextBlock Grid.Column="4" Text="{x:Bind MetaText, Mode=OneWay}" FontSize="12" LineHeight="18"
                                HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                Visibility="{x:Bind HasMeta, Mode=OneWay, Converter={StaticResource BoolToVis}}"
                                Foreground="{StaticResource TextMuted}" />
 
-                    <TextBlock Grid.Column="7" Text="{x:Bind VerifyingText, Mode=OneWay}" FontSize="12" LineHeight="18"
+                    <TextBlock Grid.Column="5" Text="{x:Bind VerifyingText, Mode=OneWay}" FontSize="12" LineHeight="18"
                                HorizontalAlignment="Right" VerticalAlignment="Center"
                                Visibility="{x:Bind HasVerifyingText, Mode=OneWay, Converter={StaticResource BoolToVis}}"
                                Foreground="{StaticResource TextPrimary}" />
@@ -204,6 +208,7 @@
                       <FontIcon Glyph="{x:Bind PrimaryGlyph, Mode=OneWay}" FontSize="14" />
                     </Button>
                   </Grid>
+                  </Border>
                 </DataTemplate>
               </ListView.ItemTemplate>
             </ListView>

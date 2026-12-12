@@ -550,12 +550,74 @@ public sealed partial class ShellView : UserControl
 
     private void Card_PointerEntered(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e)
     {
-        if (sender is Border card) card.Background = (Brush)Application.Current.Resources["SurfaceHover"];
+        if (sender is Border row) row.Background = new SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(255, 0x15, 0x18, 0x1E));
     }
 
     private void Card_PointerExited(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e)
     {
-        if (sender is Border card) card.Background = (Brush)Application.Current.Resources["Surface"];
+        if (sender is Border row) row.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+    }
+
+    // ---- row layout: what gives way first as the window narrows ------------------------------------
+
+    private void RowsList_SizeChanged(object sender, SizeChangedEventArgs e) => ApplyRowLayout();
+
+    private void RowsList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        for (var i = 0; i < _rows.Count; i++)
+        {
+            if (RowsList.ContainerFromIndex(i) is not ListViewItem container) continue;
+            if (container.ContentTemplateRoot is not Border border) continue;
+            var selected = container.IsSelected;
+            border.BorderBrush = (Brush)Application.Current.Resources["Accent"];
+            border.BorderThickness = selected ? new Thickness(2) : new Thickness(0);
+            border.Margin = selected ? new Thickness(2) : new Thickness(0);
+            if (border.Child is Grid grid && FindInGrid(grid, "SelectBar") is Border bar)
+                bar.Visibility = selected ? Visibility.Visible : Visibility.Collapsed;
+        }
+    }
+
+    /// <summary>
+    /// The title is what a queue is for, so the row gives up its moving numbers before it gives up the name:
+    /// speed first, then ETA, then the bar. Percent stays, and the title keeps a 240px floor.
+    /// </summary>
+    private void SetRowFocus(ListViewItem container, bool focused)
+    {
+        if (container.ContentTemplateRoot is not Border border) return;
+        if (container.IsSelected) return;
+        border.BorderBrush = (Brush)Application.Current.Resources["Accent"];
+        border.BorderThickness = focused ? new Thickness(2) : new Thickness(0);
+        border.Margin = focused ? new Thickness(2) : new Thickness(0);
+    }
+
+    private void ApplyLayoutTo(ListViewItem container)
+    {
+        if (container.ContentTemplateRoot is not Border border || border.Child is not Grid grid) return;
+        if (grid.ColumnDefinitions.Count < 9) return;
+        var width = RowsList.ActualWidth;
+        grid.ColumnDefinitions[6].Width = width < 1200 ? new GridLength(0) : new GridLength(72);
+        grid.ColumnDefinitions[7].Width = width < 1100 ? new GridLength(0) : new GridLength(64);
+        grid.ColumnDefinitions[4].Width = width < 1000 ? new GridLength(0) : new GridLength(140);
+    }
+
+    private void ApplyRowLayout()
+    {
+        var width = RowsList.ActualWidth;
+        for (var i = 0; i < _rows.Count; i++)
+        {
+            if (RowsList.ContainerFromIndex(i) is not ListViewItem container) continue;
+            if (container.ContentTemplateRoot is not Border border || border.Child is not Grid grid) continue;
+            if (grid.ColumnDefinitions.Count < 9) continue;
+            grid.ColumnDefinitions[6].Width = width < 1200 ? new GridLength(0) : new GridLength(72);
+            grid.ColumnDefinitions[7].Width = width < 1100 ? new GridLength(0) : new GridLength(64);
+            grid.ColumnDefinitions[4].Width = width < 1000 ? new GridLength(0) : new GridLength(140);
+        }
+    }
+
+    private static DependencyObject? FindInGrid(DependencyObject root, string name)
+    {
+        foreach (var node in Walk(root)) if ((node as FrameworkElement)?.Name == name) return node;
+        return null;
     }
 
     private void Card_DoubleTapped(object sender, Microsoft.UI.Xaml.Input.DoubleTappedRoutedEventArgs e)
@@ -625,6 +687,9 @@ public sealed partial class ShellView : UserControl
         if (args.Item is not DownloadRowVm vm) return;
         if (args.ItemContainer is null) return;
         var container = args.ItemContainer;
+        container.GotFocus += (_, _) => SetRowFocus(container, true);
+        container.LostFocus += (_, _) => SetRowFocus(container, false);
+        ApplyLayoutTo(container);
         DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => AttachPoster(container, vm));
     }
 
@@ -1074,6 +1139,7 @@ public sealed partial class ShellView : UserControl
             {
                 Id = "twenty-" + i,
                 Title = titles[i % titles.Length] + (i >= titles.Length ? " · " + (i + 1) : ""),
+                EpisodeLabel = titles[i % titles.Length].StartsWith("مسلسل") ? "S0" + (i % 2 + 1) + "E" + (i % 9 + 1) : "",
                 Quality = i % 3 == 0 ? "1080p" : i % 3 == 1 ? "720p" : "480p",
                 State = state,
                 TotalBytes = total,
@@ -1161,10 +1227,16 @@ public sealed partial class ShellView : UserControl
         ShowPage("downloads");
         await Task.Delay(900);
         await CaptureAsync(Path.Combine(dir, "08-twenty-1366.png"));
+        Root.Width = 1200;
+        Root.Height = 768;
+        await Task.Delay(600);
+        ApplyRowLayout();
+        await CaptureAsync(Path.Combine(dir, "09-twenty-1200.png"));
         Root.Width = 1024;
         Root.Height = 700;
         await Task.Delay(600);
-        await CaptureAsync(Path.Combine(dir, "09-twenty-1024.png"));
+        ApplyRowLayout();
+        await CaptureAsync(Path.Combine(dir, "10-twenty-1024.png"));
         Root.Width = 1366;
         Root.Height = 768;
         await Task.Delay(400);
