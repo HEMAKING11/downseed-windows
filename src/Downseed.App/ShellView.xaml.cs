@@ -870,9 +870,23 @@ public sealed partial class ShellView : UserControl
 
         void Refresh()
         {
-            // Nothing is applied on the person's behalf: the recommended quality is listed first and marked,
-            // and the primary stays off until they pick one. A paste that ticks thirty episodes must not be
-            // one stray Enter away from downloading thirty of them.
+            // A recommendation is applied, not offered: a ticked option the app then refuses to start on is
+            // the app arguing with itself. When no quality is shared by the ticked episodes there is nothing
+            // to recommend, and then the button says so and the primary stays off.
+            if (!qualityTouched)
+            {
+                var recommended = DefaultQuality();
+                if (recommended.Length > 0)
+                {
+                    chosenQuality = recommended;
+                    qualityButton.Content = string.Format(_text["series.qualityIs"], recommended);
+                }
+                else if (chosenQuality.Length > 0)
+                {
+                    chosenQuality = "";
+                    qualityButton.Content = _text["series.chooseQuality"];
+                }
+            }
             var plan = PlanOf();
             // A size of zero is not a known size: counting it as one made the total quietly short.
             var unknown = ticked.Count(e => !linksOf.TryGetValue(e.Url, out var l) || l.Count == 0 || l.All(x => x.SizeBytes <= 0));
@@ -1066,15 +1080,14 @@ public sealed partial class ShellView : UserControl
             var menu = new MenuFlyout();
             foreach (var quality in qualities)
             {
-                var marked = qualityTouched
-                    ? string.Equals(quality, chosenQuality, StringComparison.OrdinalIgnoreCase)
-                    : string.Equals(quality, recommended, StringComparison.OrdinalIgnoreCase);
+                // The tick marks what is in force, never what the app wishes he had chosen.
+                var marked = string.Equals(quality, chosenQuality, StringComparison.OrdinalIgnoreCase);
                 var item = new MenuFlyoutItem { Text = marked ? quality + "  ✓" : quality };
                 item.Click += (_, _) =>
                 {
                     chosenQuality = quality;
                     qualityTouched = true;
-                    qualityButton.Content = quality;
+                    qualityButton.Content = string.Format(_text["series.qualityIs"], quality);
                     Refresh();
                 };
                 menu.Items.Add(item);
