@@ -33,10 +33,15 @@ jobs:
         if: inputs.target_sha != ''
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
           git fetch --depth 1 origin ${{ inputs.target_sha }}
+          if ($LASTEXITCODE -ne 0) { throw "fetch of the commit under test failed" }
           git checkout --force FETCH_HEAD
+          if ($LASTEXITCODE -ne 0) { throw "checkout of the commit under test failed" }
           Copy-Item "$env:RUNNER_TEMP\walk.ps1" tests\Downseed.Usability\usability-series.ps1
-          git log --oneline -1
+          $head = (git rev-parse HEAD).Trim()
+          Write-Host "app under test: $head"
+          if (-not $head.StartsWith('${{ inputs.target_sha }}'.Substring(0,7))) { throw "HEAD is $head, not the commit asked for" }
 
       - uses: actions/setup-dotnet@v4
         with:

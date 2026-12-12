@@ -666,6 +666,14 @@ function Invoke-Pass([string]$lang) {
     if (Test-Path $appLog) { Copy-Item $appLog (Join-Path $OutDir ('diag-' + $lang + '.log')) -Force }
     $dumps = @()
     if (Test-Path $script:dumpDir) { $dumps = @(Get-ChildItem $script:dumpDir -File -ErrorAction SilentlyContinue) }
+    try {
+        $evts = @(Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = (Get-Date).AddMinutes(-20) } -ErrorAction SilentlyContinue |
+            Where-Object { $_.Message -match 'Downseed' -or $_.ProviderName -match 'Application Error|Windows Error Reporting' } |
+            Select-Object -First 8)
+        $lines = @()
+        foreach ($e in $evts) { $lines += ($e.TimeCreated.ToString('HH:mm:ss') + ' ' + $e.ProviderName + ': ' + (($e.Message -split "`r?`n" | Where-Object { $_.Trim().Length -gt 0 }) -join ' | ')) }
+        Ev 'eventlog' 'the Windows application log around the death' ($lines -join '  ~~  ')
+    } catch { Ev 'eventlog' 'the application log could not be read' $_.Exception.Message $false }
     Ev 'dump' 'dumps written for the run' (($dumps | ForEach-Object { $_.Name + ' = ' + $_.Length }) -join ' ~ ')
 }
 
