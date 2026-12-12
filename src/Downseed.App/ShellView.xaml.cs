@@ -725,7 +725,7 @@ public sealed partial class ShellView : UserControl
                 if (link is null)
                 {
                     Diag.Log("series: dropped episode " + episodeNumber + " no link on its page");
-                    dropped.Add(label.Length > 0 ? label : episodeNumber.ToString());
+                    dropped.Add(episodeNumber > 0 ? episodeNumber.ToString() : episodeUrl);
                     continue;
                 }
             }
