@@ -213,10 +213,21 @@ public sealed partial class ShellView : UserControl
             grid.ColumnDefinitions[4].Width = paused
                 ? (wide ? new GridLength(140) : new GridLength(0))
                 : Root.ActualWidth < 1000 ? new GridLength(0) : new GridLength(140);
+            if (FindInGrid(grid, "StateWordText") is TextBlock note && !_haveNoteWired.Contains(note))
+            {
+                _haveNoteWired.Add(note);
+                note.Tapped += (_, _) => OpenPath(note.Tag as string);
+            }
             if (FindInGrid(grid, "StateWordText") is not TextBlock words) continue;
-            words.Text = vm.StateWord;
-            words.Visibility = vm.HasStateWord ? Visibility.Visible : Visibility.Collapsed;
-            ToolTipService.SetToolTip(words, vm.StateWord);
+            // A row whose episode is already on disk says so, in the same words the series dialog uses, and
+            // pressing it opens that file. A finished row is the file, so it does not need telling.
+            var pageUrl = vm.Row.PageUrl.Length > 0 ? vm.Row.PageUrl : vm.Row.Url;
+            var have = vm.Row.State == DownloadState.Done ? null : _engine.FindCompletedByPage(pageUrl);
+            words.Text = have is not null ? _text["series.have"] : vm.StateWord;
+            words.Tag = have?.Path;
+            words.Visibility = words.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            AutomationProperties.SetName(words, have is not null ? _text["series.have"] + " · " + have.Title : vm.StateWord);
+            ToolTipService.SetToolTip(words, have is not null ? have.Path : vm.StateWord);
         }
     }
 
@@ -1120,6 +1131,21 @@ public sealed partial class ShellView : UserControl
         _ = LoadPosterAsync(image, vm.PosterUrl);
     }
 
+    private readonly HashSet<TextBlock> _haveNoteWired = new();
+
+    private void OpenPath(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) return;
+        try
+        {
+            Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+        }
+        catch
+        {
+            // A file that will not open is not worth a dialog over the row.
+        }
+    }
+
     private void OpenFile(DownloadRowVm vm)
     {
         try
@@ -1494,6 +1520,47 @@ public sealed partial class ShellView : UserControl
             Diag.Log("chain: reason=" + final.ReasonCode + " " + final.ReasonArabic);
             Diag.Log("chain: integrity=" + final.Integrity + " path=" + final.FinalPath);
             await _engine.CancelAsync(row.Id, deleteBytes: false);
+        }
+
+        // Proof for "you already have this": a real completed download under the same page key, then a second
+        // row for that page. The poster is a real direct URL and a few hundred kilobytes, so the engine really
+        // completes a file and really records it against the page.
+        if (!string.IsNullOrWhiteSpace(result.Poster))
+        {
+            var fixture = await _engine.AddAsync(new DownloadRequest
+            {
+                Url = result.Poster,
+                PageUrl = result.PageUrl,
+                Title = result.Title + " — have proof",
+                Quality = "proof",
+                Folder = _settings.Folder,
+            });
+            var wait = DateTimeOffset.Now.AddSeconds(60);
+            while (DateTimeOffset.Now < wait)
+            {
+                await Task.Delay(500);
+                var now = _engine.Get(fixture.Id);
+                if (now is null) break;
+                if (now.State is DownloadState.Done or DownloadState.Failed or DownloadState.Canceled) break;
+            }
+            var fixtureRow = _engine.Get(fixture.Id);
+            Diag.Log("chain: have fixture " + (fixtureRow?.State.ToString() ?? "none") + " path=" + (fixtureRow?.FinalPath ?? ""));
+
+            var second = await _engine.AddAsync(new DownloadRequest
+            {
+                Url = first.DirectUrl,
+                PageUrl = result.PageUrl,
+                Title = result.Title,
+                Quality = "proof-second",
+                Referer = first.Referer,
+                ExpectedSize = first.SizeBytes,
+                Folder = _settings.Folder,
+            });
+            await Task.Delay(2000);
+            var have = _engine.FindCompletedByPage(result.PageUrl);
+            Diag.Log("chain: have=" + (have?.Path ?? "none") + " on row " + second.Id);
+            await CaptureAsync(Path.Combine("shots", "chain-have.png"));
+            Diag.Log("chain: have frame written");
         }
 
         await _engine.ShutdownAsync();
