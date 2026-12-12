@@ -995,8 +995,16 @@ public sealed partial class ShellView : UserControl
 
         async Task OnTick(EpisodeInfo episode, CheckBox box)
         {
-            if (pending > 0) return;   // a season is loading; the list on screen is about to be replaced
-            if (box.IsChecked == true)
+            // What the handler saw, before and after: a click that leaves no tick is either a handler that
+            // never ran or a set that something cleared again, and the log has to say which.
+            var before = ticked.Count;
+            if (pending > 0)
+            {
+                Diag.Log("series tick: ignored episode=" + episode.Number + " because a season is loading (pending=" + pending + ")");
+                return;
+            }
+            var wasChecked = box.IsChecked == true;
+            if (wasChecked)
             {
                 if (!ticked.Contains(episode)) ticked.Add(episode);
             }
@@ -1004,9 +1012,11 @@ public sealed partial class ShellView : UserControl
             {
                 ticked.Remove(episode);
             }
+            Diag.Log("series tick: episode=" + episode.Number + " checked=" + wasChecked + " ticked " + before + "->" + ticked.Count);
             Refresh();
             await LinksOf(episode.Url);
             Refresh();
+            Diag.Log("series tick: after links episode=" + episode.Number + " ticked=" + ticked.Count);
         }
 
         void SetAll(bool on)
@@ -1051,13 +1061,32 @@ public sealed partial class ShellView : UserControl
                 {
                     Text = episode.Numbered ? episode.Number.ToString() : "",
                     FontSize = 13,
-                    HorizontalAlignment = HorizontalAlignment.Right,
+                    MinWidth = 24,
+                    TextAlignment = TextAlignment.Right,
                     VerticalAlignment = VerticalAlignment.Center,
                     Foreground = (Brush)Application.Current.Resources["TextSecondary"],
                 };
                 var label = episode.Numbered ? _text["series.episode"] : episode.Title;
                 if (episode.Title.Length > 0 && episode.Numbered) label += " · " + episode.Title;
-                var box = new CheckBox { Content = label, FontSize = 13, Tag = episode, MinHeight = 28, VerticalAlignment = VerticalAlignment.Center };
+                // The number and the words live inside the box, so the whole row is the hit target: a person
+                // clicking «حلقة 1» expects the box to tick, and a 20px square is a target to miss.
+                var labelText = new TextBlock { Text = label, FontSize = 13, VerticalAlignment = VerticalAlignment.Center };
+                var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
+                content.Children.Add(number);
+                content.Children.Add(labelText);
+                var box = new CheckBox
+                {
+                    Content = content,
+                    FontSize = 13,
+                    Tag = episode,
+                    MinHeight = 28,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    HorizontalAlignment = HorizontalAlignment.Stretch,
+                    HorizontalContentAlignment = HorizontalAlignment.Left,
+                };
+                // The name is set here rather than left to the content: the content is now a panel of two
+                // pieces, and a control whose name is derived from a panel is a control a reader cannot use.
+                AutomationProperties.SetName(box, label);
                 var note = new TextBlock { FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Foreground = (Brush)Application.Current.Resources["ErrorText"] };
                 Grid.SetColumn(note, 2);
                 Button? escape = null;
@@ -1069,7 +1098,7 @@ public sealed partial class ShellView : UserControl
                     // disabled control cannot take focus, so the row's Tab stop is the button beside it,
                     // and both carry the episode's name so the row is never skipped in silence.
                     box.IsEnabled = false;
-                    box.Content = label + "  ·  " + _text["series.have"];
+                    labelText.Text = label + "  ·  " + _text["series.have"];
                     AutomationProperties.SetName(box, label + " · " + _text["series.have"]);
                     escape = new Button { Content = _text["series.again"], FontSize = 12, MinHeight = 28 };
                     AutomationProperties.SetName(escape, label + " · " + _text["series.again"]);
@@ -1079,15 +1108,15 @@ public sealed partial class ShellView : UserControl
                     {
                         box.IsEnabled = true;
                         box.IsChecked = false;
-                        box.Content = label;
+                        labelText.Text = label;
                         AutomationProperties.SetName(box, label);
                         escape!.Visibility = Visibility.Collapsed;
                     };
                 }
 
                 box.Click += async (_, _) => await OnTick(episode, box);
-                Grid.SetColumn(box, 1);
-                grid.Children.Add(number);
+                Grid.SetColumn(box, 0);
+                Grid.SetColumnSpan(box, 2);
                 grid.Children.Add(box);
                 grid.Children.Add(escape is not null ? escape : note);
                 if (escape is not null)
@@ -2924,6 +2953,7 @@ public sealed partial class ShellView : UserControl
         // Drive the dialog the way a person does: put a folder on the clipboard, paste it into the
         // name field, press Enter. If the picker returns that path and the row shows it, the whole
         // path works; if the dialog eats the keys, this logs which part did nothing.
+        var folderBeforeDiagnosis = _settings.Folder;
         var wanted = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads", "DownseedPicked");
         Directory.CreateDirectory(wanted);
         var package = new Windows.ApplicationModel.DataTransfer.DataPackage();
@@ -2945,6 +2975,9 @@ public sealed partial class ShellView : UserControl
             Diag.Log("picker diag: landing path only, row before '" + FolderText.Text + "'");
             ApplyPickedFolder(wanted);
             Diag.Log("picker diag: landing ok=" + (FolderText.Text == wanted) + " line='" + FolderLineText.Text + "'");
+            // The diagnosis is a proof, not a preference: the folder he had before it stays the folder he has.
+            ApplyPickedFolder(folderBeforeDiagnosis);
+            Diag.Log("picker diag: restored '" + FolderLineText.Text + "'");
             Application.Current.Exit();
             return;
         }
