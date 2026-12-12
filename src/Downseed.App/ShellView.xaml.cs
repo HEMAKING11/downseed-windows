@@ -221,7 +221,7 @@ public sealed partial class ShellView : UserControl
             if (FindInGrid(grid, "StateWordText") is not TextBlock words) continue;
             // A row whose episode is already on disk says so, in the same words the series dialog uses, and
             // pressing it opens that file. A finished row is the file, so it does not need telling.
-            var pageUrl = vm.Row.PageUrl.Length > 0 ? vm.Row.PageUrl : vm.Row.Url;
+            var pageUrl = vm.Row.PageUrl;
             var have = vm.Row.State == DownloadState.Done ? null : _engine.FindCompletedByPage(pageUrl);
             words.Text = have is not null ? _text["series.have"] : vm.StateWord;
             words.Tag = have?.Path;
