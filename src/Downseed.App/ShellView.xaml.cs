@@ -755,6 +755,7 @@ public sealed partial class ShellView : UserControl
                 if (links.Count > 0 && qualityBox.Items.Count == 0)
                 {
                     foreach (var link in links) qualityBox.Items.Add(link.Quality);
+                    qualityBox.IsEnabled = true;
                     qualityRow.Visibility = Visibility.Visible;
                 }
             }
@@ -2476,27 +2477,44 @@ public sealed partial class ShellView : UserControl
                 var label = AutomationProperties.GetName(element);
                 if (label.Length == 0 && element is ContentControl control && control.Content is string text) label = text;
                 if (label != name) continue;
-                var peer = FrameworkElementAutomationPeer.CreatePeerForElement(element);
+                AutomationPeer? peer;
+                try
+                {
+                    peer = FrameworkElementAutomationPeer.CreatePeerForElement(element);
+                }
+                catch (Exception ex)
+                {
+                    Diag.Log("film: no peer for '" + label + "' " + ex.GetType().Name);
+                    continue;
+                }
                 if (peer is null) continue;
-                if (peer.GetPattern(PatternInterface.Toggle) is IToggleProvider toggle)
+                try
                 {
-                    toggle.Toggle();
-                    return true;
+                    if (peer.GetPattern(PatternInterface.Toggle) is IToggleProvider toggle)
+                    {
+                        toggle.Toggle();
+                        return true;
+                    }
+                    if (peer.GetPattern(PatternInterface.SelectionItem) is ISelectionItemProvider item)
+                    {
+                        item.Select();
+                        return true;
+                    }
+                    if (peer.GetPattern(PatternInterface.ExpandCollapse) is IExpandCollapseProvider expand)
+                    {
+                        expand.Expand();
+                        return true;
+                    }
+                    if (peer.GetPattern(PatternInterface.Invoke) is IInvokeProvider invoke)
+                    {
+                        invoke.Invoke();
+                        return true;
+                    }
                 }
-                if (peer.GetPattern(PatternInterface.SelectionItem) is ISelectionItemProvider item)
+                catch (Exception ex)
                 {
-                    item.Select();
-                    return true;
-                }
-                if (peer.GetPattern(PatternInterface.ExpandCollapse) is IExpandCollapseProvider expand)
-                {
-                    expand.Expand();
-                    return true;
-                }
-                if (peer.GetPattern(PatternInterface.Invoke) is IInvokeProvider invoke)
-                {
-                    invoke.Invoke();
-                    return true;
+                    Diag.Log("film: '" + label + "' refused the press " + ex.GetType().Name + " " + ex.Message);
+                    continue;
                 }
             }
         }
