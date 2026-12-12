@@ -5,6 +5,13 @@ namespace Downseed.Site;
 
 public sealed record FileInfo(string DirectLink, string FileName, string FileSize);
 
+/// <summary>
+/// The key the wrapper hands to the gateway: a cookie named <c>_lnk_&lt;r&gt;</c> whose value is the server address
+/// the wrapper decoded to, set on the wrapper's host and read by the gateway. Carried explicitly so a host hop
+/// cannot drop it.
+/// </summary>
+public sealed record GatewayKey(string Name, string Value, string SetByHost);
+
 public sealed record Pick(string? Url, string Why = "");
 
 public sealed record Anchor(IElement Element, string Href);
@@ -16,10 +23,15 @@ public sealed record Anchor(IElement Element, string Href);
 public sealed class Gateway
 {
     private readonly Fetcher _fetch;
+    private readonly ISiteHttp? _http;
     private readonly List<string> _observed = new();
     private readonly Dictionary<string, bool> _hostVerdict = new(StringComparer.OrdinalIgnoreCase);
 
-    public Gateway(Fetcher fetch) => _fetch = fetch;
+    public Gateway(Fetcher fetch, ISiteHttp? http = null)
+    {
+        _fetch = fetch;
+        _http = http;
+    }
 
     public string LastFailure { get; private set; } = "";
 
@@ -37,6 +49,49 @@ public sealed class Gateway
     }
 
     public void ResetHostVerdicts() => _hostVerdict.Clear();
+
+    /// <summary>
+    /// The cookie the gateway will want, built from what the page already told us: the wrapper's own payload is the
+    /// value, and the gateway's <c>?r=</c> id is the name. Null when either is missing, and then the jar is all we have.
+    /// </summary>
+    public static GatewayKey? KeyFor(string wrapperHref, string gatewayUrl)
+    {
+        var destination = Discovery.DecodeWrapperDestination(wrapperHref);
+        if (destination.Length == 0) return null;
+        var id = QueryValue(gatewayUrl, "r");
+        if (id.Length == 0 || !Regex.IsMatch(id, "^\\d{4,}$")) return null;
+        return new GatewayKey("_lnk_" + id, Uri.EscapeDataString(destination), UrlUtils.Host(wrapperHref));
+    }
+
+    private static string QueryValue(string url, string name)
+    {
+        var query = Uri.TryCreate(url, UriKind.Absolute, out var u) ? u.Query : "";
+        foreach (var pair in query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var at = pair.IndexOf('=');
+            if (at <= 0) continue;
+            if (pair[..at].Equals(name, StringComparison.OrdinalIgnoreCase)) return pair[(at + 1)..];
+        }
+        return "";
+    }
+
+    private void CarryCookie(string gatewayUrl, GatewayKey key)
+    {
+        if (_http is null) return;
+        try
+        {
+            _http.SetCookie(gatewayUrl, key.Name, key.Value);
+        }
+        catch (NotSupportedException)
+        {
+            // The transport keeps no jar of its own; the wrapper's own cookie is then the only path, as before.
+        }
+        catch (Exception)
+        {
+        }
+    }
+
+    private static bool IsHomePage(string url) => UrlUtils.Path(url).Trim('/').Length == 0;
 
     private IEnumerable<string> SiteUrls(string site) => new[] { site }.Concat(_observed);
 
@@ -116,6 +171,10 @@ public sealed class Gateway
         var visited = new HashSet<string>(StringComparer.Ordinal);
         var external = 0;
         var url = href;
+        // The site's own wrapper answers with a redirect to its gateway. That redirect is the gateway whatever host
+        // it names, so the first hop out of a wrapper is accepted on shape, not on the site family: a migration
+        // that moves the gateway to another host must not read as "no gateway".
+        var fromWrapper = Discovery.DecodeWrapperDestination(href).Length > 0;
 
         for (var i = 0; i < Fetcher.MaxRedirectHops; i++)
         {
@@ -138,6 +197,7 @@ public sealed class Gateway
             }
 
             if (IsGateway(next, site)) return (next, trail);
+            if (fromWrapper && i == 0 && Discovery.GatewayRe.IsMatch(next)) return (next, trail);
             if (!IsSite(next, site))
             {
                 external++;
@@ -266,6 +326,15 @@ public sealed class Gateway
         {
             var response = await _fetch.GetAsync(url, follow: true, ct).ConfigureAwait(false);
             var actual = response.Url.Length > 0 ? response.Url : url;
+            if (IsHomePage(actual) && !IsHomePage(url))
+            {
+                // The gateway reads the wrapper's cookie. Without it the site answers with its home page, which has
+                // no download button: the old sentence described that symptom and hid the cause.
+                LastFailure = "gateway step " + step + ": the site answered with its home page instead of the download step,"
+                    + " so the link cookie the wrapper sets did not arrive (asked " + UrlUtils.Host(url)
+                    + ", answered " + UrlUtils.Host(actual) + ")";
+                return null;
+            }
             if (PlaceholderPage.Matches(response.Body))
             {
                 LastFailure = "gateway step " + step + ": the host answered with its placeholder page (it expects a Referer or a browser visit); nothing was guessed";
@@ -292,7 +361,7 @@ public sealed class Gateway
                 return new FileInfo(file.Replace(" ", "."), name, size ?? "Unknown");
             }
 
-            var (next, why2) = NextStepHref(doc, url, site, visited);
+            var (next, why2) = NextStepHref(doc, url, IsSite(url, site) ? site : UrlUtils.BaseUrl(url), visited);
             if (next is null)
             {
                 var loose = LooseFileHref(doc, url, site);
@@ -335,6 +404,8 @@ public sealed class Gateway
                     failed.Add(host + ": no gateway");
                     continue;
                 }
+                var key = KeyFor(anchor.Href, gateway);
+                if (key is not null) CarryCookie(gateway, key);
                 var info = await FollowGatewayAsync(gateway, site, ct).ConfigureAwait(false);
                 if (info is not null)
                 {

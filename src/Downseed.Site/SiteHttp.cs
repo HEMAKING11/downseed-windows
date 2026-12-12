@@ -13,6 +13,10 @@ public enum SiteFailureKind
 {
     None,
     NotFound,
+
+    /// <summary>The page is not where the link said it was: the site answered with its own home page instead.
+    /// A moved page is not a dead link, and the two must not share a sentence.</summary>
+    Moved,
     Refused,
     NoConnection,
     Timeout,
@@ -38,6 +42,13 @@ public interface ISiteHttp
     void SetReferer(string referer);
 
     /// <summary>
+    /// Put one cookie on the jar for the host of <paramref name="url"/>, for a key the site hands out on one host
+    /// and reads on the next hop. A transport that cannot set cookies throws, and the caller carries on without it.
+    /// </summary>
+    void SetCookie(string url, string name, string value)
+        => throw new NotSupportedException("this transport cannot set cookies");
+
+    /// <summary>
     /// One form POST, redirects not followed. A transport that only reads answers throws, so every existing
     /// implementation keeps compiling and the one caller that needs to post says plainly when it cannot.
     /// </summary>
@@ -52,17 +63,19 @@ public sealed class SiteHttp : ISiteHttp, IDisposable
     public const int TimeoutMs = 12000;
 
     private readonly HttpClient _client;
+    private readonly CookieContainer _cookies;
     private readonly string _userAgent;
     private string? _referer;
 
     public SiteHttp(string userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
     {
         _userAgent = userAgent;
+        _cookies = new CookieContainer();
         var handler = new HttpClientHandler
         {
             AllowAutoRedirect = false,
             UseCookies = true,
-            CookieContainer = new CookieContainer(),
+            CookieContainer = _cookies,
             AutomaticDecompression = DecompressionMethods.All,
         };
         _client = new HttpClient(handler) { Timeout = TimeSpan.FromMilliseconds(TimeoutMs) };
@@ -72,6 +85,25 @@ public sealed class SiteHttp : ISiteHttp, IDisposable
     }
 
     public void SetReferer(string referer) => _referer = referer;
+
+    /// <summary>
+    /// The gateway reads a cookie the wrapper set on the hop before it. This puts that cookie on the jar for the
+    /// host that will read it, so the chain does not depend on the jar carrying it across a host change.
+    /// </summary>
+    public void SetCookie(string url, string name, string value)
+    {
+        if (string.IsNullOrWhiteSpace(name) || !Uri.TryCreate(url, UriKind.Absolute, out var uri)) return;
+        if (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps) return;
+        try
+        {
+            _cookies.Add(new Cookie(name, value ?? "") { Domain = uri.Host, Path = "/" });
+        }
+        catch (CookieException)
+        {
+            // A name or value the jar refuses is not worth failing the scan over: the wrapper's own cookie is
+            // still on the jar, and that is the normal path.
+        }
+    }
 
     public async Task<SiteResponse> GetAsync(string url, CancellationToken ct = default)
     {

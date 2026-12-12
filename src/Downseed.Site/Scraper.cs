@@ -32,7 +32,7 @@ public sealed class Scraper
     {
         _http = http;
         _fetch = new Fetcher(http);
-        _gateway = new Gateway(_fetch);
+        _gateway = new Gateway(_fetch, http);
     }
 
     public string LastFailure => _gateway.LastFailure;
@@ -65,6 +65,11 @@ public sealed class Scraper
             if (response.Status != 200) return ScanOutcome.Fail("server returned status " + response.Status, KindOf(response.Status));
 
             var pageUrl = response.Url.Length > 0 ? response.Url : url;
+            // A 301 to another host that lands on the page is just a moved site, and the scan carries on. A redirect
+            // that lands on the site root instead of the page is a moved page, and says so: it is not a dead link.
+            if (MovedToHome(url, pageUrl))
+                return ScanOutcome.Fail("the page moved: " + UrlUtils.Host(url) + " answered with its home page instead of the page", SiteFailureKind.Moved);
+
             var doc = Html.Parse(response.Body);
             _gateway.Observe(url, pageUrl);
 
@@ -137,6 +142,10 @@ public sealed class Scraper
         404 => SiteFailureKind.NotFound,
         _ => SiteFailureKind.Unclassified,
     };
+
+    /// <summary>True when a page address was answered with the site's home page instead of the page itself.</summary>
+    public static bool MovedToHome(string requested, string landed)
+        => UrlUtils.Path(landed).Trim('/').Length == 0 && UrlUtils.Path(requested).Trim('/').Length > 0;
 
     /// <summary>"1080" becomes "1080p"; anything else is shown as the page words it.</summary>
     public static string Label(string quality)

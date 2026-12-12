@@ -1275,6 +1275,9 @@ public sealed partial class ShellView : UserControl
         {
             SiteFailureKind.Refused => (_text["scan.blocked.title"], _text["scan.blocked.body"]),
             SiteFailureKind.Timeout or SiteFailureKind.NoConnection => (_text["scan.incomplete.title"], _text["scan.incomplete.body"]),
+            // A page that moved is not a dead link: the site answered with its own home page, so the sentence
+            // says the page moved and never that the link is broken.
+            SiteFailureKind.Moved => (_text["scan.moved.title"], _text["scan.moved.body"]),
             SiteFailureKind.NotFound => (_text["scan.notFound.title"], _text["scan.notFound.body"]),
             SiteFailureKind.MarkupChanged => (_text["scan.noPage.title"], _text["scan.noPage.body"]),
             _ => (_text["scan.unknown.title"], _text["scan.unknown.body"]),

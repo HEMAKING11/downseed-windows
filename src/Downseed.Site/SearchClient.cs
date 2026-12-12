@@ -1,0 +1,62 @@
+namespace Downseed.Site;
+
+/// <summary>Search in, the site's own answer out. The same door shape as <see cref="ISeriesClient"/>.</summary>
+public interface ISearchClient
+{
+    /// <summary>One tab of the search for one word. <paramref name="type"/> is the site's own tab value.</summary>
+    Task<SearchOutcome> SearchAsync(string word, string type = "", int page = 1, CancellationToken ct = default);
+
+    /// <summary>The next page of the same search, when the page said it may have more.</summary>
+    Task<SearchOutcome> NextPageAsync(SearchResult page, CancellationToken ct = default);
+
+    /// <summary>A search address read as it stands (a link the user pasted, a tab's own href).</summary>
+    Task<SearchOutcome> ReadAsync(string url, CancellationToken ct = default);
+}
+
+/// <summary>
+/// The app's door to the site's search. The reading lives in <see cref="SearchPage"/>; this only builds the
+/// address and fetches it.
+/// </summary>
+public sealed class SearchClient : ISearchClient, IDisposable
+{
+    /// <summary>The site the app talks to. Search lives on the same host as every other page.</summary>
+    public const string DefaultSite = "https://m.myseed.tv";
+
+    private readonly string _siteUrl;
+    private readonly string _userAgent;
+
+    public SearchClient(string? siteUrl = null, string? userAgent = null)
+    {
+        _siteUrl = string.IsNullOrWhiteSpace(siteUrl) ? DefaultSite : siteUrl.Trim().TrimEnd('/');
+        _userAgent = userAgent ?? "";
+    }
+
+    public Task<SearchOutcome> SearchAsync(string word, string type = "", int page = 1, CancellationToken ct = default)
+    {
+        if (SearchPage.Clean(word).Length == 0)
+            return Task.FromResult(SearchOutcome.Fail("empty search word", SiteFailureKind.Unclassified));
+        return ReadAsync(SearchPage.UrlFor(_siteUrl, word, type, page), ct);
+    }
+
+    public Task<SearchOutcome> NextPageAsync(SearchResult page, CancellationToken ct = default)
+    {
+        if (page is null) return Task.FromResult(SearchOutcome.Fail("no page to continue", SiteFailureKind.Unclassified));
+        return SearchAsync(page.Query, page.ActiveType, page.Page + 1, ct);
+    }
+
+    public async Task<SearchOutcome> ReadAsync(string url, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(url)) return SearchOutcome.Fail("empty address", SiteFailureKind.Unclassified);
+        using var http = new SiteHttp(string.IsNullOrEmpty(_userAgent) ? DefaultUserAgent : _userAgent);
+        // The site's own pages are read with the site root as the referer; the search page needed nothing
+        // extra in the browser, and this is what every other read in this layer sends.
+        http.SetReferer(UrlUtils.BaseUrl(_siteUrl) + "/");
+        return await SearchPage.ReadAsync(http, url.Trim(), ct).ConfigureAwait(false);
+    }
+
+    private const string DefaultUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
+    public void Dispose()
+    {
+    }
+}
