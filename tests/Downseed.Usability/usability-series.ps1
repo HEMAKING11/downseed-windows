@@ -22,6 +22,9 @@ public class DsWin {
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
     [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
+    [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint dx, uint dy, uint d, IntPtr e);
+    public static void Click(int x, int y) { SetCursorPos(x, y); mouse_event(0x0002, 0, 0, 0, IntPtr.Zero); mouse_event(0x0004, 0, 0, 0, IntPtr.Zero); }
     [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left; public int Top; public int Right; public int Bottom; }
 }
 "@
@@ -456,14 +459,26 @@ function Invoke-Pass([string]$lang) {
             Start-Sleep -Milliseconds 900
             Save-Frame '07-quality-open'
             $items = @()
-            foreach ($e in (Find-All ([System.Windows.Automation.AutomationElement]::RootElement) ([System.Windows.Automation.ControlType]::ListItem))) {
-                try { if ($e.Current.Name -match '^\d+p') { $items += $e } } catch { }
+            foreach ($t in @([System.Windows.Automation.ControlType]::ListItem, [System.Windows.Automation.ControlType]::MenuItem, [System.Windows.Automation.ControlType]::Text)) {
+                foreach ($e in (Find-All ([System.Windows.Automation.AutomationElement]::RootElement) $t)) {
+                    try { if ($e.Current.Name -match '^\d+p') { $items += $e } } catch { }
+                }
             }
             $names = @(); foreach ($i2 in $items) { try { $names += $i2.Current.Name } catch { } }
             Ev 'screen' 'the qualities offered' ($names -join ' ~ ')
             $pick = $null
             if ($items.Count -gt 0) { $pick = $items[$items.Count - 1] }
-            if ($null -ne $pick) { try { $pick.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select(); $script:clicks++; Ev 'click' 'choose one quality for all three' $pick.Current.Name } catch { Ev 'click' 'choose one quality' $_.Exception.Message $false } }
+            if ($null -ne $pick) {
+                $chosen = $false
+                try { $pick.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select(); $chosen = $true } catch { }
+                if (-not $chosen) { try { $pick.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); $chosen = $true } catch { } }
+                if (-not $chosen) {
+                    $r = $pick.Current.BoundingRectangle
+                    if ($r.Width -gt 0) { [DsWin]::Click([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2)); $chosen = $true; Ev 'click' 'choose the quality with the mouse' ('at ' + [int]($r.X + $r.Width / 2) + ',' + [int]($r.Y + $r.Height / 2)) }
+                }
+                if ($chosen) { $script:clicks++ } else { Ev 'click' 'choose one quality' 'no pattern and no rectangle' $false }
+                Ev 'click' 'choose one quality for all three' $pick.Current.Name
+            }
             Start-Sleep -Milliseconds 1500
             Ev 'screen' 'the dialog after choosing a quality' ((Texts $script:window) -join ' ~ ')
             $primary = BtnRegex $script:window '^نزّل( \d+)?$|^Download( \d+)?$'
