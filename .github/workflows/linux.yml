@@ -30,7 +30,11 @@ jobs:
           restore-keys: nuget-${{ runner.os }}-
 
       - name: Restore
-        run: dotnet restore src/Downseed.App/Downseed.App.csproj -p:Platform=x64
+        # The test projects only: the app project targets Windows and cannot be restored here without the
+        # targeting pack, and restoring it was the whole reason this job failed on its first run.
+        run: |
+          dotnet restore tests/Downseed.Site.Tests/Downseed.Site.Tests.csproj
+          dotnet restore tests/Downseed.Core.Tests/Downseed.Core.Tests.csproj
 
       - name: The WinUI surface compiles
         run: sh tools/api-check.sh
