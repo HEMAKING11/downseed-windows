@@ -140,7 +140,9 @@ internal sealed class QueueStore
                 {
                     // A finished row is a record, not a transfer: it is written to the history so the list
                     // comes back after a restart, and nothing in it can claim a file that is not there.
-                    if (shape.History.Count < MaxHistory) shape.History.Add(HistoryRecord(j));
+                    // The newest rows are the ones a person looks for; the oldest fall off the front.
+                    shape.History.Add(HistoryRecord(j));
+                    if (shape.History.Count > MaxHistory) shape.History.RemoveRange(0, shape.History.Count - MaxHistory);
                     continue;
                 }
                 if (j.IsTerminal && !kept) continue;

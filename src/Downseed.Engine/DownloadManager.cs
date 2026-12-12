@@ -67,6 +67,13 @@ public sealed class DownloadManager : IDownloadEngine
     public string QueueFile => _store.Path;
 
     /// <summary>
+    /// Test seam: called immediately before the finished part is moved into its final name, with the file
+    /// already closed. A test uses it to prove that the handle really is closed at that moment, which is the
+    /// difference between a rename that works on Windows and one that fails with a sharing violation.
+    /// </summary>
+    internal Action<Job>? BeforeCommitMove { get; set; }
+
+    /// <summary>
     /// Test seam: asked before every block of bytes is written to the part file, and any exception it returns
     /// is thrown in the transfer's own place. It exists so a test can produce a failure a test machine cannot
     /// (a full disk, a write that fails under the engine) and prove the row's behaviour for it. Null in
@@ -115,6 +122,9 @@ public sealed class DownloadManager : IDownloadEngine
 
     public CompletedFile? FindCompleted(string groupKey, int season, int episode, string quality = "")
     {
+        // Without a series and an episode there is nothing to identify: answering "yes" here would tell the
+        // shell a film is already downloaded because some record has an empty group.
+        if (string.IsNullOrWhiteSpace(groupKey) || episode <= 0) return null;
         lock (_lock)
         {
             return _completed.Values
@@ -135,6 +145,9 @@ public sealed class DownloadManager : IDownloadEngine
     private void RecordCompleted(Job job)
     {
         if (job.FinalPath.Length == 0) return;
+        // A record is a claim that this file is on the disk. A file that is not there is not a record, and the
+        // shell would use it to say "already downloaded" about an episode the person does not have.
+        if (!File.Exists(job.FinalPath)) return;
         var record = new CompletedFile
         {
             Path = job.FinalPath,
@@ -315,7 +328,7 @@ public sealed class DownloadManager : IDownloadEngine
         job.State = string.Equals(r.Status, "canceled", StringComparison.OrdinalIgnoreCase)
             ? DownloadState.Canceled
             : DownloadState.Done;
-        if (job.State == DownloadState.Done)
+        if (job.State == DownloadState.Done && File.Exists(job.FinalPath))
             RecordCompleted(job);
         if (job.State == DownloadState.Done && job.FinalPath.Length > 0 && !File.Exists(job.FinalPath))
         {
@@ -347,6 +360,7 @@ public sealed class DownloadManager : IDownloadEngine
             }
         }
         SaveNow(flush: true);
+        _hosts.Save(force: true);
     }
 
     public async ValueTask DisposeAsync()
@@ -668,6 +682,7 @@ public sealed class DownloadManager : IDownloadEngine
         }
 
         if ((now - _lastSave).TotalSeconds >= SaveInterval) SaveNow();
+        _hosts.FlushIfDue();
     }
 
     private void UpdateSpeed(Job job, DateTimeOffset now)
@@ -726,14 +741,20 @@ public sealed class DownloadManager : IDownloadEngine
         {
             if (job.State != DownloadState.Running) continue;
             job.Recount();
-            if (job.Part is null) continue;
+            var handle = job.Part;
+            if (handle is null) continue;
             try
             {
-                job.Part.Flush(flush);
+                if (handle.CanWrite) handle.Flush(flush);
             }
             catch (IOException)
             {
                 // a flush that fails is recorded by the next attempt; the offsets stay a lower bound
+            }
+            catch (ObjectDisposedException)
+            {
+                // the commit closed it between the read of the offsets and this flush: the bytes it wrote were
+                // flushed by the commit itself, so the record is still a lower bound
             }
         }
         QueueError = _store.Save(jobs);
@@ -862,13 +883,19 @@ public sealed class DownloadManager : IDownloadEngine
     /// <summary>Room kept free on the volume so the machine itself keeps working.</summary>
     internal const long DiskHeadroom = 64L * 1024 * 1024;
 
-    private void EnsureRoomForFile(Job job, long total)
+    /// <summary>
+    /// Is there room on the volume for the bytes this attempt is about to write?
+    ///
+    /// `needed` is what this attempt must add, and it is not "the file minus what is on disk": a segmented
+    /// resume needs nothing (the part file was preallocated to its whole length when it was created), while a
+    /// single-connection restart truncates and starts at zero, so it needs the whole file again. Counting the
+    /// bytes on disk as room in the second case is how an 8 MB download with 5 MB free filled the disk.
+    /// </summary>
+    private void EnsureRoomForFile(Job job, long needed)
     {
-        if (total <= 0) return;
+        if (needed <= 0) return;
         long free = (FreeSpaceProbe ?? FreeSpace)(job.DestDir);
         if (free == long.MaxValue) return;
-        long alreadyOnDisk = job.BytesDone;
-        long needed = Math.Max(0, total - alreadyOnDisk);
         if (free >= needed + Math.Min(DiskHeadroom, Math.Max(0, needed / 100)))
             return;
         throw new FolderException("no_space",
@@ -922,6 +949,10 @@ public sealed class DownloadManager : IDownloadEngine
             EnsureFolderWritable(job);
 
             part = await ProbeAndPlanAsync(job, ct).ConfigureAwait(false);
+            // The job holds the same handle the transfer writes through: SaveNow flushes it for the durable
+            // watermark, and the commit closes it before the rename. Without this the flush is a no-op and the
+            // queue records offsets that were never forced to the disk.
+            job.Part = part;
             await TransferAsync(job, part, ct).ConfigureAwait(false);
 
             job.State = DownloadState.Verifying;
@@ -930,7 +961,7 @@ public sealed class DownloadManager : IDownloadEngine
             await GateAsync(job, ct).ConfigureAwait(false);
             job.Checking = false;
 
-            await CommitAsync(job, ct).ConfigureAwait(false);
+            await CommitAsync(job, part, ct).ConfigureAwait(false);
 
             job.State = DownloadState.Done;
             job.CompletedAt = DateTimeOffset.Now;
@@ -1044,9 +1075,6 @@ public sealed class DownloadManager : IDownloadEngine
         // What this host actually does is remembered, so the next download on it does not start by asking a
         // question this one already answered.
         _hosts.RecordProbe(HostOf(job.Url), probe.Ranged, probe.Total);
-        // The room check comes first: a volume that cannot hold this file is the more specific answer, and it
-        // is the one the person can act on before anything is fetched.
-        EnsureRoomForFile(job, Math.Max(probe.Total ?? 0, job.ExpectedSize));
         CheckAdvertisedSize(job, probe.Total);
 
         if (probe.NotMediaCode is not null)
@@ -1086,6 +1114,10 @@ public sealed class DownloadManager : IDownloadEngine
 
         if (!segmented || job.ForceSingle)
         {
+            // One connection, no pause, a dropped connection restarts from zero - so it needs the whole file,
+            // every time it starts. The served length decides when the server gave one; the page's listing is
+            // only the fallback for a server that named no length at all.
+            EnsureRoomForFile(job, total ?? job.ExpectedSize);
             // One connection, no pause, a dropped connection restarts from zero.
             job.Mode = JobMode.Single;
             job.Total = total;
@@ -1097,6 +1129,10 @@ public sealed class DownloadManager : IDownloadEngine
                 job.PartPath = System.IO.Path.Combine(job.DestDir, FileNames.FitToFolder(job.Name, job.DestDir) + ".part");
             return OpenPart(job, truncate: true);
         }
+
+        // A fresh segmented part is preallocated to its whole length, so this is the one place that needs the
+        // full file as new space. A resume returns above and asks for nothing.
+        EnsureRoomForFile(job, total!.Value);
 
         job.Mode = JobMode.Segmented;
         job.Total = total;
@@ -1284,8 +1320,9 @@ public sealed class DownloadManager : IDownloadEngine
             }
             if (status is 429 or 503)
             {
+                // A busy edge is a moment, not a measurement: it lowers this session's count and is not written
+                // into the host's stored ceiling, which would then climb back one connection a day.
                 job.Policy.Refused(HostOf(job.Url));
-                _hosts.Refused(HostOf(job.Url), job.Policy.Target);
                 throw new BusyException(status, RangeClient.RetryAfter(resp));
             }
             if (status is 403 or 404 or 410 or 400 or 401)
@@ -1560,7 +1597,16 @@ public sealed class DownloadManager : IDownloadEngine
 
     // ---- the commit ------------------------------------------------------------------------
 
-    private async Task CommitAsync(Job job, CancellationToken ct)
+    /// <summary>
+    /// Move the finished part to its final name.
+    ///
+    /// The handle the worker wrote through is passed in and closed here, before the rename. Windows refuses to
+    /// rename a file while a handle to it is open (ERROR_SHARING_VIOLATION), which is the commit failure the
+    /// Windows runner saw at 100% on every download; Linux allows the rename over an open handle, which is why
+    /// the suite was green while the app was red. One rule, both platforms: whoever wrote the bytes closes the
+    /// file before it is moved.
+    /// </summary>
+    private async Task CommitAsync(Job job, FileStream part, CancellationToken ct)
     {
         if (!Directory.Exists(job.DestDir))
             throw new FolderException("folder_missing", Arabic.Sentence("folder_missing", ("folder", job.DestDir)));
@@ -1573,7 +1619,7 @@ public sealed class DownloadManager : IDownloadEngine
         job.Saving = true;
         try
         {
-            job.Part?.Flush(true);
+            part.Flush(true);
         }
         catch (IOException e) when (IsDiskFull(e))
         {
@@ -1585,6 +1631,17 @@ public sealed class DownloadManager : IDownloadEngine
             throw new EngineException(e.Message, "flush_failed", Arabic.Sentence("flush_failed", ("folder", job.DestDir)));
         }
 
+        // Close the file before it is renamed. Flushed above, so nothing is lost by letting go here.
+        try
+        {
+            await part.DisposeAsync().ConfigureAwait(false);
+        }
+        catch (IOException e)
+        {
+            throw new EngineException(e.Message, "flush_failed", Arabic.Sentence("flush_failed", ("folder", job.DestDir)));
+        }
+        job.Part = null;
+
         string final;
         try
         {
@@ -1595,11 +1652,17 @@ public sealed class DownloadManager : IDownloadEngine
             throw new FolderException("name_no_room", Arabic.Sentence("name_no_room", ("folder", job.DestDir)));
         }
 
+        // The last moment a press can still be obeyed: the bytes are whole and the file is closed, but it has
+        // not been renamed yet. After this line the file is the app's work, not a download, and a late press is
+        // recorded instead of obeyed.
+        if (job.State == DownloadState.Canceled) throw new CanceledSignal();
+
         job.Committing = true;
         try
         {
-            job.Part?.Dispose();
-            job.Part = null;
+            // A test hook, so the ordering above can be proved on both platforms rather than assumed: it runs
+            // with the file closed and the move about to happen.
+            BeforeCommitMove?.Invoke(job);
             File.Move(job.PartPath, final, overwrite: false);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or PathTooLongException)

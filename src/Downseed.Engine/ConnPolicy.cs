@@ -148,8 +148,22 @@ public sealed class HostProfiles
     public const int MinCap = 1;
 
     private readonly string _path;
+    /// <summary>
+    /// How many hosts are remembered. A machine that downloads from a CDN meets a few dozen; anything beyond a
+    /// few hundred is history nobody asks about, and an unbounded table was 518 KB after 5,000 hosts.
+    /// </summary>
+    public const int MaxHosts = 500;
+
+    /// <summary>Refusals at the same count before it is written down as this host's ceiling.</summary>
+    public const int RefusalsBeforePersisting = 3;
+
+    /// <summary>Saves are debounced: a probe on the transfer thread must not wait for a disk write.</summary>
+    public static readonly TimeSpan SaveInterval = TimeSpan.FromSeconds(2);
+
     private readonly Dictionary<string, HostRecord> _hosts = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _lock = new();
+    private bool _dirty;
+    private DateTimeOffset _lastSave = DateTimeOffset.MinValue;
 
     public sealed class HostRecord
     {
@@ -162,6 +176,12 @@ public sealed class HostProfiles
         public double Rate { get; set; }
         /// <summary>The length the host last named for a file, so a different length is visible next time.</summary>
         public long LastSize { get; set; }
+        /// <summary>When this host was last measured, for evicting the ones that are no longer used.</summary>
+        public double LastUsedAt { get; set; }
+        /// <summary>How many times in a row the same count was refused. One busy answer is not a measurement.</summary>
+        public int RefusalsAtCount { get; set; }
+        /// <summary>The count those refusals were at.</summary>
+        public int RefusedAtCount { get; set; }
     }
 
     public HostProfiles(string path = "") 
@@ -186,24 +206,46 @@ public sealed class HostProfiles
         }
     }
 
-    public void Save()
+    /// <summary>
+    /// Write the table, or say nothing and keep going. Debounced unless forced: RecordProbe runs on the transfer
+    /// thread and a synchronous write per probe was 1.73 ms of it.
+    /// </summary>
+    public void Save(bool force = false)
     {
         if (string.IsNullOrEmpty(_path)) return;
-        try
+        lock (_lock)
         {
-            lock (_lock)
+            if (!force && !_dirty) return;
+            if (!force && File.Exists(_path) && DateTimeOffset.UtcNow - _lastSave < SaveInterval) return;
+            try
             {
                 var dir = Path.GetDirectoryName(_path);
                 if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-                var tmp = _path + ".tmp";
+                // The temp name carries the process id: two windows on one profile used the same name and one
+                // copy's truncate emptied the file the other had just moved into place.
+                var tmp = _path + "." + Environment.ProcessId + ".tmp";
                 File.WriteAllText(tmp, System.Text.Json.JsonSerializer.Serialize(_hosts));
                 File.Move(tmp, _path, overwrite: true);
+                _dirty = false;
+                _lastSave = DateTimeOffset.UtcNow;
+            }
+            catch
+            {
+                // a profile is never worth a failed download
             }
         }
-        catch
-        {
-            // a profile is never worth a failed download
-        }
+    }
+
+    /// <summary>Called from the engine's tick: writes only when something changed and the interval has passed.</summary>
+    public void FlushIfDue() => Save(force: false);
+
+    /// <summary>Remember this host, evicting the one that has gone longest without being measured.</summary>
+    private void Touch(string host, HostRecord record)
+    {
+        record.LastUsedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        if (_hosts.Count <= MaxHosts) return;
+        var oldest = _hosts.OrderBy(kv => kv.Value.LastUsedAt).First();
+        if (!string.Equals(oldest.Key, host, StringComparison.OrdinalIgnoreCase)) _hosts.Remove(oldest.Key);
     }
 
     /// <summary>The highest count this host is known to accept, or <paramref name="maximum"/> when nothing is known.</summary>
@@ -225,23 +267,37 @@ public sealed class HostProfiles
         }
     }
 
-    /// <summary>The host refused this many connections: the safe ceiling is one below it, and it is saved.</summary>
+    /// <summary>
+    /// The host refused this many connections. A refusal at the same count has to happen
+    /// <see cref="RefusalsBeforePersisting"/> times in a row before it is written down as this host's ceiling:
+    /// a single 429 in a single chunk is a busy moment, and storing it left every download on that host starting
+    /// lower for a day, because the stored ceiling climbs back one connection a day.
+    /// </summary>
     public int Refused(string host, int at, double? now = null)
     {
         int cap;
+        bool changed;
         lock (_lock)
         {
             if (!_hosts.TryGetValue(host ?? "", out var rec))
             {
-                rec = new HostRecord { Cap = at - 1 };
+                rec = new HostRecord { Cap = ConnPolicy.Max };
                 _hosts[host ?? ""] = rec;
             }
-            rec.Cap = Math.Max(MinCap, Math.Min(rec.Cap > 0 ? rec.Cap : at - 1, at - 1));
-            rec.LastRefusalAt = now ?? DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-            rec.OkStreak = 0;
+            Touch(host ?? "", rec);
+            if (rec.RefusedAtCount == at) rec.RefusalsAtCount++;
+            else { rec.RefusedAtCount = at; rec.RefusalsAtCount = 1; }
+            changed = rec.RefusalsAtCount >= RefusalsBeforePersisting;
+            if (changed)
+            {
+                rec.Cap = Math.Max(MinCap, Math.Min(rec.Cap > 0 ? rec.Cap : at - 1, at - 1));
+                rec.LastRefusalAt = now ?? DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+                rec.OkStreak = 0;
+                _dirty = true;
+            }
             cap = rec.Cap;
         }
-        Save();
+        if (changed) Save();
         return cap;
     }
 
@@ -257,6 +313,8 @@ public sealed class HostProfiles
             }
             rec.Ranged = ranged;
             if (size is > 0) rec.LastSize = size.Value;
+            Touch(host ?? "", rec);
+            _dirty = true;
         }
         Save();
     }
@@ -273,6 +331,8 @@ public sealed class HostProfiles
                 _hosts[host ?? ""] = rec;
             }
             rec.Rate = rec.Rate <= 0 ? bytesPerSecond : rec.Rate * 0.7 + bytesPerSecond * 0.3;
+            Touch(host ?? "", rec);
+            _dirty = true;
         }
         Save();
     }
@@ -314,6 +374,8 @@ public sealed class HostProfiles
                 rec.Cap++;
                 rec.OkStreak = 0;
             }
+            Touch(host ?? "", rec);
+            _dirty = true;
             cap = rec.Cap;
         }
         Save();
