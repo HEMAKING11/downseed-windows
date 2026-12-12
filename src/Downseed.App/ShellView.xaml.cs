@@ -3024,8 +3024,10 @@ public sealed partial class ShellView : UserControl
                 if (node is not FrameworkElement element) continue;
                 if (!element.IsHitTestVisible || element.Visibility != Visibility.Visible) continue;
                 var label = AutomationProperties.GetName(element);
-                if (label.Length == 0 && element is ContentControl control && control.Content is string text) label = text;
-                if (label != name) continue;
+                var content = element is ContentControl cc && cc.Content is string t ? t : "";
+                // Either the name or the words it shows: an episode box is named «الحلقة 4 · الموسم الرابع»
+                // and shows «حلقة 4», and a harness that looks for one has to find the other.
+                if (label != name && content != name) continue;
                 AutomationPeer? peer;
                 try
                 {
