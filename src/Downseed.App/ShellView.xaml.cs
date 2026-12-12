@@ -416,6 +416,18 @@ public sealed partial class ShellView : UserControl
         dialog.BorderThickness = new Thickness(1);
         dialog.PrimaryButtonStyle = (Style)Application.Current.Resources["PrimaryButton"];
         dialog.CloseButtonStyle = (Style)Application.Current.Resources["QuietButton"];
+        // The accent button style reads its own keys, not the generic accent fill: override both or the
+        // dialog's primary button keeps the system blue while everything around it is red.
+        var accent = (Brush)Application.Current.Resources["Accent"];
+        var accentHover = new SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(255, 210, 69, 74));
+        var accentPressed = new SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(255, 176, 51, 56));
+        dialog.Resources["AccentButtonBackground"] = accent;
+        dialog.Resources["AccentButtonBackgroundPointerOver"] = accentHover;
+        dialog.Resources["AccentButtonBackgroundPressed"] = accentPressed;
+        dialog.Resources["AccentButtonBackgroundDisabled"] = accent;
+        dialog.Resources["AccentButtonForeground"] = new SolidColorBrush(Microsoft.UI.Colors.White);
+        dialog.Resources["AccentButtonForegroundPointerOver"] = new SolidColorBrush(Microsoft.UI.Colors.White);
+        dialog.Resources["AccentButtonForegroundPressed"] = new SolidColorBrush(Microsoft.UI.Colors.White);
         dialog.Resources["AccentFillColorDefaultBrush"] = Application.Current.Resources["Accent"];
         dialog.Resources["AccentFillColorSecondaryBrush"] = Application.Current.Resources["Accent"];
         dialog.Resources["AccentFillColorTertiaryBrush"] = Application.Current.Resources["Accent"];
