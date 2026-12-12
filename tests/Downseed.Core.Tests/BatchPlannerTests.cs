@@ -45,4 +45,26 @@ public class BatchPlannerTests
         Assert.Equal(1, plan.Count);
         Assert.Equal("no_link", plan.Skips[0].Reason);
     }
+
+    [Fact]
+    public void NoQualityChosenMeansNothingIsPickedAndEveryEpisodeSaysWhy()
+    {
+        // The shape behind a press that queued nothing: with no quality, every ticked episode is a skip, the plan
+        // is empty, and the press has to say so instead of returning in silence.
+        var plan = BatchPlanner.Plan(new[] { Row("a", 1, ("1080p", 10)), Row("b", 2, ("480p", 5)) }, "");
+        Assert.Equal(0, plan.Count);
+        Assert.Equal(2, plan.Skips.Count);
+        Assert.All(plan.Skips, skip => Assert.Equal("no_quality", skip.Reason));
+        Assert.Equal(0, plan.TotalBytes);
+    }
+
+    [Fact]
+    public void AQualityLabelThatOnlyLooksAlikeIsNotAMatch()
+    {
+        // The planner compares the whole label: "1080" is not "1080p", and a page whose label differs by a
+        // character is a skip, not a silent substitution.
+        var plan = BatchPlanner.Plan(new[] { Row("a", 1, ("1080", 10)) }, "1080p");
+        Assert.Equal(0, plan.Count);
+        Assert.Equal("no_quality", plan.Skips[0].Reason);
+    }
 }

@@ -724,7 +724,16 @@ public sealed partial class ShellView : UserControl
         // The list is ready: the wait is over and the dialog is about to take the screen.
         EndScanWait();
         var picks = await PickEpisodesAsync(series);
-        if (picks is null || picks.Count == 0) return true;
+        if (picks is null || picks.Count == 0)
+        {
+            // A press that queues nothing must say so. Silence here is the app agreeing to a download it then
+            // never makes, and the person is left looking at an empty list with nothing to act on.
+            BatchNote.Text = _text["series.nothingQueued"];
+            BatchNote.Visibility = Visibility.Visible;
+            Say(BatchNote);
+            Diag.Log("series: nothing queued, the press was answered with a sentence");
+            return true;
+        }
         await StartEpisodesAsync(series, picks, "");
         return true;
     }
@@ -1384,6 +1393,7 @@ public sealed partial class ShellView : UserControl
 
 
         Fill(series.Episodes);
+        Diag.Log("series: dialog opened episodes=" + series.Episodes.Count + " quality=" + (chosenQuality.Length > 0 ? chosenQuality : "none"));
 
         var content = new StackPanel { Spacing = 12 };
         content.Children.Add(new TextBlock { Text = series.Title, FontSize = 12, Foreground = (Brush)Application.Current.Resources["TextSecondary"], TextWrapping = TextWrapping.Wrap });
@@ -1491,7 +1501,9 @@ public sealed partial class ShellView : UserControl
 
         // The same planner the footer read: what it says is what gets queued, and a skip is named, not swapped.
         var final = PlanOf();
-        Diag.Log("series: press ticked=" + ticked.Count + " picks=" + final.Picks.Count + " skips=" + final.Skips.Count + " quality=" + chosenQuality);
+        var withLinks = ticked.Count(e => linksOf.TryGetValue(e.Url, out var known) && known.Count > 0);
+        Diag.Log("series: press ticked=" + ticked.Count + " linksKnown=" + withLinks + " picks=" + final.Picks.Count
+                 + " skips=" + final.Skips.Count + " quality=" + (chosenQuality.Length > 0 ? chosenQuality : "none"));
         foreach (var skip in final.Skips)
             Diag.Log("series: skip episode " + skip.Episode + " reason=" + skip.Reason + " quality=" + chosenQuality);
         // The skip sentence is not a dialog here: a modal in the middle of the press stops the queue dead
@@ -1503,10 +1515,21 @@ public sealed partial class ShellView : UserControl
         var picks = new List<EpisodePick>();
         foreach (var pick in final.Picks)
         {
-            var episode = ticked.First(e => string.Equals(e.Url, pick.PageUrl, StringComparison.OrdinalIgnoreCase));
+            // First, not FirstOrDefault, threw out of the dialog's own handler if a pick ever named a page the
+            // ticked list did not: the press then did nothing at all, which is the failure this line names.
+            var episode = ticked.FirstOrDefault(e => string.Equals(e.Url, pick.PageUrl, StringComparison.OrdinalIgnoreCase));
+            if (episode is null)
+            {
+                Diag.Log("series: pick not in ticked episode=" + pick.Episode);
+                continue;
+            }
             var links = linksOf.TryGetValue(pick.PageUrl, out var known) ? known : Array.Empty<QualityLink>();
             var link = links.FirstOrDefault(l => string.Equals(l.Quality, pick.Quality, StringComparison.OrdinalIgnoreCase));
-            if (link is null) continue;
+            if (link is null)
+            {
+                Diag.Log("series: pick has no link episode=" + pick.Episode + " links=" + links.Count);
+                continue;
+            }
             var seasonNumber = series.Seasons.FirstOrDefault(x => x.Index == episode.SeasonIndex)?.Number ?? 0;
             picks.Add(new EpisodePick(episode, link, seasonNumber));
         }

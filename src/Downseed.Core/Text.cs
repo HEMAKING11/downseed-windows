@@ -91,6 +91,9 @@ public sealed class Text
         "series.loadingSeason" => "بيجيب حلقات الموسم…",
         "series.fetching" => "بيجيب حلقات الموسم… {0} ثانية",
         "series.needQuality" => "اختار الجودة الأول",
+        // A press that queues nothing says so. No placeholder: this line is the whole answer, and a format
+        // string with a missing argument is how the app died once already.
+        "series.nothingQueued" => "مفيش حاجة اتنزلت: الجودة المختارة مش متاحة للحلقة دي. غيّر الجودة وجرّب تاني.",
         "series.retry" => "جرّب تاني",
         "series.namedOnly" => "الموقع بيسمّي الموسم ده بس؛ باقي المواسم على صفحة المسلسل.",
         "series.openSeries" => "افتح صفحة المسلسل",
@@ -254,6 +257,7 @@ public sealed class Text
         "series.loadingSeason" => "Fetching this season's episodes…",
         "series.fetching" => "Fetching this season's episodes… {0}s",
         "series.needQuality" => "choose the quality first",
+        "series.nothingQueued" => "Nothing was queued: the chosen quality is not available for that episode. Pick another quality and try again.",
         "series.retry" => "Try again",
         "series.namedOnly" => "The site names only this season; the rest are on the series page.",
         "series.openSeries" => "Open the series page",
