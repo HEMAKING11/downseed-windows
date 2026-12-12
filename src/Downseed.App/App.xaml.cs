@@ -1,4 +1,5 @@
 using Microsoft.UI.Xaml;
+using Microsoft.Windows.AppLifecycle;
 
 namespace Downseed.App;
 
@@ -46,7 +47,14 @@ public partial class App : Application
     /// instead of a theory per message.</summary>
     public static string? ProbeUrl { get; private set; }
 
-    protected override void OnLaunched(LaunchActivatedEventArgs args)
+    /// <summary>Set from the command line: --smoke-handoff &lt;dir&gt; proves the link handoff and exits.</summary>
+    public static string? HandoffSmokeDir { get; private set; }
+
+
+    /// <summary>A link this launch was started with, waiting in the box for the person's press.</summary>
+    public static string? HandoffLink { get; private set; }
+
+    protected override async void OnLaunched(LaunchActivatedEventArgs args)
     {
         var commandLine = Environment.GetCommandLineArgs();
         for (var i = 0; i < commandLine.Length; i++)
@@ -57,6 +65,7 @@ public partial class App : Application
             if (commandLine[i] == "--chain" && i + 1 < commandLine.Length) ChainUrl = commandLine[i + 1];
             if (commandLine[i] == "--film" && i + 1 < commandLine.Length) FilmDir = commandLine[i + 1];
             if (commandLine[i] == "--probe" && i + 1 < commandLine.Length) ProbeUrl = commandLine[i + 1];
+            if (commandLine[i] == "--smoke-handoff" && i + 1 < commandLine.Length) HandoffSmokeDir = commandLine[i + 1];
             if (commandLine[i] == "--fast-flow") FastFlow = true;
             if (commandLine[i] == "--picker-diag") PickerDiag = true;
             if (commandLine[i] == "--film-series" && i + 1 < commandLine.Length)
@@ -78,6 +87,39 @@ public partial class App : Application
             }
         }
 
+        // One window per app. A second launch - a shortcut, a link handed to the exe - passes its link to the
+        // window that is already open instead of opening a second one on the same queue.
+        AppInstance? instance = null;
+        try
+        {
+            instance = AppInstance.FindOrRegisterForKey("Downseed");
+        }
+        catch (Exception ex)
+        {
+            Diag.Log("handoff: single instance unavailable " + ex.GetType().Name);
+        }
+        if (instance is not null && !instance.IsCurrent)
+        {
+            try
+            {
+                // The link travels in the activation itself. Nothing is written to the disk on the way: a link can
+                // carry a signed token, and a plaintext file holding one outlives the moment it was needed.
+                await instance.RedirectActivationToAsync(AppInstance.GetCurrent().GetActivatedEventArgs());
+                Diag.Log("handoff: this launch was handed to the window already open");
+            }
+            catch (Exception ex)
+            {
+                Diag.Log("handoff: redirect failed " + ex.GetType().Name);
+            }
+            return;
+        }
+        if (instance is not null) instance.Activated += OnHandoffActivated;
+
+        // A link on this launch's own command line waits in the box; the test flags never count as one.
+        if (ShotPath is null && ShotsDir is null && FilmDir is null && ChainUrl is null && ProbeUrl is null
+            && HandoffSmokeDir is null)
+            HandoffLink = Downseed.Core.LinkHandoff.FirstLink(string.Join(" ", commandLine.Skip(1)));
+
         Diag.Log("launched; shot=" + (ShotPath ?? "none"));
         try
         {
@@ -92,4 +134,44 @@ public partial class App : Application
             throw;
         }
     }
+
+    /// <summary>
+    /// A link that arrived while a window was open. It is put in front of the person and nothing else: no scan,
+    /// no queue entry, no request. Whether anything happens with it is their press.
+    /// </summary>
+    private void OnHandoffActivated(object? sender, AppActivationArguments args)
+    {
+        var link = LinkFrom(args);
+        if (link.Length == 0)
+        {
+            // No fallback: an activation that carried no link is a failed handoff, and the smoke says so rather
+            // than hiding it behind a second channel.
+            Diag.Log("handoff: the activation carried no link");
+            return;
+        }
+        Diag.Log("handoff: the link came from the activation itself");
+        Diag.Log("handoff: a link arrived for the open window");
+        if (_window is MainWindow window)
+            window.DispatcherQueue.TryEnqueue(() => window.ReceiveLink(link));
+    }
+
+    private static string LinkFrom(AppActivationArguments args)
+    {
+        try
+        {
+            switch (args.Data)
+            {
+                case Windows.ApplicationModel.Activation.ILaunchActivatedEventArgs launch:
+                    return Downseed.Core.LinkHandoff.FirstLink(launch.Arguments);
+                case Windows.ApplicationModel.Activation.IProtocolActivatedEventArgs protocol:
+                    return Downseed.Core.LinkHandoff.FirstLink(protocol.Uri?.AbsoluteUri);
+            }
+        }
+        catch (Exception ex)
+        {
+            Diag.Log("handoff: unreadable activation " + ex.GetType().Name);
+        }
+        return "";
+    }
+
 }

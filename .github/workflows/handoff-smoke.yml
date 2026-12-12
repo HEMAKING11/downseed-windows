@@ -1,0 +1,51 @@
+name: handoff-smoke
+
+# Manual only, and separate from every other run: it takes no slot from a verification that is already going.
+# It proves the link handoff on a real window - a second launch fills the box, nothing is requested before the
+# press, the press saves the exact bytes of an embedded MP4, and Keep leaves the person's own words alone.
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: handoff-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Publish the app
+        run: >
+          dotnet publish src/Downseed.App/Downseed.App.csproj -c Release -r win-x64 -p:Platform=x64
+          --self-contained true -o publish --nologo
+
+      - name: Handoff smoke
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'handoff-smoke'
+          $exe = Join-Path (Get-Location) 'publish\Downseed.exe'
+          if (-not (Test-Path $exe)) { Write-Host "no exe at $exe"; exit 2 }
+          $p = Start-Process -FilePath $exe -ArgumentList '--smoke-handoff', "`"$dir`"" -PassThru -Wait
+          Write-Host "smoke exit=$($p.ExitCode)"
+          $log = Join-Path $dir 'handoff-smoke.log'
+          if (Test-Path $log) { Get-Content $log }
+          exit $p.ExitCode
+
+      - name: Upload the capture
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: handoff-smoke
+          # The smoke's own folder only: its log and its four screenshots. Nothing from the runner's workspace,
+          # no settings, no queue, no downloads.
+          path: |
+            ${{ runner.temp }}/handoff-smoke/handoff-smoke.log
+            ${{ runner.temp }}/handoff-smoke/*.png
+          if-no-files-found: warn

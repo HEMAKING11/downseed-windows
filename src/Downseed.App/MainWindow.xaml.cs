@@ -35,4 +35,7 @@ public sealed partial class MainWindow : Window
         Shell.Host = this;
         _ = Shell.StartAsync();
     }
+
+    /// <summary>A link handed to this window from outside. The view puts it in the box and waits for the press.</summary>
+    public void ReceiveLink(string url) => Shell.ReceiveLink(url);
 }

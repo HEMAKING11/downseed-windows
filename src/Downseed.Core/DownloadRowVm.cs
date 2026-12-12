@@ -98,8 +98,17 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     public bool HasSpeed => SpeedText.Length > 0;
     public bool HasEta => EtaText.Length > 0;
 
-    /// <summary>The engine's own Arabic sentence for why a row stopped or lost its file. Empty when nothing went wrong.</summary>
-    public string ReasonText => _text.Reason(_row.ReasonCode, _row.ReasonArabic);
+    /// <summary>
+    /// Why the row stopped, in the words the person can act on. The engine's own sentence, except in the one case
+    /// it wraps: a link handed over as a file that answered with a page. There the wrapped sentence talks about
+    /// kept bytes and a resume, and a row with no page behind it has neither - it has a link that was never a
+    /// file. That row says so plainly instead.
+    /// </summary>
+    public string ReasonText => PageWasNotAFile ? _text["reason.not_a_file"] : _text.Reason(_row.ReasonCode, _row.ReasonArabic);
+
+    /// <summary>A page where a file was expected, on a row that has no page of its own to read again.</summary>
+    private bool PageWasNotAFile => _row.PageUrl.Length == 0
+                                    && _row.ReasonArabic.Contains("صفحة ويب", StringComparison.Ordinal);
 
     private bool HasReasonRaw => _row.ReasonArabic.Length > 0;
 

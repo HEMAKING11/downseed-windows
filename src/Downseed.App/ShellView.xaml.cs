@@ -36,14 +36,30 @@ public sealed partial class ShellView : UserControl
         InitializeComponent();
 
         _text = new Text(App.ShotLanguage == "en" || _saved.Language == "en" ? UiLanguage.English : UiLanguage.Arabic);
-        _settings = new EngineSettings
+        if (App.HandoffSmokeDir is { Length: > 0 } smokeRoot)
         {
-            Folder = string.IsNullOrWhiteSpace(_saved.Folder)
-                ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads", "Downseed")
-                : _saved.Folder,
-            FilesAtOnce = _saved.FilesAtOnce,
-        };
-        _engine = new DownloadManager(_settings);
+            // The smoke never touches what the person has: its own folder, its own queue file, two connections.
+            // That is also what keeps the list, and every screenshot of it, empty except for the fixture row.
+            Directory.CreateDirectory(smokeRoot);
+            _settings = new EngineSettings
+            {
+                Folder = Path.Combine(smokeRoot, "out"),
+                FilesAtOnce = 1,
+                QueueFile = Path.Combine(smokeRoot, "queue.json"),
+            };
+            _engine = new DownloadManager(_settings);
+        }
+        else
+        {
+            _settings = new EngineSettings
+            {
+                Folder = string.IsNullOrWhiteSpace(_saved.Folder)
+                    ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads", "Downseed")
+                    : _saved.Folder,
+                FilesAtOnce = _saved.FilesAtOnce,
+            };
+            _engine = new DownloadManager(_settings);
+        }
         _engine.Diagnostic += Engine_OnDiagnostic;
 
         RowsList.ItemsSource = _rows;
@@ -96,6 +112,9 @@ public sealed partial class ShellView : UserControl
 
         foreach (var row in _engine.Rows) AddRow(row);
         RefreshEmptyState();
+
+        // A link that started this launch waits in the box, and only a press does anything with it.
+        if (App.HandoffLink is { Length: > 0 } handoff) ReceiveLink(handoff);
 
         Diag.Log("engine started, rows=" + _rows.Count);
         if (!string.IsNullOrWhiteSpace(App.ProbeUrl))
@@ -164,6 +183,12 @@ public sealed partial class ShellView : UserControl
                 Diag.Log("SHOTS FAILED: " + ex);
                 Application.Current.Exit();
             }
+            return;
+        }
+
+        if (App.HandoffSmokeDir is { Length: > 0 } smokeDir)
+        {
+            await HandoffSmokeAsync(smokeDir);
             return;
         }
 
@@ -499,6 +524,14 @@ public sealed partial class ShellView : UserControl
             return;
         }
 
+        // A link that already points at a media file has no page to read: it goes straight into the queue, and
+        // the engine's own checks decide whether the server really sent a file.
+        if (FileIntake.IsDirectFile(url))
+        {
+            await QueueDirectFileAsync(url);
+            return;
+        }
+
         if (App.FastFlow && _pendingScan is { } waiting)
         {
             // The press carries the quality: nothing downloads until this press, and this press downloads.
@@ -519,6 +552,15 @@ public sealed partial class ShellView : UserControl
                 // for the cause that actually happened, and a next step. The raw line goes to the log only.
                 Diag.Log("scan failed kind=" + outcome.Kind + " message=" + outcome.Message);
                 var (title, body) = ScanProblem(outcome);
+                // A page the site could read but found no download link in can still be a file the person was
+                // handed: an address with no media extension that the server serves as one. The press is named
+                // and explicit, so nothing is guessed and no request is made to decide beforehand.
+                if (outcome.Kind == SiteFailureKind.MarkupChanged)
+                {
+                    if (await ShowActionAsync(body + "\n" + _text["intake.addHint"], title, _text["intake.addAsFile"]))
+                        await QueueDirectFileAsync(url);
+                    return;
+                }
                 await ShowMessageAsync(body, title);
                 return;
             }
@@ -552,6 +594,106 @@ public sealed partial class ShellView : UserControl
         {
             SetScanning(false);
         }
+    }
+
+    /// <summary>
+    /// A file link goes into the queue as it stands: no page to read, no quality to choose, and no request made
+    /// to decide beforehand. The engine probes it and stops it with the reason the server gave if the answer is
+    /// a page, a refusal or nothing at all - the same row, the same progress, the same pause and resume.
+    /// </summary>
+    private async Task QueueDirectFileAsync(string url)
+    {
+        try
+        {
+            var row = await _engine.AddAsync(new DownloadRequest
+            {
+                Url = url,
+                Title = FileIntake.TitleFor(url),
+                Folder = _settings.Folder,
+            });
+            Diag.Log("intake: queued a direct file link as row " + row.Id);
+            LinkBox.Text = "";
+            _pastedUrl = null;
+        }
+        catch (Exception ex)
+        {
+            Diag.Log("intake: refused " + ex.GetType().Name + " " + ex.Message);
+            await ShowMessageAsync(_text["intake.refused"]);
+        }
+    }
+
+    /// <summary>The value this app itself last put in the box, so a person's own words are never mistaken for it.</summary>
+    private string _handoffValue = "";
+
+    /// <summary>
+    /// A link handed to the app from outside: the command line, or a second launch that found this window already
+    /// open. Nothing is scanned, nothing is queued and no request is made until the person presses the button, and
+    /// the box is only overwritten when it is empty or holds an earlier handoff. Words the person typed are never
+    /// replaced without a question.
+    /// </summary>
+    public void ReceiveLink(string url)
+    {
+        var link = LinkHandoff.Safe(url);
+        if (link.Length == 0)
+        {
+            Diag.Log("handoff: an unusable link was ignored");
+            return;
+        }
+        switch (LinkHandoff.Decide(LinkBox.Text, _handoffValue, link))
+        {
+            case HandoffFill.Ignore:
+                return;
+            case HandoffFill.Ask:
+                _ = AskAboutHandoffAsync(link);
+                return;
+            default:
+                FillFromHandoff(link);
+                return;
+        }
+    }
+
+    /// <summary>
+    /// Puts the link in the box. The box shows exactly the value that will be used: one string, assigned to both,
+    /// so nothing is opened that the person was not looking at.
+    /// </summary>
+    private void FillFromHandoff(string link)
+    {
+        ShowPage("downloads");
+        _handoffValue = link;
+        _pastedUrl = link;
+        LinkBox.Text = link;
+        LinkBox.Focus(FocusState.Programmatic);
+        UpdateLinkBarVisibility();
+        Diag.Log("handoff: a link waits in the box for the press");
+    }
+
+    /// <summary>There are words of the person's own in the box: they choose which link they mean.</summary>
+    private async Task AskAboutHandoffAsync(string link)
+    {
+        if (_dialogOpen) return;
+        var dialog = new ContentDialog
+        {
+            XamlRoot = Root.XamlRoot,
+            FlowDirection = Root.FlowDirection,
+            Title = _text["handoff.title"],
+            Content = new TextBlock { Text = _text["handoff.body"], TextWrapping = TextWrapping.Wrap, FontSize = 13 },
+            PrimaryButtonText = _text["handoff.use"],
+            CloseButtonText = _text["handoff.keep"],
+            DefaultButton = ContentDialogButton.Close,
+        };
+        StyleDialog(dialog);
+        _dialogOpen = true;
+        ContentDialogResult answer;
+        try
+        {
+            answer = await dialog.ShowAsync();
+        }
+        finally
+        {
+            _dialogOpen = false;
+        }
+        if (answer == ContentDialogResult.Primary) FillFromHandoff(link);
+        else Diag.Log("handoff: the person kept what was in the box");
     }
 
     private void SetScanning(bool scanning)
@@ -1584,6 +1726,34 @@ public sealed partial class ShellView : UserControl
             SiteFailureKind.MarkupChanged => (_text["scan.noPage.title"], _text["scan.noPage.body"]),
             _ => (_text["scan.unknown.title"], _text["scan.unknown.body"]),
         };
+    }
+
+    /// <summary>
+    /// The same dialog with one named press in it. True when the person pressed it, false when they closed it.
+    /// </summary>
+    private async Task<bool> ShowActionAsync(string message, string? title, string primaryText)
+    {
+        if (_dialogOpen) return false;
+        var dialog = new ContentDialog
+        {
+            XamlRoot = Root.XamlRoot,
+            FlowDirection = Root.FlowDirection,
+            Title = title ?? _text["app.name"],
+            Content = new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, FontSize = 13 },
+            PrimaryButtonText = primaryText,
+            CloseButtonText = _text["common.close"],
+            DefaultButton = ContentDialogButton.Close,
+        };
+        StyleDialog(dialog);
+        _dialogOpen = true;
+        try
+        {
+            return await dialog.ShowAsync() == ContentDialogResult.Primary;
+        }
+        finally
+        {
+            _dialogOpen = false;
+        }
     }
 
     private async Task ShowMessageAsync(string message, string? title = null)
