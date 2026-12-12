@@ -47,9 +47,15 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
 
     public string Quality => _row.Quality;
 
+    /// <summary>
+    /// The size the person already chose in the dialog is a real fact about this download, so the row shows it
+    /// from the first moment instead of saying the size is not known yet.
+    /// </summary>
     public string SizeText => _row.SizeKnown && _row.TotalBytes > 0
         ? Fmt.Size(_row.TotalBytes, _text.Language)
-        : _text["row.unknownSize"];
+        : _row.ExpectedSize > 0
+            ? Fmt.Size(_row.ExpectedSize, _text.Language)
+            : _text["row.unknownSize"];
 
     public double ProgressValue => double.IsNaN(_row.Progress) ? 0 : Math.Clamp(_row.Progress, 0, 1) * 100;
 

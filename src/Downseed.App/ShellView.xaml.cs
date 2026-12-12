@@ -534,15 +534,16 @@ public sealed partial class ShellView : UserControl
             menu.Items.Add(item);
         }
 
-        Add("إيقاف", "pause", vm.Row.CanPause);
-        Add("أكمل", "resume", vm.Row.CanResume);
-        Add("حاول تاني", "retry", vm.Row.CanRetry);
+        Add(_text["row.pause"], "pause", vm.Row.CanPause);
+        Add(_text["row.resume"], "resume", vm.Row.CanResume);
+        Add(_text["row.retry"], "retry", vm.Row.CanRetry);
+        Add(_text["row.redownload"], "redownload", vm.Row.State == DownloadState.Done && !vm.FileGone);
         menu.Items.Add(new MenuFlyoutSeparator());
-        Add("افتح الملف", "openfile");
-        Add("افتح الفولدر", "folder");
-        Add("انسخ الرابط", "copylink");
+        Add(_text["row.openFile"], "openfile", vm.Row.State == DownloadState.Done);
+        Add(_text["row.openFolder"], "folder");
+        Add(_text["row.copyLink"], "copylink");
         menu.Items.Add(new MenuFlyoutSeparator());
-        Add("مسح", "delete");
+        Add(_text["row.delete"], "delete");
 
         if (at is { } point) menu.ShowAt(anchor, new FlyoutShowOptions { Position = point });
         else menu.ShowAt(anchor);
@@ -692,6 +693,14 @@ public sealed partial class ShellView : UserControl
         container.GotFocus += (_, _) => SetRowFocus(container, true);
         container.LostFocus += (_, _) => SetRowFocus(container, false);
         ApplyLayoutTo(container);
+
+        // The one button on a row has to say what it does, in words, and say it differently per state.
+        foreach (var node in Walk(container))
+        {
+            if (node is not Button button || button.Tag is not string action || action.Length == 0) continue;
+            AutomationProperties.SetName(button, vm.PrimaryActionName);
+            ToolTipService.SetToolTip(button, vm.PrimaryActionName);
+        }
         DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => AttachPoster(container, vm));
     }
 
