@@ -242,7 +242,7 @@
                             AutomationProperties.Name="{x:Bind PrimaryActionName, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind PrimaryActionName, Mode=OneWay}" Tag="{x:Bind PrimaryAction, Mode=OneWay}"
                             Click="PrimaryAction_Click"
                             Visibility="{x:Bind HasPrimaryAction, Mode=OneWay, Converter={StaticResource BoolToVis}}">
-                      <FontIcon Glyph="{x:Bind PrimaryGlyph, Mode=OneWay}" FontSize="14" />
+                      <FontIcon Glyph="{x:Bind PrimaryGlyph, Mode=OneWay}" FontSize="16" />
                     </Button>
                   </Grid>
                   </Border>
