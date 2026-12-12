@@ -420,6 +420,13 @@ function Invoke-Pass([string]$lang) {
         for ($i = 0; $i -lt $n; $i++) {
             try { $checks[$i].GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle(); $script:clicks++; Ev 'click' ('tick row ' + ($i + 1)) 'toggled' } catch { Ev 'click' ('tick row ' + ($i + 1)) $_.Exception.Message $false }
             Start-Sleep -Milliseconds 1200
+            $alive = $false
+            try { $null = $script:window.Current.NativeWindowHandle; $alive = $true } catch { }
+            $proc = $null
+            try { $proc = Get-Process -Id $script:app.Id -ErrorAction Stop } catch { }
+            Ev 'state' ('after tick ' + ($i + 1) + ': window readable') $alive
+            Ev 'state' ('after tick ' + ($i + 1) + ': process alive') ($null -ne $proc)
+            if (-not $alive) { Ev 'screen' 'the window is gone; last frame before the tick is 04-after-first-tick' '' $false; break }
             Ev 'screen' ('the dialog after ticking ' + ($i + 1)) ((Texts $script:window) -join ' ~ ')
             if ($i -eq 0) { Save-Frame '04-after-first-tick' }
         }
