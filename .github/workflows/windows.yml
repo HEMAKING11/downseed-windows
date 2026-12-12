@@ -4,13 +4,79 @@ on:
   # Dispatch only: pushing freely is free, and a verification run is asked for when there is something to
   # verify. Every push used to buy a Windows run at 2x.
   workflow_dispatch:
+    inputs:
+      mode:
+        description: 'empty for the full app verification, activation for the link-handoff smoke only'
+        default: ''
 
 concurrency:
   group: windows-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  activation:
+    # The link-handoff smoke: a second launch fills the box, nothing is requested before the press, the press
+    # saves the exact bytes of an embedded MP4, and Keep leaves the person's own words alone. Loopback only.
+    if: ${{ inputs.mode == 'activation' }}
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Publish the app
+        run: >
+          dotnet publish src/Downseed.App/Downseed.App.csproj -c Release -r win-x64 -p:Platform=x64
+          --self-contained true -o publish --nologo
+
+      - name: Handoff smoke
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'handoff-smoke'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          # Its own state, so nothing of the runner's profile is touched or uploaded.
+          $env:LOCALAPPDATA = Join-Path $dir 'state'
+          $env:DOWNSEED_DIAG = $dir
+          $exe = Join-Path (Get-Location) 'publish\Downseed.exe'
+          if (-not (Test-Path $exe)) { throw "no exe at $exe" }
+          $p = Start-Process -FilePath $exe -ArgumentList @('--smoke-handoff', $dir) -PassThru -Wait
+          Write-Host ("smoke exit={0}" -f $p.ExitCode)
+          $log = Join-Path $dir 'handoff-smoke.log'
+          # Never echoed: the artifact carries it after the scan below.
+          if (Test-Path $log) { Write-Host ("log lines: {0}" -f (Get-Content $log).Count) } else { Write-Host 'no log written' }
+          if ($p.ExitCode -ne 0) { throw "the handoff smoke reported failures" }
+
+      - name: The log is safe to publish
+        shell: pwsh
+        run: |
+          "PUBLISH_SAFE=no" | Out-File -FilePath $env:GITHUB_ENV -Append
+          $dir = Join-Path $env:RUNNER_TEMP 'handoff-smoke'
+          $log = Get-Content (Join-Path $dir 'handoff-smoke.log') -Raw
+          $bad = @()
+          if ($log -match 'myseed\.tv') { $bad += 'a site address' }
+          foreach ($m in [regex]::Matches($log, 'https?://[^\s"]+')) {
+            if ($m.Value -notmatch '^https?://127\.0\.0\.1:') { $bad += 'an address that is not the loopback fixture' }
+          }
+          if ($log -match '[A-Za-z]:\\') { $bad += 'a machine path' }
+          if ($bad.Count -gt 0) { throw ("not publishable: " + ($bad -join ', ')) }
+          "PUBLISH_SAFE=yes" | Out-File -FilePath $env:GITHUB_ENV -Append
+          Write-Host 'the log names decisions, hashes and counts, no site, no path'
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ env.PUBLISH_SAFE == 'yes' }}
+        with:
+          name: handoff-smoke
+          path: |
+            ${{ runner.temp }}/handoff-smoke/handoff-smoke.log
+            ${{ runner.temp }}/handoff-smoke/*.png
+          if-no-files-found: error
+
   build:
+    # Every live step lives in this job; a mode dispatch never reaches it.
+    if: ${{ inputs.mode == '' }}
     runs-on: windows-latest
     timeout-minutes: 40
     steps:
