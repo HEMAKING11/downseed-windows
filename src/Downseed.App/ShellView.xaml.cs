@@ -825,12 +825,16 @@ public sealed partial class ShellView : UserControl
         var linksOf = new Dictionary<string, IReadOnlyList<QualityLink>>(StringComparer.OrdinalIgnoreCase);
         var ticked = new List<EpisodeInfo>();
         var loading = new TextBlock { Text = "", FontSize = 12, Foreground = (Brush)Application.Current.Resources["TextSecondary"], TextWrapping = TextWrapping.Wrap };
-        var footer = new TextBlock { FontSize = 12, Foreground = (Brush)Application.Current.Resources["TextPrimary"] };
-        // Both change while the dialog is open, so both are announced: the footer is the running count
-        // and size, and the loading line is the season fetch and every way it can end.
         AutomationProperties.SetLiveSetting(loading, AutomationLiveSetting.Polite);
-        AutomationProperties.SetLiveSetting(footer, AutomationLiveSetting.Polite);
+        var footer = new TextBlock { FontSize = 12, Foreground = (Brush)Application.Current.Resources["TextPrimary"] };
+        // Both change while the dialog is open, so both are announced: the loading line is the season fetch
+        // and every way it can end, and the footer's press carries the running count and size. Marking an
+        // element only labels it - LiveRegionChanged has to be raised - so every write goes through Say().
         var footerButton = new Button { Content = footer, Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), BorderThickness = new Thickness(0), Padding = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Left };
+        // One region, one announcement: the line itself is marked and the event is raised on the line. The
+        // press carries the same sentence as its name for anyone tabbing to it, but marking the button too
+        // would speak every count twice, and the gate fails an element that is marked and never raised.
+        AutomationProperties.SetLiveSetting(footer, AutomationLiveSetting.Polite);
         AutomationProperties.SetName(footerButton, _text["series.pickAll"]);
         // A list whose items are in the dialog's own tree: a flyout is a separate popup root, so a screen
         // reader announces a button with no list behind it and anything walking the tree cannot reach the
@@ -1043,6 +1047,7 @@ public sealed partial class ShellView : UserControl
             {
                 _footerName = footerName;
                 AutomationProperties.SetName(footerButton, footerName);
+                Say(footer);
             }
             // A ticked row that cannot deliver the chosen quality says so, and is not counted.
             foreach (var row in rows)
@@ -1274,11 +1279,13 @@ public sealed partial class ShellView : UserControl
                 panel.IsEnabled = false;
                 panel.Opacity = 0.4;
                 loading.Text = _text["series.loadingSeason"];
+                Say(loading);
                 var loaded = await _series.LoadSeasonAsync(series, series.Seasons[index]);
                 Diag.Log("series: season " + index + " ok=" + loaded.Ok + " load=" + loaded.Load + " episodes=" + loaded.Episodes.Count);
                 pending--;
                 if (seasons.SelectedIndex != index) return;
                 loading.Text = "";
+                Say(loading);
                 panel.IsHitTestVisible = true;
                 panel.IsEnabled = true;
                 panel.Opacity = 1;
@@ -1293,6 +1300,7 @@ public sealed partial class ShellView : UserControl
                 }
                 Fill(Array.Empty<EpisodeInfo>());
                 loading.Text = SeasonSentence(loaded.Load);
+                Say(loading);
             };
             seasonRow.Children.Add(seasons);
         }
@@ -1381,6 +1389,23 @@ public sealed partial class ShellView : UserControl
     };
 
     /// <summary>One visual language for every dialog: the app's surface, its accent, its quiet second button.</summary>
+    /// <summary>
+    /// Announce a line that has just changed. Setting LiveSetting marks an element and nothing else; the event
+    /// is what a reader listens for, so it is raised here after the text or name has been set.
+    /// </summary>
+    private static void Say(FrameworkElement line)
+    {
+        try
+        {
+            var peer = FrameworkElementAutomationPeer.FromElement(line) ?? FrameworkElementAutomationPeer.CreatePeerForElement(line);
+            peer?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+        }
+        catch (Exception ex)
+        {
+            Diag.Log("say: could not raise for " + line.GetType().Name + " " + ex.GetType().Name);
+        }
+    }
+
     private static void StyleDialog(ContentDialog dialog)
     {
         var accent = (Brush)Application.Current.Resources["Accent"];

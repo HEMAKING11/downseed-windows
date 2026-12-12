@@ -469,7 +469,15 @@ def check_list_names(root):
             # E1 - the name does not depend on the item at all. Catalogue lookups are removed first:
             # "series.episode" is a key, not a mention of the loop variable.
             expr_var = re.sub(r'_text\["[^"]*"\]', "", expr)
-            if not re.search(r"\b%s\b" % var, expr_var):
+            members = set(re.findall(r"\b%s\.(\w+)" % var, expr_var))
+            DISTINCT = {"Number", "Index", "Title", "Name", "Label", "Url", "Path", "Id", "Key",
+                        "Code", "EpisodeNumber", "Episode", "Season", "Line"}
+            if members and not (members & DISTINCT):
+                fail("E5 shared member", "%s:%d" % (path, line),
+                     "the %s %r is named from %s only (%s), which is the same for every item: every "
+                     "row in this list is announced identically"
+                     % (kind, name_var, var, ", ".join(sorted(members))))
+            elif not re.search(r"\b%s\b" % var, expr_var):
                 fail("E1 same name", "%s:%d" % (path, line),
                      "the %s %r is named from something that never mentions %r: every item in this "
                      "list gets the same name" % (kind, name_var, var))
@@ -544,6 +552,66 @@ def check_row_notes(root):
                  "the row's %s carries catalogue text that changes per row, and the %s's name never "
                  "includes it: the note is only visible" % (arg, ctrl.group(2)))
 
+def check_live_regions_speak(root):
+    """A live region that never raises LiveRegionChanged is silent.
+
+    Setting AutomationProperties.LiveSetting only marks the element; Microsoft's own Q&A on the
+    property says the event is never raised for you ("No. You must always raise the event
+    yourself"), and the new text has to be on the element before the event goes up.
+    """
+    path = os.path.join(root, "src/Downseed.App/ShellView.xaml.cs")
+    code = read(path)
+    live = set(re.findall(r"SetLiveSetting\(\s*(\w+)", code))
+    for name in sorted(live):
+        ok = False
+        for m in re.finditer(r"(?:FromElement|CreatePeerForElement)\(\s*%s\s*\)" % name, code):
+            tail = code[m.end(): m.end() + 400]
+            if "RaiseAutomationEvent" in tail and "LiveRegionChanged" in tail:
+                ok = True
+                break
+        if not ok:
+            for call in set(re.findall(r"(\w+)\(\s*%s\b" % name, code)):
+                fn = re.search(r"^\s*(?:private |public |internal |static |async )*(?:void|Task) %s\(" % call, code, re.M)
+                if fn:
+                    body = _block_after(code, code.index("{", fn.end()))
+                    if "RaiseAutomationEvent" in body and "LiveRegionChanged" in body:
+                        ok = True
+                        break
+        if not ok:
+            line = code[: code.find("SetLiveSetting(%s" % name)].count("\n") + 1
+            fail("G1 silent live region", "%s:%d" % (path, line),
+                 "%r is marked as a live region but nothing raises LiveRegionChanged for it: setting "
+                 "LiveSetting alone never speaks (Microsoft: 'You must always raise the event "
+                 "yourself'), so the change is shown and never announced" % name)
+
+
+def check_flyout_pickers(root):
+    """A set of choices kept in a flyout lives in a separate popup root, outside the tree the page
+    or dialog is walked from. A control that owns its items (ComboBox, ListView) is reachable from
+    the dialog itself; a MenuFlyout used as a value picker is not."""
+    path = os.path.join(root, "src/Downseed.App/ShellView.xaml.cs")
+    code = read(path)
+    # Only the batch dialog is gated: that is the screen whose choices a keyboard user has to reach
+    # from the dialog itself. A MenuFlyout behind a toolbar button is a menu, not a value picker.
+    dlg = code.find("PickEpisodesAsync(SeriesResult series)")
+    if dlg < 0:
+        return
+    nxt = re.search(r"\n    (?:private|public|internal|protected) ", code[dlg:])
+    dialog = code[dlg: dlg + (nxt.start() if nxt else len(code) - dlg)]
+
+    for m in re.finditer(r"var (\w+) = new MenuFlyout\(\)", dialog):
+        body = dialog[m.end(): m.end() + 1500]
+        for loop in re.finditer(r"foreach \(var (\w+) in [^)]*\)", body):
+            var = loop.group(1)
+            if re.search(r"new MenuFlyoutItem \{[^}]*Text =[^}]*\b%s\b" % var, body):
+                line = code[: dlg + m.start()].count("\n") + 1
+                fail("F1 flyout picker", "%s:%d" % (path, line),
+                     "this MenuFlyout is a value picker: its items are the %r collection. The choices "
+                     "live in a popup root, so they are outside the tree the dialog is walked from; a "
+                     "control that owns its items (ComboBox) is what a keyboard and a reader reach"
+                     % var)
+                break
+
 def main():
     root = sys.argv[1] if len(sys.argv) > 1 else "."
     check_names(root)
@@ -553,6 +621,8 @@ def main():
     check_dialogs(root)
     check_list_names(root)
     check_row_notes(root)
+    check_live_regions_speak(root)
+    check_flyout_pickers(root)
     by = {}
     for c, w, m in FAIL:
         by.setdefault(c, []).append((w, m))
