@@ -1963,7 +1963,7 @@ public sealed partial class ShellView : UserControl
             await Task.Delay(200);
         }
         Diag.Log("film: no button tagged " + tag + "; saw " + string.Join(", ", seen));
-        Diag.Log("film: rows " + string.Join(" | ", _rows.Select(r => r.Id + "=" + r.Row.State + "/" + r.PrimaryAction + "/" + r.Row.NoteCode)));
+        Diag.Log("film: rows " + string.Join(" | ", _rows.Select(r => r.Id + "=" + r.Row.State + "/" + r.PrimaryAction + "/" + r.Row.Progress)));
         return false;
     }
 
