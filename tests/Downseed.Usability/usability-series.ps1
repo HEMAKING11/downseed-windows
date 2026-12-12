@@ -54,6 +54,22 @@ $script:c0 = 0
 $script:k0 = 0
 $script:t0 = Get-Date
 $script:started = Get-Date
+$script:appDead = $false
+$script:dumpDir = Join-Path $OutDir 'dumps'
+New-Item -ItemType Directory -Force -Path $script:dumpDir | Out-Null
+# Windows Error Reporting keeps a dump of a process that dies, and the .NET runtime writes one for a
+# managed fault; between them a disappearing window leaves a file instead of a mystery.
+try {
+    $key = 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\Downseed.exe'
+    New-Item -Path $key -Force | Out-Null
+    New-ItemProperty -Path $key -Name DumpFolder -PropertyType ExpandString -Value $script:dumpDir -Force | Out-Null
+    New-ItemProperty -Path $key -Name DumpType -PropertyType DWord -Value 1 -Force | Out-Null
+    New-ItemProperty -Path $key -Name DumpCount -PropertyType DWord -Value 3 -Force | Out-Null
+    Log ('LocalDumps set for Downseed.exe -> ' + $script:dumpDir)
+} catch { Log ('LocalDumps could not be set: ' + $_.Exception.Message) }
+$env:DOTNET_DbgEnableMiniDump = '1'
+$env:DOTNET_DbgMiniDumpType = '4'
+$env:DOTNET_DbgMiniDumpName = (Join-Path $script:dumpDir 'dotnet-%p.dmp')
 
 function Log([string]$line) {
     $stamp = (Get-Date).ToString('HH:mm:ss.fff')
@@ -131,6 +147,18 @@ function BtnLike($root, [string[]]$words) {
     return $null
 }
 
+function Assert-Alive([string]$step) {
+    $proc = $null
+    try { $proc = Get-Process -Id $script:app.Id -ErrorAction Stop } catch { }
+    if ($null -eq $proc) {
+        $code = ''
+        try { $script:app.Refresh(); if ($script:app.HasExited) { $code = [string]$script:app.ExitCode } } catch { }
+        $script:appDead = $true
+        Ev 'death' $step ('the app process is gone; exit code ' + $code) $false
+        throw [System.Exception]::new('THE APP DIED after ' + $step + ' (exit code ' + $code + ')')
+    }
+}
+
 function Press($el, [string]$label) {
     if ($null -eq $el) { Ev 'click' $label 'element not found' $false; return $false }
     try {
@@ -138,8 +166,11 @@ function Press($el, [string]$label) {
         $p.Invoke()
         $script:clicks++
         Ev 'click' $label ('invoked "' + $el.Current.Name + '"')
+        Assert-Alive $label
         return $true
     } catch {
+        if ($script:appDead) { throw }
+        Assert-Alive $label
         Ev 'click' $label ('could not be invoked: ' + $_.Exception.Message) $false
         return $false
     }
@@ -364,6 +395,7 @@ function Invoke-Pass([string]$lang) {
     # ---- S1: a season link, pasted ---------------------------------------------------------------
     Begin-Task 'S1-open-the-season'
     & {
+    if ($script:appDead) { End-Task 'skipped' 'the app died earlier in the walk'; return }
     try {
         $paste = BtnLike $script:window @('لصق', 'Paste')
         [void](Press-And-Watch $script:window $paste 'paste the season link')
@@ -395,6 +427,7 @@ function Invoke-Pass([string]$lang) {
     # ---- S2: clear the whole list, the way someone who wants three episodes must -------------------
     Begin-Task 'S2-clear-all'
     & {
+    if ($script:appDead) { End-Task 'skipped' 'the app died earlier in the walk'; return }
     try {
         $clear = BtnLike $script:window @('اختار حلقات معينة', 'شيل الكل', 'Choose episodes', 'Clear')
         Ev 'state' 'the clear-all control' ($(if ($clear) { $clear.Current.Name } else { 'not found' }))
@@ -414,11 +447,13 @@ function Invoke-Pass([string]$lang) {
     # ---- S3: tick three episodes -------------------------------------------------------------------
     Begin-Task 'S3-tick-three'
     & {
+    if ($script:appDead) { End-Task 'skipped' 'the app died earlier in the walk'; return }
     try {
         $checks = Find-All $script:window ([System.Windows.Automation.ControlType]::CheckBox)
         $n = [Math]::Min(3, $checks.Count)
         for ($i = 0; $i -lt $n; $i++) {
-            try { $checks[$i].GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle(); $script:clicks++; Ev 'click' ('tick row ' + ($i + 1)) 'toggled' } catch { Ev 'click' ('tick row ' + ($i + 1)) $_.Exception.Message $false }
+            try { $checks[$i].GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle(); $script:clicks++; Ev 'click' ('tick row ' + ($i + 1)) 'toggled' } catch { if (-not $script:appDead) { Ev 'click' ('tick row ' + ($i + 1)) $_.Exception.Message $false } }
+            Assert-Alive ('ticking row ' + ($i + 1))
             Start-Sleep -Milliseconds 1200
             $alive = $false
             try { $null = $script:window.Current.NativeWindowHandle; $alive = $true } catch { }
@@ -440,6 +475,7 @@ function Invoke-Pass([string]$lang) {
     # ---- S4: press the primary with no quality chosen ----------------------------------------------
     Begin-Task 'S4-primary-without-quality'
     & {
+    if ($script:appDead) { End-Task 'skipped' 'the app died earlier in the walk'; return }
     try {
         $primary = BtnRegex $script:window '^نزّل( \d+)?$|^Download( \d+)?$'
         if ($null -ne $primary) { Ev 'state' 'the primary before a quality is chosen' ($primary.Current.Name + ' enabled=' + $primary.Current.IsEnabled) }
@@ -452,6 +488,7 @@ function Invoke-Pass([string]$lang) {
     # ---- S5: one quality for the whole batch -------------------------------------------------------
     Begin-Task 'S5-choose-one-quality'
     & {
+    if ($script:appDead) { End-Task 'skipped' 'the app died earlier in the walk'; return }
     try {
         $qctl = $null
         foreach ($c in (Find-All $script:window ([System.Windows.Automation.ControlType]::ComboBox))) { try { if ($c.Current.Name -like '*الجودة*' -or $c.Current.Name -like '*Quality*') { $qctl = $c } } catch { } }
@@ -499,6 +536,7 @@ function Invoke-Pass([string]$lang) {
     # ---- S6: one press, three rows, and one of them cannot be saved ------------------------------
     Begin-Task 'S6-start-the-batch'
     & {
+    if ($script:appDead) { End-Task 'skipped' 'the app died earlier in the walk'; return }
     try {
         $primary = BtnRegex $script:window '^نزّل( \d+)?$|^Download( \d+)?$'
         if ($null -ne $primary) { Ev 'state' 'the primary at the press' ($primary.Current.Name + ' enabled=' + $primary.Current.IsEnabled) }
@@ -544,6 +582,7 @@ function Invoke-Pass([string]$lang) {
     # ---- S7: what the disk says, and what the rows say -------------------------------------------
     Begin-Task 'S7-judge-the-disk'
     & {
+    if ($script:appDead) { End-Task 'skipped' 'the app died earlier in the walk'; return }
     try {
         $folder = $defaultFolder
         if (Test-Path $appSettings) { $f = (Get-Content $appSettings -Raw | ConvertFrom-Json).Folder; if ($f) { $folder = $f } }
@@ -595,6 +634,9 @@ function Invoke-Pass([string]$lang) {
     }
     Stop-App $script:app
     if (Test-Path $appLog) { Copy-Item $appLog (Join-Path $OutDir ('diag-' + $lang + '.log')) -Force }
+    $dumps = @()
+    if (Test-Path $script:dumpDir) { $dumps = @(Get-ChildItem $script:dumpDir -File -ErrorAction SilentlyContinue) }
+    Ev 'dump' 'dumps written for the run' (($dumps | ForEach-Object { $_.Name + ' = ' + $_.Length }) -join ' ~ ')
 }
 
 # ---- main -----------------------------------------------------------------------------------------
