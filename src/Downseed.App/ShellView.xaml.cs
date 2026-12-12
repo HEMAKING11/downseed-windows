@@ -61,6 +61,7 @@ public sealed partial class ShellView : UserControl
 
     }
 
+    private DateTimeOffset _lastSpacePaint;
     private DispatcherTimer? _scanTicker;
     private int _scanSeconds;
 
@@ -200,6 +201,16 @@ public sealed partial class ShellView : UserControl
         if (existing is null) _rows.Add(new DownloadRowVm(row, _text));
         else existing.Apply(row);
         DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => PaintRowWords());
+        // Free space is a fact about the disk, and the disk changes as bytes land: painting it once at start
+        // left «مساحة فاضية» unchanged through a whole download. Once a second while anything moves, and once
+        // more the moment a row settles.
+        var settled = row.State is DownloadState.Done or DownloadState.Failed or DownloadState.Canceled;
+        var now = DateTimeOffset.UtcNow;
+        if (settled || now - _lastSpacePaint > TimeSpan.FromSeconds(1))
+        {
+            _lastSpacePaint = now;
+            UpdateSidebarStats();
+        }
     }
 
     /// <summary>
@@ -708,7 +719,12 @@ public sealed partial class ShellView : UserControl
                 }
                 scanned = episode.Result;
                 link = scanned.Links.FirstOrDefault();
-                if (link is null) continue;
+                if (link is null)
+                {
+                    Diag.Log("series: dropped episode " + episodeNumber + " no link on its page");
+                    await ShowMessageAsync(string.Format(_text["series.dropped"], label.Length > 0 ? label : episodeNumber.ToString()), _text["series.title"]);
+                    continue;
+                }
             }
 
             var label = seasonNumber > 0 && episodeNumber > 0
@@ -721,7 +737,9 @@ public sealed partial class ShellView : UserControl
             {
                 Url = link.DirectUrl,
                 PageUrl = scanned?.PageUrl ?? episodeUrl,
-                Title = scanned?.Title ?? series.Title,
+                // Two episodes of one show can carry the same title, and one folder then holds one name: the
+                // episode marker is what tells the files apart.
+                Title = label.Length > 0 ? (scanned?.Title ?? series.Title) + " " + label : (scanned?.Title ?? series.Title),
                 Quality = link.Quality,
                 Referer = link.Referer,
                 ExpectedSize = link.SizeBytes,
@@ -797,7 +815,14 @@ public sealed partial class ShellView : UserControl
             {
                 if (linksOf.TryGetValue(url, out known)) return known;
                 var scan = await _site.ScanAsync(url);
-                var links = scan.Ok && scan.Result is not null ? scan.Result.Links : Array.Empty<QualityLink>();
+                if (!scan.Ok || scan.Result is null)
+                {
+                    // A refused or broken scan is a moment, not a fact about the episode: caching the empty
+                    // list made one transient failure leave that episode unpickable for the rest of the dialog.
+                    Diag.Log("series: link scan failed url=" + url + " kind=" + scan.Kind + " why=" + scan.Message);
+                    return Array.Empty<QualityLink>();
+                }
+                var links = scan.Result.Links;
                 linksOf[url] = links;
                 return links;
             }

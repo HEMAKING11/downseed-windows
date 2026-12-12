@@ -36,6 +36,7 @@ public sealed class Text
         "series.qualityReset" => "اختار الجودة للموسم ده",
         "series.pickNothing" => "اختار حلقة أو أكتر",
         "series.pickNone" => "شيل الكل",
+        "series.dropped" => "الحلقة {0} ماسحتهاش: صفحتها مردتش على المحاولة دي. جرّب تاني.",
         "series.count" => "{0} حلقة في الموسم ده",
         "series.downloadNeutral" => "نزّل",
         "series.picked" => "{0} من {1} · {2}",
@@ -64,7 +65,7 @@ public sealed class Text
 
         "folder.open" => "افتح فولدر التحميل",
         "quality.more" => "باقي الجودات",
-        "downloads.subtitle" => "كل حاجة بتنزل هنا، في مكان واحد.",
+        "downloads.subtitle" => "كل تحميل بينزل في فولدره جوه فولدر التحميل.",
         "downloads.empty.title" => "مفيش تحميلات لسه",
         "downloads.empty.body" => "الصق رابط الحلقة أو الفيلم فوق، اختار الجودة، والتحميل يبدأ.",
         "paste.placeholder" => "الصق رابط الحلقة أو الفيلم",
@@ -179,6 +180,7 @@ public sealed class Text
         "series.qualityReset" => "Choose the quality for this season",
         "series.pickNothing" => "Pick one episode or more",
         "series.pickNone" => "Clear all",
+        "series.dropped" => "Episode {0} was not started: its page did not answer this time. Try again.",
         "series.count" => "{0} episodes in this season",
         "series.downloadNeutral" => "Download",
         "series.picked" => "{0} of {1} · {2}",
@@ -216,7 +218,7 @@ public sealed class Text
 
         "folder.open" => "Open the download folder",
         "quality.more" => "Other qualities",
-        "downloads.subtitle" => "Everything you download, in one place.",
+        "downloads.subtitle" => "Each download lands in its own folder inside your downloads folder.",
         "downloads.empty.title" => "Nothing downloading yet",
         "downloads.empty.body" => "Paste an episode or movie link above, pick a quality, and the download starts.",
         "paste.placeholder" => "Paste an episode or movie link",

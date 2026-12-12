@@ -171,8 +171,9 @@ public sealed class DownloadManager : IDownloadEngine
         {
             var info = new FileInfo(record.Path);
             if (!info.Exists) return false;
-            // A recorded length is part of the claim: a different length is a different file wearing the name.
-            return record.Size <= 0 || info.Length == record.Size;
+            // A recorded length is part of the claim: a different length is a different file wearing the name,
+            // and no length at all is no claim - it would answer for whatever stub happens to sit at that path.
+            return record.Size > 0 && info.Length == record.Size;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException
                                       or NotSupportedException or System.Security.SecurityException)
