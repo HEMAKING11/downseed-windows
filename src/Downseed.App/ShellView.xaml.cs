@@ -534,7 +534,7 @@ public sealed partial class ShellView : UserControl
             var picked = await PickQualityAsync(outcome.Result);
             if (picked is null) return;
 
-            await _engine.AddAsync(new DownloadRequest
+            await EnqueueAsync(new DownloadRequest
             {
                 Url = picked.DirectUrl,
                 PageUrl = outcome.Result.PageUrl,
@@ -796,7 +796,7 @@ public sealed partial class ShellView : UserControl
             {
             try
             {
-            queued = await _engine.AddAsync(new DownloadRequest
+            queued = await EnqueueAsync(new DownloadRequest
             {
                 Url = link.DirectUrl,
                 PageUrl = scanned?.PageUrl ?? episodeUrl,
@@ -2070,6 +2070,42 @@ public sealed partial class ShellView : UserControl
     {
         if (sender is not Button button || button.DataContext is not DownloadRowVm vm) return;
         await RunActionAsync(vm, button.Tag as string ?? "");
+    }
+
+    /// <summary>
+    /// A press that lands on a row the engine already holds must never disappear. The engine keeps the row for
+    /// the same file and continues it, which is right - but a row restored from an earlier session that could
+    /// not find its bytes cannot run, and the press then did nothing at all, so the window looked like it had
+    /// ignored the person. A row the person paused stays paused and the line says so; a row that cannot run is
+    /// removed and added again; a failed row is retried.
+    /// </summary>
+    private async Task<DownloadRow?> EnqueueAsync(DownloadRequest request)
+    {
+        var row = await _engine.AddAsync(request);
+        if (row.State is not (DownloadState.Paused or DownloadState.Failed)) return row;
+        if (row.CanResume && !row.CanRetry)
+        {
+            Diag.Log("press: existing row is paused by the person; left paused");
+            BatchNote.Text = _text["press.alreadyPaused"];
+            BatchNote.Visibility = Visibility.Visible;
+            Say(BatchNote);
+            return row;
+        }
+        // Retry, never remove. The engine's restart clears the restore verdict, gives every budget back, keeps the
+        // bytes already on disk and re-creates a folder that was blocked; removing the row instead would drop its
+        // record - and with it the chunk state that is the only way those bytes are ever resumed - and leave the
+        // part file orphaned. A row that still cannot run after the retry keeps its record and says why.
+        Diag.Log("press: existing row state=" + row.State + " code=" + row.ReasonCode + " -> retry");
+        await _engine.RetryAsync(row.Id);
+        var after = _engine.Get(row.Id) ?? row;
+        Diag.Log("press: after retry state=" + after.State + " code=" + after.ReasonCode + " bytes=" + after.BytesDone);
+        if (after.State is DownloadState.Paused or DownloadState.Failed)
+        {
+            BatchNote.Text = _text.Reason(after.ReasonCode, after.ReasonArabic);
+            BatchNote.Visibility = Visibility.Visible;
+            Say(BatchNote);
+        }
+        return after;
     }
 
     /// <summary>A finished download whose file vanished: fetch a fresh direct link and start it again, for real.</summary>
