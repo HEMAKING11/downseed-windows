@@ -46,6 +46,12 @@ public partial class App : Application
     /// instead of a theory per message.</summary>
     public static string? ProbeUrl { get; private set; }
 
+    /// <summary>Set from the command line: --search-mock &lt;outDir&gt; [--search-fixtures &lt;dir&gt;] draws the search
+    /// pane from saved pages and writes its stills, then exits. It never opens a connection: the fixtures are the
+    /// four search pages the site served on 2026-12-12, read from disk through the ordinary parser.</summary>
+    public static string? SearchMockDir { get; private set; }
+    public static string? SearchFixturesDir { get; private set; }
+
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
         var commandLine = Environment.GetCommandLineArgs();
@@ -57,6 +63,8 @@ public partial class App : Application
             if (commandLine[i] == "--chain" && i + 1 < commandLine.Length) ChainUrl = commandLine[i + 1];
             if (commandLine[i] == "--film" && i + 1 < commandLine.Length) FilmDir = commandLine[i + 1];
             if (commandLine[i] == "--probe" && i + 1 < commandLine.Length) ProbeUrl = commandLine[i + 1];
+            if (commandLine[i] == "--search-mock" && i + 1 < commandLine.Length) SearchMockDir = commandLine[i + 1];
+            if (commandLine[i] == "--search-fixtures" && i + 1 < commandLine.Length) SearchFixturesDir = commandLine[i + 1];
             if (commandLine[i] == "--fast-flow") FastFlow = true;
             if (commandLine[i] == "--picker-diag") PickerDiag = true;
             if (commandLine[i] == "--film-series" && i + 1 < commandLine.Length)

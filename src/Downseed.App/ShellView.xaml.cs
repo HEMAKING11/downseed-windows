@@ -31,6 +31,13 @@ public sealed partial class ShellView : UserControl
     private EngineSettings _settings;
     private bool _scanning;
 
+    /// <summary>
+    /// The search entry point: the same field, a different answer. The state is <see cref="SearchPaneVm"/>
+    /// (tested on Linux over the site's own pages); this only hosts its view over the downloads list.
+    /// </summary>
+    private SearchPaneVm? _search;
+    private SearchPaneView? _searchView;
+
     public ShellView()
     {
         InitializeComponent();
@@ -43,6 +50,17 @@ public sealed partial class ShellView : UserControl
                 : _saved.Folder,
             FilesAtOnce = _saved.FilesAtOnce,
         };
+        var mockRoot = App.SearchMockDir is { Length: > 0 } root ? root : null;
+        if (mockRoot is not null)
+        {
+            // The harness gets its own folder and its own queue file, so the queue a person has is neither
+            // read nor written. The engine is also never started in mock mode, so nothing resumes from it.
+            _settings = _settings with
+            {
+                Folder = Path.Combine(mockRoot, "downloads"),
+                QueueFile = Path.Combine(mockRoot, "queue.json"),
+            };
+        }
         _engine = new DownloadManager(_settings);
         _engine.Diagnostic += Engine_OnDiagnostic;
 
@@ -55,11 +73,29 @@ public sealed partial class ShellView : UserControl
             UpdateLinkBarVisibility();
         };
 
+        if (mockRoot is not null)
+        {
+            _mockSource = new FixtureSearchSource(App.SearchFixturesDir is { Length: > 0 } given
+                ? given
+                : DefaultFixturesDir(mockRoot));
+            _search = new SearchPaneVm(_mockSource, _text);
+        }
+        else
+        {
+            _search = new SearchPaneVm(new SearchSourceAdapter(new SearchClient()), _text);
+        }
+        LinkBox.TextChanged += (_, _) => UpdateSearchMode();
+        Root.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler(Root_KeyDown), true);
+
         WireEngine();
         ApplyLanguage();
         ShowPage("downloads");
+        UpdateSearchMode();
 
     }
+
+    /// <summary>The harness's source of saved pages, or null in every other mode.</summary>
+    private readonly FixtureSearchSource? _mockSource;
 
     /// <summary>The last accessible name written to the batch footer, so a tick does not rewrite an unchanged one.</summary>
     private string _footerName = "";
@@ -81,6 +117,22 @@ public sealed partial class ShellView : UserControl
     private async Task InitializeAsync()
     {
         Diag.Log("view init start");
+        if (App.SearchMockDir is { Length: > 0 } mockDir)
+        {
+            // Before anything else: no folder is created, no settings are applied, the engine is not started
+            // and no queue is loaded or resumed. The harness draws and captures, and nothing else.
+            try
+            {
+                await SearchMockAsync(mockDir);
+            }
+            catch (Exception ex)
+            {
+                Diag.Log("SEARCH MOCK FAILED: " + ex);
+                Application.Current.Exit();
+            }
+            return;
+        }
+
         try
         {
             Directory.CreateDirectory(_settings.Folder);
@@ -352,6 +404,13 @@ public sealed partial class ShellView : UserControl
 
     private void RefreshEmptyState()
     {
+        // While the search pane is up it owns this cell; a row arriving must not uncover the list under it.
+        if (_searchView is { Visibility: Visibility.Visible })
+        {
+            RowsList.Visibility = Visibility.Collapsed;
+            EmptyState.Visibility = Visibility.Collapsed;
+            return;
+        }
         var empty = _rows.Count == 0;
         EmptyState.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
         RowsList.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
@@ -373,7 +432,7 @@ public sealed partial class ShellView : UserControl
         NavSettingsText.Text = _text["nav.settings"];
 
         DownloadsTitle.Text = _text["downloads.title"];
-        LinkBox.PlaceholderText = _text["paste.placeholder"];
+        LinkBox.PlaceholderText = _text["search.placeholder"];
         ScanButton.Content = _scanning ? _text["paste.scanning"] : _text["paste.scan"];
 
         EmptyTitle.Text = _text["downloads.empty.title"];
@@ -420,6 +479,8 @@ public sealed partial class ShellView : UserControl
         EnglishButton.Foreground = arabic ? (Brush)Application.Current.Resources["TextPrimary"] : new SolidColorBrush(Microsoft.UI.Colors.White);
 
         foreach (var row in _rows) row.SetText(_text);
+        _searchView?.SetText(_text);
+        UpdateSearchMode();
     }
 
     private void LanguageChoice_Click(object sender, RoutedEventArgs e)
@@ -493,9 +554,16 @@ public sealed partial class ShellView : UserControl
     {
         var url = LinkValue();
         if (url.Length == 0 || _scanning) return;
-        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || (uri.Scheme != "http" && uri.Scheme != "https"))
+        // One field, two jobs, and the address test decides which: a link is scanned exactly as before,
+        // anything else is a title and goes to search. A wrong scheme is still the old sentence.
+        if (!LooksLikeLink(url))
         {
-            await ShowMessageAsync(_text["paste.invalid"]);
+            if (url.Contains("://", StringComparison.Ordinal))
+            {
+                await ShowMessageAsync(_text["paste.invalid"]);
+                return;
+            }
+            await RunSearchAsync(url);
             return;
         }
 
@@ -554,12 +622,226 @@ public sealed partial class ShellView : UserControl
         }
     }
 
+    // ---- search: one field, two jobs ---------------------------------------------------------------
+
+    /// <summary>A link is an absolute http(s) address; everything else is a title to search for.</summary>
+    private static bool LooksLikeLink(string text)
+        => Uri.TryCreate(text.Trim(), UriKind.Absolute, out var uri) && (uri.Scheme == "http" || uri.Scheme == "https");
+
+    /// <summary>The button states what the press will do. A scan already waiting for its one press keeps its own label.</summary>
+    private void UpdateSearchMode()
+    {
+        if (_pendingScan is not null) return;
+        var isLink = LooksLikeLink(LinkBox.Text);
+        var label = _scanning ? _text["paste.scanning"] : isLink ? _text["paste.scan"] : _text["search.title"];
+        ScanButton.Content = label;
+        AutomationProperties.SetName(ScanButton, label);
+    }
+
+    private async Task RunSearchAsync(string word)
+    {
+        if (_search is null) return;
+        _search.SetQuery(word);
+        ShowSearchPane();
+        await _search.SubmitAsync();
+        _searchView?.FocusFirst();
+    }
+
+    /// <summary>The pane sits where the list sits, in the same grid cell, so nothing moves when it opens.</summary>
+    private void ShowSearchPane()
+    {
+        if (_search is null) return;
+        if (_searchView is null)
+        {
+            _searchView = new SearchPaneView(_search, _text)
+            {
+                Margin = new Thickness(0, 16, 0, 0),
+                Visibility = Visibility.Collapsed,
+            };
+            _searchView.ResultOpened += async (_, url) => await OnSearchResultOpenedAsync(url);
+            _searchView.Closed += (_, _) => HideSearchPane();
+            Grid.SetRow(_searchView, 2);
+            DownloadsPage.Children.Add(_searchView);
+        }
+        _searchView.SetText(_text);
+        _searchView.Visibility = Visibility.Visible;
+        RowsList.Visibility = Visibility.Collapsed;
+        EmptyState.Visibility = Visibility.Collapsed;
+    }
+
+    private void HideSearchPane()
+    {
+        _search?.Close();
+        if (_searchView is not null) _searchView.Visibility = Visibility.Collapsed;
+        RefreshEmptyState();
+        UpdateSearchMode();
+        LinkBox.Focus(FocusState.Programmatic);
+    }
+
+    /// <summary>A result opens the way a pasted link does: the address goes in the field and the ordinary scan runs.</summary>
+    private async Task OnSearchResultOpenedAsync(string url)
+    {
+        SetLink(url);
+        HideSearchPane();
+        UpdateSearchMode();
+        if (App.SearchMockDir is { Length: > 0 })
+        {
+            // The mock harness proves the effect up to here — the address in the field, the pane gone — and
+            // stops. It is reached only by its own command-line switch, never by a person using the app.
+            Diag.Log("search-mock: selected field=" + LinkBox.Text + " pane=" + (_searchView?.Visibility.ToString() ?? "none"));
+            return;
+        }
+        ScanButton_Click(ScanButton, new RoutedEventArgs());
+        await Task.CompletedTask;
+    }
+
+    // ---- the search harness: saved pages in, stills out, no connection ------------------------------------
+
+    /// <summary>
+    /// Draws the search pane from the saved search pages and writes its stills, then exits. Reached only by
+    /// --search-mock: it opens no connection, starts no download and is never on a path a person can press.
+    /// The pages are the four the site served on 2026-12-12, read from disk through the ordinary parser.
+    /// </summary>
+    private async Task SearchMockAsync(string outDir)
+    {
+        Directory.CreateDirectory(outDir);
+        if (_search is null || _mockSource is null) return;
+        // No paths, no addresses: this log is collected into an artifact a public run can read. Whether the
+        // folder and the queue were supplied is what matters here, not where they are.
+        Diag.Log("search-mock: out=given fixtures=given queue=" + (_settings.QueueFile is null ? "default" : "given")
+            + " folder=" + (_settings.Folder.Length > 0 ? "set" : "unset") + " engineStarted=no");
+        SizeWindow();
+        ShowPage("downloads");
+
+        // The word comes from the saved page's own first title, so the harness carries no sample text of its own.
+        var word = _mockSource.FirstTitle ?? "hayba";
+
+        // 1. Results, with focus already on the first row the moment they arrive.
+        await RunSearchAsync(word);
+        await Task.Delay(500);
+        await CaptureAsync(Path.Combine(outDir, "20-search-results.png"));
+        var focused = FocusManager.GetFocusedElement(Root.XamlRoot) as FrameworkElement;
+        Diag.Log("search-mock: results status=" + _search.Status + " rows=" + _search.Rows.Count
+            + " tabs=" + _search.Tabs.Count
+            + " focus=" + (focused is null ? "none" : AutomationProperties.GetName(focused))
+            + " inPane=" + Within(focused, _searchView));
+
+        // 2. Choosing the first result: the address lands in the field and the pane leaves. The scan itself is
+        //    withheld, so the harness never reaches the site.
+        var first = _search.Rows.FirstOrDefault();
+        var clicked = first is not null && ClickWhere(b => AutomationProperties.GetName(b) == first.Name);
+        await Task.Delay(600);
+        await CaptureAsync(Path.Combine(outDir, "21-search-selected.png"));
+        Diag.Log("search-mock: selected clicked=" + clicked + " field=" + LinkBox.Text
+            + " pane=" + (_searchView?.Visibility.ToString() ?? "none"));
+
+        // 3. A word that matches nothing, and 4. a refused search: two different sentences, two different stills.
+        SetLink(string.Empty);
+        UpdateSearchMode();
+        await RunSearchAsync("zzzqqqxx");
+        await Task.Delay(500);
+        await CaptureAsync(Path.Combine(outDir, "22-search-empty.png"));
+        Diag.Log("search-mock: empty status=" + _search.Status + " rows=" + _search.Rows.Count + " line=" + _search.Line);
+
+        await RunSearchAsync("blocked");
+        await Task.Delay(500);
+        await CaptureAsync(Path.Combine(outDir, "23-search-blocked.png"));
+        Diag.Log("search-mock: blocked status=" + _search.Status + " rows=" + _search.Rows.Count + " line=" + _search.Line);
+
+        Application.Current.Exit();
+    }
+
+    /// <summary>The saved pages, found the way a runner will have them: given, beside the stills, or in the repo.</summary>
+    private static string DefaultFixturesDir(string outDir)
+    {
+        var inRepo = Path.Combine(Environment.CurrentDirectory, "tests", "Downseed.Site.Tests", "Fixtures");
+        if (File.Exists(Path.Combine(inRepo, FixtureSearchSource.AllFile))) return inRepo;
+        return outDir;
+    }
+
+    /// <summary>True when the element sits inside the given part of the window.</summary>
+    private static bool Within(DependencyObject? element, DependencyObject? ancestor)
+    {
+        for (var node = element; node is not null; node = VisualTreeHelper.GetParent(node))
+            if (ReferenceEquals(node, ancestor)) return true;
+        return false;
+    }
+
+    /// <summary>The harness's only source: saved pages from disk, so nothing here can reach the network.</summary>
+    private sealed class FixtureSearchSource : ISearchSource
+    {
+        private readonly string _dir;
+
+        /// <summary>Where the saved pages are read from, for the run's log line.</summary>
+        public string Dir => _dir;
+
+        public FixtureSearchSource(string dir)
+        {
+            _dir = dir;
+            var all = Path.Combine(dir, AllFile);
+            if (File.Exists(all))
+            {
+                try { FirstTitle = SearchPage.Parse(File.ReadAllText(all), all).Hits.FirstOrDefault()?.Title; }
+                catch (Exception) { FirstTitle = null; }
+            }
+        }
+
+        public const string AllFile = "search-all-episodes-2026-12-12.html";
+
+        /// <summary>.invalid is reserved and never resolves, so no address the harness shows can be reached.</summary>
+        private const string Fake = "https://example.invalid";
+
+        /// <summary>The first title on the saved results page, so the harness can search for a real word.</summary>
+        public string? FirstTitle { get; }
+
+        public Task<SearchOutcome> SearchAsync(string word, string type = "", int page = 1, CancellationToken ct = default)
+        {
+            if (word.Contains("blocked", StringComparison.OrdinalIgnoreCase))
+                return Task.FromResult(SearchOutcome.Fail("blocked by the site's anti-bot challenge", SiteFailureKind.Refused));
+
+            var file = word.StartsWith("zzz", StringComparison.OrdinalIgnoreCase)
+                ? "search-none-2026-12-12.html"
+                : AllFile;
+            var path = Path.Combine(_dir, file);
+            if (!File.Exists(path))
+                return Task.FromResult(SearchOutcome.Fail("fixture missing: " + path, SiteFailureKind.Unclassified));
+
+            var parsed = SearchPage.Parse(File.ReadAllText(path), Fake + "/find/");
+            return Task.FromResult(SearchOutcome.Success(Sanitise(parsed)));
+        }
+
+        /// <summary>Every address the pane can show or carry is rewritten to a host that cannot resolve, so a
+        /// still never shows a live address and a stray press has nothing real to reach.</summary>
+        private static SearchResult Sanitise(SearchResult page)
+        {
+            var hits = page.Hits
+                .Select((h, i) => h with { Url = Fake + "/title/" + (i + 1), Poster = "" })
+                .ToList();
+            var tabs = page.Tabs
+                .Select(t => t with { Url = Fake + "/find/?type=" + (t.Type.Length > 0 ? t.Type : "all") })
+                .ToList();
+            return page with { PageUrl = Fake + "/find/", Hits = hits, Tabs = tabs };
+        }
+    }
+
+    /// <summary>Esc leaves the pane from anywhere on the page, the way it leaves any surface in this app.</summary>
+    private void Root_KeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key != Windows.System.VirtualKey.Escape) return;
+        if (_searchView is not { Visibility: Visibility.Visible }) return;
+        e.Handled = true;
+        HideSearchPane();
+    }
+
     private void SetScanning(bool scanning)
     {
         _scanning = scanning;
         ScanButton.IsEnabled = !scanning;
         LinkBox.IsEnabled = !scanning;
-        ScanButton.Content = scanning ? _text["paste.scanning"] : _text["paste.scan"];
+        // A finished scan leaves the field holding whatever it held: the button goes back to saying what
+        // the next press will do, which is "بحث" when the field holds a title rather than a link.
+        if (scanning) ScanButton.Content = _text["paste.scanning"];
+        else UpdateSearchMode();
         if (!scanning && _pendingScan is not null) ShowPending();
     }
 

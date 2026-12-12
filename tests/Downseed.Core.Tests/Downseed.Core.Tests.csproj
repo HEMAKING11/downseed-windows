@@ -21,6 +21,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The search fixtures are the pages the site served on 2026-12-12, shared with the site tests so the
+         pane is proven against the same bytes the reader is. -->
+    <None Include="..\Downseed.Site.Tests\Fixtures\search-*.html" Link="Fixtures\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\Downseed.Core\Downseed.Core.csproj" />
     <ProjectReference Include="..\..\src\Downseed.Engine\Downseed.Engine.csproj" />
   </ItemGroup>

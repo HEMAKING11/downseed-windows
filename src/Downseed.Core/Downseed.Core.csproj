@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Downseed.Engine\Downseed.Engine.csproj" />
+    <ProjectReference Include="..\Downseed.Site\Downseed.Site.csproj" />
   </ItemGroup>
 
   <PropertyGroup>
