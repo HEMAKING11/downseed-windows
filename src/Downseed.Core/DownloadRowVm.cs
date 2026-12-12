@@ -43,7 +43,20 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     /// that has to trim at a narrow width still says which episode it is - the one thing a queue must not lose.
     /// The full title stays in the tooltip.
     /// </summary>
-    public string RowTitle => Marker.Length > 0 ? Marker + " · " + Title : Title;
+    public string RowTitle
+    {
+        get
+        {
+            if (Marker.Length == 0) return Title;
+            // The queue names a row's file with the episode marker on the end of the title, so the marker
+            // arrived here twice: once from the name and once from Marker, and a row read "S04E01 · مسلسل الهيبة
+            // S04E01". One row says it once, at the head, where a narrow column still shows it.
+            var name = Title.TrimEnd();
+            if (name.EndsWith(Marker, StringComparison.OrdinalIgnoreCase))
+                name = name[..^Marker.Length].TrimEnd();
+            return name.Length == 0 ? Marker : Marker + " · " + name;
+        }
+    }
 
     /// <summary>
     /// The episode marker, from the label when the row has one and from the season and episode numbers when it
@@ -181,7 +194,9 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     {
         DownloadState.Failed => "\uE783",
         DownloadState.Paused or DownloadState.Pausing => "\uE769",
-        DownloadState.Queued => "\uE823",
+        // A row that has not started has nothing to pause: the pause bars at the head of a queued row read as
+        // a state it is not in, and at 16px they read as two zeroes.
+        DownloadState.Queued => "",
         DownloadState.Verifying => "\uE895",
         DownloadState.Done => "\uE73E",
         DownloadState.Canceled => "\uE711",

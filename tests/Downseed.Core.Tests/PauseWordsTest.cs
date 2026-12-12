@@ -24,13 +24,21 @@ public class StateGlyphTests
     [Theory]
     [InlineData(DownloadState.Failed, "\uE783")]
     [InlineData(DownloadState.Paused, "\uE769")]
-    [InlineData(DownloadState.Queued, "\uE823")]
     [InlineData(DownloadState.Verifying, "\uE895")]
     [InlineData(DownloadState.Done, "\uE73E")]
     public void EachStateHasItsGlyph(DownloadState state, string glyph)
     {
         Assert.Equal(glyph, Vm(state).StateGlyph);
         Assert.True(Vm(state).HasStateGlyph);
+    }
+
+    [Fact]
+    public void AQueuedRowCarriesNoStateGlyph()
+    {
+        // A pause symbol at the head of a row that has not started reads as a state it is not in, and at 16px
+        // the two bars read as two zeroes.
+        Assert.Equal("", Vm(DownloadState.Queued).StateGlyph);
+        Assert.False(Vm(DownloadState.Queued).HasStateGlyph);
     }
 
     [Fact]

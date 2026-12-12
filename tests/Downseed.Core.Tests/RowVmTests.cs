@@ -126,3 +126,46 @@ public class RowVmTests
         Assert.Equal("Downloading", vm.StatusText);
     }
 }
+
+public class RowTitleTests
+{
+    private static DownloadRow Episodic(string title, string label, DownloadState state = DownloadState.Queued) => new()
+    {
+        Id = "abcd1234",
+        Title = title,
+        EpisodeLabel = label,
+        Season = 4,
+        Episode = 1,
+        Quality = "480p",
+        State = state,
+        SizeKnown = true,
+        TotalBytes = 245796700,
+        StatusLine = "في الانتظار",
+        StatusKey = "queued",
+    };
+
+    [Fact]
+    public void TheMarkerIsPrintedOnceEvenWhenTheFileNameAlreadyCarriesIt()
+    {
+        // The queue names the file with the marker on the end of the title, so the title arrived here as
+        // "مسلسل الهيبة S04E01" and the row printed "S04E01 · مسلسل الهيبة S04E01".
+        var vm = new DownloadRowVm(Episodic("مسلسل الهيبة S04E01", "S04E01"), new Text(UiLanguage.Arabic));
+        Assert.Equal("S04E01 · مسلسل الهيبة", vm.RowTitle);
+        Assert.Equal("مسلسل الهيبة S04E01", vm.Title);
+    }
+
+    [Fact]
+    public void AQueuedRowShowsNoPauseGlyph()
+    {
+        var vm = new DownloadRowVm(Episodic("مسلسل الهيبة S04E01", "S04E01"), new Text(UiLanguage.Arabic));
+        Assert.Equal("", vm.StateGlyph);
+        Assert.False(vm.HasStateGlyph);
+    }
+
+    [Fact]
+    public void APausedRowKeepsThePauseGlyph()
+    {
+        var vm = new DownloadRowVm(Episodic("مسلسل الهيبة S04E01", "S04E01", DownloadState.Paused), new Text(UiLanguage.Arabic));
+        Assert.NotEqual("", vm.StateGlyph);
+    }
+}
