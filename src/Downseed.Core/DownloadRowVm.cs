@@ -183,6 +183,15 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     public bool HasPrimaryAction => PrimaryAction.Length > 0;
 
     /// <summary>
+    /// The episode's file is gone from the address the site gave (a 404/410, or a link the page itself now
+    /// refuses). The row then offers the other qualities the site already lists for that episode, because the
+    /// alternative is a person pasting the season link again and hunting for the episode. It is a choice, never
+    /// a silent swap: the row says what happened and the person picks.
+    /// </summary>
+    public bool CanPickAnotherQuality => _row.PageUrl.Length > 0 && _row.State is DownloadState.Failed or DownloadState.Paused
+        && _row.ReasonCode is "no_file" or "link_gone" or "refused_expired" or "refused" or "access_challenge";
+
+    /// <summary>
     /// The pause is drawn as two bars rather than taken from the icon font: the codepoint that should be a
     /// filled pause draws as two thin outlined capsules on the runner, which reads as «00» at the end of a row.
     /// A shape looks the same at any DPI and in any font.
@@ -347,7 +356,7 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         nameof(ShowPause), nameof(ShowResume), nameof(ShowRetry), nameof(ShowCancel), nameof(ShowOpenFolder),
         nameof(ShowProgressBar), nameof(ShowEmptyTrack), nameof(HasReasonRegion), nameof(StateWord), nameof(HasStateWord), nameof(BarFraction), nameof(IsActive), nameof(AttemptText), nameof(HasAttempt), nameof(ReasonText), nameof(HasReason),
         nameof(PosterUrl), nameof(HasPoster), nameof(PosterLetter), nameof(EpisodeLabel), nameof(HasEpisodeLabel), nameof(Folder),
-        nameof(PrimaryAction), nameof(HasPrimaryAction), nameof(IsPauseAction), nameof(PrimaryGlyph), nameof(StateGlyph), nameof(HasStateGlyph), nameof(ShowPausedBars), nameof(StateGlyphTone), nameof(PercentOrEmpty), nameof(HasPercent), nameof(HasMeta), nameof(PrimaryActionName), nameof(ProgressAutomationName), nameof(ShowVerifyingBar), nameof(VerifyingText), nameof(FileGone), nameof(HasVerifyingText), nameof(MetaText), nameof(MetaLine), nameof(RowAccessibleName),
+        nameof(PrimaryAction), nameof(HasPrimaryAction), nameof(CanPickAnotherQuality), nameof(IsPauseAction), nameof(PrimaryGlyph), nameof(StateGlyph), nameof(HasStateGlyph), nameof(ShowPausedBars), nameof(StateGlyphTone), nameof(PercentOrEmpty), nameof(HasPercent), nameof(HasMeta), nameof(PrimaryActionName), nameof(ProgressAutomationName), nameof(ShowVerifyingBar), nameof(VerifyingText), nameof(FileGone), nameof(HasVerifyingText), nameof(MetaText), nameof(MetaLine), nameof(RowAccessibleName),
     };
 
     private void Raise([CallerMemberName] string? name = null)
