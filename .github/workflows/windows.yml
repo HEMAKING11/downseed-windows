@@ -4,13 +4,112 @@ on:
   # Dispatch only: pushing freely is free, and a verification run is asked for when there is something to
   # verify. Every push used to buy a Windows run at 2x.
   workflow_dispatch:
+    inputs:
+      mode:
+        description: 'empty for the full app verification, tray for the close-mock job only'
+        default: ''
 
 concurrency:
   group: windows-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  tray:
+    # The close-mock job, reachable on a branch: a workflow file GitHub has never seen on the default branch
+    # cannot be dispatched, so the mode lives here. It builds, publishes, walks the close decisions against a
+    # stand-in tray, and keeps the log. No engine, no queue, no network, no site.
+    if: ${{ inputs.mode == 'tray' }}
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Cache NuGet
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Restore
+        run: dotnet restore src/Downseed.App/Downseed.App.csproj -p:Platform=x64
+
+      - name: The app compiles
+        run: dotnet build src/Downseed.App/Downseed.App.csproj -c Release -p:Platform=x64 --nologo
+
+      - name: Publish the app
+        run: dotnet publish src/Downseed.App/Downseed.App.csproj -c Release -r win-x64 -p:Platform=x64 -o publish --nologo
+
+      - name: Walk the close decisions
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:GITHUB_WORKSPACE 'shots\close'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $env:DOWNSEED_DIAG = $dir
+          $exe = (Resolve-Path publish\Downseed.exe).Path
+          $p = Start-Process -FilePath $exe -ArgumentList @('--close-mock', $dir, '--lang', 'ar') -PassThru
+          if (-not $p.WaitForExit(120000)) { $p.Kill(); Write-Host 'the close mock was killed at 120s' }
+          Write-Host ("exit code: {0}" -f $p.ExitCode)
+          $log = Join-Path $dir 'downseed-shot.log'
+          # Never echoed: this job log is public, and the artifact carries the log after the scan below.
+          if (Test-Path $log) { Write-Host ("log lines: {0}" -f (Get-Content $log).Count) } else { Write-Host 'no log written' }
+
+      - name: The run said what it promised
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:GITHUB_WORKSPACE 'shots\close'
+          $log = Get-Content (Join-Path $dir 'downseed-shot.log') -Raw
+          $needs = @(
+            'close-mock: running active=2 tray=True decision=KeepRunning announce=True',
+            'close-mock: hidden=True visible=False',
+            'close-mock: again active=2 tray=True decision=KeepRunning announce=False',
+            'close-mock: idle active=0 tray=True decision=Exit',
+            'close-mock: no-tray active=2 tray=False decision=KeepWindow announce=True',
+            'close-mock: no-tray hidden=False visible=True sentence=shown',
+            'close-mock: preflight-blocked outcome=Failed flushed=False code=save_failed',
+            'close-mock: quit-failed outcome=Failed iconRemoved=False exited=False code=save_failed',
+            'close-mock: force-cancelled done=False iconRemoved=False exited=False',
+            'close-mock: force-confirmed done=True iconRemoved=True exited=True',
+            'close-mock: quit=flush,icon,exit done=True'
+          )
+          foreach ($needle in $needs) {
+            if ($log -notmatch [regex]::Escape($needle)) { throw "the log never said: $needle" }
+          }
+          Write-Host 'eleven rules, one hidden window, a failed save that kept the app, a confirmed force quit'
+
+      - name: The log is safe to publish
+        # Its own step, before anything leaves: a site address or a machine path means this run publishes
+        # nothing at all. The flag starts at no and only a clean scan sets it to yes.
+        shell: pwsh
+        run: |
+          "PUBLISH_SAFE=no" | Out-File -FilePath $env:GITHUB_ENV -Append
+          $dir = Join-Path $env:GITHUB_WORKSPACE 'shots\close'
+          $log = Get-Content (Join-Path $dir 'downseed-shot.log') -Raw
+          $bad = @()
+          if ($log -match 'myseed\.tv') { $bad += 'a site address' }
+          if ($log -match 'tray: added') { $bad += 'a real notification-area icon' }
+          if ($log -match '[A-Za-z]:\\') { $bad += 'a machine path' }
+          foreach ($m in [regex]::Matches($log, 'https?://[^\s"]+')) { $bad += 'an address' }
+          if ($bad.Count -gt 0) { throw ("not publishable: " + ($bad -join ', ')) }
+          "PUBLISH_SAFE=yes" | Out-File -FilePath $env:GITHUB_ENV -Append
+          Write-Host 'the log names decisions and codes, no site, no icon, no path'
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ env.PUBLISH_SAFE == 'yes' }}
+        with:
+          name: close-mock-log
+          path: shots/close
+          if-no-files-found: error
+
   build:
+    # The live steps live in this job and nowhere else: the chain, the film, the probe, the two flow films and
+    # the single-episode run all call the site. A tray dispatch never reaches them because this whole job is
+    # gated on the default mode.
+    if: ${{ inputs.mode == '' }}
     runs-on: windows-latest
     timeout-minutes: 40
     steps:
