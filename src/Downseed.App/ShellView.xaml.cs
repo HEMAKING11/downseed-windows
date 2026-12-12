@@ -215,8 +215,11 @@ public sealed partial class ShellView : UserControl
             var paused = vm.Row.State is DownloadState.Paused or DownloadState.Pausing;
             // A row whose episode is already on disk says so, in the same words the series dialog uses, and
             // pressing it opens that file. A finished row is the file, so it does not need telling.
-            var pageUrl = vm.Row.PageUrl;
-            var have = vm.Row.State == DownloadState.Done ? null : _engine.FindCompletedByPage(pageUrl);
+            // A row that is moving bytes is a row asking him to wait: it never claims he already has it. The
+            // word belongs to a row that is not moving and whose page really is on disk.
+            var moving = vm.Row.State is DownloadState.Running or DownloadState.Queued or DownloadState.Retrying or DownloadState.Verifying;
+            var have = moving ? null : _engine.FindCompletedByPage(vm.Row.PageUrl);
+            if (have is not null && !File.Exists(have.Path)) have = null;
             var words = paused || have is not null;
             var wide = Root.ActualWidth >= 1200;
             // The words take the room the bar would have used, so the row keeps its width and nothing is
@@ -233,8 +236,8 @@ public sealed partial class ShellView : UserControl
                 note.Tapped += (_, _) => OpenPath(note.Tag as string);
             }
             if (FindInGrid(grid, "StateWordText") is not TextBlock text) continue;
-            text.Text = have is not null ? _text["series.have"] : vm.StateWord;
-            text.Tag = have?.Path;
+            text.Text = paused ? vm.StateWord : have is not null ? _text["series.have"] : "";
+            text.Tag = paused ? null : have?.Path;
             text.Visibility = text.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             AutomationProperties.SetName(text, have is not null ? _text["series.have"] + " · " + have.Title : vm.StateWord);
             ToolTipService.SetToolTip(text, have is not null ? have.Path : vm.StateWord);
@@ -1569,12 +1572,30 @@ public sealed partial class ShellView : UserControl
             await Task.Delay(2000);
             var have = _engine.FindCompletedByPage(result.PageUrl);
             Diag.Log("chain: have=" + (have?.Path ?? "none") + " on row " + second.Id);
+            // The rule, asserted: the row that is moving bytes says nothing about having it, the row whose
+            // download finished says so.
+            var inFlight = _rows.FirstOrDefault(r => r.Id == second.Id);
+            var finished = _rows.FirstOrDefault(r => r.Id == fixture.Id);
+            var inFlightWord = inFlight is null ? "missing" : WordsOf(inFlight);
+            var finishedWord = finished is null ? "missing" : WordsOf(finished);
+            Diag.Log("chain: have word in-flight='" + inFlightWord + "' finished='" + finishedWord + "'");
+            Diag.Log("chain: have rule ok=" + (inFlightWord.Length == 0 && finishedWord == _text["series.have"]));
             await CaptureAsync(Path.Combine("shots", "chain-have.png"));
             Diag.Log("chain: have frame written");
         }
 
         await _engine.ShutdownAsync();
         Application.Current.Exit();
+    }
+
+    /// <summary>The words a row is showing, read the way the row reads them.</summary>
+    private string WordsOf(DownloadRowVm vm)
+    {
+        if (vm.Row.State is DownloadState.Paused or DownloadState.Pausing) return vm.StateWord;
+        if (vm.Row.State is DownloadState.Running or DownloadState.Queued or DownloadState.Retrying or DownloadState.Verifying) return "";
+        var have = _engine.FindCompletedByPage(vm.Row.PageUrl);
+        if (have is null || !File.Exists(have.Path)) return "";
+        return _text["series.have"];
     }
 
     /// <summary>Twenty rows, the number the row has to make visible at once.</summary>
