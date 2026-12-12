@@ -72,7 +72,7 @@ def check_names(root):
 
     style = src.split("<ListView.ItemContainerStyle>")[1].split("</ListView.ItemContainerStyle>")[0] \
         if "<ListView.ItemContainerStyle>" in src else ""
-    if "AutomationProperties.Name" not in style and "AutomationProperties.Name" not in src.split("<ListView.ItemContainerStyle>")[0]:
+    if "AutomationProperties.Name" not in style:
         fail("A2 row name", path,
              "the ListViewItem container style sets no AutomationProperties.Name: rows are "
              "announced from the data object, which has no ToString")
@@ -106,17 +106,20 @@ def check_names(root):
 def check_copy(root):
     for path, code in app_cs(root).items():
         arabic = re.compile(r'"([^"\n]*[\u0600-\u06FF][^"\n]*)"')
-        seed = code.find("private void SeedStates()")
-        for marker in ("private void SeedTwentyRows(", "private async Task ChainAsync("):
-            at = code.find(marker)
-            if at >= 0 and (seed < 0 or at < seed):
-                seed = at
+        # The screenshot and chain scaffolding builds demo rows, not shipped copy: skip those methods.
+        seeds = []
+        scaffold = re.compile(r"^    private (?:async )?(?:void|Task) "
+                              r"(Seed\w*|ChainAsync|CompleteFilmRow|ShotsAsync|ShotAsync)\(", re.M)
+        for m in scaffold.finditer(code):
+            nxt = re.search(r"\n    (?:private|public|internal|protected) ", code[m.end():])
+            seeds.append((m.start(), m.end() + (nxt.start() if nxt else len(code) - m.end())))
+        offset = 0
         for i, line in enumerate(code.split("\n"), 1):
-            start = sum(len(x) + 1 for x in code.split("\n")[: i - 1])
-            if line.strip().startswith("//") or "Diag.Log(" in line:
+            start, offset = offset, offset + len(line) + 1
+            if line.strip().startswith("//"):
                 continue
-            if seed >= 0 and start >= seed:
-                continue  # screenshot seeds are demo data, not shipped copy
+            if any(a <= start < b for a, b in seeds):
+                continue  # demo rows for the screenshots
             for m in arabic.finditer(line):
                 if "ArabicButton" in line or "EnglishButton" in line:
                     continue  # a language's own name is the same in both
@@ -126,22 +129,28 @@ def check_copy(root):
                 fail("C1 hardcoded", "%s:%d" % (path, i),
                      "language picked inline instead of a Text key")
 
+    # A literal in the XAML is only a problem when nothing overwrites it: this app keeps Arabic
+    # defaults in the XAML and sets every name again in ApplyLanguage from the catalogue. So the
+    # question is not "is the literal Arabic" but "is there a SetName for this control".
     xaml = read(os.path.join(root, "src/Downseed.App/ShellView.xaml"))
-    for m in re.finditer(r'AutomationProperties\.Name="([^"]*)"', xaml):
-        if re.search(r"[\u0600-\u06FF]", m.group(1)):
-            start = xaml.rfind("<", 0, m.start())
-            end = xaml.find(">", m.start())
-            element = xaml[start: end + 1]
-            if 'Tag="ar"' in element or 'Tag="en"' in element:
-                continue  # a language's own name is the same in both languages
-            named = re.findall(r'x:Name="(\w+)"', element)
-            code = read(os.path.join(root, "src/Downseed.App/ShellView.xaml.cs"))
-            if named and ("AutomationProperties.SetName(%s," % named[-1]) in code:
-                continue  # set from the catalogue on every language pass
-            fail("C4 name language", "src/Downseed.App/ShellView.xaml:%d"
-                 % (xaml[: m.start()].count("\n") + 1),
-                 "accessible name frozen in Arabic (%r): it stays Arabic after the English switch"
-                 % m.group(1)[:30])
+    named_in_code = set()
+    for path, code in app_cs(root).items():
+        named_in_code |= set(re.findall(r"AutomationProperties\.SetName\(\s*(\w+)", code))
+    for m in re.finditer(r"<(\w+)\b([^>]*)>", xaml):
+        attrs = m.group(2)
+        line = xaml[: m.start()].count("\n") + 1
+        tag_name = re.search(r'x:Name="(\w+)"', attrs)
+        for prop, rule in (("AutomationProperties.Name", "C4 name language"),
+                           ("ToolTipService.ToolTip", "C5 tooltip language")):
+            lit = re.search(r'%s="([^"]*)"' % re.escape(prop), attrs)
+            if not lit or not re.search(r"[\u0600-\u06FF]", lit.group(1)):
+                continue
+            if tag_name and tag_name.group(1) in named_in_code:
+                continue  # replaced at startup from the catalogue
+            what = "accessible name" if prop.startswith("Automation") else "tooltip"
+            fail(rule, "src/Downseed.App/ShellView.xaml:%d" % line,
+                 "the %s is frozen in Arabic (%r) and nothing sets it from the catalogue: it stays "
+                 "Arabic after the English switch" % (what, lit.group(1)[:30]))
 
     text = read(os.path.join(root, "src/Downseed.Core/Text.cs"))
     ar = text.split("private static string Arabic")[1].split("private static string English")[0]
@@ -294,12 +303,256 @@ def check_colour(root):
                      % (pal["Accent"], contrast(pal["Accent"], pal["SidebarBackground"]), UI))
 
 
+# ------------------------------------------------------------------ D: screens built in code
+# The series dialog and the episode list are built in C#, so the XAML rules above never see them.
+
+def catalogue(root):
+    """key -> the strings that key can render, from both catalogues."""
+    text = read(os.path.join(root, "src/Downseed.Core/Text.cs"))
+    out = {}
+    for m in re.finditer(r'"([a-z][\w.]*)"\s*=>\s*"([^"]*)"', text):
+        out.setdefault(m.group(1), []).append(m.group(2))
+    return out
+
+
+def check_dialogs(root):
+    path = os.path.join(root, "src/Downseed.App/ShellView.xaml.cs")
+    code = read(path)
+    live = set(re.findall(r"SetLiveSetting\(\s*(\w+)", code))
+
+    # D1 - a status line that changes while its screen is open must be a live region, or a screen
+    # reader never hears the count move.
+    # Per-item labels live inside a foreach: they are not status lines, and announcing them would
+    # be noise (the item's own name carries them).
+    per_item = []
+    for loop in re.finditer(r"foreach \(var (\w+) in [^)]*\)\s*\n\s*\{", code):
+        per_item.append((loop.start(), loop.start() + len(_block_after(code, code.index("{", loop.end() - 1)))))
+
+    def in_item(pos):
+        return any(a <= pos < b for a, b in per_item)
+
+    dynamic = set()
+    for name in set(re.findall(r"var (\w+) = new TextBlock \{ Text = \"\"", code)):
+        dynamic.add(name)
+    for name, count in [(n, len(re.findall(r"(?:^|\s)%s\.Text\s*=" % n, code))) for n in set(re.findall(r"(\w+)\.Text\s*=", code))]:
+        if count >= 2:
+            dynamic.add(name)
+    for fn in re.finditer(r"^        (?:async )?void (\w+)\(", code, re.M):
+        calls = len(re.findall(r"(?:^|[^\w.])%s\(\)" % fn.group(1), code)) - 1
+        if calls < 2:
+            continue
+        body = code[fn.end(): fn.end() + 1600]
+        for name in set(re.findall(r"(\w+)\.Text\s*=", body)):
+            dynamic.add(name)
+    reported = set()
+    for name in sorted(dynamic):
+        decl = code.find("var %s = new TextBlock" % name)
+        if decl >= 0 and in_item(decl):
+            continue
+        if name not in live and name[0].islower() and name not in ("text",):
+            line = code[: code.find("%s.Text" % name)].count("\n") + 1
+            reported.add(name)
+            fail("D1 live region", "%s:%d" % (path, line),
+                 "%r changes while its screen is open but is not a live region: the new count, size "
+                 "or season sentence is never announced" % name)
+
+    # D2 - a disabled control cannot take focus. If the row's only control is disabled, the row is
+    # skipped in silence, so it needs a name and a focusable way in.
+    named = set(re.findall(r"AutomationProperties\.SetName\(\s*(\w+)", code))
+    for m in re.finditer(r"(\w+)\.IsEnabled = false", code):
+        name = m.group(1)
+        declared = re.search(r"(?:var )?%s = new (\w+)" % name, code)
+        if not declared or declared.group(1) not in ("CheckBox", "ComboBox", "Button", "RadioButton"):
+            continue
+        if name not in named:
+            line = code[: m.start()].count("\n") + 1
+            fail("D2 disabled row", "%s:%d" % (path, line),
+                 "the %s %r is disabled with no accessible name: Tab skips it and a screen reader "
+                 "never says why" % (declared.group(1), name))
+
+    # D3 - a catalogue string with a placeholder used as a button's text prints the placeholder.
+    cat = catalogue(root)
+    for m in re.finditer(r'PrimaryButtonText = _text\["([\w.]+)"\]', code):
+        for value in cat.get(m.group(1), []):
+            if "{" in value:
+                line = code[: m.start()].count("\n") + 1
+                fail("D3 button text", "%s:%d" % (path, line),
+                     "PrimaryButtonText takes %r, which is a format string (%r): the button would "
+                     "read the braces" % (m.group(1), value))
+
+    # D4 - a season switch rebuilds the episode list; the control that had focus is destroyed with it.
+    for m in re.finditer(r"SelectionChanged \+= async \(_, _\) =>", code):
+        body = code[m.end(): m.end() + 2200]
+        if "Fill(" in body and ".Focus(FocusState." not in body:
+            line = code[: m.start()].count("\n") + 1
+            fail("D4 focus", "%s:%d" % (path, line),
+                 "this handler rebuilds the list and restores no focus: the keyboard user is left "
+                 "with focus nowhere after a season loads")
+
+    # D6 - every status line the batch dialog shows in its own content must be announced. That is the
+    # running count, the skipped-episode sentence ("2 episodes could not be read: 4, 9") and the
+    # "size unknown for two episodes" note beside the total: all three change while the dialog is open.
+    body = ""
+    start = code.find("PickEpisodesAsync(SeriesResult series)")
+    if start >= 0:
+        nxt = re.search(r"\n    (?:private|public|internal|protected) ", code[start:])
+        body = code[start: start + (nxt.start() if nxt else len(code) - start)]
+    if body:
+        lines = set(re.findall(r"var (\w+) = new TextBlock", body))
+        shown = set()
+        for name in lines:
+            if re.search(r"content\.Children\.Add\(\s*%s\s*\)" % name, body):
+                shown.add(name)
+            for btn in re.findall(r"var (\w+) = new Button \{ Content = %s" % name, body):
+                if re.search(r"content\.Children\.Add\(\s*%s\s*\)" % btn, body):
+                    shown.add(name)
+        for name in sorted(shown - live - reported):
+            line = code[: code.find("var %s = new TextBlock" % name)].count("\n") + 1
+            fail("D6 dialog line", "%s:%d" % (path, line),
+                 "%r is a status line in the batch dialog and is not a live region: the count, the "
+                 "skipped-episode sentence and the unknown-size note are shown but never announced"
+                 % name)
+
+    # D5 - a combo box built in code has no label text of its own to borrow a name from.
+    for m in re.finditer(r"var (\w+) = new ComboBox", code):
+        if m.group(1) not in named:
+            line = code[: m.start()].count("\n") + 1
+            fail("D5 combo name", "%s:%d" % (path, line),
+                 "the ComboBox %r has no accessible name: a screen reader announces a combo box with "
+                 "no idea what it chooses" % m.group(1))
+
+
+# ------------------------------------------------------------------ E: names inside a list
+# A control's name has to say which one it is. When the distinguishing information is painted
+# beside the control instead of named on it, every item in the list is announced identically, and
+# a screen-reader user cannot tell twenty episodes apart.
+
+def _block_after(code, brace):
+    """The text of the { ... } block that starts at `brace`."""
+    depth = 0
+    for i in range(brace, len(code)):
+        if code[i] == "{":
+            depth += 1
+        elif code[i] == "}":
+            depth -= 1
+            if depth == 0:
+                return code[brace:i + 1]
+    return code[brace:]
+
+
+def check_list_names(root):
+    path = os.path.join(root, "src/Downseed.App/ShellView.xaml.cs")
+    code = read(path)
+    cat = catalogue(root)
+    states = {v for k, vs in cat.items() if k.startswith("status.") for v in vs}
+
+    for loop in re.finditer(r"foreach \(var (\w+) in [^)]*\)\s*\n\s*\{", code):
+        var = loop.group(1)
+        block = _block_after(code, code.index("{", loop.end() - 1))
+        painted_number = re.search(r"%s\.Number\b" % var, block) or re.search(r"%s\.Index\b" % var, block)
+
+        for ctrl in re.finditer(r"var (\w+) = new (CheckBox|RadioButton|Button|ComboBox|ToggleSwitch)\b", block):
+            name_var, kind = ctrl.group(1), ctrl.group(2)
+            setname = re.search(r"AutomationProperties\.SetName\(\s*%s\s*,\s*([^;]+)\);" % name_var, block)
+            if not setname:
+                continue
+            expr = setname.group(1)
+            # follow one level of local variable, which is how these names are usually built
+            for ident in set(re.findall(r"\b([a-z]\w*)\b", expr)):
+                if ident in (name_var, var):
+                    continue
+                assigns = re.findall(r"(?:var\s+)?\b%s\s*=\s*([^;]+);" % ident, block)
+                if assigns:
+                    expr += " " + " ".join(assigns)
+            line = code[: code.find(ctrl.group(0))].count("\n") + 1
+
+            # E1 - the name does not depend on the item at all. Catalogue lookups are removed first:
+            # "series.episode" is a key, not a mention of the loop variable.
+            expr_var = re.sub(r'_text\["[^"]*"\]', "", expr)
+            if not re.search(r"\b%s\b" % var, expr_var):
+                fail("E1 same name", "%s:%d" % (path, line),
+                     "the %s %r is named from something that never mentions %r: every item in this "
+                     "list gets the same name" % (kind, name_var, var))
+            # E2 - the item carries a number and the number is painted, not named
+            elif painted_number and not re.search(r"%s\.(Number|Index)\b" % var, expr):
+                fail("E2 name omits number", "%s:%d" % (path, line),
+                     "the row paints %s.Number beside the %s but the name never carries it: every "
+                     "item is announced the same, and the number is only visible"
+                     % (var, kind))
+            # E3 - a name that is a count or a state, not what the control is
+            bare = expr.strip().strip('"')
+            key = re.match(r'^_text\["([\w.]+)"\]$', expr.strip())
+            if (bare.isdigit() or
+                    (key and key.group(1).startswith("status.")) or
+                    bare in states):
+                fail("E3 name is a state", "%s:%d" % (path, line),
+                     "the %s %r is named %r, which is a count or a state, not what it is"
+                     % (kind, name_var, bare[:20]))
+
+def check_row_notes(root):
+    """A per-row note that is painted beside the control, never named on it, is invisible to a reader.
+
+    The batch dialog keeps its rows in a list of tuples (episode, box, number, note, escape) and sets
+    note.Text from the catalogue when the chosen quality is not offered for that episode. The note is
+    the only place that says so, and it is not in the checkbox's name.
+    """
+    path = os.path.join(root, "src/Downseed.App/ShellView.xaml.cs")
+    code = read(path)
+
+    fields = re.search(r"new List<\(([^)]*)\)>\(\)", code)
+    if not fields:
+        return
+    names = [part.strip().split()[1] for part in fields.group(1).split(",")]
+    for add in re.finditer(r"rows\.Add\(\(([^)]*)\)\)", code):
+        args = [a.strip() for a in add.group(1).split(",")]
+        if len(args) != len(names):
+            continue
+        block_start = code.rfind("foreach", 0, add.start())
+        if block_start < 0:
+            continue
+        block = _block_after(code, code.index("{", block_start))
+        ctrl = re.search(r"var (\w+) = new (CheckBox|RadioButton|Button)\b", block)
+        if not ctrl:
+            continue
+        setname = re.search(r"AutomationProperties\.SetName\(\s*%s\s*,\s*([^;]+)\);" % ctrl.group(1), block)
+        if not setname:
+            continue
+        expr = setname.group(1)
+        for ident in set(re.findall(r"\b([a-z]\w*)\b", expr)):
+            for a in re.findall(r"(?:var\s+)?\b%s\s*=\s*([^;]+);" % ident, block):
+                expr += " " + a
+        for field, arg in zip(names, args):
+            if not re.search(r"\.%s\.Text\s*=[^;]*_text\[" % field, code):
+                continue
+            if re.search(r"\b%s\b" % arg, expr) or re.search(r"\b%s\b" % field, expr):
+                continue
+            # The name can also be updated after the row is built, by a helper that appends the note:
+            # accept any call that passes the field and ends in SetName.
+            folded = False
+            for call in re.findall(r"(\w+)\([^)]*(?:row\.%s|\b%s\b)[^)]*\)" % (field, arg), code):
+                fn = re.search(r"^\s*(?:private |async )?(?:void|Task|string) %s\(" % call, code, re.M)
+                if not fn:
+                    continue
+                body = _block_after(code, code.index("{", fn.end()))
+                if "AutomationProperties.SetName(" in body:
+                    folded = True
+                    break
+            if folded:
+                continue
+            line = code[: block_start].count("\n") + 1
+            fail("E4 note not named", "%s:%d" % (path, line),
+                 "the row's %s carries catalogue text that changes per row, and the %s's name never "
+                 "includes it: the note is only visible" % (arg, ctrl.group(2)))
+
 def main():
     root = sys.argv[1] if len(sys.argv) > 1 else "."
     check_names(root)
     check_copy(root)
     check_rtl(root)
     check_colour(root)
+    check_dialogs(root)
+    check_list_names(root)
+    check_row_notes(root)
     by = {}
     for c, w, m in FAIL:
         by.setdefault(c, []).append((w, m))

@@ -1003,7 +1003,11 @@ public sealed partial class ShellView : UserControl
             // The line is one press that takes the whole season or gives it back, and it says which it will do.
             // The toggle says what it will do to the selection, not what it takes away: «اختار حلقات معينة»
             // is how a person who wants three episodes gets there, «شيل الكل» read like a destructive act.
-            var footerName = (allTicked ? _text["series.pickSome"] : _text["series.pickAll"]) + " · " + footer.Text;
+            // Only what changes is in the name: the season count is a fixed fact already in the text, and hearing
+            // it again every time focus lands here is noise on top of the live region.
+            var footerName = allTicked
+                ? _text["series.pickSome"]
+                : _text["series.pickAll"] + (chosen > 0 ? " · " + string.Format(_text["series.downloadCount"], chosen) : "");
             if (footerName != _footerName)
             {
                 _footerName = footerName;
@@ -1119,11 +1123,12 @@ public sealed partial class ShellView : UserControl
                     VerticalAlignment = VerticalAlignment.Center,
                     Foreground = (Brush)Application.Current.Resources["TextSecondary"],
                 };
-                var label = episode.Numbered ? _text["series.episode"] : episode.Title;
+                // The name carries the number already; a bare «4» in scan mode is a stop with nothing to say.
+                AutomationProperties.SetIsInAccessibleTree(number, false);
+                var label = episode.Numbered ? _text["series.episode"] + " " + episode.Number : episode.Title;
                 if (episode.Title.Length > 0 && episode.Numbered) label += " · " + episode.Title;
                 // The number and the words live inside the box, so the whole row is the hit target: a person
                 // clicking «حلقة 1» expects the box to tick, and a 20px square is a target to miss.
-                var labelText = new TextBlock { Text = label, FontSize = 13, VerticalAlignment = VerticalAlignment.Center };
                 var box = new CheckBox
                 {
                     Content = label,
@@ -1155,7 +1160,7 @@ public sealed partial class ShellView : UserControl
                     // disabled control cannot take focus, so the row's Tab stop is the button beside it,
                     // and both carry the episode's name so the row is never skipped in silence.
                     box.IsEnabled = false;
-                    labelText.Text = label + "  ·  " + _text["series.have"];
+                    box.Content = label + "  ·  " + _text["series.have"];
                     AutomationProperties.SetName(box, boxName + " · " + _text["series.have"]);
                     escape = new Button { Content = _text["series.again"], FontSize = 12, MinHeight = 28 };
                     AutomationProperties.SetName(escape, label + " · " + _text["series.again"]);
@@ -1165,7 +1170,7 @@ public sealed partial class ShellView : UserControl
                     {
                         box.IsEnabled = true;
                         box.IsChecked = false;
-                        labelText.Text = label;
+                        box.Content = label;
                         AutomationProperties.SetName(box, boxName);
                 baseNames[box] = boxName;
                         escape!.Visibility = Visibility.Collapsed;
@@ -1221,6 +1226,9 @@ public sealed partial class ShellView : UserControl
                 // leaves the panel to the newer one instead of filling it with a stale season.
                 pending++;
                 panel.IsHitTestVisible = false;
+                // Disabling the list stops the keyboard as well as the mouse. The control holding focus at this
+                // moment is the season combo, which stays enabled, so focus is not thrown out of the dialog.
+                panel.IsEnabled = false;
                 panel.Opacity = 0.4;
                 loading.Text = _text["series.loadingSeason"];
                 var loaded = await _series.LoadSeasonAsync(series, series.Seasons[index]);
@@ -1229,6 +1237,7 @@ public sealed partial class ShellView : UserControl
                 if (seasons.SelectedIndex != index) return;
                 loading.Text = "";
                 panel.IsHitTestVisible = true;
+                panel.IsEnabled = true;
                 panel.Opacity = 1;
                 if (loaded.Ok || loaded.Load == SeasonLoad.Empty)
                 {
