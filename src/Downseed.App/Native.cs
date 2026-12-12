@@ -21,6 +21,10 @@ internal static class Native
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr hWnd, StringBuilder name, int max);
     [DllImport("user32.dll")] public static extern int GetSystemMetrics(int index);
 
+    [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+    public static bool Foreground(IntPtr hWnd) => SetForegroundWindow(hWnd);
+
     public static string DescribeWindows()
     {
         var pid = (uint)Environment.ProcessId;
@@ -28,13 +32,16 @@ internal static class Native
         EnumWindows((h, _) =>
         {
             GetWindowThreadProcessId(h, out var owner);
-            if (owner != pid) return true;
+            var cls0 = new StringBuilder(64);
+            GetClassName(h, cls0, 64);
+            var isDialog = cls0.ToString() == "#32770";
+            if (owner != pid && !isDialog) return true;
             GetWindowRect(h, out var r);
             var cls = new StringBuilder(64);
             GetClassName(h, cls, 64);
             var title = new StringBuilder(128);
             GetWindowText(h, title, 128);
-            parts.Add("[" + cls + " '" + title + "' " + r.Left + "," + r.Top + " " + (r.Right - r.Left) + "x" + (r.Bottom - r.Top) + " vis=" + IsWindowVisible(h) + "]");
+            parts.Add("[pid=" + owner + " " + cls + " '" + title + "' " + r.Left + "," + r.Top + " " + (r.Right - r.Left) + "x" + (r.Bottom - r.Top) + " vis=" + IsWindowVisible(h) + "]");
             return true;
         }, IntPtr.Zero);
         return parts.Count == 0 ? "no windows for this process" : string.Join(" ", parts);

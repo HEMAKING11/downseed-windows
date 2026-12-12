@@ -1934,7 +1934,16 @@ public sealed partial class ShellView : UserControl
 
         var picker = new FolderPicker();
         picker.FileTypeFilter.Add("*");
-        WinRT.Interop.InitializeWithWindow.Initialize(picker, hwnd);
+        try
+        {
+            WinRT.Interop.InitializeWithWindow.Initialize(picker, hwnd);
+            Diag.Log("picker diag: initialized with the window");
+        }
+        catch (Exception ex)
+        {
+            Diag.Log("picker diag: INITIALIZE FAILED " + ex.GetType().Name + " " + ex.Message);
+        }
+        Diag.Log("picker diag: foreground=" + Native.Foreground(hwnd) + " windows before " + Native.DescribeWindows());
         var task = picker.PickSingleFolderAsync().AsTask();
         Diag.Log("picker diag: asked, task null=" + (task is null));
 
