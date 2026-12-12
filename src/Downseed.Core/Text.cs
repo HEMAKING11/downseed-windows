@@ -41,6 +41,7 @@ public sealed class Text
         "series.episode" => "حلقة",
         "series.season" => "موسم",
         "series.noEpisodes" => "الصفحة دي مفيهاش حلقات.",
+        "series.have" => "عندك",
         "quality.title" => "اختار الجودة",
         "quality.subtitle" => "الجودة المتاحة على الصفحة:",
         "quality.download" => "تحميل",

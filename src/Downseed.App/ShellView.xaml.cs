@@ -466,7 +466,11 @@ public sealed partial class ShellView : UserControl
         if (!outcome.Ok || series is null) return false;
         if (series.Episodes.Count == 0 && series.Seasons.Count == 0) return false;
 
-        var picked = await PickEpisodeAsync(series);
+        // A link to one episode is not a question: it resolves to that episode, without a list to choose from.
+        var picked = series.ActiveEpisodeUrl.Length > 0
+            ? series.Episodes.FirstOrDefault(e => string.Equals(e.Url, series.ActiveEpisodeUrl, StringComparison.OrdinalIgnoreCase))
+              ?? new EpisodeInfo(0, series.PageTitle, series.ActiveEpisodeUrl, 0, series.SeasonName)
+            : await PickEpisodeAsync(series);
         if (picked is null) return true;
 
         var episodeUrl = picked.Url;
@@ -527,6 +531,9 @@ public sealed partial class ShellView : UserControl
             foreach (var row in rows)
             {
                 var label = (row.SeasonLabel.Length > 0 ? row.SeasonLabel + " · " : "") + (row.Numbered ? _text["series.episode"] + " " + row.Number : row.Title);
+                // What the engine already has, answered by the page key and nothing else.
+                var have = _engine.FindCompletedByPage(row.Url);
+                if (have is not null) label += "  ·  " + _text["series.have"];
                 var radio = new RadioButton { Content = label, Tag = row, GroupName = "episode", FontSize = 13 };
                 radios.Add(radio);
                 panel.Children.Add(radio);
