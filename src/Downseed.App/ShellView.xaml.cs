@@ -1160,6 +1160,7 @@ public sealed partial class ShellView : UserControl
                 Title = titles[i % titles.Length] + (i >= titles.Length ? " · " + (i + 1) : ""),
                 // Series rows here carry the episode number and no label, which is exactly what a row restored
                 // from queue.json has: the marker has to come from the number.
+                Season = titles[i % titles.Length].StartsWith("مسلسل") ? i % 2 + 1 : null,
                 Episode = titles[i % titles.Length].StartsWith("مسلسل") ? i % 9 + 1 : 0,
                 EpisodeLabel = "",
                 Quality = i % 3 == 0 ? "1080p" : i % 3 == 1 ? "720p" : "480p",

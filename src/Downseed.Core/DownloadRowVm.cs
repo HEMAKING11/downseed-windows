@@ -51,7 +51,9 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     /// </summary>
     public string Marker => HasEpisodeLabel
         ? EpisodeLabel
-        : _row.Episode > 0 ? "E" + _row.Episode : "";
+        : _row.Episode > 0
+            ? _row.Season is > 0 ? "S" + _row.Season.Value.ToString("00") + "E" + _row.Episode.ToString("00") : "E" + _row.Episode
+            : "";
 
     public bool HasMarker => Marker.Length > 0;
 
