@@ -155,7 +155,8 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
 
     /// <summary>Percent is shown only when a real length is known and the row is not verifying.</summary>
     public string PercentOrEmpty => _row.SizeKnown && !double.IsNaN(_row.Progress) && !FileGone
-        && _row.State is not (DownloadState.Verifying or DownloadState.Queued or DownloadState.Canceled)
+        // A finished row says it finished and how big it is; a percentage next to "اكتمل 21:04" is noise.
+        && _row.State is not (DownloadState.Verifying or DownloadState.Queued or DownloadState.Canceled or DownloadState.Done)
         ? Fmt.Percent(_row.Progress)
         : "";
 
