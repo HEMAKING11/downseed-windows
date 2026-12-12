@@ -699,6 +699,9 @@ public sealed partial class ShellView : UserControl
     /// </summary>
     private async Task StartEpisodesAsync(SeriesResult series, List<EpisodePick> picks, string directUrl)
     {
+        // One sentence for the whole batch, never one dialog per episode: two dialogs in a thirty-episode
+        // batch is worse than no message at all.
+        var dropped = new List<string>();
         foreach (var pick in picks)
         {
             var episodeUrl = pick.Episode.Url;
@@ -722,7 +725,7 @@ public sealed partial class ShellView : UserControl
                 if (link is null)
                 {
                     Diag.Log("series: dropped episode " + episodeNumber + " no link on its page");
-                    await ShowMessageAsync(string.Format(_text["series.dropped"], label.Length > 0 ? label : episodeNumber.ToString()), _text["series.title"]);
+                    dropped.Add(label.Length > 0 ? label : episodeNumber.ToString());
                     continue;
                 }
             }
@@ -752,6 +755,8 @@ public sealed partial class ShellView : UserControl
             });
             Diag.Log("series: added id=" + queued.Id + " state=" + queued.State + " total=" + queued.TotalBytes + " note=" + queued.ReasonCode + " final=" + queued.FinalPath);
         }
+        if (dropped.Count > 0)
+            await ShowMessageAsync(string.Format(_text["series.dropped"], string.Join(_text["list.separator"], dropped)), _text["series.title"]);
         Diag.Log("series: folder=" + _settings.Folder + " files=" + FolderFileCount(_settings.Folder));
         LinkBox.Text = "";
         _pastedUrl = null;
