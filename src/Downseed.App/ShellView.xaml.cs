@@ -425,32 +425,7 @@ public sealed partial class ShellView : UserControl
             DefaultButton = ContentDialogButton.Primary,
         };
 
-        // The dialog is part of the app, not the operating system: one accent, the same red the primary action uses,
-        // the same surface, and the same quiet secondary button.
-        dialog.Background = (Brush)Application.Current.Resources["Surface"];
-        dialog.Resources["ContentDialogBackground"] = Application.Current.Resources["Surface"];
-        dialog.Resources["ContentDialogBorderBrush"] = Application.Current.Resources["Line"];
-        dialog.BorderBrush = (Brush)Application.Current.Resources["Line"];
-        dialog.BorderThickness = new Thickness(1);
-        dialog.PrimaryButtonStyle = (Style)Application.Current.Resources["PrimaryButton"];
-        dialog.CloseButtonStyle = (Style)Application.Current.Resources["QuietButton"];
-        // The accent button style reads its own keys, not the generic accent fill: override both or the
-        // dialog's primary button keeps the system blue while everything around it is red.
-        var accent = (Brush)Application.Current.Resources["Accent"];
-        var accentHover = new SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(255, 210, 69, 74));
-        var accentPressed = new SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(255, 176, 51, 56));
-        dialog.Resources["AccentButtonBackground"] = accent;
-        dialog.Resources["AccentButtonBackgroundPointerOver"] = accentHover;
-        dialog.Resources["AccentButtonBackgroundPressed"] = accentPressed;
-        dialog.Resources["AccentButtonBackgroundDisabled"] = accent;
-        dialog.Resources["AccentButtonForeground"] = new SolidColorBrush(Microsoft.UI.Colors.White);
-        dialog.Resources["AccentButtonForegroundPointerOver"] = new SolidColorBrush(Microsoft.UI.Colors.White);
-        dialog.Resources["AccentButtonForegroundPressed"] = new SolidColorBrush(Microsoft.UI.Colors.White);
-        dialog.Resources["AccentFillColorDefaultBrush"] = Application.Current.Resources["Accent"];
-        dialog.Resources["AccentFillColorSecondaryBrush"] = Application.Current.Resources["Accent"];
-        dialog.Resources["AccentFillColorTertiaryBrush"] = Application.Current.Resources["Accent"];
-        dialog.Resources["RadioButtonOuterEllipseCheckedFill"] = Application.Current.Resources["Accent"];
-        dialog.Resources["RadioButtonOuterEllipseCheckedFillPointerOver"] = Application.Current.Resources["Accent"];
+        StyleDialog(dialog);
 
         _dialogOpen = true;
         ContentDialogResult answer;
@@ -593,10 +568,7 @@ public sealed partial class ShellView : UserControl
             CloseButtonText = _text["quality.cancel"],
             DefaultButton = ContentDialogButton.Primary,
         };
-        dialog.PrimaryButtonStyle = (Style)Application.Current.Resources["PrimaryButton"];
-        dialog.CloseButtonStyle = (Style)Application.Current.Resources["QuietButton"];
-        dialog.Background = (Brush)Application.Current.Resources["Surface"];
-        dialog.Resources["ContentDialogBackground"] = Application.Current.Resources["Surface"];
+        StyleDialog(dialog);
 
         if (_dialogOpen) return null;
         _dialogOpen = true;
@@ -612,6 +584,31 @@ public sealed partial class ShellView : UserControl
 
         if (answer != ContentDialogResult.Primary) return null;
         return radios.FirstOrDefault(r => r.IsChecked == true)?.Tag as EpisodeInfo;
+    }
+
+    /// <summary>One visual language for every dialog: the app's surface, its accent, its quiet second button.</summary>
+    private static void StyleDialog(ContentDialog dialog)
+    {
+        var accent = (Brush)Application.Current.Resources["Accent"];
+        dialog.Background = (Brush)Application.Current.Resources["Surface"];
+        dialog.BorderBrush = (Brush)Application.Current.Resources["Line"];
+        dialog.BorderThickness = new Thickness(1);
+        dialog.PrimaryButtonStyle = (Style)Application.Current.Resources["PrimaryButton"];
+        dialog.CloseButtonStyle = (Style)Application.Current.Resources["QuietButton"];
+        dialog.Resources["ContentDialogBackground"] = Application.Current.Resources["Surface"];
+        dialog.Resources["ContentDialogBorderBrush"] = Application.Current.Resources["Line"];
+        dialog.Resources["AccentButtonBackground"] = accent;
+        dialog.Resources["AccentButtonBackgroundPointerOver"] = new SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(255, 210, 69, 74));
+        dialog.Resources["AccentButtonBackgroundPressed"] = new SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(255, 176, 51, 56));
+        dialog.Resources["AccentButtonBackgroundDisabled"] = accent;
+        dialog.Resources["AccentButtonForeground"] = new SolidColorBrush(Microsoft.UI.Colors.White);
+        dialog.Resources["AccentButtonForegroundPointerOver"] = new SolidColorBrush(Microsoft.UI.Colors.White);
+        dialog.Resources["AccentButtonForegroundPressed"] = new SolidColorBrush(Microsoft.UI.Colors.White);
+        dialog.Resources["AccentFillColorDefaultBrush"] = accent;
+        dialog.Resources["AccentFillColorSecondaryBrush"] = accent;
+        dialog.Resources["AccentFillColorTertiaryBrush"] = accent;
+        dialog.Resources["RadioButtonOuterEllipseCheckedFill"] = accent;
+        dialog.Resources["RadioButtonOuterEllipseCheckedFillPointerOver"] = accent;
     }
 
     /// <summary>One Arabic sentence per real cause, never the scanner's own English line.</summary>
@@ -640,6 +637,7 @@ public sealed partial class ShellView : UserControl
             Content = new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, FontSize = 13 },
             CloseButtonText = _text["common.close"],
         };
+        StyleDialog(dialog);
         _dialogOpen = true;
         try
         {
