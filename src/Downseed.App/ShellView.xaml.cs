@@ -786,7 +786,7 @@ public sealed partial class ShellView : UserControl
             var pre = _engine.FindCompletedByPage(episodeUrl, episodeNumber);
             // No local paths in this log: the repository is public. Sizes and yes/no answers carry the meaning.
             Diag.Log("series: record-before episode=" + episodeNumber + " found=" + (pre is not null) + (pre is null ? "" : " stored=" + pre.Size + " disk=" + DiskLength(pre.Path) + " pathSet=" + (string.IsNullOrEmpty(pre.Path) ? "no" : "yes")));
-            Diag.Log("series: queue url=" + episodeUrl + " season=" + seasonNumber + " episode=" + episodeNumber + " label=" + label + " quality=" + link.Quality + " directHost=" + SafeHost(link.DirectUrl) + " directLen=" + link.DirectUrl.Length + " bytes=" + link.SizeBytes);
+            Diag.Log("series: queue host=" + SafeHost(episodeUrl) + " season=" + seasonNumber + " episode=" + episodeNumber + " label=" + label + " quality=" + link.Quality + " directHost=" + SafeHost(link.DirectUrl) + " directLen=" + link.DirectUrl.Length + " bytes=" + link.SizeBytes);
             // A save-path failure is one episode's problem, not the batch's: an exception out of AddAsync used to
             // escape this loop and abandon every episode after it, with nothing on screen to say so.
             DownloadRow? queued = null;
@@ -1001,7 +1001,7 @@ public sealed partial class ShellView : UserControl
                 // tries is called unreadable.
                 for (var attempt = 1; (!scan.Ok || scan.Result is null) && attempt <= 2; attempt++)
                 {
-                    Diag.Log("series: link scan retry " + attempt + " of 2 url=" + url + " kind=" + scan.Kind);
+                    Diag.Log("series: link scan retry " + attempt + " of 2 host=" + SafeHost(url) + " kind=" + scan.Kind);
                     await Task.Delay(attempt == 1 ? 700 : 1400);
                     scan = await _site.ScanAsync(url);
                 }
@@ -1009,7 +1009,7 @@ public sealed partial class ShellView : UserControl
                 {
                     // A refused or broken scan is a moment, not a fact about the episode: caching the empty
                     // list made one transient failure leave that episode unpickable for the rest of the dialog.
-                    Diag.Log("series: link scan failed url=" + url + " kind=" + scan.Kind + " why=" + scan.Message);
+                    Diag.Log("series: link scan failed host=" + SafeHost(url) + " kind=" + scan.Kind);
                     DumpFailurePage(url);
                     return Array.Empty<QualityLink>();
                 }
@@ -1764,7 +1764,7 @@ public sealed partial class ShellView : UserControl
     {
         FolderLineText.Text = TailOfPath(_settings.Folder);
         FolderLine.Visibility = _settings.Folder.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        Diag.Log("folder line: " + FolderLine.Visibility + " " + _settings.Folder);
+        Diag.Log("folder line: " + FolderLine.Visibility + " set=" + (_settings.Folder.Length > 0));
     }
 
     private async void PasteButton_Click(object sender, RoutedEventArgs e)
@@ -1913,7 +1913,7 @@ public sealed partial class ShellView : UserControl
             var png = await PosterLoader.LoadPngAsync(url);
             if (png is null)
             {
-                Diag.Log("poster: loaded=null " + url);
+                Diag.Log("poster: loaded=null host=" + SafeHost(url));
                 CollapsePoster(image);
                 return;
             }
@@ -1933,11 +1933,11 @@ public sealed partial class ShellView : UserControl
                 await bitmap.SetSourceAsync(stream);
             }
             image.Source = bitmap;
-            Diag.Log("poster: loaded=ok " + url);
+            Diag.Log("poster: loaded=ok host=" + SafeHost(url));
         }
         catch (Exception ex)
         {
-            Diag.Log("poster: bitmap failed " + ex.GetType().Name + " " + ex.Message + " " + url);
+            Diag.Log("poster: bitmap failed " + ex.GetType().Name + " host=" + SafeHost(url));
             CollapsePoster(image);
         }
     }
@@ -1992,7 +1992,7 @@ public sealed partial class ShellView : UserControl
     private void AttachPoster(DependencyObject container, DownloadRowVm vm)
     {
         var image = FindPoster(container);
-        Diag.Log("poster: frame=" + (image is null ? "missing" : "found") + " url=" + vm.PosterUrl);
+        Diag.Log("poster: frame=" + (image is null ? "missing" : "found") + " host=" + SafeHost(vm.PosterUrl));
         if (image is null) return;
         if (!Uri.TryCreate(vm.PosterUrl, UriKind.Absolute, out _))
         {
@@ -2090,13 +2090,24 @@ public sealed partial class ShellView : UserControl
         // prove and save the new address - so the press does not try to be clever around it.
         // The preflight is on the concrete engine, not yet on the interface the shell holds; a null here simply
         // means no line, never a press that behaves differently.
+        AddPlan? plan = null;
         if (_engine is DownloadManager concrete)
         {
-            var plan = concrete.PreflightAdd(request);
+            plan = concrete.PreflightAdd(request);
             Diag.Log("press: preflight kind=" + plan.Kind + " wouldRetarget=" + plan.WouldRetarget);
         }
 
         var row = await _engine.AddAsync(request);
+        // What the press actually did, in labels a public run can read: the same row or a new one, where that row
+        // now saves against the folder the press asked for, whether the queue file holds that address, and then
+        // whether anything moved. A state alone is not proof either way, so the bytes are taken with it.
+        var route = plan is not null && row.Id == plan.ExistingId ? "same" : "new";
+        var folder = PressTrace.Folder(request.Folder ?? "", row.Folder);
+        var persisted = PersistedFolder(row.Id, request.Folder ?? "");
+        Diag.Log("press: add row=" + route + " state=" + row.State + " code=" + (row.ReasonCode.Length > 0 ? row.ReasonCode : "none")
+                 + " folder=" + folder + " persisted=" + persisted);
+        WriteOutcome(route, row, folder, persisted, "none", 0);
+        _ = ObservePressAsync(row.Id, route, folder, persisted);
         if (row.State is not (DownloadState.Paused or DownloadState.Failed)) return row;
         // A row that is still stopped after the press keeps its own reason on the line: the engine's refusal of a
         // retarget, a folder it could not use, or a pause the person asked for. No sentence is invented here.
@@ -2106,6 +2117,89 @@ public sealed partial class ShellView : UserControl
         BatchNote.Visibility = Visibility.Visible;
         Say(BatchNote);
         return row;
+    }
+
+    /// <summary>
+    /// Watches the row the press just made for a few seconds, so the run can tell a retarget that never happened
+    /// from one that happened and then stopped: the first state it reached and the bytes it moved.
+    /// </summary>
+    private async Task ObservePressAsync(string id, string route, string folder, string persisted)
+    {
+        try
+        {
+            var after = "none";
+            long bytes = 0;
+            for (var tick = 0; tick < 12; tick++)
+            {
+                await Task.Delay(250);
+                var live = _engine.Rows.FirstOrDefault(r => r.Id == id);
+                if (live is null) break;
+                if (live.BytesDone > bytes) bytes = live.BytesDone;
+                if (after == "none" && live.State is not DownloadState.Paused) after = live.State.ToString();
+                if (live.State is DownloadState.Done or DownloadState.Failed)
+                {
+                    after = live.State.ToString();
+                    break;
+                }
+            }
+            Diag.Log("press: after started=" + (after is "none" or "Paused" ? "no" : "yes") + " state=" + after + " bytes=" + bytes);
+            var live2 = _engine.Rows.FirstOrDefault(r => r.Id == id);
+            if (live2 is not null) WriteOutcome(route, live2, folder, persisted, after, bytes);
+        }
+        catch
+        {
+            // A trace that cannot be taken must never be the reason a press misbehaves.
+        }
+    }
+
+    /// <summary>The press outcome as one small JSON object beside the settings, holding labels and counts only.</summary>
+    private static void WriteOutcome(string route, DownloadRow row, string folder, string persisted, string afterState, long afterBytes)
+    {
+        try
+        {
+            var json = PressTrace.Json(DateTimeOffset.Now.ToString("HH:mm:ss.fff"), route, row.State.ToString(),
+                                       row.ReasonCode, folder, persisted, afterState, afterBytes);
+            // Beside the settings and the queue, where it always lands, and in the run's own folder when one is set.
+            foreach (var target in new[] { Diag.OutcomePath, Diag.OutcomeBesideData })
+            {
+                try
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                    File.WriteAllText(target, json + Environment.NewLine);
+                }
+                catch
+                {
+                    // One copy failing does not stop the other.
+                }
+            }
+        }
+        catch
+        {
+            // Same rule: the trace is evidence, never a dependency.
+        }
+    }
+
+    /// <summary>Whether the queue file holds this row under the folder the press asked for, as a label.</summary>
+    private static string PersistedFolder(string id, string asked)
+    {
+        try
+        {
+            var path = DownloadManager.DefaultQueueFile();
+            if (!File.Exists(path)) return "unknown";
+            var doc = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path));
+            var jobs = doc?["jobs"]?.AsArray();
+            if (jobs is null) return "unknown";
+            foreach (var job in jobs)
+            {
+                if (job?["id"]?.GetValue<string>() != id) continue;
+                return PressTrace.Persisted(true, asked, job["destDir"]?.GetValue<string>() ?? "");
+            }
+            return "unknown";
+        }
+        catch
+        {
+            return "unknown";
+        }
     }
 
     /// <summary>
@@ -2353,10 +2447,15 @@ public sealed partial class ShellView : UserControl
     {
         _settings = _settings with { Folder = path };
         _saved = _saved with { Folder = path };
+        // EngineSettings is a record: `with` makes a new one, and the engine still holds the instance it was built
+        // with. Without this the engine's own default folder stayed on the old one, and any row queued without a
+        // folder of its own (the quality swap does exactly that) landed in the folder the person just left.
+        _engine.ApplySettings(_settings);
         ReportSave(SettingsStore.Save(_saved));
         FolderText.Text = _settings.Folder;
         UpdateFolderLine();
-        Diag.Log("folder picked: row says '" + FolderText.Text + "' line says '" + FolderLineText.Text + "' saved=" + _saved.Folder);
+        // A path is not a safe field: a public run reads this log.
+        Diag.Log("folder picked: row and line updated, saved=" + (_saved.Folder.Length > 0));
     }
 
     /// <summary>
