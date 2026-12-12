@@ -23,11 +23,14 @@ BASELINE = os.path.join(ROOT, "tools", "style-baseline.txt")
 
 
 def fail(check, where, what):
-    problems.append((check, where, what))
+    # the baseline is written on one platform and checked on another: keep the separators the same
+    problems.append((check, str(where).replace(os.sep, "/"), what))
 
 
 def files(suffix):
-    for base, _, names in os.walk(XAML):
+    for base, dirs, names in os.walk(XAML):
+        # generated files are not source: the XAML compiler writes colour literals of its own
+        dirs[:] = [d for d in dirs if d not in ("bin", "obj")]
         for name in names:
             if name.endswith(suffix):
                 yield os.path.join(base, name)
