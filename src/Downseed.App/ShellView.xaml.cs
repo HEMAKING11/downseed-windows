@@ -480,6 +480,7 @@ public sealed partial class ShellView : UserControl
             ? "S" + seasonNumber.ToString("00") + "E" + episodeNumber.ToString("00")
             : "";
 
+        Diag.Log("series: picked url=" + episodeUrl + " season=" + seasonNumber + " episode=" + episodeNumber + " label=" + label);
         var episode = await _site.ScanAsync(episodeUrl);
         Diag.Log("series: episode scan ok=" + episode.Ok + " kind=" + episode.Kind + " why=" + episode.Message);
         if (!episode.Ok || episode.Result is null)
@@ -1430,6 +1431,20 @@ public sealed partial class ShellView : UserControl
         await CaptureAsync(Path.Combine(dir, "11-series-episodes.png"));
         ClickByName(_text["quality.cancel"]);
         await Task.Delay(600);
+
+        // Prove the second half without downloading a whole episode: the first listed episode resolves through
+        // the ordinary scanner, and the identity the row would carry is computed and logged.
+        var proof = await _series.ScanSeriesAsync("https://m.myseed.tv/selary/%d9%85%d8%b3%d9%84%d8%b3%d9%84-%d8%a7%d9%84%d9%87%d9%8a%d8%a8%d8%a9/");
+        if (proof.Ok && proof.Result is { } proofSeries && proofSeries.Episodes.Count > 0)
+        {
+            var first = proofSeries.Episodes[0];
+            var seasonNumber = proofSeries.Seasons.FirstOrDefault(x => x.Index == first.SeasonIndex)?.Number ?? 0;
+            var episodeScan = await _site.ScanAsync(first.Url);
+            Diag.Log("shots: episode " + first.Number + " ok=" + episodeScan.Ok + " qualities=" + (episodeScan.Result?.Links.Count ?? 0)
+                + " season=" + seasonNumber + " episode=" + first.Number
+                + " label=" + (seasonNumber > 0 && first.Number > 0 ? "S" + seasonNumber.ToString("00") + "E" + first.Number.ToString("00") : "")
+                + " page=" + (episodeScan.Result?.PageUrl ?? ""));
+        }
 
         // A real failure, so the frame proves the whole path: a page the site does not have.
         // Back to Arabic first: the sentence a person meets must be read in the language the app ships in.
