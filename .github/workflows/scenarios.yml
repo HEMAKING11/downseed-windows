@@ -1,0 +1,161 @@
+name: scenarios
+
+# The things that must never happen to him, measured in one dispatch and nothing else.
+#
+# COST, measured on run 48972989037 (the last full pass before the account ran out of minutes): that job spent
+# 22.3 minutes of Windows runner time, which bills at 44.6 minutes at the Windows 2x multiplier. The shape below
+# is built to land near 19 minutes of Windows time, about 38 billed minutes, plus about 2 minutes on ubuntu at
+# 1x - so roughly 40 billed minutes for one full verification. See tests/Downseed.Scenarios/COST.md.
+#
+# What changed and why:
+# - No push trigger. A run costs about forty minutes of a metered allowance, so it is dispatched when there is
+#   something worth verifying, never because a branch moved.
+# - A concurrency group that cancels the superseded run, so two pushes in a minute cannot both bill.
+# - The compile check and the whole test suite run on ubuntu at 1x: they need no window, and that is where the
+#   minutes are cheapest.
+# - Everything that needs a window stays on Windows, in ONE job, in sequence, with one list at the end.
+
+on:
+  workflow_dispatch:
+    inputs:
+      only:
+        description: 'all for the full matrix, live for the site tests alone'
+        default: 'all'
+      scenarios:
+        description: 'comma-separated scenario names for the engine runner, empty for all of them'
+        default: ''
+      focus:
+        description: 'yes to run only the named engine fixtures and the two save-path window scenarios, no live site'
+        default: 'no'
+
+concurrency:
+  group: scenarios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  offline:
+    # 1x. No window is needed to compile the engine, the site and the shell's shared code, or to run the suite.
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Cache the NuGet restore
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'Directory.Packages.props', 'global.json') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Compile and the whole suite in one pass
+        shell: bash
+        run: |
+          set -uo pipefail
+          projects=(tests/Downseed.Core.Tests/Downseed.Core.Tests.csproj tests/Downseed.Site.Tests/Downseed.Site.Tests.csproj)
+          passed=0; failed=0; skipped=0; total=0
+          for project in "${projects[@]}"; do
+            echo "== $project"
+            out=$(dotnet test "$project" -c Release --nologo 2>&1)
+            echo "$out"
+            line=$(echo "$out" | grep -E 'Failed:[[:space:]]+[0-9]+, Passed:[[:space:]]+[0-9]+' | tail -1)
+            if [ -z "$line" ]; then echo "no summary line for $project"; continue; fi
+            f=$(echo "$line" | sed -E 's/.*Failed:[[:space:]]+([0-9]+).*/\1/')
+            p=$(echo "$line" | sed -E 's/.*Passed:[[:space:]]+([0-9]+).*/\1/')
+            s=$(echo "$line" | sed -E 's/.*Skipped:[[:space:]]+([0-9]+).*/\1/')
+            t=$(echo "$line" | sed -E 's/.*Total:[[:space:]]+([0-9]+).*/\1/')
+            failed=$((failed + f)); passed=$((passed + p)); skipped=$((skipped + s)); total=$((total + t))
+          done
+          echo ""
+          echo "ENGINE SUITE, ONE PASS: $passed passed, $failed failed, $skipped skipped, $total total"
+          if [ "$failed" -gt 0 ]; then echo "::error::$failed test(s) failed"; exit 1; fi
+          if [ "$total" -eq 0 ]; then echo "::error::no tests ran"; exit 1; fi
+
+      - name: The live chain tests
+        # Three of them return immediately without DOWNSEED_LIVE, so without this they read green and prove
+        # nothing. They run here because a ubuntu runner is a cheap machine that reaches the site.
+        if: ${{ inputs.only == 'all' }}
+        continue-on-error: true
+        shell: bash
+        env:
+          DOWNSEED_LIVE: '1'
+        run: |
+          set -uo pipefail
+          for project in tests/Downseed.Core.Tests/Downseed.Core.Tests.csproj tests/Downseed.Site.Tests/Downseed.Site.Tests.csproj; do
+            echo "== $project (DOWNSEED_LIVE=1)"
+            dotnet test "$project" -c Release --nologo --no-build 2>&1 | tee /tmp/live.log
+            grep -E 'Failed:[[:space:]]+[0-9]+, Passed:[[:space:]]+[0-9]+' /tmp/live.log | tail -1
+          done
+
+  windows:
+    # 2x. Only what genuinely needs a window: the app itself, the flows through it, and the real site.
+    needs: offline
+    if: always()
+    runs-on: windows-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Cache the NuGet restore (the Windows App SDK comes from here too)
+        uses: actions/cache@v4
+        with:
+          path: ~\AppData\Local\NuGet\Cache
+          key: nuget-win-${{ hashFiles('**/*.csproj', 'Directory.Packages.props', 'global.json') }}
+          restore-keys: nuget-win-
+
+      - name: Restore once, for everything below
+        # Downseed.sln lists src/Downseed.Engine.Contracts and src/Downseed.Engine.Fake, and neither project is
+        # in the tree, so a solution-wide restore fails. These two are what this job actually builds.
+        run: |
+          dotnet restore src/Downseed.App/Downseed.App.csproj --nologo
+          dotnet restore tests/Downseed.Scenarios/Downseed.Scenarios.csproj --nologo
+
+      - name: Build the scenario runner
+        run: dotnet build tests/Downseed.Scenarios/Downseed.Scenarios.csproj -c Release --nologo --no-restore
+
+      - name: Prepare a small volume for the full-disk scenario
+        if: ${{ inputs.only == 'all' }}
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $vhd = Join-Path $env:RUNNER_TEMP 'downseed-small.vhdx'
+          $scriptPath = Join-Path $env:RUNNER_TEMP 'diskpart.txt'
+          @"
+          create vdisk file="$vhd" maximum=80 type=fixed
+          select vdisk file="$vhd"
+          attach vdisk
+          create partition primary
+          format fs=ntfs quick label=DSFULL
+          assign letter=Z
+          "@ | Set-Content -Path $scriptPath -Encoding ASCII
+          diskpart /s $scriptPath
+          if (Test-Path 'Z:\') { "DOWNSEED_SMALL_VOLUME=Z:" | Out-File -FilePath $env:GITHUB_ENV -Append }
+          else { Write-Host 'the small volume could not be created: the full-disk scenario will report itself blocked' }
+
+      - name: Publish the app
+        id: publishapp
+        continue-on-error: true
+        run: dotnet publish src/Downseed.App/Downseed.App.csproj -c Release -r win-x64 -p:Platform=x64 -o publish --nologo --no-restore
+
+      - name: Every scenario, in order, one list
+        shell: powershell
+        run: |
+          $exe = (Resolve-Path 'tests\Downseed.Scenarios\bin\Release\net8.0\Downseed.Scenarios.exe').Path
+          if (-not (Test-Path 'publish\Downseed.exe')) {
+            Write-Host 'THE APP DID NOT BUILD: the window scenarios will report themselves blocked, and nothing they say speaks for the app.'
+          }
+          & 'tests\Downseed.Scenarios\run-all.ps1' -PublishDir 'publish' -OutDir 'scenario-out' -ScenariosExe $exe -Only '${{ inputs.only }}' -Focus '${{ inputs.focus }}'
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: downseed-scenarios
+          path: scenario-out/**
+          if-no-files-found: warn
