@@ -156,6 +156,9 @@ internal sealed class Job
     public bool StaleTwice { get; set; }
     public bool LinkGone { get; set; }
     public int LastRefusalCode { get; set; }
+    /// <summary>The address a 404/410 just came back for, and the status; a fresh link equal to it is not asked for again.</summary>
+    public string LastGoneUrl { get; set; } = "";
+    public int LastGoneStatus { get; set; }
     /// <summary>The object cannot range: take it whole, from zero, in one connection.</summary>
     public bool ForceSingle { get; set; }
     /// <summary>The folder itself is why this row stopped: a fresh link cannot help.</summary>

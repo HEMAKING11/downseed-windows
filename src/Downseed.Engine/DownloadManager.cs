@@ -84,11 +84,29 @@ public sealed class DownloadManager : IDownloadEngine
     public event EventHandler<EngineDiagnostic>? Diagnostic;
 
     /// <summary>One diagnostic line. A subscriber's failure is not the engine's.</summary>
+    private static readonly System.Text.RegularExpressions.Regex UrlLike =
+        new(@"[A-Za-z][A-Za-z0-9+.\-]*://\S+", System.Text.RegularExpressions.RegexOptions.Compiled);
+    private static readonly System.Text.RegularExpressions.Regex PathLike =
+        new(@"([A-Za-z]:[\\/][^\s'""]*|(?<![A-Za-z0-9])/[^\s'""]+/[^\s'""]*|\\\\[^\s'""]+)", System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    /// <summary>
+    /// Diagnostics leave the process (the app writes them to a log that can end up in a public CI artifact). An
+    /// exception message can carry the signed address, a query string or a folder under the person's name, so
+    /// every address and every path is replaced before the line is emitted; host and status are kept.
+    /// </summary>
+    internal static string Redact(string text)
+    {
+        if (string.IsNullOrEmpty(text)) return text;
+        text = UrlLike.Replace(text, "<url>");
+        text = PathLike.Replace(text, "<path>");
+        return text;
+    }
+
     private void Diag(Job job, string what, string detail)
     {
         var handler = Diagnostic;
         if (handler is null) return;
-        try { handler(this, new EngineDiagnostic(job.Id, job.Attempt, HostOf(job.Url), what, detail)); }
+        try { handler(this, new EngineDiagnostic(job.Id, job.Attempt, HostOf(job.Url), what, Redact(detail))); }
         catch { /* a subscriber's failure is not the engine's */ }
     }
 
@@ -703,6 +721,8 @@ public sealed class DownloadManager : IDownloadEngine
         job.ChangesSeen = 0;
         job.StaleTwice = false;
         job.LastRefusalCode = 0;
+        job.LastGoneUrl = "";
+        job.LastGoneStatus = 0;
         job.ForceSingle = false;
         job.RetryAt = default;
         job.AutoAt = default;
@@ -2140,6 +2160,11 @@ public sealed class DownloadManager : IDownloadEngine
                 job.NoteCode = e.Code is "no_file" ? "no_file" : (job.LastRefusalCode > 0 ? "refused_expired" : "refused");
                 job.NoteWhy = e.Why;
                 job.RetryAt = now + TimeSpan.FromSeconds(RetryLadder.RefreshSpacing[Math.Min(job.Refreshes, RetryLadder.RefreshSpacing.Length) - 1]);
+                if (e is RefusedException { Status: 404 or 410 } gone404)
+                {
+                    job.LastGoneUrl = job.Url;
+                    job.LastGoneStatus = gone404.Status;
+                }
                 job.Url = "";
                 Notify(job);
                 SaveNow();
@@ -2285,6 +2310,10 @@ public sealed class DownloadManager : IDownloadEngine
             throw new NoLinkException("no_link", "الصفحة لا تحمل رابط تحميل بعد");
         if (string.Equals(fresh, job.OrigUrl, StringComparison.Ordinal))
             job.SameLinkInARow++;
+        // The page handed back the very address that just said 404/410: asking it again cannot differ, so the
+        // answer already in hand is the answer, with no second request to the host.
+        if (job.LastGoneStatus != 0 && string.Equals(fresh, job.LastGoneUrl, StringComparison.Ordinal))
+            throw new RefusedException(job.LastGoneStatus, pasted: false);
         job.Url = fresh!;
         return fresh!;
     }
