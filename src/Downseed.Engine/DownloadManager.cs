@@ -202,6 +202,18 @@ public sealed class DownloadManager : IDownloadEngine
         }
     }
 
+    /// <summary>
+    /// The part file's name. It belongs to the job, not to the title: two episodes of one show can carry the same
+    /// title (a bare "الحلقة 4" template, or the same number from two seasons saved in one folder), and a part
+    /// named after the title alone was one file that both rows preallocated and wrote at their own offsets. One
+    /// of them then assembled half of the other episode and the gate refused it - a download lost to a name.
+    /// </summary>
+    private static string PartFileName(Job job)
+    {
+        var name = FileNames.FitToFolder(job.Name, job.DestDir);
+        return System.IO.Path.Combine(job.DestDir, name + "." + job.Id + ".part");
+    }
+
     private static string NormalisePath(string path)
     {
         try { return System.IO.Path.GetFullPath(path); } catch (ArgumentException) { return path; }
@@ -321,6 +333,27 @@ public sealed class DownloadManager : IDownloadEngine
         job.LastSpeed = r.LastSpeed;
         job.CompletedAt = r.CompletedAt;
         job.PartPath = r.Part ?? "";
+        // A record written by an older build named its part after the title alone, which two rows of the same
+        // title shared. Bytes in a part that is not this job's own are not this file's bytes, so the path is
+        // dropped and the row starts its part again under its own name instead of resuming someone else's.
+        if (job.PartPath.Length > 0)
+        {
+            try
+            {
+                if (!string.Equals(NormalisePath(job.PartPath), NormalisePath(PartFileName(job)), StringComparison.OrdinalIgnoreCase))
+                {
+                    // Nothing to resume from: the recorded offsets describe bytes in a file this job does not own,
+                    // so they go with the path. The row keeps its place in the list and starts its part again.
+                    job.PartPath = "";
+                    job.Chunks = new List<Chunk>();
+                    job.BytesDone = 0;
+                }
+            }
+            catch (FileNames.NoRoomForNameException)
+            {
+                job.PartPath = "";
+            }
+        }
         job.FinalPath = r.FinalPath ?? "";
 
         bool resumable = r.Mode == "segmented" && r.Total is > 0 && r.Chunks is { Count: > 0 }
@@ -483,8 +516,7 @@ public sealed class DownloadManager : IDownloadEngine
             job.Policy = new ConnPolicy(startConnections, hostCap);
             try
             {
-                var name = FileNames.FitToFolder(job.Name, folder);
-                job.PartPath = System.IO.Path.Combine(folder, name + ".part");
+                job.PartPath = PartFileName(job);
             }
             catch (FileNames.NoRoomForNameException)
             {
@@ -1219,7 +1251,10 @@ public sealed class DownloadManager : IDownloadEngine
                 job.ChangesSeen++;
                 // The bytes on the disk are a version the server no longer has: they cannot be continued,
                 // and mixing them with the new file would produce a container that is wrong in a way no
-                // check can see.
+                // check can see. This is the one honest restart, and the row says so: the sentence names what
+                // happened and what starting over costs, so the person sees why his progress went back to zero.
+                job.NoteCode = "range_lost";
+                job.NoteWhy = "the file changed on the server: length or validator no longer match";
                 DiscardChunks(job);
                 if (job.ChangesSeen >= 2) job.StaleTwice = true;
             }
@@ -1237,13 +1272,18 @@ public sealed class DownloadManager : IDownloadEngine
             EnsureRoomForFile(job, total ?? job.ExpectedSize);
             // One connection, no pause, a dropped connection restarts from zero.
             job.Mode = JobMode.Single;
+            // The row says what this mode costs before it costs it: a single connection cannot be continued, so
+            // a drop means the file starts again from zero. The person should read that while it is downloading,
+            // not discover it afterwards when the progress jumps back.
+            job.NoteCode = "single_no_resume";
+            job.NoteWhy = "the server does not support resuming this file";
+            Notify(job);
             job.Total = total;
             job.SizeKnown = total is > 0;
             job.TotalEstimated = false;
             job.Chunks = new List<Chunk>();
             job.BytesDone = 0;
-            if (job.PartPath.Length == 0)
-                job.PartPath = System.IO.Path.Combine(job.DestDir, FileNames.FitToFolder(job.Name, job.DestDir) + ".part");
+            if (job.PartPath.Length == 0) job.PartPath = PartFileName(job);
             return OpenPart(job, truncate: true);
         }
 
@@ -1258,8 +1298,7 @@ public sealed class DownloadManager : IDownloadEngine
         job.TotalEstimated = false;
         job.Chunks = ChunkPlan.Plan(total!.Value, job.Connections);
         job.BytesDone = 0;
-        if (job.PartPath.Length == 0)
-            job.PartPath = System.IO.Path.Combine(job.DestDir, FileNames.FitToFolder(job.Name, job.DestDir) + ".part");
+        if (job.PartPath.Length == 0) job.PartPath = PartFileName(job);
         return OpenPart(job, truncate: true, length: total.Value);
     }
 
@@ -1440,7 +1479,14 @@ public sealed class DownloadManager : IDownloadEngine
 
             if (status == 200)
             {
-                // The server answered the range with the whole file: it cannot continue where it stopped.
+                // A 200 is the server saying "no ranges, here is the whole file", and that is real evidence only
+                // when the answer actually carries the file. A host that goes away, a proxy that resets the
+                // socket, a response cut off before its body: all of them arrive looking like a 200, and reading
+                // one as "cannot continue" threw away a part that was still good - 294,912 bytes of it in the
+                // outage this was measured on. No body means no evidence: the bytes stay and this is a drop.
+                long? offered = resp.Content.Headers.ContentLength;
+                if (offered is null or <= 0)
+                    throw new DroppedException("the server answered a range with 200 and no body: the connection was cut");
                 throw new RangeLostException("the server answered a range request with the whole file");
             }
             if (status is 429 or 503)
