@@ -47,7 +47,12 @@ public partial class App : Application
             if (commandLine[i] == "--chain" && i + 1 < commandLine.Length) ChainUrl = commandLine[i + 1];
             if (commandLine[i] == "--film" && i + 1 < commandLine.Length) FilmDir = commandLine[i + 1];
             if (commandLine[i] == "--fast-flow") FastFlow = true;
-            if (commandLine[i] == "--film-fast") { FastFlow = true; FilmFast = true; }
+            if (commandLine[i] == "--film-fast" && i + 1 < commandLine.Length)
+            {
+                FastFlow = true;
+                FilmFast = true;
+                FilmDir = commandLine[i + 1];
+            }
         }
 
         Diag.Log("launched; shot=" + (ShotPath ?? "none"));
