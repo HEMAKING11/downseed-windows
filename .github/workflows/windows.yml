@@ -178,6 +178,10 @@ jobs:
           $p = Start-Process -FilePath $exe -ArgumentList @('--film-one', $url) -PassThru
           if (-not $p.WaitForExit(780000)) { $p.Kill(); Write-Host 'the single-episode run was killed at 780s' }
           if (Test-Path $log) { Copy-Item $log (Join-Path $dir 'onelog.log') -Force; Get-Content $log | Write-Host }
+          # The engine's own queue file carries the resolved direct link, its referer and the retry counter:
+          # the only place a stuck row's URL and attempt count exist.
+          $q = Join-Path $env:LOCALAPPDATA 'Downseed\queue.json'
+          if (Test-Path $q) { Copy-Item $q (Join-Path $dir 'queue.json') -Force; Get-Content $q | Write-Host } else { Write-Host 'no queue.json was written' }
 
       # Two archives a person can actually use: extract one and double-click Downseed.exe.
       - name: Prove the archive runs

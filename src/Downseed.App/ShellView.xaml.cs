@@ -784,7 +784,7 @@ public sealed partial class ShellView : UserControl
                 : "";
             var pre = _engine.FindCompletedByPage(episodeUrl, episodeNumber);
             Diag.Log("series: record-before page=" + episodeUrl + " episode=" + episodeNumber + " found=" + (pre is not null) + (pre is null ? "" : " stored=" + pre.Size + " disk=" + DiskLength(pre.Path) + " path=" + pre.Path));
-            Diag.Log("series: queue url=" + episodeUrl + " season=" + seasonNumber + " episode=" + episodeNumber + " label=" + label + " quality=" + link.Quality + " direct=" + link.DirectUrl.Length + " bytes=" + link.SizeBytes);
+            Diag.Log("series: queue url=" + episodeUrl + " season=" + seasonNumber + " episode=" + episodeNumber + " label=" + label + " quality=" + link.Quality + " direct=" + link.DirectUrl + " bytes=" + link.SizeBytes);
             var queued = await _engine.AddAsync(new DownloadRequest
             {
                 Url = link.DirectUrl,
