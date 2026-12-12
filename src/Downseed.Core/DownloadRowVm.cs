@@ -149,6 +149,11 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     /// <summary>Verifying is a phase with no percentage: it gets an indeterminate bar, never 100%.</summary>
     public bool ShowVerifyingBar => _row.State == DownloadState.Verifying;
 
+    /// <summary>Where the numbers would be, so a two-minute check does not look like a frozen app.</summary>
+    public string VerifyingText => ShowVerifyingBar ? _text["row.verifying"] : "";
+
+    public bool HasVerifyingText => VerifyingText.Length > 0;
+
     /// <summary>Size and completion time for a finished row; empty otherwise.</summary>
     public string MetaText => _row.State switch
     {
@@ -195,7 +200,7 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         nameof(ShowPause), nameof(ShowResume), nameof(ShowRetry), nameof(ShowCancel), nameof(ShowOpenFolder),
         nameof(ShowProgressBar), nameof(BarFraction), nameof(IsActive), nameof(AttemptText), nameof(HasAttempt), nameof(ReasonText), nameof(HasReason),
         nameof(PosterUrl), nameof(HasPoster), nameof(PosterLetter), nameof(EpisodeLabel), nameof(HasEpisodeLabel), nameof(Folder),
-        nameof(PrimaryAction), nameof(HasPrimaryAction), nameof(PrimaryGlyph), nameof(PercentOrEmpty), nameof(HasPercent), nameof(HasMeta), nameof(PrimaryActionName), nameof(ProgressAutomationName), nameof(ShowVerifyingBar), nameof(MetaText), nameof(MetaLine),
+        nameof(PrimaryAction), nameof(HasPrimaryAction), nameof(PrimaryGlyph), nameof(PercentOrEmpty), nameof(HasPercent), nameof(HasMeta), nameof(PrimaryActionName), nameof(ProgressAutomationName), nameof(ShowVerifyingBar), nameof(VerifyingText), nameof(HasVerifyingText), nameof(MetaText), nameof(MetaLine),
     };
 
     private void Raise([CallerMemberName] string? name = null)

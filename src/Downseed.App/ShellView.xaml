@@ -154,6 +154,8 @@
                                      Visibility="{x:Bind HasEta, Mode=OneWay, Converter={StaticResource BoolToVis}}" />
                           <TextBlock Text="{x:Bind MetaText, Mode=OneWay}" FontSize="11" Foreground="{StaticResource TextMuted}"
                                      Visibility="{x:Bind HasMeta, Mode=OneWay, Converter={StaticResource BoolToVis}}" />
+                          <TextBlock Text="{x:Bind VerifyingText, Mode=OneWay}" FontSize="12" Foreground="{StaticResource TextPrimary}"
+                                     Visibility="{x:Bind HasVerifyingText, Mode=OneWay, Converter={StaticResource BoolToVis}}" />
                           <TextBlock Text="{x:Bind ReasonText, Mode=OneWay}" FontSize="11" Foreground="{StaticResource ErrorText}" TextWrapping="Wrap" MaxLines="2"
                                      Visibility="{x:Bind HasReason, Mode=OneWay, Converter={StaticResource BoolToVis}}" />
                         </StackPanel>
@@ -176,6 +178,10 @@
 
                       <!-- One bar, one geometry: it spans the card on every row, so two rows at 50% draw the same length. -->
                       <Grid Grid.Row="1" Height="6">
+                        <!-- A check in progress has no length to draw, so it gets a sliding fill instead of a frozen empty track. -->
+                        <ProgressBar IsIndeterminate="True" Height="4" VerticalAlignment="Center" BorderThickness="0" CornerRadius="2"
+                                     Foreground="{StaticResource Accent}" Background="#21252C"
+                                     Visibility="{x:Bind ShowVerifyingBar, Mode=OneWay, Converter={StaticResource BoolToVis}}" />
                         <Border BorderBrush="#5A6472" BorderThickness="1" CornerRadius="3"
                                 Visibility="{x:Bind ShowProgressBar, Mode=OneWay, Converter={StaticResource BoolToVis}}" />
                         <Grid Visibility="{x:Bind ShowProgressBar, Mode=OneWay, Converter={StaticResource BoolToVis}}">

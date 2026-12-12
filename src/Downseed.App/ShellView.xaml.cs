@@ -412,6 +412,8 @@ public sealed partial class ShellView : UserControl
         // The dialog is part of the app, not the operating system: one accent, the same red the primary action uses,
         // the same surface, and the same quiet secondary button.
         dialog.Background = (Brush)Application.Current.Resources["Surface"];
+        dialog.Resources["ContentDialogBackground"] = Application.Current.Resources["Surface"];
+        dialog.Resources["ContentDialogBorderBrush"] = Application.Current.Resources["Line"];
         dialog.BorderBrush = (Brush)Application.Current.Resources["Line"];
         dialog.BorderThickness = new Thickness(1);
         dialog.PrimaryButtonStyle = (Style)Application.Current.Resources["PrimaryButton"];
