@@ -800,7 +800,12 @@ public sealed partial class ShellView : UserControl
         {
             if (folder.Length == 0) return;
             Directory.CreateDirectory(folder);
-            Process.Start(new ProcessStartInfo { FileName = folder, UseShellExecute = true });
+            var opened = Process.Start(new ProcessStartInfo { FileName = folder, UseShellExecute = true });
+            if (opened is null) { Diag.Log("folder open: shell gave no process for " + folder); return; }
+            opened.EnableRaisingEvents = true;
+            var pid = opened.Id;
+            opened.Exited += (_, _) => Diag.Log("folder open: explorer exit " + opened.ExitCode + " pid " + pid);
+            Diag.Log("folder open: shell started pid " + pid + " for " + folder);
         }
         catch (Exception ex)
         {
@@ -1758,6 +1763,8 @@ public sealed partial class ShellView : UserControl
         var running = await WaitForRunningAsync(30000);
         Diag.Log("fast film: running=" + running + " at " + clock.ElapsedMilliseconds + "ms");
         await Task.Delay(5000);
+        Diag.Log("film: folder line click=" + ClickByTag("folderline") + " at " + clock.ElapsedMilliseconds + "ms");
+        await Task.Delay(1200);
         Diag.Log("fast film: pause=" + ClickByTag("pause") + " at " + clock.ElapsedMilliseconds + "ms");
         await Task.Delay(2500);
         // The row's button changes to resume only once the engine reports the pause, so wait for it.
