@@ -81,28 +81,28 @@ public class DiskTruthTests
     [Fact]
     public async Task ThreeEpisodesOfOneShow_AllFinishInOneFolder()
     {
-        using var server = new FakeRangeServer { Total = 2L * 1024 * 1024, DelayPerChunkMs = 5 };
+        // One server per episode: three concurrent downloads off one fixture server was the server's limit,
+        // not the engine's, and the thing under test here is the file name in one folder.
+        using var one = new FakeRangeServer { Total = 2L * 1024 * 1024, DelayPerChunkMs = 5 };
+        using var two = new FakeRangeServer { Total = 2L * 1024 * 1024, DelayPerChunkMs = 5 };
+        using var three = new FakeRangeServer { Total = 2L * 1024 * 1024, DelayPerChunkMs = 5 };
+        var urls = new[] { one.Url, two.Url, three.Url };
         var root = NewRoot();
         var folder = Path.Combine(root, "out");
         Directory.CreateDirectory(folder);
         await using var manager = new DownloadManager(
-            new EngineSettings { Folder = folder, FilesAtOnce = 1, Connections = 1 }, Path.Combine(root, "queue.json"));
+            new EngineSettings { Folder = folder, FilesAtOnce = 3, Connections = 2 }, Path.Combine(root, "queue.json"));
         await manager.StartAsync();
 
-        // The same bytes for all three, which is what one show's episodes are: the engine tells them apart by
-        // page and quality, and the folder has to tell the files apart by name. One at a time, because the
-        // fixture server is not the thing under test here.
-        for (var i = 1; i <= 3; i++)
-        {
-            var row = await manager.AddAsync(Episode(server.Url, folder, i));
-            Assert.True(await WaitUntil(() => manager.Get(row.Id)!.State is DownloadState.Done or DownloadState.Failed
-                                               or DownloadState.Canceled or DownloadState.Paused, 30000),
-                "episode " + i + " never reached a settled state");
-        }
+        // The same show, the same folder, three episodes named the way the dialog names them.
+        for (var i = 1; i <= 3; i++) await manager.AddAsync(Episode(urls[i - 1], folder, i));
+        await WaitUntil(() => manager.Rows.All(r => r.State is DownloadState.Done or DownloadState.Failed
+                                                   or DownloadState.Canceled or DownloadState.Paused), 60000);
         var states = string.Join(", ", manager.Rows.Select(r => r.EpisodeLabel + "=" + r.State
             + (r.ReasonCode.Length > 0 ? "(" + r.ReasonCode + ")" : "")));
         var finished = manager.Rows.Count(r => r.State == DownloadState.Done);
-        var files = Directory.GetFiles(Path.Combine(folder, "مسلسل الهيبة")).Length;
+        var seriesFolder = Path.Combine(folder, "مسلسل الهيبة");
+        var files = Directory.Exists(seriesFolder) ? Directory.GetFiles(seriesFolder).Length : 0;
         await manager.ShutdownAsync();
 
         Assert.True(finished == 3, "three episodes of one show did not all finish: " + states);
