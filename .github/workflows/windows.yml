@@ -178,10 +178,19 @@ jobs:
           $p = Start-Process -FilePath $exe -ArgumentList @('--film-one', $url) -PassThru
           if (-not $p.WaitForExit(780000)) { $p.Kill(); Write-Host 'the single-episode run was killed at 780s' }
           if (Test-Path $log) { Copy-Item $log (Join-Path $dir 'onelog.log') -Force; Get-Content $log | Write-Host }
-          # The engine's own queue file carries the resolved direct link, its referer and the retry counter:
-          # the only place a stuck row's URL and attempt count exist.
+          # The engine's queue file holds the resolved link, which can carry a token in its query string, and
+          # this job's artifacts and logs are public. Only the redacted shape is printed and the file is
+          # deleted: host, state, retry counter, byte counts and the note code.
           $q = Join-Path $env:LOCALAPPDATA 'Downseed\queue.json'
-          if (Test-Path $q) { Copy-Item $q (Join-Path $dir 'queue.json') -Force; Get-Content $q | Write-Host } else { Write-Host 'no queue.json was written' }
+          if (Test-Path $q) {
+            $j = Get-Content $q -Raw | ConvertFrom-Json
+            foreach ($item in $j.items) {
+              $hostOnly = try { ([Uri]$item.Url).Host } catch { '?' }
+              $refHost = try { ([Uri]$item.Referer).Host } catch { '?' }
+              Write-Host ("queue item: host={0} refererHost={1} state={2} retries={3} bytes={4} expected={5} note={6} quality={7}" -f $hostOnly, $refHost, $item.Status, $item.RetryAttempt, $item.Bytes, $item.ExpectedSize, $item.NoteCode, $item.Quality)
+            }
+            Remove-Item $q -Force
+          } else { Write-Host 'no queue.json was written' }
 
       # Two archives a person can actually use: extract one and double-click Downseed.exe.
       - name: Prove the archive runs

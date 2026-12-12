@@ -784,7 +784,7 @@ public sealed partial class ShellView : UserControl
                 : "";
             var pre = _engine.FindCompletedByPage(episodeUrl, episodeNumber);
             Diag.Log("series: record-before page=" + episodeUrl + " episode=" + episodeNumber + " found=" + (pre is not null) + (pre is null ? "" : " stored=" + pre.Size + " disk=" + DiskLength(pre.Path) + " path=" + pre.Path));
-            Diag.Log("series: queue url=" + episodeUrl + " season=" + seasonNumber + " episode=" + episodeNumber + " label=" + label + " quality=" + link.Quality + " direct=" + link.DirectUrl + " bytes=" + link.SizeBytes);
+            Diag.Log("series: queue url=" + episodeUrl + " season=" + seasonNumber + " episode=" + episodeNumber + " label=" + label + " quality=" + link.Quality + " directHost=" + SafeHost(link.DirectUrl) + " directLen=" + link.DirectUrl.Length + " bytes=" + link.SizeBytes);
             var queued = await _engine.AddAsync(new DownloadRequest
             {
                 Url = link.DirectUrl,
@@ -837,16 +837,41 @@ public sealed partial class ShellView : UserControl
     {
         try
         {
+            // Redacted on purpose. The raw page, the final URL and anything in a query string can carry an
+            // access token, and this note lands in the artifacts of a public repository. What is written is a
+            // summary: which hosts were involved, how big the page was, and what shapes it contained.
             var page = _site.LastFailurePage;
             if (string.IsNullOrEmpty(page)) return;
             var dir = App.ShotsDir;
             if (string.IsNullOrEmpty(dir)) return;
             Directory.CreateDirectory(dir);
-            var path = Path.Combine(dir, "failed-page.html");
-            File.WriteAllText(path, page);
-            Diag.Log("series: failed page written " + path + " bytes=" + page.Length + " url=" + _site.LastFailureUrl + " asked=" + url);
+            var summary = "askedHost=" + SafeHost(url)
+                        + " finalHost=" + SafeHost(_site.LastFailureUrl)
+                        + " pageChars=" + page.Length
+                        + " links=" + CountOf(page, "<a ")
+                        + " buttons=" + CountOf(page, "downloadbtn")
+                        + " qualityBlocks=" + CountOf(page, "download__item")
+                        + " hasForm=" + page.Contains("<form", StringComparison.OrdinalIgnoreCase)
+                        + " hasScript=" + page.Contains("<script", StringComparison.OrdinalIgnoreCase);
+            File.WriteAllText(Path.Combine(dir, "failed-page.txt"), summary);
+            Diag.Log("series: failed page summary " + summary);
         }
-        catch (Exception ex) { Diag.Log("series: failed page not written " + ex.Message); }
+        catch (Exception ex) { Diag.Log("series: failed page not summarised " + ex.Message); }
+    }
+
+    private static int CountOf(string text, string needle)
+    {
+        var count = 0;
+        for (var i = text.IndexOf(needle, StringComparison.OrdinalIgnoreCase); i >= 0;
+             i = text.IndexOf(needle, i + needle.Length, StringComparison.OrdinalIgnoreCase)) count++;
+        return count;
+    }
+
+    /// <summary>The host alone: a full URL can carry a token in its query string, and this reaches a log.</summary>
+    private static string SafeHost(string url)
+    {
+        try { return Uri.TryCreate(url, UriKind.Absolute, out var uri) ? uri.Host : "?"; }
+        catch (Exception) { return "?"; }
     }
 
     /// <summary>The file's real length, or -1 when there is no file: a record's own size is a claim, not a fact.</summary>
