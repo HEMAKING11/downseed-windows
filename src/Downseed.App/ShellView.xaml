@@ -103,10 +103,11 @@
             <Button x:Name="ScanButton" AutomationProperties.Name="فحص الرابط" Grid.Column="2" Height="38" MinWidth="96" CornerRadius="8"
                     Style="{StaticResource PrimaryButton}" Click="ScanButton_Click" />
             <!-- The chevron lists every quality with its size, so one press can carry the recommended one. -->
-            <Button x:Name="QualityChevron" Grid.Column="3" Height="38" MinWidth="36" CornerRadius="8" Style="{StaticResource RowIconButton}"
-                    AutomationProperties.Name="باقي الجودات" Click="QualityChevron_Click" Visibility="Collapsed">
-              <FontIcon Glyph="&#xE70D;" FontSize="14" />
-            </Button>
+            <!-- The other qualities are a list of choices, so they are a combo the dialog owns rather than a
+                 flyout: a popup root is outside the link bar's tree and a keyboard cannot reach into it. -->
+            <ComboBox x:Name="QualityBox" Grid.Column="3" Height="38" MinWidth="150" CornerRadius="8" FontSize="13"
+                      AutomationProperties.Name="الجودة" PlaceholderText="الجودة"
+                      SelectionChanged="QualityBox_SelectionChanged" Visibility="Collapsed" />
             <!-- A fetch that takes a minute says so here, beside the button that started it, and counts. -->
             <TextBlock x:Name="ScanStatus" Grid.Column="4" FontSize="11" VerticalAlignment="Center" Margin="4,0,0,0"
                        Foreground="{StaticResource TextSecondary}" Visibility="Collapsed"

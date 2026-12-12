@@ -377,7 +377,7 @@ public sealed partial class ShellView : UserControl
         AutomationProperties.SetName(PasteButton, _text["paste.paste"]);
         AutomationProperties.SetName(RowsList, _text["downloads.title"]);
         AutomationProperties.SetName(FolderLine, _text["folder.open"]);
-        AutomationProperties.SetName(QualityChevron, _text["quality.more"]);
+        AutomationProperties.SetName(QualityBox, _text["quality.more"]);
         AutomationProperties.SetName(ConnectionsBox, _text["settings.connections"]);
         AutomationProperties.SetName(FilesBox, _text["settings.filesAtOnce"]);
         AutomationProperties.SetName(FolderButton, _text["settings.folder.change"]);
@@ -389,7 +389,7 @@ public sealed partial class ShellView : UserControl
         ToolTipService.SetToolTip(NavSettings, _text["nav.settings"]);
         ToolTipService.SetToolTip(FolderLine, _text["folder.open"]);
         ToolTipService.SetToolTip(PasteButton, _text["paste.paste"]);
-        ToolTipService.SetToolTip(QualityChevron, _text["quality.more"]);
+        ToolTipService.SetToolTip(QualityBox, _text["quality.more"]);
         UpdateFolderLine();
         AdvancedHeader.Text = _text["settings.advanced"];
         AdvancedWarning.Text = _text["settings.advancedWarning"];
@@ -1545,7 +1545,7 @@ public sealed partial class ShellView : UserControl
         Diag.Log("fast: started " + link.Quality);
         _pendingScan = null;
         ScanButton.Content = _text["paste.scan"];
-        QualityChevron.Visibility = Visibility.Collapsed;
+        QualityBox.Visibility = Visibility.Collapsed;
         LinkBox.Text = "";
         _pastedUrl = null;
         UpdateLinkBarVisibility();
@@ -1556,20 +1556,30 @@ public sealed partial class ShellView : UserControl
         if (_pendingScan is not { } result || result.Links.Count == 0) return;
         var best = result.Links[0];
         ScanButton.Content = string.Format(_text["fast.download"], best.Quality, Fmt.Size(best.SizeBytes, _text.Language));
-        QualityChevron.Visibility = result.Links.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+        QualityBox.Visibility = result.Links.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+        // The list is filled but nothing is chosen on the person's behalf: the primary already carries the
+        // first quality, and a pick here is what starts a different one.
+        _fillingQualities = true;
+        try
+        {
+            QualityBox.Items.Clear();
+            foreach (var link in result.Links)
+                QualityBox.Items.Add(link.Quality + "   ·   " + Fmt.Size(link.SizeBytes, _text.Language));
+            QualityBox.SelectedIndex = -1;
+        }
+        finally { _fillingQualities = false; }
     }
 
-    private void QualityChevron_Click(object sender, RoutedEventArgs e)
+    /// <summary>Filling the list is not a choice: only a selection the person made starts a download.</summary>
+    private bool _fillingQualities;
+
+    private async void QualityBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_pendingScan is not { } result || sender is not FrameworkElement anchor) return;
-        var menu = new MenuFlyout();
-        foreach (var link in result.Links)
-        {
-            var item = new MenuFlyoutItem { Text = link.Quality + "   ·   " + Fmt.Size(link.SizeBytes, _text.Language) };
-            item.Click += async (_, _) => await StartQualityAsync(result, link);
-            menu.Items.Add(item);
-        }
-        menu.ShowAt(anchor);
+        if (_fillingQualities) return;
+        if (_pendingScan is not { } result) return;
+        if (QualityBox.SelectedIndex < 0 || QualityBox.SelectedIndex >= result.Links.Count) return;
+        var link = result.Links[QualityBox.SelectedIndex];
+        await StartQualityAsync(result, link);
     }
 
     /// <summary>The line is only in the way when there is a list and nothing is being typed into it.</summary>

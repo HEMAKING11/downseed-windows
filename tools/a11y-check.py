@@ -407,11 +407,30 @@ def check_dialogs(root):
                 if re.search(r"content\.Children\.Add\(\s*%s\s*\)" % btn, body):
                     shown.add(name)
         for name in sorted(shown - live - reported):
+            # Two shapes are legal, and both are single-voiced:
+            #   a) the line itself is the live region and is raised (what the app does today), or
+            #   b) the button that owns it is the region and is raised, and the button's Name carries
+            #      the same sentence, so nothing is said twice.
+            owner = re.search(r"var (\w+) = new Button \{ Content = %s" % name, body)
+            if owner and owner.group(1) in live:
+                continue
             line = code[: code.find("var %s = new TextBlock" % name)].count("\n") + 1
             fail("D6 dialog line", "%s:%d" % (path, line),
-                 "%r is a status line in the batch dialog and is not a live region: the count, the "
-                 "skipped-episode sentence and the unknown-size note are shown but never announced"
-                 % name)
+                 "%r is a status line in the batch dialog and is neither a live region itself nor the "
+                 "content of a button that is one: the count, the skipped-episode sentence and the "
+                 "unknown-size note are shown but never announced" % name)
+
+        # D7 - when a button carries the line as its content, its name has to carry the same sentence:
+        # a reader who tabs to it must hear what the line says, not just what the press does.
+        for btn, line_var in re.findall(r"var (\w+) = new Button \{ Content = (\w+)", body):
+            if line_var not in lines:
+                continue  # the content is a string or a catalogue lookup, not a status line
+            names_for_btn = re.findall(r"AutomationProperties\.SetName\(\s*%s\s*,\s*([^;]+)\);" % btn, body)
+            if not any(re.search(r"\b%s\b" % line_var, n) for n in names_for_btn):
+                l2 = code[: code.find("var %s = new Button { Content = %s" % (btn, line_var))].count("\n") + 1
+                fail("D7 button name", "%s:%d" % (path, l2),
+                     "the button %r carries %r as its content but its accessible name is not built from "
+                     "it: a reader hears the press and never the sentence" % (btn, line_var))
 
     # D5 - a combo box built in code has no label text of its own to borrow a name from.
     for m in re.finditer(r"var (\w+) = new ComboBox", code):
