@@ -488,10 +488,26 @@ public static partial class SeriesPage
         foreach (var crumb in crumbs)
         {
             if (Same(crumb.Url, pageUrl) || crumb.Text.Length == 0) continue;
-            if (!string.Equals(crumb.Text, title, StringComparison.Ordinal)) continue;
+            if (IsSeasonCrumb(crumb.Text, title)) continue;
+            if (!NamesTheSeries(crumb.Text, title)) continue;
             best = crumb.Url;
         }
         return best;
+    }
+
+    /// <summary>
+    /// True when a crumb names the same show as the title. The site adds words to the crumb that the title does not
+    /// carry: on 2026-12-12 the Boston Blue season page stated «مسلسل Boston Blue الموسم الثاني مترجم» in its title
+    /// and pointed at the series page as «مسلسل Boston Blue مترجم». An exact match there lost the series page
+    /// entirely, which is why the crumb is allowed to extend or shorten the title by a word.
+    /// </summary>
+    private static bool NamesTheSeries(string crumb, string title)
+    {
+        if (title.Length == 0) return false;
+        if (string.Equals(crumb, title, StringComparison.Ordinal)) return true;
+        var shorter = Math.Min(crumb.Length, title.Length);
+        if (shorter < 8) return false;
+        return crumb.StartsWith(title, StringComparison.Ordinal) || title.StartsWith(crumb, StringComparison.Ordinal);
     }
 
     private static bool IsSeasonCrumb(string text, string title)

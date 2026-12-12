@@ -265,4 +265,22 @@ public class SeriesPageTests
         var series = await Task.FromResult(Season());
         Assert.True(series.Seasons.Count > 0);
     }
+
+    [Fact]
+    public void A_series_crumb_that_adds_a_word_to_the_title_still_names_the_series_page()
+    {
+        // Live 2026-12-12, after the domain move: the season page states «مسلسل Boston Blue الموسم الثاني مترجم»
+        // in its title and points at its series page as «مسلسل Boston Blue مترجم». Word for word the two no longer
+        // match, and the crumb is the only route to the series page.
+        var series = Read("series-boston-blue-s2-2026-12-12.html",
+            "https://myseed.tv/selary/مسلسل-boston-blue-الموسم-الثاني-مترجم/");
+
+        Assert.Equal("مسلسل Boston Blue", series.Title);
+        Assert.EndsWith("مسلسل-boston-blue-مترجم/", Uri.UnescapeDataString(series.SeriesUrl));
+        Assert.Equal(2, series.Seasons.Count);
+        Assert.Equal(7, series.Episodes.Count);
+        Assert.Equal(SeasonListSource.Switcher, series.SeasonSource);
+        Assert.NotEmpty(series.CsrfToken);
+        Assert.EndsWith("مسلسل-boston-blue-s2-eps1/", Uri.UnescapeDataString(series.Episodes[0].Url));
+    }
 }

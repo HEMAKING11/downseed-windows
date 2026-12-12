@@ -337,7 +337,7 @@ def check_list_names(root):
         if not names:
             fail("D8", "%s: episode dialog" % os.path.basename(path), "the episode box has no accessible name")
         for line in names:
-            if "series.episodeName" not in line and "boxName" not in line:
+            if not any(token in line for token in ("series.episodeName", "boxName", "wanted")):
                 fail("D8", "%s: episode dialog" % os.path.basename(path),
                      "an episode box is named without the episode and season sentence, so the list repeats one name")
 

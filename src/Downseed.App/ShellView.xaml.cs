@@ -819,6 +819,9 @@ public sealed partial class ShellView : UserControl
     {
         var panel = new StackPanel { Spacing = 2 };
         var rows = new List<(EpisodeInfo Episode, CheckBox Box, TextBlock Number, TextBlock Note, Button? Escape)>();
+        // The name each box carries when nothing is wrong with its row, so a note can be folded in and taken
+        // out again without the name drifting.
+        var baseNames = new Dictionary<CheckBox, string>();
         var linksOf = new Dictionary<string, IReadOnlyList<QualityLink>>(StringComparer.OrdinalIgnoreCase);
         var ticked = new List<EpisodeInfo>();
         var loading = new TextBlock { Text = "", FontSize = 12, Foreground = (Brush)Application.Current.Resources["TextSecondary"], TextWrapping = TextWrapping.Wrap };
@@ -918,6 +921,16 @@ public sealed partial class ShellView : UserControl
         /// The combo holds exactly the qualities the ticked episodes share, the current one first and selected.
         /// Rebuilt only when the set changes, so it does not fight the person's own pick.
         /// </summary>
+        /// <summary>The box's name, with a per-row note folded in while there is one.</summary>
+        void NameWithNote(CheckBox box, string note)
+        {
+            var baseName = baseNames.TryGetValue(box, out var known) ? known : "";
+            var wanted = note.Length == 0 ? baseName : baseName + " · " + note;
+            if (wanted.Length == 0) return;
+            if (AutomationProperties.GetName(box) == wanted) return;
+            AutomationProperties.SetName(box, wanted);
+        }
+
         void SyncQualityBox()
         {
             var scope = ticked.Count > 0 ? ticked.ToList() : rows.Where(r => r.Box.IsEnabled).Select(r => r.Episode).ToList();
@@ -1002,12 +1015,16 @@ public sealed partial class ShellView : UserControl
                 if (chosenQuality.Length == 0 || row.Box.IsChecked != true)
                 {
                     row.Note.Text = "";
+                    NameWithNote(row.Box, "");
                     continue;
                 }
                 var links = linksOf.TryGetValue(row.Episode.Url, out var l) ? l : null;
-                if (links is null) { row.Note.Text = ""; continue; }
+                if (links is null) { row.Note.Text = ""; NameWithNote(row.Box, ""); continue; }
                 var has = links.Any(x => string.Equals(x.Quality, chosenQuality, StringComparison.OrdinalIgnoreCase));
                 row.Note.Text = has ? "" : _text["series.noQuality"];
+                // The note is painted beside the box, so the box's name has to carry it: a reader told only the
+                // episode number never hears why that row will not download at this quality.
+                NameWithNote(row.Box, row.Note.Text);
             }
             if (dialog is not null)
             {
@@ -1126,6 +1143,7 @@ public sealed partial class ShellView : UserControl
                     ? string.Format(_text["series.episodeName"], episode.Number, seasonName)
                     : string.Format(_text["series.episodeName"], label, seasonName);
                 AutomationProperties.SetName(box, boxName);
+                baseNames[box] = boxName;
                 var note = new TextBlock { FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Foreground = (Brush)Application.Current.Resources["ErrorText"] };
                 Grid.SetColumn(note, 2);
                 Button? escape = null;
@@ -1149,6 +1167,7 @@ public sealed partial class ShellView : UserControl
                         box.IsChecked = false;
                         labelText.Text = label;
                         AutomationProperties.SetName(box, boxName);
+                baseNames[box] = boxName;
                         escape!.Visibility = Visibility.Collapsed;
                     };
                 }
