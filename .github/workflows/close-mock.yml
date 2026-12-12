@@ -1,0 +1,87 @@
+name: close-mock
+
+# One job: build the app, walk the close decisions with the real window and a stand-in tray, keep the log.
+# No engine, no queue, no network, no site. Dispatch it on the branch that carries the close prototype.
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: close-mock-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mock:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Cache NuGet
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Restore
+        run: dotnet restore src/Downseed.App/Downseed.App.csproj -p:Platform=x64
+
+      - name: The app compiles
+        run: dotnet build src/Downseed.App/Downseed.App.csproj -c Release -p:Platform=x64 --nologo
+
+      - name: Publish the app
+        run: dotnet publish src/Downseed.App/Downseed.App.csproj -c Release -r win-x64 -p:Platform=x64 -o publish --nologo
+
+      - name: Walk the close decisions
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:GITHUB_WORKSPACE 'shots\close'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $env:DOWNSEED_DIAG = $dir
+          $exe = (Resolve-Path publish\Downseed.exe).Path
+          $p = Start-Process -FilePath $exe -ArgumentList @('--close-mock', $dir, '--lang', 'ar') -PassThru
+          if (-not $p.WaitForExit(120000)) { $p.Kill(); Write-Host 'the close mock was killed at 120s' }
+          Write-Host ("exit code: {0}" -f $p.ExitCode)
+          $log = Join-Path $dir 'downseed-shot.log'
+          if (Test-Path $log) { Get-Content $log | Write-Host } else { Write-Host 'no log written' }
+
+      - name: The run said what it promised
+        shell: pwsh
+        run: |
+          # Each line below is one rule: keep running with an icon, hide for real, say it once, close plainly
+          # when idle, never hide without an icon, and flush before the icon and the exit.
+          $dir = Join-Path $env:GITHUB_WORKSPACE 'shots\close'
+          $log = Get-Content (Join-Path $dir 'downseed-shot.log') -Raw
+          $needs = @(
+            'close-mock: running active=2 tray=True decision=KeepRunning announce=True',
+            'close-mock: hidden=True visible=False',
+            'close-mock: again active=2 tray=True decision=KeepRunning announce=False',
+            'close-mock: idle active=0 tray=True decision=Exit',
+            'close-mock: no-tray active=2 tray=False decision=KeepWindow announce=True',
+            'close-mock: no-tray hidden=False visible=True sentence=shown',
+            'close-mock: preflight-blocked outcome=Failed flushed=False code=save_failed',
+            'close-mock: quit-failed outcome=Failed iconRemoved=False exited=False code=save_failed',
+            'close-mock: force-cancelled done=False iconRemoved=False exited=False',
+            'close-mock: force-confirmed done=True iconRemoved=True exited=True',
+            'close-mock: quit=flush,icon,exit done=True'
+          )
+          foreach ($needle in $needs) {
+            if ($log -notmatch [regex]::Escape($needle)) { throw "the log never said: $needle" }
+          }
+          # The harness must not have made a real icon or touched anything outside its own folder.
+          if ($log -match 'tray: added') { throw 'the harness created a real notification-area icon' }
+          if ($log -match 'myseed\.tv') { throw 'a site address reached the log' }
+          Write-Host 'eleven rules, one hidden window, a failed save that kept the app, a confirmed force quit, no icon and no site'
+
+      - uses: actions/upload-artifact@v4
+        # Always, so a failing run hands back the log that says why.
+        if: always()
+        with:
+          name: close-mock-log
+          path: shots/close
+          if-no-files-found: error
