@@ -793,13 +793,21 @@ public sealed partial class ShellView : UserControl
             });
             Diag.Log("series: added id=" + queued.Id + " state=" + queued.State + " total=" + queued.TotalBytes + " note=" + queued.ReasonCode + " final=" + queued.FinalPath);
         }
+        // The press starts downloads and nothing else, so nothing stops it to say something: an episode whose page
+        // did not answer is said on the line under the link box, once, and the queue is already moving. The modal
+        // that used to stand here also carried the picker's title over a failure sentence, which read as a
+        // question when there was none.
         var skipped = _batchSkipped;
         if (skipped.Count > 0 || dropped.Count > 0)
         {
             var sentences = new List<string>();
             if (skipped.Count > 0) sentences.Add(string.Format(_text["series.skipped"], string.Join(_text["list.separator"], skipped)));
             if (dropped.Count > 0) sentences.Add(string.Format(_text["series.dropped"], string.Join(_text["list.separator"], dropped)));
-            await ShowMessageAsync(string.Join(" ", sentences), _text["series.title"]);
+            var sentence = string.Join(" ", sentences);
+            ScanStatus.Text = sentence;
+            ScanStatus.Visibility = Visibility.Visible;
+            Say(ScanStatus);
+            Diag.Log("series: said after press: " + sentence);
         }
         Diag.Log("series: folder=" + _settings.Folder + " files=" + FolderFileCount(_settings.Folder));
         LinkBox.Text = "";
