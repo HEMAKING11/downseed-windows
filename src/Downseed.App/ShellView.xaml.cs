@@ -61,6 +61,9 @@ public sealed partial class ShellView : UserControl
 
     }
 
+    /// <summary>The episodes the planner left out of the last batch press, for the one sentence after it.</summary>
+    private List<string> _batchSkipped = new();
+
     private DateTimeOffset _lastSpacePaint;
     private DispatcherTimer? _scanTicker;
     private int _scanSeconds;
@@ -755,8 +758,14 @@ public sealed partial class ShellView : UserControl
             });
             Diag.Log("series: added id=" + queued.Id + " state=" + queued.State + " total=" + queued.TotalBytes + " note=" + queued.ReasonCode + " final=" + queued.FinalPath);
         }
-        if (dropped.Count > 0)
-            await ShowMessageAsync(string.Format(_text["series.dropped"], string.Join(_text["list.separator"], dropped)), _text["series.title"]);
+        var skipped = _batchSkipped;
+        if (skipped.Count > 0 || dropped.Count > 0)
+        {
+            var sentences = new List<string>();
+            if (skipped.Count > 0) sentences.Add(string.Format(_text["series.skipped"], string.Join(_text["list.separator"], skipped)));
+            if (dropped.Count > 0) sentences.Add(string.Format(_text["series.dropped"], string.Join(_text["list.separator"], dropped)));
+            await ShowMessageAsync(string.Join(" ", sentences), _text["series.title"]);
+        }
         Diag.Log("series: folder=" + _settings.Folder + " files=" + FolderFileCount(_settings.Folder));
         LinkBox.Text = "";
         _pastedUrl = null;
@@ -1200,12 +1209,10 @@ public sealed partial class ShellView : UserControl
         Diag.Log("series: press ticked=" + ticked.Count + " picks=" + final.Picks.Count + " skips=" + final.Skips.Count + " quality=" + chosenQuality);
         foreach (var skip in final.Skips)
             Diag.Log("series: skip episode " + skip.Episode + " reason=" + skip.Reason + " quality=" + chosenQuality);
-        if (final.Skips.Count > 0)
-        {
-            var numbers = string.Join(_text["list.separator"], final.Skips.Select(x => x.Episode.ToString()));
-            Diag.Log("series: skipped " + numbers);
-            await ShowMessageAsync(string.Format(_text["series.skipped"], numbers), _text["series.title"]);
-        }
+        // The skip sentence is not a dialog here: a modal in the middle of the press stops the queue dead
+        // until somebody closes it, which is a batch that never starts. It is said once, after the rows are in.
+        _batchSkipped = final.Skips.Select(x => x.Episode.ToString()).ToList();
+        if (_batchSkipped.Count > 0) Diag.Log("series: skipped " + string.Join(_text["list.separator"], _batchSkipped));
         var picks = new List<EpisodePick>();
         foreach (var pick in final.Picks)
         {
