@@ -880,18 +880,31 @@ public sealed partial class ShellView : UserControl
             // The count is what he ticked, not what the planner could price yet: a link still in flight is a
             // wait, and counting it as a deselection made the third tick read as two.
             var chosen = ticked.Count;
+            var enabledCount = rows.Count(r => r.Box.IsEnabled);
+            var allTicked = enabledCount > 0 && chosen == enabledCount;
+            // Two facts at most: how much is chosen, and one of the size or the reason the press is blocked.
+            // A count of unknown sizes is only worth saying when it is one or two, because that is the only
+            // number a person can act on; beyond that the whole season is simply still being priced.
+            var second = chosenQuality.Length == 0
+                ? _text["series.needQuality"]
+                : sizeKnown
+                    ? Fmt.Size(plan.TotalBytes, _text.Language)
+                    : unknown <= 2
+                        ? string.Format(_text["series.unknownSize"], unknown)
+                        : _text["series.calculating"];
             footer.Text = chosen == 0
                 ? string.Format(_text["series.count"], all.Count) + " · " + _text["series.pickNothing"]
-                : string.Format(_text["series.picked"], chosen, all.Count,
-                    sizeKnown ? Fmt.Size(plan.TotalBytes, _text.Language) : _text["series.calculating"])
-                  + (sizeKnown ? "" : " · " + string.Format(_text["series.unknownSize"], unknown))
-                  + (chosenQuality.Length == 0 ? " · " + _text["series.needQuality"] : "");
+                : (allTicked
+                    ? string.Format(_text["series.seasonAll"], all.Count)
+                    : string.Format(_text["series.picked"], chosen, all.Count))
+                  + " · " + second;
             AutomationProperties.SetName(footerButton, footer.Text);
             // The line is a button, so its own text is not its name: the name has to carry both what the
             // press does and the count it is showing, or a screen reader hears "pick all" and nothing else.
             // The line is one press that takes the whole season or gives it back, and it says which it will do.
-            var everyTicked = rows.Any(r => r.Box.IsEnabled) && rows.Where(r => r.Box.IsEnabled).All(r => r.Box.IsChecked == true);
-            AutomationProperties.SetName(footerButton, (everyTicked ? _text["series.pickNone"] : _text["series.pickAll"]) + " · " + footer.Text);
+            // The toggle says what it will do to the selection, not what it takes away: «اختار حلقات معينة»
+            // is how a person who wants three episodes gets there, «شيل الكل» read like a destructive act.
+            AutomationProperties.SetName(footerButton, (allTicked ? _text["series.pickSome"] : _text["series.pickAll"]) + " · " + footer.Text);
             // A ticked row that cannot deliver the chosen quality says so, and is not counted.
             foreach (var row in rows)
             {
