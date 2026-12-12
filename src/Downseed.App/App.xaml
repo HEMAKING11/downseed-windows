@@ -19,6 +19,11 @@
       <SolidColorBrush x:Key="TextSecondary" Color="#98A0AA" />
       <SolidColorBrush x:Key="TextMuted" Color="#8A929C" />
       <SolidColorBrush x:Key="Accent" Color="#C93A3F" />
+      <!-- A ticked box is the app's accent, not Windows blue: one accent, everywhere. -->
+      <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillChecked" Color="#C93A3F" />
+      <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPointerOver" Color="#D2454A" />
+      <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPressed" Color="#B03338" />
+      <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundChecked" Color="#FFFFFF" />
       <SolidColorBrush x:Key="AccentSoft" Color="#1E0F11" />
       <SolidColorBrush x:Key="AccentText" Color="#F0666A" />
       <SolidColorBrush x:Key="ErrorSoft" Color="#1E1113" />

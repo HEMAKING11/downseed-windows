@@ -92,6 +92,7 @@
               <ColumnDefinition Width="Auto" />
               <ColumnDefinition Width="Auto" />
               <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <TextBox x:Name="LinkBox" AutomationProperties.Name="رابط الحلقة أو الفيلم" Grid.Column="0" Height="38" CornerRadius="8" FontSize="13" FontFamily="Segoe UI Variable Text, Segoe UI"
                      Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}" KeyDown="LinkBox_KeyDown" />
@@ -106,6 +107,10 @@
                     AutomationProperties.Name="باقي الجودات" Click="QualityChevron_Click" Visibility="Collapsed">
               <FontIcon Glyph="&#xE70D;" FontSize="14" />
             </Button>
+            <!-- A fetch that takes a minute says so here, beside the button that started it, and counts. -->
+            <TextBlock x:Name="ScanStatus" Grid.Column="4" FontSize="11" VerticalAlignment="Center" Margin="4,0,0,0"
+                       Foreground="{StaticResource TextSecondary}" Visibility="Collapsed"
+                       AutomationProperties.LiveSetting="Polite" />
           </Grid>
 
           <Grid Grid.Row="2" Margin="0,16,0,0">

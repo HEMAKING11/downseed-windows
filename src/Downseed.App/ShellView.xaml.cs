@@ -61,6 +61,9 @@ public sealed partial class ShellView : UserControl
 
     }
 
+    private DispatcherTimer? _scanTicker;
+    private int _scanSeconds;
+
     /// <summary>The window hosting this view, set before StartAsync.</summary>
     public Window? Host { get; set; }
 
@@ -216,8 +219,7 @@ public sealed partial class ShellView : UserControl
             // A row that is moving bytes is a row asking him to wait: it never claims he already has it. The
             // word belongs to a row that is not moving and whose page really is on disk.
             var moving = vm.Row.State is DownloadState.Running or DownloadState.Queued or DownloadState.Retrying or DownloadState.Verifying;
-            var have = moving ? null : _engine.FindCompletedByPage(vm.Row.PageUrl, vm.Row.Episode);
-            if (have is not null && !File.Exists(have.Path)) have = null;
+            var have = moving ? null : OnDisk(vm.Row.PageUrl, vm.Row.Episode);
             var words = paused || have is not null;
             _ = words;
             if (FindInGrid(grid, "StateGlyphIcon") is FontIcon glyph)
@@ -241,6 +243,28 @@ public sealed partial class ShellView : UserControl
             text.Visibility = text.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             AutomationProperties.SetName(text, have is not null ? _text["series.have"] + " · " + have.Title : vm.StateWord);
             ToolTipService.SetToolTip(text, have is not null ? have.Path : vm.StateWord);
+        }
+    }
+
+    /// <summary>
+    /// "You have it" is a claim about the disk, so it is answered from the disk: a record whose file is gone,
+    /// empty, or a different length than recorded is not a file he has, and a row that says he has it when he
+    /// does not is the worst thing this screen can do.
+    /// </summary>
+    private CompletedFile? OnDisk(string pageUrl, int episode)
+    {
+        var have = _engine.FindCompletedByPage(pageUrl, episode);
+        if (have is null) return null;
+        try
+        {
+            var info = new FileInfo(have.Path);
+            if (!info.Exists || info.Length <= 0) return null;
+            if (have.Size > 0 && info.Length != have.Size) return null;
+            return have;
+        }
+        catch (Exception)
+        {
+            return null;
         }
     }
 
@@ -561,6 +585,48 @@ public sealed partial class ShellView : UserControl
     /// </summary>
     private async Task<bool> TrySeriesAsync(string url)
     {
+        BeginScanWait();
+        try
+        {
+            return await TrySeriesCoreAsync(url);
+        }
+        finally
+        {
+            EndScanWait();
+        }
+    }
+
+    /// <summary>
+    /// A fetch that takes a minute says so where the person is looking, next to the button that started it,
+    /// and counts the seconds. The dialog only opens once the episodes are in, so a sentence inside it
+    /// explains a wait nobody can see.
+    /// </summary>
+    private void BeginScanWait()
+    {
+        _scanSeconds = 0;
+        ScanStatus.Text = string.Format(_text["series.fetching"], _scanSeconds);
+        ScanStatus.Visibility = Visibility.Visible;
+        _scanTicker ??= new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        _scanTicker.Tick -= ScanTick;
+        _scanTicker.Tick += ScanTick;
+        _scanTicker.Start();
+    }
+
+    private void ScanTick(object? sender, object e)
+    {
+        _scanSeconds++;
+        ScanStatus.Text = string.Format(_text["series.fetching"], _scanSeconds);
+    }
+
+    private void EndScanWait()
+    {
+        _scanTicker?.Stop();
+        ScanStatus.Text = "";
+        ScanStatus.Visibility = Visibility.Collapsed;
+    }
+
+    private async Task<bool> TrySeriesCoreAsync(string url)
+    {
         SeriesOutcome outcome;
         try
         {
@@ -608,6 +674,8 @@ public sealed partial class ShellView : UserControl
             return true;
         }
 
+        // The list is ready: the wait is over and the dialog is about to take the screen.
+        EndScanWait();
         var picks = await PickEpisodesAsync(series);
         if (picks is null || picks.Count == 0) return true;
         await StartEpisodesAsync(series, picks, "");
@@ -646,8 +714,8 @@ public sealed partial class ShellView : UserControl
             var label = seasonNumber > 0 && episodeNumber > 0
                 ? "S" + seasonNumber.ToString("00") + "E" + episodeNumber.ToString("00")
                 : "";
-            Diag.Log("series: queue url=" + episodeUrl + " season=" + seasonNumber + " episode=" + episodeNumber + " label=" + label + " quality=" + link.Quality);
-            await _engine.AddAsync(new DownloadRequest
+            Diag.Log("series: queue url=" + episodeUrl + " season=" + seasonNumber + " episode=" + episodeNumber + " label=" + label + " quality=" + link.Quality + " direct=" + link.DirectUrl.Length + " bytes=" + link.SizeBytes);
+            var queued = await _engine.AddAsync(new DownloadRequest
             {
                 Url = link.DirectUrl,
                 PageUrl = scanned?.PageUrl ?? episodeUrl,
@@ -662,9 +730,18 @@ public sealed partial class ShellView : UserControl
                 Episode = episodeNumber,
                 EpisodeLabel = label,
             });
+            Diag.Log("series: added id=" + queued.Id + " state=" + queued.State + " total=" + queued.TotalBytes + " note=" + queued.ReasonCode + " final=" + queued.FinalPath);
         }
+        Diag.Log("series: folder=" + _settings.Folder + " files=" + FolderFileCount(_settings.Folder));
         LinkBox.Text = "";
         _pastedUrl = null;
+    }
+
+    /// <summary>How many files are in the folder, so a row claiming a file can be checked against the disk.</summary>
+    private static int FolderFileCount(string folder)
+    {
+        try { return Directory.Exists(folder) ? Directory.GetFiles(folder, "*", SearchOption.AllDirectories).Length : -1; }
+        catch (Exception) { return -2; }
     }
 
     /// <summary>One episode, the quality chosen for it, and which season it belongs to.</summary>
@@ -692,6 +769,7 @@ public sealed partial class ShellView : UserControl
         var qualityButton = new Button { Content = _text["series.chooseQuality"], FontSize = 13, MinHeight = 32, MinWidth = 160, HorizontalAlignment = HorizontalAlignment.Stretch };
         AutomationProperties.SetName(qualityButton, _text["series.quality"]);
         var chosenQuality = "";
+        var qualityTouched = false;
 
         ContentDialog? dialog = null;
         var gate = new SemaphoreSlim(3);
@@ -726,17 +804,53 @@ public sealed partial class ShellView : UserControl
             return BatchPlanner.Plan(input, chosenQuality);
         }
 
+        /// <summary>
+        /// The quality the batch opens on: the one most of the ticked episodes carry, in the order the site
+        /// offered them. A batch with no quality chosen is a batch whose primary does nothing and says nothing.
+        /// </summary>
+        string DefaultQuality()
+        {
+            var scope = ticked.Count > 0 ? ticked : rows.Where(r => r.Box.IsEnabled).Select(r => r.Episode).ToList();
+            var counts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            var order = new List<string>();
+            foreach (var episode in scope)
+            {
+                if (!linksOf.TryGetValue(episode.Url, out var links)) continue;
+                foreach (var quality in links.Select(x => x.Quality).Where(q => q.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase))
+                {
+                    if (!counts.ContainsKey(quality)) { counts[quality] = 0; order.Add(quality); }
+                    counts[quality]++;
+                }
+            }
+            return order.Count == 0 ? "" : order.OrderByDescending(q => counts[q]).ThenBy(q => order.IndexOf(q)).First();
+        }
+
         void Refresh()
         {
+            // Until the person picks a quality, the batch carries the default: the button exists from the
+            // first tick with a value in it, never empty and never listing the same quality twice.
+            if (!qualityTouched)
+            {
+                var picked = DefaultQuality();
+                if (picked.Length > 0 && !string.Equals(picked, chosenQuality, StringComparison.OrdinalIgnoreCase))
+                {
+                    chosenQuality = picked;
+                    qualityButton.Content = picked;
+                }
+            }
             var plan = PlanOf();
             // A size of zero is not a known size: counting it as one made the total quietly short.
             var unknown = ticked.Count(e => !linksOf.TryGetValue(e.Url, out var l) || l.Count == 0 || l.All(x => x.SizeBytes <= 0));
             var sizeKnown = unknown == 0;
-            footer.Text = chosenQuality.Length == 0
-                ? string.Format(_text["series.count"], all.Count)
-                : string.Format(_text["series.picked"], plan.Count, all.Count,
+            // The count is what he ticked, not what the planner could price yet: a link still in flight is a
+            // wait, and counting it as a deselection made the third tick read as two.
+            var chosen = ticked.Count;
+            footer.Text = chosen == 0
+                ? string.Format(_text["series.count"], all.Count) + " · " + _text["series.pickNothing"]
+                : string.Format(_text["series.picked"], chosen, all.Count,
                     sizeKnown ? Fmt.Size(plan.TotalBytes, _text.Language) : _text["series.calculating"])
-                  + (sizeKnown ? "" : " · " + string.Format(_text["series.unknownSize"], unknown));
+                  + (sizeKnown ? "" : " · " + string.Format(_text["series.unknownSize"], unknown))
+                  + (chosenQuality.Length == 0 ? " · " + _text["series.needQuality"] : "");
             AutomationProperties.SetName(footerButton, footer.Text);
             // The line is a button, so its own text is not its name: the name has to carry both what the
             // press does and the count it is showing, or a screen reader hears "pick all" and nothing else.
@@ -756,10 +870,10 @@ public sealed partial class ShellView : UserControl
             }
             if (dialog is not null)
             {
-                dialog.IsPrimaryButtonEnabled = plan.Count > 0;
-                dialog.PrimaryButtonText = plan.Count == 0
+                dialog.IsPrimaryButtonEnabled = chosen > 0 && chosenQuality.Length > 0;
+                dialog.PrimaryButtonText = chosen == 0
                     ? _text["series.downloadNeutral"]
-                    : string.Format(_text["series.downloadCount"], plan.Count);
+                    : string.Format(_text["series.downloadCount"], chosen);
             }
         }
 
@@ -832,7 +946,7 @@ public sealed partial class ShellView : UserControl
                 Grid.SetColumn(note, 2);
                 Button? escape = null;
 
-                var have = _engine.FindCompletedByPage(episode.Url, episode.Number);
+                var have = OnDisk(episode.Url, episode.Number);
                 if (have is not null)
                 {
                     // He already has it: unticked and disabled so it cannot be ticked by accident. A
@@ -882,17 +996,33 @@ public sealed partial class ShellView : UserControl
         // the label carries the answer. One probe is enough to know the list; the sizes follow per episode.
         async Task AskQuality()
         {
-            var probe = rows.FirstOrDefault(r => r.Box.IsEnabled);
-            if (probe.Episode is null) return;
-            var links = await LinksOf(probe.Episode.Url);
-            var menu = new MenuFlyout();
-            foreach (var link in links)
+            // One entry per quality, across everything the batch could carry: the same quality once per
+            // episode made the list read 720p, 480p, 720p, 480p.
+            var scope = ticked.Count > 0 ? ticked.ToList() : rows.Where(r => r.Box.IsEnabled).Select(r => r.Episode).ToList();
+            foreach (var episode in scope) await LinksOf(episode.Url);
+            var qualities = new List<string>();
+            foreach (var episode in scope)
             {
-                var item = new MenuFlyoutItem { Text = link.Quality };
+                if (!linksOf.TryGetValue(episode.Url, out var links)) continue;
+                foreach (var quality in links.Select(x => x.Quality))
+                {
+                    if (quality.Length == 0) continue;
+                    if (!qualities.Contains(quality, StringComparer.OrdinalIgnoreCase)) qualities.Add(quality);
+                }
+            }
+            if (qualities.Count == 0) return;
+            var menu = new MenuFlyout();
+            foreach (var quality in qualities)
+            {
+                var item = new MenuFlyoutItem
+                {
+                    Text = string.Equals(quality, chosenQuality, StringComparison.OrdinalIgnoreCase) ? quality + "  ✓" : quality,
+                };
                 item.Click += (_, _) =>
                 {
-                    chosenQuality = link.Quality;
-                    qualityButton.Content = link.Quality;
+                    chosenQuality = quality;
+                    qualityTouched = true;
+                    qualityButton.Content = quality;
                     Refresh();
                 };
                 menu.Items.Add(item);
@@ -995,8 +1125,13 @@ public sealed partial class ShellView : UserControl
         }
         if (answer != ContentDialogResult.Primary) return null;
 
+        // Every tick gets its links before the plan is taken: a link still in flight is a wait, not a
+        // deselection, and planning without it dropped the episode he had just ticked.
+        foreach (var episode in ticked.ToList()) await LinksOf(episode.Url);
+
         // The same planner the footer read: what it says is what gets queued, and a skip is named, not swapped.
         var final = PlanOf();
+        Diag.Log("series: press ticked=" + ticked.Count + " picks=" + final.Picks.Count + " skips=" + final.Skips.Count + " quality=" + chosenQuality);
         foreach (var skip in final.Skips)
             Diag.Log("series: skip episode " + skip.Episode + " reason=" + skip.Reason + " quality=" + chosenQuality);
         if (final.Skips.Count > 0)
@@ -1963,8 +2098,8 @@ public sealed partial class ShellView : UserControl
     {
         if (vm.Row.State is DownloadState.Paused or DownloadState.Pausing) return vm.StateWord;
         if (vm.Row.State is DownloadState.Running or DownloadState.Queued or DownloadState.Retrying or DownloadState.Verifying) return "";
-        var have = _engine.FindCompletedByPage(vm.Row.PageUrl, vm.Row.Episode);
-        if (have is null || !File.Exists(have.Path)) return "";
+        var have = OnDisk(vm.Row.PageUrl, vm.Row.Episode);
+        if (have is null) return "";
         return _text["series.have"];
     }
 
