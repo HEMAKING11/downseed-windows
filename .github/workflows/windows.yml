@@ -48,6 +48,16 @@ jobs:
       - name: Bindings exist
         run: python tools/bind-check.py .
 
+      - name: The a11y checker is the one the a11y team sent
+        shell: pwsh
+        run: |
+          # One checker, theirs, pinned. A file that drifted from the last one received is a build failure,
+          # not something to reconcile by hand: a green gate that means nothing is worse than a red one.
+          $pinned = (Get-Content tools/a11y-check.sha256 -Raw).Trim()
+          $actual = (Get-FileHash tools/a11y-check.py -Algorithm SHA256).Hash.ToLower()
+          if ($pinned -ne $actual) { Write-Host "a11y checker does not match the pinned copy: pinned=$pinned actual=$actual"; exit 1 }
+          Write-Host "a11y checker matches the pinned copy"
+
       - name: Accessibility gate
         run: python tools/a11y-check.py .
 

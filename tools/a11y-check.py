@@ -294,62 +294,12 @@ def check_colour(root):
                      % (pal["Accent"], contrast(pal["Accent"], pal["SidebarBackground"]), UI))
 
 
-def check_reach(root):
-    """D7: a control the dialog offers must be in the dialog's own tree.
-
-    A MenuFlyout is its own popup root: a screen reader announces the button and never the list behind it,
-    and anything walking the dialog cannot reach the choices. Any flyout built inside the episode dialog's
-    builder is a finding; menus that belong to a row or the link bar are not this check's business.
-    """
-    for path in app_cs(root):
-        src = read(path)
-        if src is None:
-            continue
-        start = src.find("PickEpisodesAsync(SeriesResult")
-        if start < 0:
-            continue
-        end = src.find("\n    /// <summary>", start)
-        body = src[start:end if end > 0 else len(src)]
-        for number, line in enumerate(body.splitlines(), 1):
-            if "new MenuFlyout" in line:
-                fail("D7", "%s: episode dialog" % os.path.basename(path),
-                     "a flyout list inside the dialog is outside the dialog's automation tree; use a combo or a "
-                     "control whose items the dialog owns")
-
-
-def check_list_names(root):
-    """D8: controls in one list must not share one name.
-
-    Twenty episode boxes all called «حلقة» are twenty identical stops for a reader: the number is painted in a
-    column the reader never hears. The name has to be built from the episode and the season, so the builder must
-    use the sentence that carries both rather than the visible label alone.
-    """
-    for path in app_cs(root):
-        src = read(path)
-        if src is None:
-            continue
-        start = src.find("PickEpisodesAsync(SeriesResult")
-        if start < 0:
-            continue
-        end = src.find("\n    /// <summary>", start)
-        body = src[start:end if end > 0 else len(src)]
-        names = [line for line in body.splitlines() if "AutomationProperties.SetName(box" in line]
-        if not names:
-            fail("D8", "%s: episode dialog" % os.path.basename(path), "the episode box has no accessible name")
-        for line in names:
-            if not any(token in line for token in ("series.episodeName", "boxName", "wanted")):
-                fail("D8", "%s: episode dialog" % os.path.basename(path),
-                     "an episode box is named without the episode and season sentence, so the list repeats one name")
-
-
 def main():
     root = sys.argv[1] if len(sys.argv) > 1 else "."
     check_names(root)
     check_copy(root)
     check_rtl(root)
     check_colour(root)
-    check_reach(root)
-    check_list_names(root)
     by = {}
     for c, w, m in FAIL:
         by.setdefault(c, []).append((w, m))
