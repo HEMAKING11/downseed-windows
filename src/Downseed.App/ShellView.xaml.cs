@@ -1117,9 +1117,15 @@ public sealed partial class ShellView : UserControl
                     HorizontalAlignment = HorizontalAlignment.Stretch,
                     HorizontalContentAlignment = HorizontalAlignment.Left,
                 };
-                // The name is set here rather than left to the content: the content is now a panel of two
-                // pieces, and a control whose name is derived from a panel is a control a reader cannot use.
-                AutomationProperties.SetName(box, label);
+                // The name carries the episode and the season: twenty boxes all called «حلقة» tell a person
+                // tabbing through them nothing, because the number is painted in a column the reader never
+                // hears. The visible words stay as they are; the name is what distinguishes one from another.
+                var seasonName = series.Seasons.FirstOrDefault(x => x.Index == episode.SeasonIndex)?.Name ?? series.SeasonName;
+                if (seasonName.Length == 0) seasonName = _text["series.season"];
+                var boxName = episode.Numbered
+                    ? string.Format(_text["series.episodeName"], episode.Number, seasonName)
+                    : string.Format(_text["series.episodeName"], label, seasonName);
+                AutomationProperties.SetName(box, boxName);
                 var note = new TextBlock { FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Foreground = (Brush)Application.Current.Resources["ErrorText"] };
                 Grid.SetColumn(note, 2);
                 Button? escape = null;
@@ -1132,7 +1138,7 @@ public sealed partial class ShellView : UserControl
                     // and both carry the episode's name so the row is never skipped in silence.
                     box.IsEnabled = false;
                     labelText.Text = label + "  ·  " + _text["series.have"];
-                    AutomationProperties.SetName(box, label + " · " + _text["series.have"]);
+                    AutomationProperties.SetName(box, boxName + " · " + _text["series.have"]);
                     escape = new Button { Content = _text["series.again"], FontSize = 12, MinHeight = 28 };
                     AutomationProperties.SetName(escape, label + " · " + _text["series.again"]);
                     AutomationProperties.SetHelpText(escape, _text["series.haveHint"]);
@@ -1142,7 +1148,7 @@ public sealed partial class ShellView : UserControl
                         box.IsEnabled = true;
                         box.IsChecked = false;
                         labelText.Text = label;
-                        AutomationProperties.SetName(box, label);
+                        AutomationProperties.SetName(box, boxName);
                         escape!.Visibility = Visibility.Collapsed;
                     };
                 }

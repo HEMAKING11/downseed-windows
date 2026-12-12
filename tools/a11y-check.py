@@ -317,6 +317,31 @@ def check_reach(root):
                      "control whose items the dialog owns")
 
 
+def check_list_names(root):
+    """D8: controls in one list must not share one name.
+
+    Twenty episode boxes all called «حلقة» are twenty identical stops for a reader: the number is painted in a
+    column the reader never hears. The name has to be built from the episode and the season, so the builder must
+    use the sentence that carries both rather than the visible label alone.
+    """
+    for path in app_cs(root):
+        src = read(path)
+        if src is None:
+            continue
+        start = src.find("PickEpisodesAsync(SeriesResult")
+        if start < 0:
+            continue
+        end = src.find("\n    /// <summary>", start)
+        body = src[start:end if end > 0 else len(src)]
+        names = [line for line in body.splitlines() if "AutomationProperties.SetName(box" in line]
+        if not names:
+            fail("D8", "%s: episode dialog" % os.path.basename(path), "the episode box has no accessible name")
+        for line in names:
+            if "series.episodeName" not in line and "boxName" not in line:
+                fail("D8", "%s: episode dialog" % os.path.basename(path),
+                     "an episode box is named without the episode and season sentence, so the list repeats one name")
+
+
 def main():
     root = sys.argv[1] if len(sys.argv) > 1 else "."
     check_names(root)
@@ -324,6 +349,7 @@ def main():
     check_rtl(root)
     check_colour(root)
     check_reach(root)
+    check_list_names(root)
     by = {}
     for c, w, m in FAIL:
         by.setdefault(c, []).append((w, m))
