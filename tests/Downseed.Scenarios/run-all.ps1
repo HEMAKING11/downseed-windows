@@ -78,17 +78,22 @@ if ($Focus -eq 'yes') {
     if ($Only -and $Only -ne 'all') {
         Step 'engine scenarios' { & $ScenariosExe --out $OutDir --only $Only }
     }
+    # Which one window case this focused run is. A named window case runs alone; anything else means the
+    # retarget baseline, so a focused run can never quietly become two cases or none.
+    $windowCases = @('save-path-retarget-settings', 'picker-confirm', 'settings-picker-route')
+    $focusOnly = 'save-path-retarget-settings'
+    foreach ($case in $windowCases) { if ($Only -eq $case) { $focusOnly = $case } }
     $focusApp = Join-Path (Resolve-Path $PublishDir -ErrorAction SilentlyContinue).Path 'Downseed.exe'
     if (Test-Path $focusApp) {
-        Step 'save-path retarget smoke' { & (Join-Path $here 'batch-rules.ps1') -PublishDir $PublishDir -OutDir $OutDir -MaxWaitSeconds 420 -Only 'save-path-retarget-settings' }
+        Step ('window case: ' + $focusOnly) { & (Join-Path $here 'batch-rules.ps1') -PublishDir $PublishDir -OutDir $OutDir -MaxWaitSeconds 420 -Only $focusOnly }
         # Exactly one fixture, or this was not the run that was authorized. Read the artifact back and fail the
         # step if a second scenario, or a different one, is in it.
         $batchFile = Join-Path $OutDir 'batch-rules.json'
         if (Test-Path $batchFile) {
             $batchDoc = Get-Content $batchFile -Raw | ConvertFrom-Json
             $ranNames = @($batchDoc.scenarios | ForEach-Object { $_.Name })
-            if ($ranNames.Count -ne 1 -or $ranNames[0] -ne 'save-path-retarget-settings') {
-                throw ('the focused run was to be one fixture (save-path-retarget-settings) and the artifact holds ' + $ranNames.Count + ': ' + ($ranNames -join ', '))
+            if ($ranNames.Count -ne 1 -or $ranNames[0] -ne $focusOnly) {
+                throw ('the focused run was to be one case (' + $focusOnly + ') and the artifact holds ' + $ranNames.Count + ': ' + ($ranNames -join ', '))
             }
             Write-Host ('one fixture only: ' + $ranNames[0])
         } else {
