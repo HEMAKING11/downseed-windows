@@ -1056,12 +1056,11 @@ public sealed partial class ShellView : UserControl
                     ? string.Format(_text["series.seasonAll"], all.Count)
                     : string.Format(_text["series.picked"], chosen, all.Count))
                   + " · " + second;
-            AutomationProperties.SetName(footerButton, footer.Text);
-            // The line is a button, so its own text is not its name: the name has to carry both what the
-            // press does and the count it is showing, or a screen reader hears "pick all" and nothing else.
-            // The line is one press that takes the whole season or gives it back, and it says which it will do.
-            // The toggle says what it will do to the selection, not what it takes away: «اختار حلقات معينة»
-            // is how a person who wants three episodes gets there, «شيل الكل» read like a destructive act.
+            // One name write, and only when it changes. The old shape wrote the button's name twice in a
+            // single refresh - once the plain line, once with the toggle's words - and every write is an
+            // automation property change raised while the tree is being updated. The line is a button, so its
+            // own text is not its name: the name carries what the press does and the count it shows. The toggle
+            // says what it will do to the selection, not what it takes away.
             // Only what changes is in the name: the season count is a fixed fact already in the text, and hearing
             // it again every time focus lands here is noise on top of the live region.
             var footerName = allTicked
