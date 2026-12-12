@@ -41,7 +41,6 @@ public sealed partial class ShellView : UserControl
             Folder = string.IsNullOrWhiteSpace(_saved.Folder)
                 ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads", "Downseed")
                 : _saved.Folder,
-            Connections = _saved.Connections,
             FilesAtOnce = _saved.FilesAtOnce,
         };
         _engine = new DownloadManager(_settings);
@@ -381,7 +380,6 @@ public sealed partial class ShellView : UserControl
         SettingsTitle.Text = _text["settings.title"];
         SettingsFolderLabel.Text = _text["settings.folder"];
         SettingsLanguageLabel.Text = _text["settings.language"];
-        SettingsConnectionsLabel.Text = _text["settings.connections"];
         SettingsFilesLabel.Text = _text["settings.filesAtOnce"];
         FolderButton.Content = _text["settings.folder.change"];
         AutomationProperties.SetName(NavDownloads, _text["nav.downloads"]);
@@ -394,7 +392,6 @@ public sealed partial class ShellView : UserControl
         AutomationProperties.SetName(RowsList, _text["downloads.title"]);
         AutomationProperties.SetName(FolderLine, _text["folder.open"]);
         AutomationProperties.SetName(QualityBox, _text["quality.more"]);
-        AutomationProperties.SetName(ConnectionsBox, _text["settings.connections"]);
         AutomationProperties.SetName(FilesBox, _text["settings.filesAtOnce"]);
         AutomationProperties.SetName(FolderButton, _text["settings.folder.change"]);
         // The hover text is the same words as the name; both come from the catalogue, or an English
@@ -411,7 +408,6 @@ public sealed partial class ShellView : UserControl
         AdvancedWarning.Text = _text["settings.advancedWarning"];
         FolderText.Text = _settings.Folder;
         UpdateFolderLine();
-        ConnectionsBox.Value = _settings.Connections;
         FilesBox.Value = _settings.FilesAtOnce;
 
         ArabicButton.Content = "العربية";
@@ -2243,14 +2239,13 @@ public sealed partial class ShellView : UserControl
     /// </summary>
     private void AdvancedSetting_Changed(NumberBox sender, NumberBoxValueChangedEventArgs args)
     {
-        if (double.IsNaN(ConnectionsBox.Value) || double.IsNaN(FilesBox.Value)) return;
+        if (double.IsNaN(FilesBox.Value)) return;
         _settings = _settings with
         {
-            Connections = (int)Math.Clamp(ConnectionsBox.Value, 1, 16),
             FilesAtOnce = (int)Math.Clamp(FilesBox.Value, 1, 6),
         };
         _engine.ApplySettings(_settings);
-        _saved = _saved with { Connections = _settings.Connections, FilesAtOnce = _settings.FilesAtOnce };
+        _saved = _saved with { FilesAtOnce = _settings.FilesAtOnce };
         ReportSave(SettingsStore.Save(_saved));
     }
 

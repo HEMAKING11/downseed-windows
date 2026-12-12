@@ -303,10 +303,6 @@
               <StackPanel Spacing="12">
                 <TextBlock x:Name="AdvancedWarning" FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" />
                 <StackPanel Spacing="4">
-                  <TextBlock x:Name="SettingsConnectionsLabel" FontSize="12" Foreground="{StaticResource TextSecondary}" />
-                  <NumberBox AutomationProperties.Name="عدد الاتصالات" FontFamily="Segoe UI Variable Text, Segoe UI" x:Name="ConnectionsBox" Minimum="1" Maximum="16" SpinButtonPlacementMode="Compact" Width="140" HorizontalAlignment="Left" ValueChanged="AdvancedSetting_Changed" />
-                </StackPanel>
-                <StackPanel Spacing="4">
                   <TextBlock x:Name="SettingsFilesLabel" FontSize="12" Foreground="{StaticResource TextSecondary}" />
                   <NumberBox AutomationProperties.Name="عدد الملفات في نفس الوقت" FontFamily="Segoe UI Variable Text, Segoe UI" x:Name="FilesBox" Minimum="1" Maximum="6" SpinButtonPlacementMode="Compact" Width="140" HorizontalAlignment="Left" ValueChanged="AdvancedSetting_Changed" />
                 </StackPanel>
