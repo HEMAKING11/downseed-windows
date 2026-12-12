@@ -396,7 +396,7 @@ function Invoke-Pass([string]$lang) {
     Begin-Task 'S2-clear-all'
     & {
     try {
-        $clear = BtnLike $script:window @('شيل الكل', 'Clear')
+        $clear = BtnLike $script:window @('اختار حلقات معينة', 'شيل الكل', 'Choose episodes', 'Clear')
         Ev 'state' 'the clear-all control' ($(if ($clear) { $clear.Current.Name } else { 'not found' }))
         [void](Press-And-Watch $script:window $clear 'clear every tick')
         Start-Sleep -Milliseconds 1200
