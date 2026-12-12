@@ -46,7 +46,9 @@ jobs:
           Write-Host ("exit code: {0}" -f $p.ExitCode)
           Get-ChildItem $dir -File | ForEach-Object { Write-Host ("{0}: {1} bytes" -f $_.Name, $_.Length) }
           $log = Join-Path $dir 'downseed-shot.log'
-          if (Test-Path $log) { Get-Content $log | Write-Host } else { Write-Host 'no log written' }
+          # The log is never echoed here. This job log is public, and echoing it before the scan below would
+          # publish whatever the app wrote, path or address included. The artifact carries it after the scan.
+          if (Test-Path $log) { Write-Host ("log lines: {0}" -f (Get-Content $log).Count) } else { Write-Host 'no log written' }
 
       - name: The run left what it promised
         shell: pwsh
@@ -60,7 +62,17 @@ jobs:
             if ($log -notmatch [regex]::Escape($needle)) { throw "the log never said: $needle" }
           }
           if ($log -notmatch 'field=https://example\.invalid/') { throw 'the selected result did not leave a fake address in the field' }
-          Write-Host 'four stills, four log lines, a fake address, and the engine never started'
+          # The frame is the page, not a canvas around it: every still must be exactly the size the app reported.
+          $frame = [regex]::Match($log, 'frame captured root=(\d+)x(\d+)')
+          if (-not $frame.Success) { throw 'the log never said what size the frame was' }
+          $wantW = [int]$frame.Groups[1].Value; $wantH = [int]$frame.Groups[2].Value
+          Add-Type -AssemblyName System.Drawing
+          foreach ($still in $stills) {
+            $img = [System.Drawing.Image]::FromFile((Join-Path $dir $still))
+            try { if ($img.Width -ne $wantW -or $img.Height -ne $wantH) { throw ("{0} is {1}x{2}, the page was {3}x{4}" -f $still, $img.Width, $img.Height, $wantW, $wantH) } }
+            finally { $img.Dispose() }
+          }
+          Write-Host ("four stills at {0}x{1}, four log lines, a fake address, and the engine never started" -f $wantW, $wantH)
 
       - name: The log is safe to publish
         # Its own step, before anything is uploaded: a real address or a machine path does not only fail the job,

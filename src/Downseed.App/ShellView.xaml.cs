@@ -716,10 +716,15 @@ public sealed partial class ShellView : UserControl
         // The word comes from the saved page's own first title, so the harness carries no sample text of its own.
         var word = _mockSource.FirstTitle ?? "hayba";
 
+        // The frame's own geometry, before anything is captured: a still padded past the page or clipped below it
+        // is a measurement of the canvas, not of the window, and the run should be able to say so.
+        Diag.Log("search-mock: frame root=" + Math.Round(Root.ActualWidth) + "x" + Math.Round(Root.ActualHeight));
+
         // 1. Results, with focus already on the first row the moment they arrive.
         await RunSearchAsync(word);
         await Task.Delay(500);
         await CaptureAsync(Path.Combine(outDir, "20-search-results.png"));
+        Diag.Log("search-mock: frame captured root=" + Math.Round(Root.ActualWidth) + "x" + Math.Round(Root.ActualHeight));
         var focused = FocusManager.GetFocusedElement(Root.XamlRoot) as FrameworkElement;
         Diag.Log("search-mock: results status=" + _search.Status + " rows=" + _search.Rows.Count
             + " tabs=" + _search.Tabs.Count
