@@ -1,7 +1,8 @@
 ﻿param(
     [string]$PublishDir = 'publish',
     [string]$OutDir = 'usability-out',
-    [string]$LinkUrl = 'https://m.myseed.tv/selary/%d9%85%d8%b3%d9%84%d8%b3%d9%84-%d8%a7%d9%84%d9%87%d9%8a%d8%a8%d8%a9/'
+    [string]$LinkUrl = 'https://m.myseed.tv/selary/%d9%85%d8%b3%d9%84%d8%b3%d9%84-%d8%a7%d9%84%d9%87%d9%8a%d8%a8%d8%a9/',
+    [switch]$Keyboard
 )
 
 # Usability walk-through of the real app on a Windows runner. Every action is taken the way a person
@@ -63,8 +64,8 @@ try {
     $key = 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\Downseed.exe'
     New-Item -Path $key -Force | Out-Null
     New-ItemProperty -Path $key -Name DumpFolder -PropertyType ExpandString -Value $script:dumpDir -Force | Out-Null
-    New-ItemProperty -Path $key -Name DumpType -PropertyType DWord -Value 1 -Force | Out-Null
-    New-ItemProperty -Path $key -Name DumpCount -PropertyType DWord -Value 3 -Force | Out-Null
+    New-ItemProperty -Path $key -Name DumpType -PropertyType DWord -Value 2 -Force | Out-Null
+    New-ItemProperty -Path $key -Name DumpCount -PropertyType DWord -Value 1 -Force | Out-Null
     Add-Content -Path $script:logPath -Value ('LocalDumps set for Downseed.exe -> ' + $script:dumpDir) -Encoding UTF8
 } catch { Add-Content -Path $script:logPath -Value ('LocalDumps could not be set: ' + $_.Exception.Message) -Encoding UTF8 }
 $env:DOTNET_DbgEnableMiniDump = '1'
@@ -451,6 +452,27 @@ function Invoke-Pass([string]$lang) {
     try {
         $checks = Find-All $script:window ([System.Windows.Automation.ControlType]::CheckBox)
         $n = [Math]::Min(4, $checks.Count)
+        if ($Keyboard) {
+            # The same two ticks, without UI Automation's click: focus the first row and use the keyboard.
+            Ev 'state' 'input path' 'keyboard only: focus the first row, then Space and Tab'
+            try { $checks[0].SetFocus(); $script:keys++ } catch { Ev 'click' 'focus the first row' $_.Exception.Message $false }
+            Start-Sleep -Milliseconds 500
+            for ($k = 0; $k -lt $n; $k++) {
+                [System.Windows.Forms.SendKeys]::SendWait(' ')
+                $script:keys++
+                Ev 'click' ('space on row ' + ($k + 1)) 'sent a space to the focused row'
+                Start-Sleep -Milliseconds 700
+                Assert-Alive ('space on row ' + ($k + 1))
+                Ev 'screen' ('the dialog after the space on row ' + ($k + 1)) ((Texts $script:window) -join ' ~ ')
+                if ($k -eq 0) { Save-Frame '04-after-first-tick' }
+                if ($k -lt $n - 1) { [System.Windows.Forms.SendKeys]::SendWait('{TAB}'); $script:keys++; Start-Sleep -Milliseconds 300 }
+            }
+            $primary = BtnRegex $script:window '^نزّل( \d+)?$|^Download( \d+)?$'
+            if ($null -ne $primary) { Ev 'state' 'the primary after the keyboard ticks' ($primary.Current.Name + ' enabled=' + $primary.Current.IsEnabled) }
+            Save-Frame '05-three-ticked'
+            End-Task 'pass' ('keyboard ticks sent: ' + $n)
+            return
+        }
         for ($i = 0; $i -lt $n; $i++) {
             try { $checks[$i].GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle(); $script:clicks++; Ev 'click' ('tick row ' + ($i + 1)) 'toggled' } catch { if (-not $script:appDead) { Ev 'click' ('tick row ' + ($i + 1)) $_.Exception.Message $false } }
             Assert-Alive ('ticking row ' + ($i + 1))

@@ -4,6 +4,15 @@ on:
   push:
     branches: [usability/series-batch]
   workflow_dispatch:
+    inputs:
+      target_sha:
+        description: Commit of the app under test (empty = this branch)
+        required: false
+        default: ''
+      keyboard:
+        description: Drive the episode list with the keyboard instead of UI Automation
+        type: boolean
+        default: false
 
 jobs:
   batch:
@@ -11,6 +20,19 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+
+      - name: Keep the walk aside
+        shell: pwsh
+        run: Copy-Item tests\Downseed.Usability\usability-series.ps1 "$env:RUNNER_TEMP\walk.ps1"
+
+      - name: Take the commit under test
+        if: inputs.target_sha != ''
+        shell: pwsh
+        run: |
+          git fetch --depth 1 origin ${{ inputs.target_sha }}
+          git checkout --force FETCH_HEAD
+          Copy-Item "$env:RUNNER_TEMP\walk.ps1" tests\Downseed.Usability\usability-series.ps1
+          git log --oneline -1
 
       - uses: actions/setup-dotnet@v4
         with:
@@ -25,7 +47,9 @@ jobs:
       - name: Walk the bulk series flow like a first-time user
         shell: pwsh
         run: |
-          powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File tests\Downseed.Usability\usability-series.ps1 -PublishDir publish -OutDir series-out
+          $extra = @()
+          if ('${{ inputs.keyboard }}' -eq 'true') { $extra += '-Keyboard' }
+          powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File tests\Downseed.Usability\usability-series.ps1 -PublishDir publish -OutDir series-out @extra
 
       - uses: actions/upload-artifact@v4
         if: always()
