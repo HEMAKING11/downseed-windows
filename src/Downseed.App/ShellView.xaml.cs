@@ -88,6 +88,20 @@ public sealed partial class ShellView : UserControl
         RefreshEmptyState();
 
         Diag.Log("engine started, rows=" + _rows.Count);
+        if (App.PickerDiag)
+        {
+            try
+            {
+                await PickerDiagnosticAsync();
+            }
+            catch (Exception ex)
+            {
+                Diag.Log("PICKER DIAG FAILED: " + ex);
+                Application.Current.Exit();
+            }
+            return;
+        }
+
         if (App.FilmDir is { Length: > 0 } filmDir)
         {
             try
@@ -1907,6 +1921,35 @@ public sealed partial class ShellView : UserControl
 
     private bool ClickByTag(string tag) => ClickWhere(b => b.Tag as string == tag);
 
+    /// <summary>Which of the two it is: the picker never comes up, or it comes up somewhere no eye can reach.</summary>
+    private async Task PickerDiagnosticAsync()
+    {
+        ShowPage("settings");
+        await Task.Delay(800);
+        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(Host);
+        var pos = Host.AppWindow.Position;
+        var size = Host.AppWindow.Size;
+        Diag.Log("picker diag: hwnd=" + hwnd + " app=" + pos.X + "," + pos.Y + " " + size.Width + "x" + size.Height
+                 + " screen=" + Native.GetSystemMetrics(0) + "x" + Native.GetSystemMetrics(1));
+
+        var picker = new FolderPicker();
+        picker.FileTypeFilter.Add("*");
+        WinRT.Interop.InitializeWithWindow.Initialize(picker, hwnd);
+        var task = picker.PickSingleFolderAsync().AsTask();
+        Diag.Log("picker diag: asked, task null=" + (task is null));
+
+        for (var i = 0; i < 14 && !task.IsCompleted; i++)
+        {
+            await Task.Delay(500);
+            Diag.Log("picker diag: t=" + ((i + 1) * 500) + "ms " + Native.DescribeWindows());
+        }
+        if (task.IsCompleted)
+            Diag.Log("picker diag: returned " + (task.Result is null ? "null (cancelled or refused)" : task.Result.Path));
+        else
+            Diag.Log("picker diag: still open after 7s, windows now " + Native.DescribeWindows());
+        Application.Current.Exit();
+    }
+
     private async Task<bool> WaitAndClickByTagAsync(string tag, int timeoutMs)
     {
         var deadline = DateTimeOffset.Now.AddMilliseconds(timeoutMs);
@@ -1920,6 +1963,7 @@ public sealed partial class ShellView : UserControl
             await Task.Delay(200);
         }
         Diag.Log("film: no button tagged " + tag + "; saw " + string.Join(", ", seen));
+        Diag.Log("film: rows " + string.Join(" | ", _rows.Select(r => r.Id + "=" + r.Row.State + "/" + r.PrimaryAction + "/" + r.Row.NoteCode)));
         return false;
     }
 

@@ -67,6 +67,17 @@ jobs:
           $log = Join-Path $env:TEMP 'downseed-shot.log'
           if (Test-Path $log) { Copy-Item $log (Join-Path $dir 'shot.log'); Get-Content $log | Write-Host }
 
+      - name: Folder picker diagnosis
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $exe = (Resolve-Path publish\Downseed.exe).Path
+          $log = Join-Path $env:TEMP 'downseed-shot.log'
+          Remove-Item $log -ErrorAction SilentlyContinue
+          $p = Start-Process -FilePath $exe -ArgumentList @('--picker-diag') -PassThru
+          if (-not $p.WaitForExit(60000)) { $p.Kill(); Write-Host 'picker diag was killed at 60s' }
+          if (Test-Path $log) { Copy-Item $log 'shots\picker.log' -Force; Get-Content $log | Write-Host } else { Write-Host 'no log written' }
+
       - name: Real chain against the site
         shell: pwsh
         run: |

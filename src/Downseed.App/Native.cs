@@ -1,0 +1,42 @@
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
+
+namespace Downseed.App;
+
+/// <summary>Just enough of user32 to say where this process's windows are.</summary>
+internal static class Native
+{
+    [StructLayout(LayoutKind.Sequential)]
+    private struct RECT { public int Left, Top, Right, Bottom; }
+
+    private delegate bool EnumProc(IntPtr hWnd, IntPtr lParam);
+
+    [DllImport("user32.dll")] private static extern bool EnumWindows(EnumProc proc, IntPtr lParam);
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
+    [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hWnd);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr hWnd, StringBuilder name, int max);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr hWnd, StringBuilder name, int max);
+    [DllImport("user32.dll")] public static extern int GetSystemMetrics(int index);
+
+    public static string DescribeWindows()
+    {
+        var pid = (uint)Environment.ProcessId;
+        var parts = new List<string>();
+        EnumWindows((h, _) =>
+        {
+            GetWindowThreadProcessId(h, out var owner);
+            if (owner != pid) return true;
+            GetWindowRect(h, out var r);
+            var cls = new StringBuilder(64);
+            GetClassName(h, cls, 64);
+            var title = new StringBuilder(128);
+            GetWindowText(h, title, 128);
+            parts.Add("[" + cls + " '" + title + "' " + r.Left + "," + r.Top + " " + (r.Right - r.Left) + "x" + (r.Bottom - r.Top) + " vis=" + IsWindowVisible(h) + "]");
+            return true;
+        }, IntPtr.Zero);
+        return parts.Count == 0 ? "no windows for this process" : string.Join(" ", parts);
+    }
+}
