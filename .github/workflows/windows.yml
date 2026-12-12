@@ -127,14 +127,14 @@ jobs:
           if (Test-Path $log) { Copy-Item $log (Join-Path $film 'film.log') -Force; Get-Content $log | Write-Host }
 
       - name: Probe one link, every way the app reads it
-        if: ${{ vars.DOWNSEED_PROBE_URL != '' }}
         continue-on-error: true
         shell: pwsh
         run: |
+          if (-not $env:DOWNSEED_PROBE_URL) { Write-Host 'no probe url set'; exit 0 }
           $exe = (Resolve-Path publish\Downseed.exe).Path
           $log = Join-Path $env:TEMP 'downseed-shot.log'
           Remove-Item $log -ErrorAction SilentlyContinue
-          $p = Start-Process -FilePath $exe -ArgumentList @('--probe', '${{ vars.DOWNSEED_PROBE_URL }}') -PassThru
+          $p = Start-Process -FilePath $exe -ArgumentList @('--probe', $env:DOWNSEED_PROBE_URL) -PassThru
           if (-not $p.WaitForExit(180000)) { $p.Kill(); Write-Host 'probe was killed at 180s' }
           if (Test-Path $log) { Get-Content $log | Write-Host }
 
