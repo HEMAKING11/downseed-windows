@@ -584,107 +584,301 @@ public sealed partial class ShellView : UserControl
         if (!outcome.Ok || series is null) return false;
         if (series.Episodes.Count == 0 && series.Seasons.Count == 0) return false;
 
-        // A link to one episode is not a question: it resolves to that episode, without a list to choose from.
-        var picked = series.ActiveEpisodeUrl.Length > 0
-            ? series.Episodes.FirstOrDefault(e => string.Equals(e.Url, series.ActiveEpisodeUrl, StringComparison.OrdinalIgnoreCase))
-              ?? new EpisodeInfo(0, series.PageTitle, series.ActiveEpisodeUrl, 0, series.SeasonName)
-            : await PickEpisodeAsync(series);
-        if (picked is null) return true;
-
-        var episodeUrl = picked.Url;
-        var episodeNumber = picked.Number;
-        var seasonNumber = series.Seasons.FirstOrDefault(x => x.Index == picked.SeasonIndex)?.Number ?? 0;
-        var label = seasonNumber > 0 && episodeNumber > 0
-            ? "S" + seasonNumber.ToString("00") + "E" + episodeNumber.ToString("00")
-            : "";
-
-        Diag.Log("series: picked url=" + episodeUrl + " season=" + seasonNumber + " episode=" + episodeNumber + " label=" + label);
-        var episode = await _site.ScanAsync(episodeUrl);
-        Diag.Log("series: episode scan ok=" + episode.Ok + " kind=" + episode.Kind + " why=" + episode.Message);
-        if (!episode.Ok || episode.Result is null)
+        // A season page can name only the season it shows, and its own HTML can carry a short list. Both are
+        // widened here, before the screen says anything about how many episodes there are.
+        if (series.Seasons.Count == 1 && series.SeasonSource == SeasonListSource.Named)
         {
-            var (title, body) = ScanProblem(episode);
-            await ShowMessageAsync(body, title);
+            var wider = await _series.WithEverySeasonAsync(series);
+            if (wider.Ok && wider.Result is not null && wider.Result.Seasons.Count > series.Seasons.Count)
+            {
+                Diag.Log("series: widened seasons " + series.Seasons.Count + " -> " + wider.Result.Seasons.Count);
+                series = wider.Result;
+            }
+        }
+        if (series.ActiveEpisodeUrl.Length == 0 && series.Episodes.Count > 0)
+        {
+            var filled = await _series.WithEpisodesAsync(series);
+            if (filled.Ok && filled.Result is not null && filled.Result.Episodes.Count > series.Episodes.Count)
+            {
+                Diag.Log("series: episodes filled " + series.Episodes.Count + " -> " + filled.Result.Episodes.Count);
+                series = filled.Result;
+            }
+        }
+
+        // A link to one episode is not a question: it resolves to that episode, without a list to choose from.
+        if (series.ActiveEpisodeUrl.Length > 0)
+        {
+            var one = series.Episodes.FirstOrDefault(e => string.Equals(e.Url, series.ActiveEpisodeUrl, StringComparison.OrdinalIgnoreCase))
+                      ?? new EpisodeInfo(0, series.PageTitle, series.ActiveEpisodeUrl, 0, series.SeasonName);
+            var seasonOf = series.Seasons.FirstOrDefault(x => x.Index == one.SeasonIndex)?.Number ?? 0;
+            await StartEpisodesAsync(series, new List<EpisodePick> { new(one, null, seasonOf) }, one.Url);
             return true;
         }
 
-        var quality = await PickQualityAsync(episode.Result);
-        if (quality is null) return true;
-
-        await _engine.AddAsync(new DownloadRequest
-        {
-            Url = quality.DirectUrl,
-            PageUrl = episode.Result.PageUrl,
-            Title = episode.Result.Title,
-            Quality = quality.Quality,
-            Referer = quality.Referer,
-            ExpectedSize = quality.SizeBytes,
-            Folder = _settings.Folder,
-            PosterUrl = episode.Result.Poster,
-            GroupKey = series.Title,
-            Season = seasonNumber > 0 ? seasonNumber : null,
-            Episode = episodeNumber,
-            EpisodeLabel = label,
-        });
-        LinkBox.Text = "";
-        _pastedUrl = null;
+        var picks = await PickEpisodesAsync(series);
+        if (picks is null || picks.Count == 0) return true;
+        await StartEpisodesAsync(series, picks, "");
         return true;
     }
 
-    /// <summary>The episodes the page lists, with its own seasons when it names more than one.</summary>
-    private async Task<EpisodeInfo?> PickEpisodeAsync(SeriesResult series)
+    /// <summary>
+    /// Queue every episode that was picked. The batch is one decision, so the rows appear together and each
+    /// carries its own season, episode and label.
+    /// </summary>
+    private async Task StartEpisodesAsync(SeriesResult series, List<EpisodePick> picks, string directUrl)
     {
-        var episodes = series.Episodes.ToList();
-        var panel = new StackPanel { Spacing = 4 };
-        var radios = new List<RadioButton>();
-
-        void Fill(IReadOnlyList<EpisodeInfo> rows)
+        foreach (var pick in picks)
         {
-            panel.Children.Clear();
-            radios.Clear();
-            if (rows.Count == 0)
+            var episodeUrl = pick.Episode.Url;
+            var episodeNumber = pick.Episode.Number;
+            var seasonNumber = pick.SeasonNumber;
+
+            QualityLink? link = pick.Link;
+            ScanResult? scanned = null;
+            if (link is null || directUrl.Length > 0)
             {
-                panel.Children.Add(new TextBlock { Text = _text["series.noEpisodes"], FontSize = 12, TextWrapping = TextWrapping.Wrap });
-                return;
+                var episode = await _site.ScanAsync(episodeUrl);
+                Diag.Log("series: episode scan ok=" + episode.Ok + " kind=" + episode.Kind + " why=" + episode.Message);
+                if (!episode.Ok || episode.Result is null)
+                {
+                    var (title, body) = ScanProblem(episode);
+                    await ShowMessageAsync(body, title);
+                    continue;
+                }
+                scanned = episode.Result;
+                link = scanned.Links.FirstOrDefault();
+                if (link is null) continue;
             }
-            foreach (var row in rows)
+
+            var label = seasonNumber > 0 && episodeNumber > 0
+                ? "S" + seasonNumber.ToString("00") + "E" + episodeNumber.ToString("00")
+                : "";
+            Diag.Log("series: queue url=" + episodeUrl + " season=" + seasonNumber + " episode=" + episodeNumber + " label=" + label + " quality=" + link.Quality);
+            await _engine.AddAsync(new DownloadRequest
             {
-                var label = (row.SeasonLabel.Length > 0 ? row.SeasonLabel + " · " : "") + (row.Numbered ? _text["series.episode"] + " " + row.Number : row.Title);
-                // What the engine already has, answered by the page key and nothing else.
-                var have = _engine.FindCompletedByPage(row.Url);
-                if (have is not null) label += "  ·  " + _text["series.have"];
-                var radio = new RadioButton { Content = label, Tag = row, GroupName = "episode", FontSize = 13 };
-                radios.Add(radio);
-                panel.Children.Add(radio);
+                Url = link.DirectUrl,
+                PageUrl = scanned?.PageUrl ?? episodeUrl,
+                Title = scanned?.Title ?? series.Title,
+                Quality = link.Quality,
+                Referer = link.Referer,
+                ExpectedSize = link.SizeBytes,
+                Folder = _settings.Folder,
+                PosterUrl = scanned?.Poster ?? series.Poster,
+                GroupKey = series.Title,
+                Season = seasonNumber > 0 ? seasonNumber : null,
+                Episode = episodeNumber,
+                EpisodeLabel = label,
+            });
+        }
+        LinkBox.Text = "";
+        _pastedUrl = null;
+    }
+
+    /// <summary>One episode, the quality chosen for it, and which season it belongs to.</summary>
+    private sealed record EpisodePick(EpisodeInfo Episode, QualityLink Link, int SeasonNumber);
+
+    /// <summary>
+    /// The episode list as a batch: tick what you want, one quality for all of it, and a primary that says
+    /// how many and how big before it starts anything. A row whose episode is already on disk is unticked and
+    /// disabled, with its own way back in for the day he wants a second copy.
+    /// </summary>
+    private async Task<List<EpisodePick>?> PickEpisodesAsync(SeriesResult series)
+    {
+        var panel = new StackPanel { Spacing = 4 };
+        var rows = new List<(EpisodeInfo Episode, CheckBox Box, Button? Escape)>();
+        var sizes = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+        var qualities = new Dictionary<string, IReadOnlyList<QualityLink>>(StringComparer.OrdinalIgnoreCase);
+        var ticked = new List<EpisodeInfo>();
+        var loading = new TextBlock { Text = "", FontSize = 12, Foreground = (Brush)Application.Current.Resources["TextSecondary"], TextWrapping = TextWrapping.Wrap };
+        var footer = new TextBlock { FontSize = 12, Foreground = (Brush)Application.Current.Resources["TextPrimary"], TextWrapping = TextWrapping.Wrap };
+        var qualityBox = new ComboBox { FontSize = 13, HorizontalAlignment = HorizontalAlignment.Stretch, IsEnabled = false };
+        var qualityRow = new StackPanel { Spacing = 4, Visibility = Visibility.Collapsed };
+        qualityRow.Children.Add(new TextBlock { Text = _text["series.quality"], FontSize = 12, Foreground = (Brush)Application.Current.Resources["TextSecondary"] });
+        qualityRow.Children.Add(qualityBox);
+
+        ContentDialog? dialog = null;
+        var gate = new SemaphoreSlim(3);
+
+        async Task<IReadOnlyList<QualityLink>> QualitiesOf(string url)
+        {
+            if (qualities.TryGetValue(url, out var known)) return known;
+            await gate.WaitAsync();
+            try
+            {
+                if (qualities.TryGetValue(url, out known)) return known;
+                var scan = await _site.ScanAsync(url);
+                var links = scan.Ok && scan.Result is not null ? scan.Result.Links : Array.Empty<QualityLink>();
+                qualities[url] = links;
+                return links;
             }
-            radios[0].IsChecked = true;
+            finally
+            {
+                gate.Release();
+            }
         }
 
-        Fill(episodes);
+        void RefreshFooter()
+        {
+            var count = ticked.Count;
+            var chosen = qualityBox.SelectedItem as string ?? "";
+            long total = 0;
+            var known = 0;
+            foreach (var episode in ticked)
+            {
+                if (!qualities.TryGetValue(episode.Url, out var links) || links.Count == 0) continue;
+                var link = chosen.Length > 0
+                    ? links.FirstOrDefault(l => string.Equals(l.Quality, chosen, StringComparison.OrdinalIgnoreCase))
+                    : links[0];
+                if (link is null) continue;
+                total += link.SizeBytes;
+                known++;
+            }
+            footer.Text = count == 0
+                ? _text["series.pickNothing"]
+                : string.Format(_text["series.picked"], count, known > 0 ? Fmt.Size(total, _text.Language) : _text["series.calculating"]);
+            if (dialog is not null)
+            {
+                dialog.IsPrimaryButtonEnabled = count > 0 && qualityBox.SelectedIndex >= 0;
+                dialog.PrimaryButtonText = count == 0
+                    ? _text["series.download"]
+                    : string.Format(_text["series.downloadCount"], count);
+            }
+        }
 
-        var content = new StackPanel { Spacing = 10 };
+        async Task OnTick(EpisodeInfo episode, CheckBox box)
+        {
+            if (box.IsChecked == true)
+            {
+                if (!ticked.Contains(episode)) ticked.Add(episode);
+                var links = await QualitiesOf(episode.Url);
+                if (links.Count > 0 && qualityBox.Items.Count == 0)
+                {
+                    foreach (var link in links) qualityBox.Items.Add(link.Quality);
+                    qualityRow.Visibility = Visibility.Visible;
+                }
+            }
+            else
+            {
+                ticked.Remove(episode);
+            }
+            RefreshFooter();
+        }
+
+        void Fill(IReadOnlyList<EpisodeInfo> episodes)
+        {
+            panel.Children.Clear();
+            rows.Clear();
+            ticked.Clear();
+            if (episodes.Count == 0)
+            {
+                panel.Children.Add(new TextBlock { Text = _text["series.noEpisodes"], FontSize = 12, TextWrapping = TextWrapping.Wrap });
+                RefreshFooter();
+                return;
+            }
+            foreach (var episode in episodes)
+            {
+                var label = (episode.SeasonLabel.Length > 0 ? episode.SeasonLabel + " · " : "")
+                            + (episode.Numbered ? _text["series.episode"] + " " + episode.Number : episode.Title);
+                var have = _engine.FindCompletedByPage(episode.Url);
+                var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+                var box = new CheckBox { Content = label, FontSize = 13, Tag = episode, MinHeight = 28 };
+                Button? escape = null;
+                if (have is not null)
+                {
+                    // He already has it: unticked, disabled, and its own way to ask for another copy.
+                    box.IsEnabled = false;
+                    box.Content = label + "  ·  " + _text["series.have"];
+                    escape = new Button { Content = _text["series.again"], FontSize = 12, MinHeight = 28, Tag = episode };
+                    escape.Click += (_, _) =>
+                    {
+                        box.IsEnabled = true;
+                        box.IsChecked = false;
+                        box.Content = label;
+                        escape!.Visibility = Visibility.Collapsed;
+                    };
+                }
+                box.Click += async (_, _) => await OnTick(episode, box);
+                line.Children.Add(box);
+                if (escape is not null) line.Children.Add(escape);
+                panel.Children.Add(line);
+                rows.Add((episode, box, escape));
+            }
+            RefreshFooter();
+        }
+
+        Fill(series.Episodes);
+
+        var content = new StackPanel { Spacing = 12 };
         content.Children.Add(new TextBlock { Text = series.Title, FontSize = 12, Foreground = (Brush)Application.Current.Resources["TextSecondary"], TextWrapping = TextWrapping.Wrap });
+        content.Children.Add(loading);
 
+        // The season control says only what the site actually said. A page that names one season is not a
+        // series with one season, and a dropdown that pretends otherwise hides the rest of the show.
         if (series.Seasons.Count > 1)
         {
             var seasons = new ComboBox { FontSize = 13, HorizontalAlignment = HorizontalAlignment.Stretch };
             foreach (var season in series.Seasons) seasons.Items.Add(season.Name.Length > 0 ? season.Name : _text["series.season"] + " " + season.Number);
-            var selected = series.Seasons.FirstOrDefault(x => x.Selected) ?? series.Seasons[0];
-            seasons.SelectedIndex = Math.Max(0, series.Seasons.ToList().IndexOf(selected));
+            var current = series.Seasons.FirstOrDefault(x => x.Selected) ?? series.Seasons[0];
+            seasons.SelectedIndex = Math.Max(0, series.Seasons.ToList().IndexOf(current));
             seasons.SelectionChanged += async (_, _) =>
             {
                 var index = seasons.SelectedIndex;
                 if (index < 0 || index >= series.Seasons.Count) return;
+                if (ReferenceEquals(series.Seasons[index], current)) return;
+                current = series.Seasons[index];
+                // Nothing from the season he left may stay pressable while the new one loads.
+                seasons.IsEnabled = false;
+                panel.IsHitTestVisible = false;
+                panel.Opacity = 0.4;
+                loading.Text = _text["series.loadingSeason"];
                 var loaded = await _series.LoadSeasonAsync(series, series.Seasons[index]);
-                Diag.Log("series: season " + index + " ok=" + loaded.Ok + " episodes=" + loaded.Episodes.Count);
-                Fill(loaded.Ok ? loaded.Episodes : Array.Empty<EpisodeInfo>());
+                Diag.Log("series: season " + index + " ok=" + loaded.Ok + " load=" + loaded.Load + " episodes=" + loaded.Episodes.Count);
+                loading.Text = "";
+                panel.IsHitTestVisible = true;
+                panel.Opacity = 1;
+                seasons.IsEnabled = true;
+                if (loaded.Ok || loaded.Load == SeasonLoad.Empty)
+                {
+                    Fill(loaded.Episodes);
+                    return;
+                }
+                Fill(Array.Empty<EpisodeInfo>());
+                loading.Text = SeasonSentence(loaded.Load);
+                var retry = new Button { Content = _text["series.retry"], FontSize = 12, MinHeight = 28 };
+                retry.Click += (_, _) =>
+                {
+                    loading.Text = _text["series.loadingSeason"];
+                    seasons.SelectedIndex = index == 0 ? 1 : 0;   // move off, then back, to re-run the load
+                    seasons.SelectedIndex = index;
+                };
+                panel.Children.Insert(0, retry);
             };
             content.Children.Add(seasons);
         }
+        else if (series.SeasonSource == SeasonListSource.Named)
+        {
+            // The page names the season it shows and may have more: say so, and offer the series page.
+            var note = new StackPanel { Spacing = 4 };
+            note.Children.Add(new TextBlock { Text = _text["series.namedOnly"], FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = (Brush)Application.Current.Resources["TextSecondary"] });
+            if (series.SeriesUrl.Length > 0)
+            {
+                var open = new Button { Content = _text["series.openSeries"], FontSize = 12, MinHeight = 28 };
+                open.Click += (_, _) =>
+                {
+                    LinkBox.Text = series.SeriesUrl;
+                    _pastedUrl = series.SeriesUrl;
+                    dialog?.Hide();
+                };
+                note.Children.Add(open);
+            }
+            content.Children.Add(note);
+        }
 
-        content.Children.Add(new ScrollViewer { Content = panel, MaxHeight = 300, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+        content.Children.Add(new ScrollViewer { Content = panel, MaxHeight = 320, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+        content.Children.Add(qualityRow);
+        content.Children.Add(footer);
 
-        var dialog = new ContentDialog
+        dialog = new ContentDialog
         {
             XamlRoot = Root.XamlRoot,
             FlowDirection = Root.FlowDirection,
@@ -692,9 +886,12 @@ public sealed partial class ShellView : UserControl
             Content = content,
             PrimaryButtonText = _text["series.download"],
             CloseButtonText = _text["quality.cancel"],
-            DefaultButton = ContentDialogButton.Primary,
+            DefaultButton = ContentDialogButton.None,
+            IsPrimaryButtonEnabled = false,
         };
         StyleDialog(dialog);
+        qualityBox.SelectionChanged += (_, _) => RefreshFooter();
+        RefreshFooter();
 
         if (_dialogOpen) return null;
         _dialogOpen = true;
@@ -707,10 +904,33 @@ public sealed partial class ShellView : UserControl
         {
             _dialogOpen = false;
         }
-
         if (answer != ContentDialogResult.Primary) return null;
-        return radios.FirstOrDefault(r => r.IsChecked == true)?.Tag as EpisodeInfo;
+
+        var pickedQuality = qualityBox.SelectedItem as string ?? "";
+        var picks = new List<EpisodePick>();
+        foreach (var episode in ticked)
+        {
+            var links = qualities.TryGetValue(episode.Url, out var known) ? known : await QualitiesOf(episode.Url);
+            var link = links.FirstOrDefault(l => string.Equals(l.Quality, pickedQuality, StringComparison.OrdinalIgnoreCase)) ?? links.FirstOrDefault();
+            if (link is null) continue;
+            var seasonNumber = series.Seasons.FirstOrDefault(x => x.Index == episode.SeasonIndex)?.Number ?? 0;
+            picks.Add(new EpisodePick(episode, link, seasonNumber));
+        }
+        return picks.Count > 0 ? picks : null;
     }
+
+    /// <summary>One Arabic sentence per way a season load can end, and never "this season has no episodes".</summary>
+    private string SeasonSentence(SeasonLoad load) => load switch
+    {
+        SeasonLoad.NoToken => _text["season.noToken"],
+        SeasonLoad.Unauthorized => _text["season.unauthorized"],
+        SeasonLoad.Changed => _text["season.changed"],
+        SeasonLoad.Refused => _text["season.refused"],
+        SeasonLoad.Network => _text["season.network"],
+        SeasonLoad.NoSeason => _text["season.noSeason"],
+        SeasonLoad.Empty => _text["series.noEpisodes"],
+        _ => _text["season.network"],
+    };
 
     /// <summary>One visual language for every dialog: the app's surface, its accent, its quiet second button.</summary>
     private static void StyleDialog(ContentDialog dialog)

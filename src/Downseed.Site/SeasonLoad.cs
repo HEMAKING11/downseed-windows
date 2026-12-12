@@ -102,6 +102,64 @@ public static partial class SeriesPage
         return wider.Result.Seasons.Count > series.Seasons.Count ? wider : SeriesOutcome.Success(series);
     }
 
+    /// <summary>
+    /// The season's episodes as the site has them, from the page and the season request together.
+    ///
+    /// The page's own list is not always the season's whole list: measured on 2026-12-07 a season page
+    /// carried three rows in its HTML while the season request returned the rest, and the desktop app's own
+    /// capture of 2026-12-04 found the page with 48 rows against the request's 46. So neither source is
+    /// trusted alone. The page's row wins for a number it already shows, the request fills the numbers it
+    /// does not, and the result is ordered by number. Unnumbered rows keep their place after the numbered
+    /// ones and are deduplicated by address.
+    ///
+    /// The request needs two facts the page must have given: the season's own id and the token. When either
+    /// is missing the page comes back unchanged, so a caller keeps what it has and says what it knows rather
+    /// than showing a short list as if it were the whole season.
+    /// </summary>
+    public static async Task<SeriesOutcome> WithEpisodesAsync(ISiteHttp http, SeriesResult series, CancellationToken ct = default)
+    {
+        var season = series.Seasons.FirstOrDefault(s => s.Selected) ?? (series.Seasons.Count == 1 ? series.Seasons[0] : null);
+        if (season is null || season.Term.Length == 0 || series.CsrfToken.Length == 0) return SeriesOutcome.Success(series);
+
+        SeasonOutcome loaded;
+        try
+        {
+            loaded = await LoadSeasonAsync(http, series, season, ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            return SeriesOutcome.Success(series);
+        }
+        if (!loaded.Ok) return SeriesOutcome.Success(series);
+        return SeriesOutcome.Success(series with { Episodes = Merge(series.Episodes, loaded.Episodes) });
+    }
+
+    /// <summary>Both sources, the page's row winning for a number it already shows, ordered by number.</summary>
+    private static List<EpisodeInfo> Merge(IReadOnlyList<EpisodeInfo> page, IReadOnlyList<EpisodeInfo> loaded)
+    {
+        var numbered = new SortedDictionary<int, EpisodeInfo>();
+        var unnumbered = new List<EpisodeInfo>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var episode in page.Concat(loaded))
+        {
+            if (!seen.Add(episode.Url)) continue;
+            if (episode.Number > 0)
+            {
+                if (!numbered.ContainsKey(episode.Number)) numbered[episode.Number] = episode;
+                continue;
+            }
+            unnumbered.Add(episode);
+        }
+        var merged = new List<EpisodeInfo>(numbered.Count + unnumbered.Count);
+        merged.AddRange(numbered.Values);
+        merged.AddRange(unnumbered);
+        return merged;
+    }
+
     /// <summary>The season's episodes, from the facts a page gave: its address, its token and a season id.</summary>
     public static async Task<SeasonOutcome> LoadSeasonAsync(
         ISiteHttp http,

@@ -10,6 +10,9 @@ public interface ISeriesClient
 
     /// <summary>The series page's own season list when this page shows only the season it is on.</summary>
     Task<SeriesOutcome> WithEverySeasonAsync(SeriesResult series, CancellationToken ct = default);
+
+    /// <summary>The page's episodes, filled from the season request when the page itself shows none.</summary>
+    Task<SeriesOutcome> WithEpisodesAsync(SeriesResult series, CancellationToken ct = default);
 }
 
 /// <summary>
@@ -38,6 +41,12 @@ public sealed class SeriesClient : ISeriesClient, IDisposable
     {
         using var http = new SiteHttp(string.IsNullOrEmpty(_userAgent) ? DefaultUserAgent : _userAgent);
         return await SeriesPage.WithEverySeasonAsync(http, series, ct).ConfigureAwait(false);
+    }
+
+    public async Task<SeriesOutcome> WithEpisodesAsync(SeriesResult series, CancellationToken ct = default)
+    {
+        using var http = new SiteHttp(string.IsNullOrEmpty(_userAgent) ? DefaultUserAgent : _userAgent);
+        return await SeriesPage.WithEpisodesAsync(http, series, ct).ConfigureAwait(false);
     }
 
     private const string DefaultUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";

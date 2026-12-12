@@ -29,6 +29,17 @@ public sealed record EpisodeInfo(int Number, string Title, string Url, int Seaso
     public bool Titled => Title.Length > 0;
 }
 
+/// <summary>Where a page's season list came from, so a screen can say something true about its completeness.</summary>
+public enum SeasonListSource
+{
+    /// <summary>The page named no season at all.</summary>
+    None,
+    /// <summary>The site rendered its own season switcher: the list is the site's, as complete as the site makes it.</summary>
+    Switcher,
+    /// <summary>The page names only the season it shows. The site may have more seasons it never names here.</summary>
+    Named,
+}
+
 /// <summary>
 /// What a series page gave: the series title, the seasons it names, and the episodes it shows.
 /// The per-episode qualities stay with <see cref="ISiteClient"/>: this is the shape of the page, not of a download.
@@ -44,6 +55,7 @@ public sealed record EpisodeInfo(int Number, string Title, string Url, int Seaso
 /// <param name="Seasons">The seasons the page names, in its own order. Empty when it names none.</param>
 /// <param name="Episodes">The episodes the page shows, in its own order. Empty is a real answer, not a failure.</param>
 /// <param name="CsrfToken">The token the site's season request needs, as the page states it; "" when it states none.</param>
+/// <param name="SeasonSource">Whether the site listed the seasons itself, or the page only named the one it shows.</param>
 public sealed record SeriesResult(
     string Title,
     string PageTitle,
@@ -55,7 +67,8 @@ public sealed record SeriesResult(
     string ActiveEpisodeUrl,
     IReadOnlyList<SeasonInfo> Seasons,
     IReadOnlyList<EpisodeInfo> Episodes,
-    string CsrfToken = "")
+    string CsrfToken = "",
+    SeasonListSource SeasonSource = SeasonListSource.None)
 {
     /// <summary>True when the page named no season and showed no episode: an empty series, not a failure.</summary>
     public bool IsEmpty => Seasons.Count == 0 && Episodes.Count == 0;
@@ -128,11 +141,13 @@ public static partial class SeriesPage
         var seasonUrl = seasonCrumb?.Url ?? (IsSeasonPageTitle(pageTitle) ? pageUrl : "");
 
         var seasons = ReadSeasons(doc, pageUrl);
+        var source = seasons.Count > 0 ? SeasonListSource.Switcher : SeasonListSource.None;
         if (seasons.Count == 0 && seasonLabel.Length > 0)
         {
             // The switcher was not in the HTML: the one season the page names is the one it shows, and it
             // is a real answer rather than a list built from the wording.
             seasons.Add(new SeasonInfo(1, SeasonNumber(seasonLabel), seasonLabel, seasonUrl, "", true));
+            source = SeasonListSource.Named;
         }
         if (seasons.Count == 0 && HasEpisodeRows(doc, pageUrl))
         {
@@ -153,7 +168,7 @@ public static partial class SeriesPage
         var seriesUrl = SeriesUrlFrom(crumbs, pageUrl, title);
 
         return new SeriesResult(title, pageTitle, poster, pageUrl, seriesUrl, seasonUrl, seasonLabel, active,
-            seasons, episodes, CsrfTokenOf(doc));
+            seasons, episodes, CsrfTokenOf(doc), source);
     }
 
     /// <summary>The series title: the page's title with a season or episode clause the page appended cut off.</summary>
@@ -242,8 +257,85 @@ public static partial class SeriesPage
             var episodes = ReadEpisodeList(list, pageUrl, seasons, fallbackIndex, fallbackLabel);
             if (episodes.Count > 0) return episodes;
         }
-        return new List<EpisodeInfo>();
+        return ReadGuessedEpisodes(doc, pageUrl, seasons, fallbackIndex, fallbackLabel);
     }
+
+    /// <summary>
+    /// The episode rows when the site's own list class is gone. A list only counts with episode semantics:
+    /// three or more items on the page's own host, each carrying an episode word and its own number, outside
+    /// the page's furniture and outside a recommendation strip. A guessed list is worse than none, so every
+    /// one of those rules is required. Measured 2026-12-12 across fourteen live pages: the site's own class
+    /// was there every time, so this is for the day it is not.
+    /// </summary>
+    private static List<EpisodeInfo> ReadGuessedEpisodes(IDocument doc, string pageUrl, IReadOnlyList<SeasonInfo> seasons,
+        int fallbackIndex, string fallbackLabel)
+    {
+        List<IElement>? best = null;
+        foreach (var list in doc.QuerySelectorAll("ul, ol"))
+        {
+            if (Furniture(list)) continue;
+            var items = new List<IElement>();
+            var numbers = new List<int>();
+            foreach (var li in list.Children)
+            {
+                if (!string.Equals(li.LocalName, "li", StringComparison.OrdinalIgnoreCase)) continue;
+                var anchor = li.QuerySelector("a[href]");
+                if (anchor is null) continue;
+                var url = UrlUtils.Resolve(pageUrl, anchor.GetAttribute("href") ?? "");
+                if (!UrlUtils.IsHttp(url) || !UrlUtils.SameFamily(url, pageUrl)) continue;
+                var text = Html.Collapse(li.TextContent);
+                var path = Uri.UnescapeDataString(UrlUtils.Path(url));
+                var number = FirstNumber(text);
+                if (number == 0) number = FirstNumber(path);
+                if (number == 0) continue;
+                if (!NamesAnEpisode(text) && !NamesAnEpisode(path)) continue;
+                items.Add(li);
+                numbers.Add(number);
+            }
+            if (items.Count < 3) continue;
+            if (numbers.Distinct().Count() != numbers.Count) continue;
+            if (numbers.Max() - numbers.Min() > 2 * numbers.Count + 5) continue;
+            if (best is null || items.Count > best.Count) best = items;
+        }
+
+        var episodes = new List<EpisodeInfo>();
+        if (best is null) return episodes;
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var li in best)
+        {
+            var anchor = li.QuerySelector("a[href]");
+            if (anchor is null) continue;
+            var url = UrlUtils.Resolve(pageUrl, anchor.GetAttribute("href") ?? "");
+            if (!UrlUtils.IsHttp(url) || !seen.Add(url)) continue;
+            var (number, own) = NumberAndTitle(li);
+            episodes.Add(new EpisodeInfo(number, own, url, fallbackIndex, fallbackLabel));
+        }
+        return episodes;
+    }
+
+    /// <summary>True when the element or an ancestor is page furniture or a recommendation strip.</summary>
+    private static bool Furniture(IElement element)
+    {
+        for (var node = element; node is not null; node = node.ParentElement)
+        {
+            var tag = node.LocalName.ToLowerInvariant();
+            if (tag is "nav" or "header" or "footer" or "aside") return true;
+            if (Discovery.NoiseCtx.IsMatch(Html.ClassBlob(node) + " " + (node.Id ?? ""))) return true;
+        }
+        return false;
+    }
+
+    private static readonly Regex SmallNumber = new("(?<!\\d)(\\d{1,3})(?!\\d)", RegexOptions.Compiled);
+
+    /// <summary>The first one-to-three digit number: a year of four digits is not an episode number.</summary>
+    private static int FirstNumber(string? text)
+    {
+        var match = SmallNumber.Match(text ?? "");
+        return match.Success && int.TryParse(match.Groups[1].Value, out var value) ? value : 0;
+    }
+
+    private static bool NamesAnEpisode(string? text)
+        => EpisodeWords.Any(w => (text ?? "").Contains(w, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
     /// One list of episode rows. Shared with the season answer, whose body is the same &lt;li&gt; markup as
@@ -336,6 +428,14 @@ public static partial class SeriesPage
         return (number, title);
     }
 
+    /// <summary>The address without its query or fragment: what identifies the page itself.</summary>
+    private static string PathOnly(string url)
+    {
+        var cut = url.IndexOfAny(new[] { '?', '#' });
+        var path = cut >= 0 ? url[..cut] : url;
+        return path.TrimEnd('/');
+    }
+
     private static string ActiveEpisode(IDocument doc, string pageUrl)
     {
         foreach (var anchor in doc.QuerySelectorAll("ul.episodes__list a[href]"))
@@ -346,11 +446,13 @@ public static partial class SeriesPage
             var url = UrlUtils.Resolve(pageUrl, anchor.GetAttribute("href") ?? "");
             if (UrlUtils.IsHttp(url)) return url;
         }
-        var here = NormalizePage(pageUrl);
+        // The site appends a per-visit query string, so the address the page was read at and the address in
+        // its own list differ by more than the episode: compare the path, the way the page key does.
+        var here = PathOnly(pageUrl);
         foreach (var anchor in doc.QuerySelectorAll("ul.episodes__list a[href]"))
         {
             var url = UrlUtils.Resolve(pageUrl, anchor.GetAttribute("href") ?? "");
-            if (UrlUtils.IsHttp(url) && NormalizePage(url) == here) return url;
+            if (UrlUtils.IsHttp(url) && PathOnly(url) == here) return url;
         }
         return "";
     }
