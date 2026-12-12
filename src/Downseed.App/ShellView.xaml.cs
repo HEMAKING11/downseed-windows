@@ -2083,13 +2083,31 @@ public sealed partial class ShellView : UserControl
     {
         var row = await _engine.AddAsync(request);
         if (row.State is not (DownloadState.Paused or DownloadState.Failed)) return row;
-        if (row.CanResume && !row.CanRetry)
+        var wanted = string.IsNullOrWhiteSpace(request.Folder) ? _settings.Folder : request.Folder;
+        var outcome = Press.Decide(row.Folder, wanted, row.BytesDone, row.CanResume, row.CanRetry);
+        if (outcome == PressOutcome.PausedByPerson)
         {
             Diag.Log("press: existing row is paused by the person; left paused");
             BatchNote.Text = _text["press.alreadyPaused"];
             BatchNote.Visibility = Visibility.Visible;
             Say(BatchNote);
             return row;
+        }
+        if (outcome == PressOutcome.KeepOldFolder)
+        {
+            // Its bytes are where they are. Moving them is not this press's business and redirecting the row
+            // would strand them, so it continues where its data is and the window says which folder that is.
+            Diag.Log("press: bytes exist in the row's own folder; keeping it. bytes=" + row.BytesDone);
+            BatchNote.Text = _text["press.oldFolder"];
+            BatchNote.Visibility = Visibility.Visible;
+            Say(BatchNote);
+        }
+        if (outcome == PressOutcome.ReplaceEmpty)
+        {
+            // Nothing downloaded yet: the record is all that is there, and the person asked for another folder.
+            Diag.Log("press: empty row at another folder; replacing it");
+            await _engine.RemoveAsync(row.Id, keepFile: true);
+            return await _engine.AddAsync(request);
         }
         // Retry, never remove. The engine's restart clears the restore verdict, gives every budget back, keeps the
         // bytes already on disk and re-creates a folder that was blocked; removing the row instead would drop its
