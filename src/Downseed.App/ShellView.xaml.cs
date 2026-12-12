@@ -2154,6 +2154,9 @@ public sealed partial class ShellView : UserControl
             Say(BatchNote);
         }
         return after;
+    }
+
+    /// <summary>
     /// The other qualities the site lists for the episode this row belongs to, offered as a choice. Nothing is
     /// swapped on the person's behalf: the row keeps its reason, and a new row carries the quality they picked.
     /// </summary>
