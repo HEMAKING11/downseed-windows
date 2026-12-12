@@ -203,7 +203,7 @@ public sealed partial class ShellView : UserControl
     {
         if (_rows.Any(r => r.Id == row.Id)) return;
         _rows.Add(new DownloadRowVm(row, _text));
-        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => PaintRowWords());
+        QueuePaint();
         _ = PaintRowWordsLaterAsync();
     }
 
@@ -219,7 +219,7 @@ public sealed partial class ShellView : UserControl
         var existing = _rows.FirstOrDefault(r => r.Id == row.Id);
         if (existing is null) _rows.Add(new DownloadRowVm(row, _text));
         else existing.Apply(row);
-        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => PaintRowWords());
+        QueuePaint();
         // Free space is a fact about the disk, and the disk changes as bytes land: painting it once at start
         // left «مساحة فاضية» unchanged through a whole download. Once a second while anything moves, and once
         // more the moment a row settles.
@@ -237,6 +237,23 @@ public sealed partial class ShellView : UserControl
     /// paused, where its time would be. Done here rather than by a binding because a missed update leaves the
     /// row wordless, and a wordless paused row is the exact thing this is for.
     /// </summary>
+    private bool _paintQueued;
+
+    /// <summary>
+    /// One pending repaint at a time. A fast transfer raises a progress event many times a second, and queueing
+    /// a full tree walk for each of them is how a download turns into a stalled window.
+    /// </summary>
+    private void QueuePaint()
+    {
+        if (_paintQueued) return;
+        _paintQueued = true;
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            _paintQueued = false;
+            PaintRowWords();
+        });
+    }
+
     private void PaintRowWords()
     {
         for (var i = 0; i < _rows.Count; i++)
