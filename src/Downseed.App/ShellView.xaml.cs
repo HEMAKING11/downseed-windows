@@ -1150,7 +1150,10 @@ public sealed partial class ShellView : UserControl
             {
                 Id = "twenty-" + i,
                 Title = titles[i % titles.Length] + (i >= titles.Length ? " · " + (i + 1) : ""),
-                EpisodeLabel = titles[i % titles.Length].StartsWith("مسلسل") ? "S0" + (i % 2 + 1) + "E" + (i % 9 + 1) : "",
+                // Series rows here carry the episode number and no label, which is exactly what a row restored
+                // from queue.json has: the marker has to come from the number.
+                Episode = titles[i % titles.Length].StartsWith("مسلسل") ? i % 9 + 1 : 0,
+                EpisodeLabel = "",
                 Quality = i % 3 == 0 ? "1080p" : i % 3 == 1 ? "720p" : "480p",
                 State = state,
                 TotalBytes = total,
@@ -1354,6 +1357,7 @@ public sealed partial class ShellView : UserControl
             => new()
             {
                 Id = id, Title = title, Quality = quality, State = state, TotalBytes = total, BytesDone = done, SizeKnown = total > 0,
+                Episode = title.StartsWith("مسلسل") ? 7 : 0,
                 Progress = total > 0 ? (double)done / total : double.NaN, StatusKey = key, StatusLine = line,
                 ReasonArabic = reason, ReasonCode = reasonCode,
                 CanPause = false, CanResume = state == DownloadState.Failed, CanRetry = state == DownloadState.Failed,
@@ -1573,6 +1577,7 @@ public sealed partial class ShellView : UserControl
             => new()
             {
                 Id = id, Title = title, Quality = quality, State = state, TotalBytes = total, BytesDone = done, SizeKnown = total > 0,
+                Episode = title.StartsWith("مسلسل") ? 7 : 0,
                 BytesPerSecond = speed, TimeRemaining = speed > 1 ? TimeSpan.FromSeconds((total - done) / speed) : null,
                 Progress = total > 0 ? (double)done / total : double.NaN, StatusKey = key, StatusLine = line,
                 ReasonArabic = reason, ReasonCode = reasonCode,

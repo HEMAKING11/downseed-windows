@@ -43,7 +43,17 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     /// that has to trim at a narrow width still says which episode it is - the one thing a queue must not lose.
     /// The full title stays in the tooltip.
     /// </summary>
-    public string RowTitle => HasEpisodeLabel ? EpisodeLabel + " · " + Title : Title;
+    public string RowTitle => Marker.Length > 0 ? Marker + " · " + Title : Title;
+
+    /// <summary>
+    /// The episode marker, from the label when the row has one and from the season and episode numbers when it
+    /// does not - a row restored from the queue must say which episode it is just as a fresh row does.
+    /// </summary>
+    public string Marker => HasEpisodeLabel
+        ? EpisodeLabel
+        : _row.Episode > 0 ? "E" + _row.Episode : "";
+
+    public bool HasMarker => Marker.Length > 0;
 
     public string Quality => _row.Quality;
 
@@ -238,7 +248,7 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
 
     private static readonly string[] Names =
     {
-        nameof(Title), nameof(RowTitle), nameof(Quality), nameof(SizeText), nameof(ProgressValue), nameof(PercentText),
+        nameof(Title), nameof(RowTitle), nameof(Marker), nameof(HasMarker), nameof(Quality), nameof(SizeText), nameof(ProgressValue), nameof(PercentText),
         nameof(SpeedText), nameof(EtaText), nameof(HasSpeed), nameof(HasEta), nameof(StatusText), nameof(StatusTone),
         nameof(ShowPause), nameof(ShowResume), nameof(ShowRetry), nameof(ShowCancel), nameof(ShowOpenFolder),
         nameof(ShowProgressBar), nameof(ShowEmptyTrack), nameof(HasReasonRegion), nameof(BarFraction), nameof(IsActive), nameof(AttemptText), nameof(HasAttempt), nameof(ReasonText), nameof(HasReason),
