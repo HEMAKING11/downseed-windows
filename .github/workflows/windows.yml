@@ -127,6 +127,22 @@ jobs:
           Write-Host ("frames: " + (Get-ChildItem $film -Filter *.png).Count)
           if (Test-Path $log) { Copy-Item $log (Join-Path $film 'film.log') -Force; Get-Content $log | Write-Host }
 
+      # Two archives a person can actually use: extract one and double-click Downseed.exe.
+      - name: Prove the archive runs
+        shell: pwsh
+        run: |
+          $tmp = Join-Path $env:TEMP 'downseed-extracted'
+          Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
+          Expand-Archive -Path publish.zip -DestinationPath $tmp -Force
+          $exe = Join-Path $tmp 'Downseed.exe'
+          if (-not (Test-Path $exe)) { Write-Host "no Downseed.exe in the extracted archive"; exit 1 }
+          $shot = Join-Path $env:TEMP 'extracted.png'
+          Remove-Item $shot -ErrorAction SilentlyContinue
+          $p = Start-Process -FilePath $exe -ArgumentList @('--shot', $shot) -PassThru
+          if (-not $p.WaitForExit(60000)) { $p.Kill(); Write-Host 'the extracted app did not exit in 60s'; exit 1 }
+          if (-not (Test-Path $shot)) { Write-Host 'the extracted app wrote no frame'; exit 1 }
+          Write-Host ("extracted archive runs: wrote {0} bytes" -f (Get-Item $shot).Length)
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -136,3 +152,15 @@ jobs:
             publish-fx/**
             shots/**
           if-no-files-found: warn
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: downseed-selfcontained-zip
+          path: publish.zip
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: downseed-framework-dependent-zip
+          path: publish-fx.zip
+          if-no-files-found: error
