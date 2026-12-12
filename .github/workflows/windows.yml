@@ -61,7 +61,7 @@ jobs:
           $exe = (Resolve-Path publish\Downseed.exe).Path
           $p = Start-Process -FilePath $exe -ArgumentList @('--shots', $dir, '--lang', 'ar') -PassThru
           $deadline = (Get-Date).AddSeconds(150)
-          while ((Get-ChildItem $dir -Filter *.png).Count -lt 7 -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 500 }
+          while ((Get-ChildItem $dir -Filter *.png).Count -lt 9 -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 500 }
           if (-not $p.HasExited) { $p.WaitForExit(15000) | Out-Null; if (-not $p.HasExited) { $p.Kill() } }
           Get-ChildItem $dir -Filter *.png | ForEach-Object { Write-Host ("{0}: {1} bytes" -f $_.Name, $_.Length) }
           $log = Join-Path $env:TEMP 'downseed-shot.log'

@@ -99,102 +99,111 @@
                   <Setter Property="HorizontalContentAlignment" Value="Stretch" />
                   <Setter Property="Padding" Value="0" />
                   <Setter Property="MinHeight" Value="0" />
-                  <Setter Property="Margin" Value="0,0,0,6" />
+                  <Setter Property="Margin" Value="0" />
+                  <Setter Property="BorderBrush" Value="{StaticResource Line}" />
+                  <Setter Property="BorderThickness" Value="0,0,0,1" />
                   <Setter Property="Background" Value="Transparent" />
                 </Style>
               </ListView.ItemContainerStyle>
               <ListView.ItemTemplate>
                 <DataTemplate x:DataType="core:DownloadRowVm">
-                  <Border x:Name="Card" Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}" BorderThickness="1,1,1,0"
-                          CornerRadius="10" Padding="12,10,12,8" PointerEntered="Card_PointerEntered" PointerExited="Card_PointerExited"
-                          DoubleTapped="Card_DoubleTapped" RightTapped="Card_RightTapped" Height="80">
-                    <Grid RowSpacing="8">
-                      <Grid.RowDefinitions>
-                        <RowDefinition Height="*" />
-                        <RowDefinition Height="Auto" />
-                      </Grid.RowDefinitions>
+                  <!-- One line, 28px, fixed columns: a queue is text, and twenty of these fit where six cards did. -->
+                  <Grid Height="28" Padding="8,0" ColumnSpacing="12" Background="Transparent"
+                        PointerEntered="Card_PointerEntered" PointerExited="Card_PointerExited"
+                        DoubleTapped="Card_DoubleTapped" RightTapped="Card_RightTapped">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="16" />
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="56" />
+                      <ColumnDefinition Width="72" />
+                      <ColumnDefinition Width="140" />
+                      <ColumnDefinition Width="44" />
+                      <ColumnDefinition Width="72" />
+                      <ColumnDefinition Width="64" />
+                      <ColumnDefinition Width="56" />
+                    </Grid.ColumnDefinitions>
 
-                      <Grid ColumnSpacing="12">
+                    <!-- A failed or paused row carries its own 2px leading bar; nothing else does. -->
+                    <Border Grid.Column="0" Width="2" HorizontalAlignment="Left" CornerRadius="1"
+                            Visibility="{x:Bind HasReasonRegion, Mode=OneWay, Converter={StaticResource BoolToVis}}"
+                            Background="{StaticResource ErrorSoft}" />
+
+                    <TextBlock Grid.Column="1" Text="{x:Bind Title, Mode=OneWay}" FontSize="14" LineHeight="22" FontWeight="SemiBold"
+                               MaxLines="1" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                               ToolTipService.ToolTip="{x:Bind Title, Mode=OneWay}"
+                               Foreground="{StaticResource TextPrimary}" />
+
+                    <TextBlock Grid.Column="2" Text="{x:Bind Quality, Mode=OneWay}" FontSize="12" LineHeight="18"
+                               HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="{StaticResource TextSecondary}" />
+
+                    <TextBlock Grid.Column="3" Text="{x:Bind SizeText, Mode=OneWay}" FontSize="12" LineHeight="18"
+                               HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                               Foreground="{StaticResource TextSecondary}" />
+
+                    <Grid Grid.Column="4" Height="3" VerticalAlignment="Center"
+                          Visibility="{x:Bind ShowEmptyTrack, Mode=OneWay, Converter={StaticResource BoolToVis}}">
+                      <Border Background="#262B33" CornerRadius="2" />
+                    </Grid>
+
+                    <Grid Grid.Column="4" Height="3" VerticalAlignment="Center"
+                          Visibility="{x:Bind ShowProgressBar, Mode=OneWay, Converter={StaticResource BoolToVis}}">
+                      <Border Background="#21252C" CornerRadius="2" />
+                      <Grid>
                         <Grid.ColumnDefinitions>
-                          <ColumnDefinition Width="40" />
-                          <ColumnDefinition Width="*" />
-                          <ColumnDefinition Width="84" />
-                          <ColumnDefinition Width="96" />
-                          <ColumnDefinition Width="170" />
-                          <ColumnDefinition Width="76" />
+                          <ColumnDefinition Width="{x:Bind BarFraction, Mode=OneWay, Converter={StaticResource BarLength}}" />
+                          <ColumnDefinition Width="{x:Bind BarFraction, Mode=OneWay, Converter={StaticResource BarLengthRest}}" />
                         </Grid.ColumnDefinitions>
-
-                        <Border x:Name="PosterFrame" Grid.Column="0" Width="40" Height="56" CornerRadius="6" Background="#20252D" VerticalAlignment="Top"
-                                Visibility="{x:Bind HasPoster, Mode=OneWay, Converter={StaticResource BoolToVis}}">
-                          <Image x:Name="PosterImage" Stretch="UniformToFill" Loaded="Poster_Loaded" DataContextChanged="Poster_DataContextChanged" />
-                        </Border>
-
-                        <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-                          <TextBlock Text="{x:Bind Title, Mode=OneWay}" FontSize="14" FontWeight="SemiBold" MaxLines="1" TextTrimming="CharacterEllipsis"
-                                     Foreground="{StaticResource TextPrimary}" />
-                          <TextBlock Text="{x:Bind StatusText, Mode=OneWay}" FontSize="12"
-                                     Foreground="{x:Bind StatusTone, Mode=OneWay, Converter={StaticResource ToneToBrush}}" />
-                        </StackPanel>
-
-                        <Border Grid.Column="2" Background="{StaticResource AccentSoft}" CornerRadius="5" Padding="8,3" VerticalAlignment="Center" HorizontalAlignment="Left">
-                          <TextBlock Text="{x:Bind Quality, Mode=OneWay}" FontSize="11" Foreground="{StaticResource AccentText}" />
-                        </Border>
-
-                        <TextBlock Grid.Column="3" Text="{x:Bind SizeText, Mode=OneWay}" FontSize="12" Foreground="{StaticResource TextSecondary}"
-                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-
-                        <StackPanel Grid.Column="4" Spacing="2" VerticalAlignment="Center">
-                          <StackPanel Orientation="Horizontal" Spacing="8">
-                            <TextBlock Text="{x:Bind PercentOrEmpty, Mode=OneWay}" FontSize="12" Foreground="{StaticResource TextPrimary}"
-                                       Visibility="{x:Bind HasPercent, Mode=OneWay, Converter={StaticResource BoolToVis}}" />
-                            <TextBlock Text="{x:Bind SpeedText, Mode=OneWay}" FontSize="12" Foreground="{StaticResource TextSecondary}"
-                                       Visibility="{x:Bind HasSpeed, Mode=OneWay, Converter={StaticResource BoolToVis}}" />
-                          </StackPanel>
-                          <TextBlock Text="{x:Bind EtaText, Mode=OneWay}" FontSize="11" Foreground="{StaticResource TextMuted}"
-                                     Visibility="{x:Bind HasEta, Mode=OneWay, Converter={StaticResource BoolToVis}}" />
-                          <TextBlock Text="{x:Bind MetaText, Mode=OneWay}" FontSize="11" Foreground="{StaticResource TextMuted}"
-                                     Visibility="{x:Bind HasMeta, Mode=OneWay, Converter={StaticResource BoolToVis}}" />
-                          <TextBlock Text="{x:Bind VerifyingText, Mode=OneWay}" FontSize="12" Foreground="{StaticResource TextPrimary}"
-                                     Visibility="{x:Bind HasVerifyingText, Mode=OneWay, Converter={StaticResource BoolToVis}}" />
-                          <TextBlock Text="{x:Bind ReasonText, Mode=OneWay}" FontSize="11" Foreground="{StaticResource ErrorText}" TextWrapping="Wrap" MaxLines="2"
-                                     Visibility="{x:Bind HasReason, Mode=OneWay, Converter={StaticResource BoolToVis}}" />
-                        </StackPanel>
-
-                        <Grid Grid.Column="5" ColumnSpacing="4" VerticalAlignment="Center">
-                          <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                          </Grid.ColumnDefinitions>
-                          <Button Style="{StaticResource RowIconButton}" Width="34" Height="32" AutomationProperties.Name="إجراء التحميل"
-                                  Tag="{x:Bind PrimaryAction, Mode=OneWay}" Click="PrimaryAction_Click"
-                                  Visibility="{x:Bind HasPrimaryAction, Mode=OneWay, Converter={StaticResource BoolToVis}}">
-                            <FontIcon Glyph="{x:Bind PrimaryGlyph, Mode=OneWay}" FontSize="14" />
-                          </Button>
-                          <Button Grid.Column="1" Style="{StaticResource RowIconButton}" Width="26" Height="32" AutomationProperties.Name="خيارات أكتر" Click="OverflowButton_Click">
-                            <FontIcon Glyph="&#xE712;" FontSize="13" />
-                          </Button>
-                        </Grid>
-                      </Grid>
-
-                      <!-- One bar, one geometry: it spans the card on every row, so two rows at 50% draw the same length. -->
-                      <Grid Grid.Row="1" Height="6">
-                        <!-- A check in progress has no length to draw, so it gets a sliding fill instead of a frozen empty track. -->
-                        <ProgressBar IsIndeterminate="True" Height="4" VerticalAlignment="Center" BorderThickness="0" CornerRadius="2"
-                                     Foreground="{StaticResource Accent}" Background="#21252C"
-                                     Visibility="{x:Bind ShowVerifyingBar, Mode=OneWay, Converter={StaticResource BoolToVis}}" />
-                        <Border BorderBrush="#5A6472" BorderThickness="1" CornerRadius="3"
-                                Visibility="{x:Bind ShowProgressBar, Mode=OneWay, Converter={StaticResource BoolToVis}}" />
-                        <Grid Visibility="{x:Bind ShowProgressBar, Mode=OneWay, Converter={StaticResource BoolToVis}}">
-                          <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="{x:Bind BarFraction, Mode=OneWay, Converter={StaticResource BarLength}}" />
-                            <ColumnDefinition Width="{x:Bind BarFraction, Mode=OneWay, Converter={StaticResource BarLengthRest}}" />
-                          </Grid.ColumnDefinitions>
-                          <Border Grid.Column="0" Background="{StaticResource Accent}" CornerRadius="3" Margin="1" />
-                          <Border Grid.Column="1" Background="#21252C" CornerRadius="3" Margin="1" />
-                        </Grid>
+                        <Border Grid.Column="0" Background="{StaticResource Accent}" CornerRadius="2" />
                       </Grid>
                     </Grid>
-                  </Border>
+
+                    <!-- Verifying has no length: a 30% segment slides, so a two-minute check never looks frozen. -->
+                    <Grid Grid.Column="4" Height="3" VerticalAlignment="Center"
+                          Visibility="{x:Bind ShowVerifyingBar, Mode=OneWay, Converter={StaticResource BoolToVis}}">
+                      <Border Background="#21252C" CornerRadius="2" />
+                      <ProgressBar IsIndeterminate="True" Height="3" BorderThickness="0" CornerRadius="2"
+                                   Foreground="{StaticResource Accent}" Background="Transparent" />
+                    </Grid>
+
+                    <!-- A failed row has no position, so the reason takes the numbers' width, one line, full sentence in the tooltip. -->
+                    <TextBlock Grid.Column="4" Grid.ColumnSpan="4" Text="{x:Bind ReasonText, Mode=OneWay}" FontSize="12" LineHeight="18"
+                               MaxLines="1" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                               ToolTipService.ToolTip="{x:Bind ReasonText, Mode=OneWay}"
+                               Visibility="{x:Bind HasReasonRegion, Mode=OneWay, Converter={StaticResource BoolToVis}}"
+                               Foreground="{StaticResource ErrorText}" />
+
+                    <TextBlock Grid.Column="5" Text="{x:Bind PercentOrEmpty, Mode=OneWay}" FontSize="12" LineHeight="18"
+                               HorizontalAlignment="Right" VerticalAlignment="Center"
+                               Visibility="{x:Bind HasPercent, Mode=OneWay, Converter={StaticResource BoolToVis}}"
+                               Foreground="{StaticResource TextPrimary}" />
+
+                    <TextBlock Grid.Column="6" Text="{x:Bind SpeedText, Mode=OneWay}" FontSize="12" LineHeight="18"
+                               HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                               Visibility="{x:Bind HasSpeed, Mode=OneWay, Converter={StaticResource BoolToVis}}"
+                               Foreground="{StaticResource TextSecondary}" />
+
+                    <TextBlock Grid.Column="7" Text="{x:Bind EtaText, Mode=OneWay}" FontSize="12" LineHeight="18"
+                               HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                               Visibility="{x:Bind HasEta, Mode=OneWay, Converter={StaticResource BoolToVis}}"
+                               Foreground="{StaticResource TextMuted}" />
+
+                    <TextBlock Grid.Column="7" Text="{x:Bind MetaText, Mode=OneWay}" FontSize="12" LineHeight="18"
+                               HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                               Visibility="{x:Bind HasMeta, Mode=OneWay, Converter={StaticResource BoolToVis}}"
+                               Foreground="{StaticResource TextMuted}" />
+
+                    <TextBlock Grid.Column="7" Text="{x:Bind VerifyingText, Mode=OneWay}" FontSize="12" LineHeight="18"
+                               HorizontalAlignment="Right" VerticalAlignment="Center"
+                               Visibility="{x:Bind HasVerifyingText, Mode=OneWay, Converter={StaticResource BoolToVis}}"
+                               Foreground="{StaticResource TextPrimary}" />
+
+                    <Button Grid.Column="8" Style="{StaticResource RowIconButton}" Width="32" Height="32"
+                            AutomationProperties.Name="إجراء التحميل" Tag="{x:Bind PrimaryAction, Mode=OneWay}"
+                            Click="PrimaryAction_Click"
+                            Visibility="{x:Bind HasPrimaryAction, Mode=OneWay, Converter={StaticResource BoolToVis}}">
+                      <FontIcon Glyph="{x:Bind PrimaryGlyph, Mode=OneWay}" FontSize="14" />
+                    </Button>
+                  </Grid>
                 </DataTemplate>
               </ListView.ItemTemplate>
             </ListView>

@@ -79,11 +79,9 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     /// A row prints one status sentence, the most specific true one. A failure says why it failed instead of
     /// saying "the download failed" and then saying why underneath it.
     /// </summary>
-    public bool HasReason => HasReasonRaw && !DoneWithReason && _row.State is not DownloadState.Failed;
+    public bool HasReason => HasReasonRaw && !DoneWithReason;
 
-    public string StatusText => _row.State == DownloadState.Failed && HasReasonRaw
-        ? ReasonText
-        : FileGone
+    public string StatusText => FileGone
         ? _text["status.fileGone"]
         : DoneWithReason
         ? ReasonText
@@ -104,7 +102,13 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     public bool ShowRetry => _row.CanRetry;
     public bool ShowCancel => _row.CanCancel;
     public bool ShowOpenFolder => _row.State is DownloadState.Done or DownloadState.Paused or DownloadState.Running or DownloadState.Failed;
-    public bool ShowProgressBar => _row.SizeKnown && _row.State is not (DownloadState.Done or DownloadState.Canceled or DownloadState.Verifying);
+    /// <summary>A failed row has no position: it carries no fill. A paused row really is where it says.</summary>
+    public bool ShowProgressBar => _row.SizeKnown && _row.State is not (DownloadState.Done or DownloadState.Canceled or DownloadState.Verifying or DownloadState.Failed);
+
+    /// <summary>A queued row shows an empty track: the wait has a place in the queue but no length yet.</summary>
+    public bool ShowEmptyTrack => _row.State == DownloadState.Queued;
+
+    public bool HasReasonRegion => _row.State == DownloadState.Failed && HasReasonRaw;
     public bool IsActive => _row.State is DownloadState.Running or DownloadState.Retrying or DownloadState.Verifying;
 
     public string AttemptText => _row.Attempt > 1 && _row.MaxAttempts > 0
@@ -156,7 +160,7 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     /// <summary>Percent is shown only when a real length is known and the row is not verifying.</summary>
     public string PercentOrEmpty => _row.SizeKnown && !double.IsNaN(_row.Progress) && !FileGone
         // A finished row says it finished and how big it is; a percentage next to "اكتمل 21:04" is noise.
-        && _row.State is not (DownloadState.Verifying or DownloadState.Queued or DownloadState.Canceled or DownloadState.Done)
+        && _row.State is not (DownloadState.Verifying or DownloadState.Queued or DownloadState.Canceled or DownloadState.Done or DownloadState.Failed)
         ? Fmt.Percent(_row.Progress)
         : "";
 
@@ -216,7 +220,7 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         nameof(Title), nameof(Quality), nameof(SizeText), nameof(ProgressValue), nameof(PercentText),
         nameof(SpeedText), nameof(EtaText), nameof(HasSpeed), nameof(HasEta), nameof(StatusText), nameof(StatusTone),
         nameof(ShowPause), nameof(ShowResume), nameof(ShowRetry), nameof(ShowCancel), nameof(ShowOpenFolder),
-        nameof(ShowProgressBar), nameof(BarFraction), nameof(IsActive), nameof(AttemptText), nameof(HasAttempt), nameof(ReasonText), nameof(HasReason),
+        nameof(ShowProgressBar), nameof(ShowEmptyTrack), nameof(HasReasonRegion), nameof(BarFraction), nameof(IsActive), nameof(AttemptText), nameof(HasAttempt), nameof(ReasonText), nameof(HasReason),
         nameof(PosterUrl), nameof(HasPoster), nameof(PosterLetter), nameof(EpisodeLabel), nameof(HasEpisodeLabel), nameof(Folder),
         nameof(PrimaryAction), nameof(HasPrimaryAction), nameof(PrimaryGlyph), nameof(PercentOrEmpty), nameof(HasPercent), nameof(HasMeta), nameof(PrimaryActionName), nameof(ProgressAutomationName), nameof(ShowVerifyingBar), nameof(VerifyingText), nameof(FileGone), nameof(HasVerifyingText), nameof(MetaText), nameof(MetaLine),
     };

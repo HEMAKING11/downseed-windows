@@ -1036,6 +1036,87 @@ public sealed partial class ShellView : UserControl
         Application.Current.Exit();
     }
 
+    /// <summary>Twenty rows, the number the row has to make visible at once.</summary>
+    private void SeedTwentyRows()
+    {
+        _rows.Clear();
+        var folder = _settings.Folder;
+        var now = DateTimeOffset.Now;
+        string[] titles =
+        {
+            "فيلم Clayface 2026 مترجم", "مسلسل Good Daughter الموسم الأول الحلقة 4", "مسلسل The Reckoning الموسم الثاني الحلقة 7",
+            "فيلم 6 ساعات 2026 مترجم", "مسلسل Clayface الموسم الأول الحلقة 2", "فيلم The Social Reckoning 2026 مترجم",
+            "مسلسل Good Daughter الموسم الأول الحلقة 5", "مسلسل The Reckoning الموسم الثاني الحلقة 8",
+        };
+        for (var i = 0; i < 20; i++)
+        {
+            var state = i switch
+            {
+                0 => DownloadState.Running,
+                1 => DownloadState.Queued,
+                2 => DownloadState.Paused,
+                3 => DownloadState.Verifying,
+                4 => DownloadState.Failed,
+                _ => DownloadState.Done,
+            };
+            var total = 700_000_000L + i * 40_000_000L;
+            var done = state switch
+            {
+                DownloadState.Running => (long)(total * 0.62),
+                DownloadState.Paused => (long)(total * 0.17),
+                DownloadState.Failed => (long)(total * 0.40),
+                DownloadState.Done => total,
+                DownloadState.Verifying => total,
+                _ => 0L,
+            };
+            var speed = state == DownloadState.Running ? 12_600_000d : 0d;
+            _rows.Add(new DownloadRowVm(new DownloadRow
+            {
+                Id = "twenty-" + i,
+                Title = titles[i % titles.Length] + (i >= titles.Length ? " · " + (i + 1) : ""),
+                Quality = i % 3 == 0 ? "1080p" : i % 3 == 1 ? "720p" : "480p",
+                State = state,
+                TotalBytes = total,
+                BytesDone = done,
+                SizeKnown = true,
+                Progress = (double)done / total,
+                BytesPerSecond = speed,
+                TimeRemaining = speed > 1 ? TimeSpan.FromSeconds((total - done) / speed) : null,
+                StatusKey = state switch
+                {
+                    DownloadState.Running => "downloading",
+                    DownloadState.Queued => "queued",
+                    DownloadState.Paused => "paused",
+                    DownloadState.Verifying => "verifying",
+                    DownloadState.Failed => "failed",
+                    _ => "done",
+                },
+                StatusLine = state switch
+                {
+                    DownloadState.Running => "جارٍ التحميل",
+                    DownloadState.Queued => "في الانتظار",
+                    DownloadState.Paused => "متوقف مؤقتًا",
+                    DownloadState.Verifying => "جارٍ التحقق من الملف",
+                    DownloadState.Failed => "فشل التحميل",
+                    _ => "اكتمل التحميل",
+                },
+                ReasonArabic = state == DownloadState.Failed ? "الخادم رجّع صفحة ويب بدل الملف؛ البايتات محفوظة في التحميلات" : "",
+                ReasonCode = state == DownloadState.Failed ? "not_a_file" : "",
+                CanPause = state == DownloadState.Running,
+                CanResume = state is DownloadState.Paused or DownloadState.Failed,
+                CanRetry = state == DownloadState.Failed,
+                CanCancel = state != DownloadState.Done,
+                Folder = folder,
+                FinalPath = Path.Combine(folder, "file" + i + ".mp4"),
+                Attempt = 1,
+                MaxAttempts = 5,
+                CompletedAt = state == DownloadState.Done ? now.AddMinutes(-i * 7) : null,
+            }, _text));
+        }
+        RefreshEmptyState();
+        UpdateSidebarStats();
+    }
+
     /// <summary>Every state at once, for the design review.</summary>
     private async Task ShotsAsync(string dir)
     {
@@ -1072,6 +1153,21 @@ public sealed partial class ShellView : UserControl
         ShowPage("downloads");
         await Task.Delay(400);
         await CaptureAsync(Path.Combine(dir, "06-downloads-en.png"));
+
+        // Twenty rows: the pitch and the columns are the point, at the design width and at a small window.
+        _text = new Text(UiLanguage.Arabic);
+        ApplyLanguage();
+        SeedTwentyRows();
+        ShowPage("downloads");
+        await Task.Delay(900);
+        await CaptureAsync(Path.Combine(dir, "08-twenty-1366.png"));
+        Root.Width = 1024;
+        Root.Height = 700;
+        await Task.Delay(600);
+        await CaptureAsync(Path.Combine(dir, "09-twenty-1024.png"));
+        Root.Width = 1366;
+        Root.Height = 768;
+        await Task.Delay(400);
 
         // A real failure, so the frame proves the whole path: a page the site does not have.
         // Back to Arabic first: the sentence a person meets must be read in the language the app ships in.
