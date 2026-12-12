@@ -294,3 +294,11 @@ public interface IDownloadEngine : IAsyncDisposable
 
     void SetLinkResolver(ILinkResolver? resolver);
 }
+
+/// <summary>The answer to a request to save a blocked row somewhere else. Ok false means nothing changed.</summary>
+public sealed record RetargetResult(bool Ok, string Code, string ReasonArabic);
+
+public enum AddPlanKind { New, SameAsExisting, RetargetsBlockedRow }
+
+/// <summary>What an add would do, decided without changing anything: a new row, the existing row, or the existing blocked row moved to the requested folder.</summary>
+public sealed record AddPlan(AddPlanKind Kind, string ExistingId, bool WouldRetarget);

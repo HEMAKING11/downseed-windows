@@ -99,3 +99,10 @@ internal sealed class ChallengeException : EngineException
 
     public int Status { get; }
 }
+
+/// <summary>The address in hand belongs to a host that asked for time: nothing is sent to it before that time.</summary>
+internal sealed class NotBeforeException : EngineException
+{
+    public NotBeforeException(DateTimeOffset until) : base("host asked for time", "host_asked_wait", "") => Until = until;
+    public DateTimeOffset Until { get; }
+}

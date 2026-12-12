@@ -86,6 +86,11 @@ internal sealed class QueueStore
         /// Only what the row needs to draw itself is written: no bytes, no address.
         /// </summary>
         public List<Record> History { get; set; } = new();
+        /// <summary>
+        /// Hosts that asked for time (Retry-After), as Unix seconds. Kept apart from the rows: removing the last
+        /// row for a host must not make the app forget what the host asked.
+        /// </summary>
+        public Dictionary<string, long>? HostNotBefore { get; set; }
     }
 
     public enum LoadOutcome
@@ -98,7 +103,7 @@ internal sealed class QueueStore
         Broken,
     }
 
-    public sealed record LoadResult(LoadOutcome Outcome, List<Record> Records, string Note = "", List<Record>? History = null);
+    public sealed record LoadResult(LoadOutcome Outcome, List<Record> Records, string Note = "", List<Record>? History = null, Dictionary<string, long>? HostNotBefore = null);
 
     public LoadResult Load()
     {
@@ -110,7 +115,7 @@ internal sealed class QueueStore
             if (shape is null) throw new JsonException("empty queue file");
             if (shape.Version > Version)
                 return new LoadResult(LoadOutcome.NewerVersion, new List<Record>(), "newer_state");
-            return new LoadResult(LoadOutcome.Ok, shape.Jobs ?? new List<Record>(), "", shape.History ?? new List<Record>());
+            return new LoadResult(LoadOutcome.Ok, shape.Jobs ?? new List<Record>(), "", shape.History ?? new List<Record>(), shape.HostNotBefore);
         }
         catch (Exception e) when (e is JsonException or IOException or NotSupportedException)
         {
@@ -130,12 +135,13 @@ internal sealed class QueueStore
     /// Write the resumable rows atomically and durably. A failure is returned, never thrown: a state write
     /// must not kill the worker that called it.
     /// </summary>
-    public string? Save(IEnumerable<Job> jobs)
+    public string? Save(IEnumerable<Job> jobs, IReadOnlyDictionary<string, long>? hostNotBefore = null)
     {
         if (string.IsNullOrEmpty(Path)) return null;
         try
         {
             var shape = new FileShape { Version = Version };
+            if (hostNotBefore is { Count: > 0 }) shape.HostNotBefore = new Dictionary<string, long>(hostNotBefore);
             foreach (var j in jobs)
             {
                 // A finished row is a record, not a transfer - but only once the file it names is really there,

@@ -329,6 +329,12 @@ public sealed class DownloadManager : IDownloadEngine
             QueueNote = Arabic.Sentence("state_broken");
         }
 
+        foreach (var kv in result.HostNotBefore ?? new Dictionary<string, long>())
+        {
+            try { NoteNotBefore(kv.Key, DateTimeOffset.FromUnixTimeSeconds(kv.Value)); }
+            catch (ArgumentOutOfRangeException) { NoteNotBefore(kv.Key, DateTimeOffset.MaxValue); }
+        }
+
         lock (_lock)
         {
             foreach (var record in result.Records)
@@ -566,6 +572,17 @@ public sealed class DownloadManager : IDownloadEngine
                 // starting a second copy. A row the person paused stays paused: only their press brings it
                 // back. A row the app was killed in the middle of continues, because the request in hand is
                 // the person asking for that file again.
+                // A row blocked on its folder, asked for again with a different folder, is the person choosing
+                // where to save it: the same row (same identity) is retargeted, with the decision made before any
+                // restart. If the retarget cannot be done and saved the row stays exactly as it was, and is not
+                // restarted into the same failure.
+                if (IsBlockedWithNothingWritten(existing) && !SamePath(ResolveFolder(request), existing.DestDir))
+                {
+                    var moved = RetargetCore(existing, ResolveFolder(request));
+                    Diag(existing, "retarget", moved.Ok ? "row retargeted to the requested folder" : "retarget refused: " + moved.Code);
+                    if (moved.Ok) Restart(existing.Id, clearFailure: false);
+                    return Task.FromResult(existing.Snapshot(Now()));
+                }
                 if (existing.State is DownloadState.Paused or DownloadState.Failed
                     && !existing.UserPaused && !existing.RestoreFailed)
                 {
@@ -694,6 +711,104 @@ public sealed class DownloadManager : IDownloadEngine
             SaveNow();
         }
         return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// The person's explicit press to save a blocked row in a folder they chose. It is deliberately narrow: only a
+    /// Paused row whose own folder could not be made, with no part file and no bytes, and not a row they paused.
+    /// The new folder is proved usable first (made, a probe file written and removed); the new address is then
+    /// written to the queue file, and only when that write succeeded does the row start. Any failure at any step
+    /// leaves the row exactly as it was. Nothing is moved: there is nothing to move.
+    /// </summary>
+    private RetargetResult RetargetCore(Job? job, string newFolder)
+    {
+        if (job is null || job.State != DownloadState.Paused || !job.FolderBlocked || job.UserPaused
+            || job.PartPath.Length > 0 || job.BytesDone > 0 || job.Chunks.Count > 0
+            || job.NoteCode is not ("save_path_blocked" or "name_no_room"))
+            return new RetargetResult(false, "retarget_not_allowed", Arabic.Sentence("retarget_not_allowed"));
+
+        string candidate, part;
+        try
+        {
+            if (string.IsNullOrWhiteSpace(newFolder)) throw new ArgumentException("no folder");
+            candidate = System.IO.Path.GetFullPath(newFolder.Trim());
+            Directory.CreateDirectory(candidate);
+            var probe = System.IO.Path.Combine(candidate, ".downseed-probe-" + Guid.NewGuid().ToString("N")[..8]);
+            File.WriteAllText(probe, "x");
+            File.Delete(probe);
+            part = System.IO.Path.Combine(candidate, FileNames.FitToFolder(job.Name, candidate) + "." + job.Id + ".part");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException
+                                  or NotSupportedException or System.Security.SecurityException
+                                  or FileNames.NoRoomForNameException)
+        {
+            return new RetargetResult(false, "retarget_folder_unusable",
+                Arabic.Sentence("retarget_folder_unusable", ("folder", newFolder ?? "")));
+        }
+
+        var old = (job.DestDir, job.PartPath, job.FolderBlocked, job.NoteCode, job.NoteWhy, job.NoteSentence, job.State, job.AutoAt);
+        job.DestDir = candidate;
+        job.PartPath = part;
+        job.FolderBlocked = false;
+        job.NoteCode = "";
+        job.NoteWhy = "";
+        job.NoteSentence = "";
+        SaveNow(flush: true);
+        if (_stateFromNewerVersion is not null || QueueError is not null)
+        {
+            (job.DestDir, job.PartPath, job.FolderBlocked, job.NoteCode, job.NoteWhy, job.NoteSentence, job.State, job.AutoAt) = old;
+            SaveNow(flush: true);   // best effort: the file on disk still has the old folder if this fails too
+            Notify(job);
+            return new RetargetResult(false, "retarget_not_saved", Arabic.Sentence("retarget_not_saved"));
+        }
+
+        return new RetargetResult(true, "", "");
+    }
+
+    public async Task<RetargetResult> RetargetAsync(string id, string newFolder)
+    {
+        Job? job;
+        lock (_lock) job = _jobs.FirstOrDefault(j => j.Id == id);
+        RetargetResult result;
+        lock (_lock) result = RetargetCore(job, newFolder);
+        if (result.Ok) await Restart(id, clearFailure: false).ConfigureAwait(false);
+        return result;
+    }
+
+    private static bool IsBlockedWithNothingWritten(Job j) =>
+        j.State == DownloadState.Paused && j.FolderBlocked && !j.UserPaused && j.PartPath.Length == 0
+        && j.BytesDone == 0 && j.Chunks.Count == 0 && j.NoteCode is "save_path_blocked" or "name_no_room";
+
+    private string ResolveFolder(DownloadRequest request)
+    {
+        var folder = string.IsNullOrWhiteSpace(request.Folder) ? _settings.Folder : request.Folder;
+        if (string.IsNullOrWhiteSpace(folder)) folder = DefaultFolder();
+        if (!string.IsNullOrWhiteSpace(request.GroupKey))
+            folder = System.IO.Path.Combine(folder, FileNames.Sanitize(request.GroupKey, "Series"));
+        return folder;
+    }
+
+    private static bool SamePath(string a, string b)
+    {
+        try
+        {
+            return string.Equals(System.IO.Path.GetFullPath(a).TrimEnd('/', '\\'), System.IO.Path.GetFullPath(b).TrimEnd('/', '\\'),
+                                 OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+        }
+        catch (ArgumentException) { return string.Equals(a, b, StringComparison.Ordinal); }
+    }
+
+    /// <summary>What AddAsync would do with this request. Reads only: nothing is created, started or changed.</summary>
+    public AddPlan PreflightAdd(DownloadRequest request)
+    {
+        lock (_lock)
+        {
+            var key = DedupKey(request);
+            var existing = _jobs.FirstOrDefault(j => j.IsLive && DedupKeyOf(j) == key);
+            if (existing is null) return new AddPlan(AddPlanKind.New, "", false);
+            bool retarget = IsBlockedWithNothingWritten(existing) && !SamePath(ResolveFolder(request), existing.DestDir);
+            return new AddPlan(retarget ? AddPlanKind.RetargetsBlockedRow : AddPlanKind.SameAsExisting, existing.Id, retarget);
+        }
     }
 
     public Task ResumeAsync(string id) => Restart(id, clearFailure: false);
@@ -907,6 +1022,7 @@ public sealed class DownloadManager : IDownloadEngine
         {
             if (job.State != DownloadState.Queued) continue;
             if (_running.ContainsKey(job.Id)) continue;
+            if (HoldForNotBefore(job, now)) continue;
             if (_running.Count >= Math.Clamp(_settings.FilesAtOnce, 1, 5)) break;
             _running[job.Id] = 1;
             job.Cts?.Dispose();
@@ -1004,7 +1120,14 @@ public sealed class DownloadManager : IDownloadEngine
                 // flushed by the commit itself, so the record is still a lower bound
             }
         }
-        QueueError = _store.Save(jobs);
+        // What hosts asked for goes into the file on its own, apart from any row: closing and reopening the app, or
+        // removing the last row of a host, does not make the app forget it.
+        var nowSave = Now();
+        var asked = new Dictionary<string, long>();
+        foreach (var kv in _notBefore)
+            if (kv.Value > nowSave && kv.Key.Length > 0)
+                asked[kv.Key] = Math.Min(kv.Value.ToUnixTimeSeconds(), 253402300799L);
+        QueueError = _store.Save(jobs, asked);
         _lastSave = Now();
     }
 
@@ -1342,6 +1465,10 @@ public sealed class DownloadManager : IDownloadEngine
     {
         if (string.IsNullOrWhiteSpace(job.Url))
             job.Url = await FreshLinkAsync(job, ct).ConfigureAwait(false);
+        // A fresh link can name a host that asked for time while the row waited for it: the start-of-run check had
+        // no address to look at then, so it is made here, before the first request.
+        if (_notBefore.TryGetValue(HostOf(job.Url), out var heldUntil) && heldUntil > Now())
+            throw new NotBeforeException(heldUntil);
 
         var probe = await _client.ProbeAsync(job.Url, job.Referer, ct).ConfigureAwait(false);
         if (!string.IsNullOrWhiteSpace(probe.ContentType)) job.ContentType = probe.ContentType;
@@ -1958,6 +2085,11 @@ public sealed class DownloadManager : IDownloadEngine
         try
         {
             final = ReserveName(job);
+            Diag(job, "commit", "target name " + System.IO.Path.GetFileName(final)
+                                + (string.Equals(System.IO.Path.GetFileName(final), job.FinalFileName(), StringComparison.Ordinal)
+                                    ? " (free)" : " (the plain name was occupied by a file, folder or link; sibling chosen)")
+                                + "; destination is the row's own folder: "
+                                + string.Equals(System.IO.Path.GetDirectoryName(final), job.DestDir.TrimEnd('/', '\\'), StringComparison.OrdinalIgnoreCase));
         }
         catch (FileNames.NoRoomForNameException)
         {
@@ -2047,6 +2179,12 @@ public sealed class DownloadManager : IDownloadEngine
                           // The message text is deliberately not logged: it can carry an address or a path, and
                           // the log may be public. Type, code and status are what the next run needs.
                           + " after " + job.BytesDone + " bytes");
+
+        if (e is NotBeforeException held)
+        {
+            ParkUntilNotBefore(job, held.Until, now, auto: held.Until - now <= AutoRestartLimit);
+            return;
+        }
 
         // An explicit access challenge ends the row at once: no second request, no change of identity, no counting
         // as a drop. Bytes already on disk stay where they are and the sentence says what the server asked for.
@@ -2168,6 +2306,7 @@ public sealed class DownloadManager : IDownloadEngine
             job.NoteCode = "busy";
             job.NoteWhy = e.Why;
             var host = HostOf(job.Url);
+            if (busy.RetryAfter is { } statedWait) NoteNotBefore(host, NotBeforeFor(now, statedWait));
             // The queue's count comes first: forty rows each spending their own allowance is what bans an app
             // from a site, and no per-row budget can bound it. Five stops on this host, from whichever rows took
             // them, is the app's own definition of a site that is refusing.
@@ -2184,6 +2323,15 @@ public sealed class DownloadManager : IDownloadEngine
             if (job.BusyAttempt < RetryLadder.BusyDelays.Length)
             {
                 var delay = busy.RetryAfter ?? RetryLadder.Delay(Ladder.Busy, job.BusyAttempt - 1);
+                if (busy.RetryAfter is { } asked && asked > InteractiveWait)
+                {
+                    // The host said when it will take another request. Nothing from this app, for any row,
+                    // goes to it before that time; a wait too long to sit through as "retrying" parks the row
+                    // visibly, bytes kept. Up to a day it comes back by itself at the host's time; longer than
+                    // that it waits for the person, and the press is still held until the host's time.
+                    ParkUntilNotBefore(job, NotBeforeFor(now, asked), now, auto: asked <= AutoRestartLimit);
+                    return;
+                }
                 Wait(job, now, delay);
                 return;
             }
@@ -2300,6 +2448,57 @@ public sealed class DownloadManager : IDownloadEngine
         SaveNow();
     }
 
+    /// <summary>The longest a row is shown as "retrying" for a host's Retry-After; beyond it the row is parked in view.</summary>
+    internal static readonly TimeSpan InteractiveWait = TimeSpan.FromSeconds(30);
+
+    private readonly ConcurrentDictionary<string, DateTimeOffset> _notBefore = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Longest wait that restarts by itself; a host asking for more is parked until the person presses.</summary>
+    internal static readonly TimeSpan AutoRestartLimit = TimeSpan.FromHours(24);
+
+    /// <summary>now + wait, or the latest representable time when the sum does not fit: never an earlier one.</summary>
+    private static DateTimeOffset NotBeforeFor(DateTimeOffset now, TimeSpan wait)
+    {
+        try { return now + wait; }
+        catch (ArgumentOutOfRangeException) { return DateTimeOffset.MaxValue; }
+    }
+
+    private void NoteNotBefore(string host, DateTimeOffset at) =>
+        _notBefore.AddOrUpdate(host, at, (_, old) => old > at ? old : at);
+
+    /// <summary>Park a row until the host's not-before time: visible, resumable, bytes untouched, automatic.</summary>
+    private void ParkUntilNotBefore(Job job, DateTimeOffset until, DateTimeOffset now, bool auto = true)
+    {
+        var wait = until - now;
+        string span = wait.TotalSeconds < 120
+            ? ((int)Math.Ceiling(wait.TotalSeconds)).ToString() + " ثانية"
+            : wait.TotalHours < 48
+                ? ((int)Math.Ceiling(wait.TotalMinutes)).ToString() + " دقيقة"
+                : "أكثر من يومين";
+        job.State = DownloadState.Paused;
+        job.UserPaused = false;
+        job.RetryAt = default;
+        job.WaitingOn = Ladder.Busy;
+        job.NoteCode = auto ? "host_asked_wait" : "host_asked_long";
+        job.NoteWhy = span;
+        job.NoteSentence = Arabic.Sentence(job.NoteCode, ("wait", span));
+        job.AutoAt = auto ? until : default;
+        Diag(job, "wait", auto ? "host asked for " + (int)Math.Round(wait.TotalSeconds) + "s; parked until then" : "host asked for a very long wait; parked, no automatic restart");
+        Notify(job);
+        SaveNow();
+    }
+
+    /// <summary>
+    /// A row about to start on a host that asked for time is held until that time, whoever asked for the start:
+    /// the queue, the row's own timer or the person's press. Returns true when the row was held.
+    /// </summary>
+    private bool HoldForNotBefore(Job job, DateTimeOffset now)
+    {
+        if (!_notBefore.TryGetValue(HostOf(job.Url), out var until) || until <= now) return false;
+        ParkUntilNotBefore(job, until, now, auto: until - now <= AutoRestartLimit);
+        return true;
+    }
+
     private void ParkOnCeiling(Job job, DateTimeOffset now)
     {
         job.State = DownloadState.Paused;
@@ -2328,6 +2527,7 @@ public sealed class DownloadManager : IDownloadEngine
 
     private void Wait(Job job, DateTimeOffset now, TimeSpan delay)
     {
+        Diag(job, "wait", "next attempt in " + (int)Math.Round(delay.TotalSeconds) + "s");
         job.State = DownloadState.Retrying;
         job.RetryAt = now + delay;
         job.UserPaused = false;
