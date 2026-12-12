@@ -15,7 +15,6 @@
 10|src/Downseed.App/ShellView.xaml:83|icon FontSize="11" is not one of [14, 16, 20]
 10|src/Downseed.App/ShellView.xaml:99|icon-only button has no tooltip
 1|src/Downseed.App/ShellView.xaml|2 accent fills on one screen; one accent button and one progress family at most
-3|ShellView.xaml|a column cell is not right-aligned: <TextBlock Grid.Column="4" Grid.ColumnSpan="4" Text="{x:Bind ReasonTex
 4|src/Downseed.App/ShellView.xaml:101|FontSize="15" is not one of [11, 12, 13, 14, 18, 20]
 4|src/Downseed.App/ShellView.xaml:241|FontSize="15" is not one of [11, 12, 13, 14, 18, 20]
 4|src/Downseed.App/ShellView.xaml:249|FontSize="24" is not one of [11, 12, 13, 14, 18, 20]

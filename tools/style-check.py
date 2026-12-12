@@ -134,7 +134,8 @@ def check_columns():
     block = text[start:end]
     # one element per match, across its lines: a cell's alignment can sit on a continuation line
     for element in re.findall(r"<TextBlock\b.*?/>", block, re.S):
-        if 'Grid.Column="1"' in element or 'x:Name="StateWordText"' in element:
+        # the title is the one left-aligned cell; a cell that spans several columns has no single edge
+        if 'Grid.Column="1"' in element or 'x:Name="StateWordText"' in element or "Grid.ColumnSpan" in element:
             continue
         if 'HorizontalAlignment="Right"' not in element and 'HorizontalAlignment="Center"' not in element:
             first = element.splitlines()[0].strip()[:70]
