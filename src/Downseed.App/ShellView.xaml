@@ -194,14 +194,6 @@
                                Visibility="{x:Bind HasReasonRegion, Mode=OneWay, Converter={StaticResource BoolToVis}}"
                                Foreground="{StaticResource ErrorText}" />
 
-                    <!-- A paused row keeps its bar and percent, and says in words that it is waiting, in the
-                         space its speed and time left behind. -->
-                    <TextBlock Grid.Column="6" Grid.ColumnSpan="2" Text="{x:Bind PauseNote, Mode=OneWay}" FontSize="12" LineHeight="18"
-                               MaxLines="1" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
-                               ToolTipService.ToolTip="{x:Bind PauseNote, Mode=OneWay}"
-                               Visibility="{x:Bind HasPauseNote, Mode=OneWay, Converter={StaticResource BoolToVis}}"
-                               Foreground="{StaticResource TextSecondary}" />
-
                     <TextBlock Grid.Column="5" Text="{x:Bind PercentOrEmpty, Mode=OneWay}" FontSize="12" LineHeight="18"
                                HorizontalAlignment="Right" VerticalAlignment="Center"
                                Visibility="{x:Bind HasPercent, Mode=OneWay, Converter={StaticResource BoolToVis}}"

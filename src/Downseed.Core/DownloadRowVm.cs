@@ -135,14 +135,6 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
 
     public bool HasReasonRegion => _row.State == DownloadState.Failed && HasReasonRaw;
 
-    /// <summary>
-    /// A paused row says so in words where its speed and time would be. A frozen bar and a play glyph are not
-    /// a state a person reads at a glance, and a row that came back paused after a restart would look exactly
-    /// like one that is stuck.
-    /// </summary>
-    public bool HasPauseNote => _row.State is DownloadState.Paused or DownloadState.Pausing;
-
-    public string PauseNote => _text["row.pausedNote"];
     public bool IsActive => _row.State is DownloadState.Running or DownloadState.Retrying or DownloadState.Verifying;
 
     public string AttemptText => _row.Attempt > 1 && _row.MaxAttempts > 0
@@ -212,7 +204,12 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     /// A paused row that prints only a percentage does not say it is waiting for a press. The state word
     /// belongs on the row, next to the number.
     /// </summary>
-    public string StateWord => _row.State is DownloadState.Paused or DownloadState.Pausing ? _text["status.paused"] : "";
+    /// <summary>
+    /// A paused row says so in words, in the space its time left behind. A frozen bar and a play glyph are not
+    /// a state a person reads at a glance, and a row that came back paused after a restart would look exactly
+    /// like one that is stuck.
+    /// </summary>
+    public string StateWord => _row.State is DownloadState.Paused or DownloadState.Pausing ? _text["row.pausedNote"] : "";
 
     public bool HasStateWord => StateWord.Length > 0;
 
@@ -262,7 +259,7 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         nameof(Title), nameof(RowTitle), nameof(Marker), nameof(HasMarker), nameof(Quality), nameof(SizeText), nameof(ProgressValue), nameof(PercentText),
         nameof(SpeedText), nameof(EtaText), nameof(HasSpeed), nameof(HasEta), nameof(StatusText), nameof(StatusTone),
         nameof(ShowPause), nameof(ShowResume), nameof(ShowRetry), nameof(ShowCancel), nameof(ShowOpenFolder),
-        nameof(ShowProgressBar), nameof(ShowEmptyTrack), nameof(HasReasonRegion), nameof(HasPauseNote), nameof(PauseNote), nameof(BarFraction), nameof(IsActive), nameof(AttemptText), nameof(HasAttempt), nameof(ReasonText), nameof(HasReason),
+        nameof(ShowProgressBar), nameof(ShowEmptyTrack), nameof(HasReasonRegion), nameof(BarFraction), nameof(IsActive), nameof(AttemptText), nameof(HasAttempt), nameof(ReasonText), nameof(HasReason),
         nameof(PosterUrl), nameof(HasPoster), nameof(PosterLetter), nameof(EpisodeLabel), nameof(HasEpisodeLabel), nameof(Folder),
         nameof(PrimaryAction), nameof(HasPrimaryAction), nameof(PrimaryGlyph), nameof(PercentOrEmpty), nameof(HasPercent), nameof(HasMeta), nameof(PrimaryActionName), nameof(ProgressAutomationName), nameof(ShowVerifyingBar), nameof(VerifyingText), nameof(FileGone), nameof(HasVerifyingText), nameof(MetaText), nameof(MetaLine),
     };

@@ -937,7 +937,10 @@ public sealed partial class ShellView : UserControl
         if (grid.ColumnDefinitions.Count < 9) return;
         var width = Root.ActualWidth;
         grid.ColumnDefinitions[6].Width = width < 1200 ? new GridLength(0) : new GridLength(72);
-        grid.ColumnDefinitions[7].Width = width < 1100 ? new GridLength(0) : new GridLength(64);
+        // A paused row keeps the column its time would sit in, whatever the window width: the words that say
+        // it is paused are the whole point of the row, and they must survive the trim.
+        var paused = (container.DataContext as DownloadRowVm)?.Row.State is DownloadState.Paused or DownloadState.Pausing;
+        grid.ColumnDefinitions[7].Width = paused ? new GridLength(112) : width < 1100 ? new GridLength(0) : new GridLength(64);
         grid.ColumnDefinitions[4].Width = width < 1000 ? new GridLength(0) : new GridLength(140);
     }
 
@@ -952,7 +955,8 @@ public sealed partial class ShellView : UserControl
             if (container.ContentTemplateRoot is not Border border || border.Child is not Grid grid) continue;
             if (grid.ColumnDefinitions.Count < 9) continue;
             grid.ColumnDefinitions[6].Width = width < 1200 ? new GridLength(0) : new GridLength(72);
-            grid.ColumnDefinitions[7].Width = width < 1100 ? new GridLength(0) : new GridLength(64);
+            var paused = (container.DataContext as DownloadRowVm)?.Row.State is DownloadState.Paused or DownloadState.Pausing;
+            grid.ColumnDefinitions[7].Width = paused ? new GridLength(112) : width < 1100 ? new GridLength(0) : new GridLength(64);
             grid.ColumnDefinitions[4].Width = width < 1000 ? new GridLength(0) : new GridLength(140);
         }
     }
