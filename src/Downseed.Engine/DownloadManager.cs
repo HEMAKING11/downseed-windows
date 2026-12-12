@@ -81,6 +81,18 @@ public sealed class DownloadManager : IDownloadEngine
     /// </summary>
     internal Func<Job, Exception?>? WriteFault { get; set; }
 
+    /// <summary>How many requests were re-sent on a fresh connection because the pooled one was already dead.</summary>
+    internal int FreshConnectionsUsed => _client.FreshConnectionsUsed;
+
+    /// <summary>
+    /// Test seam: make the next N sends fail the way a write into an already-closed pooled socket fails, so the
+    /// rule that such a failure costs no attempt can be proved without a platform that produces resets.
+    /// </summary>
+    internal void SimulateDeadPooledSockets(int count) =>
+        _client.DeadSocketFault = attempt => attempt < count
+            ? new HttpRequestException("The response ended prematurely. (simulated dead pooled socket)")
+            : null;
+
     /// <summary>
     /// The engine's clock. Real time, except in a test that has to prove an hour-long behaviour without waiting
     /// an hour: every wait, every stall window and every give-up clock is read through here.
@@ -1505,15 +1517,18 @@ public sealed class DownloadManager : IDownloadEngine
                 throw new DroppedException("the connection ended before the part was whole");
             if (++passes > 4) throw new DroppedException("the part was answered and dropped four times");
             positionAtPassStart = chunk.Pos;
-            using var req = new HttpRequestMessage(HttpMethod.Get, job.Url);
-            req.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(chunk.Pos, chunk.End);
-            if (RangeClient.IsStrongEtag(job.Etag))
-                req.Headers.TryAddWithoutValidation("If-Range", job.Etag);
-            req.Headers.TryAddWithoutValidation("Referer", job.Referer);
-            req.Headers.TryAddWithoutValidation("Accept", "*/*");
-            req.Headers.TryAddWithoutValidation("Accept-Encoding", "identity");
-
-            using var resp = await _client.SendAsync(req, TimeSpan.FromSeconds(45), ct).ConfigureAwait(false);
+            long from = chunk.Pos, to = chunk.End;
+            using var resp = await _client.SendAsync(() =>
+            {
+                var req = new HttpRequestMessage(HttpMethod.Get, job.Url);
+                req.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(from, to);
+                if (RangeClient.IsStrongEtag(job.Etag))
+                    req.Headers.TryAddWithoutValidation("If-Range", job.Etag);
+                req.Headers.TryAddWithoutValidation("Referer", job.Referer);
+                req.Headers.TryAddWithoutValidation("Accept", "*/*");
+                req.Headers.TryAddWithoutValidation("Accept-Encoding", "identity");
+                return req;
+            }, TimeSpan.FromSeconds(45), ct).ConfigureAwait(false);
             int status = (int)resp.StatusCode;
 
             if (status == 200)
@@ -1662,12 +1677,14 @@ public sealed class DownloadManager : IDownloadEngine
     /// <summary>One connection, whole body, no resume. A dropped connection starts this file again from zero.</summary>
     private async Task TransferSingleAsync(Job job, FileStream part, CancellationToken ct)
     {
-        using var req = new HttpRequestMessage(HttpMethod.Get, job.Url);
-        req.Headers.TryAddWithoutValidation("Referer", job.Referer);
-        req.Headers.TryAddWithoutValidation("Accept", "*/*");
-        req.Headers.TryAddWithoutValidation("Accept-Encoding", "identity");
-
-        using var resp = await _client.SendAsync(req, TimeSpan.FromSeconds(45), ct).ConfigureAwait(false);
+        using var resp = await _client.SendAsync(() =>
+        {
+            var req = new HttpRequestMessage(HttpMethod.Get, job.Url);
+            req.Headers.TryAddWithoutValidation("Referer", job.Referer);
+            req.Headers.TryAddWithoutValidation("Accept", "*/*");
+            req.Headers.TryAddWithoutValidation("Accept-Encoding", "identity");
+            return req;
+        }, TimeSpan.FromSeconds(45), ct).ConfigureAwait(false);
         int status = (int)resp.StatusCode;
         if (status is 429 or 503) throw new BusyException(status, RangeClient.RetryAfter(resp));
         if (status is 403 or 404 or 410 or 400 or 401) throw new RefusedException(status, pasted: job.PageUrl is null);

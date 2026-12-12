@@ -79,13 +79,12 @@ public class DiskTruthTests
     /// Without the episode marker in the name all three resolve to one name and one of them is lost.
     /// </summary>
     /// <summary>
-    /// One folder, one show, three episodes: the file names have to differ, and the episode marker is what makes
-    /// them differ. The transfer count is not what this proves - three transfers in one process drop on Windows
-    /// in this fixture and that is being chased separately - so it proves the naming with one real transfer and
-    /// the names of the other two as the engine was asked to write them.
+    /// One folder, one show, three episodes, three transfers: every one finishes, and the episode marker in the
+    /// name is what keeps them apart. Three transfers in one process used to drop on Windows when a pooled
+    /// socket the server had already closed was written into; a fresh-connection resend now costs no attempt.
     /// </summary>
     [Fact]
-    public async Task ThreeEpisodesOfOneShow_GetThreeDifferentFileNames()
+    public async Task ThreeEpisodesOfOneShow_AllFinishInOneFolder()
     {
         using var server = new FakeRangeServer { Total = 1024 * 1024, DelayPerChunkMs = 2 };
         var root = NewRoot();
@@ -97,15 +96,21 @@ public class DiskTruthTests
 
         var rows = new List<DownloadRow>();
         for (var i = 1; i <= 3; i++) rows.Add(await manager.AddAsync(Episode(server.Url, folder, i)));
-        var first = rows[0];
-        await WaitUntil(() => manager.Get(first.Id)!.State is DownloadState.Done or DownloadState.Failed
-                               or DownloadState.Canceled or DownloadState.Paused, 60000);
-        var done = manager.Get(first.Id)!;
-        var names = rows.Select(r => r.Title).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        await WaitUntil(() => rows.All(r => manager.Get(r.Id)!.State is DownloadState.Done or DownloadState.Failed
+                                             or DownloadState.Canceled or DownloadState.Paused), 90000);
+        var states = string.Join(", ", rows.Select(r => r.EpisodeLabel + "=" + manager.Get(r.Id)!.State
+            + (manager.Get(r.Id)!.ReasonCode.Length > 0 ? "(" + manager.Get(r.Id)!.ReasonCode + ")" : "")
+            + " attempts=" + manager.Get(r.Id)!.Attempt));
+        var names = rows.Select(r => Path.GetFileName(manager.Get(r.Id)!.FinalPath)).ToList();
+        var seriesFolder = Path.Combine(folder, "مسلسل الهيبة");
+        var files = Directory.Exists(seriesFolder) ? Directory.GetFiles(seriesFolder).Length : 0;
         await manager.ShutdownAsync();
 
-        Assert.True(done.State == DownloadState.Done, "the first episode did not finish: " + done.State + "(" + done.ReasonCode + ")");
-        Assert.Contains("S04E01", Path.GetFileName(done.FinalPath));
-        Assert.True(names.Count == 3, "three episodes of one show share " + names.Count + " name(s): " + string.Join(" | ", names));
+        Assert.True(rows.All(r => states.Contains(r.EpisodeLabel + "=Done")),
+            "three episodes of one show did not all finish: " + states);
+        Assert.True(files == 3, "three finished episodes left " + files + " file(s) in the series folder: " + states
+            + " -> " + string.Join(" | ", names));
+        Assert.True(names.Distinct(StringComparer.OrdinalIgnoreCase).Count() == 3,
+            "three episodes of one show share a file name: " + string.Join(" | ", names));
     }
 }

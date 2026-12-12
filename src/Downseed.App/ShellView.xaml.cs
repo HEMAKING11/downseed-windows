@@ -719,8 +719,10 @@ public sealed partial class ShellView : UserControl
                 Diag.Log("series: episode scan ok=" + episode.Ok + " kind=" + episode.Kind + " why=" + episode.Message);
                 if (!episode.Ok || episode.Result is null)
                 {
-                    var (title, body) = ScanProblem(episode);
-                    await ShowMessageAsync(body, title);
+                    // Nothing in the queue loop may open a dialog: a modal between the plan and the rows is a
+                    // batch that never starts. The reason is named once, after the rows are in.
+                    Diag.Log("series: episode scan failed " + episodeNumber + " kind=" + episode.Kind);
+                    dropped.Add(episodeNumber > 0 ? episodeNumber.ToString() : episodeUrl);
                     continue;
                 }
                 scanned = episode.Result;
@@ -2533,7 +2535,8 @@ public sealed partial class ShellView : UserControl
 
         // The season opens with everything not already on disk already ticked; the film shows the toggle
         // clearing it, then three episodes chosen by hand.
-        Diag.Log("series film: clear all=" + ClickElementByName(_text["series.pickAll"]) + " at " + clock.ElapsedMilliseconds + "ms");
+        var cleared = ClickByNamePrefix(_text["series.pickSome"]) || ClickByNamePrefix(_text["series.pickAll"]);
+        Diag.Log("series film: clear all=" + cleared + " at " + clock.ElapsedMilliseconds + "ms");
         await Task.Delay(1200);
 
         for (var n = 1; n <= 3; n++)

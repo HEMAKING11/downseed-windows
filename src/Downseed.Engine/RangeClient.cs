@@ -28,6 +28,10 @@ internal sealed class RangeClient : IDisposable
             AutomaticDecompression = DecompressionMethods.None,   // a compressed part is a range answer we cannot use
             ConnectTimeout = TimeSpan.FromSeconds(20),
             PooledConnectionLifetime = TimeSpan.FromMinutes(5),
+            // A socket that has been idle is the one a server has most likely closed behind our back. Five
+            // seconds is longer than a queue needs between two chunks of one file and far shorter than a
+            // person's pause between two episodes.
+            PooledConnectionIdleTimeout = TimeSpan.FromSeconds(5),
             MaxConnectionsPerServer = 32,
             AllowAutoRedirect = true,
         };
@@ -41,18 +45,75 @@ internal sealed class RangeClient : IDisposable
 
     public void Dispose() => _http.Dispose();
 
-    public async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, TimeSpan readTimeout, CancellationToken ct)
+    /// <summary>How many fresh connections one request may take before it counts as a real failure.</summary>
+    public const int FreshConnectionTries = 3;
+
+    /// <summary>How many times a request has been re-sent on a fresh connection instead of a dead pooled one.</summary>
+    public int FreshConnectionsUsed;
+
+    /// <summary>
+    /// Test seam: how this platform reports writing into a pooled socket the server had already closed. Given the
+    /// attempt number of one request, it returns the exception that send would have thrown, or null for a real
+    /// send. Off unless a test sets it, so the rule can be proved without a platform that produces resets.
+    /// </summary>
+    internal Func<int, Exception?>? DeadSocketFault;
+
+    /// <summary>
+    /// Send a request, and treat a socket that was already dead as nothing at all.
+    ///
+    /// The pool keeps connections alive between transfers. A server that closes one without saying so - Windows
+    /// sees this as a reset on the next write, while Linux usually notices the closed socket first - makes the
+    /// next request fail before a single byte of it reached the server. That is not a dropped download: nothing
+    /// was attempted and nothing was lost. It must not spend an attempt of the retry ladder, and the socket it
+    /// happened on must never be written into again, so the retry asks for a connection of its own (Connection:
+    /// close) instead of whatever the pool hands out next.
+    ///
+    /// A timeout is not this: it means the server was reached and did not answer, and it goes to the caller.
+    /// </summary>
+    public async Task<HttpResponseMessage> SendAsync(Func<HttpRequestMessage> makeRequest, TimeSpan readTimeout, CancellationToken ct)
     {
-        // The timeout covers the wait for the response headers. It has to be awaited here: returning the task
-        // disposed the CTS on the way out, which killed CancelAfter, and a server that accepted the connection
-        // and never answered held the row until the stall guard two minutes later. The body is bounded by the
-        // caller's own read timeout.
-        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        cts.CancelAfter(readTimeout);
-        return await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cts.Token).ConfigureAwait(false);
+        for (int attempt = 0; ; attempt++)
+        {
+            using var req = makeRequest();
+            bool last = attempt >= FreshConnectionTries - 1;
+            if (attempt > 0) req.Headers.ConnectionClose = true;
+            // The timeout covers the wait for the response headers. It has to be awaited here: returning the task
+            // disposed the CTS on the way out, which killed CancelAfter, and a server that accepted the connection
+            // and never answered held the row until the stall guard two minutes later. The body is bounded by the
+            // caller's own read timeout.
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            cts.CancelAfter(readTimeout);
+            try
+            {
+                if (DeadSocketFault?.Invoke(attempt) is { } dead) throw dead;
+                return await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cts.Token).ConfigureAwait(false);
+            }
+            catch (Exception e) when (!last && IsDeadPooledSocket(e) && !ct.IsCancellationRequested)
+            {
+                Interlocked.Increment(ref FreshConnectionsUsed);
+            }
+        }
     }
 
+    /// <summary>
+    /// A transport failure before any response: the connection was gone when the request was written into it. A
+    /// timeout is excluded on purpose - that is a server that was reached and stayed silent, which is a real
+    /// attempt and belongs to the ladder.
+    /// </summary>
+    private static bool IsDeadPooledSocket(Exception e) =>
+        e is HttpRequestException or System.IO.IOException;
+
     public sealed record Probe(bool Ranged, long? Total, string Etag, string ContentType, int Status, string? NotMediaCode);
+
+    private static HttpRequestMessage ProbeRequest(string url, string referer)
+    {
+        var req = new HttpRequestMessage(HttpMethod.Get, url);
+        req.Headers.Range = new RangeHeaderValue(0, 0);
+        req.Headers.TryAddWithoutValidation("Referer", referer);
+        req.Headers.TryAddWithoutValidation("Accept", "*/*");
+        req.Headers.TryAddWithoutValidation("Accept-Encoding", "identity");
+        return req;
+    }
 
     /// <summary>
     /// Ask the server what it can do with this file. A cold CDN object answers the first probe with a plain
@@ -63,13 +124,7 @@ internal sealed class RangeClient : IDisposable
         Probe? last = null;
         for (int attempt = 0; attempt <= 2; attempt++)
         {
-            using var req = new HttpRequestMessage(HttpMethod.Get, url);
-            req.Headers.Range = new RangeHeaderValue(0, 0);
-            req.Headers.TryAddWithoutValidation("Referer", referer);
-            req.Headers.TryAddWithoutValidation("Accept", "*/*");
-            req.Headers.TryAddWithoutValidation("Accept-Encoding", "identity");
-
-            using var resp = await SendAsync(req, TimeSpan.FromSeconds(30), ct).ConfigureAwait(false);
+            using var resp = await SendAsync(() => ProbeRequest(url, referer), TimeSpan.FromSeconds(30), ct).ConfigureAwait(false);
             int status = (int)resp.StatusCode;
             string etag = resp.Headers.ETag?.ToString() ?? "";
             string contentType = resp.Content.Headers.ContentType?.ToString() ?? "";
