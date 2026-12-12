@@ -13,6 +13,10 @@ on:
         description: Drive the episode list with the keyboard instead of UI Automation
         type: boolean
         default: false
+      ticks_only:
+        description: Stop the walk after the four ticks (bisect mode)
+        type: boolean
+        default: false
 
 jobs:
   batch:
@@ -49,6 +53,7 @@ jobs:
         run: |
           $extra = @()
           if ('${{ inputs.keyboard }}' -eq 'true') { $extra += '-Keyboard' }
+          if ('${{ inputs.ticks_only }}' -eq 'true') { $extra += '-TicksOnly' }
           powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File tests\Downseed.Usability\usability-series.ps1 -PublishDir publish -OutDir series-out @extra
 
       - uses: actions/upload-artifact@v4

@@ -2,7 +2,8 @@
     [string]$PublishDir = 'publish',
     [string]$OutDir = 'usability-out',
     [string]$LinkUrl = 'https://m.myseed.tv/selary/%d9%85%d8%b3%d9%84%d8%b3%d9%84-%d8%a7%d9%84%d9%87%d9%8a%d8%a8%d8%a9/',
-    [switch]$Keyboard
+    [switch]$Keyboard,
+    [switch]$TicksOnly
 )
 
 # Usability walk-through of the real app on a Windows runner. Every action is taken the way a person
@@ -397,6 +398,7 @@ function Invoke-Pass([string]$lang) {
     Begin-Task 'S1-open-the-season'
     & {
     if ($script:appDead) { End-Task 'skipped' 'the app died earlier in the walk'; return }
+    if ($TicksOnly -and $script:cur -notmatch '^(S1|S2|S3)') { End-Task 'skipped' 'the walk stops after the ticks'; return }
     try {
         $paste = BtnLike $script:window @('لصق', 'Paste')
         [void](Press-And-Watch $script:window $paste 'paste the season link')
@@ -429,6 +431,7 @@ function Invoke-Pass([string]$lang) {
     Begin-Task 'S2-clear-all'
     & {
     if ($script:appDead) { End-Task 'skipped' 'the app died earlier in the walk'; return }
+    if ($TicksOnly -and $script:cur -notmatch '^(S1|S2|S3)') { End-Task 'skipped' 'the walk stops after the ticks'; return }
     try {
         $clear = BtnLike $script:window @('اختار حلقات معينة', 'شيل الكل', 'Choose episodes', 'Clear')
         Ev 'state' 'the clear-all control' ($(if ($clear) { $clear.Current.Name } else { 'not found' }))
@@ -449,6 +452,7 @@ function Invoke-Pass([string]$lang) {
     Begin-Task 'S3-tick-three'
     & {
     if ($script:appDead) { End-Task 'skipped' 'the app died earlier in the walk'; return }
+    if ($TicksOnly -and $script:cur -notmatch '^(S1|S2|S3)') { End-Task 'skipped' 'the walk stops after the ticks'; return }
     try {
         $checks = Find-All $script:window ([System.Windows.Automation.ControlType]::CheckBox)
         $n = [Math]::Min(4, $checks.Count)
@@ -498,6 +502,7 @@ function Invoke-Pass([string]$lang) {
     Begin-Task 'S4-primary-without-quality'
     & {
     if ($script:appDead) { End-Task 'skipped' 'the app died earlier in the walk'; return }
+    if ($TicksOnly -and $script:cur -notmatch '^(S1|S2|S3)') { End-Task 'skipped' 'the walk stops after the ticks'; return }
     try {
         $primary = BtnRegex $script:window '^نزّل( \d+)?$|^Download( \d+)?$'
         if ($null -ne $primary) { Ev 'state' 'the primary before a quality is chosen' ($primary.Current.Name + ' enabled=' + $primary.Current.IsEnabled) }
@@ -511,6 +516,7 @@ function Invoke-Pass([string]$lang) {
     Begin-Task 'S5-choose-one-quality'
     & {
     if ($script:appDead) { End-Task 'skipped' 'the app died earlier in the walk'; return }
+    if ($TicksOnly -and $script:cur -notmatch '^(S1|S2|S3)') { End-Task 'skipped' 'the walk stops after the ticks'; return }
     try {
         $qctl = $null
         foreach ($c in (Find-All $script:window ([System.Windows.Automation.ControlType]::ComboBox))) { try { if ($c.Current.Name -like '*الجودة*' -or $c.Current.Name -like '*Quality*') { $qctl = $c } } catch { } }
@@ -559,6 +565,7 @@ function Invoke-Pass([string]$lang) {
     Begin-Task 'S6-start-the-batch'
     & {
     if ($script:appDead) { End-Task 'skipped' 'the app died earlier in the walk'; return }
+    if ($TicksOnly -and $script:cur -notmatch '^(S1|S2|S3)') { End-Task 'skipped' 'the walk stops after the ticks'; return }
     try {
         $primary = BtnRegex $script:window '^نزّل( \d+)?$|^Download( \d+)?$'
         if ($null -ne $primary) { Ev 'state' 'the primary at the press' ($primary.Current.Name + ' enabled=' + $primary.Current.IsEnabled) }
@@ -605,6 +612,7 @@ function Invoke-Pass([string]$lang) {
     Begin-Task 'S7-judge-the-disk'
     & {
     if ($script:appDead) { End-Task 'skipped' 'the app died earlier in the walk'; return }
+    if ($TicksOnly -and $script:cur -notmatch '^(S1|S2|S3)') { End-Task 'skipped' 'the walk stops after the ticks'; return }
     try {
         $folder = $defaultFolder
         if (Test-Path $appSettings) { $f = (Get-Content $appSettings -Raw | ConvertFrom-Json).Folder; if ($f) { $folder = $f } }
