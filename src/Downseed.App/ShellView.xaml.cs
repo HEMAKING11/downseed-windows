@@ -1265,11 +1265,18 @@ public sealed partial class ShellView : UserControl
         WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(Host));
         var folder = await picker.PickSingleFolderAsync();
         if (folder is null) return;
-        _settings = _settings with { Folder = folder.Path };
-        _saved = _saved with { Folder = folder.Path };
+        ApplyPickedFolder(folder.Path);
+    }
+
+    /// <summary>One place a chosen folder becomes the folder, whether a person picked it or a test drove the dialog.</summary>
+    private void ApplyPickedFolder(string path)
+    {
+        _settings = _settings with { Folder = path };
+        _saved = _saved with { Folder = path };
         ReportSave(SettingsStore.Save(_saved));
         FolderText.Text = _settings.Folder;
         UpdateFolderLine();
+        Diag.Log("folder picked: row says '" + FolderText.Text + "' line says '" + FolderLineText.Text + "' saved=" + _saved.Folder);
     }
 
     /// <summary>
@@ -1708,7 +1715,10 @@ public sealed partial class ShellView : UserControl
 
         Diag.Log("film: pause click=" + ClickByTag("pause") + " at " + clock.ElapsedMilliseconds + "ms");
         await Task.Delay(2500);
-        Diag.Log("film: resume click=" + (await WaitAndClickByTagAsync("resume", 8000)) + " at " + clock.ElapsedMilliseconds + "ms");
+        LogRowProgress("film: dwell start");
+        await Task.Delay(10000);
+        LogRowProgress("film: dwell end");
+        Diag.Log("film: resume click=" + (await WaitAndClickByTagAsync("resume", 4000)) + " at " + clock.ElapsedMilliseconds + "ms");
         await Task.Delay(3500);
 
         CompleteFilmRow();
@@ -1781,8 +1791,10 @@ public sealed partial class ShellView : UserControl
         await Task.Delay(1200);
         Diag.Log("fast film: pause=" + ClickByTag("pause") + " at " + clock.ElapsedMilliseconds + "ms");
         await Task.Delay(2500);
-        // The row's button changes to resume only once the engine reports the pause, so wait for it.
-        Diag.Log("fast film: resume=" + (await WaitAndClickByTagAsync("resume", 8000)) + " at " + clock.ElapsedMilliseconds + "ms");
+        LogRowProgress("fast film: dwell start");
+        await Task.Delay(10000);
+        LogRowProgress("fast film: dwell end");
+        Diag.Log("fast film: resume=" + (await WaitAndClickByTagAsync("resume", 4000)) + " at " + clock.ElapsedMilliseconds + "ms");
         await Task.Delay(3500);
         CompleteFilmRow();
         await Task.Delay(4000);
@@ -1947,16 +1959,46 @@ public sealed partial class ShellView : UserControl
         var task = picker.PickSingleFolderAsync().AsTask();
         Diag.Log("picker diag: asked, task null=" + (task is null));
 
-        for (var i = 0; i < 14 && !task.IsCompleted; i++)
+        for (var i = 0; i < 4 && !task.IsCompleted; i++)
         {
             await Task.Delay(500);
-            Diag.Log("picker diag: t=" + ((i + 1) * 500) + "ms fg=" + Native.ForegroundInfo() + " " + Native.DescribeWindows());
+            Diag.Log("picker diag: t=" + ((i + 1) * 500) + "ms fg=" + Native.ForegroundInfo());
         }
-        if (task.IsCompleted)
-            Diag.Log("picker diag: returned " + (task.Result is null ? "null (cancelled or refused)" : task.Result.Path));
-        else
-            Diag.Log("picker diag: still open after 7s, windows now " + Native.DescribeWindows());
+
+        // Drive the dialog the way a person does: put a folder on the clipboard, paste it into the
+        // name field, press Enter. If the picker returns that path and the row shows it, the whole
+        // path works; if the dialog eats the keys, this logs which part did nothing.
+        var wanted = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads", "DownseedPicked");
+        Directory.CreateDirectory(wanted);
+        var package = new Windows.ApplicationModel.DataTransfer.DataPackage();
+        package.SetText(wanted);
+        try { Clipboard.SetContent(package); } catch (Exception ex) { Diag.Log("picker diag: clipboard refused " + ex.Message); }
+        Diag.Log("picker diag: clipboard holds " + wanted + " fg=" + Native.ForegroundInfo());
+        await Task.Delay(300);
+        Diag.Log("picker diag: paste=" + Native.SendPaste() + " enter=" + Native.SendEnter());
+
+        for (var i = 0; i < 16 && !task.IsCompleted; i++) await Task.Delay(500);
+        if (!task.IsCompleted)
+        {
+            Diag.Log("picker diag: dialog did not answer the keys after 8s; windows now " + Native.DescribeWindows());
+            Application.Current.Exit();
+            return;
+        }
+        var picked = task.Result;
+        Diag.Log("picker diag: dialog returned " + (picked is null ? "null" : picked.Path));
+        if (picked is not null)
+        {
+            ApplyPickedFolder(picked.Path);
+            Diag.Log("picker diag: settings row '" + FolderText.Text + "' folder line '" + FolderLineText.Text + "' equalsWanted=" + (FolderText.Text == wanted));
+        }
         Application.Current.Exit();
+    }
+
+    private void LogRowProgress(string label)
+    {
+        var row = _rows.FirstOrDefault();
+        if (row is null) { Diag.Log(label + ": no row"); return; }
+        Diag.Log(label + ": " + row.Row.State + " progress=" + row.Row.Progress.ToString("0.0000"));
     }
 
     private async Task<bool> WaitAndClickByTagAsync(string tag, int timeoutMs)

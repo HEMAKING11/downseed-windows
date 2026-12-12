@@ -27,6 +27,34 @@ internal static class Native
 
     public static bool Foreground(IntPtr hWnd) => SetForegroundWindow(hWnd);
 
+    [DllImport("user32.dll")] private static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
+
+    private const byte VK_CONTROL = 0x11;
+    private const byte VK_V = 0x56;
+    private const byte VK_RETURN = 0x0D;
+    private const uint KEYUP = 0x0002;
+
+    private static void Tap(byte vk)
+    {
+        keybd_event(vk, 0, 0, UIntPtr.Zero);
+        keybd_event(vk, 0, KEYUP, UIntPtr.Zero);
+    }
+
+    /// <summary>Ctrl+V into whatever window has the focus.</summary>
+    public static bool SendPaste()
+    {
+        keybd_event(VK_CONTROL, 0, 0, UIntPtr.Zero);
+        Tap(VK_V);
+        keybd_event(VK_CONTROL, 0, KEYUP, UIntPtr.Zero);
+        return true;
+    }
+
+    public static bool SendEnter()
+    {
+        Tap(VK_RETURN);
+        return true;
+    }
+
     /// <summary>Which window a person's eyes are on right now, and whether it is the folder dialog.</summary>
     public static string ForegroundInfo()
     {
