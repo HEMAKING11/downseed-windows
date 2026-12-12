@@ -83,6 +83,11 @@
                 <TextBlock x:Name="FolderLineText" FontSize="11" Foreground="{StaticResource TextMuted}" TextTrimming="CharacterEllipsis" MaxWidth="520" FlowDirection="LeftToRight" />
               </StackPanel>
             </Button>
+            <!-- An episode whose page did not answer is said here, under the folder line, and the queue keeps
+                 moving: the press starts downloads and nothing stops it to talk. -->
+            <TextBlock x:Name="BatchNote" FontSize="11" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"
+                       HorizontalAlignment="Right" MaxWidth="720" Visibility="Collapsed"
+                       AutomationProperties.LiveSetting="Polite" />
           </StackPanel>
 
           <Grid x:Name="LinkBar" Grid.Row="1" Margin="0,16,0,0" ColumnSpacing="8" AllowDrop="True"

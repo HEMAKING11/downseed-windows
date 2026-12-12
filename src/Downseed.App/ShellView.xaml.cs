@@ -651,6 +651,9 @@ public sealed partial class ShellView : UserControl
     private void BeginScanWait()
     {
         _scanSeconds = 0;
+        // The last batch's note is about the last batch: it goes when the next one starts.
+        BatchNote.Text = "";
+        BatchNote.Visibility = Visibility.Collapsed;
         ScanStatus.Text = string.Format(_text["series.fetching"], _scanSeconds);
         ScanStatus.Visibility = Visibility.Visible;
         _scanTicker ??= new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
@@ -804,9 +807,9 @@ public sealed partial class ShellView : UserControl
             if (skipped.Count > 0) sentences.Add(string.Format(_text["series.skipped"], string.Join(_text["list.separator"], skipped)));
             if (dropped.Count > 0) sentences.Add(string.Format(_text["series.dropped"], string.Join(_text["list.separator"], dropped)));
             var sentence = string.Join(" ", sentences);
-            ScanStatus.Text = sentence;
-            ScanStatus.Visibility = Visibility.Visible;
-            Say(ScanStatus);
+            BatchNote.Text = sentence;
+            BatchNote.Visibility = Visibility.Visible;
+            Say(BatchNote);
             Diag.Log("series: said after press: " + sentence);
         }
         Diag.Log("series: folder=" + _settings.Folder + " files=" + FolderFileCount(_settings.Folder));
