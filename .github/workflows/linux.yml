@@ -1,0 +1,61 @@
+name: linux
+
+# Everything that does not need a window runs here, at 1x. The Windows runner bills at 2x, and today it was
+# doing the library tests, the gates and the compile check as well, which is how a month went in a day.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: linux-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Cache NuGet
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Restore
+        run: dotnet restore src/Downseed.App/Downseed.App.csproj -p:Platform=x64
+
+      - name: The WinUI surface compiles
+        run: sh tools/api-check.sh
+
+      - name: Site tests
+        run: dotnet test tests/Downseed.Site.Tests/Downseed.Site.Tests.csproj -c Release --nologo
+
+      - name: Shell tests
+        run: dotnet test tests/Downseed.Core.Tests/Downseed.Core.Tests.csproj -c Release --nologo
+
+      - name: Bindings exist
+        run: python tools/bind-check.py .
+
+      - name: The a11y checker is the one the a11y team sent
+        run: |
+          pinned=$(cat tools/a11y-check.sha256)
+          actual=$(sha256sum tools/a11y-check.py | cut -d' ' -f1)
+          if [ "$pinned" != "$actual" ]; then
+            echo "a11y checker does not match the pinned copy: pinned=$pinned actual=$actual"
+            exit 1
+          fi
+          echo "a11y checker matches the pinned copy"
+
+      - name: Accessibility gate
+        run: python tools/a11y-check.py .
+
+      - name: Style gate
+        run: python tools/style-check.py
