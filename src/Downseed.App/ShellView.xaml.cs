@@ -2087,10 +2087,45 @@ public sealed partial class ShellView : UserControl
     /// </summary>
     private async Task<DownloadRow?> EnqueueAsync(DownloadRequest request)
     {
+        var wanted = string.IsNullOrWhiteSpace(request.Folder) ? _settings.Folder : request.Folder;
+        var sameFolderCheck = (string a, string b) => string.Equals((a ?? "").TrimEnd('\\', '/'), (b ?? "").TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase);
+
+        // Preflight, before anything is added: AddAsync on a duplicate is not a read - it restarts a paused row
+        // whose failure the engine can clear, which would spend an attempt in the old folder before this method
+        // ever gets to decide. So an existing row for the same page and quality is looked at first, and a press
+        // that changes the folder is answered without touching the engine at all.
+        var existing = _engine.Rows.FirstOrDefault(r => string.Equals(r.PageUrl, request.PageUrl, StringComparison.OrdinalIgnoreCase)
+                                                        && string.Equals(r.Quality, request.Quality, StringComparison.OrdinalIgnoreCase));
+        if (existing is not null && existing.State is DownloadState.Paused or DownloadState.Failed && !sameFolderCheck(existing.Folder, wanted))
+        {
+            var early = Press.Decide(existing.Folder, wanted, existing.BytesDone, existing.ReasonCode, existing.CanResume, existing.CanRetry);
+            Diag.Log("press: preflight sameFolder=false bytes=" + existing.BytesDone + " code=" + existing.ReasonCode
+                     + " canResume=" + existing.CanResume + " canRetry=" + existing.CanRetry + " -> " + early);
+            if (early == PressOutcome.PausedByPerson)
+            {
+                BatchNote.Text = _text["press.alreadyPaused"];
+                BatchNote.Visibility = Visibility.Visible;
+                Say(BatchNote);
+                return existing;
+            }
+            if (early == PressOutcome.Retarget)
+            {
+                Diag.Log("press: retarget wanted, engine has no retarget call in this build; row left untouched");
+                BatchNote.Text = _text["press.retargetUnavailable"];
+                BatchNote.Visibility = Visibility.Visible;
+                Say(BatchNote);
+                return existing;
+            }
+            Diag.Log("press: bytes exist in the row's own folder; keeping it. bytes=" + existing.BytesDone);
+            BatchNote.Text = _text["press.oldFolder"];
+            BatchNote.Visibility = Visibility.Visible;
+            Say(BatchNote);
+            return existing;
+        }
+
         var row = await _engine.AddAsync(request);
         if (row.State is not (DownloadState.Paused or DownloadState.Failed)) return row;
-        var wanted = string.IsNullOrWhiteSpace(request.Folder) ? _settings.Folder : request.Folder;
-        var sameFolder = string.Equals((row.Folder ?? "").TrimEnd('\\', '/'), (wanted ?? "").TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase);
+        var sameFolder = sameFolderCheck(row.Folder, wanted);
         var outcome = Press.Decide(row.Folder, wanted, row.BytesDone, row.ReasonCode, row.CanResume, row.CanRetry);
         // The inputs of the decision, so a run can say which route a press took without reading the code.
         Diag.Log("press: dedupe sameFolder=" + sameFolder + " bytes=" + row.BytesDone + " code=" + row.ReasonCode
