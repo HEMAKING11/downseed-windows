@@ -48,3 +48,31 @@ public class StateGlyphTests
         Assert.Equal("muted", Vm(DownloadState.Queued).StateGlyphTone);
     }
 }
+
+public class RowMarkerTests
+{
+    private static DownloadRowVm Vm(DownloadRow row) => new(row, new Text(UiLanguage.Arabic));
+
+    [Fact]
+    public void TheEpisodeMarkerLeadsTheTitle()
+    {
+        var vm = Vm(new DownloadRow { Id = "x", Title = "مسلسل الهيبة", Quality = "1080p", State = DownloadState.Running, EpisodeLabel = "S04E01" });
+        Assert.StartsWith("S04E01", vm.RowTitle);
+        Assert.True(vm.HasMarker);
+    }
+
+    [Fact]
+    public void TheMarkerComesFromSeasonAndEpisodeWhenThereIsNoLabel()
+    {
+        var vm = Vm(new DownloadRow { Id = "x", Title = "مسلسل الهيبة", Quality = "1080p", State = DownloadState.Running, Season = 2, Episode = 7 });
+        Assert.StartsWith("S02E07", vm.RowTitle);
+    }
+
+    [Fact]
+    public void AFilmHasNoMarker()
+    {
+        var vm = Vm(new DownloadRow { Id = "x", Title = "فيلم Clayface", Quality = "1080p", State = DownloadState.Running });
+        Assert.Equal("فيلم Clayface", vm.RowTitle);
+        Assert.False(vm.HasMarker);
+    }
+}

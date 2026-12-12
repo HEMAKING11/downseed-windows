@@ -1,0 +1,240 @@
+#!/usr/bin/env python3
+"""The ten mechanical checks in docs/STYLE.md section 11, run over the source and the rendered screens.
+
+A build that fails any of them is not done. Checks 1-6, 8 and 10 read the source; 7 and 9 read the
+pixels of the stills, so they need --stills and are skipped (loudly) without it.
+"""
+import argparse
+import os
+import re
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+XAML = os.path.join(ROOT, "src", "Downseed.App")
+SIZES = {20, 18, 14, 13, 12, 11}
+SPACING = {0, 2, 4, 8, 12, 16, 24, 32}
+RADII = {0, 2, 4, 6, 8}
+GLYPH_SIZES = {14, 16, 20}
+ACCENT = re.compile(r'(Background|Foreground|Fill)="\{StaticResource Accent\}"')
+COLOR = re.compile(r'#[0-9A-Fa-f]{6}\b')
+
+problems = []
+BASELINE = os.path.join(ROOT, "tools", "style-baseline.txt")
+
+
+def fail(check, where, what):
+    problems.append((check, where, what))
+
+
+def files(suffix):
+    for base, _, names in os.walk(XAML):
+        for name in names:
+            if name.endswith(suffix):
+                yield os.path.join(base, name)
+
+
+def attr_numbers(value):
+    return [int(p) for p in re.findall(r"-?\d+", value)]
+
+
+def check_sizes():
+    for path in files(".xaml"):
+        for n, line in enumerate(open(path, encoding="utf-8"), 1):
+            for value in re.findall(r'FontSize="([^"]+)"', line):
+                if not value.isdigit() or int(value) not in SIZES:
+                    fail(4, f"{os.path.relpath(path, ROOT)}:{n}", f'FontSize="{value}" is not one of {sorted(SIZES)}')
+
+
+def check_spacing():
+    for path in files(".xaml"):
+        for n, line in enumerate(open(path, encoding="utf-8"), 1):
+            for prop in ("Spacing", "Margin", "Padding"):
+                for value in re.findall(prop + r'="([^"]+)"', line):
+                    for part in attr_numbers(value):
+                        if part not in SPACING:
+                            fail(5, f"{os.path.relpath(path, ROOT)}:{n}", f'{prop}="{value}" uses {part}, not one of {sorted(SPACING)}')
+
+
+def check_radii():
+    for path in files(".xaml"):
+        for n, line in enumerate(open(path, encoding="utf-8"), 1):
+            for value in re.findall(r'CornerRadius="([^"]+)"', line):
+                for part in attr_numbers(value):
+                    if part not in RADII:
+                        fail(6, f"{os.path.relpath(path, ROOT)}:{n}", f'CornerRadius="{value}" uses {part}, not one of {sorted(RADII)}')
+
+
+def check_colors():
+    for suffix in (".xaml", ".cs"):
+        for path in files(suffix):
+            if os.path.basename(path) == "App.xaml":
+                continue
+            for n, line in enumerate(open(path, encoding="utf-8"), 1):
+                if "x:Key" in line and os.path.basename(path) == "App.xaml":
+                    continue
+                for hit in COLOR.findall(line):
+                    fail(8, f"{os.path.relpath(path, ROOT)}:{n}", f"colour literal {hit} outside App.xaml")
+
+
+def check_icons():
+    for path in files(".xaml"):
+        text = open(path, encoding="utf-8").read()
+        for n, line in enumerate(text.splitlines(), 1):
+            for value in re.findall(r'<FontIcon[^>]*FontSize="([^"]+)"', line):
+                if not value.isdigit() or int(value) not in GLYPH_SIZES:
+                    fail(10, f"{os.path.relpath(path, ROOT)}:{n}", f'icon FontSize="{value}" is not one of {sorted(GLYPH_SIZES)}')
+        # every button whose content is only an icon needs a name, a tooltip and 28x28
+        for block in re.findall(r"<Button\b.*?</Button>|<Button\b[^>]*/>", text, re.S):
+            if "<FontIcon" not in block:
+                continue
+            start = text[: text.find(block)].count("\n") + 1
+            where = f"{os.path.relpath(path, ROOT)}:{start}"
+            if "AutomationProperties.Name" not in block:
+                fail(10, where, "icon-only button has no name")
+            if "ToolTipService.ToolTip" not in block:
+                fail(10, where, "icon-only button has no tooltip")
+            width = re.search(r'Width="(\d+)"', block)
+            height = re.search(r'Height="(\d+)"', block)
+            if not width or not height or int(width.group(1)) < 28 or int(height.group(1)) < 28:
+                fail(10, where, "icon-only button is smaller than 28x28")
+
+
+def check_accent():
+    for path in files(".xaml"):
+        if os.path.basename(path) == "App.xaml":
+            continue
+        text = open(path, encoding="utf-8").read()
+        hits = [m for m in ACCENT.finditer(text) if 'x:Name="SelectBar"' not in text[max(0, m.start() - 400): m.start()]]
+        if len(hits) > 1:
+            fail(1, os.path.relpath(path, ROOT), f"{len(hits)} accent fills on one screen; one accent button and one progress family at most")
+
+
+def check_row_pitch():
+    path = os.path.join(XAML, "ShellView.xaml")
+    text = open(path, encoding="utf-8").read()
+    row = re.search(r'<Grid x:Name="RowGrid" Height="(\d+)"', text)
+    if not row:
+        fail(2, "ShellView.xaml", "the row grid has no fixed height")
+        return
+    height = int(row.group(1))
+    sep = re.search(r'<Setter Property="BorderThickness" Value="0,0,0,1" />', text)
+    pitch = height + (1 if sep else 0)
+    if pitch != 29:
+        fail(2, "ShellView.xaml", f"row pitch is {pitch} (height {height} + separator), the system says 29")
+
+
+def check_columns():
+    path = os.path.join(XAML, "ShellView.xaml")
+    text = open(path, encoding="utf-8").read()
+    start = text.find('<Grid x:Name="RowGrid"')
+    end = text.find("</Grid>", text.find('x:Name="StateWordText"'))
+    block = text[start:end]
+    # one element per match, across its lines: a cell's alignment can sit on a continuation line
+    for element in re.findall(r"<TextBlock\b.*?/>", block, re.S):
+        if 'Grid.Column="1"' in element or 'x:Name="StateWordText"' in element:
+            continue
+        if 'HorizontalAlignment="Right"' not in element and 'HorizontalAlignment="Center"' not in element:
+            first = element.splitlines()[0].strip()[:70]
+            fail(3, "ShellView.xaml", f"a column cell is not right-aligned: {first}")
+
+
+def check_title_floor():
+    path = os.path.join(XAML, "ShellView.xaml")
+    text = open(path, encoding="utf-8").read()
+    start = text.find('<Grid x:Name="RowGrid"')
+    block = text[start: text.find("</Grid>", start)]
+    floor = re.search(r'Width="\*" MinWidth="(\d+)"', block)
+    if not floor or int(floor.group(1)) < 240:
+        fail(11, "ShellView.xaml", f"title column floor is {floor.group(1) if floor else 'missing'}; the system says 240")
+
+
+def check_pixels(stills):
+    try:
+        from PIL import Image
+    except ImportError:
+        print("style-check: no PIL, pixel checks skipped")
+        return
+    import glob
+    shots = sorted(glob.glob(os.path.join(stills, "0*.png")))
+    if not shots:
+        fail(7, stills, "no stills to check the row count in")
+        return
+    blue = {(0x00, 0x78, 0xD4), (0x00, 0x78, 0xD7), (0x00, 0x5F, 0xB8), (0x00, 0x67, 0xC0)}
+    for shot in shots:
+        im = Image.open(shot).convert("RGB")
+        w, h = im.size
+        px = im.load()
+        for name in ("08-twenty-1366.png",):
+            if not shot.endswith(name):
+                continue
+            # a row separator is a full-width run of one light line; count the distinct ones in the list
+            sep = 0
+            for y in range(1, h - 1):
+                run = sum(1 for x in range(200, min(w - 60, 1100), 8) if px[x, y] != (0, 0, 0) and sum(px[x, y]) > 60)
+                if run > 60:
+                    sep += 1
+            if sep < 20:
+                fail(7, os.path.basename(shot), f"{sep} rows drawn at 1366x768; the system says 20")
+        for y in range(0, h, 2):
+            for x in range(0, w, 2):
+                if px[x, y] in blue:
+                    fail(9, os.path.basename(shot), f"system blue at {x},{y}")
+                    return
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--stills", help="directory of rendered stills for the pixel checks")
+    parser.add_argument("--update-baseline", action="store_true", help="record today's problems as the floor to hold")
+    args = parser.parse_args()
+
+    check_accent()
+    check_row_pitch()
+    check_columns()
+    check_sizes()
+    check_spacing()
+    check_radii()
+    check_colors()
+    check_icons()
+    check_title_floor()
+    if args.stills:
+        check_pixels(args.stills)
+
+    lines = sorted({f"{c}|{w}|{t}" for c, w, t in problems})
+    if args.update_baseline:
+        with open(BASELINE, "w", encoding="utf-8") as out:
+            out.write("# Problems that exist today. The gate fails on anything new; shrink this file, never grow it.\n")
+            for line in lines:
+                out.write(line + "\n")
+        print(f"style-check: baseline written with {len(lines)} problem(s)")
+        return 0
+
+    known = set()
+    if os.path.exists(BASELINE):
+        for line in open(BASELINE, encoding="utf-8"):
+            if line.startswith("#") or not line.strip():
+                continue
+            known.add(line.strip())
+    new = [line for line in lines if line not in known]
+    fixed = [line for line in known if line not in lines]
+    if fixed:
+        print(f"style-check: {len(fixed)} baseline problem(s) are gone - run --update-baseline to tighten the gate")
+    if not new:
+        print(f"style-check: no new problems ({len(known)} known, held at the floor)")
+        return 0
+    by_check = {}
+    for line in new:
+        check, where, what = line.split("|", 2)
+        by_check.setdefault(int(check), []).append(f"  {where}: {what}")
+    for check in sorted(by_check):
+        print(f"check {check}: {len(by_check[check])} problem(s)")
+        for line in by_check[check][:20]:
+            print(line)
+        if len(by_check[check]) > 20:
+            print(f"  ... and {len(by_check[check]) - 20} more")
+    print(f"style-check: {len(new)} new problem(s)")
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

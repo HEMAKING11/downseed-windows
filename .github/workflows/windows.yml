@@ -67,6 +67,12 @@ jobs:
           $log = Join-Path $env:TEMP 'downseed-shot.log'
           if (Test-Path $log) { Copy-Item $log (Join-Path $dir 'shot.log'); Get-Content $log | Write-Host }
 
+      - name: Style gate (the ten mechanical checks in docs/STYLE.md)
+        shell: pwsh
+        run: |
+          python tools/style-check.py --stills shots
+          if ($LASTEXITCODE -ne 0) { Write-Host 'style gate failed: a change broke a rule the row depends on'; exit 1 }
+
       - name: Folder picker diagnosis
         continue-on-error: true
         shell: pwsh
