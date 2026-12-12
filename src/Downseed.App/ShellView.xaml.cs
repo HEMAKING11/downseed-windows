@@ -1056,6 +1056,9 @@ public sealed partial class ShellView : UserControl
         await CaptureAsync(Path.Combine(dir, "06-downloads-en.png"));
 
         // A real failure, so the frame proves the whole path: a page the site does not have.
+        // Back to Arabic first: the sentence a person meets must be read in the language the app ships in.
+        _text = new Text(UiLanguage.Arabic);
+        ApplyLanguage();
         ShowPage("downloads");
         await Task.Delay(200);
         _pastedUrl = null;
