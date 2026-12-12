@@ -2087,7 +2087,7 @@ public sealed partial class ShellView : UserControl
         var row = await _engine.AddAsync(request);
         if (row.State is not (DownloadState.Paused or DownloadState.Failed)) return row;
         var wanted = string.IsNullOrWhiteSpace(request.Folder) ? _settings.Folder : request.Folder;
-        var outcome = Press.Decide(row.Folder, wanted, row.BytesDone, row.CanResume, row.CanRetry);
+        var outcome = Press.Decide(row.Folder, wanted, row.BytesDone, row.ReasonCode, row.CanResume, row.CanRetry);
         if (outcome == PressOutcome.PausedByPerson)
         {
             Diag.Log("press: existing row is paused by the person; left paused");
@@ -2107,10 +2107,24 @@ public sealed partial class ShellView : UserControl
         }
         if (outcome == PressOutcome.ReplaceEmpty)
         {
-            // Nothing downloaded yet: the record is all that is there, and the person asked for another folder.
-            Diag.Log("press: empty row at another folder; replacing it");
+            // A row that never wrote a byte because the folder was the problem, and the person has now asked for
+            // another folder. Removing it is safe; losing it is not, so if the new folder refuses the request the
+            // old row is put back exactly where it was and the line says what happened.
+            Diag.Log("press: folder-stopped empty row at another folder; replacing it");
             await _engine.RemoveAsync(row.Id, keepFile: true);
-            return await _engine.AddAsync(request);
+            try
+            {
+                return await _engine.AddAsync(request);
+            }
+            catch (Exception ex)
+            {
+                Diag.Log("press: add at the new folder failed type=" + ex.GetType().Name + "; restoring the old row");
+                var restored = await _engine.AddAsync(request with { Folder = row.Folder });
+                BatchNote.Text = _text["press.replaceFailed"];
+                BatchNote.Visibility = Visibility.Visible;
+                Say(BatchNote);
+                return restored;
+            }
         }
         // Retry, never remove. The engine's restart clears the restore verdict, gives every budget back, keeps the
         // bytes already on disk and re-creates a folder that was blocked; removing the row instead would drop its

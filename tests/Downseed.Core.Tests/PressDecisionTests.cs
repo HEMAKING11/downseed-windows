@@ -15,24 +15,33 @@ public class PressDecisionTests
 
     [Fact]
     public void AZeroByteRowSwitchingFolderIsReplacedWhereThePersonAsked()
-        => Assert.Equal(PressOutcome.ReplaceEmpty, Press.Decide(Old, New, 0, canResume: false, canRetry: false));
+        => Assert.Equal(PressOutcome.ReplaceEmpty, Press.Decide(Old, New, 0, "save_path_blocked", canResume: false, canRetry: false));
 
     [Fact]
     public void ARowWithBytesAtTheOldFolderKeepsThatFolder()
-        => Assert.Equal(PressOutcome.KeepOldFolder, Press.Decide(Old, New, 4096, canResume: false, canRetry: true));
+        => Assert.Equal(PressOutcome.KeepOldFolder, Press.Decide(Old, New, 4096, "save_path_blocked", canResume: false, canRetry: true));
 
     [Fact]
     public void TheSameFolderRetriesInPlaceAndKeepsEverything()
-        => Assert.Equal(PressOutcome.RetryInPlace, Press.Decide(Old, Old, 4096, canResume: false, canRetry: true));
+        => Assert.Equal(PressOutcome.RetryInPlace, Press.Decide(Old, Old, 4096, "", canResume: false, canRetry: true));
 
     [Fact]
     public void ARowThePersonPausedStaysPausedWhateverTheFolder()
     {
-        Assert.Equal(PressOutcome.PausedByPerson, Press.Decide(Old, Old, 4096, canResume: true, canRetry: false));
-        Assert.Equal(PressOutcome.PausedByPerson, Press.Decide(Old, New, 0, canResume: true, canRetry: false));
+        Assert.Equal(PressOutcome.PausedByPerson, Press.Decide(Old, Old, 4096, "", canResume: true, canRetry: false));
+        Assert.Equal(PressOutcome.PausedByPerson, Press.Decide(Old, New, 0, "save_path_blocked", canResume: true, canRetry: false));
+    }
+
+    [Fact]
+    public void AZeroRowWhoseStopWasNotTheFolderIsTreatedAsIfItHeldData()
+    {
+        // A counter that reads zero is not proof: the window cannot see the part file. Only a folder stop, where
+        // the engine never set a part path at all, is provably empty.
+        Assert.Equal(PressOutcome.KeepOldFolder, Press.Decide(Old, New, 0, "no_file", false, true));
+        Assert.Equal(PressOutcome.ReplaceEmpty, Press.Decide(Old, New, 0, "name_no_room", false, true));
     }
 
     [Fact]
     public void FolderComparisonIgnoresCaseAndTrailingSlashNoise()
-        => Assert.Equal(PressOutcome.RetryInPlace, Press.Decide(@"C:\A\B\", @"c:\a\b", 10, false, true));
+        => Assert.Equal(PressOutcome.RetryInPlace, Press.Decide(@"C:\A\B\", @"c:\a\b", 10, "", false, true));
 }

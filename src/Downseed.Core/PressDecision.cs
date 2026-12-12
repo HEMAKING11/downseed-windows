@@ -35,11 +35,16 @@ public static class Press
     private static string Normalise(string? folder)
         => (folder ?? "").TrimEnd('\\', '/');
 
-    public static PressOutcome Decide(string rowFolder, string wantedFolder, long bytesDone, bool canResume, bool canRetry)
+    public static PressOutcome Decide(string rowFolder, string wantedFolder, long bytesDone, string reasonCode,
+                                      bool canResume, bool canRetry)
     {
         var sameFolder = string.Equals(Normalise(rowFolder), Normalise(wantedFolder), StringComparison.OrdinalIgnoreCase);
         if (canResume && !canRetry) return PressOutcome.PausedByPerson;
         if (sameFolder) return PressOutcome.RetryInPlace;
-        return bytesDone > 0 ? PressOutcome.KeepOldFolder : PressOutcome.ReplaceEmpty;
+        // Nothing was ever written when the folder itself was the problem: the engine sets no part path in that
+        // case, so there are provably no bytes and no part file to recover - not merely a counter that reads 0.
+        // Every other row is treated as if it holds data, because the window cannot prove otherwise.
+        var folderStop = reasonCode is "save_path_blocked" or "name_no_room";
+        return bytesDone == 0 && folderStop ? PressOutcome.ReplaceEmpty : PressOutcome.KeepOldFolder;
     }
 }
