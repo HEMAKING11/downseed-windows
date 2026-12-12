@@ -89,7 +89,9 @@ public class DiskTruthTests
             new EngineSettings { Folder = folder, FilesAtOnce = 2, Connections = 2 }, Path.Combine(root, "queue.json"));
         await manager.StartAsync();
 
-        for (var i = 1; i <= 3; i++) await manager.AddAsync(Episode(server.Url + "?e=" + i, folder, i));
+        // The same bytes for all three, which is what one show's episodes are: the engine tells them apart by
+        // page and quality, and the folder has to tell the files apart by name.
+        for (var i = 1; i <= 3; i++) await manager.AddAsync(Episode(server.Url, folder, i));
         await WaitUntil(() => manager.Rows.All(r => r.State is DownloadState.Done or DownloadState.Failed
                                                    or DownloadState.Canceled or DownloadState.Paused), 60000);
         var states = string.Join(", ", manager.Rows.Select(r => r.EpisodeLabel + "=" + r.State
