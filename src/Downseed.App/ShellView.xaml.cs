@@ -694,7 +694,7 @@ public sealed partial class ShellView : UserControl
                 await ShowMessageAsync(_text["redownload.noLink"]);
                 return;
             }
-            await _engine.AddAsync(new DownloadRequest
+            var added = await _engine.AddAsync(new DownloadRequest
             {
                 Url = link.DirectUrl,
                 PageUrl = row.PageUrl,
@@ -706,6 +706,7 @@ public sealed partial class ShellView : UserControl
                 PosterUrl = row.PosterUrl,
                 GroupKey = row.GroupKey,
             });
+            Diag.Log("redownload: added " + added.Id + " state=" + added.State + " quality=" + added.Quality + " title=" + added.Title);
         }
         catch (Exception ex)
         {
@@ -938,15 +939,16 @@ public sealed partial class ShellView : UserControl
 
         // Prove the file-gone path end to end, not just that its button exists: a row that says its file
         // vanished offers "نزّله تاني", and that press has to reach a running download with a fresh link.
+        var otherQuality = result.Links.Count > 1 ? result.Links[^1].Quality : first.Quality;
         var gone = new DownloadRowVm(new DownloadRow
         {
             Id = "chain-gone",
             Title = result.Title + " (gone)",
-            Quality = first.Quality,
+            Quality = otherQuality,
             State = DownloadState.Done,
-            TotalBytes = first.SizeBytes,
-            BytesDone = first.SizeBytes,
-            SizeKnown = first.SizeBytes > 0,
+            TotalBytes = result.Links.Count > 1 ? result.Links[^1].SizeBytes : first.SizeBytes,
+            BytesDone = result.Links.Count > 1 ? result.Links[^1].SizeBytes : first.SizeBytes,
+            SizeKnown = true,
             Progress = 1,
             StatusKey = "done",
             StatusLine = "اكتمل التحميل",
@@ -966,7 +968,7 @@ public sealed partial class ShellView : UserControl
         while (DateTimeOffset.Now < redownloadDeadline)
         {
             await Task.Delay(500);
-            redownload = _engine.Rows.FirstOrDefault(r => r.Title == result.Title && r.Id != row.Id);
+            redownload = _engine.Rows.FirstOrDefault(r => r.Quality == otherQuality && r.Id != row.Id);
             if (redownload is { State: DownloadState.Running or DownloadState.Retrying }) break;
         }
         Diag.Log("chain: redownload state=" + (redownload?.State.ToString() ?? "none") + " bytes=" + (redownload?.BytesDone ?? 0) + " quality=" + (redownload?.Quality ?? ""));
