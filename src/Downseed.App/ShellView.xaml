@@ -186,6 +186,11 @@
                                Visibility="{x:Bind HasSpeed, Mode=OneWay, Converter={StaticResource BoolToVis}}"
                                Foreground="{StaticResource TextSecondary}" />
 
+                    <TextBlock Grid.Column="7" Grid.ColumnSpan="1" Text="{x:Bind StateWord, Mode=OneWay}" FontSize="12" LineHeight="18"
+                               HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                               Visibility="{x:Bind HasStateWord, Mode=OneWay, Converter={StaticResource BoolToVis}}"
+                               Foreground="{StaticResource TextSecondary}" />
+
                     <TextBlock Grid.Column="7" Text="{x:Bind EtaText, Mode=OneWay}" FontSize="12" LineHeight="18"
                                HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                Visibility="{x:Bind HasEta, Mode=OneWay, Converter={StaticResource BoolToVis}}"

@@ -181,6 +181,14 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
 
     public bool HasVerifyingText => VerifyingText.Length > 0;
 
+    /// <summary>
+    /// A paused row that prints only a percentage does not say it is waiting for a press. The state word
+    /// belongs on the row, next to the number.
+    /// </summary>
+    public string StateWord => _row.State is DownloadState.Paused or DownloadState.Pausing ? _text["status.paused"] : "";
+
+    public bool HasStateWord => StateWord.Length > 0;
+
     /// <summary>Size and completion time for a finished row; empty otherwise.</summary>
     public string MetaText => FileGone
         ? ""
