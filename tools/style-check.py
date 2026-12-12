@@ -158,6 +158,22 @@ def check_columns():
             fail(3, "ShellView.xaml", f"a column cell is not right-aligned: {first}")
 
 
+def check_catalogue():
+    """A key that appears twice makes the second arm unreachable, which is a compile error at best and a
+    silently dead string at worst."""
+    path = os.path.join(ROOT, "src", "Downseed.Core", "Text.cs")
+    text = open(path, encoding="utf-8").read()
+    for language in ("Arabic", "English"):
+        part = text.split("private static string " + language)[1]
+        part = part.split("private static string")[0] if "private static string" in part else part
+        keys = re.findall(r'"([a-z][\w.]*)"\s*=>', part)
+        seen = set()
+        for key in keys:
+            if key in seen:
+                fail(12, "src/Downseed.Core/Text.cs", f"catalogue key '{key}' appears twice in {language}")
+            seen.add(key)
+
+
 def check_title_floor():
     path = os.path.join(XAML, "ShellView.xaml")
     text = open(path, encoding="utf-8").read()
@@ -217,6 +233,7 @@ def main():
     check_colors()
     check_icons()
     check_title_floor()
+    check_catalogue()
     if args.stills:
         check_pixels(args.stills)
 
