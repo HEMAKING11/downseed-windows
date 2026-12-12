@@ -161,6 +161,25 @@ public static class FileNames
         return ExtensionFromContentType(contentType);
     }
 
+    /// <summary>
+    /// A page's identity, reduced to what makes two spellings the same page: the host and the path.
+    ///
+    /// The site spells one page several ways - http against https, "www." or not, a trailing slash, a query
+    /// string that changes per visit - and a film has nothing else to be identified by: no series, no episode.
+    /// This is the key the completed-file record matches a film on, so the shell can answer "do I already have
+    /// this film" instead of refusing the question.
+    /// </summary>
+    public static string PageKeyOf(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url)) return "";
+        if (!Uri.TryCreate(url.Trim(), UriKind.Absolute, out var uri)) return "";
+        var host = uri.Host.ToLowerInvariant();
+        if (host.StartsWith("www.", StringComparison.Ordinal)) host = host[4..];
+        var path = uri.AbsolutePath.TrimEnd('/');
+        if (path.Length == 0) path = "/";
+        return host + path;
+    }
+
     private static (string Stem, string Ext) SplitExtension(string name)
     {
         int dot = name.LastIndexOf('.');

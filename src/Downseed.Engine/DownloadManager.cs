@@ -136,6 +136,21 @@ public sealed class DownloadManager : IDownloadEngine
         }
     }
 
+    public CompletedFile? FindCompletedByPage(string pageUrl, string quality = "")
+    {
+        var key = FileNames.PageKeyOf(pageUrl);
+        // No page in the question means there is nothing to match on. A record with no page is not a wildcard.
+        if (key.Length == 0) return null;
+        lock (_lock)
+        {
+            return _completed.Values
+                .Where(c => string.Equals(c.PageKey, key, StringComparison.OrdinalIgnoreCase)
+                            && (string.IsNullOrEmpty(quality) || string.Equals(c.Quality, quality, StringComparison.OrdinalIgnoreCase)))
+                .OrderByDescending(c => c.CompletedAt)
+                .FirstOrDefault();
+        }
+    }
+
     private static string NormalisePath(string path)
     {
         try { return System.IO.Path.GetFullPath(path); } catch (ArgumentException) { return path; }
@@ -157,6 +172,7 @@ public sealed class DownloadManager : IDownloadEngine
             Season = job.Season,
             Episode = job.Episode,
             EpisodeLabel = job.EpisodeLabel,
+            PageKey = FileNames.PageKeyOf(job.PageUrl ?? job.OrigUrl),
             CompletedAt = job.CompletedAt ?? DateTimeOffset.Now,
             Size = job.Total ?? job.BytesDone,
             Verified = job.Verified,

@@ -38,6 +38,11 @@ public sealed record CompletedFile
     public int Episode { get; init; }
     /// <summary>The label the caller passed, e.g. "S01E04". Empty for a film.</summary>
     public string EpisodeLabel { get; init; } = "";
+    /// <summary>
+    /// The page this file came from, reduced to host and path. A film has no series and no episode, so this is
+    /// what identifies it; a series episode carries it too, but the series path does not need it.
+    /// </summary>
+    public string PageKey { get; init; } = "";
     public DateTimeOffset CompletedAt { get; init; }
     public long Size { get; init; }
     /// <summary>What was proved about the file: size, structure, readback.</summary>
@@ -234,6 +239,13 @@ public interface IDownloadEngine : IAsyncDisposable
     /// quality, which is how "do I have this episode at all" and "do I have it at 1080p" are the same call.
     /// </summary>
     CompletedFile? FindCompleted(string groupKey, int season, int episode, string quality = "");
+
+    /// <summary>
+    /// The record for a page, which is how a film is asked about: it has no series and no episode. The page
+    /// address may be spelled with http or https, with or without "www.", a trailing slash or a query string.
+    /// Returns null only when the query itself carries no page address.
+    /// </summary>
+    CompletedFile? FindCompletedByPage(string pageUrl, string quality = "");
 
     /// <summary>Fired when a file finishes and is recorded.</summary>
     event EventHandler<CompletedFile>? FileCompleted;
