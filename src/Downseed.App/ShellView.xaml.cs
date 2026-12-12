@@ -827,7 +827,11 @@ public sealed partial class ShellView : UserControl
             HorizontalAlignment = HorizontalAlignment.Stretch,
             PlaceholderText = _text["series.chooseQuality"],
         };
+        // The control is called «الجودة» and the value is the value: a control named by its current value
+        // stops telling a reader what it is. Set again once it is in the tree, because a ComboBox whose peer
+        // is created at load can answer with its selected item instead.
         AutomationProperties.SetName(qualityBox, _text["series.quality"]);
+        qualityBox.Loaded += (_, _) => AutomationProperties.SetName(qualityBox, _text["series.quality"]);
         var qualityItems = new List<string>();
         var settingQuality = false;
         var chosenQuality = "";
