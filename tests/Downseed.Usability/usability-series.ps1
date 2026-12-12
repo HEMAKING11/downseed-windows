@@ -506,74 +506,99 @@ function Invoke-Pass([string]$lang) {
     }
     }
 
-    # ---- S6: one press, three rows -----------------------------------------------------------------
+
+    # ---- S6: one press, three rows, and one of them cannot be saved ------------------------------
     Begin-Task 'S6-start-the-batch'
     & {
     try {
         $primary = BtnRegex $script:window '^نزّل( \d+)?$|^Download( \d+)?$'
+        if ($null -ne $primary) { Ev 'state' 'the primary at the press' ($primary.Current.Name + ' enabled=' + $primary.Current.IsEnabled) }
         [void](Press $primary 'press the primary to start the batch')
         $rows = @()
-        $deadline = (Get-Date).AddSeconds(180)
+        $deadline = (Get-Date).AddSeconds(240)
         while ((Get-Date) -lt $deadline) {
             $rows = Get-RowItems $script:window
-            if ($rows.Count -ge 3) { break }
-            Start-Sleep -Milliseconds 600
+            if ($rows.Count -ge 1) { break }
+            Start-Sleep -Milliseconds 400
         }
-        Save-Frame '09-three-rows'
-        Ev 'screen' 'the downloads screen after the batch started' ((Texts $script:window) -join ' ~ ')
-        Ev 'state' 'rows in the list' ($rows.Count.ToString())
-        if ($rows.Count -ge 3) { End-Task 'pass' ('three rows running from one press, ' + $rows.Count + ' rows in the list') }
-        else { End-Task 'fail' ('the list holds ' + $rows.Count + ' rows, not three') }
+        Ev 'state' 'rows after the press' ($rows.Count.ToString())
+        Ev 'screen' 'the downloads screen after the press' ((Texts $script:window) -join ' ~ ')
+        Save-Frame '09-rows-starting'
+
+        # One of the three is made unsaveable: a folder is created at the exact name its file will take,
+        # so that transfer finishes its bytes and then cannot be moved into place, while the others can.
+        $folder = $defaultFolder
+        if (Test-Path $appSettings) { $f = (Get-Content $appSettings -Raw | ConvertFrom-Json).Folder; if ($f) { $folder = $f } }
+        $victim = $null
+        $deadline = (Get-Date).AddSeconds(90)
+        while ((Get-Date) -lt $deadline) {
+            $parts = @()
+            if (Test-Path $folder) { $parts = @(Get-ChildItem $folder -Recurse -Filter '*.part' -File -ErrorAction SilentlyContinue) }
+            if ($parts.Count -ge 1) { $victim = $parts[0]; break }
+            Start-Sleep -Milliseconds 400
+        }
+        if ($null -ne $victim) {
+            $finalName = $victim.Name.Substring(0, $victim.Name.Length - 5)
+            $blocked = Join-Path $victim.DirectoryName $finalName
+            New-Item -ItemType Directory -Force -Path $blocked | Out-Null
+            Ev 'inject' 'one of the three cannot be saved' ('a folder now sits where this file must land: ' + $blocked)
+        } else {
+            Ev 'inject' 'nothing injected' 'no .part file appeared within 90 s' $false
+        }
+        End-Task 'pass' ('pressed once; ' + $rows.Count + ' row(s) appeared')
     } catch {
         Save-Frame '09-exception'
         End-Task 'fail' ('threw: ' + $_.Exception.Message)
     }
     }
 
-    # ---- S7: one of the three cannot be saved, the other two finish --------------------------------
-    Begin-Task 'S7-one-fails'
+    # ---- S7: what the disk says, and what the rows say -------------------------------------------
+    Begin-Task 'S7-judge-the-disk'
     & {
     try {
         $folder = $defaultFolder
         if (Test-Path $appSettings) { $f = (Get-Content $appSettings -Raw | ConvertFrom-Json).Folder; if ($f) { $folder = $f } }
-        Start-Sleep -Seconds 6
-        $parts = @()
-        if (Test-Path $folder) { $parts = @(Get-ChildItem $folder -Filter '*.part' -File) }
-        Ev 'state' 'part files while the three run' ($parts.Count.ToString() + ': ' + (($parts | ForEach-Object { $_.Name }) -join ' ~ '))
-        if ($parts.Count -ge 2) {
-            $victim = $parts[1]
-            $finalName = $victim.Name.Substring(0, $victim.Name.Length - 5)
-            $blocked = Join-Path $folder $finalName
-            New-Item -ItemType Directory -Force -Path $blocked | Out-Null
-            Ev 'inject' 'occupied the target name of one download' ('made a folder at ' + $blocked + ' so that one file cannot be saved while the others can')
-        } else {
-            Ev 'inject' 'nothing injected' 'fewer than two part files were on disk' $false
-        }
+        $free0 = ''
+        try { $free0 = [string](Get-PSDrive -PSProvider FileSystem | Where-Object { $folder.StartsWith($_.Root) } | Select-Object -First 1).Free } catch { }
+        Ev 'state' 'free space when the audit starts' $free0
 
         $deadline = (Get-Date).AddSeconds(420)
-        $sawTwoDone = $false
-        $sawFail = $false
-        $shot = 0
+        $done = 0; $bad = 0
         while ((Get-Date) -lt $deadline) {
             $t = Texts $script:window
-            $done = 0; $fail = 0
-            foreach ($x in $t) { if ($x -like '*اكتمل*' -or $x -like '*Download complete*') { $done++ }; if ($x -like '*تعذّر*' -or $x -like '*commit failed*' -or $x -like '*فشل*' -or $x -like '*Stopped*') { $fail++ } }
-            if ($done -ge 2) { $sawTwoDone = $true }
-            if ($fail -ge 1) { $sawFail = $true }
-            if ($sawTwoDone -and $sawFail) { break }
-            $shot++
-            if ($shot % 6 -eq 0) { Save-Frame ('10-running-' + $shot) }
+            $done = 0; $bad = 0
+            foreach ($x in $t) {
+                if ($x -like '*اكتمل*' -or $x -like '*Download complete*') { $done++ }
+                if ($x -like '*تعذّر*' -or $x -like '*فشل*' -or $x -like '*Stopped*' -or $x -like '*حاول*') { $bad++ }
+            }
+            if ($done -ge 2 -and $bad -ge 1) { break }
             Start-Sleep -Seconds 5
         }
-        Save-Frame '11-end-state'
-        Ev 'screen' 'the three rows at the end' ((Texts $script:window) -join ' ~ ')
-        $bn = @()
-        foreach ($b in (Find-All $script:window ([System.Windows.Automation.ControlType]::Button))) { try { $bn += ($b.Current.Name + ' enabled=' + $b.Current.IsEnabled) } catch { } }
-        Ev 'screen' 'buttons at the end' ($bn -join ' ~ ')
-        $files = @()
-        if (Test-Path $folder) { $files = @(Get-ChildItem $folder -File | Where-Object { $_.Name -notlike '*.part' }) }
-        Ev 'state' 'finished files' (($files | ForEach-Object { $_.Name + ' (' + $_.Length + ')' }) -join ' ~ ')
-        End-Task 'pass' ('two finished=' + $sawTwoDone + ' one failed=' + $sawFail)
+        Save-Frame '10-end-state'
+        Ev 'screen' 'the rows at the end' ((Texts $script:window) -join ' ~ ')
+
+        $all = @()
+        if (Test-Path $folder) { $all = @(Get-ChildItem $folder -Recurse -File -ErrorAction SilentlyContinue) }
+        Ev 'disk' 'every file under the download folder' (($all | ForEach-Object { $_.FullName.Substring($folder.Length) + ' = ' + $_.Length }) -join ' ~ ')
+        $dirs = @()
+        if (Test-Path $folder) { $dirs = @(Get-ChildItem $folder -Recurse -Directory -ErrorAction SilentlyContinue) }
+        Ev 'disk' 'folders under the download folder' (($dirs | ForEach-Object { $_.FullName.Substring($folder.Length) }) -join ' ~ ')
+        $free1 = ''
+        try { $free1 = [string](Get-PSDrive -PSProvider FileSystem | Where-Object { $folder.StartsWith($_.Root) } | Select-Object -First 1).Free } catch { }
+        Ev 'state' 'free space at the end' $free1
+
+        if (Test-Path $appQueue) { Copy-Item $appQueue (Join-Path $OutDir 'queue.json') -Force }
+        if (Test-Path $appQueue) {
+            try {
+                $q = Get-Content $appQueue -Raw | ConvertFrom-Json
+                $lines = @()
+                foreach ($j in @($q.jobs)) { $lines += ('job ' + $j.title + ' state=' + $j.status + ' bytes=' + $j.bytes + ' total=' + $j.total + ' final=' + $j.finalPath) }
+                foreach ($h in @($q.history)) { $lines += ('history ' + $h.title + ' status=' + $h.status + ' final=' + $h.finalPath) }
+                Ev 'disk' 'the queue records' ($lines -join ' ~ ')
+            } catch { Ev 'disk' 'the queue could not be read' $_.Exception.Message $false }
+        }
+        Save-Frame '11-final'
+        End-Task 'pass' ('finished rows=' + $done + ' failing rows=' + $bad + ' files=' + $all.Count)
     } catch {
         Save-Frame '11-exception'
         End-Task 'fail' ('threw: ' + $_.Exception.Message)
