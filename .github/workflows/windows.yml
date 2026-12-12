@@ -60,15 +60,30 @@ jobs:
             if ($log -notmatch [regex]::Escape($needle)) { throw "the log never said: $needle" }
           }
           if ($log -notmatch 'field=https://example\.invalid/') { throw 'the selected result did not leave a fake address in the field' }
-          if ($log -match 'myseed\.tv') { throw 'a live site address appears in the log' }
-          foreach ($m in [regex]::Matches($log, 'https?://[^\s"]+')) {
-            if ($m.Value -notmatch '^https?://example\.invalid/') { throw ("a real address appears in the log: " + $m.Value) }
-          }
-          if ($log -match '[A-Za-z]:\\') { throw 'a machine path appears in the log' }
           Write-Host 'four stills, four log lines, a fake address, and the engine never started'
 
+      - name: The log is safe to publish
+        # Its own step, before anything is uploaded: a real address or a machine path does not only fail the job,
+        # it also means nothing from this run leaves the runner. The flag is set to "no" first and only a clean
+        # scan sets it back to "yes", so an early throw cannot leave an upload behind it.
+        shell: pwsh
+        run: |
+          "PUBLISH_SAFE=no" | Out-File -FilePath $env:GITHUB_ENV -Append
+          $dir = Join-Path $env:GITHUB_WORKSPACE 'shots\search'
+          $log = Get-Content (Join-Path $dir 'downseed-shot.log') -Raw
+          $bad = @()
+          if ($log -match 'myseed\.tv') { $bad += 'a live site address' }
+          foreach ($m in [regex]::Matches($log, 'https?://[^\s"]+')) {
+            if ($m.Value -notmatch '^https?://example\.invalid/') { $bad += 'a real address' }
+          }
+          if ($log -match '[A-Za-z]:\\') { $bad += 'a machine path' }
+          if ($bad.Count -gt 0) { throw ("not publishable: " + ($bad -join ', ')) }
+          "PUBLISH_SAFE=yes" | Out-File -FilePath $env:GITHUB_ENV -Append
+          Write-Host 'the log holds a fake address, four lines and no path'
+
       - uses: actions/upload-artifact@v4
-        if: always()
+        # Only a run whose log passed the scan above leaves anything behind, even when an earlier step failed.
+        if: ${{ env.PUBLISH_SAFE == 'yes' }}
         with:
           name: search-mock-stills
           path: shots/search
