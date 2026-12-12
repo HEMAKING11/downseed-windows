@@ -1050,12 +1050,14 @@ public sealed partial class ShellView : UserControl
                     : unknown <= 2
                         ? string.Format(_text["series.unknownSize"], unknown)
                         : _text["series.calculating"];
+            // «series.picked» carries three values: how many are chosen, how many the season has, and the one
+            // fact under it. Handing it two threw a FormatException inside the tick handler, which took the
+            // whole process down on the second tick - the crash the bisect was chasing, in one line.
             footer.Text = chosen == 0
                 ? string.Format(_text["series.count"], all.Count) + " · " + _text["series.pickNothing"]
-                : (allTicked
-                    ? string.Format(_text["series.seasonAll"], all.Count)
-                    : string.Format(_text["series.picked"], chosen, all.Count))
-                  + " · " + second;
+                : allTicked
+                    ? string.Format(_text["series.seasonAll"], all.Count) + " · " + second
+                    : string.Format(_text["series.picked"], chosen, all.Count, second);
             // One name write, and only when it changes. The old shape wrote the button's name twice in a
             // single refresh - once the plain line, once with the toggle's words - and every write is an
             // automation property change raised while the tree is being updated. The line is a button, so its
