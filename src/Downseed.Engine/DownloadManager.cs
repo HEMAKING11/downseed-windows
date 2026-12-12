@@ -81,6 +81,13 @@ public sealed class DownloadManager : IDownloadEngine
     /// </summary>
     internal Func<Job, Exception?>? WriteFault { get; set; }
 
+    /// <summary>
+    /// How this platform reports a read that the press cancelled. Windows can surface the abort as an IO error
+    /// on the socket instead of a clean cancellation, and that is how a pause turned into a "dropped
+    /// connection" and a retry ladder. Off by default; a test switches it on to prove the stop path survives it.
+    /// </summary>
+    internal bool AbortReadSurfacesAsIoError { get; set; }
+
     /// <summary>The last failure to write the queue file, or null. A queue that cannot be saved is not silent.</summary>
     public string? QueueError { get; private set; }
 
@@ -492,6 +499,21 @@ public sealed class DownloadManager : IDownloadEngine
             Notify(job);
             job.Cts?.Cancel();
         }
+        else if (job.State == DownloadState.Pausing)
+        {
+            // A second press while the first is still winding down. If the worker is already gone, the row
+            // would sit in Pausing for ever with nothing left to settle it, so settle it now.
+            if (job.Worker is null || job.Worker.IsCompleted)
+            {
+                job.State = DownloadState.Paused;
+                job.UserPaused = true;
+                job.NoteCode = "user_pause";
+                job.NoteWhy = "";
+                job.RetryAt = default;
+                Notify(job);
+                SaveNow();
+            }
+        }
         else if (job.State is DownloadState.Queued or DownloadState.Retrying)
         {
             job.State = DownloadState.Paused;
@@ -741,6 +763,7 @@ public sealed class DownloadManager : IDownloadEngine
     private void WatchStall(Job job, DateTimeOffset now)
     {
         if (job.State != DownloadState.Running) return;
+        if (job.StopCause != StopCause.None) return;   // a stop is already under way: do not relabel it
         if (job.Saving || job.Checking) return;
         if ((now - job.LastByteAt).TotalSeconds < StallTimeout) return;
         // The read loop has its own timeout, so this is the outer guard for a server that answers the headers
@@ -1011,8 +1034,21 @@ public sealed class DownloadManager : IDownloadEngine
         catch (Exception e)
         {
             // Every failure is classified, and nothing is allowed to escape: an exception that leaves this
-            // method used to strand the row at "running" for ever, with no way back but a restart.
-            if (generation == job.RunGeneration) HandleFailure(job, Classify(e, job));
+            // method used to strand the row at "running" for ever, with no way back but a restart. But an
+            // exception that arrives while a press is stopping the row is the press: it settles in Paused,
+            // it does not enter the ladder.
+            if (generation == job.RunGeneration)
+            {
+                if (ct.IsCancellationRequested || job.State == DownloadState.Pausing)
+                {
+                    if (job.StopCause == StopCause.None) job.StopCause = StopCause.User;
+                    OnStopped(job, generation);
+                }
+                else
+                {
+                    HandleFailure(job, Classify(e, job));
+                }
+            }
         }
         finally
         {
@@ -1296,11 +1332,19 @@ public sealed class DownloadManager : IDownloadEngine
     /// <summary>One read, bounded. A server that sends headers and then goes quiet is ended here.</summary>
     private static readonly TimeSpan ReadTimeout = TimeSpan.FromSeconds(30);
 
-    private static async Task<int> ReadWithTimeoutAsync(Stream body, Memory<byte> buffer, CancellationToken ct)
+    private async Task<int> ReadWithTimeoutAsync(Stream body, Memory<byte> buffer, CancellationToken ct)
     {
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         cts.CancelAfter(ReadTimeout);
-        return await body.ReadAsync(buffer, cts.Token).ConfigureAwait(false);
+        try
+        {
+            return await body.ReadAsync(buffer, cts.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException e) when (AbortReadSurfacesAsIoError && ct.IsCancellationRequested)
+        {
+            // What the socket does on Windows when the press lands mid-read: an IO error, not a cancellation.
+            throw new IOException("the response ended prematurely (the connection was aborted)", e);
+        }
     }
 
     private async Task DownloadChunkAsync(Job job, Chunk chunk, FileStream part, CancellationToken ct)
@@ -1383,12 +1427,17 @@ public sealed class DownloadManager : IDownloadEngine
                 }
                 catch (IOException e)
                 {
+                    // A stop that was asked for can arrive as an aborted socket rather than a clean
+                    // cancellation. It is the press, not a dropped connection, so it goes to the stop path
+                    // before the retry ladder can read it as a failure.
+                    ct.ThrowIfCancellationRequested();
                     // Whatever arrived before the drop is already on the disk and the chunk's offset says so.
                     if (chunk.Have > 0 && stallRetries++ < 2) break;
                     throw new DroppedException(e.Message);
                 }
                 catch (HttpRequestException e)
                 {
+                    ct.ThrowIfCancellationRequested();
                     if (chunk.Have > 0 && stallRetries++ < 2) break;
                     throw new DroppedException(e.Message);
                 }
@@ -1403,6 +1452,7 @@ public sealed class DownloadManager : IDownloadEngine
                 }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException)
                 {
+                    ct.ThrowIfCancellationRequested();
                     // The write itself is where a full disk surfaces. Classified here so the row names the disk
                     // and the folder instead of being handed to the network ladder.
                     throw Classify(e, job);
@@ -1500,6 +1550,7 @@ public sealed class DownloadManager : IDownloadEngine
             }
             catch (IOException e)
             {
+                ct.ThrowIfCancellationRequested();
                 throw new DroppedException(e.Message);
             }
             if (n <= 0) break;
@@ -1729,6 +1780,14 @@ public sealed class DownloadManager : IDownloadEngine
 
     private void HandleFailure(Job job, EngineException e)
     {
+        // A failure that lands while the person is stopping the row is the stop, not a failure: the bytes stay,
+        // the row says paused, and nothing is put on the ladder.
+        if (job.State == DownloadState.Pausing || job.StopCause == StopCause.User)
+        {
+            if (job.StopCause == StopCause.None) job.StopCause = StopCause.User;
+            OnStopped(job, job.RunGeneration);
+            return;
+        }
         job.Recount();
         job.Speed = 0;
         job.ActiveConnections = 0;
