@@ -1812,6 +1812,9 @@ public sealed partial class ShellView : UserControl
         Add(_text["row.openFile"], "openfile", vm.Row.State == DownloadState.Done);
         Add(_text["row.openFolder"], "folder");
         Add(_text["row.copyLink"], "copylink");
+        // The site's own list for this episode, when the file the row was given is gone: the row explains what
+        // happened, and this is the way out of it that does not mean pasting the season link again.
+        Add(_text["row.chooseQuality"], "quality", vm.CanPickAnotherQuality);
         menu.Items.Add(new MenuFlyoutSeparator());
         Add(_text["row.delete"], "delete");
 
@@ -2124,6 +2127,87 @@ public sealed partial class ShellView : UserControl
             Say(BatchNote);
         }
         return after;
+    /// The other qualities the site lists for the episode this row belongs to, offered as a choice. Nothing is
+    /// swapped on the person's behalf: the row keeps its reason, and a new row carries the quality they picked.
+    /// </summary>
+    private async Task ChooseAnotherQualityAsync(DownloadRowVm vm)
+    {
+        var row = vm.Row;
+        IReadOnlyList<QualityLink> links;
+        try
+        {
+            var outcome = await _site.ScanAsync(row.PageUrl);
+            links = outcome.Ok && outcome.Result is not null ? outcome.Result.Links : Array.Empty<QualityLink>();
+        }
+        catch (Exception ex)
+        {
+            Diag.Log("quality: scan failed " + ex.GetType().Name);
+            links = Array.Empty<QualityLink>();
+        }
+        var others = links.Where(l => !string.Equals(l.Quality, row.Quality, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (others.Count == 0)
+        {
+            BatchNote.Text = _text["quality.noneForRow"];
+            BatchNote.Visibility = Visibility.Visible;
+            Say(BatchNote);
+            Diag.Log("quality: none offered for the episode, links=" + links.Count);
+            return;
+        }
+        // A ComboBox in the dialog's own tree, not a flyout: a popup root is outside the tree a keyboard and a
+        // reader walk, which is the same reason the episode picker's quality is a combo.
+        var box = new ComboBox { FontSize = 13, MinWidth = 220, HorizontalAlignment = HorizontalAlignment.Stretch };
+        foreach (var link in others)
+            box.Items.Add(link.Quality + " · " + (link.SizeBytes > 0 ? Fmt.Size(link.SizeBytes, _text.Language) : link.SizeText));
+        box.SelectedIndex = 0;
+        var dialog = new ContentDialog
+        {
+            XamlRoot = Root.XamlRoot,
+            FlowDirection = Root.FlowDirection,
+            Title = _text["quality.other"],
+            Content = box,
+            PrimaryButtonText = _text["series.downloadNeutral"],
+            CloseButtonText = _text["quality.cancel"],
+            DefaultButton = ContentDialogButton.Primary,
+        };
+        StyleDialog(dialog);
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+        var pick = others[Math.Max(0, box.SelectedIndex)];
+        Diag.Log("quality: offered " + others.Count + " of " + links.Count + ", picked=" + pick.Quality);
+        await QueueAtQualityAsync(row, pick);
+    }
+
+    /// <summary>A new row at the quality the person picked, for the same episode, in the same folder.</summary>
+    private async Task QueueAtQualityAsync(DownloadRow row, QualityLink link)
+    {
+        var label = row.EpisodeLabel.Length > 0
+            ? row.EpisodeLabel
+            : row.Season is > 0 && row.Episode > 0 ? "S" + row.Season.Value.ToString("00") + "E" + row.Episode.ToString("00") : "";
+        try
+        {
+            var queued = await _engine.AddAsync(new DownloadRequest
+            {
+                Url = link.DirectUrl,
+                PageUrl = row.PageUrl,
+                Title = row.Title,
+                Quality = link.Quality,
+                Referer = link.Referer,
+                ExpectedSize = link.SizeBytes,
+                Folder = row.Folder.Length > 0 ? row.Folder : _settings.Folder,
+                PosterUrl = row.PosterUrl,
+                GroupKey = row.Title,
+                Season = row.Season,
+                Episode = row.Episode,
+                EpisodeLabel = label,
+            });
+            Diag.Log("quality: queued at " + link.Quality + " state=" + queued.State);
+        }
+        catch (Exception ex)
+        {
+            Diag.Log("quality: queue failed type=" + ex.GetType().Name);
+            BatchNote.Text = _text["quality.noneForRow"];
+            BatchNote.Visibility = Visibility.Visible;
+            Say(BatchNote);
+        }
     }
 
     /// <summary>A finished download whose file vanished: fetch a fresh direct link and start it again, for real.</summary>
@@ -2192,6 +2276,9 @@ public sealed partial class ShellView : UserControl
                 break;
             case "openfile":
                 OpenFile(vm);
+                break;
+            case "quality":
+                await ChooseAnotherQualityAsync(vm);
                 break;
             case "copylink":
                 try

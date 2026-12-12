@@ -266,3 +266,29 @@ public class ReasonInAccessibleNameTests
         Assert.Contains(vm.ReasonText, vm.RowAccessibleName);
     }
 }
+
+public class ChooseAnotherQualityTests
+{
+    private static DownloadRowVm Vm(DownloadState state, string reason, string pageUrl) => new(new DownloadRow
+    {
+        Id = "x", Title = "t", Quality = "720p", State = state, SizeKnown = true, TotalBytes = 1000,
+        BytesDone = 0, Progress = 0.0, StatusLine = "", StatusKey = "failed", PageUrl = pageUrl,
+        ReasonCode = reason, ReasonArabic = "الملف مش موجود", CanRetry = true, CanCancel = true,
+    }, new Text(UiLanguage.Arabic));
+
+    [Fact]
+    public void ADeadLinkOffersTheEpisodesOtherQualities()
+        => Assert.True(Vm(DownloadState.Failed, "no_file", "https://site/ep").CanPickAnotherQuality);
+
+    [Fact]
+    public void ABlockedSavePathDoesNotOfferQualities()
+        => Assert.False(Vm(DownloadState.Failed, "save_path_blocked", "https://site/ep").CanPickAnotherQuality);
+
+    [Fact]
+    public void ARowWithNoPageCannotOfferQualities()
+        => Assert.False(Vm(DownloadState.Failed, "no_file", "").CanPickAnotherQuality);
+
+    [Fact]
+    public void AFreshQueuedRowOffersNothing()
+        => Assert.False(Vm(DownloadState.Queued, "", "https://site/ep").CanPickAnotherQuality);
+}
