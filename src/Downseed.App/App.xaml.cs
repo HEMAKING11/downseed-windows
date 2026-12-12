@@ -31,6 +31,8 @@ public partial class App : Application
     public static string? ShotPath { get; private set; }
     public static string? ShotsDir { get; private set; }
     public static string? FilmDir { get; private set; }
+    public static bool FastFlow { get; private set; }
+    public static bool FilmFast { get; private set; }
     public static string? ChainUrl { get; private set; }
     public static string ShotLanguage { get; private set; } = "ar";
 
@@ -44,6 +46,8 @@ public partial class App : Application
             if (commandLine[i] == "--shots" && i + 1 < commandLine.Length) ShotsDir = commandLine[i + 1];
             if (commandLine[i] == "--chain" && i + 1 < commandLine.Length) ChainUrl = commandLine[i + 1];
             if (commandLine[i] == "--film" && i + 1 < commandLine.Length) FilmDir = commandLine[i + 1];
+            if (commandLine[i] == "--fast-flow") FastFlow = true;
+            if (commandLine[i] == "--film-fast") { FastFlow = true; FilmFast = true; }
         }
 
         Diag.Log("launched; shot=" + (ShotPath ?? "none"));

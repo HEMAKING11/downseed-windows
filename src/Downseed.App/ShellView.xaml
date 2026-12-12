@@ -8,7 +8,10 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d">
 
-  <Grid x:Name="Root" Background="{StaticResource AppBackground}">
+  <Grid x:Name="Root" Background="{StaticResource AppBackground}" AllowDrop="True" DragOver="LinkBar_DragOver" Drop="LinkBar_Drop">
+    <Grid.KeyboardAccelerators>
+      <KeyboardAccelerator Key="V" Modifiers="Control" Invoked="PasteAccelerator_Invoked" />
+    </Grid.KeyboardAccelerators>
     <Grid.RowDefinitions>
       <RowDefinition Height="32" />
       <RowDefinition Height="*" />
@@ -75,9 +78,11 @@
             <TextBlock x:Name="DownloadsSubtitle" FontSize="12" Foreground="{StaticResource TextSecondary}" />
           </StackPanel>
 
-          <Grid Grid.Row="1" Margin="0,14,0,0" ColumnSpacing="10">
+          <Grid x:Name="LinkBar" Grid.Row="1" Margin="0,14,0,0" ColumnSpacing="10" AllowDrop="True"
+                DragOver="LinkBar_DragOver" Drop="LinkBar_Drop">
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
               <ColumnDefinition Width="Auto" />
               <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
@@ -89,6 +94,11 @@
             </Button>
             <Button x:Name="ScanButton" AutomationProperties.Name="فحص الرابط" Grid.Column="2" Height="38" MinWidth="96" CornerRadius="8"
                     Style="{StaticResource PrimaryButton}" Click="ScanButton_Click" />
+            <!-- The chevron lists every quality with its size, so one press can carry the recommended one. -->
+            <Button x:Name="QualityChevron" Grid.Column="3" Height="38" MinWidth="36" CornerRadius="8" Style="{StaticResource RowIconButton}"
+                    AutomationProperties.Name="باقي الجودات" Click="QualityChevron_Click" Visibility="Collapsed">
+              <FontIcon Glyph="&#xE70D;" FontSize="12" />
+            </Button>
           </Grid>
 
           <Grid Grid.Row="2" Margin="0,14,0,0">

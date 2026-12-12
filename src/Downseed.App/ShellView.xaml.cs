@@ -51,6 +51,7 @@ public sealed partial class ShellView : UserControl
         {
             RefreshEmptyState();
             UpdateSidebarStats();
+            UpdateLinkBarVisibility();
         };
 
         WireEngine();
@@ -308,6 +309,9 @@ public sealed partial class ShellView : UserControl
     /// <summary>The link exactly as it was pasted, kept so a readable field never changes what we request.</summary>
     private string? _pastedUrl;
 
+    /// <summary>What the scan found, waiting for the one press that carries the quality. Null when nothing waits.</summary>
+    private ScanResult? _pendingScan;
+
     private static string Readable(string url)
     {
         try { return Uri.UnescapeDataString(url); }
@@ -337,6 +341,14 @@ public sealed partial class ShellView : UserControl
             return;
         }
 
+        if (App.FastFlow && _pendingScan is { } waiting)
+        {
+            // The press carries the quality: nothing downloads until this press, and this press downloads.
+            var chosen = waiting.Links.FirstOrDefault();
+            if (chosen is not null) await StartQualityAsync(waiting, chosen);
+            return;
+        }
+
         SetScanning(true);
         try
         {
@@ -350,6 +362,14 @@ public sealed partial class ShellView : UserControl
                 Diag.Log("scan failed kind=" + outcome.Kind + " message=" + outcome.Message);
                 var (title, body) = ScanProblem(outcome);
                 await ShowMessageAsync(body, title);
+                return;
+            }
+
+            if (App.FastFlow)
+            {
+                _pendingScan = outcome.Result;
+                ShowPending();
+                Diag.Log("fast: scanned, button says " + (ScanButton.Content as string ?? ""));
                 return;
             }
 
@@ -658,6 +678,113 @@ public sealed partial class ShellView : UserControl
     }
 
     // ---- row actions --------------------------------------------------------------------------------
+
+    // ---- the two flagged flows, behind --fast-flow ------------------------------------------------
+
+    private async void PasteAccelerator_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        await PasteAndScanAsync();
+    }
+
+    private async Task PasteAndScanAsync()
+    {
+        try
+        {
+            var view = Clipboard.GetContent();
+            if (!view.Contains(StandardDataFormats.Text)) return;
+            var text = (await view.GetTextAsync()).Trim();
+            if (text.Length == 0) return;
+            SetLink(text);
+            Diag.Log("fast: pasted " + text.Length + " chars, scanning");
+            ScanButton_Click(ScanButton, new RoutedEventArgs());
+        }
+        catch (Exception ex)
+        {
+            Diag.Log("fast: paste failed " + ex.GetType().Name);
+        }
+    }
+
+    private void LinkBar_DragOver(object sender, DragEventArgs e)
+    {
+        if (e.DataView.Contains(StandardDataFormats.Text) || e.DataView.Contains(StandardDataFormats.WebLink))
+            e.AcceptedOperation = DataPackageOperation.Copy;
+    }
+
+    private async void LinkBar_Drop(object sender, DragEventArgs e)
+    {
+        try
+        {
+            string? text = null;
+            if (e.DataView.Contains(StandardDataFormats.WebLink))
+            {
+                var link = await e.DataView.GetWebLinkAsync();
+                text = link?.ToString();
+            }
+            if (string.IsNullOrWhiteSpace(text) && e.DataView.Contains(StandardDataFormats.Text))
+                text = await e.DataView.GetTextAsync();
+            if (string.IsNullOrWhiteSpace(text)) return;
+            SetLink(text.Trim());
+            Diag.Log("fast: dropped a link, scanning");
+            ScanButton_Click(ScanButton, new RoutedEventArgs());
+        }
+        catch (Exception ex)
+        {
+            Diag.Log("fast: drop failed " + ex.GetType().Name);
+        }
+    }
+
+    /// <summary>The press that carries the quality: one button, the recommended quality named on it.</summary>
+    private async Task StartQualityAsync(ScanResult result, QualityLink link)
+    {
+        await _engine.AddAsync(new DownloadRequest
+        {
+            Url = link.DirectUrl,
+            PageUrl = result.PageUrl,
+            Title = result.Title,
+            Quality = link.Quality,
+            Referer = link.Referer,
+            ExpectedSize = link.SizeBytes,
+            Folder = _settings.Folder,
+            PosterUrl = result.Poster,
+        });
+        Diag.Log("fast: started " + link.Quality);
+        _pendingScan = null;
+        ScanButton.Content = _text["paste.scan"];
+        QualityChevron.Visibility = Visibility.Collapsed;
+        LinkBox.Text = "";
+        _pastedUrl = null;
+        UpdateLinkBarVisibility();
+    }
+
+    private void ShowPending()
+    {
+        if (_pendingScan is not { } result || result.Links.Count == 0) return;
+        var best = result.Links[0];
+        ScanButton.Content = string.Format(_text["fast.download"], best.Quality, Fmt.Size(best.SizeBytes, _text.Language));
+        QualityChevron.Visibility = result.Links.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void QualityChevron_Click(object sender, RoutedEventArgs e)
+    {
+        if (_pendingScan is not { } result || sender is not FrameworkElement anchor) return;
+        var menu = new MenuFlyout();
+        foreach (var link in result.Links)
+        {
+            var item = new MenuFlyoutItem { Text = link.Quality + "   ·   " + Fmt.Size(link.SizeBytes, _text.Language) };
+            item.Click += async (_, _) => await StartQualityAsync(result, link);
+            menu.Items.Add(item);
+        }
+        menu.ShowAt(anchor);
+    }
+
+    /// <summary>The line is only in the way when there is a list and nothing is being typed into it.</summary>
+    private void UpdateLinkBarVisibility()
+    {
+        if (!App.FastFlow) return;
+        var wanted = _rows.Count == 0 || LinkBox.FocusState != FocusState.Unfocused || _pendingScan is not null;
+        LinkBar.Visibility = wanted ? Visibility.Visible : Visibility.Collapsed;
+    }
 
     private async void PasteButton_Click(object sender, RoutedEventArgs e)
     {
@@ -1473,6 +1600,8 @@ public sealed partial class ShellView : UserControl
     /// </summary>
     private async Task FilmAsync(string dir)
     {
+        if (App.FilmFast) { await FilmFastAsync(dir); return; }
+
         Directory.CreateDirectory(dir);
         SizeWindow();
         // The film shows the window as it is, not a page forced wider than the window: otherwise a dialog,
@@ -1537,6 +1666,74 @@ public sealed partial class ShellView : UserControl
         await film;
         Diag.Log("film: stopped at " + clock.ElapsedMilliseconds + "ms");
         try { await _engine.ShutdownAsync(); } catch (Exception ex) { Diag.Log("film: shutdown " + ex.GetType().Name); }
+        Application.Current.Exit();
+    }
+
+    /// <summary>
+    /// The flagged flow, filmed: a paste with no field aimed at, the scan running itself, one press that carries
+    /// the quality, then the row moving. Nothing starts without that press.
+    /// </summary>
+    private async Task FilmFastAsync(string dir)
+    {
+        Directory.CreateDirectory(dir);
+        SizeWindow();
+        Root.Width = double.NaN;
+        Root.Height = double.NaN;
+        Root.HorizontalAlignment = HorizontalAlignment.Stretch;
+        Root.VerticalAlignment = VerticalAlignment.Stretch;
+        ShowPage("downloads");
+        foreach (var leftover in _engine.Rows.ToList())
+        {
+            try { await _engine.RemoveAsync(leftover.Id, keepFile: true); } catch { }
+        }
+        _rows.Clear();
+        RefreshEmptyState();
+        UpdateSidebarStats();
+        UpdateLinkBarVisibility();
+        await Task.Delay(400);
+
+        var clock = Stopwatch.StartNew();
+        using var stop = new CancellationTokenSource();
+        var film = CaptureFilmAsync(dir, stop.Token);
+
+        var raw = App.ChainUrl ?? "";
+        var text = Readable(raw);
+        // The clipboard is what a person's Ctrl+V would carry; the flow reads it the same way.
+        try
+        {
+            var package = new DataPackage();
+            package.SetText(raw);
+            Clipboard.SetContent(package);
+            Clipboard.Flush();
+        }
+        catch (Exception ex)
+        {
+            Diag.Log("fast film: clipboard " + ex.GetType().Name);
+        }
+        await Task.Delay(1200);
+        await PasteAndScanAsync();
+        Diag.Log("fast film: pasted at " + clock.ElapsedMilliseconds + "ms");
+
+        var deadline = DateTimeOffset.Now.AddSeconds(40);
+        while (DateTimeOffset.Now < deadline && _pendingScan is null) await Task.Delay(150);
+        Diag.Log("fast film: pending at " + clock.ElapsedMilliseconds + "ms button=" + (ScanButton.Content as string ?? ""));
+        await Task.Delay(1800);
+
+        ScanButton_Click(ScanButton, new RoutedEventArgs());
+        var running = await WaitForRunningAsync(30000);
+        Diag.Log("fast film: running=" + running + " at " + clock.ElapsedMilliseconds + "ms");
+        await Task.Delay(5000);
+        Diag.Log("fast film: pause=" + ClickByTag("pause") + " at " + clock.ElapsedMilliseconds + "ms");
+        await Task.Delay(3000);
+        Diag.Log("fast film: resume=" + ClickByTag("resume") + " at " + clock.ElapsedMilliseconds + "ms");
+        await Task.Delay(3500);
+        CompleteFilmRow();
+        await Task.Delay(4000);
+
+        stop.Cancel();
+        await film;
+        Diag.Log("fast film: stopped at " + clock.ElapsedMilliseconds + "ms");
+        try { await _engine.ShutdownAsync(); } catch { }
         Application.Current.Exit();
     }
 
