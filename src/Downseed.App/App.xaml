@@ -23,6 +23,8 @@
       <SolidColorBrush x:Key="AccentText" Color="#F0666A" />
       <SolidColorBrush x:Key="ErrorSoft" Color="#1E1113" />
       <SolidColorBrush x:Key="ErrorText" Color="#F2A6A9" />
+      <SolidColorBrush x:Key="TrackEmpty" Color="#262B33" />
+      <SolidColorBrush x:Key="TrackFill" Color="#21252C" />
 
       <Style TargetType="TextBlock">
         <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI" />

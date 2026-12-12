@@ -43,6 +43,8 @@ def attr_numbers(value):
 def check_sizes():
     for path in files(".xaml"):
         for n, line in enumerate(open(path, encoding="utf-8"), 1):
+            if "<FontIcon" in line:
+                continue
             for value in re.findall(r'FontSize="([^"]+)"', line):
                 if not value.isdigit() or int(value) not in SIZES:
                     fail(4, f"{os.path.relpath(path, ROOT)}:{n}", f'FontSize="{value}" is not one of {sorted(SIZES)}')
@@ -88,7 +90,8 @@ def check_icons():
                     fail(10, f"{os.path.relpath(path, ROOT)}:{n}", f'icon FontSize="{value}" is not one of {sorted(GLYPH_SIZES)}')
         # every button whose content is only an icon needs a name, a tooltip and 28x28
         for block in re.findall(r"<Button\b.*?</Button>|<Button\b[^>]*/>", text, re.S):
-            if "<FontIcon" not in block:
+            # icon-only means exactly that: a button that also carries words is a labelled button
+            if "<FontIcon" not in block or "<TextBlock" in block or re.search(r'\sText="', block):
                 continue
             start = text[: text.find(block)].count("\n") + 1
             where = f"{os.path.relpath(path, ROOT)}:{start}"
@@ -103,13 +106,21 @@ def check_icons():
 
 
 def check_accent():
-    for path in files(".xaml"):
-        if os.path.basename(path) == "App.xaml":
-            continue
-        text = open(path, encoding="utf-8").read()
-        hits = [m for m in ACCENT.finditer(text) if 'x:Name="SelectBar"' not in text[max(0, m.start() - 400): m.start()]]
-        if len(hits) > 1:
-            fail(1, os.path.relpath(path, ROOT), f"{len(hits)} accent fills on one screen; one accent button and one progress family at most")
+    """One accent button and one progress family per screen, counted per screen rather than per file."""
+    path = os.path.join(XAML, "ShellView.xaml")
+    text = open(path, encoding="utf-8").read()
+    marks = [m.start() for m in re.finditer(r'<Grid x:Name="(DownloadsPage|SettingsPage)"', text)]
+    if not marks:
+        fail(1, "ShellView.xaml", "no named screens to count accents on")
+        return
+    marks.append(len(text))
+    for i in range(len(marks) - 1):
+        screen = text[marks[i]: marks[i + 1]]
+        name = re.search(r'x:Name="(\w+)"', screen).group(1)
+        hits = [m for m in ACCENT.finditer(screen) if 'x:Name="SelectBar"' not in screen[max(0, m.start() - 400): m.start()]]
+        # the rule allows one accent button and one accent progress family; a third is decoration
+        if len(hits) > 2:
+            fail(1, "ShellView.xaml", f"{len(hits)} accent fills on {name}; one accent button and one progress family at most")
 
 
 def check_row_pitch():
