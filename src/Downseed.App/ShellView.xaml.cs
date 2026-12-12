@@ -2087,7 +2087,11 @@ public sealed partial class ShellView : UserControl
         var row = await _engine.AddAsync(request);
         if (row.State is not (DownloadState.Paused or DownloadState.Failed)) return row;
         var wanted = string.IsNullOrWhiteSpace(request.Folder) ? _settings.Folder : request.Folder;
+        var sameFolder = string.Equals((row.Folder ?? "").TrimEnd('\\', '/'), (wanted ?? "").TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase);
         var outcome = Press.Decide(row.Folder, wanted, row.BytesDone, row.ReasonCode, row.CanResume, row.CanRetry);
+        // The inputs of the decision, so a run can say which route a press took without reading the code.
+        Diag.Log("press: dedupe sameFolder=" + sameFolder + " bytes=" + row.BytesDone + " code=" + row.ReasonCode
+                 + " canResume=" + row.CanResume + " canRetry=" + row.CanRetry + " -> " + outcome);
         if (outcome == PressOutcome.PausedByPerson)
         {
             Diag.Log("press: existing row is paused by the person; left paused");
