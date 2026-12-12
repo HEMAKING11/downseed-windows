@@ -610,26 +610,60 @@ def check_flyout_pickers(root):
     the dialog itself; a MenuFlyout used as a value picker is not."""
     path = os.path.join(root, "src/Downseed.App/ShellView.xaml.cs")
     code = read(path)
-    # Only the batch dialog is gated: that is the screen whose choices a keyboard user has to reach
-    # from the dialog itself. A MenuFlyout behind a toolbar button is a menu, not a value picker.
-    dlg = code.find("PickEpisodesAsync(SeriesResult series)")
-    if dlg < 0:
-        return
-    nxt = re.search(r"\n    (?:private|public|internal|protected) ", code[dlg:])
-    dialog = code[dlg: dlg + (nxt.start() if nxt else len(code) - dlg)]
-
-    for m in re.finditer(r"var (\w+) = new MenuFlyout\(\)", dialog):
-        body = dialog[m.end(): m.end() + 1500]
+    # Whole app. A menu of fixed actions (the row's context menu) is not a value picker: the rule
+    # only fires when the items are built from a data collection inside a foreach.
+    for m in re.finditer(r"var (\w+) = new MenuFlyout\(\)", code):
+        body = code[m.end(): m.end() + 1500]
         for loop in re.finditer(r"foreach \(var (\w+) in [^)]*\)", body):
             var = loop.group(1)
             if re.search(r"new MenuFlyoutItem \{[^}]*Text =[^}]*\b%s\b" % var, body):
-                line = code[: dlg + m.start()].count("\n") + 1
+                line = code[: m.start()].count("\n") + 1
                 fail("F1 flyout picker", "%s:%d" % (path, line),
                      "this MenuFlyout is a value picker: its items are the %r collection. The choices "
                      "live in a popup root, so they are outside the tree the dialog is walked from; a "
                      "control that owns its items (ComboBox) is what a keyboard and a reader reach"
                      % var)
                 break
+
+def check_repaint_coalescing(root):
+    """A data event that repaints the visual tree once per event stalls the window.
+
+    The engine raises RowChanged many times a second on a fast transfer. The repaint has to go through
+    a method that holds one pending repaint at a time (a _queued flag around TryEnqueue), not straight
+    into a walk over every realised container.
+    """
+    path = os.path.join(root, "src/Downseed.App/ShellView.xaml.cs")
+    code = read(path)
+
+    methods = {}
+    for m in re.finditer(r"^    private (?:static |async )?(?:void|Task|bool) (\w+)\(", code, re.M):
+        methods[m.group(1)] = _block_after(code, code.index("{", m.end()))
+
+    coalescing = {n for n, b in methods.items()
+                  if re.search(r"if \(\s*_\w*[Qq]ueued\s*\)\s*return;", b) and "TryEnqueue" in b}
+    tree_walk = {n for n, b in methods.items()
+                 if "ContainerFromIndex(" in b or "ContentTemplateRoot" in b or "Walk(" in b}
+
+    for m in re.finditer(r"_engine\.\w+ \+=", code):
+        line = code[: m.start()].count("\n") + 1
+        window = code[m.start(): m.start() + 400]
+        called = set(re.findall(r"\b([A-Z]\w+)\(", window))
+        bad = set()
+        for name in called:
+            if name in coalescing:
+                continue
+            if name in tree_walk:
+                bad.add(name)
+                continue
+            body = methods.get(name, "")
+            for inner in set(re.findall(r"\b([A-Z]\w+)\(", body)):
+                if inner in tree_walk and inner not in coalescing:
+                    bad.add(inner)
+        if bad:
+            fail("H1 repaint per event", "%s:%d" % (path, line),
+                 "this engine event reaches %s, which walks the visual tree, without going through a "
+                 "coalescing method: a fast transfer queues one full repaint per progress event"
+                 % ", ".join(sorted(bad)))
 
 def main():
     root = sys.argv[1] if len(sys.argv) > 1 else "."
@@ -642,6 +676,7 @@ def main():
     check_row_notes(root)
     check_live_regions_speak(root)
     check_flyout_pickers(root)
+    check_repaint_coalescing(root)
     by = {}
     for c, w, m in FAIL:
         by.setdefault(c, []).append((w, m))
