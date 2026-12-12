@@ -248,11 +248,16 @@ public interface IDownloadEngine : IAsyncDisposable
     CompletedFile? FindCompleted(string groupKey, int season, int episode, string quality = "");
 
     /// <summary>
-    /// The record for a page, which is how a film is asked about: it has no series and no episode. The page
-    /// address may be spelled with http or https, with or without "www.", a trailing slash or a query string.
-    /// Returns null only when the query itself carries no page address.
+    /// The record for a page and an episode. A film has no series and no episode, so its page identifies it; a
+    /// site that addresses episodes by query string gives every episode of a show the same page, so the episode
+    /// number is required as well - the page key alone would call a whole show "already downloaded" after one
+    /// episode. The page address may be spelled with http or https, with or without "www.", a trailing slash or
+    /// a query string. Returns null only when the query itself carries no page address.
+    ///
+    /// A record is only returned while the file it names is still there at the length it recorded: a deleted
+    /// episode, or a placeholder that took its name, is not a file the person has.
     /// </summary>
-    CompletedFile? FindCompletedByPage(string pageUrl, string quality = "");
+    CompletedFile? FindCompletedByPage(string pageUrl, int episode = 0, string quality = "");
 
     /// <summary>Fired when a file finishes and is recorded.</summary>
     event EventHandler<CompletedFile>? FileCompleted;

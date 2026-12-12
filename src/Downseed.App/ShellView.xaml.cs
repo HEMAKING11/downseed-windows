@@ -218,7 +218,7 @@ public sealed partial class ShellView : UserControl
             // A row that is moving bytes is a row asking him to wait: it never claims he already has it. The
             // word belongs to a row that is not moving and whose page really is on disk.
             var moving = vm.Row.State is DownloadState.Running or DownloadState.Queued or DownloadState.Retrying or DownloadState.Verifying;
-            var have = moving ? null : _engine.FindCompletedByPage(vm.Row.PageUrl);
+            var have = moving ? null : _engine.FindCompletedByPage(vm.Row.PageUrl, vm.Row.Episode);
             if (have is not null && !File.Exists(have.Path)) have = null;
             var words = paused || have is not null;
             var wide = Root.ActualWidth >= 1200;
@@ -779,7 +779,7 @@ public sealed partial class ShellView : UserControl
             {
                 var label = (episode.SeasonLabel.Length > 0 ? episode.SeasonLabel + " · " : "")
                             + (episode.Numbered ? _text["series.episode"] + " " + episode.Number : episode.Title);
-                var have = _engine.FindCompletedByPage(episode.Url);
+                var have = _engine.FindCompletedByPage(episode.Url, episode.Number);
                 var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
                 var box = new CheckBox { Content = label, FontSize = 13, Tag = episode, MinHeight = 28 };
                 Button? escape = null;
@@ -1821,7 +1821,7 @@ public sealed partial class ShellView : UserControl
                 Folder = _settings.Folder,
             });
             await Task.Delay(2000);
-            var have = _engine.FindCompletedByPage(result.PageUrl);
+            var have = _engine.FindCompletedByPage(result.PageUrl, 0);
             Diag.Log("chain: have=" + (have?.Path ?? "none") + " on row " + second.Id);
             // The rule, asserted: the row that is moving bytes says nothing about having it, the row whose
             // download finished says so.
@@ -1858,7 +1858,7 @@ public sealed partial class ShellView : UserControl
     {
         if (vm.Row.State is DownloadState.Paused or DownloadState.Pausing) return vm.StateWord;
         if (vm.Row.State is DownloadState.Running or DownloadState.Queued or DownloadState.Retrying or DownloadState.Verifying) return "";
-        var have = _engine.FindCompletedByPage(vm.Row.PageUrl);
+        var have = _engine.FindCompletedByPage(vm.Row.PageUrl, vm.Row.Episode);
         if (have is null || !File.Exists(have.Path)) return "";
         return _text["series.have"];
     }

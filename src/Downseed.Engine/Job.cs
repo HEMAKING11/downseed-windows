@@ -169,6 +169,13 @@ internal sealed class Job
     public int Episode { get; set; }
     public DateTimeOffset? CompletedAt { get; set; }
 
+    /// <summary>Busy stops this row has taken with no byte between them: the row's own half of the breaker.</summary>
+    [JsonIgnore] public int BusyStops { get; set; }
+    /// <summary>This run is the host's one probe, so it is one connection and one request.</summary>
+    [JsonIgnore] public bool ProbeTurn { get; set; }
+    /// <summary>The host's refusal count has already been cleared by this run's first byte.</summary>
+    [JsonIgnore] public bool BreakerCleared { get; set; }
+
     // ---- runtime only, never written to the queue file -------------------------------------
     [JsonIgnore] public CancellationTokenSource? Cts { get; set; }
     [JsonIgnore] public Task? Worker { get; set; }

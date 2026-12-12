@@ -82,6 +82,17 @@ public sealed class DownloadManager : IDownloadEngine
     internal Func<Job, Exception?>? WriteFault { get; set; }
 
     /// <summary>
+    /// The engine's clock. Real time, except in a test that has to prove an hour-long behaviour without waiting
+    /// an hour: every wait, every stall window and every give-up clock is read through here.
+    /// </summary>
+    internal Func<DateTimeOffset> Clock { get; set; } = () => DateTimeOffset.Now;
+
+    private DateTimeOffset Now() => Clock();
+
+    /// <summary>The queue's count of busy stops, per host. See <see cref="BusyBreaker"/>.</summary>
+    private readonly BusyBreaker _breaker = new();
+
+    /// <summary>
     /// How this platform reports a read that the press cancelled. Windows can surface the abort as an IO error
     /// on the socket instead of a clean cancellation, and that is how a pause turned into a "dropped
     /// connection" and a retry ladder. Off by default; a test switches it on to prove the stop path survives it.
@@ -110,7 +121,7 @@ public sealed class DownloadManager : IDownloadEngine
         {
             lock (_lock)
             {
-                var now = DateTimeOffset.Now;
+                var now = Now();
                 return _jobs.Select(j => j.Snapshot(now)).ToList();
             }
         }
@@ -137,13 +148,41 @@ public sealed class DownloadManager : IDownloadEngine
             return _completed.Values
                 .Where(c => string.Equals(c.GroupKey, groupKey ?? "", StringComparison.OrdinalIgnoreCase)
                             && c.Season == season && c.Episode == episode
-                            && (string.IsNullOrEmpty(quality) || string.Equals(c.Quality, quality, StringComparison.OrdinalIgnoreCase)))
+                            && (string.IsNullOrEmpty(quality) || string.Equals(c.Quality, quality, StringComparison.OrdinalIgnoreCase))
+                            && StillOnDisk(c))
                 .OrderByDescending(c => c.CompletedAt)
                 .FirstOrDefault();
         }
     }
 
-    public CompletedFile? FindCompletedByPage(string pageUrl, string quality = "")
+    /// <summary>
+    /// Is the file this record claims still the file that is there?
+    ///
+    /// A record is a claim about the disk, and a claim nobody checks goes stale: the person deletes the episode,
+    /// or a placeholder takes its name, and the record still says "you have it" - which is how a series list
+    /// labels a deleted episode as one he already has and skips it. The check lives here, in the lookup, so every
+    /// caller gets the same honest answer instead of each remembering to stat the file itself. One FileInfo per
+    /// candidate is cheap next to being wrong.
+    /// </summary>
+    private static bool StillOnDisk(CompletedFile record)
+    {
+        if (string.IsNullOrEmpty(record.Path)) return false;
+        try
+        {
+            var info = new FileInfo(record.Path);
+            if (!info.Exists) return false;
+            // A recorded length is part of the claim: a different length is a different file wearing the name.
+            return record.Size <= 0 || info.Length == record.Size;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException
+                                      or NotSupportedException or System.Security.SecurityException)
+        {
+            // A file that cannot be read is not a file to promise him.
+            return false;
+        }
+    }
+
+    public CompletedFile? FindCompletedByPage(string pageUrl, int episode = 0, string quality = "")
     {
         var key = FileNames.PageKeyOf(pageUrl);
         // No page in the question means there is nothing to match on. A record with no page is not a wildcard.
@@ -152,7 +191,12 @@ public sealed class DownloadManager : IDownloadEngine
         {
             return _completed.Values
                 .Where(c => string.Equals(c.PageKey, key, StringComparison.OrdinalIgnoreCase)
-                            && (string.IsNullOrEmpty(quality) || string.Equals(c.Quality, quality, StringComparison.OrdinalIgnoreCase)))
+                            // The query string is deliberately not part of the key, so a site that addresses
+                            // episodes by query gives one key to a whole show. The episode number is what tells
+                            // those records apart; without it the first episode would answer for all of them.
+                            && c.Episode == episode
+                            && (string.IsNullOrEmpty(quality) || string.Equals(c.Quality, quality, StringComparison.OrdinalIgnoreCase))
+                            && StillOnDisk(c))
                 .OrderByDescending(c => c.CompletedAt)
                 .FirstOrDefault();
         }
@@ -180,7 +224,7 @@ public sealed class DownloadManager : IDownloadEngine
             Episode = job.Episode,
             EpisodeLabel = job.EpisodeLabel,
             PageKey = FileNames.PageKeyOf(job.PageUrl ?? job.OrigUrl),
-            CompletedAt = job.CompletedAt ?? DateTimeOffset.Now,
+            CompletedAt = job.CompletedAt ?? Now(),
             Size = job.Total ?? job.BytesDone,
             Verified = job.Verified,
         };
@@ -193,7 +237,7 @@ public sealed class DownloadManager : IDownloadEngine
         lock (_lock)
         {
             var job = _jobs.FirstOrDefault(j => j.Id == id);
-            return job?.Snapshot(DateTimeOffset.Now);
+            return job?.Snapshot(Now());
         }
     }
 
@@ -223,7 +267,7 @@ public sealed class DownloadManager : IDownloadEngine
         }
 
         foreach (var job in SnapshotJobs())
-            RowAdded?.Invoke(this, job.Snapshot(DateTimeOffset.Now));
+            RowAdded?.Invoke(this, job.Snapshot(Now()));
         RowsReloaded?.Invoke(this, EventArgs.Empty);
 
         _loopCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -418,7 +462,7 @@ public sealed class DownloadManager : IDownloadEngine
                 {
                     Restart(existing.Id, clearFailure: true);
                 }
-                return Task.FromResult(existing.Snapshot(DateTimeOffset.Now));
+                return Task.FromResult(existing.Snapshot(Now()));
             }
 
             var folder = string.IsNullOrWhiteSpace(request.Folder) ? _settings.Folder : request.Folder;
@@ -453,7 +497,7 @@ public sealed class DownloadManager : IDownloadEngine
                 job.State = DownloadState.Paused;
             }
             _jobs.Add(job);
-            var row = job.Snapshot(DateTimeOffset.Now);
+            var row = job.Snapshot(Now());
             RowAdded?.Invoke(this, row);
             return Task.FromResult(row);
         }
@@ -674,7 +718,7 @@ public sealed class DownloadManager : IDownloadEngine
 
     private void Tick()
     {
-        var now = DateTimeOffset.Now;
+        var now = Now();
         foreach (var job in SnapshotJobs())
         {
             UpdateSpeed(job, now);
@@ -692,6 +736,17 @@ public sealed class DownloadManager : IDownloadEngine
             }
             if (job.State == DownloadState.Paused && job.AutoAt != default && job.AutoAt <= now && !job.UserPaused)
             {
+                if (job.NoteCode == "host_busy_parked")
+                {
+                    // Every row on a refused host is parked at once. Exactly one of them asks at a time, one
+                    // request per ask, and the turn moves on a refusal: forty parked rows are not forty probes.
+                    if (!_breaker.TryTakeProbe(HostOf(job.Url), job.Id, now, out var wait))
+                    {
+                        job.AutoAt = now + wait;
+                        continue;
+                    }
+                    job.ProbeTurn = true;
+                }
                 job.AutoAt = default;
                 job.State = DownloadState.Queued;
                 Notify(job);
@@ -800,7 +855,7 @@ public sealed class DownloadManager : IDownloadEngine
             }
         }
         QueueError = _store.Save(jobs);
-        _lastSave = DateTimeOffset.Now;
+        _lastSave = Now();
     }
 
     private List<Job> SnapshotJobs()
@@ -810,7 +865,7 @@ public sealed class DownloadManager : IDownloadEngine
 
     private void Notify(Job job)
     {
-        var row = job.Snapshot(DateTimeOffset.Now);
+        var row = job.Snapshot(Now());
         try { RowChanged?.Invoke(this, row); } catch { /* a subscriber's failure is not the engine's */ }
     }
 
@@ -972,7 +1027,7 @@ public sealed class DownloadManager : IDownloadEngine
         try
         {
             job.State = DownloadState.Running;
-            job.RunStartedAt = DateTimeOffset.Now;
+            job.RunStartedAt = Now();
             job.RunBytes0 = job.BytesDone;
             job.WaitingFirstByte = true;
             job.Stalled = false;
@@ -980,8 +1035,15 @@ public sealed class DownloadManager : IDownloadEngine
             job.NoteWhy = "";
             job.NoteSentence = "";
             job.StopCause = StopCause.None;
-            job.LastByteAt = DateTimeOffset.Now;
-            job.LastProgressAt = DateTimeOffset.Now;
+            job.BreakerCleared = false;
+            if (job.ProbeTurn)
+            {
+                // a probe is one request: it must not spend a wave of connections finding out the same thing
+                job.Connections = 1;
+                job.ProbeTurn = false;
+            }
+            job.LastByteAt = Now();
+            job.LastProgressAt = Now();
             job.LastBytes = job.BytesDone;
             lock (job.Sync) job.Samples.Clear();
             Notify(job);
@@ -1006,7 +1068,7 @@ public sealed class DownloadManager : IDownloadEngine
             await CommitAsync(job, part, ct).ConfigureAwait(false);
 
             job.State = DownloadState.Done;
-            job.CompletedAt = DateTimeOffset.Now;
+            job.CompletedAt = Now();
             RecordCompleted(job);
             job.NoteCode = "";
             job.NoteWhy = "";
@@ -1110,7 +1172,7 @@ public sealed class DownloadManager : IDownloadEngine
                 job.Attempt++;
                 job.NoteCode = "network";
                 job.NoteWhy = "";
-                Wait(job, DateTimeOffset.Now, RetryLadder.Delay(Ladder.Retry, job.Attempt - 1));
+                Wait(job, Now(), RetryLadder.Delay(Ladder.Retry, job.Attempt - 1));
                 break;
         }
     }
@@ -1254,7 +1316,7 @@ public sealed class DownloadManager : IDownloadEngine
         }
 
         var host = HostOf(job.Url);
-        var lastObserve = DateTimeOffset.Now;
+        var lastObserve = Now();
         long lastObserveBytes = job.Recount();
 
         while (true)
@@ -1315,7 +1377,7 @@ public sealed class DownloadManager : IDownloadEngine
             }
 
             // One measured window: the count is decided by what the wire did, not by a setting.
-            var now = DateTimeOffset.Now;
+            var now = Now();
             double span = (now - lastObserve).TotalSeconds;
             if (span >= ConnPolicy.Window)
             {
@@ -1467,7 +1529,8 @@ public sealed class DownloadManager : IDownloadEngine
                     hash.AppendData(buffer, 0, usable);
                 }
                 chunk.Pos += usable;
-                job.LastByteAt = DateTimeOffset.Now;
+                MarkHealed(job);
+                job.LastByteAt = Now();
                 job.WaitingFirstByte = false;
                 if (job.Stalled)
                 {
@@ -1557,7 +1620,8 @@ public sealed class DownloadManager : IDownloadEngine
             await RandomAccess.WriteAsync(part.SafeFileHandle, buffer.AsMemory(0, n), pos, ct).ConfigureAwait(false);
             pos += n;
             job.BytesDone = pos;
-            job.LastByteAt = DateTimeOffset.Now;
+            MarkHealed(job);
+            job.LastByteAt = Now();
             job.WaitingFirstByte = false;
             await _limiter.TakeAsync(n, ct).ConfigureAwait(false);
         }
@@ -1792,7 +1856,7 @@ public sealed class DownloadManager : IDownloadEngine
         job.Speed = 0;
         job.ActiveConnections = 0;
         job.WaitingFirstByte = false;
-        var now = DateTimeOffset.Now;
+        var now = Now();
 
         // A copy that failed its check is never fetched again by the app: the bytes stay exactly where they
         // are, the row keeps its progress, and the way forward is the person's press.
@@ -1841,11 +1905,31 @@ public sealed class DownloadManager : IDownloadEngine
         if (e is BusyException busy)
         {
             job.BusyAttempt++;
+            job.BusyStops++;
             job.WaitingOn = Ladder.Busy;
             job.NoteCode = "busy";
             job.NoteWhy = e.Why;
-            var delay = busy.RetryAfter ?? RetryLadder.Delay(Ladder.Busy, job.BusyAttempt - 1);
-            Wait(job, now, delay);
+            var host = HostOf(job.Url);
+            // The queue's count comes first: forty rows each spending their own allowance is what bans an app
+            // from a site, and no per-row budget can bound it. Five stops on this host, from whichever rows took
+            // them, is the app's own definition of a site that is refusing.
+            int hostStops = _breaker.NoteStop(host);
+            if (hostStops >= BusyBreaker.ParkStops || job.BusyStops >= BusyBreaker.ParkStops)
+            {
+                _breaker.ReleaseProbe(host);   // the turn moves: this row is not the probe any more
+                ParkHostOnCeiling(host, now);
+                return;
+            }
+            if (job.BusyAttempt < RetryLadder.BusyDelays.Length)
+            {
+                var delay = busy.RetryAfter ?? RetryLadder.Delay(Ladder.Busy, job.BusyAttempt - 1);
+                Wait(job, now, delay);
+                return;
+            }
+            // The row's own quick looks are spent. From here the wait is the host's shared rung, so a wave of
+            // rows stopping together is one wave, and a host that keeps refusing is asked less and less often.
+            var at = _breaker.RungAt(host, now, RetryLadder.BusyDelays);
+            Wait(job, now, at > now ? at - now : TimeSpan.FromSeconds(RetryLadder.BusyDelays[^1]));
             return;
         }
 
@@ -1925,6 +2009,47 @@ public sealed class DownloadManager : IDownloadEngine
         job.NoteCode = "dropped";
         job.NoteWhy = e.Why;
         Wait(job, now, RetryLadder.Delay(Ladder.Retry, job.Attempt - 1));
+    }
+
+    /// <summary>
+    /// The host has been told five times: every row on it parks on the ceiling ladder instead of each spending a
+    /// whole attempt of its own. One row at a time then probes it, one request per probe, so a host that heals is
+    /// noticed in seconds and a host that is down is asked a handful of times a minute rather than forty.
+    /// </summary>
+    private void ParkHostOnCeiling(string host, DateTimeOffset now)
+    {
+        foreach (var other in SnapshotJobs())
+        {
+            if (!string.Equals(HostOf(other.Url), host, StringComparison.OrdinalIgnoreCase)) continue;
+            if (other.UserPaused) continue;
+            // A running row is left alone: it will take its own answer and park then, with the count already
+            // where it is. Only the rows that are waiting are moved, so no worker is writing to a paused row.
+            if (other.State is not (DownloadState.Queued or DownloadState.Retrying or DownloadState.Paused)) continue;
+            ParkOnCeiling(other, now);
+        }
+        SaveNow();
+    }
+
+    private void ParkOnCeiling(Job job, DateTimeOffset now)
+    {
+        job.State = DownloadState.Paused;
+        job.UserPaused = false;
+        job.RetryAt = default;
+        job.WaitingOn = Ladder.Ceiling;
+        job.NoteCode = "host_busy_parked";
+        job.NoteWhy = "";
+        job.NoteSentence = Arabic.Sentence("host_busy_parked", ("host", HostOf(job.Url)));
+        job.AutoAt = now + RetryLadder.Delay(Ladder.Ceiling, 0);
+        Notify(job);
+    }
+
+    /// <summary>A byte arrived on this run: the host is answering, so the queue's count of its refusals is history.</summary>
+    private void MarkHealed(Job job)
+    {
+        if (job.BreakerCleared) return;
+        job.BreakerCleared = true;
+        job.BusyStops = 0;
+        _breaker.Healed(HostOf(job.Url));
     }
 
     private void Wait(Job job, DateTimeOffset now, TimeSpan delay)
