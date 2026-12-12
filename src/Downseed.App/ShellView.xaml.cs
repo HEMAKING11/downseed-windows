@@ -720,9 +720,9 @@ public sealed partial class ShellView : UserControl
         // the rows can never disagree with what lands on the disk.
         BatchPlan PlanOf()
         {
-            var input = ticked.Select(e => (e.Url, e.Number, linksOf.TryGetValue(e.Url, out var l)
-                ? l.Select(x => (x.Quality, x.SizeBytes)).ToList()
-                : new List<(string, long)>()));
+            var input = ticked.Select(e => (PageUrl: e.Url, Episode: e.Number, Links: linksOf.TryGetValue(e.Url, out var l)
+                ? (IReadOnlyList<(string Quality, long SizeBytes)>)l.Select(x => (x.Quality, x.SizeBytes)).ToList()
+                : Array.Empty<(string, long)>()));
             return BatchPlanner.Plan(input, chosenQuality);
         }
 
