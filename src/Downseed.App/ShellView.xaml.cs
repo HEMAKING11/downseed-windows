@@ -1143,10 +1143,14 @@ public sealed partial class ShellView : UserControl
         switch (action)
         {
             case "pause":
+                Diag.Log("pause: before=" + vm.Row.State);
                 await _engine.PauseAsync(vm.Id);
+                Diag.Log("pause: after=" + vm.Row.State + " row=" + vm.PrimaryAction);
                 break;
             case "resume":
+                Diag.Log("resume: before=" + vm.Row.State);
                 await _engine.ResumeAsync(vm.Id);
+                Diag.Log("resume: after=" + vm.Row.State);
                 break;
             case "retry":
                 await _engine.RetryAsync(vm.Id);
