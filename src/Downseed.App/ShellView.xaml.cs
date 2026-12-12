@@ -581,7 +581,7 @@ public sealed partial class ShellView : UserControl
     /// The title is what a queue is for, so the row gives up its moving numbers before it gives up the name:
     /// speed first, then ETA, then the bar. Percent stays, and the title keeps a 240px floor.
     /// </summary>
-    private void SetRowFocus(ListViewItem container, bool focused)
+    private void SetRowFocus(Microsoft.UI.Xaml.Controls.Primitives.SelectorItem container, bool focused)
     {
         if (container.ContentTemplateRoot is not Border border) return;
         if (container.IsSelected) return;
@@ -590,7 +590,7 @@ public sealed partial class ShellView : UserControl
         border.Margin = focused ? new Thickness(2) : new Thickness(0);
     }
 
-    private void ApplyLayoutTo(ListViewItem container)
+    private void ApplyLayoutTo(Microsoft.UI.Xaml.Controls.Primitives.SelectorItem container)
     {
         if (container.ContentTemplateRoot is not Border border || border.Child is not Grid grid) return;
         if (grid.ColumnDefinitions.Count < 9) return;
