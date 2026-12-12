@@ -25,6 +25,7 @@ public sealed partial class ShellView : UserControl
     private bool _dialogOpen;
     private readonly IDownloadEngine _engine;
     private readonly ISiteClient _site = new SiteClient();
+    private readonly ISeriesClient _series = new SeriesClient();
     private readonly ObservableCollection<DownloadRowVm> _rows = new();
     private EngineSettings _settings;
     private bool _scanning;
@@ -339,6 +340,8 @@ public sealed partial class ShellView : UserControl
         SetScanning(true);
         try
         {
+            if (await TrySeriesAsync(url)) return;
+
             var outcome = await _site.ScanAsync(url);
             if (!outcome.Ok || outcome.Result is null)
             {
@@ -461,6 +464,154 @@ public sealed partial class ShellView : UserControl
         }
         if (answer != ContentDialogResult.Primary) return null;
         return radios.FirstOrDefault(r => r.IsChecked == true)?.Tag as QualityLink;
+    }
+
+    // ---- series: a series or season link becomes a list of episodes ------------------------------------
+
+    /// <summary>
+    /// A series page has no download link of its own, so the episode scanner cannot answer for it. The page is
+    /// read as a series first: when it names episodes, the person picks one and that episode is scanned exactly
+    /// as a pasted episode link would be. Returns true when this path handled the link.
+    /// </summary>
+    private async Task<bool> TrySeriesAsync(string url)
+    {
+        SeriesOutcome outcome;
+        try
+        {
+            outcome = await _series.ScanSeriesAsync(url);
+        }
+        catch (Exception ex)
+        {
+            Diag.Log("series: scan threw " + ex.GetType().Name + " " + ex.Message);
+            return false;
+        }
+
+        var series = outcome.Result;
+        Diag.Log("series: ok=" + outcome.Ok + " seasons=" + (series?.Seasons.Count ?? 0) + " episodes=" + (series?.Episodes.Count ?? 0) + " why=" + outcome.Message);
+        if (!outcome.Ok || series is null) return false;
+        if (series.Episodes.Count == 0 && series.Seasons.Count == 0) return false;
+
+        var picked = await PickEpisodeAsync(series);
+        if (picked is null) return true;
+
+        var episodeUrl = picked.Url;
+        var episodeNumber = picked.Number;
+        var seasonNumber = series.Seasons.FirstOrDefault(x => x.Index == picked.SeasonIndex)?.Number ?? 0;
+        var label = seasonNumber > 0 && episodeNumber > 0
+            ? "S" + seasonNumber.ToString("00") + "E" + episodeNumber.ToString("00")
+            : "";
+
+        var episode = await _site.ScanAsync(episodeUrl);
+        Diag.Log("series: episode scan ok=" + episode.Ok + " kind=" + episode.Kind + " why=" + episode.Message);
+        if (!episode.Ok || episode.Result is null)
+        {
+            var (title, body) = ScanProblem(episode);
+            await ShowMessageAsync(body, title);
+            return true;
+        }
+
+        var quality = await PickQualityAsync(episode.Result);
+        if (quality is null) return true;
+
+        await _engine.AddAsync(new DownloadRequest
+        {
+            Url = quality.DirectUrl,
+            PageUrl = episode.Result.PageUrl,
+            Title = episode.Result.Title,
+            Quality = quality.Quality,
+            Referer = quality.Referer,
+            ExpectedSize = quality.SizeBytes,
+            Folder = _settings.Folder,
+            PosterUrl = episode.Result.Poster,
+            GroupKey = series.Title,
+            Season = seasonNumber > 0 ? seasonNumber : null,
+            Episode = episodeNumber,
+            EpisodeLabel = label,
+        });
+        LinkBox.Text = "";
+        _pastedUrl = null;
+        return true;
+    }
+
+    /// <summary>The episodes the page lists, with its own seasons when it names more than one.</summary>
+    private async Task<EpisodeInfo?> PickEpisodeAsync(SeriesResult series)
+    {
+        var episodes = series.Episodes.ToList();
+        var panel = new StackPanel { Spacing = 4 };
+        var radios = new List<RadioButton>();
+
+        void Fill(IReadOnlyList<EpisodeInfo> rows)
+        {
+            panel.Children.Clear();
+            radios.Clear();
+            if (rows.Count == 0)
+            {
+                panel.Children.Add(new TextBlock { Text = _text["series.noEpisodes"], FontSize = 12, TextWrapping = TextWrapping.Wrap });
+                return;
+            }
+            foreach (var row in rows)
+            {
+                var label = (row.SeasonLabel.Length > 0 ? row.SeasonLabel + " · " : "") + (row.Numbered ? _text["series.episode"] + " " + row.Number : row.Title);
+                var radio = new RadioButton { Content = label, Tag = row, GroupName = "episode", FontSize = 13 };
+                radios.Add(radio);
+                panel.Children.Add(radio);
+            }
+            radios[0].IsChecked = true;
+        }
+
+        Fill(episodes);
+
+        var content = new StackPanel { Spacing = 10 };
+        content.Children.Add(new TextBlock { Text = series.Title, FontSize = 12, Foreground = (Brush)Application.Current.Resources["TextSecondary"], TextWrapping = TextWrapping.Wrap });
+
+        if (series.Seasons.Count > 1)
+        {
+            var seasons = new ComboBox { FontSize = 13, HorizontalAlignment = HorizontalAlignment.Stretch };
+            foreach (var season in series.Seasons) seasons.Items.Add(season.Name.Length > 0 ? season.Name : _text["series.season"] + " " + season.Number);
+            var selected = series.Seasons.FirstOrDefault(x => x.Selected) ?? series.Seasons[0];
+            seasons.SelectedIndex = Math.Max(0, series.Seasons.ToList().IndexOf(selected));
+            seasons.SelectionChanged += async (_, _) =>
+            {
+                var index = seasons.SelectedIndex;
+                if (index < 0 || index >= series.Seasons.Count) return;
+                var loaded = await _series.LoadSeasonAsync(series, series.Seasons[index]);
+                Diag.Log("series: season " + index + " ok=" + loaded.Ok + " episodes=" + loaded.Episodes.Count);
+                Fill(loaded.Ok ? loaded.Episodes : Array.Empty<EpisodeInfo>());
+            };
+            content.Children.Add(seasons);
+        }
+
+        content.Children.Add(new ScrollViewer { Content = panel, MaxHeight = 300, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+
+        var dialog = new ContentDialog
+        {
+            XamlRoot = Root.XamlRoot,
+            FlowDirection = Root.FlowDirection,
+            Title = _text["series.title"],
+            Content = content,
+            PrimaryButtonText = _text["series.download"],
+            CloseButtonText = _text["quality.cancel"],
+            DefaultButton = ContentDialogButton.Primary,
+        };
+        dialog.PrimaryButtonStyle = (Style)Application.Current.Resources["PrimaryButton"];
+        dialog.CloseButtonStyle = (Style)Application.Current.Resources["QuietButton"];
+        dialog.Background = (Brush)Application.Current.Resources["Surface"];
+        dialog.Resources["ContentDialogBackground"] = Application.Current.Resources["Surface"];
+
+        if (_dialogOpen) return null;
+        _dialogOpen = true;
+        ContentDialogResult answer;
+        try
+        {
+            answer = await dialog.ShowAsync();
+        }
+        finally
+        {
+            _dialogOpen = false;
+        }
+
+        if (answer != ContentDialogResult.Primary) return null;
+        return radios.FirstOrDefault(r => r.IsChecked == true)?.Tag as EpisodeInfo;
     }
 
     /// <summary>One Arabic sentence per real cause, never the scanner's own English line.</summary>
@@ -1263,6 +1414,17 @@ public sealed partial class ShellView : UserControl
         Root.Width = 1366;
         Root.Height = 768;
         await Task.Delay(400);
+
+        // A real series page: the episodes the site lists, inside the app.
+        _pastedUrl = null;
+        LinkBox.Text = "https://m.myseed.tv/selary/%d9%85%d8%b3%d9%84%d8%b3%d9%84-%d8%a7%d9%84%d9%87%d9%8a%d8%a8%d8%a9/";
+        ScanButton_Click(ScanButton, new RoutedEventArgs());
+        var listed = await WaitForButtonAsync(_text["series.download"], 60000);
+        Diag.Log("shots: series dialog shown=" + listed);
+        await Task.Delay(900);
+        await CaptureAsync(Path.Combine(dir, "11-series-episodes.png"));
+        ClickByName(_text["quality.cancel"]);
+        await Task.Delay(600);
 
         // A real failure, so the frame proves the whole path: a page the site does not have.
         // Back to Arabic first: the sentence a person meets must be read in the language the app ships in.
