@@ -254,6 +254,8 @@ public sealed partial class ShellView : UserControl
         AutomationProperties.SetName(NavSettings, _text["nav.settings"]);
         AutomationProperties.SetName(LinkBox, _text["paste.field"]);
         AutomationProperties.SetName(ScanButton, _text["paste.scan"]);
+        // The one press keeps naming the quality it will carry, across a language pass and a refresh.
+        if (_pendingScan is not null) ShowPending();
         AutomationProperties.SetName(PasteButton, _text["paste.paste"]);
         AutomationProperties.SetName(RowsList, _text["downloads.title"]);
         AdvancedHeader.Text = _text["settings.advanced"];
@@ -403,6 +405,7 @@ public sealed partial class ShellView : UserControl
         ScanButton.IsEnabled = !scanning;
         LinkBox.IsEnabled = !scanning;
         ScanButton.Content = scanning ? _text["paste.scanning"] : _text["paste.scan"];
+        if (!scanning && _pendingScan is not null) ShowPending();
     }
 
     private async Task<QualityLink?> PickQualityAsync(ScanResult result)
