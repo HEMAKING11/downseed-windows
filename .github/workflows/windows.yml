@@ -111,6 +111,18 @@ jobs:
           Write-Host ("frames: " + (Get-ChildItem $film -Filter *.png).Count)
           if (Test-Path $log) { Copy-Item $log (Join-Path $film 'film.log') -Force; Get-Content $log | Write-Host }
 
+      - name: Local crash dumps for the film
+        shell: pwsh
+        run: |
+          # A window that disappears with no managed exception is a native fault: a dump is the only stack.
+          $key = 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\Downseed.exe'
+          New-Item -Path $key -Force | Out-Null
+          New-ItemProperty -Path $key -Name DumpFolder -Value (Join-Path $env:TEMP 'dumps') -PropertyType ExpandString -Force | Out-Null
+          New-ItemProperty -Path $key -Name DumpCount -Value 5 -PropertyType DWord -Force | Out-Null
+          New-ItemProperty -Path $key -Name DumpType -Value 2 -PropertyType DWord -Force | Out-Null
+          New-Item -ItemType Directory -Force -Path (Join-Path $env:TEMP 'dumps') | Out-Null
+          Write-Host 'local dumps on for Downseed.exe'
+
       - name: Film the batch flow
         continue-on-error: true
         shell: pwsh

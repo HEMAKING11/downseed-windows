@@ -901,29 +901,26 @@ public sealed partial class ShellView : UserControl
         void SyncQualityBox()
         {
             var scope = ticked.Count > 0 ? ticked.ToList() : rows.Where(r => r.Box.IsEnabled).Select(r => r.Episode).ToList();
-            var found = new List<string>();
             foreach (var episode in scope)
             {
                 if (!linksOf.TryGetValue(episode.Url, out var links)) continue;
                 foreach (var quality in links.Select(x => x.Quality))
                 {
                     if (quality.Length == 0) continue;
-                    if (!found.Contains(quality, StringComparer.OrdinalIgnoreCase)) found.Add(quality);
+                    if (qualityItems.Contains(quality, StringComparer.OrdinalIgnoreCase)) continue;
+                    qualityItems.Add(quality);
+                    settingQuality = true;
+                    try { qualityBox.Items.Add(quality); }
+                    finally { settingQuality = false; }
                 }
             }
-            found = found.OrderBy(q => string.Equals(q, chosenQuality, StringComparison.OrdinalIgnoreCase) ? 0 : 1).ToList();
-            if (!found.SequenceEqual(qualityItems, StringComparer.OrdinalIgnoreCase))
+            var wanted = qualityItems.FindIndex(q => string.Equals(q, chosenQuality, StringComparison.OrdinalIgnoreCase));
+            if (wanted >= 0 && qualityBox.SelectedIndex != wanted)
             {
                 settingQuality = true;
-                qualityItems.Clear();
-                qualityItems.AddRange(found);
-                qualityBox.Items.Clear();
-                foreach (var quality in found) qualityBox.Items.Add(quality);
-                settingQuality = false;
+                try { qualityBox.SelectedIndex = wanted; }
+                finally { settingQuality = false; }
             }
-            settingQuality = true;
-            qualityBox.SelectedIndex = found.FindIndex(q => string.Equals(q, chosenQuality, StringComparison.OrdinalIgnoreCase));
-            settingQuality = false;
         }
 
         qualityBox.SelectionChanged += (_, _) =>
@@ -1000,6 +997,7 @@ public sealed partial class ShellView : UserControl
         {
             // What the handler saw, before and after: a click that leaves no tick is either a handler that
             // never ran or a set that something cleared again, and the log has to say which.
+            Diag.Log("series tick: entered episode=" + episode.Number + " checked=" + (box.IsChecked == true));
             var before = ticked.Count;
             if (pending > 0)
             {
