@@ -802,8 +802,20 @@ public sealed partial class ShellView : UserControl
         AutomationProperties.SetLiveSetting(footer, AutomationLiveSetting.Polite);
         var footerButton = new Button { Content = footer, Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), BorderThickness = new Thickness(0), Padding = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Left };
         AutomationProperties.SetName(footerButton, _text["series.pickAll"]);
-        var qualityButton = new Button { Content = _text["series.chooseQuality"], FontSize = 13, MinHeight = 32, MinWidth = 160, HorizontalAlignment = HorizontalAlignment.Stretch };
-        AutomationProperties.SetName(qualityButton, _text["series.quality"]);
+        // A list whose items are in the dialog's own tree: a flyout is a separate popup root, so a screen
+        // reader announces a button with no list behind it and anything walking the tree cannot reach the
+        // choices at all. The combo is one control, keyboard first, and its items are the dialog's items.
+        var qualityBox = new ComboBox
+        {
+            FontSize = 13,
+            MinHeight = 32,
+            MinWidth = 200,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            PlaceholderText = _text["series.chooseQuality"],
+        };
+        AutomationProperties.SetName(qualityBox, _text["series.quality"]);
+        var qualityItems = new List<string>();
+        var settingQuality = false;
         var chosenQuality = "";
         var qualityTouched = false;
 
@@ -868,25 +880,54 @@ public sealed partial class ShellView : UserControl
             return order.Count == 0 ? "" : order.OrderByDescending(q => counts[q]).ThenBy(q => order.IndexOf(q)).First();
         }
 
+        /// <summary>
+        /// The combo holds exactly the qualities the ticked episodes share, the current one first and selected.
+        /// Rebuilt only when the set changes, so it does not fight the person's own pick.
+        /// </summary>
+        void SyncQualityBox()
+        {
+            var scope = ticked.Count > 0 ? ticked.ToList() : rows.Where(r => r.Box.IsEnabled).Select(r => r.Episode).ToList();
+            var found = new List<string>();
+            foreach (var episode in scope)
+            {
+                if (!linksOf.TryGetValue(episode.Url, out var links)) continue;
+                foreach (var quality in links.Select(x => x.Quality))
+                {
+                    if (quality.Length == 0) continue;
+                    if (!found.Contains(quality, StringComparer.OrdinalIgnoreCase)) found.Add(quality);
+                }
+            }
+            found = found.OrderBy(q => string.Equals(q, chosenQuality, StringComparison.OrdinalIgnoreCase) ? 0 : 1).ToList();
+            if (!found.SequenceEqual(qualityItems, StringComparer.OrdinalIgnoreCase))
+            {
+                settingQuality = true;
+                qualityItems.Clear();
+                qualityItems.AddRange(found);
+                qualityBox.Items.Clear();
+                foreach (var quality in found) qualityBox.Items.Add(quality);
+                settingQuality = false;
+            }
+            settingQuality = true;
+            qualityBox.SelectedIndex = found.FindIndex(q => string.Equals(q, chosenQuality, StringComparison.OrdinalIgnoreCase));
+            settingQuality = false;
+        }
+
+        qualityBox.SelectionChanged += (_, _) =>
+        {
+            if (settingQuality) return;
+            if (qualityBox.SelectedItem is not string picked || picked.Length == 0) return;
+            chosenQuality = picked;
+            qualityTouched = true;
+            Refresh();
+        };
+
         void Refresh()
         {
             // A recommendation is applied, not offered: a ticked option the app then refuses to start on is
             // the app arguing with itself. When no quality is shared by the ticked episodes there is nothing
-            // to recommend, and then the button says so and the primary stays off.
-            if (!qualityTouched)
-            {
-                var recommended = DefaultQuality();
-                if (recommended.Length > 0)
-                {
-                    chosenQuality = recommended;
-                    qualityButton.Content = string.Format(_text["series.qualityIs"], recommended);
-                }
-                else if (chosenQuality.Length > 0)
-                {
-                    chosenQuality = "";
-                    qualityButton.Content = _text["series.chooseQuality"];
-                }
-            }
+            // to recommend, and then the list is empty and the primary stays off.
+            if (!qualityTouched) chosenQuality = DefaultQuality();
+            SyncQualityBox();
             var plan = PlanOf();
             // A size of zero is not a known size: counting it as one made the total quietly short.
             var unknown = ticked.Count(e => !linksOf.TryGetValue(e.Url, out var l) || l.Count == 0 || l.All(x => x.SizeBytes <= 0));
@@ -1056,46 +1097,6 @@ public sealed partial class ShellView : UserControl
             SetAll(true);
         }
 
-        // The quality is asked once, the way the link bar asks it: the chevron lists what the site offers and
-        // the label carries the answer. One probe is enough to know the list; the sizes follow per episode.
-        async Task AskQuality()
-        {
-            // One entry per quality, across everything the batch could carry: the same quality once per
-            // episode made the list read 720p, 480p, 720p, 480p.
-            var scope = ticked.Count > 0 ? ticked.ToList() : rows.Where(r => r.Box.IsEnabled).Select(r => r.Episode).ToList();
-            foreach (var episode in scope) await LinksOf(episode.Url);
-            var qualities = new List<string>();
-            foreach (var episode in scope)
-            {
-                if (!linksOf.TryGetValue(episode.Url, out var links)) continue;
-                foreach (var quality in links.Select(x => x.Quality))
-                {
-                    if (quality.Length == 0) continue;
-                    if (!qualities.Contains(quality, StringComparer.OrdinalIgnoreCase)) qualities.Add(quality);
-                }
-            }
-            if (qualities.Count == 0) return;
-            var recommended = DefaultQuality();
-            qualities = qualities.OrderBy(q => string.Equals(q, recommended, StringComparison.OrdinalIgnoreCase) ? 0 : 1).ToList();
-            var menu = new MenuFlyout();
-            foreach (var quality in qualities)
-            {
-                // The tick marks what is in force, never what the app wishes he had chosen.
-                var marked = string.Equals(quality, chosenQuality, StringComparison.OrdinalIgnoreCase);
-                var item = new MenuFlyoutItem { Text = marked ? quality + "  ✓" : quality };
-                item.Click += (_, _) =>
-                {
-                    chosenQuality = quality;
-                    qualityTouched = true;
-                    qualityButton.Content = string.Format(_text["series.qualityIs"], quality);
-                    Refresh();
-                };
-                menu.Items.Add(item);
-            }
-            menu.ShowAt(qualityButton);
-        }
-
-        qualityButton.Click += async (_, _) => await AskQuality();
 
         Fill(series.Episodes);
 
@@ -1158,7 +1159,7 @@ public sealed partial class ShellView : UserControl
             content.Children.Add(new TextBlock { Text = _text["series.namedOnly"], FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = (Brush)Application.Current.Resources["TextSecondary"] });
         }
         content.Children.Add(seasonRow);
-        content.Children.Add(qualityButton);
+        content.Children.Add(qualityBox);
         content.Children.Add(new ScrollViewer { Content = panel, MaxHeight = 320, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
         content.Children.Add(footerButton);
 
