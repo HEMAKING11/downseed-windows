@@ -1,0 +1,35 @@
+name: usability
+
+on:
+  push:
+    branches: [usability/never-seen]
+  workflow_dispatch:
+
+jobs:
+  walkthrough:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Restore
+        run: dotnet restore src/Downseed.App/Downseed.App.csproj -p:Platform=x64
+
+      - name: Publish app (self-contained)
+        run: dotnet publish src/Downseed.App/Downseed.App.csproj -c Release -r win-x64 -p:Platform=x64 -o publish --nologo
+
+      - name: Walk through it like a first-time user
+        shell: pwsh
+        run: |
+          powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File tests\Downseed.Usability\usability.ps1 -PublishDir publish -OutDir usability-out
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: downseed-usability
+          path: usability-out/**
+          if-no-files-found: warn
