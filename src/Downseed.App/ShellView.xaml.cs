@@ -326,7 +326,7 @@ public sealed partial class ShellView : UserControl
         var active = _rows.Count(r => r.Row.State is DownloadState.Running or DownloadState.Retrying or DownloadState.Verifying);
         var speed = _rows.Where(r => r.Row.State == DownloadState.Running).Sum(r => r.Row.BytesPerSecond);
         var total = _rows.Count;
-        PageSummary.Text = active > 0 ? _text.ActiveCount(active, speed) : _text.DownloadCount(total);
+        PageSummary.Text = active > 0 ? _text.ActiveCount(active, (long)speed) : _text.DownloadCount(total);
 
         SidebarStats.Text = FreeSpaceText();
     }
