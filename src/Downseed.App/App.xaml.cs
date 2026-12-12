@@ -36,6 +36,7 @@ public partial class App : Application
     public static string? ChainUrl { get; private set; }
     public static string ShotLanguage { get; private set; } = "ar";
     public static bool PickerDiag { get; private set; }
+    public static bool FilmSeries { get; private set; }
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
@@ -49,6 +50,11 @@ public partial class App : Application
             if (commandLine[i] == "--film" && i + 1 < commandLine.Length) FilmDir = commandLine[i + 1];
             if (commandLine[i] == "--fast-flow") FastFlow = true;
             if (commandLine[i] == "--picker-diag") PickerDiag = true;
+            if (commandLine[i] == "--film-series" && i + 1 < commandLine.Length)
+            {
+                FilmSeries = true;
+                FilmDir = commandLine[i + 1];
+            }
             if (commandLine[i] == "--film-fast" && i + 1 < commandLine.Length)
             {
                 FastFlow = true;

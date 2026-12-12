@@ -111,6 +111,21 @@ jobs:
           Write-Host ("frames: " + (Get-ChildItem $film -Filter *.png).Count)
           if (Test-Path $log) { Copy-Item $log (Join-Path $film 'film.log') -Force; Get-Content $log | Write-Host }
 
+      - name: Film the batch flow
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $dir = (Resolve-Path shots).Path
+          $film = Join-Path $dir 'seriesfilm'
+          New-Item -ItemType Directory -Force -Path $film | Out-Null
+          $exe = (Resolve-Path publish\Downseed.exe).Path
+          $log = Join-Path $env:TEMP 'downseed-shot.log'
+          Remove-Item $log -ErrorAction SilentlyContinue
+          $url = 'https://m.myseed.tv/selary/%d9%85%d8%b3%d9%84%d8%b3%d9%84-%d8%a7%d9%84%d9%87%d9%8a%d8%a8%d8%a9/'
+          $p = Start-Process -FilePath $exe -ArgumentList @('--film-series', $film, '--chain', $url) -PassThru
+          if (-not $p.WaitForExit(300000)) { $p.Kill(); Write-Host 'series film was killed at 300s' }
+          if (Test-Path $log) { Copy-Item $log 'shots\seriesfilm.log' -Force; Get-Content $log | Select-Object -Last 40 | Write-Host }
+
       - name: Film the flagged flow
         continue-on-error: true
         shell: pwsh

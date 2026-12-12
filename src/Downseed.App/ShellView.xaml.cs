@@ -692,6 +692,7 @@ public sealed partial class ShellView : UserControl
         var loading = new TextBlock { Text = "", FontSize = 12, Foreground = (Brush)Application.Current.Resources["TextSecondary"], TextWrapping = TextWrapping.Wrap };
         var footer = new TextBlock { FontSize = 12, Foreground = (Brush)Application.Current.Resources["TextPrimary"], TextWrapping = TextWrapping.Wrap };
         var qualityBox = new ComboBox { FontSize = 13, HorizontalAlignment = HorizontalAlignment.Stretch, IsEnabled = false };
+        AutomationProperties.SetName(qualityBox, _text["series.quality"]);
         var qualityRow = new StackPanel { Spacing = 4, Visibility = Visibility.Collapsed };
         qualityRow.Children.Add(new TextBlock { Text = _text["series.quality"], FontSize = 12, Foreground = (Brush)Application.Current.Resources["TextSecondary"] });
         qualityRow.Children.Add(qualityBox);
@@ -2086,6 +2087,7 @@ public sealed partial class ShellView : UserControl
     /// </summary>
     private async Task FilmAsync(string dir)
     {
+        if (App.FilmSeries) { await FilmSeriesAsync(dir); return; }
         if (App.FilmFast) { await FilmFastAsync(dir); return; }
 
         Directory.CreateDirectory(dir);
@@ -2156,6 +2158,129 @@ public sealed partial class ShellView : UserControl
         Diag.Log("film: stopped at " + clock.ElapsedMilliseconds + "ms");
         try { await _engine.ShutdownAsync(); } catch (Exception ex) { Diag.Log("film: shutdown " + ex.GetType().Name); }
         Application.Current.Exit();
+    }
+
+    /// <summary>
+    /// The batch, filmed on the real site: a season link, the list with its count, three episodes ticked, the
+    /// footer turning into the running total, one quality for all three, one press, three rows downloading.
+    /// </summary>
+    private async Task FilmSeriesAsync(string dir)
+    {
+        Directory.CreateDirectory(dir);
+        SizeWindow();
+        Root.Width = double.NaN;
+        Root.Height = double.NaN;
+        Root.HorizontalAlignment = HorizontalAlignment.Stretch;
+        Root.VerticalAlignment = VerticalAlignment.Stretch;
+        ShowPage("downloads");
+        foreach (var leftover in _engine.Rows.ToList())
+        {
+            try { await _engine.RemoveAsync(leftover.Id, keepFile: true); } catch { }
+        }
+        _rows.Clear();
+        RefreshEmptyState();
+        UpdateSidebarStats();
+        await Task.Delay(400);
+
+        var clock = Stopwatch.StartNew();
+        using var stop = new CancellationTokenSource();
+        var film = CaptureFilmAsync(dir, stop.Token);
+
+        var raw = App.ChainUrl ?? "";
+        var url = Readable(raw);
+        _pastedUrl = raw;
+        LinkBox.Text = "";
+        LinkBox.Focus(FocusState.Programmatic);
+        for (var i = 1; i <= url.Length; i++)
+        {
+            LinkBox.Text = url[..i];
+            await Task.Delay(18);
+        }
+        await Task.Delay(500);
+        Diag.Log("series film: typed at " + clock.ElapsedMilliseconds + "ms");
+        ScanButton_Click(ScanButton, new RoutedEventArgs());
+
+        // The episode screen appears once the season request has answered, so wait for a row rather than a timer.
+        var firstRow = "";
+        var deadline = DateTimeOffset.Now.AddSeconds(90);
+        while (DateTimeOffset.Now < deadline && firstRow.Length == 0)
+        {
+            await Task.Delay(250);
+            firstRow = FindEpisodeLabel();
+        }
+        Diag.Log("series film: list up=" + (firstRow.Length > 0) + " first='" + firstRow + "' at " + clock.ElapsedMilliseconds + "ms");
+        await Task.Delay(2600);
+
+        for (var n = 1; n <= 3; n++)
+        {
+            var label = _text["series.episode"] + " " + n;
+            var ticked = ClickElementByName(FindEpisodeLabel(n));
+            Diag.Log("series film: tick " + n + "=" + ticked + " at " + clock.ElapsedMilliseconds + "ms");
+            await Task.Delay(1400);
+        }
+        await Task.Delay(1600);
+
+        var qualityOpen = ClickElementByName(FindQualityComboName());
+        Diag.Log("series film: quality open=" + qualityOpen + " at " + clock.ElapsedMilliseconds + "ms");
+        await Task.Delay(900);
+        var qualityPicked = ClickElementByName(FindQualityItemName());
+        Diag.Log("series film: quality picked=" + qualityPicked + " at " + clock.ElapsedMilliseconds + "ms");
+        await Task.Delay(1600);
+
+        var pressed = ClickByName(_text["series.downloadNeutral"]) || ClickByName(_text["series.download"]);
+        Diag.Log("series film: press=" + pressed + " at " + clock.ElapsedMilliseconds + "ms");
+        var running = await WaitForRunningAsync(40000);
+        Diag.Log("series film: running=" + running + " rows=" + _rows.Count + " at " + clock.ElapsedMilliseconds + "ms");
+        await Task.Delay(6000);
+
+        stop.Cancel();
+        await film;
+        Diag.Log("series film: stopped at " + clock.ElapsedMilliseconds + "ms");
+        try { await _engine.ShutdownAsync(); } catch { }
+        Application.Current.Exit();
+    }
+
+    /// <summary>The label the episode screen gave the first row, for waiting on and for pressing.</summary>
+    private string FindEpisodeLabel(int number = 0)
+    {
+        foreach (var tree in Trees())
+        {
+            foreach (var node in Walk(tree))
+            {
+                if (node is not CheckBox box || box.Content is not string text) continue;
+                if (number == 0) return text;
+                if (text.Contains(_text["series.episode"] + " " + number, StringComparison.Ordinal)) return text;
+            }
+        }
+        return "";
+    }
+
+    private string FindQualityComboName()
+    {
+        foreach (var tree in Trees())
+        {
+            foreach (var node in Walk(tree))
+            {
+                if (node is ComboBox combo)
+                {
+                    var name = AutomationProperties.GetName(combo);
+                    if (name.Length > 0) return name;
+                }
+            }
+        }
+        return _text["series.quality"];
+    }
+
+    private string FindQualityItemName()
+    {
+        foreach (var tree in Trees())
+        {
+            foreach (var node in Walk(tree))
+            {
+                if (node is ComboBoxItem item && item.Content is string text && text.Length > 0) return text;
+            }
+        }
+        return "";
     }
 
     /// <summary>
@@ -2334,6 +2459,48 @@ public sealed partial class ShellView : UserControl
             yield return child;
             foreach (var deeper in Walk(child)) yield return deeper;
         }
+    }
+
+    /// <summary>
+    /// Press anything the app itself draws, by its accessible name: a button, a checkbox, a combo box, or an
+    /// item in an open list. The film needs this because the batch screen is made of checkboxes and a picker.
+    /// </summary>
+    private bool ClickElementByName(string name)
+    {
+        foreach (var tree in Trees())
+        {
+            foreach (var node in Walk(tree))
+            {
+                if (node is not FrameworkElement element) continue;
+                if (!element.IsHitTestVisible || element.Visibility != Visibility.Visible) continue;
+                var label = AutomationProperties.GetName(element);
+                if (label.Length == 0 && element is ContentControl control && control.Content is string text) label = text;
+                if (label != name) continue;
+                var peer = FrameworkElementAutomationPeer.CreatePeerForElement(element);
+                if (peer is null) continue;
+                if (peer.GetPattern(PatternInterface.Toggle) is IToggleProvider toggle)
+                {
+                    toggle.Toggle();
+                    return true;
+                }
+                if (peer.GetPattern(PatternInterface.SelectionItem) is ISelectionItemProvider item)
+                {
+                    item.Select();
+                    return true;
+                }
+                if (peer.GetPattern(PatternInterface.ExpandCollapse) is IExpandCollapseProvider expand)
+                {
+                    expand.Expand();
+                    return true;
+                }
+                if (peer.GetPattern(PatternInterface.Invoke) is IInvokeProvider invoke)
+                {
+                    invoke.Invoke();
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private bool ClickWhere(Func<Button, bool> match)
