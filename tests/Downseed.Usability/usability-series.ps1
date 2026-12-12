@@ -538,7 +538,11 @@ function Invoke-Pass([string]$lang) {
             Start-Sleep -Milliseconds 400
         }
         if ($null -ne $victim) {
-            $finalName = $victim.Name.Substring(0, $victim.Name.Length - 5)
+            # the part is named <file name>.<job id>.part; the final file is the name before the id
+            $stem = $victim.Name.Substring(0, $victim.Name.Length - 5)
+            $dot = $stem.LastIndexOf('.')
+            if ($dot -gt 0) { $stem = $stem.Substring(0, $dot) }
+            $finalName = $stem
             $blocked = Join-Path $victim.DirectoryName $finalName
             New-Item -ItemType Directory -Force -Path $blocked | Out-Null
             Ev 'inject' 'one of the three cannot be saved' ('a folder now sits where this file must land: ' + $blocked)
