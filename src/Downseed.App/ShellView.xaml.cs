@@ -333,7 +333,11 @@ public sealed partial class ShellView : UserControl
             var outcome = await _site.ScanAsync(url);
             if (!outcome.Ok || outcome.Result is null)
             {
-                await ShowMessageAsync(_text["quality.scanFailed"] + "\n" + outcome.Message);
+                // The scanner speaks English and names its own causes. The person gets one Arabic sentence
+                // for the cause that actually happened, and a next step. The raw line goes to the log only.
+                Diag.Log("scan failed kind=" + outcome.Kind + " message=" + outcome.Message);
+                var (title, body) = ScanProblem(outcome);
+                await ShowMessageAsync(body, title);
                 return;
             }
 
@@ -450,14 +454,29 @@ public sealed partial class ShellView : UserControl
         return radios.FirstOrDefault(r => r.IsChecked == true)?.Tag as QualityLink;
     }
 
-    private async Task ShowMessageAsync(string message)
+    /// <summary>One Arabic sentence per real cause, never the scanner's own English line.</summary>
+    private (string Title, string Body) ScanProblem(ScanOutcome outcome)
+    {
+        if (outcome.Kind == SiteFailureKind.MarkupChanged && outcome.Message.Contains("did not arrive", StringComparison.OrdinalIgnoreCase))
+            return (_text["scan.incomplete.title"], _text["scan.incomplete.body"]);
+        return outcome.Kind switch
+        {
+            SiteFailureKind.Refused => (_text["scan.blocked.title"], _text["scan.blocked.body"]),
+            SiteFailureKind.Timeout or SiteFailureKind.NoConnection => (_text["scan.incomplete.title"], _text["scan.incomplete.body"]),
+            SiteFailureKind.NotFound => (_text["scan.notFound.title"], _text["scan.notFound.body"]),
+            SiteFailureKind.MarkupChanged => (_text["scan.noPage.title"], _text["scan.noPage.body"]),
+            _ => (_text["scan.unknown.title"], _text["scan.unknown.body"]),
+        };
+    }
+
+    private async Task ShowMessageAsync(string message, string? title = null)
     {
         if (_dialogOpen) return;
         var dialog = new ContentDialog
         {
             XamlRoot = Root.XamlRoot,
             FlowDirection = Root.FlowDirection,
-            Title = _text["app.name"],
+            Title = title ?? _text["app.name"],
             Content = new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, FontSize = 13 },
             CloseButtonText = _text["common.close"],
         };
@@ -1035,6 +1054,17 @@ public sealed partial class ShellView : UserControl
         ShowPage("downloads");
         await Task.Delay(400);
         await CaptureAsync(Path.Combine(dir, "06-downloads-en.png"));
+
+        // A real failure, so the frame proves the whole path: a page the site does not have.
+        ShowPage("downloads");
+        await Task.Delay(200);
+        _pastedUrl = null;
+        LinkBox.Text = "https://m.myseed.tv/this-page-is-not-there-404/";
+        ScanButton_Click(ScanButton, new RoutedEventArgs());
+        var shown = await WaitForButtonAsync(_text["common.close"], 40000);
+        Diag.Log("shots: scan failure dialog shown=" + shown);
+        await Task.Delay(500);
+        await CaptureAsync(Path.Combine(dir, "07-scan-failed.png"));
 
         Application.Current.Exit();
     }
