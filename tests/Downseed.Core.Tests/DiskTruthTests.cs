@@ -65,7 +65,7 @@ public class DiskTruthTests
             + "\"episodeLabel\":\"S04E04\",\"episode\":4,\"completedAt\":\"2026-12-12T09:00:00+02:00\"}]}");
 
         await using var manager = new DownloadManager(
-            new EngineSettings { Folder = folder, FilesAtOnce = 1, Connections = 2 }, queue);
+            new EngineSettings { Folder = folder, FilesAtOnce = 1 }, queue);
         await manager.StartAsync();
         var have = manager.FindCompletedByPage("http://127.0.0.1/selary/series-season-4/episode-4", 4);
         await manager.ShutdownAsync();
@@ -91,7 +91,7 @@ public class DiskTruthTests
         var folder = Path.Combine(root, "out");
         Directory.CreateDirectory(folder);
         await using var manager = new DownloadManager(
-            new EngineSettings { Folder = folder, FilesAtOnce = 1, Connections = 1 }, Path.Combine(root, "queue.json"));
+            new EngineSettings { Folder = folder, FilesAtOnce = 1 }, Path.Combine(root, "queue.json"));
         await manager.StartAsync();
 
         var rows = new List<DownloadRow>();

@@ -30,9 +30,6 @@ public sealed class ConnPolicy
     private readonly HashSet<int> _tried = new();
     private readonly Dictionary<string, int> _hostCaps = new(StringComparer.OrdinalIgnoreCase);
     private double _lastRate;
-    private bool _pending;
-    private int _flat;
-    private int _steady;
 
     public ConnPolicy(int start = Start, int maximum = Max, double gain = Gain,
                       int flatWindows = FlatWindows, int probeAfter = ProbeAfter)
@@ -56,11 +53,22 @@ public sealed class ConnPolicy
     {
         at = at > 0 ? at : Target;
         if (!string.IsNullOrEmpty(host))
+            // One connection fewer for this host, and never below one: a host that refuses four connections is
+            // asked for three, then two, then one - but a download must always be able to make progress.
             _hostCaps[host] = Math.Max(Min, Math.Min(CapFor(host), at - 1));
         Target = Math.Max(Min, Target - 1);
-        _pending = false;
-        _flat = 0;
-        _steady = 0;
+        return Target;
+    }
+
+    /// <summary>
+    /// The host answered a whole file: whatever it refused before is history, and the count goes back to the
+    /// number every transfer uses. Without this a bad five minutes on a CDN would leave the person on one
+    /// connection for the rest of the session with nothing on screen to explain it.
+    /// </summary>
+    public int Recovered(string host = "")
+    {
+        if (!string.IsNullOrEmpty(host)) _hostCaps.Remove(host);
+        Target = Start;
         return Target;
     }
 
@@ -75,62 +83,23 @@ public sealed class ConnPolicy
     /// A connection that was just added has to pay for itself within <see cref="FlatWindows"/> windows,
     /// or it is given back and that step is not tried again this session.
     /// </summary>
+    /// <summary>
+    /// One measured window. The rate is remembered - it is what tells a later transfer whether this host is slow
+    /// enough to want fewer connections - but the count does not move.
+    ///
+    /// There used to be a climb here: one connection per window until the ceiling. It was measured dead. The count
+    /// can only change between waves of chunks, and a wave is the only observation point, so on a real link the
+    /// file either finishes before the second wave or the next wave is already planned against the old count. A
+    /// 500 MB file over a 4 MB/s-per-connection link ran the whole way at four connections and never saw five.
+    /// A number that cannot move is simpler and truer than a policy that never arrives.
+    /// </summary>
     public int Observe(double rate, string host = "")
     {
-        double previous = _lastRate;
         _lastRate = Math.Max(0, rate);
-        int ceiling = CapFor(host);
-        double gain = previous > 0 ? (_lastRate - previous) / previous : 0.0;
-
-        if (Target < ceiling)
-        {
-            // The climb to the ceiling is one connection per window, on purpose and without asking for a
-            // gain at every step: the count is what carries the speed on a fast server.
-            Target++;
-            Added++;
-            _pending = false;
-            _steady = 0;
-            return Target;
-        }
-
-        if (_pending)
-        {
-            if (gain >= _gain)             // it paid: keep it
-            {
-                _pending = false;
-                _flat = 0;
-                _steady = 0;
-                return Target;
-            }
-            _flat++;
-            if (_flat < _flatWindows) return Target;
-            _pending = false;
-            _flat = 0;
-            _steady = 0;
-            _tried.Add(Target);
-            Target = Math.Max(Min, Target - 1);
-            return Target;
-        }
-
-        if (gain >= _gain && Target < ceiling && !_tried.Contains(Target + 1))
-        {
-            Target++;
-            Added++;
-            _pending = true;
-            _steady = 0;
-            return Target;
-        }
-
-        _steady++;
-        if (_steady >= _probeAfter && Target < ceiling && !_tried.Contains(Target + 1))
-        {
-            Target++;
-            Added++;
-            _pending = true;
-            _steady = 0;
-        }
         return Target;
     }
+
+
 }
 
 /// <summary>
@@ -369,9 +338,11 @@ public sealed class HostProfiles
         {
             if (!_hosts.TryGetValue(host ?? "", out var rec)) return maximum;
             rec.OkStreak++;
-            if (rec.OkStreak >= OkStreakToRaise && rec.Cap < maximum)
+            // One finished file on this host is the proof that it is answering again: its cap goes straight back
+            // to the count every transfer uses, rather than climbing one connection per three successes.
+            if (rec.Cap < ConnPolicy.Start)
             {
-                rec.Cap++;
+                rec.Cap = ConnPolicy.Start;
                 rec.OkStreak = 0;
             }
             Touch(host ?? "", rec);

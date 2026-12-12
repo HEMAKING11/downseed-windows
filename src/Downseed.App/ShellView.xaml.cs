@@ -45,6 +45,7 @@ public sealed partial class ShellView : UserControl
             FilesAtOnce = _saved.FilesAtOnce,
         };
         _engine = new DownloadManager(_settings);
+        _engine.Diagnostic += Engine_OnDiagnostic;
 
         RowsList.ItemsSource = _rows;
         RowsList.ContainerContentChanging += RowsList_ContainerContentChanging;
@@ -851,6 +852,16 @@ public sealed partial class ShellView : UserControl
         Diag.Log("series: folderSet=" + (string.IsNullOrEmpty(_settings.Folder) ? "no" : "yes") + " files=" + FolderFileCount(_settings.Folder));
         LinkBox.Text = "";
         _pastedUrl = null;
+    }
+
+    /// <summary>
+    /// The engine's own account of what it is doing: attempt number, host, event and download id. The Detail
+    /// text can carry a URL or a path, and this log is public, so it is not written here - the row's reason
+    /// sentence is what the person sees, and the event name is what the log needs.
+    /// </summary>
+    private void Engine_OnDiagnostic(object? sender, EngineDiagnostic diagnostic)
+    {
+        Diag.Log("engine: " + diagnostic.Event + " attempt=" + diagnostic.Attempt + " host=" + diagnostic.Host + " id=" + diagnostic.DownloadId);
     }
 
     /// <summary>

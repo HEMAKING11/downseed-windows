@@ -40,7 +40,10 @@ internal sealed class Job
         // season, so read it out of the label. Nothing else is ever consulted: not the group name, not the
         // title. A row with neither has no season at all, and the shell shows the episode alone.
         Season = request.Season is > 0 ? request.Season : SeasonFromLabel(EpisodeLabel);
-        Connections = Math.Clamp(request.Connections > 0 ? request.Connections : 4, 1, MaxConnections);
+        // How many connections a transfer may use is the policy's to decide, from what the host has actually
+        // done - never a number the person has to understand. This is only the divisor the plan starts from,
+        // so a chunk is about a quarter of the file, and the 4 MB floor and the 512-chunk cap still rule it.
+        Connections = ConnPolicy.Start;
         State = DownloadState.Queued;
         if (ExpectedSize > 0)
         {
@@ -104,6 +107,7 @@ internal sealed class Job
     public string FinalPath { get; set; } = "";
     public string UnverifiedPath { get; set; } = "";
 
+    /// <summary>The plan's divisor for chunk size. Not a limit on live connections: the policy owns that.</summary>
     public int Connections { get; set; }
     /// <summary>Automatic attempts spent on the retry ladder.</summary>
     public int Attempt { get; set; }
@@ -175,6 +179,8 @@ internal sealed class Job
     [JsonIgnore] public bool ProbeTurn { get; set; }
     /// <summary>The host's refusal count has already been cleared by this run's first byte.</summary>
     [JsonIgnore] public bool BreakerCleared { get; set; }
+    /// <summary>Attempts in a row that produced not one byte. Three of them end the row with the reason.</summary>
+    [JsonIgnore] public int ZeroByteAttempts { get; set; }
 
     // ---- runtime only, never written to the queue file -------------------------------------
     [JsonIgnore] public CancellationTokenSource? Cts { get; set; }

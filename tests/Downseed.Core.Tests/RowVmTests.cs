@@ -198,3 +198,22 @@ public class RowStateWordTests
         Assert.False(Vm(DownloadState.Queued, 0).IsPauseAction);
     }
 }
+
+public class PausedWithReasonTests
+{
+    private static DownloadRowVm Vm(string reasonCode) => new(new DownloadRow
+    {
+        Id = "x", Title = "t", Quality = "480p", State = DownloadState.Paused, SizeKnown = true,
+        TotalBytes = 1000, BytesDone = 0, Progress = 0.0, StatusLine = "", StatusKey = "paused",
+        ReasonCode = reasonCode, ReasonArabic = "تعذّر إنشاء مجلد الحفظ", CanRetry = reasonCode.Length > 0,
+        CanResume = reasonCode.Length == 0, CanCancel = true,
+    }, new Text(UiLanguage.Arabic));
+
+    [Fact]
+    public void APausedRowStoppedByAReasonOffersRetry()
+        => Assert.Equal("retry", Vm("save_path_blocked").PrimaryAction);
+
+    [Fact]
+    public void APausedRowThePersonPausedOffersResume()
+        => Assert.Equal("resume", Vm("").PrimaryAction);
+}

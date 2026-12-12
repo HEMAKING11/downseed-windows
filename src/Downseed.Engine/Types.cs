@@ -90,15 +90,15 @@ public sealed record DownloadRequest
     public int Episode { get; init; }
     /// <summary>How far the listing's own rounding can be off, in bytes.</summary>
     public long SizeTolerance { get; init; }
-    /// <summary>Connections to ask for. 0 means "use the engine's setting".</summary>
-    public int Connections { get; init; }
 }
+
+/// <summary>One diagnostic line: which download, which attempt, which host, what happened and why.</summary>
+public sealed record EngineDiagnostic(string DownloadId, int Attempt, string Host, string Event, string Detail);
 
 public sealed record EngineSettings
 {
     public string Folder { get; init; } = "";
     public int FilesAtOnce { get; init; } = 2;
-    public int Connections { get; init; } = 4;
     public long SpeedLimitBytesPerSecond { get; init; }
 
     /// <summary>
@@ -261,6 +261,13 @@ public interface IDownloadEngine : IAsyncDisposable
 
     /// <summary>Fired when a file finishes and is recorded.</summary>
     event EventHandler<CompletedFile>? FileCompleted;
+
+    /// <summary>
+    /// One line per thing the engine did to a transfer: an attempt starting, a failure and its cause, a finish.
+    /// A row that says "retrying" and nothing else is unreadable in a log, and that is how a row sat in Retrying
+    /// for a whole evening with nobody able to say why.
+    /// </summary>
+    event EventHandler<EngineDiagnostic>? Diagnostic;
     DownloadRow? Get(string id);
 
     /// <summary>

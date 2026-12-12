@@ -167,6 +167,9 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         // A finished row opens with a single click, so it carries no open-file button of its own.
         DownloadState.Done => "",
         DownloadState.Failed => "retry",
+        // A paused row that carries a reason was stopped by something the person has to fix - a blocked save
+        // path, a name with no room. Resume would walk back into the same wall; the honest action is a retry.
+        DownloadState.Paused or DownloadState.Pausing when _row.ReasonCode.Length > 0 => "retry",
         DownloadState.Paused or DownloadState.Pausing => "resume",
         DownloadState.Running or DownloadState.Retrying => "pause",
         _ => "",

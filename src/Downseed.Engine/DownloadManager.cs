@@ -81,6 +81,17 @@ public sealed class DownloadManager : IDownloadEngine
     /// </summary>
     internal Func<Job, Exception?>? WriteFault { get; set; }
 
+    public event EventHandler<EngineDiagnostic>? Diagnostic;
+
+    /// <summary>One diagnostic line. A subscriber's failure is not the engine's.</summary>
+    private void Diag(Job job, string what, string detail)
+    {
+        var handler = Diagnostic;
+        if (handler is null) return;
+        try { handler(this, new EngineDiagnostic(job.Id, job.Attempt, HostOf(job.Url), what, detail)); }
+        catch { /* a subscriber's failure is not the engine's */ }
+    }
+
     /// <summary>How many requests were re-sent on a fresh connection because the pooled one was already dead.</summary>
     internal int FreshConnectionsUsed => _client.FreshConnectionsUsed;
 
@@ -344,7 +355,6 @@ public sealed class DownloadManager : IDownloadEngine
             Episode = r.Episode,
             ExpectedSize = r.ExpectedSize,
             SizeTolerance = r.SizeTolerance,
-            Connections = r.Connections,
         };
         var job = new Job(request, r.DestDir ?? _settings.Folder) { Id = r.Id! };
         job.PosterUrl = r.PosterUrl ?? "";
@@ -552,17 +562,34 @@ public sealed class DownloadManager : IDownloadEngine
             // after the series, one folder for the whole show and no season subfolders.
             if (!string.IsNullOrWhiteSpace(request.GroupKey))
                 folder = System.IO.Path.Combine(folder, FileNames.Sanitize(request.GroupKey, "Series"));
-            Directory.CreateDirectory(folder);
+            // A file sitting where the folder should be, a locked or read-only parent, a bad drive letter: the press
+            // still gets its row, and the row names the folder and says what to change. Throwing out of AddAsync
+            // lost the row and, in a batch, every valid row queued after it.
+            string? folderProblem = null;
+            try { Directory.CreateDirectory(folder); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException
+                                      or NotSupportedException or System.Security.SecurityException)
+            {
+                folderProblem = e.GetType().Name;
+            }
 
             var host = HostOf(request.Url);
             var hostCap = Math.Max(1, Math.Min(ConnPolicy.Max, _hosts.Cap(host)));
-            var startConnections = Math.Max(1, Math.Min(hostCap, _hosts.PreferredConnections(host, hostCap)));
-            var job = new Job(request, folder)
-            {
-                Connections = request.Connections > 0 ? Math.Clamp(request.Connections, 1, Job.MaxConnections) : Math.Clamp(_settings.Connections, 1, Job.MaxConnections),
-            };
+            // The policy's number, never above the fixed count: a host measured as fast does not get more than
+            // every other transfer gets, and a host measured as slow gets fewer (2, or 1 when it cannot range).
+            var startConnections = Math.Max(1, Math.Min(ConnPolicy.Start, Math.Min(hostCap, _hosts.PreferredConnections(host, hostCap))));
+            var job = new Job(request, folder);
             job.Policy = new ConnPolicy(startConnections, hostCap);
-            try
+            if (folderProblem is not null)
+            {
+                job.PartPath = "";
+                job.FolderBlocked = true;
+                job.NoteCode = "save_path_blocked";
+                job.NoteWhy = folder;
+                job.State = DownloadState.Paused;
+                Diag(job, "save-path", folderProblem + " creating " + folder);
+            }
+            else try
             {
                 job.PartPath = PartFileName(job);
             }
@@ -680,6 +707,7 @@ public sealed class DownloadManager : IDownloadEngine
         job.RetryAt = default;
         job.AutoAt = default;
         job.StopCause = StopCause.None;
+        job.ZeroByteAttempts = 0;
         job.NoteCode = "";
         job.NoteWhy = "";
         job.NoteSentence = "";
@@ -691,6 +719,28 @@ public sealed class DownloadManager : IDownloadEngine
             job.RestoreFailed = false;
         }
         if (job.RestoreFailed) return Task.CompletedTask;   // nothing to resume: the bytes are gone
+        if (job.PartPath.Length == 0)
+        {
+            // The row was added while its folder could not be made. The person has had a chance to fix that:
+            // try again now, and if it still cannot be made the row says so again instead of running nowhere.
+            try
+            {
+                Directory.CreateDirectory(job.DestDir);
+                job.PartPath = PartFileName(job);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException
+                                      or NotSupportedException or System.Security.SecurityException
+                                      or FileNames.NoRoomForNameException)
+            {
+                job.PartPath = "";
+                job.FolderBlocked = true;
+                job.NoteCode = e is FileNames.NoRoomForNameException ? "name_no_room" : "save_path_blocked";
+                job.NoteWhy = job.DestDir;
+                job.State = DownloadState.Paused;
+                Notify(job);
+                return Task.CompletedTask;
+            }
+        }
         job.RunGeneration++;                                // the old worker may not write this row any more
         job.State = DownloadState.Queued;
         job.Cts?.Dispose();
@@ -1124,6 +1174,7 @@ public sealed class DownloadManager : IDownloadEngine
             }
             job.LastByteAt = Now();
             job.LastProgressAt = Now();
+            Diag(job, "attempt", "starting on " + HostOf(job.Url) + (job.Url.Length > 0 ? "" : " (no link yet)") + ", from " + job.BytesDone + " bytes");
             job.LastBytes = job.BytesDone;
             lock (job.Sync) job.Samples.Clear();
             Notify(job);
@@ -1152,12 +1203,15 @@ public sealed class DownloadManager : IDownloadEngine
 
             job.State = DownloadState.Done;
             job.CompletedAt = Now();
+            Diag(job, "done", job.BytesDone + " bytes in " + (Now() - job.RunStartedAt).TotalSeconds.ToString("0.0") + "s");
             RecordCompleted(job);
             job.NoteCode = "";
             job.NoteWhy = "";
             job.Speed = 0;
             Notify(job);
+            // The host answered a whole file: whatever it refused before is history.
             _hosts.Succeeded(HostOf(job.Url));
+            job.Policy.Recovered(HostOf(job.Url));
             SaveNow(flush: true);
         }
         catch (OperationCanceledException)
@@ -1959,6 +2013,45 @@ public sealed class DownloadManager : IDownloadEngine
         job.ActiveConnections = 0;
         job.WaitingFirstByte = false;
         var now = Now();
+        Diag(job, "failed", e.GetType().Name + " code=" + (e.Code.Length > 0 ? e.Code : "-") + " why=" + e.Message
+                          + " after " + job.BytesDone + " bytes");
+
+        // A transfer that has never received a byte is not a link having a bad minute: it is a link that does not
+        // work. Three attempts with nothing at all, and the row stops with the reason instead of sitting in
+        // "retrying" for the rest of the evening. Bad copies and folder problems have their own ending below.
+        if (job.BytesDone == 0 && e is not (BadCopyException or FolderException or RangeLostException))
+        {
+            job.ZeroByteAttempts++;
+            Diag(job, "no-byte", "attempt " + job.ZeroByteAttempts + " produced nothing");
+            // 404 and 410 say the object is not there. A pasted link has nothing to refresh from, and a page link has
+            // had its one fresh address: asking a third time changes nothing, so the row names it now. Other
+            // statuses (403, 429, 5xx, drops) can be a bad minute and keep their bounded retries.
+            bool gone = e is RefusedException { Status: 404 or 410 }
+                        && (job.PageUrl is null || _resolver is null || job.Refreshes >= 1);
+            if (gone || job.ZeroByteAttempts >= 3)
+            {
+                // The sentence names what the server actually said, not the engine's own vocabulary: "HTTP 403"
+                // is something a person can act on, "refused_expired" is not.
+                var why = e switch
+                {
+                    RefusedException r => "HTTP " + r.Status,
+                    BusyException b => "HTTP " + b.Status,
+                    _ => e.Code.Length > 0 ? e.Code : e.Message,
+                };
+                job.State = DownloadState.Failed;
+                job.NoteCode = "no_bytes";
+                job.NoteWhy = why;
+                job.NoteSentence = Arabic.Sentence("no_bytes", ("why", why),
+                                                   ("tries", job.ZeroByteAttempts.ToString()));
+                job.UserPaused = false;
+                job.AutoAt = default;
+                job.RetryAt = default;
+                Diag(job, "gave-up", "three attempts with no byte: " + job.NoteWhy);
+                Notify(job);
+                SaveNow(flush: true);
+                return;
+            }
+        }
 
         // A copy that failed its check is never fetched again by the app: the bytes stay exactly where they
         // are, the row keeps its progress, and the way forward is the person's press.
@@ -2068,7 +2161,11 @@ public sealed class DownloadManager : IDownloadEngine
             job.NoteCode = job.PageUrl is null ? "refused_pasted" : "no_file";
             job.NoteWhy = e.Why;
             job.WaitingOn = Ladder.Link;
-            Wait(job, now, RetryLadder.Delay(Ladder.Link, job.LinkPasses - 1));
+            // The long link ladder (2, 10, 30, 60 minutes) is for a file that was working. A link that has never
+            // delivered a byte gets short looks, so three nothing-attempts end in a named failure in seconds, not hours.
+            Wait(job, now, job.BytesDone == 0
+                ? RetryLadder.Delay(Ladder.Busy, Math.Max(0, job.ZeroByteAttempts - 1))
+                : RetryLadder.Delay(Ladder.Link, job.LinkPasses - 1));
             return;
         }
 
@@ -2151,6 +2248,7 @@ public sealed class DownloadManager : IDownloadEngine
         if (job.BreakerCleared) return;
         job.BreakerCleared = true;
         job.BusyStops = 0;
+        job.ZeroByteAttempts = 0;
         _breaker.Healed(HostOf(job.Url));
         // The first byte of this run is a watermark worth writing down at once: a kill a moment later then has a
         // record that says how far it got, instead of waiting for the next interval and re-fetching from zero.

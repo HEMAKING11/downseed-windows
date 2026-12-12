@@ -53,7 +53,8 @@ internal sealed class QueueStore
         public string? Quality { get; set; }
         public string? Url { get; set; }
         public string? Referer { get; set; }
-        public int Connections { get; set; } = 4;
+        /// <summary>Written by older builds when the connection count was a setting. Read, ignored.</summary>
+        public int? Connections { get; set; }
         public string? Mode { get; set; }
         public bool UserPaused { get; set; }
         public int RetryAttempt { get; set; }
@@ -177,7 +178,7 @@ internal sealed class QueueStore
                     // only a URL the person pasted is stored; a scraped one never is
                     Url = j.PageUrl is null ? j.OrigUrl : "",
                     Referer = j.Referer,
-                    Connections = j.Connections,
+
                     Mode = j.Mode.ToString().ToLowerInvariant(),
                     UserPaused = kept || j.UserPaused,
                     RetryAttempt = j.Attempt,
@@ -250,7 +251,7 @@ internal sealed class QueueStore
         PageUrl = j.PageUrl,
         Url = j.PageUrl is null ? j.OrigUrl : "",
         Referer = j.Referer,
-        Connections = j.Connections,
+
         Mode = j.Mode.ToString().ToLowerInvariant(),
         SizeKnown = j.SizeKnown,
         Integrity = j.Integrity,
