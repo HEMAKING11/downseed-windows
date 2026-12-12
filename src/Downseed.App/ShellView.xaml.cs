@@ -258,9 +258,11 @@ public sealed partial class ShellView : UserControl
         if (_pendingScan is not null) ShowPending();
         AutomationProperties.SetName(PasteButton, _text["paste.paste"]);
         AutomationProperties.SetName(RowsList, _text["downloads.title"]);
+        UpdateFolderLine();
         AdvancedHeader.Text = _text["settings.advanced"];
         AdvancedWarning.Text = _text["settings.advancedWarning"];
         FolderText.Text = _settings.Folder;
+        UpdateFolderLine();
         ConnectionsBox.Value = _settings.Connections;
         FilesBox.Value = _settings.FilesAtOnce;
 
@@ -790,6 +792,28 @@ public sealed partial class ShellView : UserControl
         LinkBar.Visibility = wanted ? Visibility.Visible : Visibility.Collapsed;
     }
 
+    private void FolderLine_Click(object sender, RoutedEventArgs e) => OpenFolderPath(_settings.Folder);
+
+    private void OpenFolderPath(string folder)
+    {
+        try
+        {
+            if (folder.Length == 0) return;
+            Directory.CreateDirectory(folder);
+            Process.Start(new ProcessStartInfo { FileName = folder, UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            Diag.Log("folder open failed " + ex.GetType().Name + " " + ex.Message);
+        }
+    }
+
+    private void UpdateFolderLine()
+    {
+        FolderLineText.Text = _settings.Folder;
+        FolderLine.Visibility = _settings.Folder.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     private async void PasteButton_Click(object sender, RoutedEventArgs e)
     {
         try
@@ -1221,6 +1245,7 @@ public sealed partial class ShellView : UserControl
         _saved = _saved with { Folder = folder.Path };
         ReportSave(SettingsStore.Save(_saved));
         FolderText.Text = _settings.Folder;
+        UpdateFolderLine();
     }
 
     /// <summary>
@@ -1658,8 +1683,8 @@ public sealed partial class ShellView : UserControl
         await Task.Delay(5000);
 
         Diag.Log("film: pause click=" + ClickByTag("pause") + " at " + clock.ElapsedMilliseconds + "ms");
-        await Task.Delay(3000);
-        Diag.Log("film: resume click=" + ClickByTag("resume") + " at " + clock.ElapsedMilliseconds + "ms");
+        await Task.Delay(2500);
+        Diag.Log("film: resume click=" + (await WaitAndClickByTagAsync("resume", 8000)) + " at " + clock.ElapsedMilliseconds + "ms");
         await Task.Delay(3500);
 
         CompleteFilmRow();
@@ -1729,8 +1754,9 @@ public sealed partial class ShellView : UserControl
         Diag.Log("fast film: running=" + running + " at " + clock.ElapsedMilliseconds + "ms");
         await Task.Delay(5000);
         Diag.Log("fast film: pause=" + ClickByTag("pause") + " at " + clock.ElapsedMilliseconds + "ms");
-        await Task.Delay(3000);
-        Diag.Log("fast film: resume=" + ClickByTag("resume") + " at " + clock.ElapsedMilliseconds + "ms");
+        await Task.Delay(2500);
+        // The row's button changes to resume only once the engine reports the pause, so wait for it.
+        Diag.Log("fast film: resume=" + (await WaitAndClickByTagAsync("resume", 8000)) + " at " + clock.ElapsedMilliseconds + "ms");
         await Task.Delay(3500);
         CompleteFilmRow();
         await Task.Delay(4000);
@@ -1868,6 +1894,17 @@ public sealed partial class ShellView : UserControl
     private bool ClickByName(string name) => ClickWhere(b => AutomationProperties.GetName(b) == name || (b.Content as string) == name);
 
     private bool ClickByTag(string tag) => ClickWhere(b => b.Tag as string == tag);
+
+    private async Task<bool> WaitAndClickByTagAsync(string tag, int timeoutMs)
+    {
+        var deadline = DateTimeOffset.Now.AddMilliseconds(timeoutMs);
+        while (DateTimeOffset.Now < deadline)
+        {
+            if (ClickByTag(tag)) return true;
+            await Task.Delay(150);
+        }
+        return false;
+    }
 
     private async Task<bool> WaitForButtonAsync(string name, int timeoutMs)
     {

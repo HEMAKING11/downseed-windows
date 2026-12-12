@@ -76,6 +76,14 @@
               <TextBlock x:Name="PageSummary" FontSize="12" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" />
             </StackPanel>
             <TextBlock x:Name="DownloadsSubtitle" FontSize="12" Foreground="{StaticResource TextSecondary}" />
+            <!-- The folder is where the files actually go, so it belongs on the screen that lists them. -->
+            <Button x:Name="FolderLine" Background="Transparent" BorderThickness="0" Padding="0" HorizontalAlignment="Right"
+                    AutomationProperties.Name="افتح فولدر التحميل" Click="FolderLine_Click">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <FontIcon Glyph="&#xE8B7;" FontSize="11" Foreground="{StaticResource TextMuted}" />
+                <TextBlock x:Name="FolderLineText" FontSize="11" Foreground="{StaticResource TextMuted}" TextTrimming="CharacterEllipsis" MaxWidth="520" FlowDirection="LeftToRight" />
+              </StackPanel>
+            </Button>
           </StackPanel>
 
           <Grid x:Name="LinkBar" Grid.Row="1" Margin="0,14,0,0" ColumnSpacing="10" AllowDrop="True"
