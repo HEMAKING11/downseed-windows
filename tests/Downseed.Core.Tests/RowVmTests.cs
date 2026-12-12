@@ -277,8 +277,18 @@ public class ChooseAnotherQualityTests
     }, new Text(UiLanguage.Arabic));
 
     [Fact]
-    public void ADeadLinkOffersTheEpisodesOtherQualities()
+    public void AConfirmedMissingFileOffersTheEpisodesOtherQualities()
         => Assert.True(Vm(DownloadState.Failed, "no_file", "https://site/ep").CanPickAnotherQuality);
+
+    [Theory]
+    [InlineData("refused")]
+    [InlineData("refused_expired")]
+    [InlineData("refused_fresh")]
+    [InlineData("access_challenge")]
+    [InlineData("no_link")]
+    [InlineData("busy")]
+    public void AnythingThatIsNotAConfirmedMissingFileOffersNothing(string code)
+        => Assert.False(Vm(DownloadState.Failed, code, "https://site/ep").CanPickAnotherQuality);
 
     [Fact]
     public void ABlockedSavePathDoesNotOfferQualities()

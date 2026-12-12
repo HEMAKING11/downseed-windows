@@ -2083,15 +2083,29 @@ public sealed partial class ShellView : UserControl
     {
         var row = vm.Row;
         IReadOnlyList<QualityLink> links;
+        bool scanned;
         try
         {
             var outcome = await _site.ScanAsync(row.PageUrl);
-            links = outcome.Ok && outcome.Result is not null ? outcome.Result.Links : Array.Empty<QualityLink>();
+            scanned = outcome.Ok && outcome.Result is not null;
+            links = scanned ? outcome.Result!.Links : Array.Empty<QualityLink>();
+            if (!scanned) Diag.Log("quality: scan kind=" + outcome.Kind);
         }
         catch (Exception ex)
         {
             Diag.Log("quality: scan failed " + ex.GetType().Name);
             links = Array.Empty<QualityLink>();
+            scanned = false;
+        }
+        // The lookup itself must answer. A page that fails or answers with a challenge is not a page to take
+        // alternatives from, and a failed read must never be read as "the site has no other quality".
+        if (!scanned)
+        {
+            BatchNote.Text = _text["quality.noneForRow"];
+            BatchNote.Visibility = Visibility.Visible;
+            Say(BatchNote);
+            Diag.Log("quality: the episode page did not answer; nothing offered");
+            return;
         }
         var others = links.Where(l => !string.Equals(l.Quality, row.Quality, StringComparison.OrdinalIgnoreCase)).ToList();
         if (others.Count == 0)
