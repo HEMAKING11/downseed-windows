@@ -257,7 +257,7 @@ public sealed partial class ShellView : UserControl
         if (have is null) return null;
         try
         {
-            var info = new FileInfo(have.Path);
+            var info = new System.IO.FileInfo(have.Path);
             if (!info.Exists || info.Length <= 0) return null;
             if (have.Size > 0 && info.Length != have.Size) return null;
             return have;
@@ -714,6 +714,8 @@ public sealed partial class ShellView : UserControl
             var label = seasonNumber > 0 && episodeNumber > 0
                 ? "S" + seasonNumber.ToString("00") + "E" + episodeNumber.ToString("00")
                 : "";
+            var pre = _engine.FindCompletedByPage(episodeUrl, episodeNumber);
+            Diag.Log("series: record-before page=" + episodeUrl + " episode=" + episodeNumber + " found=" + (pre is not null) + (pre is null ? "" : " stored=" + pre.Size + " disk=" + DiskLength(pre.Path) + " path=" + pre.Path));
             Diag.Log("series: queue url=" + episodeUrl + " season=" + seasonNumber + " episode=" + episodeNumber + " label=" + label + " quality=" + link.Quality + " direct=" + link.DirectUrl.Length + " bytes=" + link.SizeBytes);
             var queued = await _engine.AddAsync(new DownloadRequest
             {
@@ -735,6 +737,17 @@ public sealed partial class ShellView : UserControl
         Diag.Log("series: folder=" + _settings.Folder + " files=" + FolderFileCount(_settings.Folder));
         LinkBox.Text = "";
         _pastedUrl = null;
+    }
+
+    /// <summary>The file's real length, or -1 when there is no file: a record's own size is a claim, not a fact.</summary>
+    private static long DiskLength(string path)
+    {
+        try
+        {
+            var info = new System.IO.FileInfo(path ?? "");
+            return info.Exists ? info.Length : -1;
+        }
+        catch (Exception) { return -1; }
     }
 
     /// <summary>How many files are in the folder, so a row claiming a file can be checked against the disk.</summary>
@@ -827,17 +840,9 @@ public sealed partial class ShellView : UserControl
 
         void Refresh()
         {
-            // Until the person picks a quality, the batch carries the default: the button exists from the
-            // first tick with a value in it, never empty and never listing the same quality twice.
-            if (!qualityTouched)
-            {
-                var picked = DefaultQuality();
-                if (picked.Length > 0 && !string.Equals(picked, chosenQuality, StringComparison.OrdinalIgnoreCase))
-                {
-                    chosenQuality = picked;
-                    qualityButton.Content = picked;
-                }
-            }
+            // Nothing is applied on the person's behalf: the recommended quality is listed first and marked,
+            // and the primary stays off until they pick one. A paste that ticks thirty episodes must not be
+            // one stray Enter away from downloading thirty of them.
             var plan = PlanOf();
             // A size of zero is not a known size: counting it as one made the total quietly short.
             var unknown = ticked.Count(e => !linksOf.TryGetValue(e.Url, out var l) || l.Count == 0 || l.All(x => x.SizeBytes <= 0));
@@ -854,7 +859,9 @@ public sealed partial class ShellView : UserControl
             AutomationProperties.SetName(footerButton, footer.Text);
             // The line is a button, so its own text is not its name: the name has to carry both what the
             // press does and the count it is showing, or a screen reader hears "pick all" and nothing else.
-            AutomationProperties.SetName(footerButton, _text["series.pickAll"] + " · " + footer.Text);
+            // The line is one press that takes the whole season or gives it back, and it says which it will do.
+            var everyTicked = rows.Any(r => r.Box.IsEnabled) && rows.Where(r => r.Box.IsEnabled).All(r => r.Box.IsChecked == true);
+            AutomationProperties.SetName(footerButton, (everyTicked ? _text["series.pickNone"] : _text["series.pickAll"]) + " · " + footer.Text);
             // A ticked row that cannot deliver the chosen quality says so, and is not counted.
             foreach (var row in rows)
             {
@@ -1011,13 +1018,15 @@ public sealed partial class ShellView : UserControl
                 }
             }
             if (qualities.Count == 0) return;
+            var recommended = DefaultQuality();
+            qualities = qualities.OrderBy(q => string.Equals(q, recommended, StringComparison.OrdinalIgnoreCase) ? 0 : 1).ToList();
             var menu = new MenuFlyout();
             foreach (var quality in qualities)
             {
-                var item = new MenuFlyoutItem
-                {
-                    Text = string.Equals(quality, chosenQuality, StringComparison.OrdinalIgnoreCase) ? quality + "  ✓" : quality,
-                };
+                var marked = qualityTouched
+                    ? string.Equals(quality, chosenQuality, StringComparison.OrdinalIgnoreCase)
+                    : string.Equals(quality, recommended, StringComparison.OrdinalIgnoreCase);
+                var item = new MenuFlyoutItem { Text = marked ? quality + "  ✓" : quality };
                 item.Click += (_, _) =>
                 {
                     chosenQuality = quality;

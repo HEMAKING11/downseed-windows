@@ -336,6 +336,7 @@ public sealed class DownloadManager : IDownloadEngine
         // A record written by an older build named its part after the title alone, which two rows of the same
         // title shared. Bytes in a part that is not this job's own are not this file's bytes, so the path is
         // dropped and the row starts its part again under its own name instead of resuming someone else's.
+        bool oldPartDropped = false;
         if (job.PartPath.Length > 0)
         {
             try
@@ -344,9 +345,14 @@ public sealed class DownloadManager : IDownloadEngine
                 {
                     // Nothing to resume from: the recorded offsets describe bytes in a file this job does not own,
                     // so they go with the path. The row keeps its place in the list and starts its part again.
+                    oldPartDropped = true;
+                    var orphan = job.PartPath;
                     job.PartPath = "";
                     job.Chunks = new List<Chunk>();
                     job.BytesDone = 0;
+                    // And the old file goes with it: a part nothing owns is a file that would sit in his folder
+                    // for ever, holding the space of a download that will never continue.
+                    TryDelete(orphan);
                 }
             }
             catch (FileNames.NoRoomForNameException)
@@ -356,8 +362,17 @@ public sealed class DownloadManager : IDownloadEngine
         }
         job.FinalPath = r.FinalPath ?? "";
 
-        bool resumable = r.Mode == "segmented" && r.Total is > 0 && r.Chunks is { Count: > 0 }
+        // A part this job does not own is not a reason to call the row broken: the offsets it recorded are gone
+        // with the file, and the download simply starts again. Saying "restore failed" here would tell him the
+        // bytes are lost when nothing was lost that was his.
+        bool resumable = !oldPartDropped && r.Mode == "segmented" && r.Total is > 0 && r.Chunks is { Count: > 0 }
                          && RangeClient.IsStrongEtag(r.Etag ?? "");
+
+        if (oldPartDropped)
+        {
+            job.NoteCode = "part_from_older_build";
+            job.NoteWhy = "";
+        }
 
         if (resumable)
         {
