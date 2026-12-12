@@ -187,7 +187,9 @@ public sealed partial class ShellView : UserControl
             ? (_text.IsArabic
                 ? active + " شغال · " + Fmt.Speed(speed, _text.Language) + "/ث"
                 : active + " active · " + Fmt.Speed(speed, _text.Language) + "/s")
-            : (_text.IsArabic ? total + " تحميل" : total + " downloads");
+            : (_text.IsArabic
+                ? total + (total == 1 ? " تحميل" : " تحميلات")
+                : total == 1 ? "1 download" : total + " downloads");
 
         SidebarStats.Text = FreeSpaceText();
     }
@@ -245,6 +247,12 @@ public sealed partial class ShellView : UserControl
         SettingsConnectionsLabel.Text = _text["settings.connections"];
         SettingsFilesLabel.Text = _text["settings.filesAtOnce"];
         FolderButton.Content = _text["settings.folder.change"];
+        AutomationProperties.SetName(NavDownloads, _text["nav.downloads"]);
+        AutomationProperties.SetName(NavSettings, _text["nav.settings"]);
+        AutomationProperties.SetName(LinkBox, _text["paste.field"]);
+        AutomationProperties.SetName(ScanButton, _text["paste.scan"]);
+        AutomationProperties.SetName(PasteButton, _text["paste.paste"]);
+        AutomationProperties.SetName(RowsList, _text["downloads.title"]);
         AdvancedHeader.Text = _text["settings.advanced"];
         AdvancedWarning.Text = _text["settings.advancedWarning"];
         FolderText.Text = _settings.Folder;
