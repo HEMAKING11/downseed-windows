@@ -187,6 +187,31 @@ public sealed partial class ShellView : UserControl
         var existing = _rows.FirstOrDefault(r => r.Id == row.Id);
         if (existing is null) _rows.Add(new DownloadRowVm(row, _text));
         else existing.Apply(row);
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => PaintRowWords());
+    }
+
+    /// <summary>
+    /// The words a row needs beyond its numbers, written straight into the template: a paused row says it is
+    /// paused, where its time would be. Done here rather than by a binding because a missed update leaves the
+    /// row wordless, and a wordless paused row is the exact thing this is for.
+    /// </summary>
+    private void PaintRowWords()
+    {
+        for (var i = 0; i < _rows.Count; i++)
+        {
+            if (RowsList.ContainerFromIndex(i) is not ListViewItem container) continue;
+            if (container.ContentTemplateRoot is not Border border || border.Child is not Grid grid) continue;
+            if (grid.ColumnDefinitions.Count < 9) continue;
+            var vm = _rows[i];
+            var paused = vm.Row.State is DownloadState.Paused or DownloadState.Pausing;
+            grid.ColumnDefinitions[7].Width = paused
+                ? new GridLength(112)
+                : Root.ActualWidth < 1100 ? new GridLength(0) : new GridLength(64);
+            if (FindInGrid(grid, "StateWordText") is not TextBlock words) continue;
+            words.Text = vm.StateWord;
+            words.Visibility = vm.HasStateWord ? Visibility.Visible : Visibility.Collapsed;
+            ToolTipService.SetToolTip(words, vm.StateWord);
+        }
     }
 
     private void RemoveRow(string id)
@@ -1046,6 +1071,7 @@ public sealed partial class ShellView : UserControl
             ToolTipService.SetToolTip(button, vm.PrimaryActionName);
         }
         DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => AttachPoster(container, vm));
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, PaintRowWords);
     }
 
     private void AttachPoster(DependencyObject container, DownloadRowVm vm)
