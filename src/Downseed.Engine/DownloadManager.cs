@@ -472,6 +472,12 @@ public sealed class DownloadManager : IDownloadEngine
             // the app was killed in the middle of may continue when the same download is asked for again.
             job.State = DownloadState.Paused;
             job.UserPaused = r.UserPaused;
+            // FolderBlocked is not written to the queue file: it is read back from the reason the row was saved with.
+            // Without this a reopened row that was blocked on its folder looked like any paused row, and the
+            // person's press of a new folder was treated as an ordinary retry of the same blocked path.
+            // Only save_path_blocked, and only with nothing written: name_no_room can also come after bytes exist.
+            job.FolderBlocked = job.NoteCode == "save_path_blocked" && !job.UserPaused
+                                && job.PartPath.Length == 0 && job.BytesDone == 0 && job.Chunks.Count == 0 && r.Bytes == 0 && (r.Chunks is null || r.Chunks.Count == 0);
             if (job.NoteCode.Length == 0 && job.UserPaused) job.NoteCode = "user_pause";
         }
         _jobs.Add(job);
