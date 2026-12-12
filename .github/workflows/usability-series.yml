@@ -38,6 +38,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "fetch of the commit under test failed" }
           git checkout --force FETCH_HEAD
           if ($LASTEXITCODE -ne 0) { throw "checkout of the commit under test failed" }
+          New-Item -ItemType Directory -Force -Path tests\Downseed.Usability | Out-Null
           Copy-Item "$env:RUNNER_TEMP\walk.ps1" tests\Downseed.Usability\usability-series.ps1
           $head = (git rev-parse HEAD).Trim()
           Write-Host "app under test: $head"
