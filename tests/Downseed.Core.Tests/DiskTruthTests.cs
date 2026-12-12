@@ -81,33 +81,37 @@ public class DiskTruthTests
     [Fact]
     public async Task ThreeEpisodesOfOneShow_AllFinishInOneFolder()
     {
-        // One server per episode: three concurrent downloads off one fixture server was the server's limit,
-        // not the engine's, and the thing under test here is the file name in one folder.
-        using var one = new FakeRangeServer { Total = 2L * 1024 * 1024, DelayPerChunkMs = 5 };
-        using var two = new FakeRangeServer { Total = 2L * 1024 * 1024, DelayPerChunkMs = 5 };
-        using var three = new FakeRangeServer { Total = 2L * 1024 * 1024, DelayPerChunkMs = 5 };
-        var urls = new[] { one.Url, two.Url, three.Url };
+        // One episode per manager, one manager after another: the fixture servers all answer on 127.0.0.1, so
+        // three of them at once look like one host to the engine's per-host budget, and the thing under test
+        // here is the file name in one folder, not the connection budget.
+        using var server = new FakeRangeServer { Total = 2L * 1024 * 1024, DelayPerChunkMs = 2 };
         var root = NewRoot();
         var folder = Path.Combine(root, "out");
         Directory.CreateDirectory(folder);
-        await using var manager = new DownloadManager(
-            // One connection per job: the fixture server answers one connection at a time, and the thing under
-            // test is the file name in one folder, not the segmented path.
-            new EngineSettings { Folder = folder, FilesAtOnce = 3, Connections = 1 }, Path.Combine(root, "queue.json"));
-        await manager.StartAsync();
+        var queue = Path.Combine(root, "queue.json");
+        var states = new List<string>();
 
-        // The same show, the same folder, three episodes named the way the dialog names them.
-        for (var i = 1; i <= 3; i++) await manager.AddAsync(Episode(urls[i - 1], folder, i));
-        await WaitUntil(() => manager.Rows.All(r => r.State is DownloadState.Done or DownloadState.Failed
-                                                   or DownloadState.Canceled or DownloadState.Paused), 60000);
-        var states = string.Join(", ", manager.Rows.Select(r => r.EpisodeLabel + "=" + r.State
-            + (r.ReasonCode.Length > 0 ? "(" + r.ReasonCode + ")" : "")));
-        var finished = manager.Rows.Count(r => r.State == DownloadState.Done);
+        for (var i = 1; i <= 3; i++)
+        {
+            await using var manager = new DownloadManager(
+                new EngineSettings { Folder = folder, FilesAtOnce = 1, Connections = 1 }, queue);
+            await manager.StartAsync();
+            var row = await manager.AddAsync(Episode(server.Url, folder, i));
+            await WaitUntil(() => manager.Get(row.Id)!.State is DownloadState.Done or DownloadState.Failed
+                                   or DownloadState.Canceled or DownloadState.Paused, 60000);
+            var done = manager.Get(row.Id)!;
+            states.Add("S04E0" + i + "=" + done.State + (done.ReasonCode.Length > 0 ? "(" + done.ReasonCode + ")" : ""));
+            await manager.ShutdownAsync();
+        }
+
         var seriesFolder = Path.Combine(folder, "مسلسل الهيبة");
-        var files = Directory.Exists(seriesFolder) ? Directory.GetFiles(seriesFolder).Length : 0;
-        await manager.ShutdownAsync();
+        var files = Directory.Exists(seriesFolder) ? Directory.GetFiles(seriesFolder) : Array.Empty<string>();
+        var summary = string.Join(", ", states);
 
-        Assert.True(finished == 3, "three episodes of one show did not all finish: " + states);
-        Assert.True(files == 3, "three finished episodes left " + files + " file(s) in the series folder: " + states);
+        Assert.True(states.All(x => x.EndsWith("=Done", StringComparison.Ordinal)),
+            "three episodes of one show did not all finish: " + summary);
+        Assert.True(files.Length == 3,
+            "three finished episodes left " + files.Length + " file(s) in the series folder: " + summary
+            + " -> " + string.Join(" | ", files.Select(Path.GetFileName)));
     }
 }
