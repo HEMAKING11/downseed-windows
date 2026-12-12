@@ -85,6 +85,8 @@ public sealed record DownloadRequest
     public string GroupKey { get; init; } = "";
     /// <summary>A label the caller already knows, e.g. "S01E04". Empty when it has none.</summary>
     public string EpisodeLabel { get; init; } = "";
+    /// <summary>The season, when the caller knows it. Null when it does not: a row never guesses one.</summary>
+    public int? Season { get; init; }
     public int Episode { get; init; }
     /// <summary>How far the listing's own rounding can be off, in bytes.</summary>
     public long SizeTolerance { get; init; }
@@ -180,6 +182,11 @@ public sealed record DownloadRow
     public string GroupKey { get; init; } = "";
     /// <summary>"S01E04" when the caller knows it; empty otherwise.</summary>
     public string EpisodeLabel { get; init; } = "";
+    /// <summary>
+    /// The season, so a row can show "S02E5". Null when nobody supplied one - it is never derived from the
+    /// group name or the title, so a row that has only an episode number shows the episode alone.
+    /// </summary>
+    public int? Season { get; init; }
     public int Episode { get; init; }
     /// <summary>When the file finished, for a finished row. Null while it is not finished.</summary>
     public DateTimeOffset? CompletedAt { get; init; }

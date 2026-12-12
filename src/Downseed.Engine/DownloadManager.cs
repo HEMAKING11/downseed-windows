@@ -169,7 +169,7 @@ public sealed class DownloadManager : IDownloadEngine
             Title = job.Title,
             Quality = job.Quality,
             GroupKey = job.GroupKey,
-            Season = job.Season,
+            Season = job.Season ?? 0,
             Episode = job.Episode,
             EpisodeLabel = job.EpisodeLabel,
             PageKey = FileNames.PageKeyOf(job.PageUrl ?? job.OrigUrl),
@@ -247,6 +247,7 @@ public sealed class DownloadManager : IDownloadEngine
             Synopsis = r.Synopsis ?? "",
             GroupKey = r.GroupKey ?? "",
             EpisodeLabel = r.EpisodeLabel ?? "",
+            Season = r.Season,
             Episode = r.Episode,
             ExpectedSize = r.ExpectedSize,
             SizeTolerance = r.SizeTolerance,
@@ -257,6 +258,7 @@ public sealed class DownloadManager : IDownloadEngine
         job.Synopsis = r.Synopsis ?? "";
         job.GroupKey = r.GroupKey ?? "";
         job.EpisodeLabel = r.EpisodeLabel ?? "";
+        job.Season = r.Season ?? job.Season;
         job.Episode = r.Episode;
         job.Integrity = r.Integrity ?? "";
         job.NoteCode = r.NoteCode ?? "";
@@ -331,6 +333,7 @@ public sealed class DownloadManager : IDownloadEngine
             Synopsis = r.Synopsis ?? "",
             GroupKey = r.GroupKey ?? "",
             EpisodeLabel = r.EpisodeLabel ?? "",
+            Season = r.Season,
             Episode = r.Episode,
             ExpectedSize = r.ExpectedSize,
         };

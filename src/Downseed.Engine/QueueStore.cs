@@ -67,6 +67,8 @@ internal sealed class QueueStore
         public string? Synopsis { get; set; }
         public string? GroupKey { get; set; }
         public string? EpisodeLabel { get; set; }
+        /// <summary>Absent in a queue written by an older build, and absent means no season - not season 0.</summary>
+        public int? Season { get; set; }
         public int Episode { get; set; }
         public double LastSpeed { get; set; }
         public long SizeTolerance { get; set; }
@@ -181,6 +183,7 @@ internal sealed class QueueStore
                     Synopsis = j.Synopsis,
                     GroupKey = j.GroupKey,
                     EpisodeLabel = j.EpisodeLabel,
+                    Season = j.Season,
                     Episode = j.Episode,
                     LastSpeed = j.LastSpeed,
                     SizeTolerance = j.SizeTolerance,
@@ -231,6 +234,7 @@ internal sealed class QueueStore
         Synopsis = j.Synopsis,
         GroupKey = j.GroupKey,
         EpisodeLabel = j.EpisodeLabel,
+        Season = j.Season,
         Episode = j.Episode,
         CompletedAt = j.CompletedAt,
         ExpectedSize = j.ExpectedSize,

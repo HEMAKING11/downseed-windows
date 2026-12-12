@@ -36,6 +36,10 @@ internal sealed class Job
         GroupKey = request.GroupKey ?? "";
         EpisodeLabel = request.EpisodeLabel ?? "";
         Episode = request.Episode;
+        // The caller's own season wins. Failing that, a label it supplied ("S01E04") already states the
+        // season, so read it out of the label. Nothing else is ever consulted: not the group name, not the
+        // title. A row with neither has no season at all, and the shell shows the episode alone.
+        Season = request.Season is > 0 ? request.Season : SeasonFromLabel(EpisodeLabel);
         Connections = Math.Clamp(request.Connections > 0 ? request.Connections : 4, 1, MaxConnections);
         State = DownloadState.Queued;
         if (ExpectedSize > 0)
@@ -160,6 +164,8 @@ internal sealed class Job
     public string Synopsis { get; set; } = "";
     public string GroupKey { get; set; } = "";
     public string EpisodeLabel { get; set; } = "";
+    /// <summary>Null when no season was supplied. Persisted beside the episode, so a restart keeps it.</summary>
+    public int? Season { get; set; }
     public int Episode { get; set; }
     public DateTimeOffset? CompletedAt { get; set; }
 
@@ -193,20 +199,17 @@ internal sealed class Job
     }
 
     /// <summary>
-    /// The season number, read out of the episode label ("S01E04" gives 1). 0 when the label carries none, which
-    /// is the truth for a film and for an episode the caller labelled differently.
+    /// The season number read out of an episode label ("S01E04" gives 1), or null when the label carries none -
+    /// which is the truth for a film and for an episode the caller labelled differently.
     /// </summary>
-    public int Season
+    public static int? SeasonFromLabel(string? label)
     {
-        get
-        {
-            if (EpisodeLabel.Length < 3) return 0;
-            var text = EpisodeLabel.ToUpperInvariant();
-            int s = text.IndexOf('S');
-            int e = text.IndexOf('E');
-            if (s < 0 || e <= s + 1) return 0;
-            return int.TryParse(text.AsSpan(s + 1, e - s - 1), out var season) ? season : 0;
-        }
+        if (string.IsNullOrEmpty(label) || label!.Length < 3) return null;
+        var text = label.ToUpperInvariant();
+        int s = text.IndexOf('S');
+        int e = text.IndexOf('E');
+        if (s < 0 || e <= s + 1) return null;
+        return int.TryParse(text.AsSpan(s + 1, e - s - 1), out var season) && season > 0 ? season : null;
     }
 
     /// <summary>The whole file name a finished download lands under, with the suffix it earned.</summary>
@@ -321,6 +324,7 @@ internal sealed class Job
             ActiveConnections = ActiveConnections,
             GroupKey = GroupKey,
             EpisodeLabel = EpisodeLabel,
+            Season = Season,
             Episode = Episode,
             CompletedAt = CompletedAt,
         };
