@@ -75,9 +75,15 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     /// <summary>A finished download whose file is no longer on the machine: a warning, not a completion.</summary>
     public bool FileGone => DoneWithReason && _row.ReasonCode == "file_gone";
 
-    public bool HasReason => HasReasonRaw && !DoneWithReason;
+    /// <summary>
+    /// A row prints one status sentence, the most specific true one. A failure says why it failed instead of
+    /// saying "the download failed" and then saying why underneath it.
+    /// </summary>
+    public bool HasReason => HasReasonRaw && !DoneWithReason && _row.State is not DownloadState.Failed;
 
-    public string StatusText => FileGone
+    public string StatusText => _row.State == DownloadState.Failed && HasReasonRaw
+        ? ReasonText
+        : FileGone
         ? _text["status.fileGone"]
         : DoneWithReason
         ? ReasonText
@@ -115,10 +121,11 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     public string PrimaryAction => _row.State switch
     {
         DownloadState.Done when FileGone => "redownload",
+        // A finished row opens with a single click, so it carries no open-file button of its own.
+        DownloadState.Done => "",
         DownloadState.Failed => "retry",
         DownloadState.Paused or DownloadState.Pausing => "resume",
         DownloadState.Running or DownloadState.Retrying => "pause",
-        DownloadState.Done => "openfile",
         _ => "",
     };
 
@@ -147,7 +154,7 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     };
 
     /// <summary>Percent is shown only when a real length is known and the row is not verifying.</summary>
-    public string PercentOrEmpty => _row.SizeKnown && !double.IsNaN(_row.Progress)
+    public string PercentOrEmpty => _row.SizeKnown && !double.IsNaN(_row.Progress) && !FileGone
         && _row.State is not (DownloadState.Verifying or DownloadState.Queued or DownloadState.Canceled)
         ? Fmt.Percent(_row.Progress)
         : "";
@@ -163,7 +170,9 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     public bool HasVerifyingText => VerifyingText.Length > 0;
 
     /// <summary>Size and completion time for a finished row; empty otherwise.</summary>
-    public string MetaText => _row.State switch
+    public string MetaText => FileGone
+        ? ""
+        : _row.State switch
     {
         DownloadState.Done => _row.CompletedAt is { } when
             ? (_text.IsArabic ? "اكتمل " + when.ToLocalTime().ToString("HH:mm") : "finished " + when.ToLocalTime().ToString("HH:mm"))

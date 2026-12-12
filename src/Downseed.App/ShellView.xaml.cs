@@ -612,6 +612,12 @@ public sealed partial class ShellView : UserControl
     /// The container is where a row's template actually exists, so the poster is set from here rather than
     /// from an element event that may fire before the row's DataContext is attached.
     /// </summary>
+    /// <summary>One click on a finished row opens the file. A running row only selects.</summary>
+    private void RowsList_ItemClick(object sender, ItemClickEventArgs e)
+    {
+        if (e.ClickedItem is DownloadRowVm vm && vm.Row.State == DownloadState.Done && !vm.FileGone) OpenFile(vm);
+    }
+
     private void RowsList_ContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
     {
         if (args.InRecycleQueue) return;
