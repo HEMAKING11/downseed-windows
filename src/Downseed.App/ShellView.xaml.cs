@@ -2644,6 +2644,7 @@ public sealed partial class ShellView : UserControl
     /// </summary>
     private async Task FilmAsync(string dir)
     {
+        if (App.FilmOne) { await FilmOneAsync(dir); return; }
         if (App.FilmSeries) { await FilmSeriesAsync(dir); return; }
         if (App.FilmFast) { await FilmFastAsync(dir); return; }
 
@@ -2721,6 +2722,64 @@ public sealed partial class ShellView : UserControl
     /// The batch, filmed on the real site: a season link, the list with its count, three episodes ticked, the
     /// footer turning into the running total, one quality for all three, one press, three rows downloading.
     /// </summary>
+    /// <summary>
+    /// One episode, from the paste to a finished file, with the row's state and bytes logged every thirty
+    /// seconds. A batch film cannot answer whether a row that stops moving is stuck or slow, because the film
+    /// ends seconds after the press; this one waits for the disk.
+    /// </summary>
+    private async Task FilmOneAsync(string dir)
+    {
+        Directory.CreateDirectory(dir);
+        SizeWindow();
+        Root.Width = double.NaN;
+        Root.Height = double.NaN;
+        Root.HorizontalAlignment = HorizontalAlignment.Stretch;
+        Root.VerticalAlignment = VerticalAlignment.Stretch;
+        ShowPage("downloads");
+        Diag.Log("one: start url=" + App.FilmOneUrl);
+
+        LinkBox.Text = App.FilmOneUrl;
+        _pastedUrl = App.FilmOneUrl;
+        await Task.Delay(400);
+        ScanButton_Click(this, new RoutedEventArgs());
+
+        for (var i = 0; i < 120 && !_dialogOpen; i++) await Task.Delay(500);
+        if (_dialogOpen)
+        {
+            // A season page opens the picker: its primary button is the press, exactly as a person's would be.
+            var pressed = ClickByNamePrefix(_text["series.downloadNeutral"]);
+            Diag.Log("one: picker press=" + pressed);
+        }
+        else
+        {
+            Diag.Log("one: no picker; the link went straight to the row");
+        }
+
+        var started = DateTime.UtcNow;
+        for (var tick = 0; tick < 24; tick++)
+        {
+            await Task.Delay(30_000);
+            var elapsed = (int)(DateTime.UtcNow - started).TotalSeconds;
+            var line = "one: t=" + elapsed + "s rows=" + _rows.Count;
+            foreach (var vm in _rows)
+            {
+                line += " | " + vm.Title + " state=" + vm.Row.State
+                        + " bytes=" + vm.Row.BytesDone + " total=" + vm.Row.TotalBytes
+                        + " speed=" + vm.Row.BytesPerSecond + " final=" + vm.Row.FinalPath;
+            }
+            Diag.Log(line);
+            if (_rows.Count > 0 && _rows.All(r => r.Row.State is DownloadState.Done or DownloadState.Failed or DownloadState.Canceled))
+            {
+                Diag.Log("one: settled at " + elapsed + "s");
+                break;
+            }
+        }
+        foreach (var vm in _rows)
+            Diag.Log("one: disk " + vm.Row.FinalPath + " = " + DiskLength(vm.Row.FinalPath));
+        Diag.Log("one: folder=" + _settings.Folder + " files=" + FolderFileCount(_settings.Folder));
+        Application.Current.Exit();
+    }
+
     private async Task FilmSeriesAsync(string dir)
     {
         Directory.CreateDirectory(dir);

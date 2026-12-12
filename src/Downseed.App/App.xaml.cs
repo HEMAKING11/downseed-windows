@@ -37,6 +37,10 @@ public partial class App : Application
     public static string ShotLanguage { get; private set; } = "ar";
     public static bool PickerDiag { get; private set; }
     public static bool FilmSeries { get; private set; }
+
+    /// <summary>One episode, pasted and pressed, then watched until a file is on disk.</summary>
+    public static bool FilmOne { get; private set; }
+    public static string FilmOneUrl { get; private set; } = "";
     /// <summary>Set from the command line: --probe &lt;url&gt; reads one link as a series and as a page and logs every
     /// step, then exits. It exists so a link that works in a browser and not in the app can be answered in one run
     /// instead of a theory per message.</summary>
@@ -59,6 +63,12 @@ public partial class App : Application
             {
                 FilmSeries = true;
                 FilmDir = commandLine[i + 1];
+            }
+            if (commandLine[i] == "--film-one" && i + 1 < commandLine.Length)
+            {
+                FilmOne = true;
+                FilmOneUrl = commandLine[i + 1];
+                FilmDir = System.IO.Path.GetTempPath();
             }
             if (commandLine[i] == "--film-fast" && i + 1 < commandLine.Length)
             {

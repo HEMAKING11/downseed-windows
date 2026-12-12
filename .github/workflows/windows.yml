@@ -163,6 +163,22 @@ jobs:
           Write-Host ("frames: " + (Get-ChildItem $film -Filter *.png).Count)
           if (Test-Path $log) { Copy-Item $log (Join-Path $film 'film.log') -Force; Get-Content $log | Write-Host }
 
+      # One episode, pasted and pressed, watched until a file is on disk. The batch film ends seconds after the
+      # press, so it cannot say whether a row that stops moving is stuck or slow; this one waits and logs the
+      # row's state and bytes every thirty seconds.
+      - name: Run one episode to a finished file
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $dir = (Resolve-Path shots).Path
+          $log = Join-Path $env:TEMP 'downseed-shot.log'
+          Remove-Item $log -ErrorAction SilentlyContinue
+          $exe = (Resolve-Path publish\Downseed.exe).Path
+          $url = 'https://myseed.tv/%D9%85%D8%B3%D9%84%D8%B3%D9%84-%D8%A7%D9%84%D9%87%D9%8A%D8%A8%D8%A9-%D8%A7%D9%84%D8%B1%D8%AF-%D8%A7%D9%84%D9%85%D9%88%D8%B3%D9%85-%D8%A7%D9%84%D8%B1%D8%A7%D8%A8%D8%B9-%D8%A7%D9%84%D8%AD%D9%84%D9%82-l7/'
+          $p = Start-Process -FilePath $exe -ArgumentList @('--film-one', $url) -PassThru
+          if (-not $p.WaitForExit(780000)) { $p.Kill(); Write-Host 'the single-episode run was killed at 780s' }
+          if (Test-Path $log) { Copy-Item $log (Join-Path $dir 'onelog.log') -Force; Get-Content $log | Write-Host }
+
       # Two archives a person can actually use: extract one and double-click Downseed.exe.
       - name: Prove the archive runs
         shell: pwsh
