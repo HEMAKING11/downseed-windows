@@ -1437,12 +1437,12 @@ public sealed partial class ShellView : UserControl
         var proof = await _series.ScanSeriesAsync("https://m.myseed.tv/selary/%d9%85%d8%b3%d9%84%d8%b3%d9%84-%d8%a7%d9%84%d9%87%d9%8a%d8%a8%d8%a9/");
         if (proof.Ok && proof.Result is { } proofSeries && proofSeries.Episodes.Count > 0)
         {
-            var first = proofSeries.Episodes[0];
-            var seasonNumber = proofSeries.Seasons.FirstOrDefault(x => x.Index == first.SeasonIndex)?.Number ?? 0;
-            var episodeScan = await _site.ScanAsync(first.Url);
-            Diag.Log("shots: episode " + first.Number + " ok=" + episodeScan.Ok + " qualities=" + (episodeScan.Result?.Links.Count ?? 0)
-                + " season=" + seasonNumber + " episode=" + first.Number
-                + " label=" + (seasonNumber > 0 && first.Number > 0 ? "S" + seasonNumber.ToString("00") + "E" + first.Number.ToString("00") : "")
+            var proofEpisode = proofSeries.Episodes[0];
+            var proofSeason = proofSeries.Seasons.FirstOrDefault(x => x.Index == proofEpisode.SeasonIndex)?.Number ?? 0;
+            var episodeScan = await _site.ScanAsync(proofEpisode.Url);
+            Diag.Log("shots: episode " + proofEpisode.Number + " ok=" + episodeScan.Ok + " qualities=" + (episodeScan.Result?.Links.Count ?? 0)
+                + " season=" + proofSeason + " episode=" + proofEpisode.Number
+                + " label=" + (proofSeason > 0 && proofEpisode.Number > 0 ? "S" + proofSeason.ToString("00") + "E" + proofEpisode.Number.ToString("00") : "")
                 + " page=" + (episodeScan.Result?.PageUrl ?? ""));
         }
 
