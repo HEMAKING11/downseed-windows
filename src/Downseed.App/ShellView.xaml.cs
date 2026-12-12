@@ -752,6 +752,12 @@ public sealed partial class ShellView : UserControl
             if (link is null || directUrl.Length > 0)
             {
                 var episode = await _site.ScanAsync(episodeUrl);
+                for (var attempt = 1; (!episode.Ok || episode.Result is null) && attempt <= 2; attempt++)
+                {
+                    Diag.Log("series: episode scan retry " + attempt + " of 2 episode=" + episodeNumber + " kind=" + episode.Kind);
+                    await Task.Delay(attempt == 1 ? 700 : 1400);
+                    episode = await _site.ScanAsync(episodeUrl);
+                }
                 Diag.Log("series: episode scan ok=" + episode.Ok + " kind=" + episode.Kind + " why=" + episode.Message);
                 if (!episode.Ok || episode.Result is null)
                 {
@@ -905,6 +911,16 @@ public sealed partial class ShellView : UserControl
             {
                 if (linksOf.TryGetValue(url, out known)) return known;
                 var scan = await _site.ScanAsync(url);
+                // One page in three came back without a link on a thirty-episode batch, and a batch of thirty
+                // should not become twenty-nine because a page blinked. The gate is already serial, so a retry
+                // costs a couple of seconds and cannot race another scan. Only a page that fails all three
+                // tries is called unreadable.
+                for (var attempt = 1; (!scan.Ok || scan.Result is null) && attempt <= 2; attempt++)
+                {
+                    Diag.Log("series: link scan retry " + attempt + " of 2 url=" + url + " kind=" + scan.Kind);
+                    await Task.Delay(attempt == 1 ? 700 : 1400);
+                    scan = await _site.ScanAsync(url);
+                }
                 if (!scan.Ok || scan.Result is null)
                 {
                     // A refused or broken scan is a moment, not a fact about the episode: caching the empty
@@ -1395,7 +1411,9 @@ public sealed partial class ShellView : UserControl
             Diag.Log("series: skip episode " + skip.Episode + " reason=" + skip.Reason + " quality=" + chosenQuality);
         // The skip sentence is not a dialog here: a modal in the middle of the press stops the queue dead
         // until somebody closes it, which is a batch that never starts. It is said once, after the rows are in.
-        _batchSkipped = final.Skips.Select(x => x.Episode.ToString()).ToList();
+        // Named, not numbered: a bare "2" beside a sentence about unreadable pages reads as a count of two,
+        // and sends him looking for an episode that was never missing.
+        _batchSkipped = final.Skips.Select(x => string.Format(_text["series.episodeShort"], x.Episode)).ToList();
         if (_batchSkipped.Count > 0) Diag.Log("series: skipped " + string.Join(_text["list.separator"], _batchSkipped));
         var picks = new List<EpisodePick>();
         foreach (var pick in final.Picks)
