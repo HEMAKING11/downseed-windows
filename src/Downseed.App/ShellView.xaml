@@ -242,7 +242,17 @@
                             AutomationProperties.Name="{x:Bind PrimaryActionName, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind PrimaryActionName, Mode=OneWay}" Tag="{x:Bind PrimaryAction, Mode=OneWay}"
                             Click="PrimaryAction_Click"
                             Visibility="{x:Bind HasPrimaryAction, Mode=OneWay, Converter={StaticResource BoolToVis}}">
-                      <FontIcon Glyph="{x:Bind PrimaryGlyph, Mode=OneWay}" FontSize="16" />
+                      <!-- The pause is two solid bars, drawn rather than taken from the icon font: that
+                           codepoint renders as two thin outlined capsules and reads as «00». -->
+                      <Grid>
+                        <FontIcon Glyph="{x:Bind PrimaryGlyph, Mode=OneWay}" FontSize="16"
+                                  Visibility="{x:Bind IsPauseAction, Mode=OneWay, Converter={StaticResource BoolToVisCollapsed}}" />
+                        <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center"
+                                    Visibility="{x:Bind IsPauseAction, Mode=OneWay, Converter={StaticResource BoolToVis}}">
+                          <Border Width="4" Height="14" CornerRadius="2" Background="{StaticResource TextPrimary}" />
+                          <Border Width="4" Height="14" CornerRadius="2" Background="{StaticResource TextPrimary}" />
+                        </StackPanel>
+                      </Grid>
                     </Button>
                   </Grid>
                   </Border>

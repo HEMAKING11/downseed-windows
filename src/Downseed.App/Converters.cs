@@ -14,6 +14,16 @@ public sealed partial class BoolToVisibilityConverter : IValueConverter
         => value is Visibility.Visible;
 }
 
+/// <summary>Visible when the value is false: two elements share one slot, one of them shows.</summary>
+public sealed partial class BoolToCollapsedConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, string language)
+        => value is true ? Visibility.Collapsed : Visibility.Visible;
+
+    public object ConvertBack(object value, Type targetType, object parameter, string language)
+        => value is Visibility.Collapsed;
+}
+
 /// <summary>A poster URL as an image source. A URL that fails simply leaves the fallback letter showing.</summary>
 public sealed partial class UrlToImageConverter : IValueConverter
 {

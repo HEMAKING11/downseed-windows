@@ -36,6 +36,7 @@
       </Style>
 
       <local:BoolToVisibilityConverter x:Key="BoolToVis" />
+      <local:BoolToCollapsedConverter x:Key="BoolToVisCollapsed" />
       <local:ToneToBrushConverter x:Key="ToneToBrush" />
       <local:FractionToLengthConverter x:Key="BarLength" />
       <local:FractionToLengthConverter x:Key="BarLengthRest" Rest="True" />

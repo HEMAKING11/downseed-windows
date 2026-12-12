@@ -169,3 +169,32 @@ public class RowTitleTests
         Assert.NotEqual("", vm.StateGlyph);
     }
 }
+
+public class RowStateWordTests
+{
+    private static DownloadRowVm Vm(DownloadState state, long bytesDone) => new(new DownloadRow
+    {
+        Id = "x", Title = "t", Quality = "480p", State = state, SizeKnown = true, TotalBytes = 1000,
+        BytesDone = bytesDone, Progress = 0.0, StatusLine = "", StatusKey = "downloading",
+        CanPause = state == DownloadState.Running, CanCancel = true,
+    }, new Text(UiLanguage.Arabic));
+
+    [Fact]
+    public void AQueuedRowSaysItIsWaiting()
+        => Assert.Equal("في الانتظار", Vm(DownloadState.Queued, 0).StateWord);
+
+    [Fact]
+    public void ARunningRowWithNoBytesSaysItIsStarting()
+        => Assert.Equal("بيبدأ", Vm(DownloadState.Running, 0).StateWord);
+
+    [Fact]
+    public void ARunningRowWithBytesSaysNothing()
+        => Assert.Equal("", Vm(DownloadState.Running, 500).StateWord);
+
+    [Fact]
+    public void ThePauseIsDrawnNotTakenFromTheFont()
+    {
+        Assert.True(Vm(DownloadState.Running, 500).IsPauseAction);
+        Assert.False(Vm(DownloadState.Queued, 0).IsPauseAction);
+    }
+}
