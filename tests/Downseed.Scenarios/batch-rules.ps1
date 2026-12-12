@@ -109,12 +109,11 @@ function Read-PressOutcome($labels) {
         }
         foreach ($key in @('folder', 'persisted')) {
             if ($null -ne $doc.PSObject.Properties[$key]) {
+                # These are already codes, not paths: asked / asked-subfolder / other / unknown, and yes / no /
+                # unknown. They are printed as themselves. Remapping them through folder words turned a
+                # persisted=yes into "other" and hid a fact, so no remapping happens here any more.
                 $value = [string]$doc.$key
-                $label = 'other'
-                if ($value -match 'asked') { $label = 'asked-folder' }
-                elseif ($value -match 'row') { $label = 'row-folder' }
-                elseif ($value -match 'none|empty|missing') { $label = 'no-folder' }
-                $parts += ($key + '=' + $label)
+                $parts += ($key + '=' + $value)
             }
         }
         if ($parts.Count -eq 0) {
@@ -1647,7 +1646,10 @@ function Run-SavePathRetargetSettings {
         # the window shows as the current download folder after the restart, and which folder the restored row
         # itself carries. Both are reported as labels, and neither is inferred from the file I wrote.
         $afterRestartTexts = Get-Texts $window
-        $showsNew = @($afterRestartTexts | Where-Object { $_ -and $_.Contains($good) }).Count -gt 0
+        # The window shortens a long folder to what fits, so the leaf name is the part that survives: the full
+        # path is looked for first, then the leaf, and the answer says which one was seen.
+        $leaf = Split-Path -Leaf $good
+        $showsNew = @($afterRestartTexts | Where-Object { $_ -and ($_.Contains($good) -or ($leaf.Length -gt 0 -and $_.Contains($leaf))) }).Count -gt 0
         $showsOld = @($afterRestartTexts | Where-Object { $_ -and $_.Contains($blocked) }).Count -gt 0
         $result.Metrics['appShowsNewFolder'] = if ($showsNew) { 'yes: <retarget-folder> is what the window shows' } elseif ($showsOld) { 'no: the window still shows <blocked-folder>' } else { 'not shown in the window text' }
         $rowFolder = if ($null -ne $sameIdRow -and $null -ne $sameIdRow.PSObject.Properties['folder']) { [string]$sameIdRow.folder } else { '' }
@@ -1819,6 +1821,115 @@ function Set-FolderThroughSettings([string]$good, $result, $labels) {
     return [pscustomobject]@{ Ok = $true; Step = 'settings view, change-location, picker, back to downloads'; Window = $window }
 }
 
+function Find-PickerTarget($appWindow) {
+    # Found by what it holds, and the census is kept either way so a miss is a fact: class name and control
+    # counts only, never a window title, a path or any text.
+    $census = @()
+    $picker = $null
+    $edit = $null
+    foreach ($w in [System.Windows.Automation.AutomationElement]::RootElement.FindAll(
+            [System.Windows.Automation.TreeScope]::Children, [System.Windows.Automation.Condition]::TrueCondition)) {
+        try {
+            $cls = $w.Current.ClassName
+            if (-not $cls) { $cls = 'no-class' }
+            $edits = @($w.FindAll([System.Windows.Automation.TreeScope]::Descendants,
+                (New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::Edit))))
+            $combos = @($w.FindAll([System.Windows.Automation.TreeScope]::Descendants,
+                (New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::ComboBox))))
+            $buttons = @($w.FindAll([System.Windows.Automation.TreeScope]::Descendants,
+                (New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button))))
+            $census += ($cls + ' edits=' + $edits.Count + ' combos=' + $combos.Count + ' buttons=' + $buttons.Count)
+            if ($cls -eq 'WinUIDesktopWin32WindowClass') { continue }
+            if ($null -eq $edit -and $edits.Count -ge 1) { $picker = $w; $edit = $edits[0]; continue }
+            if ($null -eq $edit -and $combos.Count -ge 1 -and $buttons.Count -ge 1) {
+                $inner = @($combos[0].FindAll([System.Windows.Automation.TreeScope]::Descendants,
+                    (New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::Edit))))
+                if ($inner.Count -ge 1) { $picker = $w; $edit = $inner[0] }
+            }
+        } catch { }
+    }
+    return [pscustomobject]@{ Picker = $picker; Edit = $edit; Census = ($census -join ' | ') }
+}
+
+function Run-PickerConfirm {
+    # The user's own way to a new destination, as its own case and nothing else: settings, change location, the
+    # native picker, the path, the confirm button, and then what the window and the setting say afterwards. No
+    # download, no retarget, no quality - this case only answers whether the picker can be driven at all.
+    $result = New-Result 'picker-confirm'
+    $app = $null
+    $blocked = Join-Path $env:TEMP ('downseed-blocked-' + [guid]::NewGuid().ToString('N') + '.file')
+    $picked = Join-Path $env:TEMP ('downseed-picked-' + [guid]::NewGuid().ToString('N'))
+    try {
+        Reset-AppState
+        Set-Content -Path $blocked -Value 'this is a file, not a folder' -Encoding ASCII
+        New-Item -ItemType Directory -Force -Path $picked | Out-Null
+        Set-AppFolderSetting $blocked
+        $labels = @{ '<blocked-folder>' = $blocked; '<picked-folder>' = $picked }
+        $app = Start-App @()
+        $window = Get-AppWindow $app.Id
+        if ($null -eq $window) { return (Finish $result 'blocked' 'UI Automation could not attach to the app window') }
+        Start-Sleep -Seconds 3
+
+        $nav = $null
+        foreach ($e in (Get-ByType $window ([System.Windows.Automation.ControlType]::Button))) {
+            try { $n = $e.Current.Name; if ($n -and ($n -like '*الإعدادات*' -or $n -like '*Settings*')) { $nav = $e; break } } catch { }
+        }
+        if ($null -eq $nav) { return (Finish $result 'blocked' 'the settings nav item was not found') }
+        Invoke-Element $nav | Out-Null
+        Start-Sleep -Seconds 2
+
+        $change = $null
+        foreach ($e in (Get-ByType $window ([System.Windows.Automation.ControlType]::Button))) {
+            try {
+                $n = $e.Current.Name
+                if ($n -and ($n -like '*تغيير*' -or $n -like '*غيّر*' -or $n -like '*اختار*' -or $n -like '*اختيار*' -or $n -like '*Change*' -or $n -like '*Choose*')) { $change = $e; break }
+            } catch { }
+        }
+        if ($null -eq $change) { return (Finish $result 'blocked' 'no change-location control in the settings view') }
+        $result.Metrics['changeLocationControl'] = Protect-Text $change.Current.Name $labels
+        Invoke-Element $change | Out-Null
+
+        $found = Wait-Until { $script:pick = Find-PickerTarget $window; $null -ne $script:pick.Edit } 30 700
+        $pick = $script:pick
+        if ($null -ne $pick) { $result.Metrics['topWindowsAfterPress'] = $pick.Census }
+        if (-not $found) { return (Finish $result 'blocked' 'no window holding a path box was found after the change-location press; the census is what UIA could see') }
+        $result.Metrics['pickerClass'] = $pick.Picker.Current.ClassName
+        try { Set-Text $pick.Edit $picked } catch { return (Finish $result 'fail' 'the picker path box refused the text') }
+        Start-Sleep -Milliseconds 800
+
+        $confirm = $null
+        foreach ($b in $pick.Picker.FindAll([System.Windows.Automation.TreeScope]::Descendants,
+                (New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)))) {
+            try { $n = $b.Current.Name; if ($n -and ($n -match 'Select|تحديد|OK|موافق|اختيار|Save|حفظ')) { $confirm = $b; break } } catch { }
+        }
+        if ($null -eq $confirm) {
+            $result.Metrics['pickerButtons'] = Protect-Text ((Get-ButtonNames $pick.Picker) -join ' | ') $labels
+            return (Finish $result 'fail' ('the picker had no confirm button; it has: ' + $result.Metrics['pickerButtons']))
+        }
+        $result.Metrics['pickerConfirm'] = Protect-Text $confirm.Current.Name $labels
+        Invoke-Element $confirm | Out-Null
+        Start-Sleep -Seconds 2
+        Save-Frame $window (Join-Path $OutDir 'picker-confirm.png')
+
+        $leaf = Split-Path -Leaf $picked
+        $texts = Get-Texts $window
+        $shows = @($texts | Where-Object { $_ -and ($_.Contains($picked) -or ($leaf.Length -gt 0 -and $_.Contains($leaf))) }).Count -gt 0
+        $result.Metrics['appShowsPickedFolder'] = if ($shows) { 'yes: the window names <picked-folder>' } else { 'not shown in the window text' }
+        $stored = ''
+        try { $stored = [string](Get-Content (Join-Path (Join-Path $env:LOCALAPPDATA 'Downseed') 'settings.json') -Raw) } catch { }
+        $result.Metrics['settingHoldsPickedFolder'] = if (-not $stored) { 'no settings file to read' } elseif ($stored.Contains($picked)) { 'yes' } else { 'no' }
+        if ($shows) { return (Finish $result 'pass' 'the native picker opened, took the folder, confirmed, and the window names <picked-folder>') }
+        return (Finish $result 'fail' ('the picker confirmed but the window does not name <picked-folder>; the settings file holds it: ' + $result.Metrics['settingHoldsPickedFolder']))
+    } catch {
+        Write-Log $result ('EXCEPTION ' + $_)
+        return (Finish $result 'fail' ('the scenario threw: ' + $_))
+    } finally {
+        Stop-Hard $app
+        Remove-Item $blocked -Force -ErrorAction SilentlyContinue
+        Remove-Item $picked -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
 function Run-SettingsPickerRoute {
     # The user's own route to a new destination, driven end to end and then used: settings, change location,
     # native picker, back to downloads, paste the same episode and quality, press. The assertions are the row,
@@ -1954,6 +2065,7 @@ if (Should 'save-path-retarget') { $results.Add((Run-SavePathRetarget)) | Out-Nu
 if (Should 'picker-probe') { $results.Add((Run-PickerProbe)) | Out-Null }
 if (Should 'settings-picker-route') { $results.Add((Run-SettingsPickerRoute)) | Out-Null }
 if (Should 'save-path-retarget-settings') { $results.Add((Run-SavePathRetargetSettings)) | Out-Null }
+if (Should 'picker-confirm') { $results.Add((Run-PickerConfirm)) | Out-Null }
 try { Stop-Job $script:stub.Job -ErrorAction SilentlyContinue } catch { }
 try { Remove-Job $script:stub.Job -Force -ErrorAction SilentlyContinue } catch { }
 
