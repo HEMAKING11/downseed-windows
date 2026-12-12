@@ -936,6 +936,41 @@ public sealed partial class ShellView : UserControl
         });
         Diag.Log("chain: row " + row.Id + " queued " + first.Quality);
 
+        // Prove the file-gone path end to end, not just that its button exists: a row that says its file
+        // vanished offers "نزّله تاني", and that press has to reach a running download with a fresh link.
+        var gone = new DownloadRowVm(new DownloadRow
+        {
+            Id = "chain-gone",
+            Title = result.Title + " (gone)",
+            Quality = first.Quality,
+            State = DownloadState.Done,
+            TotalBytes = first.SizeBytes,
+            BytesDone = first.SizeBytes,
+            SizeKnown = first.SizeBytes > 0,
+            Progress = 1,
+            StatusKey = "done",
+            StatusLine = "اكتمل التحميل",
+            ReasonCode = "file_gone",
+            ReasonArabic = "الملف نفسه مش موجود على الجهاز",
+            Folder = _settings.Folder,
+            PageUrl = result.PageUrl,
+            PosterUrl = result.Poster,
+            FinalPath = Path.Combine(_settings.Folder, result.Title + ".mp4"),
+        }, _text);
+        _rows.Add(gone);
+        Diag.Log("chain: gone row action=" + gone.PrimaryAction + " tone=" + gone.StatusTone + " text=" + gone.StatusText);
+        await RunActionAsync(gone, "redownload");
+
+        var redownloadDeadline = DateTimeOffset.Now.AddSeconds(45);
+        DownloadRow? redownload = null;
+        while (DateTimeOffset.Now < redownloadDeadline)
+        {
+            await Task.Delay(500);
+            redownload = _engine.Rows.FirstOrDefault(r => r.Title == result.Title && r.Id != row.Id);
+            if (redownload is { State: DownloadState.Running or DownloadState.Retrying }) break;
+        }
+        Diag.Log("chain: redownload state=" + (redownload?.State.ToString() ?? "none") + " bytes=" + (redownload?.BytesDone ?? 0) + " quality=" + (redownload?.Quality ?? ""));
+
         var deadline = DateTimeOffset.Now.AddSeconds(75);
         while (DateTimeOffset.Now < deadline)
         {
