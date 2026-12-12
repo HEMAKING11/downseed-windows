@@ -2091,17 +2091,21 @@ public sealed partial class ShellView : UserControl
             Say(BatchNote);
             return row;
         }
-        if (row.CanRetry)
+        // Retry, never remove. The engine's restart clears the restore verdict, gives every budget back, keeps the
+        // bytes already on disk and re-creates a folder that was blocked; removing the row instead would drop its
+        // record - and with it the chunk state that is the only way those bytes are ever resumed - and leave the
+        // part file orphaned. A row that still cannot run after the retry keeps its record and says why.
+        Diag.Log("press: existing row state=" + row.State + " code=" + row.ReasonCode + " -> retry");
+        await _engine.RetryAsync(row.Id);
+        var after = _engine.Get(row.Id) ?? row;
+        Diag.Log("press: after retry state=" + after.State + " code=" + after.ReasonCode + " bytes=" + after.BytesDone);
+        if (after.State is DownloadState.Paused or DownloadState.Failed)
         {
-            Diag.Log("press: existing row state=" + row.State + " code=" + row.ReasonCode + " -> retry");
-            await _engine.RetryAsync(row.Id);
-            return _engine.Get(row.Id) ?? row;
+            BatchNote.Text = _text.Reason(after.ReasonCode, after.ReasonArabic);
+            BatchNote.Visibility = Visibility.Visible;
+            Say(BatchNote);
         }
-        Diag.Log("press: existing row cannot run (restore failed); replacing it");
-        await _engine.RemoveAsync(row.Id, keepFile: true);
-        var fresh = await _engine.AddAsync(request);
-        Diag.Log("press: replaced, state=" + fresh.State);
-        return fresh;
+        return after;
     }
 
     /// <summary>A finished download whose file vanished: fetch a fresh direct link and start it again, for real.</summary>
