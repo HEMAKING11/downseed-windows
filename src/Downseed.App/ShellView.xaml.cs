@@ -1968,8 +1968,6 @@ public sealed partial class ShellView : UserControl
         if (args.Item is not DownloadRowVm vm) return;
         if (args.ItemContainer is null) return;
         var container = args.ItemContainer;
-        // A row is announced by its title and its state: a screen reader reading a bare data object says nothing.
-        AutomationProperties.SetName(container, vm.RowTitle + " · " + vm.StatusText);
         container.ContextRequested += (_, e) =>
         {
             // The keyboard route to a row's commands: Shift+F10 or the menu key, on the focused row.
@@ -2205,6 +2203,7 @@ public sealed partial class ShellView : UserControl
         // A ComboBox in the dialog's own tree, not a flyout: a popup root is outside the tree a keyboard and a
         // reader walk, which is the same reason the episode picker's quality is a combo.
         var box = new ComboBox { FontSize = 13, MinWidth = 220, HorizontalAlignment = HorizontalAlignment.Stretch };
+        AutomationProperties.SetName(box, _text["quality.other"]);
         foreach (var link in others)
             box.Items.Add(link.Quality + " · " + (link.SizeBytes > 0 ? Fmt.Size(link.SizeBytes, _text.Language) : link.SizeText));
         box.SelectedIndex = 0;
