@@ -35,6 +35,12 @@ public sealed class Gateway
 
     public string LastFailure { get; private set; } = "";
 
+    /// <summary>
+    /// What the last failure actually was, so a scan does not collapse every host's reason into one kind. A site that
+    /// answers with its home page, or refuses to hand over the file step, is not a changed markup.
+    /// </summary>
+    public SiteFailureKind LastFailureKind { get; private set; } = SiteFailureKind.None;
+
     public IReadOnlyList<string> Observed => _observed;
 
     public void Observe(params string[] urls)
@@ -295,6 +301,30 @@ public sealed class Gateway
         return (name, size.Length > 0 ? size : null);
     }
 
+    /// <summary>True when the page carries anything that looks like the site's download step.</summary>
+    private static bool HasDownloadStep(IDocument doc)
+        => doc.QuerySelector("a.downloadbtn, a.download__item, [data-quality], .downloads__links__list, .downloads__tabs, .tab__inner") is not null;
+
+    /// <summary>
+    /// Why the walk could not move on, said precisely. Measured 2026-12-12: the site's gateway page and its home page
+    /// share one title, so a title cannot tell them apart; the anchor count and the button's target can. When the
+    /// site re-serves the gateway instead of the file step, that is what this says, instead of "no next-step".
+    /// </summary>
+    private static (string Text, SiteFailureKind Kind) Reason(IDocument doc, string pageUrl, HashSet<string> visited, string why)
+    {
+        foreach (var a in doc.QuerySelectorAll("a[href]"))
+        {
+            if (!Discovery.ButtonLike(a)) continue;
+            var href = Abs(pageUrl, a);
+            if (visited.Contains(href) || href.Split('#')[0] == pageUrl)
+                return ("the download button points back to a page already visited (" + Short(href) + "),"
+                    + " so the site served the download step again instead of the file", SiteFailureKind.Refused);
+        }
+        if (!HasDownloadStep(doc))
+            return ("the page carries no download step at all: no download button, no quality block, no server list", SiteFailureKind.Refused);
+        return (why, SiteFailureKind.MarkupChanged);
+    }
+
     private static string Short(string url)
     {
         var host = UrlUtils.Host(url);
@@ -312,6 +342,9 @@ public sealed class Gateway
         if (body.Length > 80) body = body[..80];
         var host = UrlUtils.Host(response.Url) is { Length: > 0 } h ? h : "?";
         return " [page: HTTP " + response.Status + ", " + host + ", " + doc.QuerySelectorAll("a[href]").Length + " links"
+            + ", " + doc.QuerySelectorAll("a.downloadbtn").Length + " downloadbtn"
+            + ", " + doc.QuerySelectorAll("a.download__item").Length + " download__item"
+            + ", " + doc.QuerySelectorAll("[data-quality]").Length + " quality blocks"
             + (title.Length > 0 ? ", title \"" + title + "\"" : "")
             + (body.Length > 0 ? ", text \"" + body + "\"" : "") + "]";
     }
@@ -330,6 +363,7 @@ public sealed class Gateway
             {
                 // The gateway reads the wrapper's cookie. Without it the site answers with its home page, which has
                 // no download button: the old sentence described that symptom and hid the cause.
+                LastFailureKind = SiteFailureKind.Moved;
                 LastFailure = "gateway step " + step + ": the site answered with its home page instead of the download step,"
                     + " so the link cookie the wrapper sets did not arrive (asked " + UrlUtils.Host(url)
                     + ", answered " + UrlUtils.Host(actual) + ")";
@@ -337,6 +371,7 @@ public sealed class Gateway
             }
             if (PlaceholderPage.Matches(response.Body))
             {
+                LastFailureKind = SiteFailureKind.Refused;
                 LastFailure = "gateway step " + step + ": the host answered with its placeholder page (it expects a Referer or a browser visit); nothing was guessed";
                 return null;
             }
@@ -352,6 +387,7 @@ public sealed class Gateway
             var (file, why) = FinalFileHref(doc, url);
             if (why.Length > 0)
             {
+                LastFailureKind = SiteFailureKind.MarkupChanged;
                 LastFailure = "gateway step " + step + ": " + why + PageNote(doc, response);
                 return null;
             }
@@ -370,7 +406,9 @@ public sealed class Gateway
                     var (name, size) = ExtractFileDetails(doc, loose);
                     return new FileInfo(loose.Replace(" ", "."), name, size ?? "Unknown");
                 }
-                LastFailure = "gateway step " + step + ": " + why2 + PageNote(doc, response);
+                var (reason, reasonKind) = Reason(doc, url, visited, why2);
+                LastFailureKind = reasonKind;
+                LastFailure = "gateway step " + step + ": " + reason + PageNote(doc, response);
                 return null;
             }
             visited.Add(next);
@@ -393,6 +431,8 @@ public sealed class Gateway
             .ToList();
 
         var failed = new List<string>();
+        LastFailureKind = SiteFailureKind.None;
+        var kind = SiteFailureKind.None;
         foreach (var (anchor, _) in ordered)
         {
             var host = HostOf(anchor.Element, anchor.Href);
@@ -402,6 +442,7 @@ public sealed class Gateway
                 if (gateway is null)
                 {
                     failed.Add(host + ": no gateway");
+                    if (kind == SiteFailureKind.None) kind = SiteFailureKind.MarkupChanged;
                     continue;
                 }
                 var key = KeyFor(anchor.Href, gateway);
@@ -413,6 +454,7 @@ public sealed class Gateway
                     return info;
                 }
                 failed.Add(host + ": " + (LastFailure.Length > 0 ? LastFailure : "chain broke"));
+                if (kind == SiteFailureKind.None && LastFailureKind != SiteFailureKind.None) kind = LastFailureKind;
             }
             catch (SiteHttpException ex) when (ex.Kind == SiteFailureKind.Refused)
             {
@@ -424,6 +466,7 @@ public sealed class Gateway
             }
         }
 
+        LastFailureKind = kind == SiteFailureKind.None ? SiteFailureKind.MarkupChanged : kind;
         LastFailure = "no server link produced a file; " + (failed.Count > 0 ? string.Join("; ", failed) : "no candidates");
         return null;
     }

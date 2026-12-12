@@ -112,7 +112,9 @@ public sealed class Scraper
             }
 
             if (links.Count == 0)
-                return ScanOutcome.Fail("failed to extract a download link. " + string.Join("; ", unresolved.Take(4)), SiteFailureKind.MarkupChanged);
+                return ScanOutcome.Fail(
+                    "failed to extract a download link. " + string.Join("; ", unresolved.Take(4)),
+                    _gateway.LastFailureKind == SiteFailureKind.None ? SiteFailureKind.MarkupChanged : _gateway.LastFailureKind);
 
             var title = Titles.PageTitleOf(doc, pageUrl).Title;
             var poster = Poster.Find(doc, pageUrl);

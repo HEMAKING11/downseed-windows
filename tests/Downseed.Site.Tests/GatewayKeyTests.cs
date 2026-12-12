@@ -151,10 +151,12 @@ public class GatewayKeyTests
     [Fact]
     public async Task A_gateway_page_that_really_has_no_button_still_says_no_button()
     {
-        // The honest sentence has to survive: a gateway page that arrived at its own address but carries no
-        // button is a markup change, and must not be reported as a moved page.
+        // A page that arrived at the gateway's own address and does carry the download block, but no button that
+        // moves the walk on, is a markup change and says so.
         var http = new MapHttp(url => url == GatewayUrl
-            ? MapHttp.Html(GatewayUrl, "<html><body><p>سيرفرات التحميل</p><a href=\"/\">الرئيسية</a></body></html>")
+            ? MapHttp.Html(GatewayUrl,
+                "<html><body><div class=\"downloads__tabs\"><div data-quality=\"720\">تحميل 720p</div></div>"
+                + "<a href=\"/\">الرئيسية</a></body></html>")
             : null);
         var gateway = new Gateway(new Fetcher(http), http);
 
@@ -162,6 +164,76 @@ public class GatewayKeyTests
 
         Assert.Null(info);
         Assert.Contains("no next-step or file button found", gateway.LastFailure);
+        Assert.Equal(SiteFailureKind.MarkupChanged, gateway.LastFailureKind);
+    }
+
+    [Fact]
+    public async Task A_page_with_no_download_step_at_all_is_refused_not_changed_markup()
+    {
+        // Measured 2026-12-12: the gateway page and the site's home page share one title, so a title cannot tell
+        // them apart. What can is that the home page carries no download step whatsoever.
+        var http = new MapHttp(url => url == GatewayUrl
+            ? MapHttp.Html(GatewayUrl,
+                "<html><head><title>عرب سيد ArabSeed - ماي سيد MySeed</title></head>"
+                + "<body><nav><a href=\"/movies/\">أفلام</a><a href=\"/series/\">مسلسلات</a></nav></body></html>")
+            : null);
+        var gateway = new Gateway(new Fetcher(http), http);
+
+        var info = await gateway.FollowGatewayAsync(GatewayUrl, Site, CancellationToken.None);
+
+        Assert.Null(info);
+        Assert.Contains("no download step at all", gateway.LastFailure);
+        Assert.Contains("downloadbtn", gateway.LastFailure);
+        Assert.Equal(SiteFailureKind.Refused, gateway.LastFailureKind);
+    }
+
+    [Fact]
+    public async Task A_gateway_that_only_offers_the_step_already_taken_is_refused_not_changed_markup()
+    {
+        // The site answering the file step with the gateway page again: the one button on it points at the page
+        // we already visited. That is the site not handing the file over, not a parser that lost its way.
+        var http = new MapHttp(url => url == GatewayUrl
+            ? MapHttp.Html(GatewayUrl,
+                "<html><body><a class=\"downloadbtn\" href=\"" + GatewayUrl + "\">تحميل</a></body></html>")
+            : null);
+        var gateway = new Gateway(new Fetcher(http), http);
+
+        var info = await gateway.FollowGatewayAsync(GatewayUrl, Site, CancellationToken.None);
+
+        Assert.Null(info);
+        Assert.Contains("points back to a page already visited", gateway.LastFailure);
+        Assert.Equal(SiteFailureKind.Refused, gateway.LastFailureKind);
+    }
+
+    [Fact]
+    public async Task The_scan_reports_what_the_gateway_said_and_not_always_changed_markup()
+    {
+        // The end to end shape of the runner's failure: the gateway answers with a page that has no download step.
+        // Before this, every host's reason collapsed into MarkupChanged, which sends someone to fix a parser that
+        // is not broken.
+        const string episode = "https://myseed.tv/some-episode/";
+        const string downloadPage = "https://myseed.tv/some-episode/download/";
+        const string gatewayUrl = "https://myseed.tv/category/dl/?r=156989199";
+
+        var http = new MapHttp(url => url switch
+        {
+            episode => MapHttp.Html(episode,
+                "<html><body><a class=\"btton download__btn\" href=\"/some-episode/download/\">تحميل الآن</a></body></html>"),
+            downloadPage => MapHttp.Html(downloadPage,
+                "<html><body><div class=\"tab__inner\" data-quality=\"720\">"
+                + "<a class=\"download__item\" href=\"" + Wrapper + "\">سيرفر</a></div></body></html>"),
+            Wrapper => MapHttp.Redirect(Wrapper, gatewayUrl),
+            gatewayUrl => MapHttp.Html(gatewayUrl,
+                "<html><body><nav><a href=\"/movies/\">أفلام</a></nav></body></html>"),
+            _ => null,
+        });
+        var scraper = new Scraper(http);
+
+        var outcome = await scraper.ScanEpisodeAsync(episode, CancellationToken.None);
+
+        Assert.False(outcome.Ok);
+        Assert.Equal(SiteFailureKind.Refused, outcome.Kind);
+        Assert.Contains("no download step at all", outcome.Message);
     }
 
     [Fact]
