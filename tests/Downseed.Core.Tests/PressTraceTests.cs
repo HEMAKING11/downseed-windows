@@ -53,7 +53,9 @@ public sealed class PressTraceTests
     [Fact]
     public void The_json_carries_only_labels_and_never_a_path()
     {
-        var json = PressTrace.Json("20:00:00.000", "same", "Queued", "", PressTrace.AskedSubfolder, "yes", "Downloading", 4096);
+        var json = PressTrace.Json("20:00:00.000", 2, "dwn-1", "same", "Queued", "", PressTrace.AskedSubfolder,
+                                   "yes", "queued", "Running", 3, 4096);
+        Assert.Contains("\"press\":2", json);
         Assert.Contains("\"route\":\"same\"", json);
         Assert.Contains("\"code\":\"none\"", json);
         Assert.Contains("\"folder\":\"asked-subfolder\"", json);
@@ -63,10 +65,24 @@ public sealed class PressTraceTests
     }
 
     [Fact]
-    public void A_row_that_never_left_paused_did_not_start()
+    public void Scheduled_is_not_started()
     {
-        var json = PressTrace.Json("20:00:00.000", "same", "Paused", "save_path_blocked", PressTrace.Other, "no", "none", 0);
+        // The engine queued the row and no worker ever ran: that is a scheduling, not an execution.
+        var json = PressTrace.Json("20:00:00.000", 2, "dwn-1", "same", "Paused", "save_path_blocked",
+                                   PressTrace.Other, "no", "queued", "none", 0, 0);
         Assert.Contains("\"started\":false", json);
+        Assert.Contains("\"scheduled\":\"queued\"", json);
         Assert.Contains("\"code\":\"save_path_blocked\"", json);
+    }
+
+    [Fact]
+    public void A_row_that_held_a_connection_was_executed()
+    {
+        var json = PressTrace.Json("20:00:00.000", 2, "dwn-1", "same", "Running", "", PressTrace.Asked,
+                                   "yes", "queued", "connected", 2, 65536);
+        Assert.Contains("\"started\":true", json);
+        Assert.Contains("\"began\":\"connected\"", json);
+        Assert.Contains("\"connections\":2", json);
+        Assert.Contains("\"bytes\":65536", json);
     }
 }

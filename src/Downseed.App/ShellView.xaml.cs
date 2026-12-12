@@ -61,6 +61,21 @@ public sealed partial class ShellView : UserControl
 
     }
 
+    /// <summary>Which press this is, so two presses in one run can never be read as the same event.</summary>
+    private int _pressOrdinal;
+
+    /// <summary>
+    /// Which launch this is, so a press after a reopen is not read as the press before it: the ordinal starts
+    /// again at one in a new process, and the clock at launch is what tells the two apart.
+    /// </summary>
+    private static readonly string Session = LaunchClock();
+
+    private static string LaunchClock()
+    {
+        try { return Process.GetCurrentProcess().StartTime.ToString("HH:mm:ss"); }
+        catch { return DateTimeOffset.Now.ToString("HH:mm:ss"); }
+    }
+
     /// <summary>The last accessible name written to the batch footer, so a tick does not rewrite an unchanged one.</summary>
     private string _footerName = "";
 
@@ -2098,16 +2113,19 @@ public sealed partial class ShellView : UserControl
         }
 
         var row = await _engine.AddAsync(request);
-        // What the press actually did, in labels a public run can read: the same row or a new one, where that row
-        // now saves against the folder the press asked for, whether the queue file holds that address, and then
-        // whether anything moved. A state alone is not proof either way, so the bytes are taken with it.
+        // What the press actually did, in labels a public run can read: which press, the same row or a new one,
+        // where that row now saves against the folder the press asked for, whether the queue file holds that
+        // address, and then whether anything ran. A state alone is not proof either way, so the engine's own
+        // Running state, its connection count and its bytes are taken with it.
+        var press = Interlocked.Increment(ref _pressOrdinal);
         var route = plan is not null && row.Id == plan.ExistingId ? "same" : "new";
         var folder = PressTrace.Folder(request.Folder ?? "", row.Folder);
         var persisted = PersistedFolder(row.Id, request.Folder ?? "");
-        Diag.Log("press: add row=" + route + " state=" + row.State + " code=" + (row.ReasonCode.Length > 0 ? row.ReasonCode : "none")
+        Diag.Log("press: add s=" + Session + " n=" + press + " row=" + route + " id=" + row.Id + " state=" + row.State
+                 + " code=" + (row.ReasonCode.Length > 0 ? row.ReasonCode : "none")
                  + " folder=" + folder + " persisted=" + persisted);
-        WriteOutcome(route, row, folder, persisted, "none", 0);
-        _ = ObservePressAsync(row.Id, route, folder, persisted);
+        WriteOutcome(press, row.Id, route, row, folder, persisted, "none", "none", 0, 0);
+        _ = ObservePressAsync(press, row.Id, route, folder, persisted);
         if (row.State is not (DownloadState.Paused or DownloadState.Failed)) return row;
         // A row that is still stopped after the press keeps its own reason on the line: the engine's refusal of a
         // retarget, a folder it could not use, or a pause the person asked for. No sentence is invented here.
@@ -2120,31 +2138,43 @@ public sealed partial class ShellView : UserControl
     }
 
     /// <summary>
-    /// Watches the row the press just made for a few seconds, so the run can tell a retarget that never happened
-    /// from one that happened and then stopped: the first state it reached and the bytes it moved.
+    /// Watches the row the press just made, so the run can tell a retarget that never happened from one that
+    /// happened and then stopped. The verdict is the engine's own: Queued means the engine scheduled it, and
+    /// Running, Verifying, a held connection or moved bytes mean a worker actually ran it. The sample never
+    /// decides on elapsed time alone, and it never guesses from a stopped state.
     /// </summary>
-    private async Task ObservePressAsync(string id, string route, string folder, string persisted)
+    private async Task ObservePressAsync(int press, string id, string route, string folder, string persisted)
     {
         try
         {
-            var after = "none";
+            var scheduled = "none";
+            var began = "none";
+            var connections = 0;
             long bytes = 0;
-            for (var tick = 0; tick < 12; tick++)
+            for (var tick = 0; tick < 16; tick++)
             {
                 await Task.Delay(250);
                 var live = _engine.Rows.FirstOrDefault(r => r.Id == id);
                 if (live is null) break;
                 if (live.BytesDone > bytes) bytes = live.BytesDone;
-                if (after == "none" && live.State is not DownloadState.Paused) after = live.State.ToString();
+                if (live.ActiveConnections > connections) connections = live.ActiveConnections;
+                if (scheduled == "none" && live.State is DownloadState.Queued) scheduled = "queued";
+                if (began == "none" && live.State is DownloadState.Running or DownloadState.Verifying) began = live.State.ToString();
+                if (began == "none" && live.ActiveConnections > 0) began = "connected";
                 if (live.State is DownloadState.Done or DownloadState.Failed)
                 {
-                    after = live.State.ToString();
+                    if (began == "none") began = live.State.ToString();
+                    WriteOutcome(press, id, route, live, folder, persisted, scheduled, began, connections, bytes);
                     break;
                 }
+                if (tick == 15)
+                {
+                    var last = _engine.Rows.FirstOrDefault(r => r.Id == id) ?? live;
+                    WriteOutcome(press, id, route, last, folder, persisted, scheduled, began, connections, bytes);
+                }
             }
-            Diag.Log("press: after started=" + (after is "none" or "Paused" ? "no" : "yes") + " state=" + after + " bytes=" + bytes);
-            var live2 = _engine.Rows.FirstOrDefault(r => r.Id == id);
-            if (live2 is not null) WriteOutcome(route, live2, folder, persisted, after, bytes);
+            Diag.Log("press: after n=" + press + " id=" + id + " scheduled=" + scheduled + " began=" + began
+                     + " connections=" + connections + " bytes=" + bytes);
         }
         catch
         {
@@ -2153,12 +2183,14 @@ public sealed partial class ShellView : UserControl
     }
 
     /// <summary>The press outcome as one small JSON object beside the settings, holding labels and counts only.</summary>
-    private static void WriteOutcome(string route, DownloadRow row, string folder, string persisted, string afterState, long afterBytes)
+    private static void WriteOutcome(int press, string id, string route, DownloadRow row, string folder,
+                                     string persisted, string scheduled, string began, int connections, long bytes)
     {
         try
         {
-            var json = PressTrace.Json(DateTimeOffset.Now.ToString("HH:mm:ss.fff"), route, row.State.ToString(),
-                                       row.ReasonCode, folder, persisted, afterState, afterBytes);
+            var json = PressTrace.Json(Session + " " + DateTimeOffset.Now.ToString("HH:mm:ss.fff"), press, id, route,
+                                       row.State.ToString(), row.ReasonCode, folder, persisted, scheduled, began,
+                                       connections, bytes);
             // Beside the settings and the queue, where it always lands, and in the run's own folder when one is set.
             foreach (var target in new[] { Diag.OutcomePath, Diag.OutcomeBesideData })
             {

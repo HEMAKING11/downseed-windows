@@ -37,21 +37,29 @@ public static class PressTrace
         return Folder(asked, saved) is Asked or AskedSubfolder ? "yes" : "no";
     }
 
-    /// <summary>The whole outcome as one JSON object, keys fixed so a run can read it without guessing.</summary>
-    public static string Json(string at, string route, string state, string code, string folder, string persisted,
-                              string afterState, long afterBytes)
+    /// <summary>
+    /// The whole outcome as one JSON object, keys fixed so a run can read it without guessing. The verdicts are
+    /// the engine's own: a row that reached Running or held a connection was executed, not merely scheduled.
+    /// </summary>
+    public static string Json(string at, int press, string row, string route, string state, string code,
+                              string folder, string persisted, string scheduled, string began,
+                              int connections, long bytes)
     {
         var shape = new Dictionary<string, object>
         {
             ["at"] = at,
+            ["press"] = press,
+            ["row"] = row,
             ["route"] = route,
             ["state"] = state,
             ["code"] = code.Length > 0 ? code : "none",
             ["folder"] = folder,
             ["persisted"] = persisted,
-            ["afterState"] = afterState,
-            ["afterBytes"] = afterBytes,
-            ["started"] = afterState is not ("none" or "Paused"),
+            ["scheduled"] = scheduled,
+            ["began"] = began,
+            ["connections"] = connections,
+            ["bytes"] = bytes,
+            ["started"] = began != "none",
         };
         return JsonSerializer.Serialize(shape);
     }
