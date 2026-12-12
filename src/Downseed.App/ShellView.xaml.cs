@@ -734,13 +734,13 @@ public sealed partial class ShellView : UserControl
                 known++;
             }
             footer.Text = count == 0
-                ? _text["series.pickNothing"]
+                ? (rows.Count > 0 ? string.Format(_text["series.count"], rows.Count) + " · " + _text["series.pickNothing"] : _text["series.pickNothing"])
                 : string.Format(_text["series.picked"], count, known > 0 ? Fmt.Size(total, _text.Language) : _text["series.calculating"]);
             if (dialog is not null)
             {
                 dialog.IsPrimaryButtonEnabled = count > 0 && qualityBox.SelectedIndex >= 0;
                 dialog.PrimaryButtonText = count == 0
-                    ? _text["series.download"]
+                    ? _text["series.downloadNeutral"]
                     : string.Format(_text["series.downloadCount"], count);
             }
         }
