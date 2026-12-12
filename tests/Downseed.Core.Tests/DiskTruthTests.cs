@@ -86,19 +86,26 @@ public class DiskTruthTests
         var folder = Path.Combine(root, "out");
         Directory.CreateDirectory(folder);
         await using var manager = new DownloadManager(
-            new EngineSettings { Folder = folder, FilesAtOnce = 2, Connections = 2 }, Path.Combine(root, "queue.json"));
+            new EngineSettings { Folder = folder, FilesAtOnce = 1, Connections = 1 }, Path.Combine(root, "queue.json"));
         await manager.StartAsync();
 
         // The same bytes for all three, which is what one show's episodes are: the engine tells them apart by
-        // page and quality, and the folder has to tell the files apart by name.
-        for (var i = 1; i <= 3; i++) await manager.AddAsync(Episode(server.Url, folder, i));
-        await WaitUntil(() => manager.Rows.All(r => r.State is DownloadState.Done or DownloadState.Failed
-                                                   or DownloadState.Canceled or DownloadState.Paused), 60000);
+        // page and quality, and the folder has to tell the files apart by name. One at a time, because the
+        // fixture server is not the thing under test here.
+        for (var i = 1; i <= 3; i++)
+        {
+            var row = await manager.AddAsync(Episode(server.Url, folder, i));
+            Assert.True(await WaitUntil(() => manager.Get(row.Id)!.State is DownloadState.Done or DownloadState.Failed
+                                               or DownloadState.Canceled or DownloadState.Paused, 30000),
+                "episode " + i + " never reached a settled state");
+        }
         var states = string.Join(", ", manager.Rows.Select(r => r.EpisodeLabel + "=" + r.State
             + (r.ReasonCode.Length > 0 ? "(" + r.ReasonCode + ")" : "")));
         var finished = manager.Rows.Count(r => r.State == DownloadState.Done);
+        var files = Directory.GetFiles(Path.Combine(folder, "مسلسل الهيبة")).Length;
         await manager.ShutdownAsync();
 
         Assert.True(finished == 3, "three episodes of one show did not all finish: " + states);
+        Assert.True(files == 3, "three finished episodes left " + files + " file(s) in the series folder: " + states);
     }
 }
