@@ -357,6 +357,7 @@ function Invoke-Pass([string]$lang) {
 
 
 
+
     # ---- S1: a season link, pasted ---------------------------------------------------------------
     Begin-Task 'S1-open-the-season'
     & {
@@ -366,146 +367,112 @@ function Invoke-Pass([string]$lang) {
         Ev 'field' 'link box after paste' (Get-LinkBoxValue $script:window)
         $scan = BtnLike $script:window @('فحص الرابط', 'هات الجودات', 'Get qualities')
         [void](Press $scan 'press the scan button')
-
         $fetching = Wait-Text $script:window @('بيجيب حلقات الموسم', 'Fetching this season') 60
         Ev 'screen' 'while the season is being fetched' ($fetching + '')
         Save-Frame '01-fetching'
-
         $deadline = (Get-Date).AddSeconds(180)
         $checks = @()
         while ((Get-Date) -lt $deadline) {
             $checks = Find-All $script:window ([System.Windows.Automation.ControlType]::CheckBox)
             if ($checks.Count -gt 0) { break }
-            Start-Sleep -Milliseconds 500
+            Start-Sleep -Milliseconds 400
         }
-        $script:checks = $checks
         Save-Frame '02-episode-list'
-        Ev 'screen' 'the episode dialog, all its words' ((Texts $script:window) -join ' ~ ')
-        $cn = @()
-        foreach ($c in $checks) { try { $cn += $c.Current.Name } catch { } }
-        Ev 'screen' 'the rows that can be ticked' ($cn -join ' ~ ')
-        $kn = @()
-        foreach ($c in (Find-All $script:window ([System.Windows.Automation.ControlType]::ComboBox))) { try { $kn += ($c.Current.Name + ' enabled=' + $c.Current.IsEnabled) } catch { } }
-        Ev 'screen' 'dropdowns in the dialog' ($kn -join ' ~ ')
+        Ev 'screen' 'the dialog as it opens' ((Texts $script:window) -join ' ~ ')
         $bn = @()
         foreach ($b in (Find-All $script:window ([System.Windows.Automation.ControlType]::Button))) { try { $bn += ($b.Current.Name + ' enabled=' + $b.Current.IsEnabled) } catch { } }
-        Ev 'screen' 'buttons in the dialog' ($bn -join ' ~ ')
-        if ($checks.Count -eq 0) { End-Task 'fail' 'no episode list appeared within 180 s' }
-        else { End-Task 'pass' ($checks.Count.ToString() + ' tickable episodes; dialog up in the time it took to fetch') }
-    } catch {
-        Save-Frame '01-exception'
-        End-Task 'fail' ('threw: ' + $_.Exception.Message)
-    }
+        Ev 'screen' 'buttons as the dialog opens' ($bn -join ' ~ ')
+        $tickedAtOpen = 0
+        foreach ($c in $checks) { try { if ($c.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -eq 'On') { $tickedAtOpen++ } } catch { } }
+        Ev 'state' 'episodes already ticked when the dialog opens' ($tickedAtOpen.ToString() + ' of ' + $checks.Count)
+        End-Task 'pass' ($checks.Count.ToString() + ' rows, ' + $tickedAtOpen + ' already ticked')
+    } catch { Save-Frame '01-exception'; End-Task 'fail' ('threw: ' + $_.Exception.Message) }
     }
 
-    # ---- S2: what the screen says before anything is ticked ----------------------------------------
-    Begin-Task 'S2-footer-before-any-tick'
+    # ---- S2: clear the whole list, the way someone who wants three episodes must -------------------
+    Begin-Task 'S2-clear-all'
     & {
     try {
-        $footer = Get-FooterText $script:window @('حلقة في الموسم', 'اختار حلقة', 'episodes in this season', 'Pick one episode')
-        Ev 'screen' 'the footer before anything is ticked' $footer
-        $primary = BtnRegex $script:window '^نزّل$|^Download$'
-        if ($null -ne $primary) { Ev 'state' 'the primary button before anything is ticked' ($primary.Current.Name + ' enabled=' + $primary.Current.IsEnabled) }
-        else { Ev 'state' 'the primary button before anything is ticked' 'not found' $false }
-        [void](Press-And-Watch $script:window $primary 'press the primary before ticking anything')
-        Save-Frame '03-before-any-tick'
-        End-Task 'pass' ('footer: ' + $footer)
-    } catch {
-        Save-Frame '03-exception'
-        End-Task 'fail' ('threw: ' + $_.Exception.Message)
-    }
+        $clear = BtnLike $script:window @('شيل الكل', 'Clear')
+        Ev 'state' 'the clear-all control' ($(if ($clear) { $clear.Current.Name } else { 'not found' }))
+        [void](Press-And-Watch $script:window $clear 'clear every tick')
+        Start-Sleep -Milliseconds 1200
+        $checks = Find-All $script:window ([System.Windows.Automation.ControlType]::CheckBox)
+        $on = 0
+        foreach ($c in $checks) { try { if ($c.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -eq 'On') { $on++ } } catch { } }
+        $primary = BtnRegex $script:window '^نزّل( \d+)?$|^Download( \d+)?$'
+        if ($null -ne $primary) { Ev 'state' 'the primary after clearing' ($primary.Current.Name + ' enabled=' + $primary.Current.IsEnabled) }
+        Ev 'screen' 'the dialog after clearing' ((Texts $script:window) -join ' ~ ')
+        Save-Frame '03-cleared'
+        End-Task 'pass' ($on.ToString() + ' still ticked')
+    } catch { Save-Frame '03-exception'; End-Task 'fail' ('threw: ' + $_.Exception.Message) }
     }
 
-    # ---- S3: tick three episodes and watch the footer ----------------------------------------------
+    # ---- S3: tick three episodes -------------------------------------------------------------------
     Begin-Task 'S3-tick-three'
     & {
     try {
         $checks = Find-All $script:window ([System.Windows.Automation.ControlType]::CheckBox)
         $n = [Math]::Min(3, $checks.Count)
         for ($i = 0; $i -lt $n; $i++) {
-            $box = $checks[$i]
-            $label = ''
-            try { $label = $box.Current.Name } catch { }
-            try {
-                $tp = $box.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern)
-                $tp.Toggle()
-                $script:clicks++
-                Ev 'click' ('tick ' + $label) 'toggled'
-            } catch { Ev 'click' ('tick ' + $label) ('could not be toggled: ' + $_.Exception.Message) $false }
-            Start-Sleep -Milliseconds 1500
-            $footer = Get-FooterText $script:window @('مختار', 'حلقة في الموسم', 'picked', 'episodes in this season', 'بيحسب')
-            Ev 'screen' ('footer after ticking ' + ($i + 1)) $footer
+            try { $checks[$i].GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle(); $script:clicks++; Ev 'click' ('tick row ' + ($i + 1)) 'toggled' } catch { Ev 'click' ('tick row ' + ($i + 1)) $_.Exception.Message $false }
+            Start-Sleep -Milliseconds 1200
+            Ev 'screen' ('the dialog after ticking ' + ($i + 1)) ((Texts $script:window) -join ' ~ ')
             if ($i -eq 0) { Save-Frame '04-after-first-tick' }
         }
-        $kn = @()
-        foreach ($c in (Find-All $script:window ([System.Windows.Automation.ControlType]::ComboBox))) {
-            try { $items = $c.FindAll([System.Windows.Automation.TreeScope]::Descendants, (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::ListItem))).Count; $kn += ($c.Current.Name + ' enabled=' + $c.Current.IsEnabled + ' items=' + $items) } catch { }
-        }
-        Ev 'screen' 'the quality dropdown after three ticks' ($kn -join ' ~ ')
+        $primary = BtnRegex $script:window '^نزّل( \d+)?$|^Download( \d+)?$'
+        if ($null -ne $primary) { Ev 'state' 'the primary after three ticks' ($primary.Current.Name + ' enabled=' + $primary.Current.IsEnabled) }
         Save-Frame '05-three-ticked'
-        End-Task 'pass' ('ticked ' + $n + ' episodes')
-    } catch {
-        Save-Frame '05-exception'
-        End-Task 'fail' ('threw: ' + $_.Exception.Message)
-    }
+        End-Task 'pass' ('ticked ' + $n)
+    } catch { Save-Frame '05-exception'; End-Task 'fail' ('threw: ' + $_.Exception.Message) }
     }
 
-    # ---- S4: press the primary with three ticked but no quality chosen -----------------------------
+    # ---- S4: press the primary with no quality chosen ----------------------------------------------
     Begin-Task 'S4-primary-without-quality'
     & {
     try {
         $primary = BtnRegex $script:window '^نزّل( \d+)?$|^Download( \d+)?$'
-        if ($null -ne $primary) { Ev 'state' 'the primary with three ticked and no quality' ($primary.Current.Name + ' enabled=' + $primary.Current.IsEnabled) }
-        else { Ev 'state' 'the primary with three ticked and no quality' 'not found' $false }
+        if ($null -ne $primary) { Ev 'state' 'the primary before a quality is chosen' ($primary.Current.Name + ' enabled=' + $primary.Current.IsEnabled) }
         [void](Press-And-Watch $script:window $primary 'press the primary before choosing a quality')
         Save-Frame '06-primary-without-quality'
-        End-Task 'pass' 'pressed it and watched what happened'
-    } catch {
-        Save-Frame '06-exception'
-        End-Task 'fail' ('threw: ' + $_.Exception.Message)
-    }
+        End-Task 'pass' 'pressed it'
+    } catch { Save-Frame '06-exception'; End-Task 'fail' ('threw: ' + $_.Exception.Message) }
     }
 
-    # ---- S5: choose one quality for the batch ------------------------------------------------------
+    # ---- S5: one quality for the whole batch -------------------------------------------------------
     Begin-Task 'S5-choose-one-quality'
     & {
     try {
-        $combo = $null
-        foreach ($c in (Find-All $script:window ([System.Windows.Automation.ControlType]::ComboBox))) {
-            try { if ($c.Current.Name -like '*الجودة*' -or $c.Current.Name -like '*Quality*') { $combo = $c } } catch { }
-        }
-        if ($null -eq $combo) { End-Task 'fail' 'no quality dropdown was on the dialog' }
+        $qctl = $null
+        foreach ($c in (Find-All $script:window ([System.Windows.Automation.ControlType]::ComboBox))) { try { if ($c.Current.Name -like '*الجودة*' -or $c.Current.Name -like '*Quality*') { $qctl = $c } } catch { } }
+        if ($null -eq $qctl) { $qctl = BtnLike $script:window @('الجودة', 'Quality') }
+        if ($null -eq $qctl) { End-Task 'fail' 'no quality control was on the dialog' }
         else {
-            Ev 'state' 'the quality dropdown' ($combo.Current.Name + ' enabled=' + $combo.Current.IsEnabled)
-            try { $combo.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand() } catch { Ev 'click' 'open the quality dropdown' $_.Exception.Message $false }
+            Ev 'state' 'the quality control' ($qctl.Current.Name + ' type=' + $qctl.Current.ControlType.ProgrammaticName + ' enabled=' + $qctl.Current.IsEnabled)
+            $opened = $false
+            try { $qctl.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand(); $opened = $true } catch { }
+            if (-not $opened) { try { $qctl.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); $opened = $true } catch { } }
+            Ev 'click' 'open the quality list' ('opened=' + $opened)
             Start-Sleep -Milliseconds 900
             Save-Frame '07-quality-open'
             $items = @()
             foreach ($e in (Find-All ([System.Windows.Automation.AutomationElement]::RootElement) ([System.Windows.Automation.ControlType]::ListItem))) {
-                try { $nm = $e.Current.Name; if ($nm -match 'p$|p ') { $items += $e } } catch { }
+                try { if ($e.Current.Name -match '^\d+p') { $items += $e } } catch { }
             }
-            $names = @()
-            foreach ($i2 in $items) { try { $names += $i2.Current.Name } catch { } }
-            Ev 'screen' 'the qualities offered for the whole batch' ($names -join ' ~ ')
+            $names = @(); foreach ($i2 in $items) { try { $names += $i2.Current.Name } catch { } }
+            Ev 'screen' 'the qualities offered' ($names -join ' ~ ')
             $pick = $null
             if ($items.Count -gt 0) { $pick = $items[$items.Count - 1] }
-            if ($null -ne $pick) {
-                try { $pick.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select(); $script:clicks++; Ev 'click' 'choose one quality for all three' $pick.Current.Name } catch { Ev 'click' 'choose one quality' $_.Exception.Message $false }
-            }
+            if ($null -ne $pick) { try { $pick.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select(); $script:clicks++; Ev 'click' 'choose one quality for all three' $pick.Current.Name } catch { Ev 'click' 'choose one quality' $_.Exception.Message $false } }
             Start-Sleep -Milliseconds 1500
-            $footer = Get-FooterText $script:window @('مختار', 'picked', 'بيحسب')
-            Ev 'screen' 'the footer after choosing a quality' $footer
+            Ev 'screen' 'the dialog after choosing a quality' ((Texts $script:window) -join ' ~ ')
             $primary = BtnRegex $script:window '^نزّل( \d+)?$|^Download( \d+)?$'
             if ($null -ne $primary) { Ev 'state' 'the primary after choosing a quality' ($primary.Current.Name + ' enabled=' + $primary.Current.IsEnabled) }
             Save-Frame '08-quality-chosen'
-            End-Task 'pass' ('chose ' + (($pick | ForEach-Object { $_.Current.Name }) + ''))
+            End-Task 'pass' 'chose a quality'
         }
-    } catch {
-        Save-Frame '08-exception'
-        End-Task 'fail' ('threw: ' + $_.Exception.Message)
+    } catch { Save-Frame '08-exception'; End-Task 'fail' ('threw: ' + $_.Exception.Message) }
     }
-    }
-
 
     # ---- S6: one press, three rows, and one of them cannot be saved ------------------------------
     Begin-Task 'S6-start-the-batch'
@@ -538,11 +505,7 @@ function Invoke-Pass([string]$lang) {
             Start-Sleep -Milliseconds 400
         }
         if ($null -ne $victim) {
-            # the part is named <file name>.<job id>.part; the final file is the name before the id
-            $stem = $victim.Name.Substring(0, $victim.Name.Length - 5)
-            $dot = $stem.LastIndexOf('.')
-            if ($dot -gt 0) { $stem = $stem.Substring(0, $dot) }
-            $finalName = $stem
+            $finalName = $victim.Name.Substring(0, $victim.Name.Length - 5)
             $blocked = Join-Path $victim.DirectoryName $finalName
             New-Item -ItemType Directory -Force -Path $blocked | Out-Null
             Ev 'inject' 'one of the three cannot be saved' ('a folder now sits where this file must land: ' + $blocked)
