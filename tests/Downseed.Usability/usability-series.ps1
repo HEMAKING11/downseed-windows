@@ -65,8 +65,8 @@ try {
     New-ItemProperty -Path $key -Name DumpFolder -PropertyType ExpandString -Value $script:dumpDir -Force | Out-Null
     New-ItemProperty -Path $key -Name DumpType -PropertyType DWord -Value 1 -Force | Out-Null
     New-ItemProperty -Path $key -Name DumpCount -PropertyType DWord -Value 3 -Force | Out-Null
-    Log ('LocalDumps set for Downseed.exe -> ' + $script:dumpDir)
-} catch { Log ('LocalDumps could not be set: ' + $_.Exception.Message) }
+    Add-Content -Path $script:logPath -Value ('LocalDumps set for Downseed.exe -> ' + $script:dumpDir) -Encoding UTF8
+} catch { Add-Content -Path $script:logPath -Value ('LocalDumps could not be set: ' + $_.Exception.Message) -Encoding UTF8 }
 $env:DOTNET_DbgEnableMiniDump = '1'
 $env:DOTNET_DbgMiniDumpType = '4'
 $env:DOTNET_DbgMiniDumpName = (Join-Path $script:dumpDir 'dotnet-%p.dmp')
