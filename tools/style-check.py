@@ -89,7 +89,8 @@ def check_icons():
                 if not value.isdigit() or int(value) not in GLYPH_SIZES:
                     fail(10, f"{os.path.relpath(path, ROOT)}:{n}", f'icon FontSize="{value}" is not one of {sorted(GLYPH_SIZES)}')
         # every button whose content is only an icon needs a name, a tooltip and 28x28
-        for block in re.findall(r"<Button\b.*?</Button>|<Button\b[^>]*/>", text, re.S):
+        # a button block stops at its own closing tag, never at the next button's
+        for block in re.findall(r"<Button\b(?:(?!<Button\b).)*?</Button>|<Button\b[^>]*/>", text, re.S):
             # icon-only means exactly that: a button that also carries words is a labelled button
             if "<FontIcon" not in block or "<TextBlock" in block or re.search(r'\sText="', block):
                 continue
