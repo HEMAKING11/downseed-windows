@@ -2225,6 +2225,11 @@ public sealed partial class ShellView : UserControl
         Diag.Log("series film: quality open=" + qualityOpen + " at " + clock.ElapsedMilliseconds + "ms");
         await Task.Delay(900);
         var qualityPicked = ClickElementByName(FindQualityItemName());
+        if (!qualityPicked)
+        {
+            // The list is open and has the focus: Down then Enter is exactly what a person does to take one.
+            qualityPicked = Native.SendDownThenEnter();
+        }
         Diag.Log("series film: quality picked=" + qualityPicked + " at " + clock.ElapsedMilliseconds + "ms");
         await Task.Delay(1600);
 

@@ -58,6 +58,15 @@ internal static class Native
         return true;
     }
 
+    /// <summary>Down then Enter: how a person picks the first item in an open list.</summary>
+    public static bool SendDownThenEnter()
+    {
+        Tap(0x28);   // VK_DOWN
+        Tap(0x28);
+        Tap(VK_RETURN);
+        return true;
+    }
+
     public static bool SendEnter()
     {
         Tap(VK_RETURN);
