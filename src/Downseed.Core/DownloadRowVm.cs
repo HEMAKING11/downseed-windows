@@ -183,13 +183,16 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     public bool HasPrimaryAction => PrimaryAction.Length > 0;
 
     /// <summary>
-    /// The episode's file is gone from the address the site gave - `no_file` is the engine's code for a 404 or a
-    /// 410 and nothing else. Only that outcome offers the episode's other qualities, because only that outcome
-    /// says the file is not there: a refused request, an expired link or a browser challenge are not proof, and
-    /// a challenge is not something to route around. It is a choice, never a silent swap.
+    /// The episode's file is gone, as a fact the engine established: the site's own address answered 404 or 410
+    /// after the same-quality refresh it was allowed. Only that terminal code offers the episode's other
+    /// qualities. `no_file` is not it - the engine also uses that code on a row that is merely waiting for a
+    /// fresh link, and a resolver that returns nothing carries it too - so the window cannot tell a dead file
+    /// from a slow one, and guessing here would put a quality picker on rows that only needed another second.
+    /// A refusal, an expired link and a browser challenge are not proof either, and a challenge is not
+    /// something to route around. It is a choice, never a silent swap.
     /// </summary>
     public bool CanPickAnotherQuality => _row.PageUrl.Length > 0 && _row.State is DownloadState.Failed or DownloadState.Paused
-        && _row.ReasonCode is "no_file";
+        && _row.ReasonCode is "file_gone_404" or "file_gone_410";
 
     /// <summary>
     /// The pause is drawn as two bars rather than taken from the icon font: the codepoint that should be a

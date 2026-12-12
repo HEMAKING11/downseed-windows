@@ -276,9 +276,11 @@ public class ChooseAnotherQualityTests
         ReasonCode = reason, ReasonArabic = "الملف مش موجود", CanRetry = true, CanCancel = true,
     }, new Text(UiLanguage.Arabic));
 
-    [Fact]
-    public void AConfirmedMissingFileOffersTheEpisodesOtherQualities()
-        => Assert.True(Vm(DownloadState.Failed, "no_file", "https://site/ep").CanPickAnotherQuality);
+    [Theory]
+    [InlineData("file_gone_404")]
+    [InlineData("file_gone_410")]
+    public void AConfirmedMissingFileOffersTheEpisodesOtherQualities(string code)
+        => Assert.True(Vm(DownloadState.Failed, code, "https://site/ep").CanPickAnotherQuality);
 
     [Theory]
     [InlineData("refused")]
@@ -286,6 +288,9 @@ public class ChooseAnotherQualityTests
     [InlineData("refused_fresh")]
     [InlineData("access_challenge")]
     [InlineData("no_link")]
+    [InlineData("no_file")]
+    [InlineData("no_bytes")]
+    [InlineData("link_passes_spent")]
     [InlineData("busy")]
     public void AnythingThatIsNotAConfirmedMissingFileOffersNothing(string code)
         => Assert.False(Vm(DownloadState.Failed, code, "https://site/ep").CanPickAnotherQuality);
