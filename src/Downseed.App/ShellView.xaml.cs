@@ -839,6 +839,10 @@ public sealed partial class ShellView : UserControl
         // The name each box carries when nothing is wrong with its row, so a note can be folded in and taken
         // out again without the name drifting.
         var baseNames = new Dictionary<CheckBox, string>();
+        // Declared before anything that can call Refresh: a flag captured by a local function and assigned
+        // after the function's first possible call is not definitely assigned, and the compiler says so.
+        var refreshing = false;
+        var refreshPending = false;
         var linksOf = new Dictionary<string, IReadOnlyList<QualityLink>>(StringComparer.OrdinalIgnoreCase);
         var ticked = new List<EpisodeInfo>();
         var loading = new TextBlock { Text = "", FontSize = 12, Foreground = (Brush)Application.Current.Resources["TextSecondary"], TextWrapping = TextWrapping.Wrap };
@@ -952,6 +956,12 @@ public sealed partial class ShellView : UserControl
             AutomationProperties.SetName(box, wanted);
         }
 
+        /// <summary>Stop or restore the ticks while a season loads. The season combo itself is never touched.</summary>
+        void SetRowsEnabled(bool on)
+        {
+            foreach (var row in rows) row.Box.IsEnabled = on && row.Escape is null;
+        }
+
         void SyncQualityBox()
         {
             var scope = ticked.Count > 0 ? ticked.ToList() : rows.Where(r => r.Box.IsEnabled).Select(r => r.Episode).ToList();
@@ -985,9 +995,6 @@ public sealed partial class ShellView : UserControl
             qualityTouched = true;
             Refresh();
         };
-
-        var refreshing = false;
-        var refreshPending = false;
 
         /// <summary>
         /// The one way the dialog updates itself. Re-entrant calls are folded into a single follow-up pass
@@ -1189,7 +1196,7 @@ public sealed partial class ShellView : UserControl
                     Foreground = (Brush)Application.Current.Resources["TextSecondary"],
                 };
                 // The name carries the number already; a bare «4» in scan mode is a stop with nothing to say.
-                AutomationProperties.SetIsInAccessibleTree(number, false);
+                AutomationProperties.SetAccessibilityView(number, AccessibilityView.Raw);
                 var label = episode.Numbered ? _text["series.episode"] + " " + episode.Number : episode.Title;
                 if (episode.Title.Length > 0 && episode.Numbered) label += " · " + episode.Title;
                 // The number and the words live inside the box, so the whole row is the hit target: a person
@@ -1291,9 +1298,10 @@ public sealed partial class ShellView : UserControl
                 // leaves the panel to the newer one instead of filling it with a stale season.
                 pending++;
                 panel.IsHitTestVisible = false;
-                // Disabling the list stops the keyboard as well as the mouse. The control holding focus at this
-                // moment is the season combo, which stays enabled, so focus is not thrown out of the dialog.
-                panel.IsEnabled = false;
+                // A panel has no IsEnabled, so the controls inside it are what gets disabled: that stops the
+                // keyboard as well as the mouse. The season combo keeps focus, so the dialog is not left with
+                // nowhere to type.
+                SetRowsEnabled(false);
                 panel.Opacity = 0.4;
                 loading.Text = _text["series.loadingSeason"];
                 Say(loading);
@@ -1304,11 +1312,15 @@ public sealed partial class ShellView : UserControl
                 loading.Text = "";
                 Say(loading);
                 panel.IsHitTestVisible = true;
-                panel.IsEnabled = true;
+                // A row that is already on disk stays disabled: it is the have-row's escape button that re-enables it.
+                SetRowsEnabled(true);
                 panel.Opacity = 1;
                 if (loaded.Ok || loaded.Load == SeasonLoad.Empty)
                 {
                     Fill(loaded.Episodes);
+                    // Fill rebuilt the list and took the focused box with it: put focus on the first tickable row.
+                    var next = rows.FirstOrDefault(r => r.Box.IsEnabled);
+                    if (next.Box is not null) next.Box.Focus(FocusState.Programmatic);
                     // Fill rebuilt the list and took the focused checkbox with it; without this the
                     // keyboard user is left with focus nowhere.
                     var first = rows.FirstOrDefault(r => r.Box.IsEnabled);
