@@ -2823,7 +2823,7 @@ public sealed partial class ShellView : UserControl
         dataReader.ReadBytes(png);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         await File.WriteAllBytesAsync(path, png);
-        Diag.Log("shot written " + png.Length + " bytes to " + path);
+        Diag.Log("shot written " + png.Length + " bytes name=" + Path.GetFileName(path));
 
         Application.Current.Exit();
     }
@@ -3974,7 +3974,7 @@ public sealed partial class ShellView : UserControl
         var png = new byte[size];
         dataReader.ReadBytes(png);
         await File.WriteAllBytesAsync(path, png);
-        Diag.Log("shot written " + png.Length + " bytes to " + path);
+        Diag.Log("shot written " + png.Length + " bytes name=" + Path.GetFileName(path));
     }
 
     private static async Task<(byte[] Pixels, int Width, int Height)> RenderAsync(UIElement element)
