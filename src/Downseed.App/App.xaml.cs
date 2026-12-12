@@ -46,6 +46,10 @@ public partial class App : Application
     /// instead of a theory per message.</summary>
     public static string? ProbeUrl { get; private set; }
 
+    /// <summary>Set from the command line: --close-mock &lt;outDir&gt; walks the close decisions and the quit order
+    /// with the real window, a stand-in tray and no engine, then exits. It opens no connection and starts nothing.</summary>
+    public static string? CloseMockDir { get; private set; }
+
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
         var commandLine = Environment.GetCommandLineArgs();
@@ -57,6 +61,7 @@ public partial class App : Application
             if (commandLine[i] == "--chain" && i + 1 < commandLine.Length) ChainUrl = commandLine[i + 1];
             if (commandLine[i] == "--film" && i + 1 < commandLine.Length) FilmDir = commandLine[i + 1];
             if (commandLine[i] == "--probe" && i + 1 < commandLine.Length) ProbeUrl = commandLine[i + 1];
+            if (commandLine[i] == "--close-mock" && i + 1 < commandLine.Length) CloseMockDir = commandLine[i + 1];
             if (commandLine[i] == "--fast-flow") FastFlow = true;
             if (commandLine[i] == "--picker-diag") PickerDiag = true;
             if (commandLine[i] == "--film-series" && i + 1 < commandLine.Length)

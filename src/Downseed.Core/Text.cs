@@ -212,6 +212,16 @@ public sealed class Text
         "reason.refused" => "رفض الموقع الطلب.",
         "reason.network" => "انقطع الاتصال.",
         "reason.part_lost_at_resume" => "البايتات التي تم تنزيلها لم تعد موجودة على القرص.",
+        "quit.failed.title" => "مش قادر أحفظ قائمة التحميل",
+        "quit.failed" => "البرنامج لسه شغّال والتحميل زي ما هو. جرّب تاني، أو اقفل البرنامج بالعافية لو مش عايز تحفظ القائمة.",
+        "tray.quitForce" => "خروج بالعافية",
+        "tray.open" => "افتح البرنامج",
+        "tray.quit" => "خروج",
+        "tray.tip" => "داون سيد — {0} قيد التحميل",
+        "tray.tip.idle" => "داون سيد — مفيش تحميل شغّال",
+        "close.notice.title" => "التحميل لسه شغّال",
+        "close.notice.body" => "البرنامج هيفضل بيحمّل بعد ما تقفل النافذة. هتلاقيه في شريط الإشعارات تحت. عايز تقفله خالص؟ اختار «خروج» من هناك.",
+        "close.noIcon" => "التحميل لسه شغّال، وأيقونة شريط الإشعارات مش متاحة، فمش ممكن يكمّل بعد ما تقفل النافذة. سيب النافذة مفتوحة، أو أوقف التحميل الأول.",
         _ => key,
     };
 
@@ -376,6 +386,16 @@ public sealed class Text
         "reason.refused" => "The site refused the request.",
         "reason.network" => "The connection dropped.",
         "reason.part_lost_at_resume" => "The bytes already downloaded are gone from disk.",
+        "quit.failed.title" => "The download list could not be saved",
+        "quit.failed" => "Downseed is still running and the downloads are untouched. Try again, or quit anyway if you do not need the list saved.",
+        "tray.quitForce" => "Force quit",
+        "tray.open" => "Open Downseed",
+        "tray.quit" => "Quit",
+        "tray.tip" => "Downseed \u2014 {0} downloading",
+        "tray.tip.idle" => "Downseed \u2014 nothing downloading",
+        "close.notice.title" => "Downloads are still running",
+        "close.notice.body" => "Downseed keeps downloading after the window closes. It stays in the notification area; choose Quit there to stop it.",
+        "close.noIcon" => "Downloads are still running and the notification-area icon is unavailable, so they cannot continue once this window closes. Leave the window open, or stop the downloads first.",
         _ => key,
     };
 }

@@ -11,6 +11,7 @@ using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Automation.Provider;
+using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.Graphics;
@@ -30,6 +31,27 @@ public sealed partial class ShellView : UserControl
     private readonly ObservableCollection<DownloadRowVm> _rows = new();
     private EngineSettings _settings;
     private bool _scanning;
+
+    /// <summary>The notification-area icon, made the first time a close would keep the app alive.</summary>
+    private ITrayIcon? _tray;
+
+    /// <summary>The one quit path, so a second press of Quit cannot flush twice.</summary>
+    private QuitSequence? _quit;
+
+    /// <summary>True once the close that keeps downloads running has been announced this session.</summary>
+    private bool _closeAnnounced;
+
+    /// <summary>True once the window has explained why it cannot close while downloads run and no icon exists.</summary>
+    private bool _noIconAnnounced;
+
+    /// <summary>Stands in for the confirmation dialog in the harness, which cannot show one.</summary>
+    private Func<Task<bool>>? _confirmForceQuit;
+
+    /// <summary>What the person chose. On by default, because the phone already behaves this way.</summary>
+    private bool _keepDownloadingWhenClosed = true;
+
+    /// <summary>Stands in for real row states in the close harness, which never starts the engine.</summary>
+    private int? _activeOverride;
 
     public ShellView()
     {
@@ -88,6 +110,22 @@ public sealed partial class ShellView : UserControl
         catch
         {
             // A folder that cannot be created is reported by the engine when a download starts.
+        }
+
+        if (Host is not null) Host.AppWindow.Closing += OnAppWindowClosing;
+        if (App.CloseMockDir is { Length: > 0 } closeDir)
+        {
+            // No engine, no folder, no queue, no network: the harness stands in for row states and for the icon.
+            try
+            {
+                await CloseMockAsync(closeDir);
+            }
+            catch (Exception ex)
+            {
+                Diag.Log("CLOSE MOCK FAILED: " + ex);
+                Application.Current.Exit();
+            }
+            return;
         }
 
         _engine.SetLinkResolver(_site);
@@ -204,6 +242,7 @@ public sealed partial class ShellView : UserControl
         if (_rows.Any(r => r.Id == row.Id)) return;
         _rows.Add(new DownloadRowVm(row, _text));
         QueuePaint();
+        UpdateTrayTooltip();
         _ = PaintRowWordsLaterAsync();
     }
 
@@ -220,6 +259,7 @@ public sealed partial class ShellView : UserControl
         if (existing is null) _rows.Add(new DownloadRowVm(row, _text));
         else existing.Apply(row);
         QueuePaint();
+        UpdateTrayTooltip();
         // Free space is a fact about the disk, and the disk changes as bytes land: painting it once at start
         // left «مساحة فاضية» unchanged through a whole download. Once a second while anything moves, and once
         // more the moment a row settles.
@@ -321,6 +361,313 @@ public sealed partial class ShellView : UserControl
     {
         var existing = _rows.FirstOrDefault(r => r.Id == id);
         if (existing is not null) _rows.Remove(existing);
+        UpdateTrayTooltip();
+    }
+
+    // ---- the close harness: no engine, no network, no tray -------------------------------------------
+
+    /// <summary>
+    /// Walks the four decisions a close can make with the real handler and the real window, then runs the quit
+    /// sequence with a stand-in flush so its order is in the log. It never starts the engine and never makes an
+    /// icon, so it proves the rules and the hiding, not the notification area itself.
+    /// </summary>
+    private async Task CloseMockAsync(string outDir)
+    {
+        Directory.CreateDirectory(outDir);
+        var fake = new FakeTray();
+        _tray = fake;
+
+        void Note(string what, CloseDecision d)
+            => Diag.Log("close-mock: " + what + " active=" + ActiveTransferCount() + " tray=" + fake.Ready
+                + " decision=" + d.Action + " announce=" + d.Announce);
+
+        _activeOverride = 2;
+        var first = DecideForClose(fake.Ready);
+        Note("running", first);
+        CarryOutClose(first);
+        var hidden = Host?.AppWindow.IsVisible == false;
+        Diag.Log("close-mock: hidden=" + hidden + " visible=" + (Host?.AppWindow.IsVisible.ToString() ?? "no window")
+            + " tooltip=" + (fake.Tooltips.Count > 0 ? fake.Tooltips[^1] : "none")
+            + " announced=" + fake.Announced.Count);
+
+        Note("again", DecideForClose(fake.Ready));
+
+        _activeOverride = 0;
+        Note("idle", DecideForClose(fake.Ready));
+
+        // The person reopens the window (as the tray's Open would), then closes it again with no icon available.
+        ShowFromTray();
+        await Task.Delay(200);
+
+        // With no icon the window stays and says why: nothing is hidden, and the downloads are not stopped quietly.
+        fake.Ready = false;
+        _activeOverride = 2;
+        var noTray = DecideForClose(fake.Ready);
+        Note("no-tray", noTray);
+        CarryOutClose(noTray);
+        Diag.Log("close-mock: no-tray hidden=" + (Host?.AppWindow.IsVisible == false) + " visible=" + (Host?.AppWindow.IsVisible.ToString() ?? "no window")
+            + " sentence=" + (BatchNote.Text == _text["close.noIcon"] ? "shown" : "missing"));
+
+        // A queue that cannot be written stops nothing: the check runs before any worker is asked to stop.
+        var preflushed = false;
+        var blocked = new QuitSequence(
+            () => QueuePreflight.SaveFailed,
+            () => { preflushed = true; return Task.FromResult<string?>(null); },
+            () => { },
+            () => { });
+        var blockedOutcome = await blocked.RunAsync();
+        Diag.Log("close-mock: preflight-blocked outcome=" + blockedOutcome + " flushed=" + preflushed
+            + " code=" + (blocked.FailureCode ?? "none"));
+
+        // A quit whose save fails keeps the app, the icon and the queue; quitting anyway is the explicit way out.
+        var iconRemoved = false;
+        var exited = false;
+        var failing = new QuitSequence(
+            () => null,
+            () => Task.FromResult<string?>(QuitSequence.SaveFailed),
+            () => iconRemoved = true,
+            () => exited = true);
+        var failed = await failing.RunAsync();
+        Diag.Log("close-mock: quit-failed outcome=" + failed + " iconRemoved=" + iconRemoved + " exited=" + exited
+            + " code=" + (failing.FailureCode ?? "none"));
+
+        // Quitting anyway is a question. The harness puts the same sequence in the quit slot, so a confirmed
+        // force exercises the real confirm path without ending this process.
+        _quit = failing;
+        _confirmForceQuit = () => Task.FromResult(false);
+        await ConfirmForceQuitAsync();
+        Diag.Log("close-mock: force-cancelled done=" + failing.Done + " iconRemoved=" + iconRemoved + " exited=" + exited);
+        _confirmForceQuit = () => Task.FromResult(true);
+        await ConfirmForceQuitAsync();
+        Diag.Log("close-mock: force-confirmed done=" + failing.Done + " iconRemoved=" + iconRemoved + " exited=" + exited);
+
+        var order = new List<string>();
+        var quit = new QuitSequence(
+            () => null,
+            async () => { await Task.Yield(); order.Add("flush"); return (string?)null; },
+            () => order.Add("icon"),
+            () => order.Add("exit"));
+        await quit.RunAsync();
+        await quit.RunAsync();
+        Diag.Log("close-mock: quit=" + string.Join(",", order) + " done=" + quit.Done);
+
+        Application.Current.Exit();
+    }
+
+    /// <summary>A stand-in for the icon: records what was asked of it, so a run with no notification area still
+    /// proves the decision the window made and the sentence it would have said.</summary>
+    private sealed class FakeTray : ITrayIcon
+    {
+        public bool Ready { get; set; } = true;
+        public event EventHandler? OpenRequested { add { } remove { } }
+        public event EventHandler? QuitRequested { add { } remove { } }
+        public event EventHandler? ForceQuitRequested { add { } remove { } }
+        public List<string> Tooltips { get; } = new();
+        public List<string> Announced { get; } = new();
+        public bool ForceOffered { get; set; }
+
+        public void SetTooltip(string text) => Tooltips.Add(text);
+
+        public void SetForceOffered(bool offered) => ForceOffered = offered;
+
+        public void Announce(string title, string body) => Announced.Add(title + " | " + body);
+
+        public void Dispose()
+        {
+        }
+    }
+
+    // ---- closing the window while something transfers ------------------------------------------------
+
+    /// <summary>The queue file the engine will write: its own setting, or the engine's default.</summary>
+    private string? QueuePath
+        => _settings.QueueFile is { Length: > 0 } asked ? asked : DownloadManager.DefaultQueueFile();
+
+    /// <summary>Rows the engine is working on right now, by the one definition of "active" there is.</summary>
+    private int ActiveTransferCount()
+        => _activeOverride ?? CloseBehaviour.ActiveCount(_rows.Select(r => r.Row.State));
+
+    private CloseDecision DecideForClose(bool trayReady)
+        => CloseBehaviour.Decide(_keepDownloadingWhenClosed, ActiveTransferCount(), trayReady, _closeAnnounced, _noIconAnnounced);
+
+    /// <summary>
+    /// The close button, Alt+F4, and the taskbar's own close all arrive here. When something is transferring the
+    /// window goes away and the work does not; otherwise the window closes as it always did.
+    /// </summary>
+    private void OnAppWindowClosing(AppWindow sender, AppWindowClosingEventArgs args)
+    {
+        EnsureTray();
+        var decision = DecideForClose(_tray?.Ready == true);
+        Diag.Log("close: active=" + ActiveTransferCount() + " tray=" + (_tray?.Ready == true)
+            + " decision=" + decision.Action + " announce=" + decision.Announce);
+        if (decision.Action == CloseAction.Exit) return;
+
+        args.Cancel = true;
+        CarryOutClose(decision);
+    }
+
+    /// <summary>The two closes that are not a plain close, shared with the harness so it runs the same thing.</summary>
+    private void CarryOutClose(CloseDecision decision)
+    {
+        if (decision.Action == CloseAction.KeepWindow)
+        {
+            // Work is running and there is no icon to come back through. Closing would stop the downloads with no
+            // warning, so the window stays and says why.
+            if (decision.Announce)
+            {
+                _noIconAnnounced = true;
+                BatchNote.Text = _text["close.noIcon"];
+                BatchNote.Visibility = Visibility.Visible;
+                Say(BatchNote);
+            }
+            Diag.Log("close: kept the window open code=no_icon");
+            return;
+        }
+
+        if (decision.Action != CloseAction.KeepRunning) return;
+        if (decision.Announce)
+        {
+            _closeAnnounced = true;
+            _tray?.Announce(_text["close.notice.title"], _text["close.notice.body"]);
+        }
+        HideToTray();
+    }
+
+    /// <summary>Made on demand, so there is no icon while the window is up and one the moment it matters.</summary>
+    private void EnsureTray()
+    {
+        if (_tray is not null) return;
+        try
+        {
+            var tray = new TrayIcon(_text["tray.open"], _text["tray.quit"], _text["tray.quitForce"]);
+            tray.OpenRequested += (_, _) => ShowFromTray();
+            tray.QuitRequested += (_, _) => _ = QuitAsync();
+            // The force item only asks. The quit happens on the dialog's own answer, never on the menu press.
+            tray.ForceQuitRequested += (_, _) => _ = ConfirmForceQuitAsync();
+            _tray = tray;
+            UpdateTrayTooltip();
+        }
+        catch (Exception ex)
+        {
+            // No icon means no hiding: the close below is allowed to close.
+            Diag.Log("tray: failed " + ex.GetType().Name + " " + ex.Message);
+            _tray = null;
+        }
+    }
+
+    private void HideToTray()
+    {
+        Host?.AppWindow.Hide();
+        UpdateTrayTooltip();
+        Diag.Log("close: hidden, still running; visible=" + (Host?.AppWindow.IsVisible.ToString() ?? "no window"));
+    }
+
+    private void ShowFromTray()
+    {
+        Host?.AppWindow.Show();
+        Host?.Activate();
+        UpdateTrayTooltip();
+        Diag.Log("tray: window shown");
+    }
+
+    private void UpdateTrayTooltip()
+    {
+        if (_tray is null) return;
+        var active = ActiveTransferCount();
+        _tray.SetTooltip(active > 0 ? string.Format(_text["tray.tip"], active) : _text["tray.tip.idle"]);
+    }
+
+    /// <summary>
+    /// Quit on purpose: the queue is flushed, the icon goes, then the process ends. A save that fails does not
+    /// exit: the window comes back, the sentence says what happened, and quitting anyway is a separate press.
+    /// </summary>
+    private async Task QuitAsync(bool force = false)
+    {
+        _quit ??= new QuitSequence(
+            () =>
+            {
+                // Nothing is stopped if this fails: the downloads keep running and the person is told why.
+                var blocked = QueuePreflight.Check(QueuePath);
+                Diag.Log("quit: preflight=" + (blocked ?? "ok"));
+                return blocked;
+            },
+            async () =>
+            {
+                Diag.Log("quit: flushing the queue");
+                await _engine.ShutdownAsync();
+                // The engine answers a save failure with QueueError; only a fixed code leaves this method.
+                var code = QuitSequence.FailureCodeFor(_engine.QueueError);
+                Diag.Log("quit: flushed code=" + (code ?? "ok"));
+                return code;
+            },
+            () =>
+            {
+                Diag.Log("quit: icon removed");
+                _tray?.Dispose();
+                _tray = null;
+            },
+            () =>
+            {
+                Diag.Log("quit: exit");
+                Application.Current.Exit();
+            });
+
+        var outcome = await _quit.RunAsync(force);
+        Diag.Log("quit: outcome=" + outcome + " force=" + force + " code=" + (_quit.FailureCode ?? "none"));
+        if (outcome != QuitOutcome.Failed) return;
+
+        // Still running, still holding the queue, and reachable: the window comes back and says why.
+        ShowFromTray();
+        _tray?.SetForceOffered(true);
+        BatchNote.Text = _text["quit.failed"];
+        BatchNote.Visibility = Visibility.Visible;
+        Say(BatchNote);
+    }
+
+    /// <summary>
+    /// Quitting anyway is a question, not a menu item that acts: the dialog is the only caller of a forced quit.
+    /// </summary>
+    private async Task ConfirmForceQuitAsync()
+    {
+        ShowFromTray();
+        bool confirmed;
+        if (_confirmForceQuit is not null)
+        {
+            confirmed = await _confirmForceQuit();
+        }
+        else if (_dialogOpen)
+        {
+            Diag.Log("force-quit: a dialog is already open");
+            return;
+        }
+        else
+        {
+            var dialog = new ContentDialog
+            {
+                XamlRoot = Root.XamlRoot,
+                FlowDirection = Root.FlowDirection,
+                Title = _text["quit.failed.title"],
+                Content = new TextBlock { Text = _text["quit.failed"], TextWrapping = TextWrapping.Wrap },
+                PrimaryButtonText = _text["tray.quitForce"],
+                CloseButtonText = _text["quality.cancel"],
+                DefaultButton = ContentDialogButton.Close,
+            };
+            StyleDialog(dialog);
+            _dialogOpen = true;
+            ContentDialogResult answer;
+            try
+            {
+                answer = await dialog.ShowAsync();
+            }
+            finally
+            {
+                _dialogOpen = false;
+            }
+            confirmed = answer == ContentDialogResult.Primary;
+        }
+
+        Diag.Log("force-quit: confirmed=" + confirmed);
+        if (confirmed) await QuitAsync(force: true);
     }
 
     private void UpdateSidebarStats()
