@@ -1721,7 +1721,8 @@ public sealed partial class ShellView : UserControl
         var deadline = DateTimeOffset.Now.AddSeconds(40);
         while (DateTimeOffset.Now < deadline && _pendingScan is null) await Task.Delay(150);
         Diag.Log("fast film: pending at " + clock.ElapsedMilliseconds + "ms button=" + (ScanButton.Content as string ?? ""));
-        await Task.Delay(1800);
+        // Long enough that the press's own words are readable in the film, not a flash.
+        await Task.Delay(3800);
 
         ScanButton_Click(ScanButton, new RoutedEventArgs());
         var running = await WaitForRunningAsync(30000);
