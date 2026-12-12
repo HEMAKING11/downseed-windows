@@ -37,9 +37,23 @@ public static class PressTrace
         return Folder(asked, saved) is Asked or AskedSubfolder ? "yes" : "no";
     }
 
+    /// <summary>
+    /// The engine's own retarget verdict, kept to the codes a public run may read. Anything else - including the
+    /// engine's free-form detail, which can name an exception and a HResult - never leaves the machine.
+    /// </summary>
+    public static string Retarget(string code) => code switch
+    {
+        "" => "none",
+        "retargeted" => "retargeted",
+        "retarget_not_allowed" => "retarget_not_allowed",
+        "retarget_folder_unusable" => "retarget_folder_unusable",
+        "retarget_not_saved" => "retarget_not_saved",
+        _ => "other",
+    };
+
     /// <summary>The whole outcome as one JSON object, keys fixed so a run can read it without guessing.</summary>
-    public static string Json(string at, string route, string state, string code, string folder, string persisted,
-                              string afterState, long afterBytes)
+    public static string Json(string at, string route, string state, string code, string retarget, string folder,
+                              string persisted, string afterState, long afterBytes)
     {
         var shape = new Dictionary<string, object>
         {
@@ -47,6 +61,7 @@ public static class PressTrace
             ["route"] = route,
             ["state"] = state,
             ["code"] = code.Length > 0 ? code : "none",
+            ["retarget"] = Retarget(retarget),
             ["folder"] = folder,
             ["persisted"] = persisted,
             ["afterState"] = afterState,

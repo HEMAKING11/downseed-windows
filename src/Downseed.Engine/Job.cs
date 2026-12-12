@@ -155,6 +155,8 @@ internal sealed class Job
     public int ChangesSeen { get; set; }
     public bool StaleTwice { get; set; }
     public bool LinkGone { get; set; }
+    [JsonIgnore] public string RetargetCode { get; set; } = "";
+    [JsonIgnore] public string RetargetDetail { get; set; } = "";
     public int LastRefusalCode { get; set; }
     /// <summary>The address a 404/410 just came back for, and the status; a fresh link equal to it is not asked for again.</summary>
     public string LastGoneUrl { get; set; } = "";
@@ -321,6 +323,8 @@ internal sealed class Job
             Progress = progress,
             StatusLine = statusLine,
             ReasonCode = reasonCode,
+            RetargetCode = RetargetCode,
+            RetargetDetail = RetargetDetail,
             HttpStatus = reasonCode == "file_gone_404" ? 404 : reasonCode == "file_gone_410" ? 410 : 0,
             ReasonArabic = reasonArabic,
             Stalled = Stalled,

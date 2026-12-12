@@ -53,7 +53,7 @@ public sealed class PressTraceTests
     [Fact]
     public void The_json_carries_only_labels_and_never_a_path()
     {
-        var json = PressTrace.Json("20:00:00.000", "same", "Queued", "", PressTrace.AskedSubfolder, "yes", "Downloading", 4096);
+        var json = PressTrace.Json("20:00:00.000", "same", "Queued", "", "retargeted", PressTrace.AskedSubfolder, "yes", "Downloading", 4096);
         Assert.Contains("\"route\":\"same\"", json);
         Assert.Contains("\"code\":\"none\"", json);
         Assert.Contains("\"folder\":\"asked-subfolder\"", json);
@@ -63,9 +63,21 @@ public sealed class PressTraceTests
     }
 
     [Fact]
+    public void The_retarget_verdict_is_kept_to_the_codes_a_run_may_read()
+    {
+        Assert.Equal("none", PressTrace.Retarget(""));
+        Assert.Equal("retargeted", PressTrace.Retarget("retargeted"));
+        Assert.Equal("retarget_not_saved", PressTrace.Retarget("retarget_not_saved"));
+        Assert.Equal("retarget_folder_unusable", PressTrace.Retarget("retarget_folder_unusable"));
+        Assert.Equal("retarget_not_allowed", PressTrace.Retarget("retarget_not_allowed"));
+        // The engine's detail is free-form and stays inside: it never becomes a public outcome.
+        Assert.Equal("other", PressTrace.Retarget("IOException 0x80070005"));
+    }
+
+    [Fact]
     public void A_row_that_never_left_paused_did_not_start()
     {
-        var json = PressTrace.Json("20:00:00.000", "same", "Paused", "save_path_blocked", PressTrace.Other, "no", "none", 0);
+        var json = PressTrace.Json("20:00:00.000", "same", "Paused", "save_path_blocked", "retarget_not_saved", PressTrace.Other, "no", "none", 0);
         Assert.Contains("\"started\":false", json);
         Assert.Contains("\"code\":\"save_path_blocked\"", json);
     }

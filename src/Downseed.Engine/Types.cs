@@ -149,6 +149,15 @@ public sealed record DownloadRow
     /// page, after a real 404/410 answer and a refresh that was spent or returned the same dead address.
     /// </summary>
     public int HttpStatus { get; init; }
+    /// <summary>
+    /// The outcome of the last attempt to move this row to another folder (by AddAsync or RetargetAsync): empty when
+    /// none was made, "retargeted" when it was moved and started, otherwise retarget_not_allowed,
+    /// retarget_folder_unusable (the new folder could not be made or written) or retarget_not_saved (the queue file
+    /// could not be written, so nothing changed). A start failure after "retargeted" shows up as the row's own reason.
+    /// </summary>
+    public string RetargetCode { get; init; } = "";
+    /// <summary>Exception type and HResult (or the redacted queue-write error) behind RetargetCode. No paths.</summary>
+    public string RetargetDetail { get; init; } = "";
     /// <summary>Arabic sentence naming the real cause. Empty when nothing went wrong.</summary>
     public string ReasonArabic { get; init; } = "";
 
@@ -296,7 +305,7 @@ public interface IDownloadEngine : IAsyncDisposable
 }
 
 /// <summary>The answer to a request to save a blocked row somewhere else. Ok false means nothing changed.</summary>
-public sealed record RetargetResult(bool Ok, string Code, string ReasonArabic);
+public sealed record RetargetResult(bool Ok, string Code, string ReasonArabic, string Detail = "");
 
 public enum AddPlanKind { New, SameAsExisting, RetargetsBlockedRow }
 

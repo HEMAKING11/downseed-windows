@@ -585,7 +585,7 @@ public sealed class DownloadManager : IDownloadEngine
                 if (IsBlockedWithNothingWritten(existing) && !SamePath(ResolveFolder(request), existing.DestDir))
                 {
                     var moved = RetargetCore(existing, ResolveFolder(request));
-                    Diag(existing, "retarget", moved.Ok ? "row retargeted to the requested folder" : "retarget refused: " + moved.Code);
+                    if (moved.Ok) Diag(existing, "retarget", "row retargeted to the requested folder; starting");
                     if (moved.Ok) Restart(existing.Id, clearFailure: false);
                     return Task.FromResult(existing.Snapshot(Now()));
                 }
@@ -726,12 +726,24 @@ public sealed class DownloadManager : IDownloadEngine
     /// written to the queue file, and only when that write succeeded does the row start. Any failure at any step
     /// leaves the row exactly as it was. Nothing is moved: there is nothing to move.
     /// </summary>
+    private RetargetResult Refused(Job? job, string code, string arabic, string detail)
+    {
+        if (job is not null)
+        {
+            job.RetargetCode = code;
+            job.RetargetDetail = Redact(detail);
+            Diag(job, "retarget", "refused: " + code + (detail.Length > 0 ? " (" + Redact(detail) + ")" : ""));
+            Notify(job);
+        }
+        return new RetargetResult(false, code, arabic, Redact(detail));
+    }
+
     private RetargetResult RetargetCore(Job? job, string newFolder)
     {
         if (job is null || job.State != DownloadState.Paused || !job.FolderBlocked || job.UserPaused
             || job.PartPath.Length > 0 || job.BytesDone > 0 || job.Chunks.Count > 0
             || job.NoteCode is not ("save_path_blocked" or "name_no_room"))
-            return new RetargetResult(false, "retarget_not_allowed", Arabic.Sentence("retarget_not_allowed"));
+            return Refused(job, "retarget_not_allowed", Arabic.Sentence("retarget_not_allowed"), "");
 
         string candidate, part;
         try
@@ -748,8 +760,9 @@ public sealed class DownloadManager : IDownloadEngine
                                   or NotSupportedException or System.Security.SecurityException
                                   or FileNames.NoRoomForNameException)
         {
-            return new RetargetResult(false, "retarget_folder_unusable",
-                Arabic.Sentence("retarget_folder_unusable", ("folder", newFolder ?? "")));
+            return Refused(job, "retarget_folder_unusable",
+                Arabic.Sentence("retarget_folder_unusable", ("folder", newFolder ?? "")),
+                e.GetType().Name + " 0x" + e.HResult.ToString("X8"));
         }
 
         var old = (job.DestDir, job.PartPath, job.FolderBlocked, job.NoteCode, job.NoteWhy, job.NoteSentence, job.State, job.AutoAt);
@@ -760,14 +773,18 @@ public sealed class DownloadManager : IDownloadEngine
         job.NoteWhy = "";
         job.NoteSentence = "";
         SaveNow(flush: true);
-        if (_stateFromNewerVersion is not null || QueueError is not null)
+        var failedWrite = QueueError;
+        if (_stateFromNewerVersion is not null || failedWrite is not null)
         {
             (job.DestDir, job.PartPath, job.FolderBlocked, job.NoteCode, job.NoteWhy, job.NoteSentence, job.State, job.AutoAt) = old;
             SaveNow(flush: true);   // best effort: the file on disk still has the old folder if this fails too
             Notify(job);
-            return new RetargetResult(false, "retarget_not_saved", Arabic.Sentence("retarget_not_saved"));
+            return Refused(job, "retarget_not_saved", Arabic.Sentence("retarget_not_saved"),
+                           _stateFromNewerVersion is not null ? "state file is from a newer version" : Redact(failedWrite ?? ""));
         }
 
+        job.RetargetCode = "retargeted";
+        job.RetargetDetail = "";
         return new RetargetResult(true, "", "");
     }
 

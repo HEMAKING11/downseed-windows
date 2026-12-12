@@ -2105,7 +2105,7 @@ public sealed partial class ShellView : UserControl
         var folder = PressTrace.Folder(request.Folder ?? "", row.Folder);
         var persisted = PersistedFolder(row.Id, request.Folder ?? "");
         Diag.Log("press: add row=" + route + " state=" + row.State + " code=" + (row.ReasonCode.Length > 0 ? row.ReasonCode : "none")
-                 + " folder=" + folder + " persisted=" + persisted);
+                 + " retarget=" + PressTrace.Retarget(row.RetargetCode) + " folder=" + folder + " persisted=" + persisted);
         WriteOutcome(route, row, folder, persisted, "none", 0);
         _ = ObservePressAsync(row.Id, route, folder, persisted);
         if (row.State is not (DownloadState.Paused or DownloadState.Failed)) return row;
@@ -2157,8 +2157,10 @@ public sealed partial class ShellView : UserControl
     {
         try
         {
+            // The engine's retarget verdict, and only the codes a public run may read: its detail can name an
+            // exception and a HResult, and stays inside.
             var json = PressTrace.Json(DateTimeOffset.Now.ToString("HH:mm:ss.fff"), route, row.State.ToString(),
-                                       row.ReasonCode, folder, persisted, afterState, afterBytes);
+                                       row.ReasonCode, row.RetargetCode, folder, persisted, afterState, afterBytes);
             // Beside the settings and the queue, where it always lands, and in the run's own folder when one is set.
             foreach (var target in new[] { Diag.OutcomePath, Diag.OutcomeBesideData })
             {
