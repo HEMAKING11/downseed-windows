@@ -739,6 +739,8 @@ public sealed partial class ShellView : UserControl
         // One sentence for the whole batch, never one dialog per episode: two dialogs in a thirty-episode
         // batch is worse than no message at all.
         var dropped = new List<string>();
+        // Episodes the queue refused: a folder that cannot be written, a disk that is full. Named, not swallowed.
+        var notQueued = new List<string>();
         // The first row this batch puts in the list, so the view can be taken to it: on a machine that has
         // downloaded before, the new rows land under a long history and the press looks like it did nothing.
         var firstNewRow = _rows.Count;
@@ -783,9 +785,19 @@ public sealed partial class ShellView : UserControl
                 ? "S" + seasonNumber.ToString("00") + "E" + episodeNumber.ToString("00")
                 : "";
             var pre = _engine.FindCompletedByPage(episodeUrl, episodeNumber);
-            Diag.Log("series: record-before page=" + episodeUrl + " episode=" + episodeNumber + " found=" + (pre is not null) + (pre is null ? "" : " stored=" + pre.Size + " disk=" + DiskLength(pre.Path) + " path=" + pre.Path));
+            // No local paths in this log: the repository is public. Sizes and yes/no answers carry the meaning.
+            Diag.Log("series: record-before episode=" + episodeNumber + " found=" + (pre is not null) + (pre is null ? "" : " stored=" + pre.Size + " disk=" + DiskLength(pre.Path) + " pathSet=" + (string.IsNullOrEmpty(pre.Path) ? "no" : "yes")));
             Diag.Log("series: queue url=" + episodeUrl + " season=" + seasonNumber + " episode=" + episodeNumber + " label=" + label + " quality=" + link.Quality + " directHost=" + SafeHost(link.DirectUrl) + " directLen=" + link.DirectUrl.Length + " bytes=" + link.SizeBytes);
-            var queued = await _engine.AddAsync(new DownloadRequest
+            // A save-path failure is one episode's problem, not the batch's: an exception out of AddAsync used to
+            // escape this loop and abandon every episode after it, with nothing on screen to say so.
+            DownloadRow? queued = null;
+            // One immediate retry: a folder that is briefly locked clears, and a batch should not lose an episode
+            // to a moment. A second failure is named and the rest of the batch carries on.
+            for (var attempt = 1; attempt <= 2 && queued is null; attempt++)
+            {
+            try
+            {
+            queued = await _engine.AddAsync(new DownloadRequest
             {
                 Url = link.DirectUrl,
                 PageUrl = scanned?.PageUrl ?? episodeUrl,
@@ -802,18 +814,30 @@ public sealed partial class ShellView : UserControl
                 Episode = episodeNumber,
                 EpisodeLabel = label,
             });
-            Diag.Log("series: added id=" + queued.Id + " state=" + queued.State + " total=" + queued.TotalBytes + " note=" + queued.ReasonCode + " final=" + queued.FinalPath);
+            }
+            catch (Exception ex)
+            {
+                // Type name only. An exception message can carry a full URL or a local path, and this log is
+                // public: the reason the person sees is a sentence, the log gets a class name and a counter.
+                Diag.Log("series: add failed episode=" + episodeNumber + " attempt=" + attempt + " type=" + ex.GetType().Name);
+                if (attempt == 2) notQueued.Add(label.Length > 0 ? label : episodeUrl);
+                else await Task.Delay(400);
+            }
+            }
+            if (queued is null) continue;
+            Diag.Log("series: added id=" + queued.Id + " state=" + queued.State + " total=" + queued.TotalBytes + " note=" + queued.ReasonCode + " finalSet=" + (string.IsNullOrEmpty(queued.FinalPath) ? "no" : "yes"));
         }
         // The press starts downloads and nothing else, so nothing stops it to say something: an episode whose page
         // did not answer is said on the line under the link box, once, and the queue is already moving. The modal
         // that used to stand here also carried the picker's title over a failure sentence, which read as a
         // question when there was none.
         var skipped = _batchSkipped;
-        if (skipped.Count > 0 || dropped.Count > 0)
+        if (skipped.Count > 0 || dropped.Count > 0 || notQueued.Count > 0)
         {
             var sentences = new List<string>();
             if (skipped.Count > 0) sentences.Add(string.Format(_text["series.skipped"], string.Join(_text["list.separator"], skipped)));
             if (dropped.Count > 0) sentences.Add(string.Format(_text["series.dropped"], string.Join(_text["list.separator"], dropped)));
+            if (notQueued.Count > 0) sentences.Add(string.Format(_text["series.notQueued"], string.Join(_text["list.separator"], notQueued)));
             var sentence = string.Join(" ", sentences);
             BatchNote.Text = sentence;
             BatchNote.Visibility = Visibility.Visible;
@@ -824,7 +848,7 @@ public sealed partial class ShellView : UserControl
         {
             try { RowsList.ScrollIntoView(_rows[firstNewRow]); } catch (Exception ex) { Diag.Log("series: scroll failed " + ex.Message); }
         }
-        Diag.Log("series: folder=" + _settings.Folder + " files=" + FolderFileCount(_settings.Folder));
+        Diag.Log("series: folderSet=" + (string.IsNullOrEmpty(_settings.Folder) ? "no" : "yes") + " files=" + FolderFileCount(_settings.Folder));
         LinkBox.Text = "";
         _pastedUrl = null;
     }
@@ -1704,11 +1728,11 @@ public sealed partial class ShellView : UserControl
             if (folder.Length == 0) return;
             Directory.CreateDirectory(folder);
             var opened = Process.Start(new ProcessStartInfo { FileName = folder, UseShellExecute = true });
-            if (opened is null) { Diag.Log("folder open: shell gave no process for " + folder); return; }
+            if (opened is null) { Diag.Log("folder open: shell gave no process"); return; }
             opened.EnableRaisingEvents = true;
             var pid = opened.Id;
             opened.Exited += (_, _) => Diag.Log("folder open: explorer exit " + opened.ExitCode + " pid " + pid);
-            Diag.Log("folder open: shell started pid " + pid + " for " + folder);
+            Diag.Log("folder open: shell started pid " + pid);
         }
         catch (Exception ex)
         {
@@ -2822,7 +2846,7 @@ public sealed partial class ShellView : UserControl
             }
         }
         foreach (var vm in _rows)
-            Diag.Log("one: disk " + vm.Row.FinalPath + " = " + DiskLength(vm.Row.FinalPath));
+            Diag.Log("one: disk fileSet=" + (string.IsNullOrEmpty(vm.Row.FinalPath) ? "no" : "yes") + " length=" + DiskLength(vm.Row.FinalPath));
         Diag.Log("one: folder=" + _settings.Folder + " files=" + FolderFileCount(_settings.Folder));
         Application.Current.Exit();
     }
