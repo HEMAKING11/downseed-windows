@@ -594,7 +594,7 @@ public sealed partial class ShellView : UserControl
     {
         if (container.ContentTemplateRoot is not Border border || border.Child is not Grid grid) return;
         if (grid.ColumnDefinitions.Count < 9) return;
-        var width = RowsList.ActualWidth;
+        var width = Root.ActualWidth;
         grid.ColumnDefinitions[6].Width = width < 1200 ? new GridLength(0) : new GridLength(72);
         grid.ColumnDefinitions[7].Width = width < 1100 ? new GridLength(0) : new GridLength(64);
         grid.ColumnDefinitions[4].Width = width < 1000 ? new GridLength(0) : new GridLength(140);
@@ -602,7 +602,9 @@ public sealed partial class ShellView : UserControl
 
     private void ApplyRowLayout()
     {
-        var width = RowsList.ActualWidth;
+        // The collapse is about the window a person has, not the list's own width: at a 1024 window the list
+        // is about 860, which would drop all three columns at once and take the completion time with them.
+        var width = Root.ActualWidth;
         for (var i = 0; i < _rows.Count; i++)
         {
             if (RowsList.ContainerFromIndex(i) is not ListViewItem container) continue;
