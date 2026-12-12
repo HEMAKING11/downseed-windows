@@ -180,6 +180,15 @@ public sealed partial class ShellView : UserControl
     {
         if (_rows.Any(r => r.Id == row.Id)) return;
         _rows.Add(new DownloadRowVm(row, _text));
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => PaintRowWords());
+        _ = PaintRowWordsLaterAsync();
+    }
+
+    /// <summary>A row that arrives needs its words once its container exists, not only when it next changes.</summary>
+    private async Task PaintRowWordsLaterAsync()
+    {
+        await Task.Delay(400);
+        PaintRowWords();
     }
 
     private void UpdateRow(DownloadRow row)
@@ -204,13 +213,18 @@ public sealed partial class ShellView : UserControl
             if (grid.ColumnDefinitions.Count < 9) continue;
             var vm = _rows[i];
             var paused = vm.Row.State is DownloadState.Paused or DownloadState.Pausing;
+            // A row whose episode is already on disk says so, in the same words the series dialog uses, and
+            // pressing it opens that file. A finished row is the file, so it does not need telling.
+            var pageUrl = vm.Row.PageUrl;
+            var have = vm.Row.State == DownloadState.Done ? null : _engine.FindCompletedByPage(pageUrl);
+            var words = paused || have is not null;
             var wide = Root.ActualWidth >= 1200;
             // The words take the room the bar would have used, so the row keeps its width and nothing is
             // pushed off a narrow window. The percent stays either way; in a wide window the bar stays too.
-            grid.ColumnDefinitions[7].Width = paused
+            grid.ColumnDefinitions[7].Width = words
                 ? new GridLength(140)
                 : Root.ActualWidth < 1100 ? new GridLength(0) : new GridLength(64);
-            grid.ColumnDefinitions[4].Width = paused
+            grid.ColumnDefinitions[4].Width = words
                 ? (wide ? new GridLength(140) : new GridLength(0))
                 : Root.ActualWidth < 1000 ? new GridLength(0) : new GridLength(140);
             if (FindInGrid(grid, "StateWordText") is TextBlock note && !_haveNoteWired.Contains(note))
@@ -218,16 +232,12 @@ public sealed partial class ShellView : UserControl
                 _haveNoteWired.Add(note);
                 note.Tapped += (_, _) => OpenPath(note.Tag as string);
             }
-            if (FindInGrid(grid, "StateWordText") is not TextBlock words) continue;
-            // A row whose episode is already on disk says so, in the same words the series dialog uses, and
-            // pressing it opens that file. A finished row is the file, so it does not need telling.
-            var pageUrl = vm.Row.PageUrl;
-            var have = vm.Row.State == DownloadState.Done ? null : _engine.FindCompletedByPage(pageUrl);
-            words.Text = have is not null ? _text["series.have"] : vm.StateWord;
-            words.Tag = have?.Path;
-            words.Visibility = words.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-            AutomationProperties.SetName(words, have is not null ? _text["series.have"] + " · " + have.Title : vm.StateWord);
-            ToolTipService.SetToolTip(words, have is not null ? have.Path : vm.StateWord);
+            if (FindInGrid(grid, "StateWordText") is not TextBlock text) continue;
+            text.Text = have is not null ? _text["series.have"] : vm.StateWord;
+            text.Tag = have?.Path;
+            text.Visibility = text.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            AutomationProperties.SetName(text, have is not null ? _text["series.have"] + " · " + have.Title : vm.StateWord);
+            ToolTipService.SetToolTip(text, have is not null ? have.Path : vm.StateWord);
         }
     }
 
