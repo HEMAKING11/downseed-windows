@@ -831,7 +831,10 @@ public sealed partial class ShellView : UserControl
         var qualityTouched = false;
 
         ContentDialog? dialog = null;
-        var gate = new SemaphoreSlim(3);
+        // At most four page scans in flight, however many episodes are ticked: thirty at once is a pattern a
+        // site is entitled to bounce, and the person is waiting on the first rows, not on the thirtieth.
+        const int ScanParallelism = 4;
+        var gate = new SemaphoreSlim(ScanParallelism);
         var all = new List<EpisodeInfo>();
         var pending = 0;   // season loads in flight
 
@@ -1029,9 +1032,17 @@ public sealed partial class ShellView : UserControl
                 else ticked.Remove(row.Episode);
             }
             Refresh();
+            // Staggered by a beat each: the gate caps how many run at once, and this keeps them from leaving
+            // in one burst the moment the dialog opens.
+            var slot = 0;
             foreach (var row in rows.Where(r => r.Box.IsChecked == true))
             {
-                _ = LinksOf(row.Episode.Url).ContinueWith(_ => DispatcherQueue.TryEnqueue(Refresh), TaskScheduler.Default);
+                var wait = slot++ * 120;
+                _ = Task.Delay(wait).ContinueWith(async _ =>
+                {
+                    await LinksOf(row.Episode.Url);
+                    DispatcherQueue.TryEnqueue(Refresh);
+                }, TaskScheduler.Default);
             }
         }
 
@@ -2556,11 +2567,18 @@ public sealed partial class ShellView : UserControl
 
         // The episode screen appears once the season request has answered, so wait for a row rather than a timer.
         var firstRow = "";
-        var deadline = DateTimeOffset.Now.AddSeconds(90);
+        var deadline = DateTimeOffset.Now.AddSeconds(180);
+        var lastNote = 0;
         while (DateTimeOffset.Now < deadline && firstRow.Length == 0)
         {
             await Task.Delay(250);
             firstRow = FindEpisodeLabel();
+            var seconds = (int)(clock.ElapsedMilliseconds / 1000);
+            if (seconds >= lastNote + 15)
+            {
+                lastNote = seconds;
+                Diag.Log("series film: still waiting for the episode list at " + seconds + "s");
+            }
         }
         Diag.Log("series film: list up=" + (firstRow.Length > 0) + " first='" + firstRow + "' at " + clock.ElapsedMilliseconds + "ms");
         await Task.Delay(2600);
@@ -2574,7 +2592,9 @@ public sealed partial class ShellView : UserControl
         for (var n = 1; n <= 3; n++)
         {
             var label = _text["series.episode"] + " " + n;
-            var ticked = ClickElementByName(FindEpisodeLabel(n));
+            var wanted = FindEpisodeLabel(n);
+            var ticked = ClickElementByName(wanted);
+            Diag.Log("series film: looking for '" + wanted + "'");
             Diag.Log("series film: tick " + n + "=" + ticked + " at " + clock.ElapsedMilliseconds + "ms");
             await Task.Delay(1400);
         }
@@ -2833,6 +2853,14 @@ public sealed partial class ShellView : UserControl
     /// </summary>
     private bool ClickElementByName(string name)
     {
+        // An empty name is not a search: it matched the first element with no name at all and reported a
+        // press that hit nothing as a pass, which cost a whole run's diagnosis.
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            Diag.Log("film: refused a click with no name to find");
+            return false;
+        }
+        var found = false;
         foreach (var tree in Trees())
         {
             foreach (var node in Walk(tree))
@@ -2858,22 +2886,26 @@ public sealed partial class ShellView : UserControl
                     if (peer.GetPattern(PatternInterface.Toggle) is IToggleProvider toggle)
                     {
                         toggle.Toggle();
-                        return true;
+                        found = true;
+                        break;
                     }
                     if (peer.GetPattern(PatternInterface.SelectionItem) is ISelectionItemProvider item)
                     {
                         item.Select();
-                        return true;
+                        found = true;
+                        break;
                     }
                     if (peer.GetPattern(PatternInterface.ExpandCollapse) is IExpandCollapseProvider expand)
                     {
                         expand.Expand();
-                        return true;
+                        found = true;
+                        break;
                     }
                     if (peer.GetPattern(PatternInterface.Invoke) is IInvokeProvider invoke)
                     {
                         invoke.Invoke();
-                        return true;
+                        found = true;
+                        break;
                     }
                 }
                 catch (Exception ex)
@@ -2882,8 +2914,10 @@ public sealed partial class ShellView : UserControl
                     continue;
                 }
             }
+            if (found) break;
         }
-        return false;
+        if (!found) Diag.Log("film: nothing on screen is called '" + name + "'");
+        return found;
     }
 
     private bool ClickWhere(Func<Button, bool> match)
