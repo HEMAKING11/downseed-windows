@@ -19,6 +19,47 @@ public sealed class Text
 
     public string this[string key] => Pick(key);
 
+    /// <summary>
+    /// How many downloads, as a whole phrase. Arabic counts take four shapes, not two: one has a word of its
+    /// own, two is a dual with no numeral in front of it, three to ten take the plural, and from eleven the
+    /// noun goes back to the singular. Every caller asks here so none of them can weld a numeral to the wrong
+    /// form again.
+    /// </summary>
+    public string DownloadCount(int count) => IsArabic
+        ? count switch
+        {
+            0 => "مفيش تحميلات",
+            1 => "تحميل واحد",
+            2 => "تحميلين",
+            <= 10 => count.ToString(CultureInfo.InvariantCulture) + " تحميلات",
+            _ => count.ToString(CultureInfo.InvariantCulture) + " تحميل",
+        }
+        : count switch
+        {
+            0 => "no downloads",
+            1 => "1 download",
+            _ => count.ToString(CultureInfo.InvariantCulture) + " downloads",
+        };
+
+    /// <summary>
+    /// How many are running, with the live rate only when there is one: a rate of zero is the absence of a
+    /// rate, and printing "/s" behind a zero says a download is stuck when it may simply not have started.
+    /// </summary>
+    public string ActiveCount(int count, long bytesPerSecond)
+    {
+        var rate = bytesPerSecond > 0 ? " · " + Fmt.Speed(bytesPerSecond, Language) + (IsArabic ? "/ث" : "/s") : "";
+        var words = IsArabic
+            ? count switch
+            {
+                1 => "واحد شغال",
+                2 => "اتنين شغالين",
+                <= 10 => count.ToString(CultureInfo.InvariantCulture) + " شغالين",
+                _ => count.ToString(CultureInfo.InvariantCulture) + " شغال",
+            }
+            : count == 1 ? "1 active" : count.ToString(CultureInfo.InvariantCulture) + " active";
+        return words + rate;
+    }
+
     private string Pick(string key) => IsArabic ? Arabic(key) : English(key);
 
     private static string Arabic(string key) => key switch

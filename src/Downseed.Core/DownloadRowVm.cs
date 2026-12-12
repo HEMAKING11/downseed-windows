@@ -249,7 +249,14 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     /// a state a person reads at a glance, and a row that came back paused after a restart would look exactly
     /// like one that is stuck.
     /// </summary>
-    public string StateWord => _row.State is DownloadState.Paused or DownloadState.Pausing ? _text["row.pausedNote"] : "";
+    public string StateWord => _row.State switch
+    {
+        DownloadState.Paused or DownloadState.Pausing => _text["row.pausedNote"],
+        // A queued row used to say nothing at all: a title, a size and an empty track. Waiting is a state and
+        // it has a word.
+        DownloadState.Queued => _text["status.queued"],
+        _ => "",
+    };
 
     public bool HasStateWord => StateWord.Length > 0;
 

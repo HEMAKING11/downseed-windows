@@ -285,7 +285,7 @@ public sealed partial class ShellView : UserControl
             // Which sentence wins when a row is both paused and already on disk: the paused one. It is about
             // this row and it is the thing he can act on; that a copy exists is secondary, and the file opens
             // from the row's menu.
-            text.Text = paused ? vm.StateWord : have is not null ? _text["series.have"] : "";
+            text.Text = vm.StateWord.Length > 0 ? vm.StateWord : have is not null ? _text["series.have"] : "";
             text.Tag = paused ? null : have?.Path;
             text.Visibility = text.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             AutomationProperties.SetName(text, have is not null ? _text["series.have"] + " · " + have.Title : vm.StateWord);
@@ -326,9 +326,7 @@ public sealed partial class ShellView : UserControl
         var active = _rows.Count(r => r.Row.State is DownloadState.Running or DownloadState.Retrying or DownloadState.Verifying);
         var speed = _rows.Where(r => r.Row.State == DownloadState.Running).Sum(r => r.Row.BytesPerSecond);
         var total = _rows.Count;
-        PageSummary.Text = active > 0
-            ? string.Format(_text["summary.active"], active, Fmt.Speed(speed, _text.Language))
-            : total == 1 ? _text["summary.oneDownload"] : string.Format(_text["summary.downloads"], total);
+        PageSummary.Text = active > 0 ? _text.ActiveCount(active, speed) : _text.DownloadCount(total);
 
         SidebarStats.Text = FreeSpaceText();
     }
@@ -741,6 +739,9 @@ public sealed partial class ShellView : UserControl
         // One sentence for the whole batch, never one dialog per episode: two dialogs in a thirty-episode
         // batch is worse than no message at all.
         var dropped = new List<string>();
+        // The first row this batch puts in the list, so the view can be taken to it: on a machine that has
+        // downloaded before, the new rows land under a long history and the press looks like it did nothing.
+        var firstNewRow = _rows.Count;
         foreach (var pick in picks)
         {
             var episodeUrl = pick.Episode.Url;
@@ -817,6 +818,10 @@ public sealed partial class ShellView : UserControl
             BatchNote.Visibility = Visibility.Visible;
             Say(BatchNote);
             Diag.Log("series: said after press: " + sentence);
+        }
+        if (_rows.Count > firstNewRow)
+        {
+            try { RowsList.ScrollIntoView(_rows[firstNewRow]); } catch (Exception ex) { Diag.Log("series: scroll failed " + ex.Message); }
         }
         Diag.Log("series: folder=" + _settings.Folder + " files=" + FolderFileCount(_settings.Folder));
         LinkBox.Text = "";
