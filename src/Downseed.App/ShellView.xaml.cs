@@ -2271,7 +2271,9 @@ public sealed partial class ShellView : UserControl
                 ExpectedSize = link.SizeBytes,
                 Folder = row.Folder.Length > 0 ? row.Folder : _settings.Folder,
                 PosterUrl = row.PosterUrl,
-                GroupKey = row.Title,
+                // The series, not the episode: the row's title already carries the episode marker, and using it
+                // here would save the new quality into a folder named after the episode instead of the show.
+                GroupKey = row.GroupKey.Length > 0 ? row.GroupKey : row.Title,
                 Season = row.Season,
                 Episode = row.Episode,
                 EpisodeLabel = label,

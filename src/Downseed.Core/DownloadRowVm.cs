@@ -165,12 +165,16 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
 
     public string PosterLetter => string.IsNullOrWhiteSpace(_row.Title) ? "?" : _row.Title.Trim()[..1];
 
-    /// <summary>The one action the row offers outside the menu: pause, resume or retry.</summary>
+    /// <summary>The one action the row offers outside the menu: pause, resume, retry, or another quality.</summary>
     public string PrimaryAction => _row.State switch
     {
         DownloadState.Done when FileGone => "redownload",
         // A finished row opens with a single click, so it carries no open-file button of its own.
         DownloadState.Done => "",
+        // The file is gone as a fact, not a guess: the engine already spent the one refresh it is allowed and the
+        // site answered 404 or 410. Retrying that address walks back into the same answer, so the action the row
+        // offers is the way out that exists - the episode's other qualities. Retry stays in the row's menu.
+        _ when CanPickAnotherQuality => "quality",
         DownloadState.Failed => "retry",
         // A paused row that carries a reason was stopped by something the person has to fix - a blocked save
         // path, a name with no room. Resume would walk back into the same wall; the honest action is a retry.
@@ -207,6 +211,7 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         "pause" => "row.pause",
         "resume" => "row.resume",
         "retry" => "row.retry",
+        "quality" => "row.chooseQuality",
         "redownload" => "row.redownload",
         _ => "row.openFolder",
     }];
@@ -248,6 +253,8 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         "pause" => "\uE769",
         "resume" => "\uE768",
         "retry" => "\uE72C",
+        // The switch mark: two arrows trading places, the one glyph that says "this, but another one".
+        "quality" => "\uE8AB",
         "openfile" => "\uE8E5",
         "redownload" => "\uE896",
         _ => "",
