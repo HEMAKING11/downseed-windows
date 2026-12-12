@@ -161,6 +161,13 @@
                          Set in code with the row's words, for the same reason: it must not miss an update. -->
                     <FontIcon x:Name="StateGlyphIcon" Grid.Column="0" FontSize="16" HorizontalAlignment="Center"
                               VerticalAlignment="Center" Visibility="Collapsed" />
+                    <!-- Paused is drawn, like the pause action: the font's pause is two thin bars that read as
+                         «00» at the head of the row. -->
+                    <StackPanel x:Name="PausedBars" Grid.Column="0" Orientation="Horizontal" Spacing="2"
+                                HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed">
+                      <Border Width="3" Height="12" CornerRadius="2" Background="{StaticResource TextSecondary}" />
+                      <Border Width="3" Height="12" CornerRadius="2" Background="{StaticResource TextSecondary}" />
+                    </StackPanel>
 
                     <TextBlock Grid.Column="1" Text="{x:Bind RowTitle, Mode=OneWay}" FontSize="14" LineHeight="22" FontWeight="SemiBold"
                                MaxLines="1" TextTrimming="WordEllipsis" VerticalAlignment="Center"
