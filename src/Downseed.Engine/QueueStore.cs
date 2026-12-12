@@ -137,11 +137,17 @@ internal sealed class QueueStore
             var shape = new FileShape { Version = Version };
             foreach (var j in jobs)
             {
-                bool kept = j.State == DownloadState.Failed && j.Chunks.Count > 0 && j.PartPath.Length > 0;
-                if (j.State is DownloadState.Done or DownloadState.Canceled)
+                // A finished row is a record, not a transfer - but only once the file it names is really there,
+                // at the length it recorded. A row that says Done while its bytes are not on the disk would go
+                // into the history, and a hard kill would then leave a restart with nothing to continue: the
+                // bytes are on the disk and unreachable, which is the one thing this file must never do.
+                bool published = j.State == DownloadState.Done && FileIsThere(j);
+                // A row that is Done with no file on the disk is not finished, so it is written like a failed row
+                // with bytes: kept in the jobs list, with its chunks, and restored paused.
+                bool kept = (j.State == DownloadState.Failed && j.Chunks.Count > 0 && j.PartPath.Length > 0)
+                            || (j.State == DownloadState.Done && !published && j.Chunks.Count > 0 && j.PartPath.Length > 0);
+                if (j.State == DownloadState.Canceled || published)
                 {
-                    // A finished row is a record, not a transfer: it is written to the history so the list
-                    // comes back after a restart, and nothing in it can claim a file that is not there.
                     // The newest rows are the ones a person looks for; the oldest fall off the front.
                     shape.History.Add(HistoryRecord(j));
                     if (shape.History.Count > MaxHistory) shape.History.RemoveRange(0, shape.History.Count - MaxHistory);
@@ -158,7 +164,9 @@ internal sealed class QueueStore
                     Part = j.PartPath,
                     Total = j.Total,
                     Etag = j.Etag,
-                    Status = j.State.ToString().ToLowerInvariant(),
+                    // A row that is Done but whose file is not on the disk is not finished: it is written as a
+                    // paused transfer, with its chunks, so the next start can continue it.
+                    Status = published ? j.State.ToString().ToLowerInvariant() : "paused",
                     Bytes = j.BytesDone,
                     ExpectedSize = j.ExpectedSize,
                     SizeKnown = j.SizeKnown,
@@ -207,6 +215,22 @@ internal sealed class QueueStore
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
         {
             return e.GetType().Name + ": " + e.Message;
+        }
+    }
+
+    /// <summary>Is the file this finished row claims really on the disk, at the length it recorded?</summary>
+    private static bool FileIsThere(Job j)
+    {
+        if (j.FinalPath.Length == 0) return false;
+        try
+        {
+            var info = new FileInfo(j.FinalPath);
+            if (!info.Exists) return false;
+            return j.Total is null or <= 0 || info.Length == j.Total.Value;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return false;
         }
     }
 

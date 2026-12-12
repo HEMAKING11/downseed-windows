@@ -171,8 +171,9 @@ public sealed class DownloadManager : IDownloadEngine
         {
             var info = new FileInfo(record.Path);
             if (!info.Exists) return false;
-            // A recorded length is part of the claim: a different length is a different file wearing the name,
-            // and no length at all is no claim - it would answer for whatever stub happens to sit at that path.
+            // A record with no length is not a claim about any file: without one, a twelve-byte stub at the
+            // recorded path would answer "you have it" for an episode that was never downloaded. And a length
+            // that no longer matches is a different file wearing the name.
             return record.Size > 0 && info.Length == record.Size;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException
@@ -215,6 +216,20 @@ public sealed class DownloadManager : IDownloadEngine
         return System.IO.Path.Combine(job.DestDir, name + "." + job.Id + ".part");
     }
 
+    /// <summary>The length of the file at this path, or null when it cannot be read.</summary>
+    private static long? LengthOnDisk(string path)
+    {
+        try
+        {
+            var info = new FileInfo(path);
+            return info.Exists ? info.Length : null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return null;
+        }
+    }
+
     private static string NormalisePath(string path)
     {
         try { return System.IO.Path.GetFullPath(path); } catch (ArgumentException) { return path; }
@@ -238,7 +253,9 @@ public sealed class DownloadManager : IDownloadEngine
             EpisodeLabel = job.EpisodeLabel,
             PageKey = FileNames.PageKeyOf(job.PageUrl ?? job.OrigUrl),
             CompletedAt = job.CompletedAt ?? Now(),
-            Size = job.Total ?? job.BytesDone,
+            // The record's length is what it can be checked against later, so it is the length of the file that
+            // was written - not "whatever the server said", and never zero when a file is there.
+            Size = LengthOnDisk(job.FinalPath) is { } onDisk and > 0 ? onDisk : (job.Total ?? job.BytesDone),
             Verified = job.Verified,
         };
         lock (_lock) _completed[NormalisePath(job.FinalPath)] = record;
@@ -447,7 +464,10 @@ public sealed class DownloadManager : IDownloadEngine
         job.State = string.Equals(r.Status, "canceled", StringComparison.OrdinalIgnoreCase)
             ? DownloadState.Canceled
             : DownloadState.Done;
-        if (job.State == DownloadState.Done && File.Exists(job.FinalPath))
+        // A record needs a length to be checkable. A history row that carries none - an old or a damaged one -
+        // is still a finished row in the list, but it is not a claim about whatever file sits at the path: the
+        // twelve-byte stub case is exactly a record with no length and a file wearing the name.
+        if (job.State == DownloadState.Done && File.Exists(job.FinalPath) && (r.Total is > 0 || r.Bytes > 0))
             RecordCompleted(job);
         if (job.State == DownloadState.Done && job.FinalPath.Length > 0 && !File.Exists(job.FinalPath))
         {
@@ -1105,6 +1125,9 @@ public sealed class DownloadManager : IDownloadEngine
             // watermark, and the commit closes it before the rename. Without this the flush is a no-op and the
             // queue records offsets that were never forced to the disk.
             job.Part = part;
+            // The row is durable the moment it has a part file: a kill in the first second must still leave a
+            // record to continue, not just bytes on the disk that nothing points at.
+            SaveNow();
             await TransferAsync(job, part, ct).ConfigureAwait(false);
 
             job.State = DownloadState.Verifying;
@@ -2112,6 +2135,9 @@ public sealed class DownloadManager : IDownloadEngine
         job.BreakerCleared = true;
         job.BusyStops = 0;
         _breaker.Healed(HostOf(job.Url));
+        // The first byte of this run is a watermark worth writing down at once: a kill a moment later then has a
+        // record that says how far it got, instead of waiting for the next interval and re-fetching from zero.
+        SaveNow();
     }
 
     private void Wait(Job job, DateTimeOffset now, TimeSpan delay)
