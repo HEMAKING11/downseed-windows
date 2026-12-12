@@ -37,6 +37,10 @@ public partial class App : Application
     public static string ShotLanguage { get; private set; } = "ar";
     public static bool PickerDiag { get; private set; }
     public static bool FilmSeries { get; private set; }
+    /// <summary>Set from the command line: --probe &lt;url&gt; reads one link as a series and as a page and logs every
+    /// step, then exits. It exists so a link that works in a browser and not in the app can be answered in one run
+    /// instead of a theory per message.</summary>
+    public static string? ProbeUrl { get; private set; }
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
@@ -48,6 +52,7 @@ public partial class App : Application
             if (commandLine[i] == "--shots" && i + 1 < commandLine.Length) ShotsDir = commandLine[i + 1];
             if (commandLine[i] == "--chain" && i + 1 < commandLine.Length) ChainUrl = commandLine[i + 1];
             if (commandLine[i] == "--film" && i + 1 < commandLine.Length) FilmDir = commandLine[i + 1];
+            if (commandLine[i] == "--probe" && i + 1 < commandLine.Length) ProbeUrl = commandLine[i + 1];
             if (commandLine[i] == "--fast-flow") FastFlow = true;
             if (commandLine[i] == "--picker-diag") PickerDiag = true;
             if (commandLine[i] == "--film-series" && i + 1 < commandLine.Length)

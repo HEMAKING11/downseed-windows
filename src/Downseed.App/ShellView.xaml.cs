@@ -98,6 +98,19 @@ public sealed partial class ShellView : UserControl
         RefreshEmptyState();
 
         Diag.Log("engine started, rows=" + _rows.Count);
+        if (!string.IsNullOrWhiteSpace(App.ProbeUrl))
+        {
+            try
+            {
+                await ProbeAsync(App.ProbeUrl!);
+            }
+            catch (Exception ex)
+            {
+                Diag.Log("PROBE FAILED: " + ex.GetType().Name + " " + ex.Message);
+            }
+            Application.Current.Exit();
+            return;
+        }
         if (App.PickerDiag)
         {
             try
@@ -2962,6 +2975,37 @@ public sealed partial class ShellView : UserControl
     private bool ClickByTag(string tag) => ClickWhere(b => b.Tag as string == tag);
 
     /// <summary>Which of the two it is: the picker never comes up, or it comes up somewhere no eye can reach.</summary>
+    /// <summary>
+    /// One link, read every way the app reads it, with each step logged: what the page answers, where it ends
+    /// up after redirects, how many seasons and episodes came out, and what the single-page scan says. A link
+    /// that works in a browser and not here is answered by this, not by a theory.
+    /// </summary>
+    private async Task ProbeAsync(string url)
+    {
+        Diag.Log("probe: url=" + url);
+        var series = await _series.ScanSeriesAsync(url);
+        var result = series.Result;
+        Diag.Log("probe: series ok=" + series.Ok + " kind=" + series.Kind + " why=" + series.Message);
+        if (result is not null)
+        {
+            Diag.Log("probe: page=" + result.PageTitle + " seriesUrl=" + result.SeriesUrl + " seasons=" + result.Seasons.Count
+                     + " source=" + result.SeasonSource + " episodes=" + result.Episodes.Count + " active=" + result.ActiveEpisodeUrl.Length);
+            foreach (var season in result.Seasons.Take(8))
+                Diag.Log("probe: season name='" + season.Name + "' number=" + season.Number + " index=" + season.Index + " selected=" + season.Selected + " url=" + season.Url);
+            foreach (var episode in result.Episodes.Take(5))
+                Diag.Log("probe: episode number=" + episode.Number + " numbered=" + episode.Numbered + " title='" + episode.Title + "' url=" + episode.Url);
+            if (result.Episodes.Count > 0)
+            {
+                var scan = await _site.ScanAsync(result.Episodes[0].Url);
+                Diag.Log("probe: episode page ok=" + scan.Ok + " kind=" + scan.Kind + " why=" + scan.Message
+                         + " links=" + (scan.Result?.Links.Count ?? 0));
+            }
+        }
+        var single = await _site.ScanAsync(url);
+        Diag.Log("probe: single ok=" + single.Ok + " kind=" + single.Kind + " why=" + single.Message
+                 + " links=" + (single.Result?.Links.Count ?? 0) + " title=" + (single.Result?.Title ?? ""));
+    }
+
     private async Task PickerDiagnosticAsync()
     {
         ShowPage("settings");
