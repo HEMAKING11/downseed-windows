@@ -204,13 +204,14 @@ public sealed partial class ShellView : UserControl
             if (grid.ColumnDefinitions.Count < 9) continue;
             var vm = _rows[i];
             var paused = vm.Row.State is DownloadState.Paused or DownloadState.Pausing;
-            // The words take the room from the bar, not from the row: the total width stays the same, so
-            // nothing is pushed off the edge of a narrow window.
+            var wide = Root.ActualWidth >= 1200;
+            // The words take the room the bar would have used, so the row keeps its width and nothing is
+            // pushed off a narrow window. The percent stays either way; in a wide window the bar stays too.
             grid.ColumnDefinitions[7].Width = paused
                 ? new GridLength(140)
                 : Root.ActualWidth < 1100 ? new GridLength(0) : new GridLength(64);
             grid.ColumnDefinitions[4].Width = paused
-                ? new GridLength(96)
+                ? (wide ? new GridLength(140) : new GridLength(0))
                 : Root.ActualWidth < 1000 ? new GridLength(0) : new GridLength(140);
             if (FindInGrid(grid, "StateWordText") is not TextBlock words) continue;
             words.Text = vm.StateWord;
