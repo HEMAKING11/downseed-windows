@@ -1911,14 +1911,23 @@ public sealed class DownloadManager : IDownloadEngine
         job.ChunkHashes.Clear();
     }
 
-    /// <summary>The part file, preallocated to its final length so a region never written still has the right size.</summary>
+    /// <summary>
+    /// The part file, preallocated to its final length so a region never written still has the right size.
+    ///
+    /// A start that means to begin again really does begin again. This used to shorten the file only when a length
+    /// was named, and the single-connection start names none - so a re-download wrote over the old part from byte
+    /// zero without cutting it. If the file the server serves now is shorter than the part already was, the old
+    /// tail stayed on the end: a finished file with the end of a previous download inside it, and nothing on the
+    /// row saying so. A shorter file on a re-download is exactly the case that produces it.
+    /// </summary>
     private static FileStream OpenPart(Job job, bool truncate, long length = -1)
     {
         try
         {
             var stream = new FileStream(job.PartPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.Read,
                 64 * 1024, FileOptions.Asynchronous | FileOptions.RandomAccess);
-            if (truncate && length >= 0 && stream.Length != length) stream.SetLength(length);
+            long want = truncate ? Math.Max(0, length) : -1;
+            if (want >= 0 && stream.Length != want) stream.SetLength(want);
             return stream;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or PathTooLongException
@@ -2518,6 +2527,12 @@ public sealed class DownloadManager : IDownloadEngine
     /// </summary>
     private bool CountFailedAttempt(Job job, string noteCode, string why, DateTimeOffset now)
     {
+        // A drop that came after real bytes is a bad minute, not a row that keeps failing: the counter goes back to
+        // the first rung. This is the Python engine's own line - `attempts = 0 if self._made_progress(job, got)
+        // else attempts + 1` - and without it a row that dropped once an hour climbed the ladder all afternoon and
+        // then sat for an hour after a single drop. The lifetime drop count below and the no-progress clock are
+        // untouched: those are what end a row that really is getting nowhere.
+        if (job.BytesDone > job.RunBytes0) job.Attempt = 0;
         job.Attempt++;
         job.Drops++;
         if (job.Drops >= RetryLadder.MaxDropsPerJob)
