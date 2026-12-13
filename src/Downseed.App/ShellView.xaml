@@ -203,12 +203,12 @@
                                HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                Foreground="{StaticResource TextSecondary}" />
 
-                    <Grid Grid.Column="4" Height="3" VerticalAlignment="Center"
+                    <Grid Grid.Column="4" Height="6" VerticalAlignment="Center"
                           Visibility="{x:Bind ShowEmptyTrack, Mode=OneWay, Converter={StaticResource BoolToVis}}">
                       <Border Background="{StaticResource TrackEmpty}" CornerRadius="2" />
                     </Grid>
 
-                    <Grid Grid.Column="4" Height="3" VerticalAlignment="Center"
+                    <Grid Grid.Column="4" Height="6" VerticalAlignment="Center"
                           Visibility="{x:Bind ShowProgressBar, Mode=OneWay, Converter={StaticResource BoolToVis}}">
                       <Border Background="{StaticResource TrackFill}" CornerRadius="2" />
                       <Grid>
@@ -221,10 +221,10 @@
                     </Grid>
 
                     <!-- Verifying has no length: a 30% segment slides, so a two-minute check never looks frozen. -->
-                    <Grid Grid.Column="4" Height="3" VerticalAlignment="Center"
+                    <Grid Grid.Column="4" Height="6" VerticalAlignment="Center"
                           Visibility="{x:Bind ShowVerifyingBar, Mode=OneWay, Converter={StaticResource BoolToVis}}">
                       <Border Background="{StaticResource TrackFill}" CornerRadius="2" />
-                      <ProgressBar IsIndeterminate="True" Height="3" BorderThickness="0" CornerRadius="2"
+                      <ProgressBar IsIndeterminate="True" Height="6" BorderThickness="0" CornerRadius="2"
                                    AutomationProperties.Name="{x:Bind ProgressAutomationName, Mode=OneWay}"
                                    Foreground="{StaticResource Accent}" Background="Transparent" />
                     </Grid>

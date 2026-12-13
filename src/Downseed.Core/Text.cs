@@ -59,12 +59,14 @@ public sealed class Text
             var waiting = t.Waiting > 0 ? t.Waiting.ToString(CultureInfo.InvariantCulture) + (IsArabic ? " في الانتظار" : " waiting") : "";
             parts.Add(active.Length > 0 && waiting.Length > 0 ? active + " · " + waiting : active + waiting);
         }
-        // No prefix on the size: the time-left piece already says «باقي», and a line that says it twice reads as a
-        // stutter in a language where it is one word.
-        if (t.RemainingBytes > 0) parts.Add(Fmt.Size(t.RemainingBytes, Language));
+        // Five pieces, and each one earns its place: what is moving, what is waiting, what is left, how fast, how
+        // long. The percent is not one of them - every row already carries its own, and six pieces on the busiest
+        // line on the screen is one too many. The size says «الباقي» and the clock says nothing, so the word is
+        // said once.
+        if (t.RemainingBytes > 0)
+            parts.Add((IsArabic ? "الباقي " : "") + Fmt.Size(t.RemainingBytes, Language) + (IsArabic ? "" : " left"));
         if (t.SpeedBytesPerSecond > 0) parts.Add(Fmt.Speed(t.SpeedBytesPerSecond, Language) + (IsArabic ? "/ث" : "/s"));
-        if (t.TimeLeft is { } left) { var eta = Fmt.Eta(left, Language); if (eta.Length > 0) parts.Add(eta); }
-        if (t.Percent > 0 && t.Percent < 1) parts.Add(Fmt.Percent(t.Percent));
+        if (t.TimeLeft is { } left && left.TotalSeconds >= 1) parts.Add(Fmt.Clock(left));
         return string.Join(" · ", parts);
     }
 
@@ -578,6 +580,15 @@ public static class Fmt
         if (t.TotalHours >= 1) body = ((int)t.TotalHours).ToString(Inv) + ":" + t.Minutes.ToString("00", Inv) + ":" + t.Seconds.ToString("00", Inv);
         else body = t.Minutes.ToString(Inv) + ":" + t.Seconds.ToString("00", Inv);
         return lang == UiLanguage.Arabic ? "باقي " + body : body + " left";
+    }
+
+    /// <summary>The duration alone, m:ss or h:mm:ss, for a line that has already said what it is counting down.</summary>
+    public static string Clock(TimeSpan remaining)
+    {
+        var t = remaining;
+        return t.TotalHours >= 1
+            ? ((int)t.TotalHours).ToString(Inv) + ":" + t.Minutes.ToString("00", Inv) + ":" + t.Seconds.ToString("00", Inv)
+            : t.Minutes.ToString(Inv) + ":" + t.Seconds.ToString("00", Inv);
     }
 
     public static string Percent(double progress01) => ((int)Math.Round(Math.Clamp(progress01, 0, 1) * 100, MidpointRounding.AwayFromZero)).ToString(Inv) + "%";

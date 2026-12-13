@@ -74,8 +74,9 @@ public class QueueMathTests
         var line = text.QueueLine(moving);
         Assert.Contains("شغال", line);
         Assert.Contains("كيلو", line);              // the remaining size is on the line
-        Assert.DoesNotContain("الباقي", line);        // and the word for it is said once, by the time-left piece
+        Assert.Equal(1, line.Split("الباقي").Length - 1);   // and the word is said exactly once
+        Assert.DoesNotContain(" · 0%", line);
         Assert.Contains("50%", line);
-        Assert.DoesNotContain(" · 0%", line);   // a zero percent beside a moving row is the lie this line avoids
+
     }
 }
