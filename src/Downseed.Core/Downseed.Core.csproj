@@ -1,6 +1,6 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
-
   <ItemGroup>
+    <ProjectReference Include="..\Downseed.Copy\Downseed.Copy.csproj" />
     <ProjectReference Include="..\Downseed.Engine\Downseed.Engine.csproj" />
   </ItemGroup>
 

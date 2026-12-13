@@ -1,5 +1,6 @@
-using System.Text.RegularExpressions;
+﻿using System.Text.RegularExpressions;
 using Downseed.Core;
+using Downseed.Copy;
 using Xunit;
 
 namespace Downseed.Core.Tests;
@@ -15,7 +16,7 @@ public class CatalogueFormatTests
     private static string RepoRoot()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "src", "Downseed.Core", "Text.cs")))
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "src", "Downseed.Copy", "Text.cs")))
             dir = dir.Parent;
         Assert.NotNull(dir);
         return dir!.FullName;
