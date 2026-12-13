@@ -92,6 +92,21 @@ public sealed record DownloadRequest
     public long SizeTolerance { get; init; }
 }
 
+/// <summary>
+/// Whether this job's bytes can be continued after a stop. A property of the job, not of the reason it stopped:
+/// NoteCode carries the latest reason and a later stop overwrites it, which is how a window ended up offering
+/// "keep the bytes" for a file the engine could only fetch again from zero.
+/// </summary>
+public enum ResumeState
+{
+    /// <summary>Nothing has been learned yet: no probe, no plan. Not an answer, so a window must not promise either way.</summary>
+    Unknown,
+    /// <summary>The bytes on disk can be continued: a chunk plan and a strong validator from the server.</summary>
+    Possible,
+    /// <summary>They cannot: a single-connection file, no chunk plan, the part is gone, or the row is finished.</summary>
+    Impossible,
+}
+
 /// <summary>One diagnostic line: which download, which attempt, which host, what happened and why.</summary>
 public sealed record EngineDiagnostic(string DownloadId, int Attempt, string Host, string Event, string Detail);
 
@@ -99,6 +114,14 @@ public sealed record EngineSettings
 {
     public string Folder { get; init; } = "";
     public int FilesAtOnce { get; init; } = 2;
+    /// <summary>
+    /// How many connections one file may use, when the person has set a number. 0 (the default) lets the policy
+    /// choose, which is what the engine did before there was a setting.
+    ///
+    /// A ceiling, never a promise: the value is clamped to 1..4, and the connection policy still comes down a
+    /// step when a host refuses, so a file asked for four connections on a host that only takes two gets two.
+    /// </summary>
+    public int ConnectionsPerFile { get; init; }
     public long SpeedLimitBytesPerSecond { get; init; }
 
     /// <summary>
@@ -149,9 +172,30 @@ public sealed record DownloadRow
     /// page, after a real 404/410 answer and a refresh that was spent or returned the same dead address.
     /// </summary>
     public int HttpStatus { get; init; }
+    /// <summary>
+    /// The outcome of the last attempt to move this row to another folder (by AddAsync or RetargetAsync): empty when
+    /// none was made, "retargeted" when it was moved and started, otherwise retarget_not_allowed,
+    /// retarget_folder_unusable (the new folder could not be made or written) or retarget_not_saved (the queue file
+    /// could not be written, so nothing changed). A start failure after "retargeted" shows up as the row's own reason.
+    /// </summary>
+    public string RetargetCode { get; init; } = "";
+    /// <summary>Exception type and HResult (or the redacted queue-write error) behind RetargetCode. No paths.</summary>
+    public string RetargetDetail { get; init; } = "";
     /// <summary>Arabic sentence naming the real cause. Empty when nothing went wrong.</summary>
     public string ReasonArabic { get; init; } = "";
 
+    /// <summary>
+    /// Where this row's bytes are while it runs: the .part file inside its own folder. Empty when there is no part
+    /// file yet, which is itself an answer - a row that has never opened one has nothing to continue from.
+    /// </summary>
+    public string PartPath { get; init; } = "";
+
+    /// <summary>
+    /// Whether the bytes on disk can be continued. Computed from the job itself - the mode, the chunk plan and the
+    /// validator - and never from NoteCode, so a later stop cannot erase the fact. A window that offers "keep the
+    /// bytes that are there" asks this first.
+    /// </summary>
+    public ResumeState Resume { get; init; } = ResumeState.Unknown;
     /// <summary>The connection is held and has sent nothing: a state, not a stop.</summary>
     public bool Stalled { get; init; }
     /// <summary>
@@ -294,3 +338,23 @@ public interface IDownloadEngine : IAsyncDisposable
 
     void SetLinkResolver(ILinkResolver? resolver);
 }
+
+/// <summary>The answer to a request to save a blocked row somewhere else. Ok false means nothing changed.</summary>
+public sealed record RetargetResult(bool Ok, string Code, string ReasonArabic, string Detail = "");
+
+/// <summary>
+/// What a restart did. <c>Kept</c> says whether the bytes already on the disk were kept, so the window can tell
+/// the person which of the two presses it performed without reading the row afterwards.
+/// </summary>
+public sealed record RestartResult(bool Ok, string Code, string ReasonArabic, bool Kept, string Detail = "");
+
+/// <summary>
+/// What a bulk action did, in numbers the window can say out loud: how many rows it touched, how many it left
+/// alone, the first row it left, and how many partial files a clear left on the disk.
+/// </summary>
+public sealed record BulkResult(int Affected, int Skipped = 0, string FirstSkippedId = "", int PartsKept = 0);
+
+public enum AddPlanKind { New, SameAsExisting, RetargetsBlockedRow }
+
+/// <summary>What an add would do, decided without changing anything: a new row, the existing row, or the existing blocked row moved to the requested folder.</summary>
+public sealed record AddPlan(AddPlanKind Kind, string ExistingId, bool WouldRetarget);
