@@ -75,6 +75,8 @@ public sealed class MirrorSwitchTests
         Assert.Equal(new[] { "File-Up", "Samaup" }, marks.Select(m => m.Label).ToArray());
         Assert.Equal(3, done.MirrorIndex);
         Assert.Equal("Samaup", done.MirrorLabel);
+        // The move's sentence is built from two values, and both are on the row for the window's own copy.
+        Assert.Equal("Samaup", done.NoteValues["to"]);
 
         var landed = await File.ReadAllBytesAsync(done.FinalPath);
         Assert.Equal(Convert.ToHexString(SHA256.HashData(body)), Convert.ToHexString(SHA256.HashData(landed)));
@@ -126,6 +128,8 @@ public sealed class MirrorSwitchTests
         var ended = await WaitFor(manager, row.Id, r => r.State == DownloadState.Failed, 60);
         Assert.Equal("all_mirrors_tried", ended.ReasonCode);
         Assert.Contains("1", ended.ReasonArabic);
+        // The count is on the row as a value, not only inside the sentence the engine rendered.
+        Assert.Equal("1", ended.NoteValues["tried"]);
     }
 
     [Fact]
@@ -169,12 +173,33 @@ public sealed class MirrorSwitchTests
         await manager.StartAsync();
 
         var row = await manager.AddAsync(new DownloadRequest { PageUrl = Page, Quality = "720p", Title = "film", Folder = folder });
-        var ended = await WaitFor(manager, row.Id, r => r.State == DownloadState.Failed, 60);
+        var ended = await WaitFor(manager, row.Id, r => r.State is DownloadState.Paused or DownloadState.Failed, 60);
 
-        // The row does not move onto the gate: no switch, and no claim that the servers were tried.
+        // The row does not move onto the gate, and it does not claim the servers were tried. It is not a file that is
+        // gone either: the file is one hand's work away, so the row stops paused, says so, keeps the address a person
+        // would open, and offers no press - the press it needs is on the site's own page.
+        Assert.Equal(DownloadState.Paused, ended.State);
+        Assert.Equal("needs_the_person", ended.ReasonCode);
         Assert.NotEqual("mirror_moved", ended.ReasonCode);
         Assert.NotEqual("all_mirrors_tried", ended.ReasonCode);
-        Assert.Equal("file_gone_404", ended.ReasonCode);
+        Assert.Equal("https://frdl.my/s5ljc0rzpkhl", ended.ManualUrl);
+        Assert.Equal("سيرفر 1", ended.ManualLabel);
+        Assert.False(ended.CanResume);
+
+        // And the press the window refuses to offer does nothing: not one more request, not a different reason.
+        await manager.ResumeAsync(row.Id);
+        await Task.Delay(300);
+        var afterPress = manager.Get(row.Id)!;
+        Assert.Equal("needs_the_person", afterPress.ReasonCode);
+        Assert.Equal(DownloadState.Paused, afterPress.State);
+        Assert.Equal(1, mirrors.Calls);
+
+        // A bulk resume counts it as skipped, not as resumed.
+        var bulk = await manager.ResumeAllAsync();
+        Assert.Equal(0, bulk.Affected);
+        Assert.Equal(1, bulk.Skipped);
+        Assert.Equal(row.Id, bulk.FirstSkippedId);
+        Assert.Equal(1, mirrors.Calls);
     }
 
     private static async Task<DownloadRow> WaitFor(DownloadManager manager, string id, Func<DownloadRow, bool> match, int seconds)

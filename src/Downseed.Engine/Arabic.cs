@@ -179,6 +179,17 @@ public static class Arabic
     /// A code with no sentence returns the code itself: a caller that sees a code in the window knows the
     /// catalogue is missing an entry, which is better than a sentence nobody wrote.
     /// </summary>
+    /// <summary>
+    /// A finished sentence and the values that filled it, so the row can carry both. The engine renders its own
+    /// Arabic, but the window has its own catalogue with the same placeholder names and needs the values to fill
+    /// its copy; a row that carried only the finished string left every placeholder in that catalogue empty.
+    /// </summary>
+    public readonly record struct Phrase(string Sentence, IReadOnlyList<(string Key, string Value)> Values);
+
+    /// <summary>The sentence for a code, with the values it was given, kept so the row can publish them.</summary>
+    public static Phrase Say(string code, params (string Key, string Value)[] values)
+        => new(Sentence(code, values), values);
+
     public static string Sentence(string code, params (string Key, string Value)[] values)
     {
         if (string.IsNullOrEmpty(code)) return "";

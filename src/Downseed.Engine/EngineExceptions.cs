@@ -77,7 +77,15 @@ internal sealed class BadCopyException : EngineException
 /// <summary>The folder, the disk or the name cannot take this file.</summary>
 internal sealed class FolderException : EngineException
 {
-    public FolderException(string code, string arabicWhy) : base("folder: " + code, code, arabicWhy) { }
+    public FolderException(string code, string arabicWhy, params (string Key, string Value)[] values)
+        : base("folder: " + code, code, arabicWhy)
+    {
+        Values = values;
+    }
+
+    /// <summary>The values behind the sentence - the folder, or what is needed and what is free - so the row can
+    /// publish them for a window that fills its own copy.</summary>
+    public IReadOnlyList<(string Key, string Value)> Values { get; }
 }
 
 /// <summary>

@@ -244,6 +244,12 @@ public sealed record DownloadRow
     public int? RetryInSeconds { get; init; }
 
     /// <summary>
+    /// The values behind the row's reason, keyed by the placeholder names both catalogues use. Empty when the reason
+    /// carries none. A window with its own copy fills its placeholders from here instead of dropping them.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> NoteValues { get; init; } = new Dictionary<string, string>();
+
+    /// <summary>
     /// The address a person has to open, when the row stopped at a server only they can finish. Empty on every other
     /// row. Nothing renders it yet: a control for it is not decided, and the row says the sentence only.
     /// </summary>
