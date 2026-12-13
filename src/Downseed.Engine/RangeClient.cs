@@ -152,7 +152,7 @@ internal sealed class RangeClient : IDisposable
                 return last;
             }
             if (status is 429 or 503)
-                throw new BusyException(status, RetryAfter(resp));
+                throw new BusyException(status, RetryAfter(resp), RawRetryAfter(resp));
             if (status is 416)
                 throw new RangeLostException("the server answered 416 to a one-byte range probe");
             if (status is 404 or 410)
@@ -180,15 +180,22 @@ internal sealed class RangeClient : IDisposable
                && values.Any(v => v.Contains("challenge", StringComparison.OrdinalIgnoreCase));
     }
 
+    /// <summary>
+    /// The host's own not-before, exactly as it said it and never shortened. A value too large to schedule is
+    /// handled by the caller (parked, no automatic restart), not clamped here: clamping it would send early.
+    /// </summary>
+    /// <summary>The Retry-After header as it arrived, unparsed. Empty when the host sent none.</summary>
+    public static string RawRetryAfter(HttpResponseMessage resp) =>
+        resp.Headers.TryGetValues("Retry-After", out var values) ? string.Join(", ", values) : "";
+
     public static TimeSpan? RetryAfter(HttpResponseMessage resp)
     {
         var ra = resp.Headers.RetryAfter;
-        if (ra?.Delta is { } delta) return delta > TimeSpan.FromSeconds(300) ? TimeSpan.FromSeconds(300) : delta;
+        if (ra?.Delta is { } delta) return delta < TimeSpan.Zero ? TimeSpan.Zero : delta;
         if (ra?.Date is { } date)
         {
             var wait = date - DateTimeOffset.UtcNow;
-            if (wait < TimeSpan.Zero) return TimeSpan.Zero;
-            return wait > TimeSpan.FromSeconds(300) ? TimeSpan.FromSeconds(300) : wait;
+            return wait < TimeSpan.Zero ? TimeSpan.Zero : wait;
         }
         return null;
     }

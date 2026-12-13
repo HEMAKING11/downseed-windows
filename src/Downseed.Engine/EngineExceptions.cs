@@ -32,15 +32,22 @@ internal sealed class RefusedException : EngineException
 /// <summary>The edge is busy (429/503 or a refusal of the parts): short ladder, fewer connections.</summary>
 internal sealed class BusyException : EngineException
 {
-    public BusyException(int status, TimeSpan? retryAfter)
+    public BusyException(int status, TimeSpan? retryAfter, string rawRetryAfter = "")
         : base($"busy {status}", "busy", status.ToString())
     {
         Status = status;
         RetryAfter = retryAfter;
+        RawRetryAfter = rawRetryAfter;
     }
 
     public int Status { get; }
     public TimeSpan? RetryAfter { get; }
+    /// <summary>
+    /// The Retry-After header exactly as it arrived, before any parsing. The engine's own value is derived from it,
+    /// and a difference between the two is the only way to tell a host that said something odd from an engine that
+    /// read it wrong - which is why it is carried this far.
+    /// </summary>
+    public string RawRetryAfter { get; }
 }
 
 /// <summary>The object cannot continue from where it stopped: the whole file is fetched again.</summary>
@@ -73,6 +80,17 @@ internal sealed class FolderException : EngineException
     public FolderException(string code, string arabicWhy) : base("folder: " + code, code, arabicWhy) { }
 }
 
+/// <summary>
+/// The file on the server is a different file for the second time. The first change is thrown away and fetched
+/// again; the second one stops the row and says so, because a file that keeps moving is not a connection having a
+/// bad minute. Ported from the Python engine, where _ChangedAtEnd stops with changed_at_end_twice and clears the
+/// restart time; the port kept the flag and dropped the reader, so the sentence could never be reached.
+/// </summary>
+internal sealed class StaleException : EngineException
+{
+    public StaleException() : base("the file changed twice", "changed_at_end_twice", "تغيّر الملف مرتين") { }
+}
+
 /// <summary>Internal: the job was asked to stop. Never reaches a row.</summary>
 internal sealed class PausedSignal : Exception
 {
@@ -98,4 +116,11 @@ internal sealed class ChallengeException : EngineException
     }
 
     public int Status { get; }
+}
+
+/// <summary>The address in hand belongs to a host that asked for time: nothing is sent to it before that time.</summary>
+internal sealed class NotBeforeException : EngineException
+{
+    public NotBeforeException(DateTimeOffset until) : base("host asked for time", "host_asked_wait", "") => Until = until;
+    public DateTimeOffset Until { get; }
 }

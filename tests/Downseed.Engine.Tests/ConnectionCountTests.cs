@@ -1,0 +1,104 @@
+using Downseed.Engine;
+using Xunit;
+
+namespace Downseed.Engine.Tests;
+
+/// <summary>
+/// The connection count is one number, four, and only a refusal moves it. There used to be a climb from four to
+/// eight, one connection per window; it was measured dead - the count can only change between waves of chunks, so
+/// on a real link the file finishes while the climb is still waiting for its second chance. What is left is the
+/// step-down a refusing host earns, and the recovery that keeps a bad five minutes from lasting the session.
+/// </summary>
+public sealed class ConnectionCountTests
+{
+    private static string NewFolder()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "downseed-conn-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(dir);
+        return dir;
+    }
+
+    [Fact]
+    public void Four_connections_and_no_window_moves_the_count()
+    {
+        var policy = new ConnPolicy();
+        Assert.Equal(ConnPolicy.Start, policy.Target);
+        for (int i = 0; i < 20; i++) policy.Observe(rate: 4 * 1024 * 1024 * (i + 1));
+        Assert.Equal(ConnPolicy.Start, policy.Target);
+        Assert.Equal(0, policy.Added);   // nothing was ever added on the strength of a fast window
+        // The effective count is the target under the host's ceiling, and a healthy host's ceiling is above it.
+        Assert.Equal(ConnPolicy.Start, Math.Min(policy.Target, policy.CapFor("cdn.example")));
+    }
+
+    [Fact]
+    public void A_refusing_host_is_asked_for_fewer_and_never_below_one()
+    {
+        var policy = new ConnPolicy();
+        Assert.Equal(3, policy.Refused("cdn.example"));
+        Assert.Equal(2, policy.Refused("cdn.example"));
+        Assert.Equal(1, policy.Refused("cdn.example"));
+        // One connection is the floor: a download must always be able to make progress, however rude the host.
+        Assert.Equal(1, policy.Refused("cdn.example"));
+        Assert.Equal(1, policy.Refused("cdn.example"));
+        Assert.Equal(1, policy.CapFor("cdn.example"));
+        // Another host's own ceiling is untouched by this one's behaviour (the count itself belongs to the job,
+        // and each job has its own policy).
+        Assert.Equal(ConnPolicy.Max, policy.CapFor("other.example"));
+    }
+
+    [Fact]
+    public void The_count_comes_back_when_the_host_answers_again()
+    {
+        var policy = new ConnPolicy();
+        Assert.Equal(3, policy.Refused("cdn.example"));
+        Assert.Equal(2, policy.Refused("cdn.example"));
+        Assert.Equal(2, Math.Min(policy.Target, policy.CapFor("cdn.example")));
+        Assert.Equal(ConnPolicy.Start, policy.Recovered("cdn.example"));
+        Assert.Equal(ConnPolicy.Start, Math.Min(policy.Target, policy.CapFor("cdn.example")));
+    }
+
+    [Fact]
+    public void One_finished_file_restores_the_host_that_refused_before()
+    {
+        var folder = NewFolder();
+        var hosts = new HostProfiles(Path.Combine(folder, "hosts.json"));
+        // One refusal is not a measurement: the same count has to be refused three times before it is written down.
+        hosts.Refused("cdn.example", 4);
+        hosts.Refused("cdn.example", 4);
+        Assert.Equal(ConnPolicy.Max, hosts.Cap("cdn.example"));
+        hosts.Refused("cdn.example", 4);
+        Assert.Equal(3, hosts.Cap("cdn.example"));
+
+        // The host answers a whole file: back to the count every transfer uses, not one step per three successes.
+        Assert.Equal(ConnPolicy.Start, hosts.Succeeded("cdn.example"));
+        Assert.Equal(ConnPolicy.Start, hosts.Cap("cdn.example"));
+    }
+
+    [Fact]
+    public async Task A_healthy_host_runs_at_four_connections_end_to_end()
+    {
+        var body = TestMedia.Mp4(mediaBytes: 64 * 1024 * 1024);
+        await using var server = new FakeFileServer(body) { ThrottleBytesPerSecond = 8 * 1024 * 1024 };
+        var folder = NewFolder();
+        var queue = Path.Combine(folder, "queue.json");
+        await using var manager = new DownloadManager(new EngineSettings { Folder = folder, QueueFile = queue }, queue);
+        await manager.StartAsync();
+
+        var row = await manager.AddAsync(new DownloadRequest { Url = server.UrlFor("big.mp4"), Title = "big", Folder = folder });
+        int peak = 0;
+        var deadline = DateTime.UtcNow.AddSeconds(120);
+        while (DateTime.UtcNow < deadline)
+        {
+            var r = manager.Get(row.Id)!;
+            if (r.ActiveConnections > peak) peak = r.ActiveConnections;
+            if (r.State is DownloadState.Done or DownloadState.Failed) break;
+            await Task.Delay(10);
+        }
+        var done = manager.Get(row.Id)!;
+        Assert.Equal(DownloadState.Done, done.State);
+        Assert.Equal(0, done.Attempt);
+        // 64 MB at a 4 MB floor and a 16 MB cap is four chunks of 16 MB: four connections, and never more.
+        Assert.InRange(peak, 1, ConnPolicy.Start);
+        Assert.True(peak >= 2, "a 64 MB file over a healthy host used " + peak + " connection(s)");
+    }
+}
