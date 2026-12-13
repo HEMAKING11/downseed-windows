@@ -287,6 +287,12 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     private string WithServerMark(string sentence)
         => ServerMark.Length > 0 && !sentence.Contains(ServerMark) ? sentence + " · " + ServerMark : sentence;
 
+    /// <summary>
+    /// The colour the reason sentence is painted in: red for a failure, ordinary text for a row that is not broken.
+    /// A gate stop is a fact about the page, not an error in the app, and red would make the row read as broken.
+    /// </summary>
+    public string ReasonTone => _row.ReasonCode == "needs_the_person" ? "normal" : "error";
+
     /// <summary>error | done | normal. The row paints one accent for errors and nothing else.</summary>
     public string StatusTone => _row.State switch
     {
@@ -336,6 +342,10 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         // Interrupted is not a wall the person has to get around: the machine stopped the row, and the press it
         // waits for is the same Continue a pause waits for.
         DownloadState.Paused or DownloadState.Pausing when IsInterrupted => "resume",
+        // A row waiting on a person is not waiting on a press: the only press that helps is on the site's own page,
+        // which this build does not offer. A retry here would walk back into the same gate and print the same
+        // sentence, so the row offers nothing rather than something that cannot work.
+        DownloadState.Paused when _row.ReasonCode == "needs_the_person" => "",
         // A paused row that carries a reason was stopped by something the person has to fix - a blocked save
         // path, a name with no room. Resume would walk back into the same wall; the honest action is a retry.
         DownloadState.Paused or DownloadState.Pausing when _row.ReasonCode.Length > 0 => "retry",
@@ -621,7 +631,7 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         nameof(SpeedText), nameof(EtaText), nameof(HasSpeed), nameof(HasEta), nameof(StatusText), nameof(StatusTone),
         nameof(ShowPause), nameof(ShowResume), nameof(ShowRetry), nameof(ShowCancel), nameof(ShowOpenFolder),
         nameof(ShowProgressBar), nameof(ShowEmptyTrack), nameof(HasReasonRegion), nameof(StateWord), nameof(HasStateWord), nameof(BarFraction), nameof(IsActive), nameof(AttemptText), nameof(HasAttempt), nameof(ReasonText), nameof(HasReason),
-        nameof(PosterUrl), nameof(HasPoster), nameof(PosterLetter), nameof(EpisodeLabel), nameof(HasEpisodeLabel), nameof(Folder),
+        nameof(ReasonTone), nameof(PosterUrl), nameof(HasPoster), nameof(PosterLetter), nameof(EpisodeLabel), nameof(HasEpisodeLabel), nameof(Folder),
         nameof(PrimaryAction), nameof(HasPrimaryAction), nameof(CanPickAnotherQuality), nameof(IsPauseAction), nameof(IsRetryAction), nameof(PrimaryGlyphTone), nameof(PrimaryGlyph), nameof(StateGlyph), nameof(HasStateGlyph), nameof(ShowPausedBars), nameof(StateGlyphTone), nameof(PercentOrEmpty), nameof(HasPercent), nameof(HasMeta), nameof(PrimaryActionName), nameof(ProgressAutomationName), nameof(ShowVerifyingBar), nameof(VerifyingText), nameof(FileGone), nameof(HasVerifyingText), nameof(MetaText), nameof(MetaLine), nameof(RowAccessibleName), nameof(ServerMark), nameof(HasServerMark), nameof(RetryText), nameof(HasRetryCountdown), nameof(RetrySecondsLeft),
     };
 

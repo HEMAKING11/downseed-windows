@@ -617,7 +617,7 @@ public class ManualGateRowWordsTests
         State = DownloadState.Paused,
         StatusKey = "paused",
         ReasonCode = "needs_the_person",
-        ReasonArabic = "الملف ده مش بينزل على طول من هنا؛ السيرفر بيطلب إن حد يفتح اللينك وينزّله بنفسه",
+        ReasonArabic = "مش بينزل من هنا؛ افتح اللينك ونزّله بنفسك.",
         ManualUrl = "https://gate.example/landing/7",
         ManualLabel = "File-Up",
         CanResume = false,
@@ -627,7 +627,7 @@ public class ManualGateRowWordsTests
     public void Arabic_says_the_file_needs_the_person_and_not_that_servers_were_tried()
     {
         var words = Vm(UiLanguage.Arabic).ReasonText;
-        Assert.Contains("وينزّله", words);
+        Assert.Contains("ونزّله بنفسك", words);
         Assert.DoesNotContain("جرّبنا", words);
         Assert.DoesNotContain("سيرفرات", words);
     }
@@ -636,7 +636,7 @@ public class ManualGateRowWordsTests
     public void English_says_the_same_thing_and_never_mentions_trying_servers()
     {
         var words = Vm(UiLanguage.English).ReasonText;
-        Assert.Contains("by hand", words);
+        Assert.Contains("download it yourself", words);
         Assert.DoesNotContain("tried", words, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("every server", words, StringComparison.OrdinalIgnoreCase);
     }
@@ -647,6 +647,25 @@ public class ManualGateRowWordsTests
         var vm = Vm(UiLanguage.Arabic);
         Assert.False(vm.ShowResume);
         Assert.False(vm.ShowRetry);
+        // No button at all: a retry here would walk back into the same gate and print the same sentence.
+        Assert.Equal("", vm.PrimaryAction);
+        Assert.False(vm.HasPrimaryAction);
+        // The menu keeps its shape - every row's menu lists the same actions and greys out what it cannot do - so the
+        // press is dead, not absent. What must not exist is a live one.
+        Assert.All(vm.MenuActions().Where(e => e.Action is "retry" or "resume" or "restart"), e => Assert.False(e.Enabled));
         Assert.Equal("https://gate.example/landing/7", vm.Row.ManualUrl);
+    }
+
+    [Fact]
+    public void The_sentence_is_not_painted_red_because_the_row_is_not_broken()
+    {
+        Assert.Equal("normal", Vm(UiLanguage.Arabic).ReasonTone);
+        // Every genuine failure keeps the error colour.
+        var failed = new DownloadRowVm(new DownloadRow
+        {
+            Id = "f1", Title = "فيلم", Quality = "1080p", State = DownloadState.Failed,
+            ReasonCode = "refused", ReasonArabic = "الموقع رفض الطلب.",
+        }, new Text(UiLanguage.Arabic));
+        Assert.Equal("error", failed.ReasonTone);
     }
 }
