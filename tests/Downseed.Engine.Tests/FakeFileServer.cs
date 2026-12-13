@@ -37,6 +37,11 @@ public sealed class FakeFileServer : IAsyncDisposable
     public bool SupportRanges { get; set; } = true;
     /// <summary>Bytes per second per connection. 0 means as fast as the loopback allows.</summary>
     public int ThrottleBytesPerSecond { get; set; }
+    /// <summary>
+    /// Answer a whole-file request chunked, with no Content-Length at all, the way a server that names no size
+    /// does. Used to check that a download is right even when nothing on the wire says how long the file is.
+    /// </summary>
+    public bool OmitContentLength { get; set; }
     /// <summary>Answer this status instead of the file, for the first N requests. 0 means never.</summary>
     public int RefuseWithStatus { get; set; }
     public int RefuseCount;   // a field: the handler decrements it across threads
@@ -140,7 +145,8 @@ public sealed class FakeFileServer : IAsyncDisposable
             if (!SupportRanges || string.IsNullOrEmpty(range))
             {
                 res.StatusCode = 200;
-                res.ContentLength64 = Body.Length;
+                if (OmitContentLength) res.SendChunked = true;
+                else res.ContentLength64 = Body.Length;
                 await WriteThrottledAsync(res, Body, 0, Body.Length, ct).ConfigureAwait(false);
                 return;
             }

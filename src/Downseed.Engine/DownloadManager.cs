@@ -1878,14 +1878,23 @@ public sealed class DownloadManager : IDownloadEngine
         job.ChunkHashes.Clear();
     }
 
-    /// <summary>The part file, preallocated to its final length so a region never written still has the right size.</summary>
+    /// <summary>
+    /// The part file, preallocated to its final length so a region never written still has the right size.
+    ///
+    /// A start that means to begin again really does begin again. This used to shorten the file only when a length
+    /// was named, and the single-connection start names none - so a re-download wrote over the old part from byte
+    /// zero without cutting it. If the file the server serves now is shorter than the part already was, the old
+    /// tail stayed on the end: a finished file with the end of a previous download inside it, and nothing on the
+    /// row saying so. A shorter file on a re-download is exactly the case that produces it.
+    /// </summary>
     private static FileStream OpenPart(Job job, bool truncate, long length = -1)
     {
         try
         {
             var stream = new FileStream(job.PartPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.Read,
                 64 * 1024, FileOptions.Asynchronous | FileOptions.RandomAccess);
-            if (truncate && length >= 0 && stream.Length != length) stream.SetLength(length);
+            long want = truncate ? Math.Max(0, length) : -1;
+            if (want >= 0 && stream.Length != want) stream.SetLength(want);
             return stream;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or PathTooLongException
