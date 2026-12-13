@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'empty for the full build; engine-tests for the engine suite alone; package for a build to try'
+        description: 'empty for the full build; engine-tests, shots, package, announce'
         default: ''
 
 concurrency:
@@ -193,6 +193,82 @@ jobs:
           name: downseed-build
           path: downseed-*-win-x64*.zip
           if-no-files-found: error
+
+  announce:
+    # A UIA client, not the app, counts the events: the app raises LiveRegionChanged for the picker's sentence and
+    # this job listens from outside the process. Two real changes, one refresh, and the count must be two.
+    needs: gates
+    if: ${{ inputs.mode == 'announce' }}
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Cache NuGet
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Publish app
+        run: dotnet publish src/Downseed.App/Downseed.App.csproj -c Release -r win-x64 -p:Platform=x64 -o publish --nologo
+
+      - name: Listen for the live region while the app raises it
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:GITHUB_WORKSPACE 'shots\announce'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $env:DOWNSEED_DIAG = $dir
+          Add-Type -AssemblyName UIAutomationClient
+          Add-Type -AssemblyName UIAutomationTypes
+
+          $events = [System.Collections.ArrayList]::new()
+          $handler = [System.Windows.Automation.AutomationEventHandler]{
+            param($sender, $e)
+            $name = ''
+            try { $name = $sender.Current.Name } catch { }
+            [void]$events.Add([pscustomobject]@{ Event = $e.EventId.ProgrammaticName; Name = $name })
+          }
+
+          $exe = (Resolve-Path publish\Downseed.exe).Path
+          $p = Start-Process -FilePath $exe -ArgumentList @('--shot', 'announce', '--shots', $dir, '--lang', 'ar') -PassThru
+
+          # Attach as soon as the window exists, then let the app run its three states.
+          $root = $null
+          for ($i = 0; $i -lt 100 -and $null -eq $root; $i++) {
+            Start-Sleep -Milliseconds 200
+            $root = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst(
+              [System.Windows.Automation.TreeScope]::Children,
+              (New-Object System.Windows.Automation.PropertyCondition(
+                [System.Windows.Automation.AutomationElement]::ProcessIdProperty, $p.Id)))
+          }
+          if ($null -eq $root) { throw 'the window never appeared to a UIA client' }
+          [System.Windows.Automation.Automation]::AddAutomationEventHandler(
+            [System.Windows.Automation.AutomationElement]::LiveRegionChangedEvent,
+            $root,
+            [System.Windows.Automation.TreeScope]::Subtree,
+            $handler)
+          Write-Host 'listening for LiveRegionChanged'
+
+          if (-not $p.WaitForExit(120000)) { $p.Kill(); throw 'the announce run did not finish' }
+          Start-Sleep -Milliseconds 500
+          [System.Windows.Automation.Automation]::RemoveAutomationEventHandler(
+            [System.Windows.Automation.AutomationElement]::LiveRegionChangedEvent, $root, $handler)
+
+          $log = Join-Path $dir 'downseed-shot.log'
+          if (Test-Path $log) {
+            Select-String -Path $log -Pattern 'announce:' | ForEach-Object { Write-Host $_.Line }
+          } else {
+            Write-Host 'no app log written'
+          }
+          Write-Host ("live region events observed: {0}" -f $events.Count)
+          foreach ($e in $events) { Write-Host ("  {0} name={1}" -f $e.Event, $e.Name) }
+          if ($events.Count -ne 2) { throw "expected two announcements for two changes, observed $($events.Count)" }
 
   build:
     # A shots or engine-tests dispatch must not also buy the full build: one dispatch, one job.

@@ -171,6 +171,20 @@ public sealed partial class ShellView : UserControl
             return;
         }
 
+        if (App.ShotPath == "announce" && App.ShotsDir is { Length: > 0 } announceDir)
+        {
+            try
+            {
+                await AnnounceMockAsync(announceDir);
+            }
+            catch (Exception ex)
+            {
+                Diag.Log("ANNOUNCE FAILED: " + ex);
+                Application.Current.Exit();
+            }
+            return;
+        }
+
         if (App.ShotPath is { Length: > 0 } path)
         {
             try
@@ -2564,6 +2578,44 @@ public sealed partial class ShellView : UserControl
         Root.Height = 768;
         Root.HorizontalAlignment = HorizontalAlignment.Left;
         Root.VerticalAlignment = VerticalAlignment.Top;
+    }
+
+    /// <summary>
+    /// The picker's success sentence, raised once and not again on a refresh. A screen reader hears this only if
+    /// the app raises LiveRegionChanged on the element that changed, so the app does the raising here and a UIA
+    /// client in the job log is what counts the events - this method only drives the states and says when.
+    /// </summary>
+    private async Task AnnounceMockAsync(string dir)
+    {
+        Directory.CreateDirectory(dir);
+        SizeWindow();
+        SeedStates();
+        ShowPage("downloads");
+        await Task.Delay(1500);
+
+        // 1. The sentence a finished picker leaves: text set, region marked, event raised.
+        var quality = "1080p";
+        BatchNote.Text = string.Format(_text["quality.queued"], quality);
+        BatchNote.Visibility = Visibility.Visible;
+        Diag.Log("announce: raising once, text=" + BatchNote.Text.Length + " chars");
+        Say(BatchNote);
+        await Task.Delay(1500);
+
+        // 2. A refresh that leaves the same sentence in place: the text does not change, so nothing is raised.
+        Diag.Log("announce: refreshing without a change");
+        RefreshEmptyState();
+        BatchNote.Text = string.Format(_text["quality.queued"], quality);
+        await Task.Delay(1500);
+
+        // 3. A second real change, so the count says two for two changes rather than one for one.
+        BatchNote.Text = string.Format(_text["quality.queued"], "720p");
+        BatchNote.Visibility = Visibility.Visible;
+        Diag.Log("announce: raising the second change");
+        Say(BatchNote);
+        await Task.Delay(1500);
+
+        Diag.Log("announce: done changes=2 refresh=1");
+        Application.Current.Exit();
     }
 
     private async Task ShotAsync(string path)
