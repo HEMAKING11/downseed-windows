@@ -53,9 +53,14 @@ public sealed partial class ShellView
         // A number, not an instant: reading HasExited the moment the box fills races a process that exits a few
         // hundred milliseconds later, and calling that a second primary would be wrong. Five seconds is generous
         // for a hand-over that has already happened; anything still alive then is a second app.
+        // The queue file both instances would share: the smoke gives each launch the same folder, so this is the
+        // one file a second writer would write. Length and timestamp only - never the path in the log.
+        var queueFile = Path.Combine(dir, "queue.json");
+        var queueBefore = QueueState(queueFile);
         var waited = System.Diagnostics.Stopwatch.StartNew();
         var handedOverExited = second is null || second.WaitForExit(5000);
         waited.Stop();
+        var queueAfter = QueueState(queueFile);
         Check("the exe that handed over the link exits", handedOverExited,
             "exited=" + handedOverExited + " ms=" + (handedOverExited ? waited.ElapsedMilliseconds.ToString() : "over 5000"));
         // What the surviving process actually is: a window owner, a second startup that reached the log, and
@@ -69,11 +74,10 @@ public sealed partial class ShellView
             if (File.Exists(diag)) ctors = File.ReadAllLines(diag).Count(l => l.Contains("app ctor"));
         }
         catch { }
-        var queueFile = System.IO.Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Downseed", "queue.json");
-        var queueState = File.Exists(queueFile) ? "present len=" + new FileInfo(queueFile).Length : "absent";
         Check("the surviving hand-over process owns no window", windows == 0, "processes=" + alive.Length + " windows=" + windows);
-        Check("no second app startup reached the log", ctors == 1, "ctor=" + ctors + " queue=" + queueState);
+        Check("no second app startup reached the log", ctors == 1, "ctor=" + ctors);
+        Check("the shared queue file was not rewritten while the second process lived",
+            queueBefore == queueAfter, "before=" + queueBefore + " after=" + queueAfter);
         Check("no request is made before the press", server.Requests == 0, "requests=" + server.Requests);
         await CaptureAsync(Path.Combine(dir, "handoff-1-filled.png"));
 
@@ -123,6 +127,18 @@ public sealed partial class ShellView
             Diag.Log("handoff-smoke: could not start the second instance " + ex.GetType().Name);
             return null;
         }
+    }
+
+    /// <summary>Existence, length and write time of a file, in a form that carries no path.</summary>
+    private static string QueueState(string path)
+    {
+        try
+        {
+            if (!File.Exists(path)) return "absent";
+            var info = new FileInfo(path);
+            return info.Length + " bytes written " + info.LastWriteTimeUtc.ToString("HH:mm:ss.fff") + "Z";
+        }
+        catch (Exception ex) { return "unreadable " + ex.GetType().Name; }
     }
 
     private static string Sha(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes))[..16].ToLowerInvariant();
