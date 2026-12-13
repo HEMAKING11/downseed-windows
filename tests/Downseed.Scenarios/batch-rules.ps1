@@ -1925,9 +1925,20 @@ function Run-PreflightKeepGoing {
         Start-Sleep -Seconds 2
         $primary = Get-PrimaryButton $window
         if ($null -eq $primary) { return (Finish $result 'blocked' 'the batch download button was not in the dialog') }
+        $countsBeforeTransfer = Get-StubCounts
         Invoke-Element $primary | Out-Null
 
-        # The row has to be stopped while it is still transferring, so its own pause button is what is waited for.
+        # The row has to be stopped while it is still transferring, so its own pause button is what is waited for,
+        # and only once the transfer has really started: the stub has been asked for the file and the row shows
+        # progress. Pausing before a byte exists leaves no part file and is not the S4 row.
+        $progressSeen = Wait-Until {
+            $now = Get-StubCounts
+            $asked = $null -ne $now -and $null -ne $countsBeforeTransfer -and [int]$now.file -gt [int]$countsBeforeTransfer.file
+            $shows = $false
+            foreach ($t in (Get-Texts $window)) { if ($t -and ($t.Contains('متبقي') -or $t -match '\d+\s*%' -or $t.Contains('remaining'))) { $shows = $true; break } }
+            return ($asked -and $shows)
+        } 40 300
+        $result.Metrics['progressBeforeStop'] = if ($progressSeen) { 'yes: the stub was asked for the file and the row showed progress' } else { 'no progress seen before the pause' }
         # The part file is preallocated by the engine, so its length is not the downloaded count; what matters for
         # the S4 row is that a part file is there in the row's folder after the stop.
         $pauseSeen = Wait-Until {
