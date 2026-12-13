@@ -148,8 +148,13 @@ jobs:
         shell: powershell
         run: |
           $exe = (Resolve-Path 'tests\Downseed.Scenarios\bin\Release\net8.0\Downseed.Scenarios.exe').Path
-          if (-not (Test-Path 'publish\Downseed.exe')) {
-            Write-Host 'THE APP DID NOT BUILD: the window scenarios will report themselves blocked, and nothing they say speaks for the app.'
+          # The state is printed either way. A warning that only speaks when something is wrong is read as a
+          # verdict when GitHub echoes this script back into the log, so the positive case says so too.
+          if (Test-Path 'publish\Downseed.exe') {
+            $appSha = (Get-FileHash -Algorithm SHA256 'publish\Downseed.exe').Hash.ToLower()
+            Write-Host ('app exe: present, sha ' + $appSha + ' - the window scenarios measure this build')
+          } else {
+            Write-Host 'app exe: missing - the window scenarios will report themselves blocked, and nothing they say speaks for the app'
           }
           & 'tests\Downseed.Scenarios\run-all.ps1' -PublishDir 'publish' -OutDir 'scenario-out' -ScenariosExe $exe -Only '${{ inputs.only }}' -Focus '${{ inputs.focus }}'
 

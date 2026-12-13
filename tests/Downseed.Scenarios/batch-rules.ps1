@@ -718,12 +718,14 @@ function Start-SiteStub {
                 }
                 if ($path -eq '/files/chal.mp4') {
                     $counts['chal'] = [int]$counts['chal'] + 1
-                    # The stop is made here, by what the request is, rather than by a timer the case watches: an
-                    # answer that has already written its 65,536 bytes is followed by the challenge as soon as a
-                    # request asks for the rest of the file (which is what a retry does) or by the third request
-                    # whatever it asks for. A timer lost that race once and the row stopped before writing.
+                    # The stop is made here, by what the request asks for, rather than by a timer the case watches.
+                    # The transfer opens with a Range of its own (bytes=0-), so "has a Range" is not the retry: the
+                    # retry is the request that asks for bytes at or beyond the 65,536 this server has handed out.
+                    # A request from zero is answered with the same short body, which is what puts bytes on disk.
                     $askedRest = [string]$ctx.Request.Headers['Range']
-                    $challengeNow = ([int]$counts['chalWrote'] -ge 1) -and ($askedRest -ne '' -or [int]$counts['chal'] -ge 3)
+                    $fromAsked = 0
+                    if ($askedRest -match 'bytes=(\d+)-') { $fromAsked = [int]$Matches[1] }
+                    $challengeNow = ($fromAsked -ge 65536) -or ([int]$counts['chal'] -ge 3)
                     if (-not $challengeNow) {
                         $counts['chalWrote'] = 1
                         # A short body on the first request: the bytes are written, then the body ends early.
