@@ -1975,11 +1975,17 @@ function Run-PreflightKeepGoing {
         Invoke-Element $primary | Out-Null
         # The challenge is armed only once the transfer's own first request has been answered, so that request
         # writes its bytes and the retry is the one that stops the row.
-        $firstRequestSeen = Wait-Until {
+        # The app asks for the file twice before its transfer writes anything: a probe for the size and type, then
+        # the transfer itself. The challenge is armed after both, so the transfer's own bytes are written and its
+        # retry is the request that stops the row. A fallback timer arms it anyway, and which one armed it is said.
+        $armedOn = 'nothing'
+        $seen = Wait-Until {
             $now = Get-StubCounts
-            $null -ne $now -and $null -ne $countsBeforeTransfer -and [int]$now.chal -gt [int]$countsBeforeTransfer.chal
-        } 20 250
-        $result.Metrics['transferStartedBeforeChallenge'] = if ($firstRequestSeen) { 'yes: the first transfer request was answered before the challenge was armed' } else { 'no: no transfer request was seen before arming' }
+            if ($null -eq $now -or $null -eq $countsBeforeTransfer) { return $false }
+            return ([int]$now.chal - [int]$countsBeforeTransfer.chal) -ge 2
+        } 25 250
+        if ($seen) { $armedOn = 'two file requests' } else { $armedOn = 'the fallback timer' }
+        $result.Metrics['armedAfter'] = $armedOn
         try { Invoke-WebRequest -Uri ($script:stub.Base + '/arm-chal') -UseBasicParsing -TimeoutSec 10 | Out-Null } catch { }
 
         # The row stops because the body is cut off after its bytes have landed - the doc's own easiest way - so no
