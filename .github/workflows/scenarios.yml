@@ -144,7 +144,16 @@ jobs:
         continue-on-error: true
         run: dotnet publish src/Downseed.App/Downseed.App.csproj -c Release -r win-x64 -p:Platform=x64 -o publish --nologo --no-restore
 
+      - name: The three server tiles
+        # Only this probe: what each server tile on a real episode actually answers. Nothing is asserted here;
+        # the point is the raw values on the machine the app runs on.
+        if: ${{ inputs.only == 'servers' }}
+        shell: pwsh
+        run: |
+          & 'tests\Downseed.Scenarios\live-servers.ps1' -OutDir 'scenario-out'
+
       - name: Every scenario, in order, one list
+        if: ${{ inputs.only != 'servers' }}
         shell: powershell
         run: |
           $exe = (Resolve-Path 'tests\Downseed.Scenarios\bin\Release\net8.0\Downseed.Scenarios.exe').Path
