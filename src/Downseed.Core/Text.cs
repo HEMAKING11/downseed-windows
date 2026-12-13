@@ -393,7 +393,6 @@ public sealed class Text
         "reason.no_space" => "Not enough space on the disk. Free some space or choose another folder.",
         "reason.part_delete_failed" => "The part file could not be deleted. The download was canceled and its bytes are still in its folder.",
         "reason.part_from_older_build" => "This download's part file is from an older build and cannot be resumed. Resume starts it from the beginning.",
-        "reason.part_gone_twice" => "The part file went missing twice, so it will not retry.",
         "reason.range_encoded" => "The server compressed the part. The bytes are kept, and it retries on its own.",
         "reason.range_long" => "The server's part ran past the limit. The bytes are kept, and it retries on its own.",
         "reason.range_no_header" => "The server sent no content range. The bytes are kept, and it retries on its own.",
