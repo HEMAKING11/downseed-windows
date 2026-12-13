@@ -169,15 +169,25 @@ jobs:
           Write-Host 'a save failed, the engine came back in place, one row paused, Resume finished the file, the next save landed'
 
       - name: A log a public repo can carry
+        # Always: a failed assertion is exactly the run whose log is worth reading, and a step that only runs on
+        # success throws that log away. This step also runs the scan, so nothing unsafe is uploaded either.
+        if: always()
         shell: pwsh
         run: |
           # The assertions above run on the raw log; what is printed and uploaded is redacted, because this
           # repository is public and a machine path or an address is nobody else's business.
           $dir = Join-Path $env:GITHUB_WORKSPACE 'shots\recover'
-          $raw = Get-Content (Join-Path $dir 'downseed-shot.log') -Raw
+          $raw = Get-Content (Join-Path $dir 'downseed-shot.log') -Raw -ErrorAction SilentlyContinue
+          if (-not $raw) {
+            Write-Host 'NO LOG: the mock wrote nothing to its log file, so nothing here speaks for the recovery.'
+            Set-Content (Join-Path $dir 'run.log') 'no log written'
+            exit 0
+          }
+          # The fixture's own lines only, and only their structured fields: booleans, counts, states, a port, an id.
+          # They are what says whether the restart came back as one paused row, and they carry no path or address.
+          ($raw -split "`n") | Where-Object { $_ -match 'recover-mock: ' } | ForEach-Object { Write-Host $_.Trim() }
           $safe = $raw -replace '[A-Za-z]:\\[^\s"]+', '<path>' -replace 'https?://[^\s"]+', '<address>'
           $safe | Set-Content (Join-Path $dir 'run.log')
-          Write-Host $safe
 
       - uses: actions/upload-artifact@v4
         if: always()
