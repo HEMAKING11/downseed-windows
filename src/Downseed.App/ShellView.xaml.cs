@@ -43,7 +43,10 @@ public sealed partial class ShellView : UserControl
             Directory.CreateDirectory(smokeRoot);
             _settings = new EngineSettings
             {
-                Folder = Path.Combine(smokeRoot, "out"),
+                // Named the way a person's folder is named, so a still taken from a smoke run reads as the
+                // product and not as the harness: the label shows the end of the path, and "handoff-smoke\out"
+                // in the one place a person reads their destination was the wrong thing to show.
+                Folder = Path.Combine(smokeRoot, "Downloads", "Downseed"),
                 FilesAtOnce = 1,
                 QueueFile = Path.Combine(smokeRoot, "queue.json"),
             };
