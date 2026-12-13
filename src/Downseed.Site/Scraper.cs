@@ -22,6 +22,12 @@ public sealed record QualityLink(string Quality, string DirectUrl, string Refere
     /// <summary>The host this link points at, which is what a caller reports back when the file turns out to be gone.</summary>
     public string ServerHost { get; init; } = "";
 
+    /// <summary>The server's place in the list the page named for this quality, 1-based, and how many it named.
+    /// Both 0 when the page gave no list to count.</summary>
+    public int PageIndex { get; init; }
+
+    public int PageCount { get; init; }
+
 }
 
 public sealed record ScanResult(
@@ -268,6 +274,8 @@ public sealed class Scraper
         {
             ServerLabel = info.ServerLabel,
             ServerHost = info.ServerHost,
+            PageIndex = info.PageIndex,
+            PageCount = info.PageCount,
         };
     }
 
@@ -297,7 +305,8 @@ public sealed class Scraper
         }
 
         if (link is not null)
-            return MirrorResult.Found(new MirrorOffer(link.DirectUrl, link.ServerHost, link.ServerLabel, link.SizeText, link.SizeBytes));
+            return MirrorResult.Found(new MirrorOffer(link.DirectUrl, link.ServerHost, link.ServerLabel, link.SizeText, link.SizeBytes,
+                Index: link.PageIndex, Count: link.PageCount));
 
         return LastFailureKind is SiteFailureKind.Refused or SiteFailureKind.Timeout or SiteFailureKind.NoConnection
             ? MirrorResult.Unreadable(LastFailure.Length > 0 ? LastFailure : "the site refused the mirror walk")

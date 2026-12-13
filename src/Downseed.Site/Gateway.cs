@@ -10,6 +10,12 @@ public sealed record FileInfo(string DirectLink, string FileName, string FileSiz
 
     /// <summary>The host that tile pointed at, which is what a caller reports back when the file turns out to be gone.</summary>
     public string ServerHost { get; init; } = "";
+
+    /// <summary>The server's place in the list the page named for this quality, 1-based, and how many it named.
+    /// Both 0 when the page gave no list to count, and a caller must then show the name alone.</summary>
+    public int PageIndex { get; init; }
+
+    public int PageCount { get; init; }
 }
 
 /// <summary>
@@ -580,11 +586,19 @@ public sealed class Gateway
     }
 
     /// <summary>The page's server name for one tile: its own heading when it has one, else the tile's text.</summary>
+    /// <summary>
+    /// How much of a server tile's own text may become a server name. The fallback is the whole tile, so without a cap
+    /// a tile carrying a paragraph would print that paragraph as a name in a row. A real name longer than this is cut,
+    /// which is the smaller wrong. This is a safety valve, not a layout choice: do not tune it to fit a column.
+    /// </summary>
+    private const int MaxServerName = 60;
+
+    /// <summary>The server's name as the page prints it: the tile's own heading, else the tile's own text.</summary>
     public static string ServerLabelOf(IElement anchor)
     {
         var heading = anchor.QuerySelector("h4");
         var text = Html.Collapse(heading?.TextContent ?? anchor.TextContent);
-        if (text.Length > 60) text = text[..60].Trim();
+        if (text.Length > MaxServerName) text = text[..MaxServerName].Trim();
         return text;
     }
 
@@ -665,7 +679,13 @@ public sealed class Gateway
                 if (info is not null && info.DirectLink.Length > 0)
                 {
                     _hostVerdict[mirror.ServerHost] = true;
-                    return info with { ServerLabel = mirror.ServerLabel, ServerHost = mirror.ServerHost };
+                    return info with
+                    {
+                        ServerLabel = mirror.ServerLabel,
+                        ServerHost = mirror.ServerHost,
+                        PageIndex = mirror.PageIndex,
+                        PageCount = mirror.PageCount,
+                    };
                 }
                 failed.Add(name + ": " + (LastFailure.Length > 0 ? LastFailure : "chain broke"));
                 if (kind == SiteFailureKind.None && LastFailureKind != SiteFailureKind.None) kind = LastFailureKind;

@@ -72,6 +72,45 @@ public class ListOnlyTests
     }
 
     [Fact]
+    public async Task The_offer_carries_the_servers_place_in_the_list_the_page_named()
+    {
+        var lister = new Recorder(Fixture());
+        var listed = await new Scraper(lister).ScanEpisodeAsync(EpisodePage, CancellationToken.None, listOnly: true);
+        var page = listed.Result!;
+
+        var walker = new Recorder(Fixture());
+        var walked = await new Scraper(walker).ResolveQualityAsync(page, "720p", CancellationToken.None);
+
+        Assert.Equal(MirrorOutcome.Found, walked.Outcome);
+        var offer = walked.Offer!;
+        Assert.Equal(3, offer.Count);                       // the page lists three servers for this quality
+        Assert.InRange(offer.Index, 1, 3);
+        var asked = walker.Asked.First(u => u.Contains("/l/", StringComparison.Ordinal));
+        var mirror = page.Mirrors.First(m => m.WrapperHref == asked);
+        Assert.Equal(mirror.PageIndex, offer.Index);        // the number is the one the page gave that server
+        Assert.Equal(offer.DisplayName, mirror.ServerLabel);
+    }
+
+    [Fact]
+    public void The_server_name_is_the_page_own_words_not_something_we_composed()
+    {
+        var doc = Html.Parse(File.ReadAllText(Fixture()));
+        var gateway = new Gateway(new Fetcher(new Recorder(Fixture())), null);
+        var groups = gateway.ServerCandidates(doc, DownloadPage);
+
+        Assert.NotEmpty(groups);
+        foreach (var anchors in groups.Values)
+            foreach (var a in anchors)
+            {
+                var tile = Html.Collapse(a.Element.TextContent);
+                var label = Gateway.ServerLabelOf(a.Element);
+                Assert.False(string.IsNullOrWhiteSpace(label));
+                // The tile's own text, or its own heading: either way it is a substring of what the page prints.
+                Assert.Contains(label, tile, StringComparison.Ordinal);
+            }
+    }
+
+    [Fact]
     public async Task Resolving_one_quality_walks_only_that_quality()
     {
         var lister = new Recorder(Fixture());
