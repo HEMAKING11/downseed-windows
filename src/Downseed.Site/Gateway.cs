@@ -17,7 +17,18 @@ public sealed record FileInfo(string DirectLink, string FileName, string FileSiz
 /// in front of it. Kept as strings so a scan can hand its mirror list to a caller that resolves a later one without
 /// fetching the page again.
 /// </summary>
-public sealed record MirrorLink(string Quality, string ServerLabel, string ServerHost, string WrapperHref, string QualityPageUrl);
+public sealed record MirrorLink(string Quality, string ServerLabel, string ServerHost, string WrapperHref, string QualityPageUrl)
+{
+    /// <summary>
+    /// The server's place in the list the page itself names for this quality, counting from one, and how many that
+    /// list holds. This is the page's count, not the number of servers the walk intends to try: a server skipped
+    /// because it already failed this session still has its place, because the page is what the person is looking at.
+    /// Both are 0 when the page gave no list to count, and a caller must then show the name alone.
+    /// </summary>
+    public int PageIndex { get; init; }
+
+    public int PageCount { get; init; }
+}
 
 /// <summary>
 /// The key the wrapper hands to the gateway: a cookie named <c>_lnk_&lt;r&gt;</c> whose value is the server address
@@ -595,7 +606,13 @@ public sealed class Gateway
                 ServerLabelOf(t.anchor.Element),
                 HostOf(t.anchor.Element, t.anchor.Href),
                 t.anchor.Href,
-                qualityPageUrl))
+                qualityPageUrl)
+            {
+                // The candidate's own position, before the ordering above touched anything, and the page's total for
+                // this quality, before the cap. A row that says "2 of 3" is describing the page, not our plan.
+                PageIndex = t.index + 1,
+                PageCount = candidates.Count,
+            })
             .ToList();
     }
 

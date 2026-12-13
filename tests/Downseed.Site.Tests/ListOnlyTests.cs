@@ -55,6 +55,23 @@ public class ListOnlyTests
     }
 
     [Fact]
+    public async Task Every_mirror_carries_its_place_in_the_list_the_page_named()
+    {
+        var http = new Recorder(Fixture());
+        var listed = await new Scraper(http).ScanEpisodeAsync(EpisodePage, CancellationToken.None, listOnly: true);
+        var page = listed.Result!;
+
+        foreach (var quality in new[] { "1080", "720", "480" })
+        {
+            var mine = page.Mirrors.Where(m => m.Quality == quality).ToList();
+            Assert.Equal(3, mine.Count);
+            // The page's own numbering: 1..3 for the three servers it names, whatever order the walk later takes.
+            Assert.Equal(new[] { 1, 2, 3 }, mine.Select(m => m.PageIndex).OrderBy(i => i).ToArray());
+            Assert.All(mine, m => Assert.Equal(3, m.PageCount));
+        }
+    }
+
+    [Fact]
     public async Task Resolving_one_quality_walks_only_that_quality()
     {
         var lister = new Recorder(Fixture());
