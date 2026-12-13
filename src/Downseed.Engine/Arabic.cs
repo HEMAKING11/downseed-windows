@@ -113,6 +113,9 @@ public static class Arabic
         ["range_encoded"] = "متوقف: ضغط الخادم الجزء؛ البايتات محفوظة، ويعيد المحاولة تلقائيًا",
         ["range_lost"] =
             "لا يستطيع الخادم استكمال هذا الملف من حيث توقف، والبايتات محفوظة، والبدء من الأول ينزل الملف كله مرة أخرى",
+        // Its own code, not range_lost: that sentence promises the bytes are kept, and this path has just thrown
+        // them away. A row that restarts from zero must not read a sentence saying nothing was lost.
+        ["file_changed"] = "تغيّر الملف على الخادم، فبدأ التحميل من أوله من جديد",
         ["range_restart_cost"] =
             "رفض الخادم استكمال هذا الملف مرتين، فتوقف التحميل ولم يُعد المحاولة: {have} محفوظة على القرص، والبدء من الأول يمسحها. «استئناف» يعيد المحاولة",
         ["range_lost_spent"] =
