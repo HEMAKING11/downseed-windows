@@ -42,10 +42,6 @@ public sealed class Text
         };
 
     /// <summary>
-    /// How many are running, with the live rate only when there is one: a rate of zero is the absence of a
-    /// rate, and printing "/s" behind a zero says a download is stuck when it may simply not have started.
-    /// </summary>
-    /// <summary>
     /// The whole queue on one line: what is still to come, how fast it is moving, how long that leaves, and how much
     /// of the known total is behind it. Each piece is left out when it is not true - a line that says "0 bytes left"
     /// beside a running download is worse than a shorter line.
@@ -284,7 +280,14 @@ public sealed class Text
         _ => key,
     };
 
-    /// <summary>A row's reason sentence, from the same catalogue as every other string.</summary>
+    /// <summary>
+    /// A row's reason sentence. English comes from this table's reason.* rows and from nowhere else.
+    /// Arabic comes from this table for the codes it carries, and for every other code from the engine's own
+    /// sentence, handed in as <paramref name="arabicFallback"/>. The engine still writes Arabic for most of its
+    /// codes, so a code added there and not here reads in Arabic with the engine's wording, and in English as
+    /// "Stopped: code." until an English row is added. That split is the reason this method takes a sentence
+    /// at all, and it is the thing to remove when the engine starts sending codes instead of sentences.
+    /// </summary>
     public string Reason(string code, string arabicFallback)
     {
         if (string.IsNullOrEmpty(code)) return arabicFallback;
