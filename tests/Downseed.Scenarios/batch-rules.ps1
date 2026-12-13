@@ -2021,18 +2021,43 @@ function Run-PreflightKeepGoing {
         $result.Metrics['partSeenInAppDefault'] = if ($maxDefaultSeen -gt 0) { 'yes: up to ' + $maxDefaultSeen + ' byte(s) in the app''s default folder while it ran' } else { 'no: nothing in the app''s default folder' }
         $result.Metrics['rowStoppedByDroppedBody'] = if ($stoppedSeen) { 'yes: the row offers retry, so it stopped' } else { 'no: the row never showed a retry action' }
         $partAfterStop = Get-PartFacts $first
-        # The row itself, beside the folder listing: the engine says a part file is created before the first chunk,
-        # so if none was visible the row never reached that step and its own numbers say why.
+        # The queue is written on its own beat, so it is read a moment after the row stops rather than the same instant.
+        Start-Sleep -Milliseconds 1500
+        # The row itself, beside the folder listing: the engine says the part file is created before the first
+        # chunk, so if none was visible the row never reached that step and its own numbers say why. The queue
+        # file names the reason `noteCode`, not `reasonCode`, and it carries the part path it believes it has.
+        $queueExists = Test-Path $appQueue
         $rowsAtStop = @((Get-QueueFacts).Jobs) + @((Get-QueueFacts).History)
         $rowAtStop = $rowsAtStop | Select-Object -First 1
-        $rc = if ($null -ne $rowAtStop -and $null -ne $rowAtStop.PSObject.Properties['reasonCode']) { [string]$rowAtStop.reasonCode } else { 'not carried by the queue file' }
-        $bd = if ($null -ne $rowAtStop -and $null -ne $rowAtStop.PSObject.Properties['bytes']) { [string]$rowAtStop.bytes } else { '?' }
-        $tb = if ($null -ne $rowAtStop -and $null -ne $rowAtStop.PSObject.Properties['total']) { [string]$rowAtStop.total } else { '?' }
-        $st = if ($null -ne $rowAtStop -and $null -ne $rowAtStop.PSObject.Properties['status']) { [string]$rowAtStop.status } else { 'no row in the queue file' }
-        $gk = if ($null -ne $rowAtStop -and $null -ne $rowAtStop.PSObject.Properties['groupKey']) { if ([string]$rowAtStop.groupKey) { 'carries a group key' } else { 'no group key' } } else { 'group key not carried by the queue file' }
-        $result.Metrics['rowAtStop'] = 'status ' + $st + ', reason ' + $rc + ', bytes ' + $bd + ' of ' + $tb + ', ' + $gk
+        $pick = { param($o, $name) if ($null -ne $o -and $null -ne $o.PSObject.Properties[$name]) { [string]$o.$name } else { $null } }
+        $noteCode = & $pick $rowAtStop 'noteCode'
+        $reason = & $pick $rowAtStop 'reasonCode'
+        $rc = if ($noteCode) { $noteCode } elseif ($reason) { $reason } else { 'empty (no reason set)' }
+        $bd = & $pick $rowAtStop 'bytes'
+        $tb = & $pick $rowAtStop 'total'
+        $st = & $pick $rowAtStop 'status'
+        $gk = & $pick $rowAtStop 'groupKey'
+        $pp = & $pick $rowAtStop 'part'
+        $dd = & $pick $rowAtStop 'destDir'
+        if (-not $queueExists) {
+            $result.Metrics['rowAtStop'] = 'no queue file at all'
+        } elseif ($null -eq $rowAtStop) {
+            $result.Metrics['rowAtStop'] = 'queue file holds no row'
+        } else {
+            $result.Metrics['rowAtStop'] = 'status ' + $st + ', note ' + $rc + ', bytes ' + $bd + ' of ' + $tb `
+                + ', ' + $(if ($gk) { 'carries a group key' } else { 'no group key' }) `
+                + ', part path ' + $(if ($pp) { 'recorded' } else { 'empty in the record' }) `
+                + ', folder ' + $(if ($dd) { 'recorded' } else { 'not recorded' })
+        }
         $partFiles = @(if (Test-Path $first) { Get-ChildItem $first -Filter '*.part' -Recurse -File -ErrorAction SilentlyContinue })
         $result.Metrics['partFileCountInFirst'] = $partFiles.Count.ToString() + ' .part file(s) under <first-folder>'
+        $partLargest = ($partFiles | Measure-Object -Property Length -Maximum).Maximum
+        if ($null -ne $partLargest -and $partLargest -gt 0) {
+            $result.Metrics['partLargestBytes'] = $partLargest.ToString() + ' bytes in the largest .part under <first-folder>'
+        }
+        # The engine lane's third question: was the row stopped on its folder at all, rather than on the transfer?
+        $result.Metrics['rowBlockedOnFolder'] = if ($rc -eq 'save_path_blocked') { 'yes: the row''s own reason is the folder' } elseif ($null -eq $rowAtStop) { 'no row to ask' } else { 'no: the row''s reason is not the folder (' + $rc + ')' }
+        $result.Metrics['noteLineAtStop'] = Get-NoteLine $window
         $defaultAfter = Get-PartFacts $appDefaultRoot
         $result.Metrics['partFileInFirstFolder'] = $partAfterStop.Count.ToString() + ' file(s), ' + $partAfterStop.Bytes + ' byte(s) (the part is preallocated, so the length is not the downloaded count)'
         $result.Metrics['partFileInAppDefault'] = $defaultAfter.Count.ToString() + ' file(s), ' + $defaultAfter.Bytes + ' byte(s)'
