@@ -403,6 +403,7 @@ jobs:
           $p = Start-Process -FilePath $exe -ArgumentList @('--chain', $url) -PassThru
           if (-not $p.WaitForExit(180000)) { $p.Kill(); Write-Host 'chain run was killed at 180s' }
           if (-not (Test-Path $log)) { throw 'the chain run wrote no log, so nothing about the live chain can be said' }
+          New-Item -ItemType Directory -Force -Path shots | Out-Null
           Copy-Item $log 'shots\chain.log' -Force
           Get-Content $log | Write-Host
           # This step asserts. It printed a failure and passed for three builds, which trains everyone to read a
