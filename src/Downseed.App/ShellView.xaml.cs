@@ -153,7 +153,10 @@ public sealed partial class ShellView : UserControl
             return;
         }
 
-        if (App.ShotsDir is { Length: > 0 } shotsDir)
+        // The design shots are the default for a --shots directory, not a catch-all: a named --shot mode that also
+        // takes a directory was being swallowed here, so retry-tone never ran and the job looked for a pair of
+        // stills among six written by a different mode.
+        if ((App.ShotPath is null or "shots") && App.ShotsDir is { Length: > 0 } shotsDir)
         {
             try
             {

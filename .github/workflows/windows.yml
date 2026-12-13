@@ -64,7 +64,7 @@ jobs:
           $dir = Join-Path $env:GITHUB_WORKSPACE 'shots\retry-tone'
           $log = Join-Path $dir 'downseed-shot.log'
           if (-not (Test-Path $log)) { Write-Host 'no app log'; exit 0 }
-          Get-Content $log | Where-Object { $_ -match 'retry-tone|shot|SHOT|capture|render start|launched' } |
+          Get-Content $log | Where-Object { $_ -match 'retry-tone|launched; shot|shot written|SHOT|capture' } |
             ForEach-Object { Write-Host ($_ -replace '[A-Za-z]:\\[^\s"]+', '<path>') }
 
       - name: Measure the pair
