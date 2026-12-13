@@ -400,10 +400,12 @@ jobs:
           $log = Join-Path $env:TEMP 'downseed-shot.log'
           Remove-Item $log -ErrorAction SilentlyContinue
           $url = 'https://m.myseed.tv/%d9%81%d9%8a%d9%84%d9%85-clayface-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/'
+          # The run captures its own stills as it goes, so the folder has to exist before the app starts - without
+          # it the app threw inside its capture and the job's red said "never reported a row" instead of the truth.
+          New-Item -ItemType Directory -Force -Path shots | Out-Null
           $p = Start-Process -FilePath $exe -ArgumentList @('--chain', $url) -PassThru
           if (-not $p.WaitForExit(180000)) { $p.Kill(); Write-Host 'chain run was killed at 180s' }
           if (-not (Test-Path $log)) { throw 'the chain run wrote no log, so nothing about the live chain can be said' }
-          New-Item -ItemType Directory -Force -Path shots | Out-Null
           Copy-Item $log 'shots\chain.log' -Force
           Get-Content $log | Write-Host
           # This step asserts. It printed a failure and passed for three builds, which trains everyone to read a
