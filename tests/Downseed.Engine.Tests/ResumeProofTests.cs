@@ -105,12 +105,25 @@ public sealed class ResumeProofTests
         await Task.Delay(500);   // the stopped run's last block is still being written by the server
         server.Reset();
         await two.ResumeAsync(id);
-        var done = await WaitFor(two, id, r => r.State is DownloadState.Done or DownloadState.Failed, 90);
-        Assert.Equal(DownloadState.Done, done.State);
+
+        // What this test is named after is the bytes, so it waits for the file rather than for a state. Waiting for
+        // the row to say done made it a test of the retry clock: one dropped connection on a slow runner parked the
+        // row and the failure looked like a resume that did not work. The row's eventual state has its own tests.
+        // The name the file lands under is not known until the row commits, so the file is looked for through the
+        // row rather than through the name it had while it was paused.
+        var deadline = DateTime.UtcNow.AddSeconds(90);
+        string final = "";
+        while (DateTime.UtcNow < deadline)
+        {
+            var now = two.Get(id);
+            if (now is not null && now.FinalPath.Length > 0 && File.Exists(now.FinalPath)) { final = now.FinalPath; break; }
+            await Task.Delay(25);
+        }
+        Assert.True(final.Length > 0, "the press never landed the file");
 
         lock (server.Starts) Assert.Contains(-1, server.Starts);   // no Range header: a whole-file fetch
         Assert.Equal(second.Length, Interlocked.Read(ref server.BodyBytesServed));   // the whole file, not the rest
-        var landed = await File.ReadAllBytesAsync(done.FinalPath);
+        var landed = await File.ReadAllBytesAsync(final);
         Assert.Equal(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(second)),
                      Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(landed)));
     }

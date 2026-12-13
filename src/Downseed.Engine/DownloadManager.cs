@@ -2494,6 +2494,12 @@ public sealed class DownloadManager : IDownloadEngine
     /// </summary>
     private bool CountFailedAttempt(Job job, string noteCode, string why, DateTimeOffset now)
     {
+        // A drop that came after real bytes is a bad minute, not a row that keeps failing: the counter goes back to
+        // the first rung. This is the Python engine's own line - `attempts = 0 if self._made_progress(job, got)
+        // else attempts + 1` - and without it a row that dropped once an hour climbed the ladder all afternoon and
+        // then sat for an hour after a single drop. The lifetime drop count below and the no-progress clock are
+        // untouched: those are what end a row that really is getting nowhere.
+        if (job.BytesDone > job.RunBytes0) job.Attempt = 0;
         job.Attempt++;
         job.Drops++;
         if (job.Drops >= RetryLadder.MaxDropsPerJob)
