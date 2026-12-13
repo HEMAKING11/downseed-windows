@@ -79,6 +79,16 @@ function Read-PressDecision([string]$marker, $labels) {
     } catch { return $marker + ' unreadable' }
 }
 
+function Get-PressLogLine([string]$pattern) {
+    # The app's own line for the press, as it wrote it. These lines carry kinds, states, codes and folder labels -
+    # never a path - so the line itself can leave the machine.
+    try {
+        if (-not (Test-Path $appLog)) { return 'no app log' }
+        $hit = @(Select-String -Path $appLog -Pattern $pattern -SimpleMatch -ErrorAction SilentlyContinue)
+        if ($hit.Count -eq 0) { return 'no line matching ' + $pattern }
+        return ([string]$hit[$hit.Count - 1].Line).Trim()
+    } catch { return 'the log could not be read' }
+}
 function Read-PressRoute {
     # Which route the press took when it did not reach the engine: a retarget the build cannot serve, or the
     # old folder kept because bytes already exist there. Recorded as a known value, never as free text.
@@ -101,8 +111,15 @@ function Read-PressOutcome($labels) {
     try {
         $doc = Get-Content $path -Raw | ConvertFrom-Json
         $parts = @()
-        foreach ($key in @('route', 'state', 'code', 'retarget', 'after', 'afterState', 'started')) {
+        foreach ($key in @('state', 'code', 'retarget', 'after', 'afterState', 'started')) {
             if ($null -ne $doc.PSObject.Properties[$key]) { $parts += ($key + '=' + [string]$doc.$key) }
+        }
+        # The app's `route` is one comparison - whether the id AddAsync returned matched the id PreflightAdd
+        # predicted a call earlier - so it is printed as a prediction, never as what the press did. The row's own
+        # identity in the queue is the outcome, and it is recorded separately.
+        if ($null -ne $doc.PSObject.Properties['route']) {
+            $predicted = if ([string]$doc.route -eq 'same') { 'preflight-same' } else { 'preflight-other' }
+            $parts = @('predicted=' + $predicted) + $parts
         }
         foreach ($key in @('bytes', 'afterBytes')) {
             if ($null -ne $doc.PSObject.Properties[$key]) { $parts += ($key + '=' + [string]$doc.$key) }
@@ -2247,6 +2264,9 @@ function Run-PreflightKeepGoing {
                 $result.Metrics['branchARows'] = if ($rowsA.Count -gt 0) { ($rowsA | ForEach-Object { $_.title + ' ' + $_.status }) -join ' ; ' } else { 'no rows in the queue file' }
                 # The answer the case is really after: the same row carried on, or a second row made in its place.
                 $idsA = @($rowsA | ForEach-Object { if ($null -ne $_.PSObject.Properties['id']) { [string]$_.id } })
+                $result.Metrics['branchALogPreflight'] = Get-PressLogLine 'press: preflight'
+                $result.Metrics['branchALogDecide'] = Get-PressLogLine 'press: decide'
+                $result.Metrics['branchALogAdd'] = Get-PressLogLine 'press: add row='
                 $result.Metrics['branchARowIdentity'] = if (-not $rowIdAtStop) { 'no row id at the stop to compare against' } elseif ($idsA.Count -eq 0) { 'no row in the queue after the press, so there is nothing to compare' } elseif ($idsA -contains $rowIdAtStop) { 'the same row id is in the queue: the press continued the row that was in the list' } else { 'a different row id: the press made a second row instead of continuing the one in the list' }
                 # What the first Range request after the press asked for: the difference between resuming from
                 # 65,536 and restarting the part inside the same row, which the byte totals alone cannot show.
