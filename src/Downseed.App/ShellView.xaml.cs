@@ -2259,6 +2259,11 @@ public sealed partial class ShellView : UserControl
                 EpisodeLabel = label,
             });
             Diag.Log("quality: queued at " + link.Quality + " state=" + queued.State);
+            // The dialog closes and a row appears in a list that is not a live region: without this the
+            // person hears the close and nothing else, while a download they asked for starts.
+            BatchNote.Text = string.Format(_text["quality.queued"], link.Quality);
+            BatchNote.Visibility = Visibility.Visible;
+            Say(BatchNote);
         }
         catch (Exception ex)
         {

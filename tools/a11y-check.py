@@ -12,6 +12,9 @@ screen reader, a keyboard and an Arabic reader all depend on:
   C  copy       no Arabic UI string hardcoded in C#, no accessible name frozen
                 in Arabic in XAML, Arabic and English catalogues carry the same
                 keys, and a row's reason goes through the catalogue.
+  I  identity   a name the code writes on a row is the row's own name, not a
+                second one built beside it: the second one drops the reason and
+                the numbers the row paints.
   R  rtl        paths are pinned LTR, dialogs take the window's flow direction,
                 the title bar does not mirror and reserves the caption insets.
   K  contrast   every foreground/background pair the app actually paints meets
@@ -20,12 +23,23 @@ screen reader, a keyboard and an Arabic reader all depend on:
                 navigation state.
 
 Usage:  python3 a11y-check.py <repo-root>
-Exit code 0 when clean, 1 when anything failed. No dependencies.
+        python3 a11y-check.py --fixtures-only <repo-root>
+
+The first form is the gate. The second form proves the gate can still fail: it copies this tree
+to a temp dir once per fixture, applies one deliberate break, and asserts that exactly the named
+check fires. It reads no fixture trees of its own, captures no stills and says nothing about
+speech: a screenshot shows what is painted, and a reader session is the only thing that settles
+what is spoken.
+
+Exit code 0 when clean, 1 when anything failed, 2 when a fixture could not be applied. No
+dependencies.
 """
 import glob
 import os
 import re
+import shutil
 import sys
+import tempfile
 
 FAIL = []
 CONTROL_TAGS = ["Button", "TextBox", "NumberBox", "CheckBox", "ComboBox",
@@ -158,8 +172,12 @@ def check_copy(root):
     akeys = set(re.findall(r'"([a-z][\w.]*)"\s*=>', ar))
     ekeys = set(re.findall(r'"([a-z][\w.]*)"\s*=>', en))
     for k in sorted(akeys - ekeys):
+        if k.startswith("reason."):
+            continue  # the engine owns the Arabic sentence for a reason; see C6
         fail("C2 parity", "src/Downseed.Core/Text.cs", "key %r is Arabic-only" % k)
     for k in sorted(ekeys - akeys):
+        if k.startswith("reason."):
+            continue  # the engine owns the Arabic sentence for a reason; see C6
         fail("C2 parity", "src/Downseed.Core/Text.cs", "key %r is English-only" % k)
 
     vm = read(os.path.join(root, "src/Downseed.Core/DownloadRowVm.cs"))
@@ -433,12 +451,16 @@ def check_dialogs(root):
                      "it: a reader hears the press and never the sentence" % (btn, line_var))
 
     # D5 - a combo box built in code has no label text of its own to borrow a name from.
+    # Scoped to the method that builds it: two methods may both call their combo `box`, and one
+    # of them naming its own does not name the other's.
     for m in re.finditer(r"var (\w+) = new ComboBox", code):
-        if m.group(1) not in named:
-            line = code[: m.start()].count("\n") + 1
-            fail("D5 combo name", "%s:%d" % (path, line),
-                 "the ComboBox %r has no accessible name: a screen reader announces a combo box with "
-                 "no idea what it chooses" % m.group(1))
+        name = m.group(1)
+        if re.search(r"AutomationProperties\.SetName\(\s*%s\b" % name, _method_body_at(code, m.start())):
+            continue
+        line = code[: m.start()].count("\n") + 1
+        fail("D5 combo name", "%s:%d" % (os.path.relpath(path, root), line),
+             "the ComboBox %r has no accessible name in the method that builds it: a screen reader "
+             "announces a combo box with no idea what it chooses" % name)
 
 
 # ------------------------------------------------------------------ E: names inside a list
@@ -665,8 +687,137 @@ def check_repaint_coalescing(root):
                  "coalescing method: a fast transfer queues one full repaint per progress event"
                  % ", ".join(sorted(bad)))
 
-def main():
-    root = sys.argv[1] if len(sys.argv) > 1 else "."
+def _method_body_at(code, pos):
+    """The body of the method declaration that contains `pos`; the whole file when there is none."""
+    for m in re.finditer(r"^    (?:private|public|internal|protected)[^\n]*\)\s*$", code, re.M):
+        brace = code.find("{", m.end())
+        if brace < 0:
+            continue
+        body = _block_after(code, brace)
+        if brace <= pos < brace + len(body):
+            return body
+    return code
+
+
+def check_catalogue_keys(root):
+    """C5 - a key the code looks up that no catalogue defines is rendered as the key itself.
+
+    Text.Pick falls through to the key when a lookup misses, so a missing key is painted and
+    spoken as `press.retargetUnavailable` in the middle of the Arabic UI.
+    """
+    text_path = os.path.join(root, "src/Downseed.Core/Text.cs")
+    if not os.path.exists(text_path):
+        return
+    text = read(text_path)
+    cut = text.find("private static string English")
+    if cut < 0:
+        return
+    tables = {
+        "Arabic": set(re.findall(r'"([a-z][\w.]*)"\s*=>', text[:cut])),
+        "English": set(re.findall(r'"([a-z][\w.]*)"\s*=>', text[cut:])),
+    }
+    for path in sorted(glob.glob(os.path.join(root, "src/**/*.cs"), recursive=True)):
+        src = read(path)
+        for m in re.finditer(r'_text\[\s*"([^"]+)"\s*\]', src):
+            key = m.group(1)
+            missing = [lang for lang in ("Arabic", "English") if key not in tables[lang]]
+            if not missing:
+                continue
+            line = src[: m.start()].count("\n") + 1
+            fail("C5 key missing", "%s:%d" % (os.path.relpath(path, root), line),
+                 "the key %r has no entry in the %s catalogue, and a miss renders the key itself: "
+                 "the line is painted and spoken as %r inside the UI" % (key, " and ".join(missing), key))
+
+
+def check_row_container_name(root):
+    """I1 - the name written on a row is the row's own name, not a second one built beside it.
+
+    DownloadRowVm.RowAccessibleName carries the title, the state, the reason and the numbers. A
+    container named from RowTitle + StatusText overrides it and drops the reason: a row stopped on
+    a folder it cannot write to is announced as "paused", with nothing the person can act on.
+    """
+    vm_path = os.path.join(root, "src/Downseed.Core/DownloadRowVm.cs")
+    if not os.path.exists(vm_path):
+        return
+    rich = re.findall(r"public string (\w*AccessibleName)", read(vm_path))
+    if not rich:
+        return
+    for path in sorted(glob.glob(os.path.join(root, "src/Downseed.App/*.cs"))):
+        code = read(path)
+        for m in re.finditer(r"AutomationProperties\.SetName\(\s*(\w+)\s*,\s*([^;]+)\);", code):
+            target, expr = m.group(1), " ".join(m.group(2).split())
+            if not re.search(r"\bRowTitle\b", expr):
+                continue
+            if any(r in expr for r in rich):
+                continue
+            line = code[: m.start()].count("\n") + 1
+            fail("I1 row name", "%s:%d" % (os.path.relpath(path, root), line),
+                 "the row container %r is named from %r, a second name beside %s: a reader hears the "
+                 "title and the state and never the reason or the numbers the row paints"
+                 % (target, expr, "/".join(rich)))
+
+
+def check_raise_when_visible(root):
+    """G2 - LiveRegionChanged raised on a collapsed element is raised on nothing.
+
+    A Collapsed element has no peer in the automation tree, so the raise reaches no listener. The
+    line has to be Visible before the event goes up.
+    """
+    xaml_path = os.path.join(root, "src/Downseed.App/ShellView.xaml")
+    if not os.path.exists(xaml_path):
+        return
+    collapsed = set()
+    for m in re.finditer(r"<(\w+)\b([^>]*?)/?>", read(xaml_path), re.S):
+        attrs = m.group(2)
+        named = re.search(r'x:Name="(\w+)"', attrs)
+        if named and re.search(r'Visibility="Collapsed"', attrs):
+            collapsed.add(named.group(1))
+    if not collapsed:
+        return
+    code = read(os.path.join(root, "src/Downseed.App/ShellView.xaml.cs"))
+    for m in re.finditer(r"\bSay\(\s*(\w+)\s*\)", code):
+        target = m.group(1)
+        if target not in collapsed:
+            continue
+        if re.search(r"%s\.Visibility\s*=\s*Visibility\.Visible" % target, code[max(0, m.start() - 400): m.start()]):
+            continue
+        line = code[: m.start()].count("\n") + 1
+        fail("G2 raise while collapsed", "src/Downseed.App/ShellView.xaml.cs:%d" % line,
+             "Say(%s) raises LiveRegionChanged on %r, which the XAML declares Collapsed and nothing "
+             "makes Visible first: the announcement reaches no peer" % (target, target))
+
+
+# ------------------------------------------------------------------ fixtures
+# A rule that has never fired is a rule nobody has proved. Each fixture below copies the tree to a
+# temp dir, applies one break to one file, and asserts that exactly the named check fires on it and
+# nothing else does. Run it on a clean tree: when a rule already fires there, the fixture is
+# skipped, because the tree is the thing that needs fixing first.
+
+FIXTURES = [
+    # name, the check that must fire, file, pattern, replacement
+    ("catalogue key removed", "C5 key missing", "src/Downseed.Core/Text.cs",
+     r'^\s*"quality\.noneForRow"\s*=>.*\n', ""),
+    ("container name set again", "I1 row name", "src/Downseed.App/ShellView.xaml.cs",
+     r'^(\s*var container = args\.ItemContainer;\n)',
+     r'\1        AutomationProperties.SetName(container, vm.RowTitle + " · " + vm.StatusText);\n'),
+    ("combo name removed", "D5 combo name", "src/Downseed.App/ShellView.xaml.cs",
+     r'(var box = new ComboBox \{ FontSize = 13, MinWidth = 220[^\n]*\n)(\s*AutomationProperties\.SetName\(box,[^\n]*\n)',
+     r'\1'),
+    ("raise before visible", "G2 raise while collapsed", "src/Downseed.App/ShellView.xaml.cs",
+     r'(\n\s*)BatchNote\.Visibility = Visibility\.Visible;(\n\s*Say\(BatchNote\);)',
+     r'\2'),
+    ("reason sentence removed", "C6 reason sentence", "src/Downseed.Core/Text.cs",
+     r'^\s*"reason\.save_path_blocked"\s*=>.*\n', ""),
+]
+
+
+def save(path, text):
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text)
+
+
+def run_checks(root):
+    FAIL.clear()
     check_names(root)
     check_copy(root)
     check_rtl(root)
@@ -677,15 +828,109 @@ def main():
     check_live_regions_speak(root)
     check_flyout_pickers(root)
     check_repaint_coalescing(root)
+    check_catalogue_keys(root)
+    check_row_container_name(root)
+    check_raise_when_visible(root)
+    check_reason_sentences(root)
+    return list(FAIL)
+
+
+def run_fixtures(root):
+    """--fixtures-only: prove each rule still bites, on this machine, without touching the tree."""
+    found = run_checks(root)
+    base = set(c for c, _, _ in found)
+    print("baseline on %s: %d finding(s) across %d check(s)%s"
+          % (root, len(found), len(base), ": " + ", ".join(sorted(base)) if base else ""))
+    bad = 0
+    for name, rule, rel, pattern, repl in FIXTURES:
+        if rule in base:
+            print("  skipped         %-24s %s already fires on this tree: fix the tree, then this "
+                  "fixture proves the rule" % (name, rule))
+            continue
+        tmp = tempfile.mkdtemp(prefix="a11y-fx-")
+        try:
+            shutil.copytree(os.path.join(root, "src"), os.path.join(tmp, "src"))
+            path = os.path.join(tmp, rel)
+            if not os.path.exists(path):
+                print("  NOT APPLICABLE  %-24s %s is missing" % (name, rel))
+                bad = 2
+                continue
+            text, n = re.subn(pattern, repl, read(path), flags=re.M)
+            if n == 0:
+                print("  NOT APPLICABLE  %-24s the code it targets has moved in %s: update the fixture"
+                      % (name, rel))
+                bad = 2
+                continue
+            save(path, text)
+            got = set(c for c, _, _ in run_checks(tmp))
+            extra = got - base - {rule}
+            if rule in got and not extra:
+                print("  ok              %-24s %s fires" % (name, rule))
+            elif rule in got:
+                print("  PARTIAL         %-24s %s fires, but so does %s: the break is not one thing"
+                      % (name, rule, ", ".join(sorted(extra))))
+                bad = 1
+            else:
+                print("  FAILED          %-24s %s did not fire on a tree that breaks it" % (name, rule))
+                bad = 1
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+    print("\n%s" % ("fixtures ok" if bad == 0 else "fixtures not ok"))
+    return 0 if bad == 0 else (2 if bad == 2 else 1)
+
+
+def check_reason_sentences(root):
+    """C6 - every reason the engine can paint in Arabic needs an English sentence.
+
+    The engine paints a reason line only when its own Arabic table has a sentence for the code, and
+    the row then shows it through the catalogue. With no English key the catalogue falls back to
+    "Stopped: <code>.", so an English window says "Stopped: user pause." under a row that already
+    says "Paused". The Arabic side stays the engine's own sentence, which is why reason.* keys are
+    exempt from C2 parity: the shell cannot fill the placeholders the engine's sentences carry, so
+    an English entry must carry none.
+    """
+    engine = os.path.join(root, "src/Downseed.Engine/Arabic.cs")
+    text_path = os.path.join(root, "src/Downseed.Core/Text.cs")
+    if not (os.path.exists(engine) and os.path.exists(text_path)):
+        return
+    codes = set(re.findall(r'\["([a-z0-9_]+)"\]\s*=', read(engine)))
+    # A code the engine never emits needs no sentence: the table carries a few of those. Emitted means
+    # it appears as a literal in the engine's own sources, outside the sentence table.
+    emitted = set()
+    for path in glob.glob(os.path.join(root, "src/Downseed.Engine/*.cs")):
+        if path.endswith("Arabic.cs"):
+            continue
+        emitted |= set(re.findall(r'"([a-z][a-z0-9_]+)"', read(path)))
+    codes &= emitted
+    text = read(text_path)
+    en = text.split("private static string English")[-1]
+    have = set(re.findall(r'"reason\.([a-z0-9_]+)"\s*=>', en))
+    for code in sorted(codes - have):
+        fail("C6 reason sentence", "src/Downseed.Core/Text.cs",
+             "the engine paints a reason for %r and the English catalogue has no sentence for it: "
+             "an English window says \"Stopped: %s.\"" % (code, code.replace("_", " ")))
+    for m in re.finditer(r'"(reason\.[a-z0-9_]+)"\s*=>\s*"([^"]*)"', text):
+        if re.search(r"\{[a-z]+\}", m.group(2)):
+            fail("C6 reason sentence", "src/Downseed.Core/Text.cs",
+                 "%r carries a placeholder the shell never fills: Text.Reason returns the string as "
+                 "it is, so the person reads the braces" % m.group(1))
+
+
+def main():
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    root = args[0] if args else "."
+    if "--fixtures-only" in sys.argv[1:]:
+        return run_fixtures(root)
+    found = run_checks(root)
     by = {}
-    for c, w, m in FAIL:
+    for c, w, m in found:
         by.setdefault(c, []).append((w, m))
     for c in sorted(by):
         print("\n== %s (%d)" % (c, len(by[c])))
         for w, m in by[c]:
             print("   %s  %s" % (w, m))
-    print("\n%d finding(s)" % len(FAIL))
-    return 1 if FAIL else 0
+    print("\n%d finding(s)" % len(found))
+    return 1 if found else 0
 
 
 if __name__ == "__main__":
