@@ -111,6 +111,13 @@ public partial class App : Application
             {
                 Diag.Log("handoff: redirect failed " + ex.GetType().Name);
             }
+            // This launch had one job: hand its link to the window that is already open. Returning here leaves the
+            // WinUI message loop running with no window - and an engine pointed at the same queue file as the real
+            // window, which is one file with two writers. So the process leaves once the handover is done, and it
+            // leaves the same way when the handover failed: a launch that could not hand its link over has nothing
+            // to do that a second app on the same queue would not make worse.
+            Diag.Log("handoff: leaving after the handover");
+            Environment.Exit(0);
             return;
         }
         if (instance is not null) instance.Activated += OnHandoffActivated;
