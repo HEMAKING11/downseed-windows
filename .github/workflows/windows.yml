@@ -411,6 +411,19 @@ jobs:
           if (-not (Test-Path $log)) { throw 'the live run wrote no log, so nothing about the live chain can be said' }
           Copy-Item $log 'shots\chain.log' -Force
           Get-Content $log | Write-Host
+          # The engine's own queue record of the row, printed before the assertion so a red still carries it. The
+          # resolved link can hold a token in its query string and these logs are public, so only the redacted
+          # shape is printed and the file is deleted: host, state, retry counter, byte counts and the note code.
+          $q = Join-Path $env:LOCALAPPDATA 'Downseed\queue.json'
+          if (Test-Path $q) {
+            $j = Get-Content $q -Raw | ConvertFrom-Json
+            foreach ($item in $j.items) {
+              $hostOnly = try { ([Uri]$item.Url).Host } catch { '?' }
+              $refHost = try { ([Uri]$item.Referer).Host } catch { '?' }
+              Write-Host ("queue item: host={0} refererHost={1} state={2} retries={3} bytes={4} expected={5} note={6} quality={7}" -f $hostOnly, $refHost, $item.Status, $item.RetryAttempt, $item.Bytes, $item.ExpectedSize, $item.NoteCode, $item.Quality)
+            }
+            Remove-Item $q -Force
+          } else { Write-Host 'no queue.json was written' }
           # This step asserts. It printed a failure and passed for three builds, which trains everyone to read a
           # green build as proof that a real file lands - the same disease as a gate that cannot fail. A red build
           # whose line names the cause is worth more than a green one that means nothing.
@@ -590,33 +603,6 @@ jobs:
       # One episode, pasted and pressed, watched until a file is on disk. The batch film ends seconds after the
       # press, so it cannot say whether a row that stops moving is stuck or slow; this one waits and logs the
       # row's state and bytes every thirty seconds.
-      - name: Run one episode to a finished file
-        continue-on-error: true
-        shell: pwsh
-        run: |
-          $dir = (Resolve-Path shots).Path
-          $log = Join-Path $env:TEMP 'downseed-shot.log'
-          Remove-Item $log -ErrorAction SilentlyContinue
-          $exe = (Resolve-Path publish\Downseed.exe).Path
-          $url = 'https://myseed.tv/%D9%85%D8%B3%D9%84%D8%B3%D9%84-%D8%A7%D9%84%D9%87%D9%8A%D8%A8%D8%A9-%D8%A7%D9%84%D8%B1%D8%AF-%D8%A7%D9%84%D9%85%D9%88%D8%B3%D9%85-%D8%A7%D9%84%D8%B1%D8%A7%D8%A8%D8%B9-%D8%A7%D9%84%D8%AD%D9%84%D9%82-l7/'
-          $p = Start-Process -FilePath $exe -ArgumentList @('--film-one', $url) -PassThru
-          if (-not $p.WaitForExit(780000)) { $p.Kill(); Write-Host 'the single-episode run was killed at 780s' }
-          if (Test-Path $log) { Copy-Item $log (Join-Path $dir 'onelog.log') -Force; Get-Content $log | Write-Host }
-          # The engine's queue file holds the resolved link, which can carry a token in its query string, and
-          # this job's artifacts and logs are public. Only the redacted shape is printed and the file is
-          # deleted: host, state, retry counter, byte counts and the note code.
-          $q = Join-Path $env:LOCALAPPDATA 'Downseed\queue.json'
-          if (Test-Path $q) {
-            $j = Get-Content $q -Raw | ConvertFrom-Json
-            foreach ($item in $j.items) {
-              $hostOnly = try { ([Uri]$item.Url).Host } catch { '?' }
-              $refHost = try { ([Uri]$item.Referer).Host } catch { '?' }
-              Write-Host ("queue item: host={0} refererHost={1} state={2} retries={3} bytes={4} expected={5} note={6} quality={7}" -f $hostOnly, $refHost, $item.Status, $item.RetryAttempt, $item.Bytes, $item.ExpectedSize, $item.NoteCode, $item.Quality)
-            }
-            Remove-Item $q -Force
-          } else { Write-Host 'no queue.json was written' }
-
-      # Two archives a person can actually use: extract one and double-click Downseed.exe.
       - name: Prove the archive runs
         shell: pwsh
         run: |

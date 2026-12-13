@@ -3715,7 +3715,9 @@ public sealed partial class ShellView : UserControl
             var line = "one: t=" + elapsed + "s rows=" + _rows.Count;
             foreach (var vm in _rows)
             {
-                line += " | " + vm.Title + " state=" + vm.Row.State
+                // The row's page address is not printed - the log is public - but a short hash of it is, so a run
+                // whose subject changed can be told from the run before it without the address ever being written.
+                line += " | " + vm.Title + " page=" + PageTag(vm.Row.PageUrl) + " state=" + vm.Row.State
                         + " bytes=" + vm.Row.BytesDone + " total=" + vm.Row.TotalBytes
                         + " speed=" + vm.Row.BytesPerSecond + " final=" + vm.Row.FinalPath;
             }
@@ -3730,6 +3732,14 @@ public sealed partial class ShellView : UserControl
             Diag.Log("one: disk fileSet=" + (string.IsNullOrEmpty(vm.Row.FinalPath) ? "no" : "yes") + " length=" + DiskLength(vm.Row.FinalPath));
         Diag.Log("one: folder=" + _settings.Folder + " files=" + FolderFileCount(_settings.Folder));
         Application.Current.Exit();
+    }
+
+    /// <summary>Eight hex characters of the row's page address: enough to tell two subjects apart, not an address.</summary>
+    private static string PageTag(string pageUrl)
+    {
+        if (string.IsNullOrEmpty(pageUrl)) return "-";
+        var bytes = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(pageUrl));
+        return Convert.ToHexString(bytes)[..8].ToLowerInvariant();
     }
 
     private async Task FilmSeriesAsync(string dir)
