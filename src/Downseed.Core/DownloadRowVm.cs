@@ -57,6 +57,20 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         RaiseAll();
     }
 
+    /// <summary>
+    /// The engine row this one was waiting for takes it over, in place. A row shown while the app was still finding the
+    /// file becomes the row that downloads it without leaving the list: replacing the object instead would remove one
+    /// row and insert another at the moment the download starts, and the person reads that as the download restarting
+    /// under him - which is the feeling the ticking clock exists to prevent. After this the row's Id is the engine's, so
+    /// the engine's own updates find it.
+    /// </summary>
+    public void TakeOver(DownloadRow row)
+    {
+        _row = row;
+        _shellNoteKey = "";
+        RaiseAll();
+    }
+
     public void SetText(Text text)
     {
         _text = text;

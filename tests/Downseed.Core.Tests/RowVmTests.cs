@@ -412,6 +412,32 @@ public class RowThreeStatesTests
     }
 
     [Fact]
+    public void ARowWaitingForTheFileTakesTheEngineRowOverInPlace()
+    {
+        var text = new Text(UiLanguage.Arabic);
+        // The row shown at the press, before any engine job exists.
+        var vm = new DownloadRowVm(new DownloadRow
+        {
+            Id = "pending-1", Title = "t", Quality = "", State = DownloadState.Queued, SizeKnown = false, StatusKey = "queued",
+        }, text);
+        vm.SetShellNote("quality.gone");
+        var before = vm;
+
+        // The engine row arrives and takes it over: the same object, the same place, and the engine's identity now.
+        vm.TakeOver(new DownloadRow
+        {
+            Id = "job-42", Title = "t", Quality = "720p", State = DownloadState.Running, SizeKnown = true,
+            TotalBytes = 1000, BytesDone = 10, Progress = 0.01, StatusKey = "running",
+        });
+
+        Assert.Same(before, vm);
+        Assert.Equal("job-42", vm.Id);
+        Assert.Equal(DownloadState.Running, vm.Row.State);
+        // The note from the waiting state does not outlive it.
+        Assert.False(vm.HasReason);
+    }
+
+    [Fact]
     public void AFinishedRowOffersTheFileItFinished()
     {
         var text = new Text(UiLanguage.Arabic);
