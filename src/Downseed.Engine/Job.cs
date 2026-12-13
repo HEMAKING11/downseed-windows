@@ -124,6 +124,32 @@ internal sealed class Job
 
     public DownloadState State { get; set; }
     public string NoteCode { get; set; } = "";
+    /// <summary>
+    /// The values behind this note, keyed by the placeholder names the catalogues use - folder, need, free, got,
+    /// want, why, code, tries, hours, secs, path, from, to, reason. The engine renders its own Arabic, but the
+    /// window has its own catalogue with the same names, and it can only fill them if the row carries the values.
+    /// </summary>
+    public Dictionary<string, string> NoteValues { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Set a note's code, its sentence and the values behind it in one call, so the three cannot drift apart. Every
+    /// call site that has values to give uses this; a site with none may still set the code alone.
+    /// </summary>
+    public void SetNote(string code, Arabic.Phrase phrase)
+    {
+        NoteCode = code;
+        NoteSentence = phrase.Sentence;
+        NoteValues.Clear();
+        foreach (var (key, value) in phrase.Values) NoteValues[key] = value ?? "";
+    }
+
+    /// <summary>The same, for a note whose sentence the catalogue can render from the code alone.</summary>
+    public void SetNote(string code)
+    {
+        NoteCode = code;
+        NoteSentence = "";
+        NoteValues.Clear();
+    }
     /// <summary>Arabic detail for a note's {why} placeholder: the cause, not the code.</summary>
     public string NoteWhy { get; set; } = "";
     /// <summary>
@@ -398,6 +424,7 @@ internal sealed class Job
             Progress = progress,
             StatusLine = statusLine,
             ReasonCode = reasonCode,
+            NoteValues = new Dictionary<string, string>(NoteValues, StringComparer.Ordinal),
             RetargetCode = RetargetCode,
             RetargetDetail = RetargetDetail,
             HttpStatus = reasonCode == "file_gone_404" ? 404 : reasonCode == "file_gone_410" ? 410 : 0,

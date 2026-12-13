@@ -1019,7 +1019,10 @@ public sealed class DownloadManager : IDownloadEngine
         foreach (var job in SnapshotJobs())
         {
             if (job.State != DownloadState.Paused) continue;
-            if (job.AutoAt != default || job.RestoreFailed)
+            // CanResume is what the window reads to hide the press, so the engine must not perform what the window
+            // refuses to offer: a row waiting on a person would be walked into the same gate again and counted as
+            // resumed, which is the one number a person uses to check that the button did something.
+            if (job.AutoAt != default || job.RestoreFailed || !job.CanResume)
             {
                 skipped++;
                 if (firstSkipped.Length == 0) firstSkipped = job.Id;
@@ -1105,6 +1108,11 @@ public sealed class DownloadManager : IDownloadEngine
         if (job is null) return Task.CompletedTask;
         if (job.State is DownloadState.Done or DownloadState.Canceled) return Task.CompletedTask;
         if (job.State == DownloadState.Running) return Task.CompletedTask;
+        // A row that stopped at a gate is waiting on the site's page, not on this press: resuming it would walk the
+        // same gates and end in the same sentence. The window hides the control; the engine refuses it as well, so
+        // the two cannot disagree about what a press does. Narrow on purpose - a row whose part went missing is also
+        // not resumable, and pressing that one must still start it again.
+        if (job.NoteCode == "needs_the_person") return Task.CompletedTask;
 
         // The press restarts this row: any turn it was holding to probe its host goes back to the queue now,
         // not whenever the row happens to fail next.
@@ -1463,7 +1471,7 @@ public sealed class DownloadManager : IDownloadEngine
     private static void EnsureFolderWritable(Job job)
     {
         if (!Directory.Exists(job.DestDir))
-            throw new FolderException("folder_missing", Arabic.Sentence("folder_missing", ("folder", job.DestDir)));
+            throw new FolderException("folder_missing", Arabic.Sentence("folder_missing", ("folder", job.DestDir)), ("folder", job.DestDir));
         var probe = System.IO.Path.Combine(job.DestDir, ".downseed-write-" + Guid.NewGuid().ToString("N")[..8]);
         try
         {
@@ -1472,20 +1480,21 @@ public sealed class DownloadManager : IDownloadEngine
         }
         catch (UnauthorizedAccessException)
         {
-            throw new FolderException("folder_readonly", Arabic.Sentence("folder_readonly", ("folder", job.DestDir)));
+            throw new FolderException("folder_readonly", Arabic.Sentence("folder_readonly", ("folder", job.DestDir)), ("folder", job.DestDir));
         }
         catch (DirectoryNotFoundException)
         {
-            throw new FolderException("folder_missing", Arabic.Sentence("folder_missing", ("folder", job.DestDir)));
+            throw new FolderException("folder_missing", Arabic.Sentence("folder_missing", ("folder", job.DestDir)), ("folder", job.DestDir));
         }
         catch (PathTooLongException)
         {
-            throw new FolderException("name_no_room", Arabic.Sentence("name_no_room", ("folder", job.DestDir)));
+            throw new FolderException("name_no_room", Arabic.Sentence("name_no_room", ("folder", job.DestDir)), ("folder", job.DestDir));
         }
         catch (IOException io) when (IsDiskFull(io))
         {
             throw new FolderException("no_space",
-                Arabic.Sentence("no_space", ("folder", job.DestDir), ("need", ""), ("free", "0B")));
+                Arabic.Sentence("no_space", ("folder", job.DestDir), ("need", ""), ("free", "0B")),
+                ("folder", job.DestDir), ("need", ""), ("free", "0B"));
         }
         catch (IOException)
         {
@@ -1502,13 +1511,14 @@ public sealed class DownloadManager : IDownloadEngine
     {
         EngineException engine => engine,
         UnauthorizedAccessException => new FolderException("folder_readonly",
-            Arabic.Sentence("folder_readonly", ("folder", job.DestDir))),
+            Arabic.Sentence("folder_readonly", ("folder", job.DestDir)), ("folder", job.DestDir)),
         PathTooLongException => new FolderException("name_no_room",
-            Arabic.Sentence("name_no_room", ("folder", job.DestDir))),
+            Arabic.Sentence("name_no_room", ("folder", job.DestDir)), ("folder", job.DestDir)),
         DirectoryNotFoundException => new FolderException("folder_missing",
-            Arabic.Sentence("folder_missing", ("folder", job.DestDir))),
+            Arabic.Sentence("folder_missing", ("folder", job.DestDir)), ("folder", job.DestDir)),
         IOException io when IsDiskFull(io) => new FolderException("no_space",
-            Arabic.Sentence("no_space", ("folder", job.DestDir), ("need", FormatBytes(job.Total ?? 0)), ("free", "0B"))),
+            Arabic.Sentence("no_space", ("folder", job.DestDir), ("need", FormatBytes(job.Total ?? 0)), ("free", "0B")),
+            ("folder", job.DestDir), ("need", FormatBytes(job.Total ?? 0)), ("free", "0B")),
         IOException io => new DroppedException(io.Message),
         HttpRequestException http => new DroppedException(http.Message),
         ObjectDisposedException => new DroppedException("the file handle was closed under the transfer"),
@@ -1815,6 +1825,10 @@ public sealed class DownloadManager : IDownloadEngine
             throw new NotBeforeException(heldUntil);
 
         var probe = await _client.ProbeAsync(job.Url, job.Referer, ct).ConfigureAwait(false);
+        // This address answered with a file, so whatever gate the row once stopped at is behind it. Keeping that
+        // address on a row that downloads fine is stale state waiting to be rendered.
+        job.ManualUrl = "";
+        job.ManualLabel = "";
         if (!string.IsNullOrWhiteSpace(probe.ContentType)) job.ContentType = probe.ContentType;
         if (job.Extension.Length == 0) job.Extension = FileNames.ResolveExtension(job.Url, job.ContentType);
         // What this host actually does is remembered, so the next download on it does not start by asking a
@@ -2374,7 +2388,7 @@ public sealed class DownloadManager : IDownloadEngine
     {
         string path = job.PartPath;
         if (string.IsNullOrEmpty(path) || !File.Exists(path))
-            throw new FolderException("folder_missing", Arabic.Sentence("folder_missing", ("folder", job.DestDir)));
+            throw new FolderException("folder_missing", Arabic.Sentence("folder_missing", ("folder", job.DestDir)), ("folder", job.DestDir));
 
         long onDisk = new FileInfo(path).Length;
         var verified = new List<string>();
@@ -2472,7 +2486,7 @@ public sealed class DownloadManager : IDownloadEngine
     private async Task CommitAsync(Job job, FileStream part, CancellationToken ct)
     {
         if (!Directory.Exists(job.DestDir))
-            throw new FolderException("folder_missing", Arabic.Sentence("folder_missing", ("folder", job.DestDir)));
+            throw new FolderException("folder_missing", Arabic.Sentence("folder_missing", ("folder", job.DestDir)), ("folder", job.DestDir));
 
         var open = job.Chunks.Where(c => !c.Done).ToList();
         if (open.Count > 0)
@@ -2517,7 +2531,7 @@ public sealed class DownloadManager : IDownloadEngine
         }
         catch (FileNames.NoRoomForNameException)
         {
-            throw new FolderException("name_no_room", Arabic.Sentence("name_no_room", ("folder", job.DestDir)));
+            throw new FolderException("name_no_room", Arabic.Sentence("name_no_room", ("folder", job.DestDir)), ("folder", job.DestDir));
         }
 
         // The last moment a press can still be obeyed: the bytes are whole and the file is closed, but it has
@@ -2537,7 +2551,7 @@ public sealed class DownloadManager : IDownloadEngine
         {
             job.Committing = false;
             if (e is UnauthorizedAccessException)
-                throw new FolderException("folder_readonly", Arabic.Sentence("folder_readonly", ("folder", job.DestDir)));
+                throw new FolderException("folder_readonly", Arabic.Sentence("folder_readonly", ("folder", job.DestDir)), ("folder", job.DestDir));
             throw new FolderException("commit_failed", Arabic.Sentence("commit_failed", ("why", e.Message)));
         }
         finally
@@ -2577,7 +2591,7 @@ public sealed class DownloadManager : IDownloadEngine
             candidate = System.IO.Path.Combine(job.DestDir, $"{stem} ({i}){ext}");
             if (!Occupied(candidate)) return candidate;
         }
-        throw new FolderException("name_no_room", Arabic.Sentence("name_no_room", ("folder", job.DestDir)));
+        throw new FolderException("name_no_room", Arabic.Sentence("name_no_room", ("folder", job.DestDir)), ("folder", job.DestDir));
     }
 
     // ---- failures --------------------------------------------------------------------------
@@ -2592,7 +2606,7 @@ public sealed class DownloadManager : IDownloadEngine
         job.State = DownloadState.Failed;
         job.NoteCode = "no_bytes";
         job.NoteWhy = why;
-        job.NoteSentence = Arabic.Sentence("no_bytes", ("why", why), ("tries", job.ZeroByteAttempts.ToString()));
+        job.SetNote("no_bytes", Arabic.Say("no_bytes", ("why", why), ("tries", job.ZeroByteAttempts.ToString())));
         job.UserPaused = false;
         job.AutoAt = default;
         job.RetryAt = default;
@@ -2710,7 +2724,7 @@ public sealed class DownloadManager : IDownloadEngine
             job.State = job.BytesDone > 0 ? DownloadState.Paused : DownloadState.Failed;
             job.NoteCode = "access_challenge";
             job.NoteWhy = "HTTP " + challenge.Status;
-            job.NoteSentence = Arabic.Sentence("access_challenge", ("why", job.NoteWhy));
+            job.SetNote("access_challenge", Arabic.Say("access_challenge", ("why", job.NoteWhy)));
             job.UserPaused = false;
             job.AutoAt = default;
             job.RetryAt = default;
@@ -2787,13 +2801,13 @@ public sealed class DownloadManager : IDownloadEngine
             return;
         }
 
-        if (e is FolderException)
+        if (e is FolderException folderException)
         {
             job.State = DownloadState.Paused;
             job.FolderBlocked = true;
-            job.NoteCode = e.Code;
-            job.NoteWhy = e.Why;
-            job.NoteSentence = e.Why;
+            // The folder codes are the ones that most need their values: "no room" without the folder, or without how
+            // much is needed and how much is free, is a sentence with a hole in it. The exception carries both.
+            job.SetNote(folderException.Code, new Arabic.Phrase(folderException.Why, folderException.Values));
             job.AutoAt = default;
             Notify(job);
             SaveNow(flush: true);
@@ -3027,10 +3041,24 @@ public sealed class DownloadManager : IDownloadEngine
 
         if (result.Outcome == MirrorOutcome.NeedsThePerson)
         {
-            // The next server is the person's to finish. Moving the row onto it would spend its attempts fetching a
-            // page of HTML and then end with a reason that is not the truth, so the row stays where it is.
-            Diag(job, "retarget", "the next server needs the person; the row stays on this one");
-            return false;
+            // The next server is the person's to finish. The row does not move onto it - that would spend its
+            // attempts fetching a page of HTML and end with a reason that is not the truth - and it does not end
+            // saying the servers were tried, because nobody knows what is behind that page. It stops where the file
+            // is one hand's work away, carrying the address a person would open, and it is not resumable: the press
+            // it needs is on the site's own page, which this build does not offer.
+            job.State = DownloadState.Paused;
+            job.NoteCode = "needs_the_person";
+            job.NoteWhy = result.Message;
+            job.NoteSentence = Arabic.Sentence("needs_the_person");
+            job.ManualUrl = result.ManualUrl;
+            job.ManualLabel = result.ManualLabel;
+            job.UserPaused = false;
+            job.AutoAt = default;
+            job.RetryAt = default;
+            Diag(job, "manual-gate", "the next server needs the person; the row stops here with its address");
+            Notify(job);
+            SaveNow(flush: true);
+            return true;
         }
 
         var next = result.Offer;
@@ -3041,7 +3069,7 @@ public sealed class DownloadManager : IDownloadEngine
             job.State = DownloadState.Failed;
             job.NoteCode = "all_mirrors_tried";
             job.NoteWhy = "";
-            job.NoteSentence = Arabic.Sentence("all_mirrors_tried", ("tried", job.TriedHosts.Count.ToString()));
+            job.SetNote("all_mirrors_tried", Arabic.Say("all_mirrors_tried", ("tried", job.TriedHosts.Count.ToString())));
             job.UserPaused = false;
             job.AutoAt = default;
             job.RetryAt = default;
@@ -3075,7 +3103,7 @@ public sealed class DownloadManager : IDownloadEngine
         job.ZeroByteAttempts = 0;
         job.NoteCode = "mirror_moved";
         job.NoteWhy = "";
-        job.NoteSentence = Arabic.Sentence("mirror_moved", ("from", from), ("to", job.OnServer));
+        job.SetNote("mirror_moved", Arabic.Say("mirror_moved", ("from", from), ("to", job.OnServer)));
         job.State = DownloadState.Retrying;
         job.WaitingOn = Ladder.Retry;
         job.RetryAt = now;
@@ -3140,7 +3168,7 @@ public sealed class DownloadManager : IDownloadEngine
         job.WaitingOn = Ladder.Busy;
         job.NoteCode = auto ? "host_asked_wait" : "host_asked_long";
         job.NoteWhy = span;
-        job.NoteSentence = Arabic.Sentence(job.NoteCode, ("wait", span));
+        job.SetNote(job.NoteCode, Arabic.Say(job.NoteCode, ("wait", span)));
         job.AutoAt = auto ? until : default;
         Diag(job, "wait", auto ? "host asked for " + (int)Math.Round(wait.TotalSeconds) + "s; parked until then" : "host asked for a very long wait; parked, no automatic restart");
         Notify(job);
@@ -3166,7 +3194,7 @@ public sealed class DownloadManager : IDownloadEngine
         job.WaitingOn = Ladder.Ceiling;
         job.NoteCode = "host_busy_parked";
         job.NoteWhy = "";
-        job.NoteSentence = Arabic.Sentence("host_busy_parked", ("host", HostOf(job.Url)));
+        job.SetNote("host_busy_parked", Arabic.Say("host_busy_parked", ("host", HostOf(job.Url))));
         job.AutoAt = now + RetryLadder.Delay(Ladder.Ceiling, 0);
         Notify(job);
     }
