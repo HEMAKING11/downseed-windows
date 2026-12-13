@@ -307,9 +307,10 @@ function Run-Live([string]$name, [string]$url) {
         $result.Metrics['title'] = [string]$record.title
         $result.Metrics['quality'] = [string]$record.quality
 
-        if ($name -eq 'live-episode') {
-            # The block's claim beside the number the row actually got, in the same units. Printed, never
-            # asserted: if they disagree the row's number is the truth, and this line says by how much.
+        # The block's claim beside the number the row actually got, in the same units. Printed, never asserted:
+        # if they disagree the row's number is the truth, and this line says by how much. It runs for whatever
+        # reached a finished row, film or episode, because either page can carry quality blocks.
+        if ($true) {
             $claims = Get-QualityBlockSizes $url
             $picked = [string]$record.quality
             $claim = ''
