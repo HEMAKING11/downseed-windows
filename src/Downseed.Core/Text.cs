@@ -469,7 +469,11 @@ public static class Fmt
         var num = value >= 100 ? value.ToString("0", Inv) : value.ToString("0.0", Inv);
         if (lang == UiLanguage.Arabic)
             unit = unit switch { "GB" => "جيجا", "MB" => "ميجا", _ => "كيلو" };
-        return num + " " + unit;
+        // Arabic only: the number is isolated (LRI … PDI) so it keeps its place beside its unit whatever its value.
+        // Without it a plain integer and a decimal number landed on opposite sides of the unit in an RTL line -
+        // «305 ميجا» on one row and «1.2 جيجا» on the next, for the same field - so the decimal one read as though
+        // the unit came first. A left-to-right line has no such reordering and needs no marks.
+        return lang == UiLanguage.Arabic ? "\u2066" + num + "\u2069 " + unit : num + " " + unit;
     }
 
     public static string Speed(double bytesPerSecond, UiLanguage lang)

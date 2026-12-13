@@ -2877,8 +2877,8 @@ public sealed partial class ShellView : UserControl
         var now = DateTimeOffset.Now;
         Completed.Add(new CompletedRowVm(new CompletedFile
         {
-            Path = System.IO.Path.Combine(_settings.Folder, "S04E01-1080p.mp4"),
-            Title = "S04E01-1080p",
+            Path = System.IO.Path.Combine(_settings.Folder, "Al-Hayba-S04E01-1080p.mp4"),
+            Title = "Al Hayba",
             Quality = "1080p",
             EpisodeLabel = "S04E01",
             Size = 1_240_000_000,
@@ -2887,7 +2887,7 @@ public sealed partial class ShellView : UserControl
         Completed.Add(new CompletedRowVm(new CompletedFile
         {
             Path = System.IO.Path.Combine(_settings.Folder, "short-film-720p.mp4"),
-            Title = "short-film-720p",
+            Title = "Short film",
             Quality = "720p",
             Size = 320_000_000,
             CompletedAt = now.AddDays(-1),

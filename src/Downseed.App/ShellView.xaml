@@ -311,18 +311,20 @@
                   <Border Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}" BorderThickness="1"
                           CornerRadius="8" Padding="12,8" RightTapped="FileRow_RightTapped"
                           AutomationProperties.Name="{x:Bind AccessibleName}">
-                    <Grid ColumnSpacing="12">
+                    <Grid ColumnSpacing="16">
                       <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" MinWidth="80" />
                         <ColumnDefinition Width="Auto" />
                       </Grid.ColumnDefinitions>
                       <StackPanel Spacing="2">
                         <TextBlock Text="{x:Bind Title}" FontSize="14" Foreground="{StaticResource TextPrimary}" TextTrimming="CharacterEllipsis" />
                         <TextBlock Text="{x:Bind Detail}" FontSize="12" Foreground="{StaticResource TextMuted}" Visibility="{x:Bind HasDetail, Converter={StaticResource BoolToVis}}" />
                       </StackPanel>
-                      <TextBlock Grid.Column="1" Text="{x:Bind SizeText}" FontSize="12" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" />
-                      <TextBlock Grid.Column="2" Text="{x:Bind WhenText}" FontSize="12" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center" />
+                      <!-- Size and date are two different facts and they were reading as one run at the edge: the
+                           size keeps a column of its own and the date is pushed to the far edge. -->
+                      <TextBlock Grid.Column="1" Text="{x:Bind SizeText}" FontSize="12" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" HorizontalAlignment="Left" FlowDirection="LeftToRight" />
+                      <TextBlock Grid.Column="2" Text="{x:Bind WhenText}" FontSize="12" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center" Margin="24,0,0,0" />
                     </Grid>
                   </Border>
                 </DataTemplate>
