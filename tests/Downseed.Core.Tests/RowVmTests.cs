@@ -242,6 +242,26 @@ public class StoppedWithReasonTests
     }
 
     [Fact]
+    public void A_reason_with_no_values_on_the_row_prints_the_engines_own_sentence_whole()
+    {
+        // The state the app is in for every code the engine has not converted yet, and the state a restore could land
+        // in even after: the catalogue entry has placeholders, the row carries no values, so the row prints the
+        // engine's sentence - complete, in Arabic, and with no brace in it.
+        foreach (var code in new[] { "no_space", "folder_missing", "size_mismatch" })
+        {
+            var engineSentence = "جملة المحرك لهذا الكود";
+            var vm = new DownloadRowVm(new DownloadRow
+            {
+                Id = "n1", Title = "فيلم", Quality = "1080p", State = DownloadState.Failed,
+                StatusKey = "failed", ReasonCode = code, ReasonArabic = engineSentence,
+            }, new Text(UiLanguage.Arabic));
+            Assert.Equal(engineSentence, vm.ReasonText);
+            Assert.DoesNotContain("{", vm.ReasonText);
+            Assert.Contains(engineSentence, vm.RowAccessibleName);
+        }
+    }
+
+    [Fact]
     public void ACatalogueEntryWithPlaceholdersIsFilledWhenTheValuesArrive()
     {
         var text = new Text(UiLanguage.English);
