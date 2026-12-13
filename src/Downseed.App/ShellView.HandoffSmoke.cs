@@ -67,15 +67,25 @@ public sealed partial class ShellView
         // whether a queue file exists at all. Counts and a length only - no path, no title that could carry one.
         var alive = Process.GetProcessesByName("Downseed");
         var windows = alive.Count(p => p.MainWindowHandle != IntPtr.Zero);
-        var ctors = 0;
+        // Three counts from the one log both launches write to: how many App objects were built (a second launch
+        // builds one before it can redirect, so this alone proves nothing), how many windows were created, and how
+        // many launches recorded that they handed their link over. Together they say whether the survivor idled
+        // after a redirect or built a second shell.
+        var ctors = 0; var windowsCreated = 0; var handed = 0;
         try
         {
             var diag = System.IO.Path.Combine(dir, "downseed-shot.log");
-            if (File.Exists(diag)) ctors = File.ReadAllLines(diag).Count(l => l.Contains("app ctor"));
+            if (File.Exists(diag))
+            {
+                var lines = File.ReadAllLines(diag);
+                ctors = lines.Count(l => l.Contains("app ctor"));
+                windowsCreated = lines.Count(l => l.Contains("window created"));
+                handed = lines.Count(l => l.Contains("handed to the window already open"));
+            }
         }
         catch { }
         Check("the surviving hand-over process owns no window", windows == 0, "processes=" + alive.Length + " windows=" + windows);
-        Check("no second app startup reached the log", ctors == 1, "ctor=" + ctors);
+        Check("no second app startup reached the log", ctors == 1, "ctor=" + ctors + " windows created=" + windowsCreated + " handed over=" + handed);
         Check("the shared queue file was not rewritten while the second process lived",
             queueBefore == queueAfter, "before=" + queueBefore + " after=" + queueAfter);
         Check("no request is made before the press", server.Requests == 0, "requests=" + server.Requests);
