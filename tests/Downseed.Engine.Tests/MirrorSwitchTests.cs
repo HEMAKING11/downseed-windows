@@ -40,9 +40,11 @@ public sealed class MirrorSwitchTests
 
         await using var manager = new DownloadManager(new EngineSettings { Folder = folder, QueueFile = queue }, queue);
         var marks = new List<MirrorWalk>();
+        var seen = new List<DownloadRow>();
         manager.SetLinkResolver(new OneLink(dead.UrlFor("film.mp4")));
         manager.SetMirrorSource(mirrors);
         manager.MirrorProgress = new Immediate<MirrorWalk>(marks.Add);
+        manager.RowChanged += (_, changed) => { lock (seen) seen.Add(changed); };
         await manager.StartAsync();
 
         var row = await manager.AddAsync(new DownloadRequest
@@ -75,8 +77,20 @@ public sealed class MirrorSwitchTests
         Assert.Equal(new[] { "File-Up", "Samaup" }, marks.Select(m => m.Label).ToArray());
         Assert.Equal(3, done.MirrorIndex);
         Assert.Equal("Samaup", done.MirrorLabel);
-        // The move's sentence is built from two values, and both are on the row for the window's own copy.
-        Assert.Equal("Samaup", done.NoteValues["to"]);
+        // The move's sentence is built from two values, and both are on the row for the window's own copy - on the row
+        // as it was when the move happened, which is the only row that carries them. A finished row has no note at all:
+        // the move is history by then, not a standing reason. (Reading the values off the finished row passed once,
+        // only because the values used to outlive the note they belonged to.)
+        List<DownloadRow> moves;
+        lock (seen) moves = seen.Where(r => r.ReasonCode == "mirror_moved").ToList();
+        Assert.True(moves.Count > 0, "no row was ever seen carrying the move's note: "
+            + string.Join(",", seen.Select(r => r.ReasonCode).Distinct()));
+        // Two hops, each naming where it came from and where it went: the recommended host, then the one it left.
+        Assert.Equal(new[] { "127.0.0.1", "File-Up" }, moves.Select(m => m.NoteValues["from"]).Distinct().ToArray());
+        Assert.Equal(new[] { "File-Up", "Samaup" }, moves.Select(m => m.NoteValues["to"]).Distinct().ToArray());
+        Assert.Equal("Samaup", moves[^1].NoteValues["to"]);
+        Assert.Equal("", done.ReasonCode);
+        Assert.Empty(done.NoteValues);
 
         var landed = await File.ReadAllBytesAsync(done.FinalPath);
         Assert.Equal(Convert.ToHexString(SHA256.HashData(body)), Convert.ToHexString(SHA256.HashData(landed)));

@@ -77,6 +77,11 @@ internal sealed class QueueStore
         public string? Integrity { get; set; }
         public string? NoteCode { get; set; }
         public string? NoteWhy { get; set; }
+        /// <summary>The note's sentence and the values behind it, so a row restored after a restart says the same
+        /// thing it said before it, with the same values to fill the window's own copy. Absent in a queue written by
+        /// an older build, which reads back as a note with no sentence - rendered from its code.</summary>
+        public string? NoteSentence { get; set; }
+        public Dictionary<string, string>? NoteValues { get; set; }
         public string? PosterUrl { get; set; }
         public string? Synopsis { get; set; }
         public string? GroupKey { get; set; }
@@ -218,6 +223,8 @@ internal sealed class QueueStore
                     Integrity = j.Integrity,
                     NoteCode = j.NoteCode,
                     NoteWhy = j.NoteWhy,
+                    NoteSentence = j.NoteSentence,
+                    NoteValues = new Dictionary<string, string>(j.NoteValues, StringComparer.Ordinal),
                     PosterUrl = j.PosterUrl,
                     Synopsis = j.Synopsis,
                     GroupKey = j.GroupKey,

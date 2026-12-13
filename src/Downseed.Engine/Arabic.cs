@@ -20,6 +20,17 @@ public static class Arabic
     /// <summary>Numbers stay Latin (his rule from the Android app), so 18 is "18" in both languages.</summary>
     private static string N(long n) => n.ToString(CultureInfo.InvariantCulture);
 
+    /// <summary>
+    /// A wait as Arabic reads it: seconds under two minutes, whole minutes under two days, and "more than two days"
+    /// past that. Only how the Arabic catalogue prints the number of seconds the row publishes.
+    /// </summary>
+    public static string Duration(long seconds)
+    {
+        if (seconds < 120) return Seconds(seconds);
+        if (seconds < 2 * 24 * 3600) return N((seconds + 59) / 60) + " دقيقة";
+        return "أكثر من يومين";
+    }
+
     /// <summary>A count of seconds in the shape Arabic uses for it: one, two, a few (3-10) and the rest.</summary>
     public static string Seconds(long n)
     {
@@ -194,7 +205,15 @@ public static class Arabic
         if (string.IsNullOrEmpty(code)) return "";
         if (!Catalogue.TryGetValue(code, out var text)) return code;
         foreach (var (key, value) in values)
-            text = text.Replace("{" + key + "}", value ?? "", StringComparison.Ordinal);
+        {
+            string filled = value ?? "";
+            // A wait is published as a bare number of seconds so each catalogue can print the duration in its own
+            // language. Handing over a finished Arabic string here is what put Arabic words inside an English row:
+            // the placeholder was filled and still wrong, which no gate that checks for missing placeholders sees.
+            if (key == "wait" && long.TryParse(filled, NumberStyles.Integer, CultureInfo.InvariantCulture, out long waitSeconds))
+                filled = Duration(waitSeconds);
+            text = text.Replace("{" + key + "}", filled, StringComparison.Ordinal);
+        }
         return text;
     }
 
