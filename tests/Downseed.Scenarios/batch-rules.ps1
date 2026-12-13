@@ -563,7 +563,7 @@ function Start-SiteStub {
         $flaky = @{ 'n' = 0 }
         # Every request the app makes, counted by kind, so a press can be checked by what the server was asked
         # for and not only by what the row says. The counter itself is never counted.
-        $counts = @{ series = 0; episode = 0; download = 0; filepage = 0; gateway = 0; file = 0; fileBytes = [long]0; fileWithRange = 0; gone = 0; cut = 0; chal = 0; armed = 0; chalWrote = 0; cutChal = 0; healed = 0; healRequests = 0; healRange = 0 }
+        $counts = @{ series = 0; episode = 0; download = 0; filepage = 0; gateway = 0; file = 0; fileBytes = [long]0; fileWithRange = 0; gone = 0; cut = 0; chal = 0; armed = 0; chalWrote = 0; cutChal = 0; healed = 0; healRequests = 0; healRange = 0; healFirstRange = -1; healStarts = '' }
         while ($true) {
             $ctx = $listener.GetContext()
             try {
@@ -700,6 +700,10 @@ function Start-SiteStub {
                     if ($rangeHeader -match 'bytes=(\d+)-') {
                         $from = [int]$Matches[1]
                         $counts['healRange'] = [int]$counts['healRange'] + 1
+                        # The one number that tells a resumed transfer from a restarted part inside the same row:
+                        # the offset the first Range request after the press asks for.
+                        if ([int]$counts['healFirstRange'] -lt 0) { $counts['healFirstRange'] = $from }
+                        if (([string]$counts['healStarts']).Length -lt 60) { $counts['healStarts'] = ([string]$counts['healStarts']) + ',' + $from }
                     }
                     if ($from -lt 0) { $from = 0 }
                     if ($from -gt $payload.Length) { $from = $payload.Length }
@@ -2244,6 +2248,13 @@ function Run-PreflightKeepGoing {
                 # The answer the case is really after: the same row carried on, or a second row made in its place.
                 $idsA = @($rowsA | ForEach-Object { if ($null -ne $_.PSObject.Properties['id']) { [string]$_.id } })
                 $result.Metrics['branchARowIdentity'] = if (-not $rowIdAtStop) { 'no row id at the stop to compare against' } elseif ($idsA.Count -eq 0) { 'no row in the queue after the press, so there is nothing to compare' } elseif ($idsA -contains $rowIdAtStop) { 'the same row id is in the queue: the press continued the row that was in the list' } else { 'a different row id: the press made a second row instead of continuing the one in the list' }
+                # What the first Range request after the press asked for: the difference between resuming from
+                # 65,536 and restarting the part inside the same row, which the byte totals alone cannot show.
+                $healNow = Get-StubCounts
+                $firstFrom = -1
+                if ($null -ne $healNow -and $null -ne $healNow.PSObject.Properties['healFirstRange']) { $firstFrom = [int]$healNow.healFirstRange }
+                $result.Metrics['branchARangeStart'] = if ($firstFrom -lt 0) { 'no Range request followed the press, so this run cannot say whether it resumed or restarted' } elseif ($firstFrom -ge 65536) { 'the first Range request after the press asked for bytes from ' + $firstFrom + ': it resumed from where the row stopped' } else { 'the first Range request after the press asked for bytes from ' + $firstFrom + ': it restarted the part inside the same row' }
+                $result.Metrics['branchARangeStarts'] = if ($null -ne $healNow -and $null -ne $healNow.PSObject.Properties['healStarts']) { 'Range starts seen after the heal: ' + ([string]$healNow.healStarts).TrimStart(',') } else { 'no Range starts recorded' }
                 $landedA = @(if (Test-Path $first) { Get-ChildItem $first -File -Recurse -ErrorAction SilentlyContinue | Where-Object { $_.Name -notlike '*.part' } })
                 $result.Metrics['branchAFileLanded'] = if ($landedA.Count -gt 0) { 'yes: a finished file is in <first-folder>' } else { 'no finished file in <first-folder>' }
             } else { $result.Metrics['branchASaid'] = 'the batch button was not there for branch A' }
