@@ -58,6 +58,22 @@ public sealed partial class ShellView
         waited.Stop();
         Check("the exe that handed over the link exits", handedOverExited,
             "exited=" + handedOverExited + " ms=" + (handedOverExited ? waited.ElapsedMilliseconds.ToString() : "over 5000"));
+        // What the surviving process actually is: a window owner, a second startup that reached the log, and
+        // whether a queue file exists at all. Counts and a length only - no path, no title that could carry one.
+        var alive = Process.GetProcessesByName("Downseed");
+        var windows = alive.Count(p => p.MainWindowHandle != IntPtr.Zero);
+        var ctors = 0;
+        try
+        {
+            var diag = System.IO.Path.Combine(dir, "downseed-shot.log");
+            if (File.Exists(diag)) ctors = File.ReadAllLines(diag).Count(l => l.Contains("app ctor"));
+        }
+        catch { }
+        var queueFile = System.IO.Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Downseed", "queue.json");
+        var queueState = File.Exists(queueFile) ? "present len=" + new FileInfo(queueFile).Length : "absent";
+        Check("the surviving hand-over process owns no window", windows == 0, "processes=" + alive.Length + " windows=" + windows);
+        Check("no second app startup reached the log", ctors == 1, "ctor=" + ctors + " queue=" + queueState);
         Check("no request is made before the press", server.Requests == 0, "requests=" + server.Requests);
         await CaptureAsync(Path.Combine(dir, "handoff-1-filled.png"));
 
