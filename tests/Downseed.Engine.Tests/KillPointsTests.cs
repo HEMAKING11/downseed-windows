@@ -21,7 +21,7 @@ public sealed class KillPointsTests
         return dir;
     }
 
-    private sealed record QueueShape(int Jobs, int History, long ClaimedBytes, string? Status, bool UserPaused, int ChunksWithBytes);
+    private sealed record QueueShape(int Jobs, int History, long ClaimedBytes, long ChunkBytes, string? Status, bool UserPaused, int ChunksWithBytes);
 
     private static QueueShape ReadQueue(string path)
     {
@@ -31,6 +31,7 @@ public sealed class KillPointsTests
         int jobs = root.TryGetProperty("jobs", out var j) && j.ValueKind == JsonValueKind.Array ? j.GetArrayLength() : 0;
         int history = root.TryGetProperty("history", out var h) && h.ValueKind == JsonValueKind.Array ? h.GetArrayLength() : 0;
         long bytes = 0;
+        long chunkBytes = 0;
         string? status = null;
         bool userPaused = false;
         int withBytes = 0;
@@ -45,9 +46,10 @@ public sealed class KillPointsTests
                 {
                     var parts = chunk.EnumerateArray().Select(x => x.GetInt64()).ToArray();
                     if (parts.Length >= 3 && parts[2] > parts[0]) withBytes++;
+                    if (parts.Length >= 3) chunkBytes += parts[2] - parts[0];
                 }
         }
-        return new QueueShape(jobs, history, bytes, status, userPaused, withBytes);
+        return new QueueShape(jobs, history, bytes, chunkBytes, status, userPaused, withBytes);
     }
 
     [Theory]
@@ -104,12 +106,27 @@ public sealed class KillPointsTests
         var printed = System.Text.RegularExpressions.Regex.Match(second.StdOut, @"resume-from (\d+)");
         Assert.True(printed.Success, "the second run printed no resume point:\n" + second.StdOut + second.StdErr);
         long resumed = long.Parse(printed.Groups[1].Value);
-        Assert.True(resumed == afterKill.ClaimedBytes,
-            $"the row recorded {afterKill.ClaimedBytes} bytes at the kill and resumed from {resumed}"
-            + $" (record status {afterKill.Status}, chunks with bytes {afterKill.ChunksWithBytes},"
-            + $" jobs {afterKill.Jobs}, history {afterKill.History});"
-            + " equal numbers mean a stale read in this test, different numbers mean the resume point disagrees with"
-            + " what the row told the person\n" + second.StdOut + second.StdErr);
+
+        // Two numbers live in the record and they are not the same kind of thing. "bytes" is a summary written when
+        // the queue was last saved, and the live byte count is only recounted periodically, so the summary can trail
+        // the per-chunk counters by up to one read; the chunk array is the finer record, and it is what a resume
+        // rebuilds from. So the resume point has to equal the chunk sum - the position the previous run actually
+        // wrote into the part file - and it must sit between the saved summary and the part file's real length.
+        // Equality with the summary would be wrong whenever the summary lagged, and a resume point past the part
+        // file's length would be the engine inventing bytes it never wrote.
+        long partLength = Directory.GetFiles(outDir, "*.part").Select(f => new FileInfo(f).Length).DefaultIfEmpty(0).Max();
+        Assert.True(resumed == afterKill.ChunkBytes,
+            $"the row's chunk records add up to {afterKill.ChunkBytes} bytes at the kill and the second run resumed from"
+            + $" {resumed} (saved summary {afterKill.ClaimedBytes}, part file {partLength}, record status"
+            + $" {afterKill.Status}, chunks with bytes {afterKill.ChunksWithBytes}, jobs {afterKill.Jobs}, history"
+            + $" {afterKill.History}); the resume point must be the chunk sum: anything else means it continued from a"
+            + " position the record does not describe\n" + second.StdOut + second.StdErr);
+        Assert.True(resumed >= afterKill.ClaimedBytes,
+            $"the second run resumed from {resumed}, behind the {afterKill.ClaimedBytes} bytes the saved summary"
+            + " already claimed: the part file cannot be shorter than the record says it was\n" + second.StdOut + second.StdErr);
+        Assert.True(partLength == 0 || resumed <= partLength,
+            $"the second run resumed from {resumed} but the part file holds {partLength} bytes; a resume point past"
+            + " the file is bytes the engine never wrote\n" + second.StdOut + second.StdErr);
         long servedSecond = Interlocked.Read(ref server.ServedBytes) - servedBefore;
         Assert.True(servedSecond <= body.Length + 2 * 1024 * 1024,
             $"the second run asked for {servedSecond} bytes of a {body.Length}-byte file, more than a whole copy");

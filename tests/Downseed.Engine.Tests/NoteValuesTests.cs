@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Downseed.Engine;
 using Xunit;
 
@@ -21,14 +22,16 @@ public sealed class NoteValuesTests
         var queue = Path.Combine(root, "queue.json");
         var locked = Path.Combine(root, "locked");
         Directory.CreateDirectory(locked);
-        File.SetUnixFileMode(locked, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        if (!RefuseWrites(locked))
+            throw Xunit.Sdk.SkipException.ForSkip("this machine would not make a folder refuse writes, so the row this "
+                + "test drives cannot be produced here");
         await using var server = new FakeFileServer(TestMedia.Mp4(mediaBytes: 32 * 1024));
         await using var manager = new DownloadManager(new EngineSettings { Folder = root, QueueFile = queue }, queue);
         await manager.StartAsync();
 
         var row = await manager.AddAsync(new DownloadRequest { Url = server.UrlFor("film.mp4"), Title = "film", Folder = locked });
         var ended = await WaitFor(manager, row.Id, r => r.State is DownloadState.Paused or DownloadState.Failed, 60);
-        File.SetUnixFileMode(locked, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        AllowWrites(locked);
 
         Assert.Equal("folder_readonly", ended.ReasonCode);
         Assert.True(ended.NoteValues.ContainsKey("folder"), "no folder value: " + string.Join(",", ended.NoteValues.Keys));
@@ -95,7 +98,9 @@ public sealed class NoteValuesTests
         var queue = Path.Combine(root, "queue.json");
         var locked = Path.Combine(root, "locked");
         Directory.CreateDirectory(locked);
-        File.SetUnixFileMode(locked, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        if (!RefuseWrites(locked))
+            throw Xunit.Sdk.SkipException.ForSkip("this machine would not make a folder refuse writes, so the row this "
+                + "test saves and restores cannot be produced here");
         await using var server = new FakeFileServer(TestMedia.Mp4(mediaBytes: 32 * 1024));
         string id;
         await using (var first = new DownloadManager(new EngineSettings { Folder = root, QueueFile = queue }, queue))
@@ -107,7 +112,7 @@ public sealed class NoteValuesTests
             Assert.Equal("folder_readonly", ended.ReasonCode);
             await first.ShutdownAsync();
         }
-        File.SetUnixFileMode(locked, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        AllowWrites(locked);
 
         await using var second = new DownloadManager(new EngineSettings { Folder = root, QueueFile = queue }, queue);
         await second.StartAsync();
@@ -178,6 +183,70 @@ public sealed class NoteValuesTests
         var later = manager.Get(row.Id)!;
         Assert.Equal("flush_failed", later.ReasonCode);         // and it stays ended
         Assert.NotEqual(DownloadState.Retrying, later.State);
+    }
+
+    /// <summary>
+    /// Make a folder refuse writes the way the platform it runs on does it. Windows has no mode bits, so the refusal is
+    /// an explicit deny entry, which beats the allow an elevated CI token carries; Unix uses the mode. Returns false
+    /// when the platform would not cooperate, and the caller skips with that reason rather than failing: a case that
+    /// cannot be arranged is not evidence either way, and a test that fails on the shipping platform teaches the next
+    /// person to ignore red.
+    /// </summary>
+    private static bool RefuseWrites(string folder)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(folder, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+            return true;
+        }
+        if (!Icacls(folder, "/deny \"" + Environment.UserName + ":(W)\"")) return false;
+        // Checked, not assumed: if the folder still takes a file the arrangement did not land, and the test must not
+        // pretend the engine was given a folder that refuses.
+        var probe = Path.Combine(folder, "probe-" + Guid.NewGuid().ToString("N")[..8]);
+        try
+        {
+            using (var fs = new FileStream(probe, FileMode.CreateNew, FileAccess.Write)) fs.WriteByte(0);
+            File.Delete(probe);
+            return false;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return true;
+        }
+        catch (IOException)
+        {
+            return true;
+        }
+    }
+
+    private static void AllowWrites(string folder)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            return;
+        }
+        Icacls(folder, "/remove:d \"" + Environment.UserName + "\"");
+    }
+
+    private static bool Icacls(string folder, string arguments)
+    {
+        try
+        {
+            using var process = Process.Start(new ProcessStartInfo("icacls", "\"" + folder + "\" " + arguments)
+            {
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+            });
+            if (process is null) return false;
+            process.WaitForExit(10000);
+            return process.HasExited && process.ExitCode == 0;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
     }
 
     private static async Task<DownloadRow> WaitFor(DownloadManager manager, string id, Func<DownloadRow, bool> match, int seconds)
