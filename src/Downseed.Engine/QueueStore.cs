@@ -199,7 +199,7 @@ internal sealed class QueueStore
                     PageUrl = j.PageUrl,
                     Quality = j.Quality,
                     // only a URL the person pasted is stored; a scraped one never is
-                    Url = j.PageUrl is null ? j.OrigUrl : "",
+                    Url = string.IsNullOrEmpty(j.PageUrl) ? j.OrigUrl : "",
                     Referer = j.Referer,
 
                     Mode = j.Mode.ToString().ToLowerInvariant(),
@@ -289,7 +289,7 @@ internal sealed class QueueStore
         Status = j.State.ToString().ToLowerInvariant(),
         Quality = j.Quality,
         PageUrl = j.PageUrl,
-        Url = j.PageUrl is null ? j.OrigUrl : "",
+        Url = string.IsNullOrEmpty(j.PageUrl) ? j.OrigUrl : "",
         Referer = j.Referer,
 
         Mode = j.Mode.ToString().ToLowerInvariant(),

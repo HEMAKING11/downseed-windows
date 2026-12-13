@@ -2,9 +2,27 @@ using Downseed.Engine;
 
 namespace Downseed.Site;
 
+/// <summary>
+/// One server starting its walk, for a caller that wants to say what the wait is doing. <see cref="Index"/> is the
+/// server's place in the plan the page listed, counting from one; <see cref="Count"/> is how many that plan has;
+/// <see cref="Label"/> is the page's own name for the server, or its host when the page named none.
+///
+/// There is no stage number, deliberately. The walk stops when it finds a file link, so how many steps a server will
+/// take is not knowable before it takes them, and a number guessed here would move while the person watched it.
+/// </summary>
+public readonly record struct ScanServer(int Index, int Count, string Label);
+
 public interface ISiteClient : ILinkResolver
 {
-    Task<ScanOutcome> ScanAsync(string url, CancellationToken ct = default);
+    /// <summary>
+    /// One page in, its quality links out. <paramref name="progress"/> is told which server is being walked as each
+    /// one starts; it is optional, and every existing caller behaves exactly as before when it is null.
+    /// </summary>
+    /// <param name="listOnly">
+    /// List the page's qualities and their sizes without walking any server. Three requests instead of one walk per
+    /// server per quality; the links come back with no address, and a caller that wants one asks for it by quality.
+    /// </param>
+    Task<ScanOutcome> ScanAsync(string url, CancellationToken ct = default, IProgress<ScanServer>? progress = null, bool listOnly = false);
 
     /// <summary>
     /// The page the last scan actually got, for diagnosis. Redacted before it is written anywhere public:
@@ -33,12 +51,12 @@ public sealed class SiteClient : ISiteClient, ILinkResolver, IMirrorSource, IDis
     public string LastFailurePage => _last?.LastFailurePage ?? "";
     public string LastFailureUrl => _last?.LastFailureUrl ?? "";
 
-    public async Task<ScanOutcome> ScanAsync(string url, CancellationToken ct = default)
+    public async Task<ScanOutcome> ScanAsync(string url, CancellationToken ct = default, IProgress<ScanServer>? progress = null, bool listOnly = false)
     {
         using var http = new SiteHttp(string.IsNullOrEmpty(_userAgent) ? DefaultUserAgent : _userAgent);
         var scraper = new Scraper(http);
         _last = scraper;
-        var outcome = await scraper.ScanEpisodeAsync(url.Trim(), ct).ConfigureAwait(false);
+        var outcome = await scraper.ScanEpisodeAsync(url.Trim(), ct, progress, listOnly).ConfigureAwait(false);
         if (outcome.Ok && outcome.Result is not null) Remember(url, outcome.Result);
         return outcome;
     }
@@ -71,15 +89,29 @@ public sealed class SiteClient : ISiteClient, ILinkResolver, IMirrorSource, IDis
     }
 
     /// <summary>Resolve the same quality again from the same page, for a link that expired.</summary>
-    public async Task<string?> FreshLinkAsync(string pageUrl, string quality, CancellationToken ct)
+    public async Task<LinkLookup> FreshLinkAsync(string pageUrl, string quality, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(pageUrl)) return null;
-        var outcome = await ScanAsync(pageUrl, ct).ConfigureAwait(false);
-        if (!outcome.Ok || outcome.Result is null) return null;
-        var match = outcome.Result.Links.FirstOrDefault(l =>
-            string.Equals(l.Quality, quality, StringComparison.OrdinalIgnoreCase)
-            || string.Equals(Scraper.Label(l.Quality), quality, StringComparison.OrdinalIgnoreCase));
-        return match?.DirectUrl;
+        if (string.IsNullOrWhiteSpace(pageUrl)) return LinkLookup.NoLink("no page address to read");
+        // One quality is being asked for, so only that quality is walked. Listing the page costs three requests;
+        // walking every quality costs a walk per server per quality, which is what made the first press slow.
+        var page = Recalled(pageUrl);
+        if (page is null)
+        {
+            var outcome = await ScanAsync(pageUrl, ct, null, listOnly: true).ConfigureAwait(false);
+            if (!outcome.Ok || outcome.Result is null)
+                return LinkLookup.Unreadable(outcome.Message.Length > 0 ? outcome.Message : "the page could not be read");
+            page = outcome.Result;
+        }
+
+        using var http = new SiteHttp(string.IsNullOrEmpty(_userAgent) ? DefaultUserAgent : _userAgent);
+        var scraper = new Scraper(http);
+        var walked = await scraper.ResolveQualityAsync(page, quality, ct).ConfigureAwait(false);
+        return walked.Outcome switch
+        {
+            MirrorOutcome.Found when walked.Offer is not null => LinkLookup.Found(walked.Offer.DirectUrl),
+            MirrorOutcome.Exhausted => LinkLookup.NoLink(walked.Message),
+            _ => LinkLookup.Unreadable(walked.Message),
+        };
     }
 
     private static string Key(string pageUrl) => (pageUrl ?? "").Split('#')[0].TrimEnd('/');

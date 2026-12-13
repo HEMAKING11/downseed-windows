@@ -417,10 +417,11 @@ public sealed class ScriptedResolver : ILinkResolver
 
     public ScriptedResolver(params string?[] links) => _links = new Queue<string?>(links);
 
-    public Task<string?> FreshLinkAsync(string pageUrl, string quality, CancellationToken cancellationToken)
+    public Task<LinkLookup> FreshLinkAsync(string pageUrl, string quality, CancellationToken cancellationToken)
     {
         Interlocked.Increment(ref Calls);
-        return Task.FromResult(_links.Count > 0 ? _links.Dequeue() : null);
+        var link = _links.Count > 0 ? _links.Dequeue() : null;
+        return Task.FromResult(link is null ? LinkLookup.NoLink("scripted: the page offers no link") : LinkLookup.Found(link));
     }
 }
 

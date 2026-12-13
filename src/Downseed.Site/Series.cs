@@ -67,16 +67,38 @@ public sealed record SeriesResult(
     string ActiveEpisodeUrl,
     IReadOnlyList<SeasonInfo> Seasons,
     IReadOnlyList<EpisodeInfo> Episodes,
-    string CsrfToken = "",
-    SeasonListSource SeasonSource = SeasonListSource.None)
+    string? CsrfToken = null,
+    SeasonListSource SeasonSource = SeasonListSource.None,
+    EpisodeListSource EpisodesFrom = EpisodeListSource.None)
 {
-    /// <summary>True when the page named no season and showed no episode: an empty series, not a failure.</summary>
+    /// <summary>True when the page named no season and showed no episode: an empty series, not a failure.
+    /// <see cref="EpisodesFrom"/> is what tells that apart from a page whose episode list was not there at all.</summary>
     public bool IsEmpty => Seasons.Count == 0 && Episodes.Count == 0;
+}
+
+/// <summary>
+/// Where a series page's episode rows came from, so "the page showed none" and "the page showed no list" cannot
+/// read the same. A page that carried no list is not a season with no episodes.
+/// </summary>
+public enum EpisodeListSource
+{
+    /// <summary>The page carried no episode list: nothing was read, and nothing was found to be absent.</summary>
+    None,
+    /// <summary>The page carried its own episode list, which may be empty.</summary>
+    Page,
+    /// <summary>The season request supplied the rows the page did not show.</summary>
+    SeasonRequest,
+    /// <summary>The page's own rows and the season request's together.</summary>
+    PageAndSeasonRequest,
 }
 
 public sealed record SeriesOutcome(bool Ok, SeriesResult? Result, string Message, SiteFailureKind Kind, bool Transient)
 {
-    public static SeriesOutcome Success(SeriesResult result) => new(true, result, "", SiteFailureKind.None, false);
+    /// <summary>
+    /// Success, with an optional note. A note says what the result cannot: a second source that failed while the
+    /// page in hand was still true. It is never a failure, and it is never empty when something was not read.
+    /// </summary>
+    public static SeriesOutcome Success(SeriesResult result, string note = "") => new(true, result, note, SiteFailureKind.None, false);
     public static SeriesOutcome Fail(string message, SiteFailureKind kind, bool transient = false) => new(false, null, message, kind, transient);
 }
 
@@ -163,12 +185,14 @@ public static partial class SeriesPage
             if (seasonLabel.Length == 0) seasonLabel = selected.Name;
         }
 
+        // Whether the page carried an episode list at all, which is not the same as the list being empty.
+        var listSeen = doc.QuerySelector("ul.episodes__list") is not null || doc.QuerySelector("section.episodes__section") is not null;
         var episodes = ReadEpisodes(doc, pageUrl, seasons, seasonLabel);
         var active = ActiveEpisode(doc, pageUrl);
         var seriesUrl = SeriesUrlFrom(crumbs, pageUrl, title);
 
         return new SeriesResult(title, pageTitle, poster, pageUrl, seriesUrl, seasonUrl, seasonLabel, active,
-            seasons, episodes, CsrfTokenOf(doc), source);
+            seasons, episodes, CsrfTokenOf(doc), source, listSeen ? EpisodeListSource.Page : EpisodeListSource.None);
     }
 
     /// <summary>The series title: the page's title with a season or episode clause the page appended cut off.</summary>
@@ -371,8 +395,11 @@ public static partial class SeriesPage
         return episodes;
     }
 
-    /// <summary>The token the site's own script keeps for its season request; "" when the page has none.</summary>
-    public static string CsrfTokenOf(IDocument doc)
+    /// <summary>
+    /// The token the site's own script keeps for its season request; null when the page states none, so a caller
+    /// cannot mistake "not there" for "there and empty".
+    /// </summary>
+    public static string? CsrfTokenOf(IDocument doc)
     {
         foreach (var script in doc.QuerySelectorAll("script:not([src])"))
         {
@@ -383,7 +410,8 @@ public static partial class SeriesPage
             var value = ValueAfter(text, at);
             if (value.Length > 0) return value;
         }
-        return (doc.QuerySelector("input[name=csrf_token]")?.GetAttribute("value") ?? "").Trim();
+        var field = (doc.QuerySelector("input[name=csrf_token]")?.GetAttribute("value") ?? "").Trim();
+        return field.Length > 0 ? field : null;
     }
 
     /// <summary>The value written after <paramref name="at"/> as <c>: "x"</c>, <c>: 'x'</c>, <c>= "x"</c> or <c>=x</c>.</summary>
@@ -590,6 +618,9 @@ public static partial class SeriesPage
             }
 
             if (response.Truncated) return SeriesOutcome.Fail("the page did not arrive whole", SiteFailureKind.MarkupChanged);
+            if (Fetcher.ReadAsPage(response) is { } notPage)
+                return SeriesOutcome.Fail(notPage.File.Length > 0 ? "the address is a file, not a series page" : notPage.Why,
+                    SiteFailureKind.Unclassified);
             if (Fetcher.LooksLikeChallenge(response))
                 return SeriesOutcome.Fail("blocked by the site's anti-bot challenge", SiteFailureKind.Refused);
             if (response.Status == 404) return SeriesOutcome.Fail("page not found (404)", SiteFailureKind.NotFound);
@@ -597,7 +628,24 @@ public static partial class SeriesPage
                 return SeriesOutcome.Fail("server returned status " + response.Status, KindOf(response.Status));
 
             var pageUrl = response.Url.Length > 0 ? response.Url : url;
-            return SeriesOutcome.Success(Parse(Html.Parse(response.Body), pageUrl));
+            var parsed = Parse(Html.Parse(response.Body), pageUrl);
+            // A page that names seasons and carries no episode list at all has lost its list: that is a page whose
+            // rows could not be read, not a season with no episodes. When the page gives a season id and a token the
+            // season request can still fill it, so only the case with nothing to ask with is a failure.
+            // A series root carries no episode list and is not missing one: measured on the 2026-12-12 capture of
+            // series-root-bayt-baba, it names one season, points at that season's page, and lists no episodes. A
+            // season page that names its season and carries no list at all is the different case, and only that one
+            // is a page whose rows could not be read.
+            var isSeasonPage = parsed.SeasonUrl.Length == 0 || Same(parsed.SeasonUrl, parsed.PageUrl);
+            if (parsed.EpisodesFrom == EpisodeListSource.None && parsed.Seasons.Count > 0 && isSeasonPage)
+            {
+                var canAsk = parsed.Seasons.Any(s => s.Term.Length > 0) && parsed.CsrfToken is { Length: > 0 };
+                if (!canAsk)
+                    return SeriesOutcome.Fail("the page names " + parsed.Seasons.Count + " season(s) but carries no episode list,"
+                        + " and no season id and token to ask the site with, so its episodes were not read", SiteFailureKind.MarkupChanged);
+                return SeriesOutcome.Success(parsed, "the page carried no episode list; its episodes come from the season request");
+            }
+            return SeriesOutcome.Success(parsed);
         }
         catch (OperationCanceledException)
         {

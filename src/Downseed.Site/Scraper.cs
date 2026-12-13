@@ -73,7 +73,7 @@ public sealed class Scraper
     /// <summary>The address of <see cref="LastFailurePage"/> after redirects.</summary>
     public string LastFailureUrl => _gateway.LastFailureUrl;
 
-    public async Task<ScanOutcome> ScanEpisodeAsync(string startUrl, CancellationToken ct)
+    public async Task<ScanOutcome> ScanEpisodeAsync(string startUrl, CancellationToken ct, IProgress<ScanServer>? progress = null, bool listOnly = false)
     {
         try
         {
@@ -106,6 +106,15 @@ public sealed class Scraper
             if (MovedToHome(url, pageUrl))
                 return ScanOutcome.Fail("the page moved: " + UrlUtils.Host(url) + " answered with its home page instead of the page", SiteFailureKind.Moved);
 
+            // An address that is itself the file is a download, not a page to read: this is the paste box, and it
+            // used to answer "no link on the page looks like a download page" for a perfectly good file address.
+            // An answer that was not a page at all says so instead of blaming the page's shape.
+            if (Fetcher.ReadAsPage(response) is { } notPage)
+            {
+                if (notPage.File.Length > 0) return ScanOutcome.Success(DirectFile(notPage.File, response));
+                return ScanOutcome.Fail(notPage.Why, SiteFailureKind.Unclassified);
+            }
+
             var doc = Html.Parse(response.Body);
             _gateway.Observe(url, pageUrl);
 
@@ -118,6 +127,13 @@ public sealed class Scraper
             var qualityResponse = await _fetch.BoundedGetAsync(qualityPage, true, ct).ConfigureAwait(false);
             if (qualityResponse.Truncated) return ScanOutcome.Fail("the quality page did not arrive whole", SiteFailureKind.MarkupChanged);
             if (Fetcher.LooksLikeChallenge(qualityResponse)) return ScanOutcome.Fail("blocked by the site's anti-bot challenge on the quality page", SiteFailureKind.Refused);
+
+            // Same rule one page down: a quality page that answers with the file has answered.
+            if (Fetcher.ReadAsPage(qualityResponse) is { } notQuality)
+            {
+                if (notQuality.File.Length > 0) return ScanOutcome.Success(DirectFile(notQuality.File, qualityResponse));
+                return ScanOutcome.Fail(notQuality.Why, SiteFailureKind.Unclassified);
+            }
 
             qualityPage = qualityResponse.Url.Length > 0 ? qualityResponse.Url : qualityPage;
             var qualityDoc = Html.Parse(qualityResponse.Body);
@@ -134,12 +150,28 @@ public sealed class Scraper
             var mirrors = new List<MirrorLink>();
             _gateway.ResetHostVerdicts();
 
+            // The marker is for the wait the person is in, which is the walk for the quality they will get. Every
+            // quality is walked to build the list, so reporting all of them would restart the count once per
+            // quality and mean nothing.
+            var firstQuality = true;
+            var sizes = listOnly ? Gateway.QualitySizes(qualityDoc) : null;
             foreach (var quality in qualities)
             {
                 ct.ThrowIfCancellationRequested();
                 var plan = _gateway.MirrorsFor(groups[quality], quality, qualityPage);
                 mirrors.AddRange(plan);
-                var info = await _gateway.TryMirrorsAsync(plan, qualityPage, ct).ConfigureAwait(false);
+                if (listOnly)
+                {
+                    // The page states the size in the block, so the list can show it without resolving anything. The
+                    // mirrors are kept, which is what a later single-quality resolution walks.
+                    var stated = sizes is not null && sizes.TryGetValue(quality, out var size) ? size : "";
+                    links.Add(new QualityLink(Label(quality), "", referer, stated, ParseSizeBytes(stated)));
+                    firstQuality = false;
+                    continue;
+                }
+                var info = await _gateway.TryMirrorsAsync(plan, qualityPage, ct,
+                    progress: firstQuality ? progress : null).ConfigureAwait(false);
+                firstQuality = false;
                 if (info is not null && info.DirectLink.Length > 0)
                 {
                     links.Add(new QualityLink(Label(quality), info.DirectLink, referer, info.FileSize, ParseSizeBytes(info.FileSize))
@@ -191,6 +223,27 @@ public sealed class Scraper
     /// <summary>True when a page address was answered with the site's home page instead of the page itself.</summary>
     public static bool MovedToHome(string requested, string landed)
         => UrlUtils.Path(landed).Trim('/').Length == 0 && UrlUtils.Path(requested).Trim('/').Length > 0;
+
+    /// <summary>
+    /// A direct file address as a scan result: one link and no page. The engine takes a row like this the way it
+    /// takes a pasted link, which is what it is: nothing about the address came from a page.
+    /// </summary>
+    private static ScanResult DirectFile(string url, SiteResponse response)
+    {
+        var name = Uri.UnescapeDataString(UrlUtils.Path(url).Split('/').LastOrDefault() ?? "");
+        if (name.Length == 0) name = "unknown";
+        var sizeText = "";
+        long sizeBytes = 0;
+        if (response.Headers.TryGetValue("content-length", out var length) && long.TryParse(length, out var bytes) && bytes > 0)
+        {
+            sizeBytes = bytes;
+            sizeText = (bytes / (1024.0 * 1024.0)).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " MB";
+        }
+        var title = name;
+        var dot = title.LastIndexOf('.');
+        if (dot > 0) title = title[..dot];
+        return new ScanResult(title, "", "", new[] { new QualityLink("", url, "", sizeText, sizeBytes) }, Array.Empty<string>());
+    }
 
     /// <summary>"1080" becomes "1080p"; anything else is shown as the page words it.</summary>
     /// <summary>
@@ -252,6 +305,18 @@ public sealed class Scraper
     }
 
     /// <summary>How many mirrors the page offered for a quality, and how many a caller has tried so far.</summary>
+    /// <summary>
+    /// Walk one quality's servers, from a scan already in hand, and stop at the first that yields a file. This is the
+    /// single-quality path: the row that was given a quality asks for that quality, and the other two are never walked.
+    /// </summary>
+    public async Task<MirrorResult> ResolveQualityAsync(ScanResult page, string quality, CancellationToken ct)
+    {
+        if (page is null) return MirrorResult.Unreadable("no page to read");
+        if (MirrorCount(page, quality) == 0)
+            return MirrorResult.Exhausted("the page offered no mirror for " + Label(quality));
+        return await NextMirrorResultAsync(page, quality, Array.Empty<string>(), ct).ConfigureAwait(false);
+    }
+
     public static int MirrorCount(ScanResult page, string quality)
     {
         if (page is null) return 0;

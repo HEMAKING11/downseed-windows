@@ -506,6 +506,7 @@ public sealed class Text
         "reason.no_file" => "There is no file at this link.",
         "reason.no_link" => "The page carries no download link yet. The app asks it again on its own.",
         "reason.no_space" => "Not enough space on the disk. Free some space or choose another folder.",
+        "reason.page_unreadable" => "The page that carries the link could not be read. The app retries on its own.",
         "reason.part_delete_failed" => "The part file could not be deleted. The download was canceled and its bytes are still in its folder.",
         "reason.part_from_older_build" => "This download's part file is from an older build and cannot be resumed. Resume starts it from the beginning.",
         "reason.range_encoded" => "The server compressed the part. The bytes are kept, and it retries on its own.",

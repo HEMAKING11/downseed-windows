@@ -5,8 +5,24 @@ namespace Downseed.Site;
 
 public sealed class SiteHttpException : Exception
 {
-    public SiteHttpException(string message, SiteFailureKind kind) : base(message) => Kind = kind;
+    public SiteHttpException(string message, SiteFailureKind kind, string url = "") : base(message)
+    {
+        Kind = kind;
+        Url = url;
+    }
+
     public SiteFailureKind Kind { get; }
+
+    /// <summary>The address the answer came from, after redirects, when the failure is about an answer rather than a
+    /// connection. Empty when nothing was answered. It is what lets a caller tell "this address is the file" from
+    /// "this address is a page that could not be read".</summary>
+    public string Url { get; }
+
+    /// <summary>True when the answer could not be read as a page at all, rather than the connection failing.</summary>
+    public bool NotAPage { get; init; }
+
+    /// <summary>True when the answer was the file itself, so <see cref="Url"/> is a download address.</summary>
+    public bool IsFile { get; init; }
 }
 
 public enum SiteFailureKind
@@ -24,13 +40,18 @@ public enum SiteFailureKind
     Unclassified,
 }
 
-/// <summary>One response. Body is read only for html/text/json/xml, capped, and Truncated says the page went on past the cap.</summary>
+/// <summary>
+/// One response. Body is read only for html/text/json/xml, capped, and Truncated says the page went on past the cap.
+/// <see cref="BodyUnread"/> says the answer was not read at all, so an empty <see cref="Body"/> there means
+/// "we did not read it" and never "the page was empty".
+/// </summary>
 public sealed record SiteResponse(
     int Status,
     IReadOnlyDictionary<string, string> Headers,
     string Url,
     string Body = "",
-    bool Truncated = false)
+    bool Truncated = false,
+    bool BodyUnread = false)
 {
     public string? Location => Headers.TryGetValue("location", out var v) ? v : null;
 }
@@ -151,6 +172,7 @@ public sealed class SiteHttp : ISiteHttp, IDisposable
             var readable = status is not (301 or 302 or 303 or 307 or 308);
             var body = "";
             var truncated = false;
+            var unread = false;
             if (readable && response.Content is not null)
             {
                 var ctType = headers.TryGetValue("content-type", out var ctv) ? ctv.ToLowerInvariant() : "";
@@ -160,8 +182,14 @@ public sealed class SiteHttp : ISiteHttp, IDisposable
                     await using var stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
                     (body, truncated) = await ReadCappedAsync(stream, ct).ConfigureAwait(false);
                 }
+                else
+                {
+                    // Not read. Saying so is the point: an empty Body that means "skipped" is what turns a file or a
+                    // mislabelled answer into "the page is empty", which every reader above reports as markup changed.
+                    unread = true;
+                }
             }
-            return new SiteResponse(status, headers, request.RequestUri?.ToString() ?? "", body, truncated);
+            return new SiteResponse(status, headers, request.RequestUri?.ToString() ?? "", body, truncated, unread);
         }
     }
 
@@ -194,6 +222,12 @@ public sealed class SiteHttp : ISiteHttp, IDisposable
     public void Dispose() => _client.Dispose();
 }
 
+/// <summary>
+/// An answer that is not a page. <see cref="File"/> is the address when the answer was the file itself, and
+/// <see cref="Why"/> is the sentence when it was something else. One of the two is always set.
+/// </summary>
+public sealed record NotPage(string File, string Why);
+
 /// <summary>Bounded redirect following with loop detection, plus the challenge and truncation checks.</summary>
 public sealed class Fetcher
 {
@@ -203,12 +237,71 @@ public sealed class Fetcher
 
     public Fetcher(ISiteHttp http) => _http = http;
 
+    /// <summary>
+    /// True when the answer is the site's own access check. The marker decides, not the status: a check is served
+    /// with 200 as readily as with 403, and asking only about 403/429/503 answered "not a check" for a 200 one,
+    /// which every caller read as "this is the real page". A plain page on a protected site carries
+    /// <c>challenge-platform</c> for its ordinary script, so that word alone is not a marker.
+    /// </summary>
     public static bool LooksLikeChallenge(SiteResponse r)
     {
-        if (r.Status is not (403 or 429 or 503)) return false;
         var server = r.Headers.TryGetValue("server", out var s) ? s.ToLowerInvariant() : "";
         var head = r.Body.Length > 4000 ? r.Body[..4000].ToLowerInvariant() : r.Body.ToLowerInvariant();
-        return r.Headers.ContainsKey("cf-mitigated") || server.Contains("cloudflare") || head.Contains("just a moment");
+        if (r.Headers.ContainsKey("cf-mitigated")) return true;
+        if (head.Contains("_cf_chl_opt") || head.Contains("cf-browser-verification")) return true;
+        if (r.Status is not (403 or 429 or 503)) return false;
+        return server.Contains("cloudflare") || head.Contains("just a moment");
+    }
+
+    /// <summary>
+    /// The one rule for a body that cannot be read as a page, asked by every place that parses a body: a body that was
+    /// skipped, or a 2xx with no body at all, is not a page, and the address it came from decides whether it is the
+    /// file. Written once so the five readers cannot drift into five judgements.
+    /// </summary>
+    public static NotPage? ReadAsPage(SiteResponse r)
+    {
+        var why = UnreadableAnswer(r);
+        if (why is null) return null;
+        return Gateway.IsFileAddress(r.Url) || IsFileAnswer(r) ? new NotPage(r.Url, "") : new NotPage("", why);
+    }
+
+    /// <summary>
+    /// True when the answer is the file itself, judged by what the server called it. The address is not enough on its
+    /// own: a wrapper can answer 200 with the video and no redirect, and then the wrapper's own address is the
+    /// download address.
+    /// </summary>
+    public static bool IsFileAnswer(SiteResponse r)
+    {
+        var ctType = r.Headers.TryGetValue("content-type", out var v) ? v.ToLowerInvariant() : "";
+        return ctType.StartsWith("video/", StringComparison.Ordinal)
+            || ctType.StartsWith("audio/", StringComparison.Ordinal)
+            || ctType.Contains("octet-stream", StringComparison.Ordinal)
+            || ctType.Contains("application/zip", StringComparison.Ordinal)
+            || ctType.Contains("application/x-", StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The sentence for an answer that cannot be read as a page, or null when it can. The throwing path and the
+    /// series reader both ask this, so the rule is written once and cannot drift between them.
+    /// </summary>
+    public static string? UnreadableAnswer(SiteResponse r)
+    {
+        if (r.BodyUnread)
+        {
+            var ctType = r.Headers.TryGetValue("content-type", out var v) && v.Length > 0 ? v : "no content type";
+            return "the site answered HTTP " + r.Status + " with " + ctType + ", which is not a page, so it was not read";
+        }
+        if (r.Status is >= 200 and < 300 && r.Body.Length == 0)
+            return "the site answered HTTP " + r.Status + " with an empty body, so there was no page to read";
+        // JSON is readable text, so it used to reach the page reader and come out as "no link on the page looks like
+        // a download page". It is an answer, just not a page.
+        if (r.Status is >= 200 and < 300)
+        {
+            var ctType = r.Headers.TryGetValue("content-type", out var v) ? v.ToLowerInvariant() : "";
+            if (ctType.Contains("json", StringComparison.Ordinal))
+                return "the site answered HTTP " + r.Status + " with " + ctType + ", which is not a page";
+        }
+        return null;
     }
 
     public async Task<SiteResponse> BoundedGetAsync(string start, bool follow = true, CancellationToken ct = default)
@@ -232,6 +325,13 @@ public sealed class Fetcher
         var r = await BoundedGetAsync(url, follow, ct).ConfigureAwait(false);
         if (LooksLikeChallenge(r)) throw new SiteHttpException("anti-bot challenge", SiteFailureKind.Refused);
         if (r.Truncated) throw new SiteHttpException("page over the body cap", SiteFailureKind.MarkupChanged);
+        var unreadable = UnreadableAnswer(r);
+        if (unreadable is not null)
+            throw new SiteHttpException(unreadable, SiteFailureKind.Unclassified, r.Url)
+            {
+                NotAPage = true,
+                IsFile = Gateway.IsFileAddress(r.Url) || IsFileAnswer(r),
+            };
         return r;
     }
 

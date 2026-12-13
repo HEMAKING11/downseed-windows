@@ -246,6 +246,10 @@ public static class SearchPage
             // moved page, not a dead link; only a landing on the site root means the page itself is gone.
             if (Scraper.MovedToHome(url, pageUrl))
                 return SearchOutcome.Fail("the page moved: " + UrlUtils.Host(url) + " answered with its home page instead of the search page", SiteFailureKind.Moved);
+            if (Fetcher.ReadAsPage(response) is { } notPage)
+                return SearchOutcome.Fail(notPage.File.Length > 0
+                    ? "the address is a file, not a search page"
+                    : notPage.Why, SiteFailureKind.Unclassified);
             var result = Parse(Html.Parse(response.Body), pageUrl);
             // A search page always states its heading and its tabs. A 200 without them is some other page
             // (a maintenance page, a redirect home), and calling that "no results" would be a wrong sentence.

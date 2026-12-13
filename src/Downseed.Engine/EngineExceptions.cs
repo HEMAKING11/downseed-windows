@@ -104,6 +104,16 @@ internal sealed class CanceledSignal : Exception
 }
 
 /// <summary>
+/// The page that carries the link could not be read: a refusal, a challenge, a timeout, or an answer that is not a
+/// page. This is neither "the page has no link" nor the file being gone, and it takes the drop ladder, not the
+/// link ladder, because asking the same page again on the link ladder ends with the row saying the file is gone.
+/// </summary>
+internal sealed class PageUnreadableException : EngineException
+{
+    public PageUnreadableException(string why) : base("page unreadable: " + why, "page_unreadable", why) { }
+}
+
+/// <summary>
 /// The server marked its own answer as an access challenge (a check meant for a browser and a person). The app
 /// does not answer it, does not change how it identifies itself, and does not ask again: the row stops and says so.
 /// </summary>

@@ -27,6 +27,11 @@ public enum SeasonLoad
     Network,
 }
 
+/// <summary>
+/// One season's answer. <see cref="Ok"/> means "the site answered and the answer was read"; <see cref="Load"/> says
+/// which answer it was. A season that genuinely has no episodes is <see cref="SeasonLoad.Empty"/> and is still an
+/// answer, so a caller that reads <c>Ok</c> alone does not mistake an empty season for a request that failed.
+/// </summary>
 public sealed record SeasonOutcome(bool Ok, SeasonLoad Load, IReadOnlyList<EpisodeInfo> Episodes, bool HasMore, string Message)
 {
     public static SeasonOutcome Fail(SeasonLoad load, string message)
@@ -70,13 +75,6 @@ public static partial class SeriesPage
         => LoadSeasonAsync(http, series.PageUrl, series.CsrfToken, season.Term, series.Seasons, SeasonPath, ct);
 
     /// <summary>
-    /// The page in hand, with a note about what the widening did. Ok stays true - a widening is an improvement, never
-    /// a requirement - and the note is what a caller writes to its log so an invisible failure leaves a trace.
-    /// </summary>
-    private static SeriesOutcome Quiet(SeriesResult series, string note) =>
-        new(true, series, note, SiteFailureKind.None, false);
-
-    /// <summary>
     /// Every season the series has, when the page in hand shows only the one it is on.
     ///
     /// The site renders the whole season switcher on the series page (measured 2026-12-12: five seasons and
@@ -102,12 +100,16 @@ public static partial class SeriesPage
         }
         catch (Exception ex)
         {
-            // The page in hand is still the truth about what it shows; a failed widening is not a failure. It still
-            // says why, so a caller's log carries it: an Ok outcome with an empty message is the shape of a failure
-            // nobody can see, and then the row says nothing and no one can tell what the widening did.
-            return Quiet(series, "widening threw " + ex.GetType().Name);
+            // The page in hand is still the truth about what it shows; a failed widening is not a failure. It is
+            // still worth saying, though: the screen then shows fewer seasons than the series has, and a failure
+            // nobody can see is how this became a bug.
+            return SeriesOutcome.Success(series,
+                "the series page could not be read (" + ex.GetType().Name + "), so the seasons shown are the ones this page names");
         }
-        if (!wider.Ok || wider.Result is null) return Quiet(series, "widening failed: " + wider.Message);
+        if (!wider.Ok || wider.Result is null)
+            return SeriesOutcome.Success(series,
+                "the series page did not answer (" + (wider.Message.Length > 0 ? wider.Message : "no result") + "),"
+                + " so the seasons shown are the ones this page names");
         return wider.Result.Seasons.Count > series.Seasons.Count ? wider : SeriesOutcome.Success(series);
     }
 
@@ -128,7 +130,13 @@ public static partial class SeriesPage
     public static async Task<SeriesOutcome> WithEpisodesAsync(ISiteHttp http, SeriesResult series, CancellationToken ct = default)
     {
         var season = series.Seasons.FirstOrDefault(s => s.Selected) ?? (series.Seasons.Count == 1 ? series.Seasons[0] : null);
-        if (season is null || season.Term.Length == 0 || series.CsrfToken.Length == 0) return SeriesOutcome.Success(series);
+        if (season is null)
+            return SeriesOutcome.Success(series, "the page named no season, so no season request was sent");
+        if (season.Term.Length == 0)
+            return SeriesOutcome.Success(series,
+                "the page named its season \"" + season.Name + "\" but gave no season id, so no season request was sent");
+        if (series.CsrfToken is not { Length: > 0 })
+            return SeriesOutcome.Success(series, "the page stated no season token, so no season request was sent");
 
         SeasonOutcome loaded;
         try
@@ -139,12 +147,24 @@ public static partial class SeriesPage
         {
             throw;
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            return SeriesOutcome.Success(series);
+            return SeriesOutcome.Success(series,
+                "the season request failed (" + ex.GetType().Name + "), so the episodes shown are the ones this page carries");
         }
-        if (!loaded.Ok) return SeriesOutcome.Success(series);
-        return SeriesOutcome.Success(series with { Episodes = Merge(series.Episodes, loaded.Episodes) });
+        if (!loaded.Ok)
+            return SeriesOutcome.Success(series,
+                "the season request did not answer (" + loaded.Load + "): " + loaded.Message
+                + "; the episodes shown are the ones this page carries");
+
+        var merged = Merge(series.Episodes, loaded.Episodes);
+        var from = loaded.Episodes.Count > 0
+            ? (series.EpisodesFrom == EpisodeListSource.Page ? EpisodeListSource.PageAndSeasonRequest : EpisodeListSource.SeasonRequest)
+            : series.EpisodesFrom;
+        var note = loaded.Load == SeasonLoad.Empty && series.Episodes.Count == 0
+            ? "the season request answered with no episodes"
+            : "";
+        return SeriesOutcome.Success(series with { Episodes = merged, EpisodesFrom = from }, note);
     }
 
     /// <summary>Both sources, the page's row winning for a number it already shows, ordered by number.</summary>
@@ -173,7 +193,7 @@ public static partial class SeriesPage
     public static async Task<SeasonOutcome> LoadSeasonAsync(
         ISiteHttp http,
         string pageUrl,
-        string csrfToken,
+        string? csrfToken,
         string seasonId,
         IReadOnlyList<SeasonInfo> seasons,
         string endpointPath = SeasonPath,
@@ -266,7 +286,7 @@ public static partial class SeriesPage
             return SeasonOutcome.Fail(SeasonLoad.Changed, "the season answer could not be read: " + ex.GetType().Name);
         }
 
-        return new SeasonOutcome(episodes.Count > 0, episodes.Count > 0 ? SeasonLoad.Ok : SeasonLoad.Empty,
+        return new SeasonOutcome(true, episodes.Count > 0 ? SeasonLoad.Ok : SeasonLoad.Empty,
             episodes, hasMore, "");
     }
 

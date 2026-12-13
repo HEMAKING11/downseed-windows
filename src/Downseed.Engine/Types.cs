@@ -255,10 +255,32 @@ public sealed record DownloadRow
 public interface ILinkResolver
 {
     /// <summary>
-    /// A fresh direct link for <paramref name="quality"/> on <paramref name="pageUrl"/>, or null when the
-    /// page has nothing to give. Throwing is allowed: the engine treats it as "no link this pass".
+    /// A fresh direct link for <paramref name="quality"/> on <paramref name="pageUrl"/>. The answer says which of
+    /// three things happened, because two of them used to share one value: the page was read and has no link for
+    /// this quality, or the page could not be read at all. A caller that treats the second as the first tells the
+    /// row the file is gone when the truth is that nobody looked. Throwing is allowed: the engine treats it as
+    /// "no link this pass".
     /// </summary>
-    Task<string?> FreshLinkAsync(string pageUrl, string quality, CancellationToken cancellationToken);
+    Task<LinkLookup> FreshLinkAsync(string pageUrl, string quality, CancellationToken cancellationToken);
+}
+
+/// <summary>How a fresh-link lookup ended.</summary>
+public enum LinkOutcome
+{
+    /// <summary>A link for the quality was found.</summary>
+    Found,
+    /// <summary>The page was read and carries no link for this quality: asking it again changes nothing.</summary>
+    NoLink,
+    /// <summary>The page could not be read: a refusal, a challenge, a timeout, or an answer that is not a page.</summary>
+    PageUnreadable,
+}
+
+/// <summary>One answer from <see cref="ILinkResolver"/>, with the reason when there is no link.</summary>
+public sealed record LinkLookup(LinkOutcome Outcome, string Url, string Message)
+{
+    public static LinkLookup Found(string url) => new(LinkOutcome.Found, url, "");
+    public static LinkLookup NoLink(string message) => new(LinkOutcome.NoLink, "", message);
+    public static LinkLookup Unreadable(string message) => new(LinkOutcome.PageUnreadable, "", message);
 }
 
 public interface IDownloadEngine : IAsyncDisposable

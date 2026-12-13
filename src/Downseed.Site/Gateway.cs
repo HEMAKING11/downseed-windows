@@ -191,8 +191,26 @@ public sealed class Gateway
         return ordered;
     }
 
+    /// <summary>
+    /// The size each quality block states for itself, from the page's own meta row. Measured on the captured download
+    /// page (2026-12-12): every block carries its heading, its size and its server count, so a list of qualities can
+    /// show sizes without resolving a single link.
+    /// </summary>
+    public static Dictionary<string, string> QualitySizes(IDocument doc)
+    {
+        var sizes = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var block in doc.QuerySelectorAll("[data-quality]"))
+        {
+            var quality = (block.GetAttribute("data-quality") ?? "").Trim();
+            if (quality.Length == 0 || sizes.ContainsKey(quality)) continue;
+            var m = Discovery.SizeRe.Match(Html.Collapse(block.TextContent));
+            if (m.Success) sizes[quality] = m.Groups[0].Value.Trim();
+        }
+        return sizes;
+    }
+
     /// <summary>Follow a server link one hop at a time until a gateway URL on the observed site shows up. Bounded.</summary>
-    public async Task<(string? Gateway, List<string> Trail)> FindGatewayAsync(string href, string site, CancellationToken ct)
+    public async Task<(string? Gateway, List<string> Trail)> FindGatewayAsync(string href, string site, CancellationToken ct, IdleBudget? idle = null)
     {
         var trail = new List<string>();
         var visited = new HashSet<string>(StringComparer.Ordinal);
@@ -206,7 +224,20 @@ public sealed class Gateway
         for (var i = 0; i < Fetcher.MaxRedirectHops; i++)
         {
             if (!visited.Add(url)) return (null, trail);
-            var (next, response) = await _fetch.HopAsync(url, ct).ConfigureAwait(false);
+            (string? Next, SiteResponse Response) hop;
+            try
+            {
+                hop = await _fetch.HopAsync(url, ct).ConfigureAwait(false);
+                idle?.Touch();
+            }
+            catch (SiteHttpException ex) when (ex.IsFile)
+            {
+                // The wrapper answered with the file itself and no redirect, so there was no page to read and the
+                // wrapper's own address is the download address. Before this the mirror was written off as
+                // "error SiteHttpException" and a working address was dropped on the floor.
+                return (ex.Url, trail);
+            }
+            var (next, response) = hop;
             trail.Add(UrlUtils.Host(url) is { Length: > 0 } host ? host : "?");
             if (next is null)
             {
@@ -223,8 +254,20 @@ public sealed class Gateway
                 return (null, trail);
             }
 
+            // The wrapper answered with the file itself. Hand it back so the walk stops on it instead of fetching
+            // a body it cannot read.
+            if (IsFileAddress(next)) return (next, trail);
             if (IsGateway(next, site)) return (next, trail);
             if (fromWrapper && i == 0 && Discovery.GatewayRe.IsMatch(next)) return (next, trail);
+            if (UrlUtils.Host(next).Length == 0)
+            {
+                // An address that will not parse is not another site: it is an address that could not be read, and
+                // calling it external made a bad redirect read as "no gateway" after the hop budget ran out.
+                LastFailureKind = SiteFailureKind.Unclassified;
+                LastFailure = "a redirect went to an address that could not be read: " + Short(next);
+                trail.Add("?");
+                return (null, trail);
+            }
             if (!IsSite(next, site))
             {
                 external++;
@@ -392,16 +435,77 @@ public sealed class Gateway
             + (body.Length > 0 ? ", text \"" + body + "\"" : "") + "]";
     }
 
+    /// <summary>
+    /// One server's idle clock: it is reset by every step that lands, so it measures time since the last response
+    /// rather than time on the server. A server that is slow but working keeps its place; only a stuck one is cut.
+    /// </summary>
+    public sealed class IdleBudget : IDisposable
+    {
+        private readonly CancellationTokenSource _cts;
+        private readonly int _idleMs;
+
+        public IdleBudget(CancellationToken ct, int idleMs)
+        {
+            _cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            _idleMs = idleMs;
+            Touch();
+        }
+
+        public CancellationToken Token => _cts.Token;
+        public bool IsSpent => _cts.IsCancellationRequested;
+
+        /// <summary>A step landed: the server is alive, and the clock starts again.</summary>
+        public void Touch() => _cts.CancelAfter(_idleMs);
+
+        public void Dispose() => _cts.Dispose();
+    }
+
+    /// <summary>
+    /// True when an address is itself a file, not a page that links to one. This is the same extension test the page
+    /// walk uses, applied to the address: an external server that answers its first stage with the file itself has
+    /// given us the answer at that hop, and walking into it fetched the file's body and threw it away.
+    /// </summary>
+    public static bool IsFileAddress(string url) => Discovery.FileExt.IsMatch(UrlUtils.Path(url));
+
+    /// <summary>The file an address names, named by its own last path segment and sized from the answer when the
+    /// server stated a length. No request is made: this is only ever called with an address already in hand.</summary>
+    private static FileInfo FileAt(string url, SiteResponse? response)
+    {
+        var name = Uri.UnescapeDataString(UrlUtils.Path(url).Split('/').LastOrDefault() ?? "");
+        if (name.Length == 0) name = "unknown";
+        var size = "Unknown";
+        if (response is not null && response.Headers.TryGetValue("content-length", out var length)
+            && long.TryParse(length, out var bytes) && bytes > 0)
+            size = (bytes / (1024.0 * 1024.0)).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " MB";
+        return new FileInfo(url.Replace(" ", "."), name, size);
+    }
+
     /// <summary>Walk the gateway pages (bounded) until the final file link. Null plus LastFailure otherwise.</summary>
-    public async Task<FileInfo?> FollowGatewayAsync(string gatewayLink, string site, CancellationToken ct)
+    public async Task<FileInfo?> FollowGatewayAsync(string gatewayLink, string site, CancellationToken ct, IdleBudget? idle = null)
     {
         var visited = new HashSet<string>(StringComparer.Ordinal) { gatewayLink };
         var url = gatewayLink;
 
-        for (var step = 1; step <= Discovery.MaxGatewaySteps + 1; step++)
+        for (var step = 1; step <= Discovery.MaxGatewaySteps; step++)
         {
-            var response = await _fetch.GetAsync(url, follow: true, ct).ConfigureAwait(false);
+            // The server handed back the file itself, not a page: that is the answer, and it costs no request.
+            if (IsFileAddress(url)) return FileAt(url, null);
+            SiteResponse response;
+            try
+            {
+                response = await _fetch.GetAsync(url, follow: true, ct).ConfigureAwait(false);
+                idle?.Touch();
+            }
+            catch (SiteHttpException ex) when (ex.IsFile)
+            {
+                // The answer was the file itself, so it could not be read as a page. That is the answer, not a
+                // failure: the address is the thing we were walking towards.
+                return FileAt(ex.Url, null);
+            }
             var actual = response.Url.Length > 0 ? response.Url : url;
+            // A redirect landed on the file. Before this the body was parsed as a page, nothing was found in it, and
+            // the mirror was written off while the file's address sat in hand.
+            if (IsFileAddress(actual)) return FileAt(actual, response);
             if (IsHomePage(actual) && !IsHomePage(url))
             {
                 // The gateway reads the wrapper's cookie. Without it the site answers with its home page, which has
@@ -500,9 +604,12 @@ public sealed class Gateway
     /// skipped, so this can be called again after a link is proved gone. Bounded: at most MaxMirrorsPerQuality
     /// candidates, each walked with the existing hop limits, and it always ends.
     /// </summary>
-    public async Task<FileInfo?> TryMirrorsAsync(IReadOnlyList<MirrorLink> mirrors, string site, CancellationToken ct, IReadOnlyCollection<string>? skipHosts = null)
+    public async Task<FileInfo?> TryMirrorsAsync(IReadOnlyList<MirrorLink> mirrors, string site, CancellationToken ct,
+        IReadOnlyCollection<string>? skipHosts = null, int serverBudgetMs = Discovery.ServerBudgetMs, int walkBudgetMs = Discovery.WalkBudgetMs,
+        IProgress<ScanServer>? progress = null)
     {
         var failed = new List<string>();
+        var deadline = DateTime.UtcNow.AddMilliseconds(walkBudgetMs);
         LastFailureKind = SiteFailureKind.None;
         var kind = SiteFailureKind.None;
         var skipped = new HashSet<string>(skipHosts ?? Array.Empty<string>(), StringComparer.OrdinalIgnoreCase);
@@ -511,12 +618,24 @@ public sealed class Gateway
         foreach (var mirror in mirrors)
         {
             if (skipped.Contains(mirror.ServerHost)) continue;
+            if (DateTime.UtcNow >= deadline)
+            {
+                failed.Add(Name(mirror) + ": not tried, the walk's own budget was spent");
+                break;
+            }
             tried++;
             var referer = UrlUtils.BaseUrl(mirror.QualityPageUrl) + "/";
             var name = Name(mirror);
+            // One report per server, as its walk starts. A cancelled caller hears nothing more.
+            ct.ThrowIfCancellationRequested();
+            progress?.Report(new ScanServer(tried, mirrors.Count,
+                mirror.ServerLabel.Length > 0 ? mirror.ServerLabel : mirror.ServerHost));
+            // One server's own idle clock. It restarts at every response, so a slow server that is working keeps its
+            // place and only a stuck one is abandoned for the next.
+            using var budget = new IdleBudget(ct, serverBudgetMs);
             try
             {
-                var (gateway, _) = await FindGatewayAsync(mirror.WrapperHref, site, ct).ConfigureAwait(false);
+                var (gateway, _) = await FindGatewayAsync(mirror.WrapperHref, site, budget.Token, budget).ConfigureAwait(false);
                 if (gateway is null)
                 {
                     failed.Add(name + ": no gateway");
@@ -525,7 +644,7 @@ public sealed class Gateway
                 }
                 var key = KeyFor(mirror.WrapperHref, gateway);
                 if (key is not null) CarryCookie(gateway, key);
-                var info = await FollowGatewayAsync(gateway, site, ct).ConfigureAwait(false);
+                var info = await FollowGatewayAsync(gateway, site, budget.Token, budget).ConfigureAwait(false);
                 if (info is not null && info.DirectLink.Length > 0)
                 {
                     _hostVerdict[mirror.ServerHost] = true;
@@ -538,6 +657,14 @@ public sealed class Gateway
             {
                 throw;
             }
+            catch (OperationCanceledException) when (budget.IsSpent && !ct.IsCancellationRequested)
+            {
+                // The server stopped answering: say so and let the next one start. A server that is merely slow has
+                // already reset this clock with each step it landed.
+                failed.Add(name + ": stopped answering for " + (serverBudgetMs / 1000) + "s");
+                if (kind == SiteFailureKind.None) kind = SiteFailureKind.Timeout;
+                continue;
+            }
             catch (OperationCanceledException)
             {
                 // A cancelled walk must stop here. Swallowing it would move on to the next mirror while the caller
@@ -546,7 +673,7 @@ public sealed class Gateway
             }
             catch (Exception ex)
             {
-                failed.Add(name + ": error " + ex.GetType().Name);
+                failed.Add(name + ": " + (ex.Message.Length > 0 ? ex.Message : ex.GetType().Name));
             }
         }
 

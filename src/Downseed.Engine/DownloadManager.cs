@@ -373,7 +373,7 @@ public sealed class DownloadManager : IDownloadEngine
 
         var request = new DownloadRequest
         {
-            Url = r.PageUrl is null ? (r.Url ?? "") : "",
+            Url = string.IsNullOrEmpty(r.PageUrl) ? (r.Url ?? "") : "",
             PageUrl = r.PageUrl,
             Title = r.Title ?? r.Name ?? "video.mp4",
             Quality = r.Quality ?? "",
@@ -546,7 +546,7 @@ public sealed class DownloadManager : IDownloadEngine
         if (_jobs.Any(j => j.Id == r.Id)) return;
         var request = new DownloadRequest
         {
-            Url = r.PageUrl is null ? (r.Url ?? "") : "",
+            Url = string.IsNullOrEmpty(r.PageUrl) ? (r.Url ?? "") : "",
             PageUrl = r.PageUrl,
             Title = r.Title ?? r.Name ?? "video.mp4",
             Quality = r.Quality ?? "",
@@ -2136,7 +2136,7 @@ public sealed class DownloadManager : IDownloadEngine
             if (status is 403 or 404 or 410 or 400 or 401)
             {
                 job.LastRefusalCode = status;
-                throw new RefusedException(status, pasted: job.PageUrl is null);
+                throw new RefusedException(status, pasted: string.IsNullOrEmpty(job.PageUrl));
             }
             if (status == 416)
             {
@@ -2280,7 +2280,7 @@ public sealed class DownloadManager : IDownloadEngine
         int status = (int)resp.StatusCode;
         if (RangeClient.IsChallenge(resp)) throw new ChallengeException(status);
         if (status is 429 or 503) throw new BusyException(status, RangeClient.RetryAfter(resp), RangeClient.RawRetryAfter(resp));
-        if (status is 403 or 404 or 410 or 400 or 401) throw new RefusedException(status, pasted: job.PageUrl is null);
+        if (status is 403 or 404 or 410 or 400 or 401) throw new RefusedException(status, pasted: string.IsNullOrEmpty(job.PageUrl));
         long startAt = have;
         if (have > 0 && status == 200)
         {
@@ -2729,7 +2729,7 @@ public sealed class DownloadManager : IDownloadEngine
             // had its one fresh address: asking a third time changes nothing, so the row names it now. Other
             // statuses (403, 429, 5xx, drops) can be a bad minute and keep their bounded retries.
             bool gone = e is RefusedException { Status: 404 or 410 }
-                        && (job.PageUrl is null || _resolver is null || job.LastGoneStatus != 0);
+                        && (string.IsNullOrEmpty(job.PageUrl) || _resolver is null || job.LastGoneStatus != 0);
             if (gone || job.ZeroByteAttempts >= 3)
             {
                 // The sentence names what the server actually said, not the engine's own vocabulary: "HTTP 403"
@@ -2744,7 +2744,7 @@ public sealed class DownloadManager : IDownloadEngine
                 // narrow: a real 404/410 on a row that has an episode page and a resolver, after its one
                 // same-quality refresh was spent or handed back the same dead address. Pasted links, no-link,
                 // ordinary refusals, challenges and plain zero bytes never carry it.
-                bool pageRow = job.PageUrl is not null && _resolver is not null && job.LastGoneStatus != 0;
+                bool pageRow = !string.IsNullOrEmpty(job.PageUrl) && _resolver is not null && job.LastGoneStatus != 0;
                 if (gone && pageRow && e is RefusedException goneRefusal)
                 {
                     job.State = DownloadState.Failed;
@@ -2883,9 +2883,17 @@ public sealed class DownloadManager : IDownloadEngine
             return;
         }
 
+        // A page that could not be read is not a page that has no link. On the link ladder this row would spend
+        // its one refresh, then its link passes, and end saying the file is gone while the site never answered.
+        if (e is PageUnreadableException)
+        {
+            CountFailedAttempt(job, "page_unreadable", e.Why, now);
+            return;
+        }
+
         if (e is RefusedException || e is NoLinkException)
         {
-            if (job.PageUrl is not null && _resolver is not null && job.Refreshes < RetryLadder.MaxRefreshes)
+            if (!string.IsNullOrEmpty(job.PageUrl) && _resolver is not null && job.Refreshes < RetryLadder.MaxRefreshes)
             {
                 // A fresh link, once per pass: the address in hand is signed and has expired, and retrying it
                 // can only fail again.
@@ -2918,7 +2926,7 @@ public sealed class DownloadManager : IDownloadEngine
                 SaveNow();
                 return;
             }
-            job.NoteCode = job.PageUrl is null ? "refused_pasted" : "no_file";
+            job.NoteCode = string.IsNullOrEmpty(job.PageUrl) ? "refused_pasted" : "no_file";
             job.NoteWhy = e.Why;
             job.WaitingOn = Ladder.Link;
             // The long link ladder (2, 10, 30, 60 minutes) is for a file that was working. A link that has never
@@ -2962,7 +2970,7 @@ public sealed class DownloadManager : IDownloadEngine
     /// </summary>
     private async Task<bool> TrySwitchMirrorAsync(Job job, DateTimeOffset now, CancellationToken ct)
     {
-        if (_mirrors is null || job.PageUrl is null || job.Url.Length == 0) return false;
+        if (_mirrors is null || string.IsNullOrEmpty(job.PageUrl) || job.Url.Length == 0) return false;
         if (job.MirrorSwitches >= RetryLadder.MaxMirrorSwitches) return false;
 
         MirrorResult result;
@@ -3145,9 +3153,9 @@ public sealed class DownloadManager : IDownloadEngine
 
     private async Task<string> FreshLinkAsync(Job job, CancellationToken ct)
     {
-        if (job.PageUrl is null || _resolver is null)
+        if (string.IsNullOrEmpty(job.PageUrl) || _resolver is null)
             throw new NoLinkException("no_file", "لا يوجد رابط");
-        string? fresh;
+        LinkLookup fresh;
         try
         {
             fresh = await _resolver.FreshLinkAsync(job.PageUrl, job.Quality, ct).ConfigureAwait(false);
@@ -3160,13 +3168,20 @@ public sealed class DownloadManager : IDownloadEngine
         {
             throw new NoLinkException("no_link", e.Message);
         }
-        if (string.IsNullOrWhiteSpace(fresh))
+        // The page could not be read at all: a refusal, a challenge, a timeout, or an answer that is not a page.
+        // That is not the page saying it has no link, and the link ladder would spend the row's one refresh on it
+        // and then end saying the file is gone. It takes the drop ladder instead, which retries and then stops with
+        // the reason the site gave.
+        if (fresh.Outcome == LinkOutcome.PageUnreadable)
+            throw new PageUnreadableException(fresh.Message.Length > 0 ? fresh.Message : "the page could not be read");
+        var url = fresh.Outcome == LinkOutcome.Found ? fresh.Url : "";
+        if (string.IsNullOrWhiteSpace(url))
             throw new NoLinkException("no_link", "الصفحة لا تحمل رابط تحميل بعد");
         // The page handed back the very address that just said 404/410: asking it again cannot differ, so the
         // answer already in hand is the answer, with no second request to the host.
-        if (job.LastGoneStatus != 0 && string.Equals(fresh, job.LastGoneUrl, StringComparison.Ordinal))
+        if (job.LastGoneStatus != 0 && string.Equals(url, job.LastGoneUrl, StringComparison.Ordinal))
             throw new RefusedException(job.LastGoneStatus, pasted: false);
-        job.Url = fresh!;
-        return fresh!;
+        job.Url = url;
+        return url;
     }
 }

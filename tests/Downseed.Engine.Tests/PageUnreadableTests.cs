@@ -1,0 +1,72 @@
+using Downseed.Engine;
+using Xunit;
+
+namespace Downseed.Engine.Tests;
+
+/// <summary>
+/// A page that could not be read and a page that has no link are two different answers, and the row must not
+/// end saying the same thing for both. Before this, the resolver returned null for four different outcomes and
+/// every one of them reached the row as "the page does not carry a download link yet".
+/// </summary>
+public class PageUnreadableTests
+{
+    private sealed class UnreadableResolver : ILinkResolver
+    {
+        public int Calls;
+        public Task<LinkLookup> FreshLinkAsync(string pageUrl, string quality, CancellationToken cancellationToken)
+        {
+            Interlocked.Increment(ref Calls);
+            return Task.FromResult(LinkLookup.Unreadable(
+                "the site answered HTTP 200 with text/html, which is not a page, so it was not read"));
+        }
+    }
+
+    [Fact]
+    public void The_unreadable_page_has_a_sentence_of_its_own()
+    {
+        Assert.True(Arabic.Has("page_unreadable"));
+        Assert.NotEqual("page_unreadable", Arabic.Sentence("page_unreadable"));
+        // No braces left showing: this sentence asks for no value, so nothing can be printed un-filled.
+        Assert.DoesNotContain("{", Arabic.Sentence("page_unreadable"));
+    }
+
+    [Fact]
+    public async Task An_unreadable_page_never_reads_as_a_page_with_no_link()
+    {
+        var body = TestMedia.Mp4(mediaBytes: 128 * 1024);
+        await using var server = new FakeFileServer(body) { RefuseWithStatus = 403, RefuseCount = int.MaxValue };
+        var folder = TestFolders.New("page-unreadable");
+        Directory.CreateDirectory(folder);
+        var queue = Path.Combine(folder, "queue.json");
+        await using var manager = new DownloadManager(new EngineSettings { Folder = folder, QueueFile = queue }, queue);
+        var resolver = new UnreadableResolver();
+        manager.SetLinkResolver(resolver);
+        await manager.StartAsync();
+
+        var row = await manager.AddAsync(new DownloadRequest
+        {
+            Url = server.UrlFor("q.mp4"),
+            PageUrl = server.UrlFor("page/ep"),
+            Title = "q",
+            Folder = folder,
+            Quality = "720p",
+        });
+
+        var seen = new List<string>();
+        var deadline = DateTime.UtcNow.AddSeconds(20);
+        while (DateTime.UtcNow < deadline)
+        {
+            var now = manager.Get(row.Id);
+            if (now is not null && now.ReasonCode.Length > 0 && (seen.Count == 0 || seen[^1] != now.ReasonCode))
+                seen.Add(now.ReasonCode);
+            if (seen.Contains("page_unreadable")) break;
+            await Task.Delay(20);
+        }
+
+        Assert.Contains("page_unreadable", seen);
+        // The link ladder's own codes: if the row ever carries one, the unreadable page was spent as a refresh and
+        // the row is on its way to saying the file is gone.
+        Assert.True(!seen.Contains("no_link") && !seen.Contains("link_passes_spent"),
+            "the row went down the link ladder: " + string.Join(" -> ", seen));
+    }
+}

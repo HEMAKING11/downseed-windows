@@ -17,7 +17,27 @@ public static class Discovery
     public static readonly Regex EpisodeWord = new("(حلقة|الحلقة|episode|\\bep\\.?\\s*\\d|\\be\\d{1,3}\\b|eps?\\d)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
     public static readonly Regex NoiseCtx = new("related|recommend|similar|suggest|popular|trending|more-?like|slider|carousel|widget|مشابه|اقتراح|ذات", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
-    public const int MaxGatewaySteps = 4;
+    /// <summary>
+    /// Steps one server's walk may take. Two is what a server behind a download page needs (the page, then the link);
+    /// three leaves one hop for a redirect the page did not name.
+    /// </summary>
+    public const int MaxGatewaySteps = 3;
+
+    /// <summary>
+    /// How long one server may go without a step that lands, before it is abandoned for the next one. This is idle
+    /// time, not total time: it is reset by every response that arrives, so a slow server that is working keeps its
+    /// place. A two-step walk makes two requests, each of which may take a full <see cref="SiteHttp.TimeoutMs"/> of
+    /// 12,000 ms and still succeed; a total-time budget of one timeout cut that walk and moved to another server
+    /// while the first was still answering, which reads to a person as "it picked the wrong server".
+    /// </summary>
+    public const int ServerBudgetMs = 30000;
+
+    /// <summary>
+    /// Wall clock the whole mirror walk gets, across every server. The row names the server count at ten seconds and
+    /// says the server is slow at twenty, so a server is never abandoned before the person has been told why.
+    /// Before any clock existed the only bound was four steps per server, so three dead servers cost 144 s of wait.
+    /// </summary>
+    public const int WalkBudgetMs = 100000;
 
     /// <summary>Mirrors tried for one quality before the resolver gives up on it. Bounds every walk.</summary>
     public const int MaxMirrorsPerQuality = 8;

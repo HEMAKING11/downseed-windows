@@ -158,8 +158,8 @@ public sealed class MirrorSwitchTests
     {
         private readonly string _url;
         public OneLink(string url) => _url = url;
-        public Task<string?> FreshLinkAsync(string pageUrl, string quality, CancellationToken cancellationToken)
-            => Task.FromResult<string?>(_url);
+        public Task<LinkLookup> FreshLinkAsync(string pageUrl, string quality, CancellationToken cancellationToken)
+            => Task.FromResult(LinkLookup.Found(_url));
     }
 
     /// <summary>The page's other servers, in the order the page lists them, recording what it was asked.</summary>

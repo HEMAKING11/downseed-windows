@@ -187,7 +187,7 @@ public sealed class DiagnosticsTests
 
     private sealed class ThrowingResolver : ILinkResolver
     {
-        public Task<string?> FreshLinkAsync(string pageUrl, string quality, CancellationToken cancellationToken) =>
+        public Task<LinkLookup> FreshLinkAsync(string pageUrl, string quality, CancellationToken cancellationToken) =>
             throw new InvalidOperationException("boom https://cdn.example.test/v/a.mp4?token=SECRETTOKEN&sig=abc at C:\\Users\\Hema\\AppData\\x.json and /home/hema/queue.json");
     }
 
