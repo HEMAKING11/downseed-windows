@@ -307,3 +307,72 @@ public class ChooseAnotherQualityTests
     public void AFreshQueuedRowOffersNothing()
         => Assert.False(Vm(DownloadState.Queued, "", "https://site/ep").CanPickAnotherQuality);
 }
+
+/// <summary>
+/// Three situations that used to read as one word: a connection that is held with nothing arriving, a row the app
+/// or the machine stopped rather than the person, and a row the engine will bring back by itself. Each has its own
+/// word, and each is read from a fact the engine already carries.
+/// </summary>
+public class RowThreeStatesTests
+{
+    private static DownloadRowVm Vm(Action<DownloadRow>? tweak = null)
+    {
+        var row = new DownloadRow
+        {
+            Id = "x", Title = "t", Quality = "1080p", State = DownloadState.Running, SizeKnown = true,
+            TotalBytes = 1000, BytesDone = 500, Progress = 0.5, StatusKey = "downloading", CanPause = true, CanCancel = true,
+        };
+        var copy = row with { };
+        tweak?.Invoke(copy);
+        return new DownloadRowVm(copy, new Text(UiLanguage.Arabic));
+    }
+
+    [Fact]
+    public void AConnectionHeldWithNothingArriving_SaysItIsStalled()
+    {
+        var vm = Vm(r => { });
+        Assert.False(vm.IsStalled);
+        var stalled = new DownloadRowVm(new DownloadRow
+        {
+            Id = "x", Title = "t", Quality = "1080p", State = DownloadState.Running, SizeKnown = true,
+            TotalBytes = 1000, BytesDone = 500, Progress = 0.5, StatusKey = "downloading", Stalled = true, CanPause = true, CanCancel = true,
+        }, new Text(UiLanguage.Arabic));
+        Assert.True(stalled.IsStalled);
+        Assert.Equal("الاتصال واقف", stalled.StateWord);
+    }
+
+    [Fact]
+    public void ARowTheAppStopped_SaysInterruptedAndNotPausedByYou()
+    {
+        var interrupted = new DownloadRowVm(new DownloadRow
+        {
+            Id = "x", Title = "t", Quality = "1080p", State = DownloadState.Paused, SizeKnown = true,
+            TotalBytes = 1000, BytesDone = 500, Progress = 0.5, StatusKey = "paused", ReasonCode = "interrupted", CanResume = true, CanRetry = true,
+        }, new Text(UiLanguage.Arabic));
+        Assert.True(interrupted.IsInterrupted);
+        // The reason is the sentence: the state word stays out of its way and the engine's own line says it.
+        Assert.Equal("", interrupted.StateWord);
+        // The press it waits for is the same one a pause waits for.
+        Assert.Equal("resume", interrupted.PrimaryAction);
+
+        var byYou = new DownloadRowVm(new DownloadRow
+        {
+            Id = "y", Title = "t", Quality = "1080p", State = DownloadState.Paused, SizeKnown = true,
+            TotalBytes = 1000, BytesDone = 500, Progress = 0.5, StatusKey = "paused", ReasonCode = "user_pause", CanResume = true, CanRetry = true,
+        }, new Text(UiLanguage.Arabic));
+        Assert.False(byYou.IsInterrupted);
+    }
+
+    [Fact]
+    public void ARowParkedOnAClock_SaysItIsComingBackAndIsNotAStop()
+    {
+        var vm = new DownloadRowVm(new DownloadRow
+        {
+            Id = "x", Title = "t", Quality = "1080p", State = DownloadState.Paused, SizeKnown = true,
+            TotalBytes = 1000, BytesDone = 500, Progress = 0.5, StatusKey = "paused", WaitingOnClock = true, CanResume = true,
+        }, new Text(UiLanguage.Arabic));
+        Assert.True(vm.IsComingBack);
+        Assert.False(vm.IsInterrupted);
+        Assert.Equal("هيرجع لوحده", vm.StateWord);
+    }
+}

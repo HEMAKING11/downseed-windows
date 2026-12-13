@@ -191,6 +191,9 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         // A finished row opens with a single click, so it carries no open-file button of its own.
         DownloadState.Done => "",
         DownloadState.Failed => "retry",
+        // Interrupted is not a wall the person has to get around: the machine stopped the row, and the press it
+        // waits for is the same Continue a pause waits for.
+        DownloadState.Paused or DownloadState.Pausing when IsInterrupted => "resume",
         // A paused row that carries a reason was stopped by something the person has to fix - a blocked save
         // path, a name with no room. Resume would walk back into the same wall; the honest action is a retry.
         DownloadState.Paused or DownloadState.Pausing when _row.ReasonCode.Length > 0 => "retry",
@@ -355,7 +358,12 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     /// a state a person reads at a glance, and a row that came back paused after a restart would look exactly
     /// like one that is stuck.
     /// </summary>
-    public string StateWord => _row.State switch
+    public string StateWord =>
+        IsStalled ? _text["row.stalled"]
+        // A reason of any kind is the sentence, so the state word stays out of its way.
+        : _row.State is DownloadState.Paused or DownloadState.Pausing && _row.ReasonCode.Length > 0 ? ""
+        : _row.WaitingOnClock ? _text["row.comingBack"]
+        : _row.State switch
     {
         // With a reason, the reason is the sentence: a generic "paused" beside it would be the only thing seen.
         DownloadState.Paused or DownloadState.Pausing when _row.ReasonCode.Length > 0 => "",
@@ -367,6 +375,26 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         DownloadState.Running or DownloadState.Retrying when _row.BytesDone <= 0 => _text["status.starting"],
         _ => "",
     };
+
+    /// <summary>
+    /// The connection is held and nothing is arriving. The engine knows this; the row says it, because a bar that
+    /// has not moved for a minute is the same pixels whether the transfer is slow or dead.
+    /// </summary>
+    public bool IsStalled => _row.State == DownloadState.Running && _row.Stalled;
+
+    /// <summary>
+    /// Stopped by the app or the machine rather than by the person: a row restored from a queue the app was killed
+    /// in the middle of, or one a shutdown paused. The engine marks it with its own code, "interrupted", which is
+    /// what separates it from a pause the person made ("user_pause") - an absence of a note would have swept up
+    /// every paused row, including the ones that are paused because they are blocked on something.
+    /// </summary>
+    public bool IsInterrupted => _row.ReasonCode == "interrupted";
+
+    /// <summary>
+    /// The engine is bringing the row back by itself: it is parked on a clock and will return without a press.
+    /// A row inside the retry ladder keeps its countdown, which the engine's own status line already carries.
+    /// </summary>
+    public bool IsComingBack => _row.State == DownloadState.Retrying || _row.WaitingOnClock;
 
     public bool HasStateWord => StateWord.Length > 0;
 

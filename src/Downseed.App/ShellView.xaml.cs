@@ -383,6 +383,23 @@ public sealed partial class ShellView : UserControl
         UpdateBulkActions();
     }
 
+    /// <summary>
+    /// What this build is, from the assembly rather than from a hand-written constant: the version, and the commit
+    /// the build stamped into the informational version. A build with no stamp shows its version alone instead of
+    /// claiming a commit nobody can check.
+    /// </summary>
+    private static string VersionLine()
+    {
+        var assembly = typeof(ShellView).Assembly;
+        var version = assembly.GetName().Version is { } v ? v.Major + "." + v.Minor + "." + v.Build : "0.0.0";
+        var info = System.Reflection.CustomAttributeExtensions
+            .GetCustomAttribute<System.Reflection.AssemblyInformationalVersionAttribute>(assembly)?.InformationalVersion ?? "";
+        var plus = info.IndexOf('+');
+        var head = plus >= 0 && plus + 1 < info.Length ? info[(plus + 1)..] : "";
+        if (head.Length > 7) head = head[..7];
+        return head.Length > 0 ? "Downseed " + version + " · " + head : "Downseed " + version;
+    }
+
     private string FreeSpaceText()
     {
         try
@@ -468,6 +485,7 @@ public sealed partial class ShellView : UserControl
         ToolTipService.SetToolTip(PasteButton, _text["paste.paste"]);
         ToolTipService.SetToolTip(QualityBox, _text["quality.more"]);
         UpdateFolderLine();
+        AboutLine.Text = VersionLine();
         AdvancedHeader.Text = _text["settings.advanced"];
         AdvancedWarning.Text = _text["settings.advancedWarning"];
         FolderText.Text = _settings.Folder;

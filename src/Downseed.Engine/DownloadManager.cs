@@ -495,6 +495,9 @@ public sealed class DownloadManager : IDownloadEngine
             job.FolderBlocked = job.NoteCode == "save_path_blocked" && !job.UserPaused
                                 && job.PartPath.Length == 0 && job.BytesDone == 0 && job.Chunks.Count == 0 && r.Bytes == 0 && (r.Chunks is null || r.Chunks.Count == 0);
             if (job.NoteCode.Length == 0 && job.UserPaused) job.NoteCode = "user_pause";
+            // A row the app was killed in the middle of comes back with no note and no press behind it: it was
+            // stopped by the machine, not by the person, and the row says which instead of leaving them to guess.
+            if (job.NoteCode.Length == 0 && !job.UserPaused) job.NoteCode = "interrupted";
         }
         _jobs.Add(job);
     }
@@ -1030,6 +1033,7 @@ public sealed class DownloadManager : IDownloadEngine
         {
             job.StopCause = StopCause.Shutdown;   // not User: the row must not come back saying he stopped it
             job.State = DownloadState.Pausing;
+            job.NoteCode = "interrupted";
             Notify(job);
             job.Cts?.Cancel();
             return Task.CompletedTask;
@@ -1038,6 +1042,8 @@ public sealed class DownloadManager : IDownloadEngine
         {
             job.State = DownloadState.Paused;
             job.UserPaused = false;
+            job.NoteCode = "interrupted";
+            job.NoteWhy = "";
             job.RetryAt = default;
             job.AutoAt = default;
             Notify(job);

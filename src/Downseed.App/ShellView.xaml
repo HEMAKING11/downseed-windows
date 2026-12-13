@@ -377,6 +377,9 @@
               </StackPanel>
             </Border>
 
+            <!-- What this build is, read from the assembly the CI stamped rather than written by hand. -->
+            <TextBlock x:Name="AboutLine" FontSize="11" Foreground="{StaticResource TextMuted}" FlowDirection="LeftToRight" />
+
             <Expander x:Name="AdvancedExpander" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                       Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="8" Padding="16">
               <Expander.Header>
