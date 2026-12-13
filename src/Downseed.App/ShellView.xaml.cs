@@ -28,6 +28,9 @@ public sealed partial class ShellView : UserControl
     private readonly ISiteClient _site = new SiteClient();
     private readonly ISeriesClient _series = new SeriesClient();
     private readonly ObservableCollection<DownloadRowVm> _rows = new();
+
+    /// <summary>Every finished file the engine has a record of, newest first. Bound by the files page.</summary>
+    public ObservableCollection<CompletedRowVm> Completed { get; } = new();
     private EngineSettings _settings;
     private bool _scanning;
 
@@ -55,6 +58,7 @@ public sealed partial class ShellView : UserControl
             UpdateLinkBarVisibility();
         };
 
+        _engine.FileCompleted += (_, _) => DispatcherQueue.TryEnqueue(RefreshFiles);
         WireEngine();
         ApplyLanguage();
         ShowPage("downloads");
@@ -370,6 +374,7 @@ public sealed partial class ShellView : UserControl
         UpdateSidebarStats();
 
         NavDownloadsText.Text = _text["nav.downloads"];
+        NavFilesText.Text = _text["nav.files"];
         NavSettingsText.Text = _text["nav.settings"];
 
         DownloadsTitle.Text = _text["downloads.title"];
@@ -385,6 +390,7 @@ public sealed partial class ShellView : UserControl
         SettingsFilesLabel.Text = _text["settings.filesAtOnce"];
         FolderButton.Content = _text["settings.folder.change"];
         AutomationProperties.SetName(NavDownloads, _text["nav.downloads"]);
+        AutomationProperties.SetName(NavFiles, _text["nav.files"]);
         AutomationProperties.SetName(NavSettings, _text["nav.settings"]);
         AutomationProperties.SetName(LinkBox, _text["paste.field"]);
         AutomationProperties.SetName(ScanButton, _text["paste.scan"]);
@@ -401,6 +407,7 @@ public sealed partial class ShellView : UserControl
         AutomationProperties.SetName(ArabicButton, _text["a11y.lang.ar"]);
         AutomationProperties.SetName(EnglishButton, _text["a11y.lang.en"]);
         ToolTipService.SetToolTip(NavDownloads, _text["nav.downloads"]);
+        ToolTipService.SetToolTip(NavFiles, _text["nav.files"]);
         ToolTipService.SetToolTip(NavSettings, _text["nav.settings"]);
         ToolTipService.SetToolTip(FolderLine, _text["folder.open"]);
         ToolTipService.SetToolTip(PasteButton, _text["paste.paste"]);
@@ -437,25 +444,101 @@ public sealed partial class ShellView : UserControl
     private void ShowPage(string page)
     {
         var downloads = page == "downloads";
+        var files = page == "files";
         DownloadsPage.Visibility = downloads ? Visibility.Visible : Visibility.Collapsed;
-        SettingsPage.Visibility = downloads ? Visibility.Collapsed : Visibility.Visible;
+        FilesPage.Visibility = files ? Visibility.Visible : Visibility.Collapsed;
+        SettingsPage.Visibility = downloads || files ? Visibility.Collapsed : Visibility.Visible;
+        if (files) RefreshFiles();
 
         var accent = (Brush)Application.Current.Resources["AccentSoft"];
         var clear = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         var marker = (Brush)Application.Current.Resources["Accent"];
         NavDownloads.Background = downloads ? accent : clear;
-        NavSettings.Background = downloads ? clear : accent;
+        NavFiles.Background = files ? accent : clear;
+        NavSettings.Background = downloads || files ? clear : accent;
         // The selection marker the system asks for: a 2px accent edge on the selected item, so the state is
         // not carried by a fill that measures 1.01:1 against the sidebar.
         NavDownloads.BorderBrush = downloads ? marker : clear;
-        NavSettings.BorderBrush = downloads ? marker : clear;
+        NavFiles.BorderBrush = files ? marker : clear;
+        NavSettings.BorderBrush = downloads || files ? clear : marker;
         NavDownloads.BorderThickness = new Thickness(downloads ? 2 : 0, 0, 0, 0);
-        NavSettings.BorderThickness = new Thickness(downloads ? 0 : 2, 0, 0, 0);
+        NavFiles.BorderThickness = new Thickness(files ? 2 : 0, 0, 0, 0);
+        NavSettings.BorderThickness = new Thickness(downloads || files ? 0 : 2, 0, 0, 0);
     }
 
     private void NavDownloads_Click(object sender, RoutedEventArgs e) => ShowPage("downloads");
 
+    private void NavFiles_Click(object sender, RoutedEventArgs e) => ShowPage("files");
+
     private void NavSettings_Click(object sender, RoutedEventArgs e) => ShowPage("settings");
+
+    /// <summary>
+    /// The engine's own record of what finished, newest first. A file somebody deleted outside the app still
+    /// appears: the record is what the engine wrote when it finished, and the list is not a disk scan.
+    /// </summary>
+    private void RefreshFiles()
+    {
+        var ordered = _engine.CompletedFiles
+            .OrderByDescending(f => f.CompletedAt)
+            .Select(f => new CompletedRowVm(f, _text))
+            .ToList();
+        Completed.Clear();
+        foreach (var row in ordered) Completed.Add(row);
+        var empty = Completed.Count == 0;
+        FilesEmpty.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
+        FilesList.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
+        FilesTitle.Text = _text["files.title"];
+        FilesEmptyTitle.Text = _text["files.empty.title"];
+        FilesEmptyBody.Text = _text["files.empty.body"];
+        AutomationProperties.SetName(FilesList, _text["files.title"]);
+    }
+
+    private void FilesList_ItemClick(object sender, ItemClickEventArgs e)
+    {
+        if (e.ClickedItem is CompletedRowVm row) OpenCompleted(row);
+    }
+
+    private void OpenCompleted(CompletedRowVm row)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(row.Path) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            Diag.Log("files: open failed " + ex.GetType().Name);
+        }
+    }
+
+    /// <summary>
+    /// The menu on a finished file: open it, show where it is, copy its path. Nothing here deletes - a finished
+    /// file is the person's, and the list is a record, not a place to throw things away from.
+    /// </summary>
+    private void FileRow_RightTapped(object sender, RightTappedRoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement element || element.DataContext is not CompletedRowVm row) return;
+        var menu = new MenuFlyout();
+        void Add(string text, Action action)
+        {
+            var item = new MenuFlyoutItem { Text = text };
+            item.Click += (_, _) => action();
+            menu.Items.Add(item);
+        }
+        Add(_text["files.open"], () => OpenCompleted(row));
+        Add(_text["files.openFolder"], () =>
+        {
+            var folder = System.IO.Path.GetDirectoryName(row.Path) ?? "";
+            OpenFolderPath(folder);
+        });
+        Add(_text["files.copyPath"], () =>
+        {
+            var package = new DataPackage();
+            package.SetText(row.Path);
+            Clipboard.SetContent(package);
+        });
+        menu.ShowAt(element, new FlyoutShowOptions { Position = e.GetPosition(element) });
+        e.Handled = true;
+    }
 
     // ---- paste and scan -----------------------------------------------------------------------------
 
@@ -2777,6 +2860,39 @@ public sealed partial class ShellView : UserControl
         UpdateSidebarStats();
     }
 
+    /// <summary>
+    /// Two finished records for the shot only. The page reads the same collection the engine fills, so this is the
+    /// page's own path being photographed rather than a drawing of it. Titles are file names, not catalogue text:
+    /// a fixture has no business adding shipped Arabic.
+    /// </summary>
+    private void SeedCompleted()
+    {
+        Completed.Clear();
+        var now = DateTimeOffset.Now;
+        Completed.Add(new CompletedRowVm(new CompletedFile
+        {
+            Path = System.IO.Path.Combine(_settings.Folder, "Al-Hayba-S04E01-1080p.mp4"),
+            Title = "Al Hayba",
+            Quality = "1080p",
+            EpisodeLabel = "S04E01",
+            Size = 1_240_000_000,
+            CompletedAt = now.AddHours(-3),
+        }, _text));
+        Completed.Add(new CompletedRowVm(new CompletedFile
+        {
+            Path = System.IO.Path.Combine(_settings.Folder, "short-film-720p.mp4"),
+            Title = "Short film",
+            Quality = "720p",
+            Size = 320_000_000,
+            CompletedAt = now.AddDays(-1),
+        }, _text));
+        FilesTitle.Text = _text["files.title"];
+        FilesEmptyTitle.Text = _text["files.empty.title"];
+        FilesEmptyBody.Text = _text["files.empty.body"];
+        FilesEmpty.Visibility = Visibility.Collapsed;
+        FilesList.Visibility = Visibility.Visible;
+    }
+
     /// <summary>Every state at once, for the design review.</summary>
     private async Task ShotsAsync(string dir)
     {
@@ -2807,6 +2923,19 @@ public sealed partial class ShellView : UserControl
         ShowPage("settings");
         await Task.Delay(400);
         await CaptureAsync(Path.Combine(dir, "05-settings.png"));
+
+        // The finished files page, with the two records a person would see after a couple of downloads. The page
+        // is shown first and seeded second: showing it refreshes from the engine, which is empty on a shot run,
+        // and seeding before that was wiped by the refresh the page does when it opens.
+        ShowPage("files");
+        SeedCompleted();
+        await Task.Delay(600);
+        await CaptureAsync(Path.Combine(dir, "05b-files.png"));
+
+        Completed.Clear();
+        RefreshFiles();
+        await Task.Delay(300);
+        await CaptureAsync(Path.Combine(dir, "05c-files-empty.png"));
 
         _text = new Text(UiLanguage.English);
         ApplyLanguage();

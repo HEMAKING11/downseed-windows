@@ -66,6 +66,7 @@ public sealed class Text
     {
         "app.name" => "Downseed",
         "nav.downloads" => "التحميلات",
+        "nav.files" => "الملفات",
         "nav.settings" => "الإعدادات",
         "downloads.title" => "التحميلات",
         "series.quality" => "الجودة",
@@ -112,6 +113,12 @@ public sealed class Text
         "quality.more" => "باقي الجودات",
         "downloads.subtitle" => "كل تحميل بينزل في فولدره جوه فولدر التحميل.",
         "downloads.empty.title" => "مفيش تحميلات لسه",
+        "files.title" => "الملفات",
+        "files.empty.title" => "مفيش ملفات محفوظة",
+        "files.empty.body" => "كل تحميل يخلص هتلاقيه هنا، تفتحه أو تفتح مكانه.",
+        "files.open" => "افتح الملف",
+        "files.openFolder" => "افتح المكان",
+        "files.copyPath" => "انسخ المسار",
         "downloads.empty.body" => "الصق رابط الحلقة أو الفيلم فوق، اختار الجودة، والتحميل يبدأ.",
         "paste.placeholder" => "الصق رابط الحلقة أو الفيلم",
         "paste.scan" => "هات الجودات",
@@ -231,6 +238,7 @@ public sealed class Text
     {
         "app.name" => "Downseed",
         "nav.downloads" => "Downloads",
+        "nav.files" => "Files",
         "nav.settings" => "Settings",
         "downloads.title" => "Downloads",
         "series.quality" => "Quality",
@@ -288,6 +296,12 @@ public sealed class Text
         "quality.more" => "Other qualities",
         "downloads.subtitle" => "Each download lands in its own folder inside your downloads folder.",
         "downloads.empty.title" => "Nothing downloading yet",
+        "files.title" => "Files",
+        "files.empty.title" => "No saved files yet",
+        "files.empty.body" => "Every download that finishes shows up here, ready to open or to reveal.",
+        "files.open" => "Open file",
+        "files.openFolder" => "Open folder",
+        "files.copyPath" => "Copy path",
         "downloads.empty.body" => "Paste an episode or movie link above, pick a quality, and the download starts.",
         "paste.placeholder" => "Paste an episode or movie link",
         "paste.scan" => "Get qualities",
@@ -464,7 +478,11 @@ public static class Fmt
         var num = value >= 100 ? value.ToString("0", Inv) : value.ToString("0.0", Inv);
         if (lang == UiLanguage.Arabic)
             unit = unit switch { "GB" => "جيجا", "MB" => "ميجا", _ => "كيلو" };
-        return num + " " + unit;
+        // Arabic only: the number is isolated (LRI … PDI) so it keeps its place beside its unit whatever its value.
+        // Without it a plain integer and a decimal number landed on opposite sides of the unit in an RTL line -
+        // «305 ميجا» on one row and «1.2 جيجا» on the next, for the same field - so the decimal one read as though
+        // the unit came first. A left-to-right line has no such reordering and needs no marks.
+        return lang == UiLanguage.Arabic ? "\u2066" + num + "\u2069 " + unit : num + " " + unit;
     }
 
     public static string Speed(double bytesPerSecond, UiLanguage lang)

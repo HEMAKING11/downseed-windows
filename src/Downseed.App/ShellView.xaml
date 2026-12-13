@@ -47,6 +47,12 @@
                 <TextBlock x:Name="NavDownloadsText" FontSize="13" VerticalAlignment="Center" />
               </StackPanel>
             </Button>
+            <Button x:Name="NavFiles" Style="{StaticResource NavButton}" Click="NavFiles_Click" AutomationProperties.Name="الملفات" MinHeight="28">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <FontIcon Glyph="&#xE8B7;" FontSize="16" />
+                <TextBlock x:Name="NavFilesText" FontSize="13" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
             <Button x:Name="NavSettings" Style="{StaticResource NavButton}" Click="NavSettings_Click" AutomationProperties.Name="الإعدادات" MinHeight="28">
               <StackPanel Orientation="Horizontal" Spacing="8">
                 <FontIcon Glyph="&#xE713;" FontSize="16" />
@@ -274,6 +280,58 @@
           </Grid>
         </Grid>
 
+
+        <Grid x:Name="FilesPage" Padding="24,16,24,16" Visibility="Collapsed">
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+          </Grid.RowDefinitions>
+
+          <TextBlock x:Name="FilesTitle" FontSize="20" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" Margin="0,0,0,12" />
+
+          <Grid Grid.Row="1">
+            <StackPanel x:Name="FilesEmpty" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="8">
+              <TextBlock x:Name="FilesEmptyTitle" FontSize="14" Foreground="{StaticResource TextSecondary}" HorizontalAlignment="Center" />
+              <TextBlock x:Name="FilesEmptyBody" FontSize="12" Foreground="{StaticResource TextMuted}" HorizontalAlignment="Center" TextAlignment="Center" MaxWidth="420" TextWrapping="Wrap" />
+            </StackPanel>
+
+            <ListView x:Name="FilesList" ItemsSource="{x:Bind Completed, Mode=OneWay}" SelectionMode="None"
+                      IsItemClickEnabled="True" ItemClick="FilesList_ItemClick"
+                      Background="Transparent" BorderThickness="0" Padding="0">
+              <ListView.ItemContainerStyle>
+                <Style TargetType="ListViewItem">
+                  <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                  <Setter Property="Padding" Value="0" />
+                  <Setter Property="MinHeight" Value="0" />
+                  <Setter Property="Margin" Value="0,0,0,6" />
+                </Style>
+              </ListView.ItemContainerStyle>
+              <ListView.ItemTemplate>
+                <DataTemplate x:DataType="core:CompletedRowVm">
+                  <Border Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}" BorderThickness="1"
+                          CornerRadius="8" Padding="12,8" RightTapped="FileRow_RightTapped"
+                          AutomationProperties.Name="{x:Bind AccessibleName}">
+                    <Grid ColumnSpacing="16">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" MinWidth="80" />
+                        <ColumnDefinition Width="Auto" />
+                      </Grid.ColumnDefinitions>
+                      <StackPanel Spacing="2">
+                        <TextBlock Text="{x:Bind Title}" FontSize="14" Foreground="{StaticResource TextPrimary}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{x:Bind Detail}" FontSize="12" Foreground="{StaticResource TextMuted}" Visibility="{x:Bind HasDetail, Converter={StaticResource BoolToVis}}" />
+                      </StackPanel>
+                      <!-- Size and date are two different facts and they were reading as one run at the edge: the
+                           size keeps a column of its own and the date is pushed to the far edge. -->
+                      <TextBlock Grid.Column="1" Text="{x:Bind SizeText}" FontSize="12" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" HorizontalAlignment="Left" FlowDirection="LeftToRight" LineHeight="16" LineStackingStrategy="BlockLineHeight" />
+                      <TextBlock Grid.Column="2" Text="{x:Bind WhenText}" FontSize="12" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center" Margin="24,0,0,0" LineHeight="16" LineStackingStrategy="BlockLineHeight" />
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ListView.ItemTemplate>
+            </ListView>
+          </Grid>
+        </Grid>
         <Grid x:Name="SettingsPage" Padding="24,16,24,16" Visibility="Collapsed">
           <StackPanel Spacing="16" MaxWidth="620" HorizontalAlignment="Left">
             <TextBlock x:Name="SettingsTitle" FontSize="20" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
