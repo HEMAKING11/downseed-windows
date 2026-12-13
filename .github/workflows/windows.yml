@@ -55,6 +55,18 @@ jobs:
           }
           Write-Host 'two stills written'
 
+      - name: Why the pair is missing, in the app's own words
+        if: always()
+        shell: pwsh
+        run: |
+          # Only the app's structured lines: what it was asked to do, whether it captured, and what it said when it
+          # could not. No paths are printed - the line below replaces one with a marker.
+          $dir = Join-Path $env:GITHUB_WORKSPACE 'shots\retry-tone'
+          $log = Join-Path $dir 'downseed-shot.log'
+          if (-not (Test-Path $log)) { Write-Host 'no app log'; exit 0 }
+          Get-Content $log | Where-Object { $_ -match 'retry-tone|shot|SHOT|capture|render start|launched' } |
+            ForEach-Object { Write-Host ($_ -replace '[A-Za-z]:\\[^\s"]+', '<path>') }
+
       - name: Measure the pair
         shell: pwsh
         run: |
