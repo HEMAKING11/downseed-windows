@@ -237,7 +237,7 @@ jobs:
           $log = Join-Path $dir 'downseed-shot.log'
           if (Test-Path $log) {
             # Every line that says what the app was asked to do and what it raised, with paths replaced.
-            Get-Content $log | Where-Object { $_ -match 'announce|launched|SAY|say:|ANNOUNCE' } |
+            Get-Content $log | Where-Object { $_ -match 'announce|launched; shot|SAY|say:|ANNOUNCE' } |
               ForEach-Object { Write-Host ($_ -replace '[A-Za-z]:\\[^\s"]+', '<path>') }
           } else {
             Write-Host 'no app log written'
