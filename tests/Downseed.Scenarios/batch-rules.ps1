@@ -1953,6 +1953,10 @@ function Run-PreflightKeepGoing {
         New-Item -ItemType Directory -Force -Path $second | Out-Null
         Set-AppFolderSetting $first
         $labels = @{ '<first-folder>' = $first; '<second-folder>' = $second }
+        # The app falls back to its own default download folder when a setting write is lost - an earlier case
+        # proved it - so that folder is searched as well, and never assumed to be empty.
+        $appDefaultRoot = Join-Path (Join-Path ([Environment]::GetFolderPath('UserProfile')) 'Downloads') 'Downseed'
+        $result.Metrics['appDefaultFolderBefore'] = (Get-PartFacts $appDefaultRoot).Count.ToString() + ' file(s), ' + (Get-PartFacts $appDefaultRoot).Bytes + ' byte(s)'
         $result.Metrics['scope'] = 'episode 7, 480p, slow body: bytes land in <first-folder>, the setting moves to <second-folder>, then the same episode is queued again twice'
 
         # The row, with bytes in the first folder, stopped by the person while the transfer is still running.
@@ -1990,16 +1994,36 @@ function Run-PreflightKeepGoing {
 
         # The row stops because the body is cut off after its bytes have landed - the doc's own easiest way - so no
         # button is involved. A stopped row is one that offers retry, and its part file has to still be there.
+        $maxPartSeen = 0
+        $maxDefaultSeen = 0
         $stoppedSeen = Wait-Until {
+            $nowPart = Get-PartFacts $first
+            if ($nowPart.Bytes -gt $maxPartSeen) { $maxPartSeen = $nowPart.Bytes }
+            $nowDefault = Get-PartFacts $appDefaultRoot
+            if ($nowDefault.Bytes -gt $maxDefaultSeen) { $maxDefaultSeen = $nowDefault.Bytes }
             $retry = $false
             foreach ($b in (Get-ByType $window ([System.Windows.Automation.ControlType]::Button))) {
                 try { $n = $b.Current.Name; if ($n -and ($n -like '*حاول*' -or $n -like '*Retry*')) { $retry = $true; break } } catch { }
             }
             return $retry
         } 240 500
+        # What the window itself names as the download folder, as a label, so a fallback is visible rather than
+        # inferred: the two leaves are compared with the window's text.
+        $headerTexts = Get-Texts $window
+        $firstLeaf = Split-Path -Leaf $first
+        $secondLeaf = Split-Path -Leaf $second
+        $namesFirst = @($headerTexts | Where-Object { $_ -and $firstLeaf.Length -gt 0 -and $_.Contains($firstLeaf) }).Count -gt 0
+        $namesSecond = @($headerTexts | Where-Object { $_ -and $secondLeaf.Length -gt 0 -and $_.Contains($secondLeaf) }).Count -gt 0
+        $result.Metrics['headerFolder'] = if ($namesFirst) { 'the window names <first-folder>' } elseif ($namesSecond) { 'the window names <second-folder>' } else { 'the window names neither folder' }
+        $chalNow = Get-StubCounts
+        $result.Metrics['fileRequestsAtStop'] = if ($null -ne $chalNow -and $null -ne $countsBeforeTransfer) { ([int]$chalNow.chal - [int]$countsBeforeTransfer.chal).ToString() + ' file request(s) since the press' } else { 'counts unavailable' }
+        $result.Metrics['partSeenBeforeStop'] = if ($maxPartSeen -gt 0) { 'yes: up to ' + $maxPartSeen + ' byte(s) in <first-folder> while it ran' } else { 'no: no part file in <first-folder> at any point' }
+        $result.Metrics['partSeenInAppDefault'] = if ($maxDefaultSeen -gt 0) { 'yes: up to ' + $maxDefaultSeen + ' byte(s) in the app''s default folder while it ran' } else { 'no: nothing in the app''s default folder' }
         $result.Metrics['rowStoppedByDroppedBody'] = if ($stoppedSeen) { 'yes: the row offers retry, so it stopped' } else { 'no: the row never showed a retry action' }
         $partAfterStop = Get-PartFacts $first
+        $defaultAfter = Get-PartFacts $appDefaultRoot
         $result.Metrics['partFileInFirstFolder'] = $partAfterStop.Count.ToString() + ' file(s), ' + $partAfterStop.Bytes + ' byte(s) (the part is preallocated, so the length is not the downloaded count)'
+        $result.Metrics['partFileInAppDefault'] = $defaultAfter.Count.ToString() + ' file(s), ' + $defaultAfter.Bytes + ' byte(s)'
         $result.Metrics['rowStoppedWithBytes'] = if ($stoppedSeen -and $partAfterStop.Bytes -gt 0) { 'yes: a part file is still in <first-folder> after the stop' } elseif ($partAfterStop.Bytes -gt 0) { 'a part file is there, but the row did not stop in time' } else { 'no: no part file was kept' }
         if (-not $stoppedSeen -or $partAfterStop.Bytes -le 0) { return (Finish $result 'blocked' ('the row did not become a stopped row with bytes: ' + $result.Metrics['rowStoppedWithBytes'])) }
 
