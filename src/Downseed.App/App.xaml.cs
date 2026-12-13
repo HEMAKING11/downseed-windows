@@ -48,6 +48,10 @@ public partial class App : Application
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
+        // The first line in the log, before anything can return early: a launch that redirects to an open window
+        // used to leave no trace at all, so a mode that never ran looked exactly like one that ran and wrote nothing.
+        Diag.Log("launch: args=" + Environment.GetCommandLineArgs().Length);
+
         var commandLine = Environment.GetCommandLineArgs();
         for (var i = 0; i < commandLine.Length; i++)
         {
