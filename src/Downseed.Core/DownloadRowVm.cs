@@ -259,6 +259,13 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
 
     public string PrimaryGlyphTone => IsRetryAction && !RowTone.Suppressed ? "primary" : "";
 
+    /// <summary>
+    /// Re-raise the tone binding. <see cref="RowTone.Suppressed"/> is a static the row cannot observe, so a still
+    /// pair that flips it has to tell each row to read it again - without this the after frame was drawn with the
+    /// same brush as the before frame and the pair was identical to the pixel.
+    /// </summary>
+    public void RaiseTone() => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(PrimaryGlyphTone)));
+
     /// <summary>The primary button's accessible name, from the same catalogue as its tooltip.</summary>
     public string PrimaryActionName => _text[PrimaryAction switch
     {
