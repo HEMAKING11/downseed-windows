@@ -328,9 +328,10 @@ jobs:
           New-Item -ItemType Directory -Force -Path $dir | Out-Null
           $env:DOWNSEED_DIAG = $dir
           $exe = (Resolve-Path publish\Downseed.exe).Path
-          $p = Start-Process -FilePath $exe -ArgumentList @('--shot', 'perf', '--shots', $dir, '--lang', 'ar') -PassThru
-          if (-not $p.WaitForExit(420000)) { $p.Kill(); throw 'the perf run was killed at 420s' }
-          Write-Host ("exit code: {0}" -f $p.ExitCode)
+          # In the foreground, so a startup failure is visible in this log rather than swallowed with the exit code.
+          & $exe --shot perf --shots $dir --lang ar 2>&1 | ForEach-Object { Write-Host ($_ -replace '[A-Za-z]:\\[^\s"]+', '<path>') }
+          Write-Host ("exit code: {0}" -f $LASTEXITCODE)
+          Write-Host ("files in the dir: {0}" -f ((Get-ChildItem $dir -ErrorAction SilentlyContinue).Name -join ', '))
           $log = Join-Path $dir 'downseed-shot.log'
           if (-not (Test-Path $log)) { throw 'no app log written' }
           $lines = Get-Content $log | Where-Object { $_ -match 'perf:|launched; shot' }
