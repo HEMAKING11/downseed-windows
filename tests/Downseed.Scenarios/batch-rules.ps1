@@ -563,7 +563,7 @@ function Start-SiteStub {
         $flaky = @{ 'n' = 0 }
         # Every request the app makes, counted by kind, so a press can be checked by what the server was asked
         # for and not only by what the row says. The counter itself is never counted.
-        $counts = @{ series = 0; episode = 0; download = 0; filepage = 0; gateway = 0; file = 0; fileBytes = [long]0; fileWithRange = 0; gone = 0; cut = 0; chal = 0; armed = 0 }
+        $counts = @{ series = 0; episode = 0; download = 0; filepage = 0; gateway = 0; file = 0; fileBytes = [long]0; fileWithRange = 0; gone = 0; cut = 0; chal = 0; armed = 0; healed = 0; healRequests = 0; healRange = 0 }
         while ($true) {
             $ctx = $listener.GetContext()
             try {
@@ -682,6 +682,38 @@ function Start-SiteStub {
                     # Armed by the case once the press has been made: every request after that is the challenge.
                     $counts['armed'] = 1
                     Send-Html $ctx '<!DOCTYPE html><html><body>armed</body></html>'
+                    continue
+                }
+                if ($path -eq '/heal-chal') {
+                    # The wall comes down: the same address then answers like any other file, Range and all, so a
+                    # row that resumes can actually write. Called after the row has stopped, before the presses.
+                    $counts['healed'] = 1
+                    Send-Html $ctx '<!DOCTYPE html><html><body>healed</body></html>'
+                    continue
+                }
+                if ($path -eq '/files/chal.mp4' -and [int]$counts['healed'] -eq 1) {
+                    # Healed: a normal file. Range is honoured, because a resumed transfer asks for the rest of it
+                    # and a server that ignores Range would leave "did it continue" unanswerable.
+                    $counts['healRequests'] = [int]$counts['healRequests'] + 1
+                    $from = 0
+                    $rangeHeader = [string]$ctx.Request.Headers['Range']
+                    if ($rangeHeader -match 'bytes=(\d+)-') {
+                        $from = [int]$Matches[1]
+                        $counts['healRange'] = [int]$counts['healRange'] + 1
+                    }
+                    if ($from -lt 0) { $from = 0 }
+                    if ($from -gt $payload.Length) { $from = $payload.Length }
+                    $ctx.Response.StatusCode = if ($from -gt 0) { 206 } else { 200 }
+                    $ctx.Response.ContentType = 'video/mp4'
+                    $ctx.Response.Headers.Add('Accept-Ranges', 'bytes')
+                    if ($from -gt 0) {
+                        $ctx.Response.Headers.Add('Content-Range', 'bytes ' + $from + '-' + ($payload.Length - 1) + '/' + $payload.Length)
+                    }
+                    $ctx.Response.ContentLength64 = $payload.Length - $from
+                    $ctx.Response.OutputStream.Write($payload, $from, $payload.Length - $from)
+                    $ctx.Response.OutputStream.Flush()
+                    $ctx.Response.Close()
+                    $counts['fileBytes'] = [long]$counts['fileBytes'] + ($payload.Length - $from)
                     continue
                 }
                 if ($path -eq '/files/chal.mp4') {
@@ -2129,6 +2161,8 @@ function Run-PreflightKeepGoing {
         }
         # The engine lane's point, kept plain: a row the window shows as stopped while the queue holds nothing for
         # it is a download that is on screen and not on disk, and the next start would lose it.
+        $rowIdAtStop = ''
+        if ($null -ne $rowAtStop -and $null -ne $rowAtStop.PSObject.Properties['id']) { $rowIdAtStop = [string]$rowAtStop.id }
         $result.Metrics['onScreenNotOnDisk'] = if ($stoppedSeen -and $null -eq $rowAtStop) { 'yes: the window shows a stopped row and the queue holds no row for it, at tick ' + $script:kkTick } elseif ($stoppedSeen) { 'no: the window shows a stopped row and the queue holds a row for it' } else { 'not applicable: the row never stopped' }
         $partFiles = @(if (Test-Path $first) { Get-ChildItem $first -Filter '*.part' -Recurse -File -ErrorAction SilentlyContinue })
         $result.Metrics['partFileCountInFirst'] = $partFiles.Count.ToString() + ' .part file(s) under <first-folder>'
@@ -2144,6 +2178,14 @@ function Run-PreflightKeepGoing {
         $result.Metrics['partFileInAppDefault'] = $defaultAfter.Count.ToString() + ' file(s), ' + $defaultAfter.Bytes + ' byte(s)'
         $result.Metrics['rowStoppedWithBytes'] = if ($stoppedSeen -and $partAfterStop.Bytes -gt 0) { 'yes: a part file is still in <first-folder> after the stop' } elseif ($partAfterStop.Bytes -gt 0) { 'a part file is there, but the row did not stop in time' } else { 'no: no part file was kept' }
         if (-not $stoppedSeen -or $partAfterStop.Bytes -le 0) { return (Finish $result 'blocked' ('the row did not become a stopped row with bytes: ' + $result.Metrics['rowStoppedWithBytes'])) }
+
+        # The wall comes down before the presses. The row has stopped with its bytes on disk, and the question the
+        # two branches ask is whether those bytes are carried forward - which needs a server that answers normally,
+        # or a resumed transfer would be challenged again before it could write and the verdict would be mine.
+        try { Invoke-WebRequest -Uri ($script:stub.Base + '/heal-chal') -UseBasicParsing -TimeoutSec 10 | Out-Null } catch { }
+        $healProbe = $null
+        try { $healProbe = Invoke-WebRequest -Uri ($script:stub.Base + '/files/chal.mp4') -UseBasicParsing -TimeoutSec 60 } catch { }
+        $result.Metrics['healedServer'] = if ($null -ne $healProbe -and [int]$healProbe.StatusCode -eq 200 -and $healProbe.RawContentLength -ge 262144) { 'yes: the same address answers 200 with its whole length, so a resumed transfer can write' } else { 'could not confirm: the address did not answer with its whole length after the heal, so a still-resumed transfer would stop again' }
 
         # The setting moves to the other good folder: the row's bytes are now in a folder that is not the setting.
         Stop-Hard $app
@@ -2174,13 +2216,19 @@ function Run-PreflightKeepGoing {
                 $result.Metrics['branchASaid'] = Get-NoteLine $window
                 $result.Metrics['branchAPress'] = Read-PressOutcome $labels
                 $result.Metrics['branchARoute'] = Read-PressRoute
-                Start-Sleep -Seconds 6
+                $grewA = Wait-Until { (Get-PartFacts $first).Bytes -gt $bytesBeforeA } 60 500
+                if ($grewA) { Start-Sleep -Seconds 2 }
                 $bytesAfterA = (Get-PartFacts $first).Bytes
                 $secondA = Get-PartFacts $second
                 $result.Metrics['branchABytes'] = 'first folder ' + $bytesBeforeA + ' -> ' + $bytesAfterA + ', second folder ' + $secondA.Bytes
                 $result.Metrics['branchAKeptGoing'] = if ($bytesAfterA -gt $bytesBeforeA) { 'yes: the bytes in <first-folder> grew, so it continued there' } else { 'no: the bytes in <first-folder> did not move' }
                 $rowsA = @((Get-QueueFacts).Jobs) + @((Get-QueueFacts).History)
                 $result.Metrics['branchARows'] = if ($rowsA.Count -gt 0) { ($rowsA | ForEach-Object { $_.title + ' ' + $_.status }) -join ' ; ' } else { 'no rows in the queue file' }
+                # The answer the case is really after: the same row carried on, or a second row made in its place.
+                $idsA = @($rowsA | ForEach-Object { if ($null -ne $_.PSObject.Properties['id']) { [string]$_.id } })
+                $result.Metrics['branchARowIdentity'] = if (-not $rowIdAtStop) { 'no row id at the stop to compare against' } elseif ($idsA.Count -eq 0) { 'no row in the queue after the press, so there is nothing to compare' } elseif ($idsA -contains $rowIdAtStop) { 'the same row id is in the queue: the press continued the row that was in the list' } else { 'a different row id: the press made a second row instead of continuing the one in the list' }
+                $landedA = @(if (Test-Path $first) { Get-ChildItem $first -File -Recurse -ErrorAction SilentlyContinue | Where-Object { $_.Name -notlike '*.part' } })
+                $result.Metrics['branchAFileLanded'] = if ($landedA.Count -gt 0) { 'yes: a finished file is in <first-folder>' } else { 'no finished file in <first-folder>' }
             } else { $result.Metrics['branchASaid'] = 'the batch button was not there for branch A' }
         } else { $result.Metrics['branchASaid'] = 'the episode list did not come back for branch A' }
         Save-Frame $window (Join-Path $OutDir 'preflight-branch-a.png')
