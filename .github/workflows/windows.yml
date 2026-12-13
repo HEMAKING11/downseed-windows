@@ -227,38 +227,61 @@ jobs:
           Add-Type -AssemblyName UIAutomationClient
           Add-Type -AssemblyName UIAutomationTypes
 
-          $events = [System.Collections.ArrayList]::new()
-          $handler = [System.Windows.Automation.AutomationEventHandler]{
-            param($sender, $e)
-            $name = ''
-            try { $name = $sender.Current.Name } catch { }
-            [void]$events.Add([pscustomobject]@{ Event = $e.EventId.ProgrammaticName; Name = $name })
+          # A scriptblock delegate is not reliably marshalled into this API, so the handler is compiled C# that
+          # keeps its own reference to the delegate and its own list of what arrived.
+          $src = @'
+          using System;
+          using System.Collections.Generic;
+          using System.Windows.Automation;
+
+          public static class LiveRegionProbe
+          {
+              public static readonly List<string> Seen = new List<string>();
+              private static AutomationEventHandler _handler;
+              private static AutomationElement _root;
+
+              public static bool Attach(int pid)
+              {
+                  var condition = new PropertyCondition(AutomationElement.ProcessIdProperty, pid);
+                  for (var i = 0; i < 100 && _root == null; i++)
+                  {
+                      System.Threading.Thread.Sleep(200);
+                      _root = AutomationElement.RootElement.FindFirst(TreeScope.Children, condition);
+                  }
+                  if (_root == null) return false;
+                  _handler = (sender, args) =>
+                  {
+                      string name = "";
+                      try { name = sender.Current.Name; } catch { }
+                      lock (Seen) { Seen.Add(args.EventId.ProgrammaticName + " name=" + name); }
+                  };
+                  Automation.AddAutomationEventHandler(
+                      AutomationElement.LiveRegionChangedEvent, _root, TreeScope.Subtree, _handler);
+                  return true;
+              }
+
+              public static void Detach()
+              {
+                  if (_root != null && _handler != null)
+                  {
+                      Automation.RemoveAutomationEventHandler(
+                          AutomationElement.LiveRegionChangedEvent, _root, _handler);
+                  }
+              }
           }
+          '@
+          Add-Type -TypeDefinition $src -ReferencedAssemblies @(
+            [System.Windows.Automation.Automation].Assembly.Location,
+            [System.Windows.Automation.AutomationElement].Assembly.Location)
 
           $exe = (Resolve-Path publish\Downseed.exe).Path
           $p = Start-Process -FilePath $exe -ArgumentList @('--shot', 'announce', '--shots', $dir, '--lang', 'ar') -PassThru
-
-          # Attach as soon as the window exists, then let the app run its three states.
-          $root = $null
-          for ($i = 0; $i -lt 100 -and $null -eq $root; $i++) {
-            Start-Sleep -Milliseconds 200
-            $root = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst(
-              [System.Windows.Automation.TreeScope]::Children,
-              (New-Object System.Windows.Automation.PropertyCondition(
-                [System.Windows.Automation.AutomationElement]::ProcessIdProperty, $p.Id)))
-          }
-          if ($null -eq $root) { throw 'the window never appeared to a UIA client' }
-          [System.Windows.Automation.Automation]::AddAutomationEventHandler(
-            [System.Windows.Automation.AutomationElement]::LiveRegionChangedEvent,
-            $root,
-            [System.Windows.Automation.TreeScope]::Subtree,
-            $handler)
+          if (-not [LiveRegionProbe]::Attach($p.Id)) { $p.Kill(); throw 'the window never appeared to a UIA client' }
           Write-Host 'listening for LiveRegionChanged'
 
           if (-not $p.WaitForExit(120000)) { $p.Kill(); throw 'the announce run did not finish' }
-          Start-Sleep -Milliseconds 500
-          [System.Windows.Automation.Automation]::RemoveAutomationEventHandler(
-            [System.Windows.Automation.AutomationElement]::LiveRegionChangedEvent, $root, $handler)
+          Start-Sleep -Milliseconds 600
+          [LiveRegionProbe]::Detach()
 
           $log = Join-Path $dir 'downseed-shot.log'
           if (Test-Path $log) {
@@ -266,9 +289,10 @@ jobs:
           } else {
             Write-Host 'no app log written'
           }
-          Write-Host ("live region events observed: {0}" -f $events.Count)
-          foreach ($e in $events) { Write-Host ("  {0} name={1}" -f $e.Event, $e.Name) }
-          if ($events.Count -ne 2) { throw "expected two announcements for two changes, observed $($events.Count)" }
+          $seen = [LiveRegionProbe]::Seen
+          Write-Host ("live region events observed: {0}" -f $seen.Count)
+          foreach ($e in $seen) { Write-Host ("  " + $e) }
+          if ($seen.Count -ne 2) { throw "expected two announcements for two changes, observed $($seen.Count)" }
 
   build:
     # A shots or engine-tests dispatch must not also buy the full build: one dispatch, one job.
