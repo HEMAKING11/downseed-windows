@@ -50,6 +50,14 @@ public partial class App : Application
     /// with the real window, a stand-in tray and no engine, then exits. It opens no connection and starts nothing.</summary>
     public static string? CloseMockDir { get; private set; }
 
+    /// <summary>--recover-mock &lt;outDir&gt;: a real engine and a loopback fixture prove the failed-save recovery.
+    /// Fixtures only, 127.0.0.1 only, no site.</summary>
+    public static string? RecoverMockDir { get; private set; }
+
+    /// <summary>--tray-mock &lt;outDir&gt;: the real notification-area icon, its rect, its menu, and the hide/delete
+    /// proof, with two stills read off the screen. No engine, no network.</summary>
+    public static string? TrayMockDir { get; private set; }
+
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
         var commandLine = Environment.GetCommandLineArgs();
@@ -62,6 +70,8 @@ public partial class App : Application
             if (commandLine[i] == "--film" && i + 1 < commandLine.Length) FilmDir = commandLine[i + 1];
             if (commandLine[i] == "--probe" && i + 1 < commandLine.Length) ProbeUrl = commandLine[i + 1];
             if (commandLine[i] == "--close-mock" && i + 1 < commandLine.Length) CloseMockDir = commandLine[i + 1];
+            if (commandLine[i] == "--recover-mock" && i + 1 < commandLine.Length) RecoverMockDir = commandLine[i + 1];
+            if (commandLine[i] == "--tray-mock" && i + 1 < commandLine.Length) TrayMockDir = commandLine[i + 1];
             if (commandLine[i] == "--fast-flow") FastFlow = true;
             if (commandLine[i] == "--picker-diag") PickerDiag = true;
             if (commandLine[i] == "--film-series" && i + 1 < commandLine.Length)

@@ -39,6 +39,8 @@ internal sealed class TrayIcon : ITrayIcon
     private const int WM_RBUTTONUP = 0x0205;
     private const int WM_CONTEXTMENU = 0x007B;
     private const int WM_NULL = 0x0000;
+    private const int WM_CANCELMODE = 0x001F;
+    private const int WM_KEYDOWN = 0x0100;
 
     private const uint NIM_ADD = 0;
     private const uint NIM_MODIFY = 1;
@@ -108,6 +110,83 @@ internal sealed class TrayIcon : ITrayIcon
     }
 
     public bool Ready { get; }
+
+    internal IntPtr Hwnd => _hwnd;
+
+    /// <summary>The popup menu while it is up, so a proof can measure it from another thread.</summary>
+    internal IntPtr LastMenu { get; private set; }
+
+    /// <summary>Where the icon really is, straight from the shell. False when it is not in the notification area.</summary>
+    internal bool TryGetRect(out RECT rect)
+    {
+        var id = new NOTIFYICONIDENTIFIER
+        {
+            cbSize = Marshal.SizeOf<NOTIFYICONIDENTIFIER>(),
+            hWnd = _hwnd,
+            uID = 1,
+        };
+        return Shell_NotifyIconGetRect(ref id, out rect) == 0;
+    }
+
+    /// <summary>Takes the icon out of the notification area and keeps the window, so a proof can still post to it.</summary>
+    internal void RemoveIcon()
+    {
+        if (!_added) return;
+        var data = NewData();
+        Shell_NotifyIcon(NIM_DELETE, ref data);
+        _added = false;
+        Diag.Log("tray: removed icon only");
+    }
+
+    /// <summary>Posts the callback a right click would send, so the menu opens exactly as it does for a person.</summary>
+    internal void PostCallback(int mouseMessage)
+        => PostMessage(_hwnd, CallbackMessage, IntPtr.Zero, new IntPtr(mouseMessage));
+
+    /// <summary>
+    /// Opens the menu on the UI thread and, while it is up, measures it and hands the rect to a capture. The popup
+    /// blocks the thread that opened it, so the measuring and the dismissal happen on another one.
+    /// </summary>
+    internal bool ShowMenuForProof(Action<RECT> capture, out RECT menu)
+    {
+        var found = default(RECT);
+        var measured = false;
+        using var done = new ManualResetEventSlim(false);
+        var watcher = new Thread(() =>
+        {
+            try
+            {
+                for (var i = 0; i < 60; i++)
+                {
+                    Thread.Sleep(100);
+                    if (LastMenu == IntPtr.Zero) continue;
+                    if (!GetMenuItemRect(_hwnd, LastMenu, 0, out var first)) continue;
+                    if (!GetMenuItemRect(_hwnd, LastMenu, 1, out var second)) second = first;
+                    found = new RECT
+                    {
+                        Left = Math.Min(first.Left, second.Left),
+                        Top = Math.Min(first.Top, second.Top),
+                        Right = Math.Max(first.Right, second.Right),
+                        Bottom = Math.Max(first.Bottom, second.Bottom),
+                    };
+                    capture(found);
+                    measured = true;
+                    break;
+                }
+            }
+            finally
+            {
+                PostMessage(_hwnd, WM_CANCELMODE, IntPtr.Zero, IntPtr.Zero);
+                PostMessage(GetForegroundWindow(), WM_KEYDOWN, new IntPtr(0x1B), IntPtr.Zero);
+                done.Set();
+            }
+        })
+        { IsBackground = true };
+        watcher.Start();
+        PostCallback(WM_RBUTTONUP);
+        done.Wait(TimeSpan.FromSeconds(9));
+        menu = found;
+        return measured;
+    }
 
     public event EventHandler? OpenRequested;
     public event EventHandler? QuitRequested;
@@ -207,7 +286,9 @@ internal sealed class TrayIcon : ITrayIcon
             GetCursorPos(out var point);
             // The foreground call is what makes the popup close when the person clicks elsewhere.
             SetForegroundWindow(_hwnd);
+            LastMenu = menu;
             var chosen = TrackPopupMenu(menu, TPM_RETURNCMD, point.X, point.Y, 0, _hwnd, IntPtr.Zero);
+            LastMenu = IntPtr.Zero;
             PostMessage(_hwnd, WM_NULL, IntPtr.Zero, IntPtr.Zero);
             if (chosen == IdOpen) OpenRequested?.Invoke(this, EventArgs.Empty);
             else if (chosen == IdQuit) QuitRequested?.Invoke(this, EventArgs.Empty);
@@ -268,6 +349,24 @@ internal sealed class TrayIcon : ITrayIcon
     }
 
     [StructLayout(LayoutKind.Sequential)]
+    internal struct RECT
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NOTIFYICONIDENTIFIER
+    {
+        public int cbSize;
+        public IntPtr hWnd;
+        public uint uID;
+        public Guid guidItem;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
     private struct POINT
     {
         public int X;
@@ -320,4 +419,13 @@ internal sealed class TrayIcon : ITrayIcon
 
     [DllImport("user32.dll")]
     private static extern bool PostMessage(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    private static extern int Shell_NotifyIconGetRect(ref NOTIFYICONIDENTIFIER id, out RECT rect);
+
+    [DllImport("user32.dll")]
+    private static extern bool GetMenuItemRect(IntPtr hwnd, IntPtr menu, uint item, out RECT rect);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetForegroundWindow();
 }

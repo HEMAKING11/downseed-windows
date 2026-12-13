@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'empty for the full app verification, tray for the close-mock job only'
+        description: 'empty for the full app verification; tray for the close decisions; recover for the failed-save recovery; tray-icon for the real notification-area proof'
         default: ''
 
 concurrency:
@@ -103,6 +103,153 @@ jobs:
         with:
           name: close-mock-log
           path: shots/close
+          if-no-files-found: error
+
+  recover:
+    # The failed-save recovery, with the real engine and a loopback fixture: the queue cannot be written, the
+    # shutdown reports it, the shell restarts the engine in place, one row comes back paused, Resume finishes the
+    # file, and the next shutdown saves. Fixtures only: 127.0.0.1, never the site.
+    if: ${{ inputs.mode == 'recover' }}
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Cache NuGet
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Restore
+        run: dotnet restore src/Downseed.App/Downseed.App.csproj -p:Platform=x64
+
+      - name: The app compiles
+        run: dotnet build src/Downseed.App/Downseed.App.csproj -c Release -p:Platform=x64 --nologo
+
+      - name: Publish the app
+        run: dotnet publish src/Downseed.App/Downseed.App.csproj -c Release -r win-x64 -p:Platform=x64 -o publish --nologo
+
+      - name: Fail a save, recover in place, finish the file
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:GITHUB_WORKSPACE 'shots\recover'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $env:DOWNSEED_DIAG = $dir
+          $exe = (Resolve-Path publish\Downseed.exe).Path
+          $p = Start-Process -FilePath $exe -ArgumentList @('--recover-mock', $dir, '--lang', 'ar') -PassThru
+          if (-not $p.WaitForExit(300000)) { $p.Kill(); Write-Host 'the recovery mock was killed at 300s' }
+          Write-Host ("exit code: {0}" -f $p.ExitCode)
+          $log = Join-Path $dir 'downseed-shot.log'
+          if (Test-Path $log) { Get-Content $log | Write-Host } else { Write-Host 'no log written' }
+
+      - name: The run recovered exactly as promised
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:GITHUB_WORKSPACE 'shots\recover'
+          $log = Get-Content (Join-Path $dir 'downseed-shot.log') -Raw
+          $needs = @(
+            'recover-mock: started rows=0',
+            'recover-mock: added id=',
+            'recover-mock: failedSave code=save_failed',
+            'recover-mock: restarted=True rows=1 state=Paused',
+            'recover-mock: resumed state=Done bytes=262144 expected=262144',
+            'recover-mock: saved=True queue=True'
+          )
+          foreach ($needle in $needs) {
+            if ($log -notmatch [regex]::Escape($needle)) { throw "the log never said: $needle" }
+          }
+          if ($log -notmatch 'recover-mock: server=loopback port=\d+') { throw 'the fixture server line is missing' }
+          Write-Host 'a save failed, the engine came back in place, one row paused, Resume finished the file, the next save landed'
+
+      - name: A log a public repo can carry
+        shell: pwsh
+        run: |
+          # The assertions above run on the raw log; what is printed and uploaded is redacted, because this
+          # repository is public and a machine path or an address is nobody else's business.
+          $dir = Join-Path $env:GITHUB_WORKSPACE 'shots\recover'
+          $raw = Get-Content (Join-Path $dir 'downseed-shot.log') -Raw
+          $safe = $raw -replace '[A-Za-z]:\\[^\s"]+', '<path>' -replace 'https?://[^\s"]+', '<address>'
+          $safe | Set-Content (Join-Path $dir 'run.log')
+          Write-Host $safe
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: recover-mock-log
+          path: shots/recover/run.log
+          if-no-files-found: error
+
+  tray-icon:
+    # The real notification area, not a stand-in: the icon is added, the shell is asked where it is, the window is
+    # closed while a transfer is pretended, the icon is removed and asked for again, and the menu is opened,
+    # measured, captured and dismissed. Two stills come off the screen. No engine, no queue, no network.
+    if: ${{ inputs.mode == 'tray-icon' }}
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Cache NuGet
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Restore
+        run: dotnet restore src/Downseed.App/Downseed.App.csproj -p:Platform=x64
+
+      - name: The app compiles
+        run: dotnet build src/Downseed.App/Downseed.App.csproj -c Release -p:Platform=x64 --nologo
+
+      - name: Publish the app
+        run: dotnet publish src/Downseed.App/Downseed.App.csproj -c Release -r win-x64 -p:Platform=x64 -o publish --nologo
+
+      - name: Add the real icon and read the screen
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:GITHUB_WORKSPACE 'shots\tray-icon'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $env:DOWNSEED_DIAG = $dir
+          $exe = (Resolve-Path publish\Downseed.exe).Path
+          $p = Start-Process -FilePath $exe -ArgumentList @('--tray-mock', $dir, '--lang', 'ar') -PassThru
+          if (-not $p.WaitForExit(180000)) { $p.Kill(); Write-Host 'the tray mock was killed at 180s' }
+          Write-Host ("exit code: {0}" -f $p.ExitCode)
+          $log = Join-Path $dir 'downseed-shot.log'
+          if (Test-Path $log) { Get-Content $log | Write-Host } else { Write-Host 'no log written' }
+
+      - name: The shell really put an icon there
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:GITHUB_WORKSPACE 'shots\tray-icon'
+          $log = Get-Content (Join-Path $dir 'downseed-shot.log') -Raw
+          if ($log -notmatch 'tray-mock: added=True') { throw 'the icon was not added' }
+          if ($log -notmatch 'tray-mock: rect=\d+,\d+,\d+,\d+') { throw 'the shell never returned a rect for the icon' }
+          if ($log -notmatch 'tray-mock: hidden=True iconPresent=True') { throw 'the window did not hide with the icon still there' }
+          if ($log -notmatch 'tray-mock: afterDelete=gone') { throw 'the icon still had a rect after it was removed' }
+          if ($log -notmatch 'tray-mock: menu=shown') { throw 'the menu never opened' }
+          foreach ($still in @('40-tray-icon.png', '41-tray-menu.png')) {
+            $path = Join-Path $dir $still
+            if (-not (Test-Path $path)) { throw "missing still: $still" }
+            if ((Get-Item $path).Length -lt 200) { throw "still is empty: $still" }
+          }
+          Write-Host 'added, measured, hid behind, removed, and the menu captured'
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tray-icon-stills
+          path: shots/tray-icon
           if-no-files-found: error
 
   build:

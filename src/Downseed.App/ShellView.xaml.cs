@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Runtime.InteropServices;
 using System.Diagnostics;
 using Downseed.Core;
 using Downseed.Engine;
@@ -65,6 +66,19 @@ public sealed partial class ShellView : UserControl
                 : _saved.Folder,
             FilesAtOnce = _saved.FilesAtOnce,
         };
+        var harnessRoot = App.CloseMockDir is { Length: > 0 } a ? a
+            : App.RecoverMockDir is { Length: > 0 } b ? b
+            : App.TrayMockDir is { Length: > 0 } c ? c
+            : null;
+        if (harnessRoot is not null)
+        {
+            // A harness never touches the queue or the folder a person has.
+            _settings = _settings with
+            {
+                Folder = Path.Combine(harnessRoot, "downloads"),
+                QueueFile = Path.Combine(harnessRoot, "queue.json"),
+            };
+        }
         _engine = new DownloadManager(_settings);
         _engine.Diagnostic += Engine_OnDiagnostic;
 
@@ -113,6 +127,34 @@ public sealed partial class ShellView : UserControl
         }
 
         if (Host is not null) Host.AppWindow.Closing += OnAppWindowClosing;
+        if (App.RecoverMockDir is { Length: > 0 } recoverDir)
+        {
+            try
+            {
+                await RecoverMockAsync(recoverDir);
+            }
+            catch (Exception ex)
+            {
+                Diag.Log("RECOVER MOCK FAILED: " + ex);
+                Application.Current.Exit();
+            }
+            return;
+        }
+
+        if (App.TrayMockDir is { Length: > 0 } trayDir)
+        {
+            try
+            {
+                await TrayMockAsync(trayDir);
+            }
+            catch (Exception ex)
+            {
+                Diag.Log("TRAY MOCK FAILED: " + ex);
+                Application.Current.Exit();
+            }
+            return;
+        }
+
         if (App.CloseMockDir is { Length: > 0 } closeDir)
         {
             // No engine, no folder, no queue, no network: the harness stands in for row states and for the icon.
@@ -363,6 +405,254 @@ public sealed partial class ShellView : UserControl
         if (existing is not null) _rows.Remove(existing);
         UpdateTrayTooltip();
     }
+
+    // ---- the recovery harness: a real engine, a real queue, a loopback fixture --------------------------
+
+    /// <summary>
+    /// The failed-save recovery, with the real engine and no site: one transfer from 127.0.0.1, the queue made
+    /// unwritable, a shutdown that reports the failure, the shell's own restart in place, one row back paused,
+    /// Resume finishing the file, and a shutdown that then saves.
+    /// </summary>
+    private async Task RecoverMockAsync(string outDir)
+    {
+        Directory.CreateDirectory(outDir);
+        Directory.CreateDirectory(_settings.Folder);
+        using var server = new LoopbackFile();
+        // No address in the log: this repository is public, and a port is enough to say where the fixture was.
+        Diag.Log("recover-mock: server=loopback port=" + server.Port + " bytes=" + server.Length);
+
+        _engine.SetLinkResolver(_site);
+        _engine.ApplySettings(_settings);
+        await _engine.StartAsync();
+        Diag.Log("recover-mock: started rows=" + _engine.Rows.Count);
+
+        var row = await _engine.AddAsync(new DownloadRequest
+        {
+            Url = server.Url,
+            Title = "fixture.bin",
+            Folder = _settings.Folder,
+        });
+        Diag.Log("recover-mock: added id=" + row.Id + " state=" + row.State);
+
+        var deadline = DateTimeOffset.Now.AddSeconds(90);
+        while (DateTimeOffset.Now < deadline)
+        {
+            var now = _engine.Rows.FirstOrDefault(r => r.Id == row.Id);
+            if (now is null) break;
+            if (now.BytesDone > 0 || now.State is DownloadState.Done or DownloadState.Failed) break;
+            await Task.Delay(200);
+        }
+        Diag.Log("recover-mock: moved bytes=" + (_engine.Rows.FirstOrDefault(r => r.Id == row.Id)?.BytesDone ?? 0));
+
+        // The queue cannot be written: the store's own temp name is taken by a directory.
+        var queue = QueuePath!;
+        var blocker = queue + "." + Environment.ProcessId + ".tmp";
+        Directory.CreateDirectory(blocker);
+        await _engine.ShutdownAsync();
+        Diag.Log("recover-mock: failedSave code=" + (QuitSequence.FailureCodeFor(_engine.QueueError) ?? "none"));
+
+        // The shell's own recovery, not a copy of it.
+        var restarted = await RecoverEngineAsync(allowInHarness: true);
+        var back = _engine.Rows;
+        Diag.Log("recover-mock: restarted=" + restarted + " rows=" + back.Count
+            + " state=" + (back.Count == 1 ? back[0].State.ToString() : "?"));
+
+        if (back.Count == 1) await _engine.ResumeAsync(back[0].Id);
+        deadline = DateTimeOffset.Now.AddSeconds(150);
+        while (DateTimeOffset.Now < deadline)
+        {
+            var now = _engine.Rows.FirstOrDefault(r => r.Id == row.Id);
+            if (now is null) break;
+            if (now.State is DownloadState.Done or DownloadState.Failed) break;
+            await Task.Delay(250);
+        }
+
+        var final = _engine.Rows.FirstOrDefault(r => r.Id == row.Id);
+        // Whatever name the engine gave it, the folder holds one finished file: that is the one to measure.
+        var saved = Directory.Exists(_settings.Folder)
+            ? Directory.GetFiles(_settings.Folder).Where(f => !f.EndsWith(".part", StringComparison.OrdinalIgnoreCase)).ToArray()
+            : Array.Empty<string>();
+        var length = saved.Length > 0 ? new System.IO.FileInfo(saved[0]).Length : 0;
+        Diag.Log("recover-mock: resumed state=" + (final?.State.ToString() ?? "none") + " bytes=" + length
+            + " expected=" + server.Length + " files=" + saved.Length);
+
+        Directory.Delete(blocker, true);
+        await _engine.ShutdownAsync();
+        Diag.Log("recover-mock: saved=" + (_engine.QueueError is null) + " queue=" + File.Exists(queue));
+
+        Application.Current.Exit();
+    }
+
+    // ---- the real-icon harness: the shell's own notification area, measured ---------------------------
+
+    /// <summary>
+    /// The real icon, not a stand-in: it is added, the shell is asked where it is, the window is closed while a
+    /// transfer is pretended, the icon is removed and asked for again, and the menu is opened, measured, captured
+    /// and dismissed. Two stills come off the screen, because neither the icon nor its menu is in the XAML tree.
+    /// </summary>
+    private async Task TrayMockAsync(string outDir)
+    {
+        Directory.CreateDirectory(outDir);
+        SizeWindow();
+        ShowPage("downloads");
+        await Task.Delay(500);
+
+        EnsureTray();
+        var tray = _tray as TrayIcon;
+        Diag.Log("tray-mock: added=" + (tray?.Ready == true) + " hwnd=" + (tray?.Hwnd.ToString() ?? "none"));
+        if (tray is null || !tray.Ready)
+        {
+            Diag.Log("tray-mock: no icon, nothing to prove");
+            Application.Current.Exit();
+            return;
+        }
+
+        var hasRect = tray.TryGetRect(out var iconRect);
+        Diag.Log("tray-mock: rect=" + (hasRect
+            ? iconRect.Left + "," + iconRect.Top + "," + iconRect.Right + "," + iconRect.Bottom
+            : "none"));
+        if (hasRect)
+            CaptureScreen(Path.Combine(outDir, "40-tray-icon.png"),
+                iconRect.Left - 10, iconRect.Top - 10,
+                (iconRect.Right - iconRect.Left) + 20, (iconRect.Bottom - iconRect.Top) + 20);
+
+        // A close with a transfer running: the window goes, the icon stays.
+        _activeOverride = 1;
+        var decision = DecideForClose(tray.Ready);
+        Diag.Log("tray-mock: decision=" + decision.Action + " announce=" + decision.Announce);
+        CarryOutClose(decision);
+        Diag.Log("tray-mock: hidden=" + (Host?.AppWindow.IsVisible == false) + " iconPresent=" + tray.Ready);
+
+        // The icon leaves, and the shell says it is gone.
+        tray.RemoveIcon();
+        var stillThere = tray.TryGetRect(out _);
+        Diag.Log("tray-mock: afterDelete=" + (stillThere ? "present" : "gone"));
+
+        // The menu, last: the popup blocks the thread that opens it, so it is measured from another one.
+        var menu = tray.ShowMenuForProof(
+            rect =>
+            {
+                Diag.Log("tray-mock: menuRect=" + rect.Left + "," + rect.Top + "," + rect.Right + "," + rect.Bottom);
+                CaptureScreen(Path.Combine(outDir, "41-tray-menu.png"),
+                    rect.Left - 6, rect.Top - 6,
+                    (rect.Right - rect.Left) + 12, (rect.Bottom - rect.Top) + 12);
+            },
+            out var menuRect);
+        Diag.Log("tray-mock: menu=" + (menu ? "shown" : "missing") + " rect="
+            + (menu ? menuRect.Left + "," + menuRect.Top + "," + menuRect.Right + "," + menuRect.Bottom : "none"));
+
+        tray.Dispose();
+        Application.Current.Exit();
+    }
+
+    /// <summary>One region of the screen as a PNG. The notification area is not part of this window, so the only
+    /// way to show it is to read the pixels where the shell says it is.</summary>
+    private static void CaptureScreen(string path, int left, int top, int width, int height)
+    {
+        if (width <= 0 || height <= 0)
+        {
+            Diag.Log("capture: empty region, nothing written");
+            return;
+        }
+
+        var screen = GetDC(IntPtr.Zero);
+        var memory = CreateCompatibleDC(screen);
+        var bitmap = CreateCompatibleBitmap(screen, width, height);
+        var previous = SelectObject(memory, bitmap);
+        try
+        {
+            BitBlt(memory, 0, 0, width, height, screen, left, top, 0x00CC0020);
+            var pixels = new byte[width * height * 4];
+            var info = new BITMAPINFO
+            {
+                biSize = Marshal.SizeOf<BITMAPINFO>(),
+                biWidth = width,
+                biHeight = -height,
+                biPlanes = 1,
+                biBitCount = 32,
+            };
+            if (GetDIBits(memory, bitmap, 0, (uint)height, pixels, ref info, 0) == 0)
+            {
+                Diag.Log("capture: GetDIBits returned nothing");
+                return;
+            }
+            WritePng(path, pixels, width, height).GetAwaiter().GetResult();
+            Diag.Log("capture: " + Path.GetFileName(path) + " " + width + "x" + height);
+        }
+        catch (Exception ex)
+        {
+            Diag.Log("capture: failed " + ex.GetType().Name);
+        }
+        finally
+        {
+            SelectObject(memory, previous);
+            DeleteObject(bitmap);
+            DeleteDC(memory);
+            ReleaseDC(IntPtr.Zero, screen);
+        }
+    }
+
+    private static async Task WritePng(string path, byte[] pixels, int width, int height)
+    {
+        using var stream = new Windows.Storage.Streams.InMemoryRandomAccessStream();
+        var encoder = await Windows.Graphics.Imaging.BitmapEncoder.CreateAsync(
+            Windows.Graphics.Imaging.BitmapEncoder.PngEncoderId, stream);
+        encoder.SetPixelData(Windows.Graphics.Imaging.BitmapPixelFormat.Bgra8, Windows.Graphics.Imaging.BitmapAlphaMode.Ignore,
+            (uint)width, (uint)height, 96, 96, pixels);
+        await encoder.FlushAsync();
+        stream.Seek(0);
+        var size = (int)stream.Size;
+        using var input = stream.GetInputStreamAt(0);
+        using var reader = new Windows.Storage.Streams.DataReader(input);
+        await reader.LoadAsync((uint)size);
+        var png = new byte[size];
+        reader.ReadBytes(png);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        await File.WriteAllBytesAsync(path, png);
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct BITMAPINFO
+    {
+        public int biSize;
+        public int biWidth;
+        public int biHeight;
+        public short biPlanes;
+        public short biBitCount;
+        public int biCompression;
+        public int biSizeImage;
+        public int biXPelsPerMeter;
+        public int biYPelsPerMeter;
+        public int biClrUsed;
+        public int biClrImportant;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetDC(IntPtr hwnd);
+
+    [DllImport("user32.dll")]
+    private static extern int ReleaseDC(IntPtr hwnd, IntPtr dc);
+
+    [DllImport("gdi32.dll")]
+    private static extern IntPtr CreateCompatibleDC(IntPtr dc);
+
+    [DllImport("gdi32.dll")]
+    private static extern IntPtr CreateCompatibleBitmap(IntPtr dc, int width, int height);
+
+    [DllImport("gdi32.dll")]
+    private static extern IntPtr SelectObject(IntPtr dc, IntPtr obj);
+
+    [DllImport("gdi32.dll")]
+    private static extern bool BitBlt(IntPtr dest, int x, int y, int width, int height, IntPtr source, int sourceX, int sourceY, int rop);
+
+    [DllImport("gdi32.dll")]
+    private static extern bool DeleteObject(IntPtr obj);
+
+    [DllImport("gdi32.dll")]
+    private static extern bool DeleteDC(IntPtr dc);
+
+    [DllImport("gdi32.dll")]
+    private static extern int GetDIBits(IntPtr dc, IntPtr bitmap, uint start, uint lines, byte[] bits, ref BITMAPINFO info, uint usage);
 
     // ---- the close harness: no engine, no network, no tray -------------------------------------------
 
@@ -631,9 +921,9 @@ public sealed partial class ShellView : UserControl
     /// The rows come back paused, exactly as a launch would leave them, and pressing Resume continues from the
     /// part file - no app restart, and nothing resumes on its own.
     /// </summary>
-    private async Task<bool> RecoverEngineAsync()
+    private async Task<bool> RecoverEngineAsync(bool allowInHarness = false)
     {
-        if (App.CloseMockDir is { Length: > 0 })
+        if (!allowInHarness && App.CloseMockDir is { Length: > 0 })
         {
             // The harness never starts the engine and must not create a queue file.
             Diag.Log("recover: skipped in the harness");
