@@ -229,9 +229,21 @@ public sealed class ResumeProofTests
                     // no body - counting its bytes would make the arithmetic meaningless.
                     bool probe = m.Success && m.Groups[1].Value == "0" && m.Groups[2].Value == "0";
                     if (!probe) lock (Starts) Starts.Add(m.Success ? long.Parse(m.Groups[1].Value) : -1);
+                    if (probe)
+                    {
+                        // No body, and no length claimed for one. This used to declare the whole file and then close
+                        // without writing any of it: a response that lies about its own length. Linux's listener let
+                        // it through, Windows delivered it as a truncated body, and the engine read a healthy probe
+                        // as a dropped connection and retried for ever without ever asking for the file. The engine
+                        // was right; the server was the liar. Chunked with nothing in it says "no length" honestly,
+                        // and a one-byte body would have made the engine read the total as one byte.
+                        res.StatusCode = 200;
+                        res.SendChunked = true;
+                        res.Close();
+                        return;
+                    }
                     res.StatusCode = 200;
                     res.ContentLength64 = _body.Length;
-                    if (probe) { res.Close(); return; }
                     int block = 16 * 1024;
                     for (int at = 0; at < _body.Length; at += block)
                     {
