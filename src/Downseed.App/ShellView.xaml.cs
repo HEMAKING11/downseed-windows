@@ -1094,13 +1094,16 @@ public sealed partial class ShellView : UserControl
     }
 
     /// <summary>
-    /// The engine's own account of what it is doing: attempt number, host, event and download id. The Detail
-    /// text can carry a URL or a path, and this log is public, so it is not written here - the row's reason
-    /// sentence is what the person sees, and the event name is what the log needs.
+    /// The engine's own account of what it is doing: attempt number, host, event, download id, and the detail.
+    /// The detail is written because without it a run can only say "no bytes" and not why - the cause was a field
+    /// we had and never printed. It is safe to print: the engine redacts addresses and paths before it raises the
+    /// event, and what is left is the exception type, the engine's code and the HTTP status, which is exactly what
+    /// names a cause. The row's reason sentence is still what the person sees.
     /// </summary>
     private void Engine_OnDiagnostic(object? sender, EngineDiagnostic diagnostic)
     {
-        Diag.Log("engine: " + diagnostic.Event + " attempt=" + diagnostic.Attempt + " host=" + diagnostic.Host + " id=" + diagnostic.DownloadId);
+        Diag.Log("engine: " + diagnostic.Event + " attempt=" + diagnostic.Attempt + " host=" + diagnostic.Host
+                 + " id=" + diagnostic.DownloadId + " detail=" + diagnostic.Detail);
     }
 
     /// <summary>
