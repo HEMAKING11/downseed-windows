@@ -15,6 +15,10 @@ concurrency:
 
 jobs:
   gates:
+    # No bytecode, ever: a stale .pyc can make a gate read a value the source no longer says, and the dangerous
+    # direction of that is a green gate over something it never read.
+    env:
+      PYTHONDONTWRITEBYTECODE: "1"
     # Every mode passes the same three gates before anything builds. A gate that lives in a mode nobody dispatches
     # is the same as no gate.
     runs-on: ubuntu-latest
