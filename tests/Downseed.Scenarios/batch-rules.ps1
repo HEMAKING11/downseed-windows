@@ -323,6 +323,34 @@ function Get-QueueFacts {
     if ($null -ne $doc.history) { $history = @($doc.history) }
     return [pscustomobject]@{ Jobs = $jobs; History = $history }
 }
+function Get-PartFileFacts([string]$folder) {
+    # Part files only, counted as files as well as bytes: a preallocated part can sit at 0 bytes, and a byte
+    # total alone cannot tell that apart from no file at all.
+    $files = @(if (Test-Path $folder) { Get-ChildItem $folder -Filter '*.part' -File -Recurse -ErrorAction SilentlyContinue })
+    $bytes = 0
+    foreach ($f in $files) { $bytes += $f.Length }
+    return [pscustomobject]@{ Count = $files.Count; Bytes = $bytes }
+}
+function Get-QueueSample {
+    # One read of the queue file as the app keeps it, with "could not read it" kept apart from "it holds no row":
+    # they mean different things and only one of them is the app's behaviour.
+    if (-not (Test-Path $appQueue)) { return [pscustomobject]@{ Exists = $false; Parsed = $false; Jobs = 0; History = 0; MaxBytes = 0; Note = ''; Status = '' } }
+    try { $raw = Get-Content $appQueue -Raw -ErrorAction Stop } catch { return [pscustomobject]@{ Exists = $true; Parsed = $false; Jobs = 0; History = 0; MaxBytes = 0; Note = ''; Status = '' } }
+    if ($null -eq $raw -or $raw.Trim().Length -eq 0) { return [pscustomobject]@{ Exists = $true; Parsed = $false; Jobs = 0; History = 0; MaxBytes = 0; Note = ''; Status = '' } }
+    try { $doc = $raw | ConvertFrom-Json -ErrorAction Stop } catch { return [pscustomobject]@{ Exists = $true; Parsed = $false; Jobs = 0; History = 0; MaxBytes = 0; Note = ''; Status = '' } }
+    $jobs = @(); if ($null -ne $doc.jobs) { $jobs = @($doc.jobs) }
+    $hist = @(); if ($null -ne $doc.history) { $hist = @($doc.history) }
+    $max = 0; $note = ''; $st = ''
+    foreach ($j in $jobs) {
+        if ($null -ne $j.PSObject.Properties['bytes']) { $b = 0; [void][long]::TryParse([string]$j.bytes, [ref]$b); if ($b -gt $max) { $max = $b } }
+    }
+    if ($jobs.Count -gt 0) {
+        $j0 = $jobs[0]
+        if ($null -ne $j0.PSObject.Properties['noteCode']) { $note = [string]$j0.noteCode }
+        if ($null -ne $j0.PSObject.Properties['status']) { $st = [string]$j0.status }
+    }
+    return [pscustomobject]@{ Exists = $true; Parsed = $true; Jobs = $jobs.Count; History = $hist.Count; MaxBytes = $max; Note = $note; Status = $st }
+}
 function Get-FinishedFiles {
     # Episodes land in a per-series folder under the download root (the batch sets GroupKey to the series
     # title), so counting only the root would report an empty folder for a batch that worked.
@@ -1976,6 +2004,8 @@ function Run-PreflightKeepGoing {
         $primary = Get-PrimaryButton $window
         if ($null -eq $primary) { return (Finish $result 'blocked' 'the batch download button was not in the dialog') }
         $countsBeforeTransfer = Get-StubCounts
+        # The window's text before the press, so that what appears afterwards is the row's own sentence.
+        $textsBefore = @(Get-Texts $window)
         Invoke-Element $primary | Out-Null
         # The challenge is armed only once the transfer's own first request has been answered, so that request
         # writes its bytes and the retry is the one that stops the row.
@@ -1994,13 +2024,44 @@ function Run-PreflightKeepGoing {
 
         # The row stops because the body is cut off after its bytes have landed - the doc's own easiest way - so no
         # button is involved. A stopped row is one that offers retry, and its part file has to still be there.
-        $maxPartSeen = 0
-        $maxDefaultSeen = 0
+        # Every tick from here to the stop records what the engine lane asked for: whether the queue file holds
+        # this row, and whether a part file exists - counted as files, not bytes, because a preallocated part can
+        # sit at 0 bytes. Wait-Until runs its block in a child scope, so every value it writes lives on $script:,
+        # or it would never be seen again. That fault is why partSeenBeforeStop could only ever say no.
+        $script:kkTick = 0
+        $script:kkPartCountMax = 0
+        $script:kkPartBytesMax = 0
+        $script:kkPartFirstTick = 0
+        $script:kkPartFirstFacts = ''
+        $script:kkDefaultMax = 0
+        $script:kkQueueMaxJobs = 0
+        $script:kkQueueMaxHist = 0
+        $script:kkQueueMaxBytes = 0
+        $script:kkQueueUnparsed = 0
+        $script:kkQueueReads = 0
+        $script:kkQueueFirstRowTick = 0
+        $script:kkQueueFirstRow = ''
         $stoppedSeen = Wait-Until {
-            $nowPart = Get-PartFacts $first
-            if ($nowPart.Bytes -gt $maxPartSeen) { $maxPartSeen = $nowPart.Bytes }
-            $nowDefault = Get-PartFacts $appDefaultRoot
-            if ($nowDefault.Bytes -gt $maxDefaultSeen) { $maxDefaultSeen = $nowDefault.Bytes }
+            $script:kkTick = $script:kkTick + 1
+            $pf = Get-PartFileFacts $first
+            if ($pf.Count -gt $script:kkPartCountMax) { $script:kkPartCountMax = $pf.Count }
+            if ($pf.Bytes -gt $script:kkPartBytesMax) { $script:kkPartBytesMax = $pf.Bytes }
+            if ($pf.Count -gt 0 -and $script:kkPartFirstTick -eq 0) {
+                $script:kkPartFirstTick = $script:kkTick
+                $script:kkPartFirstFacts = $pf.Count.ToString() + ' part file(s), ' + $pf.Bytes + ' byte(s)'
+            }
+            $df = Get-PartFacts $appDefaultRoot
+            if ($df.Bytes -gt $script:kkDefaultMax) { $script:kkDefaultMax = $df.Bytes }
+            $q = Get-QueueSample
+            $script:kkQueueReads = $script:kkQueueReads + 1
+            if (-not $q.Parsed) { $script:kkQueueUnparsed = $script:kkQueueUnparsed + 1 }
+            if ($q.Jobs -gt $script:kkQueueMaxJobs) { $script:kkQueueMaxJobs = $q.Jobs }
+            if ($q.History -gt $script:kkQueueMaxHist) { $script:kkQueueMaxHist = $q.History }
+            if ($q.MaxBytes -gt $script:kkQueueMaxBytes) { $script:kkQueueMaxBytes = $q.MaxBytes }
+            if ($q.Jobs -gt 0 -and $script:kkQueueFirstRowTick -eq 0) {
+                $script:kkQueueFirstRowTick = $script:kkTick
+                $script:kkQueueFirstRow = 'status ' + $q.Status + ', note ' + $(if ($q.Note) { $q.Note } else { 'empty' }) + ', bytes ' + $q.MaxBytes
+            }
             $retry = $false
             foreach ($b in (Get-ByType $window ([System.Windows.Automation.ControlType]::Button))) {
                 try { $n = $b.Current.Name; if ($n -and ($n -like '*حاول*' -or $n -like '*Retry*')) { $retry = $true; break } } catch { }
@@ -2015,10 +2076,27 @@ function Run-PreflightKeepGoing {
         $namesFirst = @($headerTexts | Where-Object { $_ -and $firstLeaf.Length -gt 0 -and $_.Contains($firstLeaf) }).Count -gt 0
         $namesSecond = @($headerTexts | Where-Object { $_ -and $secondLeaf.Length -gt 0 -and $_.Contains($secondLeaf) }).Count -gt 0
         $result.Metrics['headerFolder'] = if ($namesFirst) { 'the window names <first-folder>' } elseif ($namesSecond) { 'the window names <second-folder>' } else { 'the window names neither folder' }
+        # The row's own sentence, taken as the window shows it and not mapped to a code here; folders are
+        # replaced with their labels so nothing but copy leaves the machine.
+        $sanitise = {
+            param($t)
+            $x = [string]$t
+            $x = $x.Replace($first, '<first-folder>').Replace($second, '<second-folder>').Replace($appDefaultRoot, '<app-default-folder>')
+            if ($firstLeaf) { $x = $x.Replace($firstLeaf, '<first-folder>') }
+            if ($secondLeaf) { $x = $x.Replace($secondLeaf, '<second-folder>') }
+            return $x
+        }
+        $newTexts = @($headerTexts | Where-Object { $_ -and -not ($textsBefore -contains $_) } | ForEach-Object { (& $sanitise $_).Trim() } | Where-Object { $_.Length -gt 0 } | Select-Object -Unique)
+        $sentence = ($newTexts -join ' | ')
+        if ($sentence.Length -gt 500) { $sentence = $sentence.Substring(0, 500) + ' ...' }
+        $result.Metrics['rowReasonSentence'] = if ($newTexts.Count -gt 0) { $sentence } else { 'no new window text after the stop' }
         $chalNow = Get-StubCounts
         $result.Metrics['fileRequestsAtStop'] = if ($null -ne $chalNow -and $null -ne $countsBeforeTransfer) { ([int]$chalNow.chal - [int]$countsBeforeTransfer.chal).ToString() + ' file request(s) since the press' } else { 'counts unavailable' }
-        $result.Metrics['partSeenBeforeStop'] = if ($maxPartSeen -gt 0) { 'yes: up to ' + $maxPartSeen + ' byte(s) in <first-folder> while it ran' } else { 'no: no part file in <first-folder> at any point' }
-        $result.Metrics['partSeenInAppDefault'] = if ($maxDefaultSeen -gt 0) { 'yes: up to ' + $maxDefaultSeen + ' byte(s) in the app''s default folder while it ran' } else { 'no: nothing in the app''s default folder' }
+        $result.Metrics['partSeenBeforeStop'] = if ($script:kkPartCountMax -gt 0) { 'yes: up to ' + $script:kkPartCountMax + ' part file(s) / ' + $script:kkPartBytesMax + ' byte(s) in <first-folder> while it ran' } else { 'no: no part file in <first-folder> at any of ' + $script:kkTick + ' tick(s)' }
+        $result.Metrics['partFirstSeenTick'] = if ($script:kkPartFirstTick -gt 0) { 'tick ' + $script:kkPartFirstTick + ' (' + $script:kkPartFirstFacts + ')' } else { 'never: no part file under <first-folder> in ' + $script:kkTick + ' tick(s)' }
+        $result.Metrics['partSeenInAppDefault'] = if ($script:kkDefaultMax -gt 0) { 'yes: up to ' + $script:kkDefaultMax + ' byte(s) in the app''s default folder while it ran' } else { 'no: nothing in the app''s default folder' }
+        $result.Metrics['queueThroughWait'] = 'read ' + $script:kkQueueReads + ' time(s), one per tick: at most ' + $script:kkQueueMaxJobs + ' row(s), at most ' + $script:kkQueueMaxHist + ' history entr(ies), at most ' + $script:kkQueueMaxBytes + ' byte(s); ' + $script:kkQueueUnparsed + ' read(s) could not be parsed'
+        $result.Metrics['queueFirstRowTick'] = if ($script:kkQueueFirstRowTick -gt 0) { 'tick ' + $script:kkQueueFirstRowTick + ': ' + $script:kkQueueFirstRow } else { 'never: the queue held no row at any of ' + $script:kkQueueReads + ' read(s)' }
         $result.Metrics['rowStoppedByDroppedBody'] = if ($stoppedSeen) { 'yes: the row offers retry, so it stopped' } else { 'no: the row never showed a retry action' }
         $partAfterStop = Get-PartFacts $first
         # The queue is written on its own beat, so it is read a moment after the row stops rather than the same instant.
@@ -2040,15 +2118,18 @@ function Run-PreflightKeepGoing {
         $pp = & $pick $rowAtStop 'part'
         $dd = & $pick $rowAtStop 'destDir'
         if (-not $queueExists) {
-            $result.Metrics['rowAtStop'] = 'no queue file at all'
+            $result.Metrics['rowAtStop'] = 'no queue file at all, at tick ' + $script:kkTick
         } elseif ($null -eq $rowAtStop) {
-            $result.Metrics['rowAtStop'] = 'queue file holds no row'
+            $result.Metrics['rowAtStop'] = 'queue file holds no row, at tick ' + $script:kkTick
         } else {
             $result.Metrics['rowAtStop'] = 'status ' + $st + ', note ' + $rc + ', bytes ' + $bd + ' of ' + $tb `
                 + ', ' + $(if ($gk) { 'carries a group key' } else { 'no group key' }) `
                 + ', part path ' + $(if ($pp) { 'recorded' } else { 'empty in the record' }) `
                 + ', folder ' + $(if ($dd) { 'recorded' } else { 'not recorded' })
         }
+        # The engine lane's point, kept plain: a row the window shows as stopped while the queue holds nothing for
+        # it is a download that is on screen and not on disk, and the next start would lose it.
+        $result.Metrics['onScreenNotOnDisk'] = if ($stoppedSeen -and $null -eq $rowAtStop) { 'yes: the window shows a stopped row and the queue holds no row for it, at tick ' + $script:kkTick } elseif ($stoppedSeen) { 'no: the window shows a stopped row and the queue holds a row for it' } else { 'not applicable: the row never stopped' }
         $partFiles = @(if (Test-Path $first) { Get-ChildItem $first -Filter '*.part' -Recurse -File -ErrorAction SilentlyContinue })
         $result.Metrics['partFileCountInFirst'] = $partFiles.Count.ToString() + ' .part file(s) under <first-folder>'
         $partLargest = ($partFiles | Measure-Object -Property Length -Maximum).Maximum
