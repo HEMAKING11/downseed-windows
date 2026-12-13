@@ -1607,16 +1607,13 @@ public sealed class DownloadManager : IDownloadEngine
             job.CompletedAt = Now();
             Diag(job, "done", job.BytesDone + " bytes in " + (Now() - job.RunStartedAt).TotalSeconds.ToString("0.0") + "s");
             RecordCompleted(job);
+            // A press that arrived while the bytes were already whole and the rename was under way changed nothing
+            // and threw nothing away. The outcome stands and the row says what happened to the press rather than
+            // finishing in silence. One code for it, not two: cancel_missed is the engine's own, and a second word
+            // for the same event would have been a second message depending on which path reached the commit.
             job.NoteCode = job.CancelMissed ? "cancel_missed" : "";
             job.NoteWhy = "";
-            // A press that arrived while the bytes were already whole and the rename was under way changed nothing
-            // and threw nothing away. The outcome stands and the row says what happened to the press, rather than
-            // finishing in silence.
-            if (job.CancelMissed)
-            {
-                job.CancelMissed = false;
-                job.NoteCode = "cancel_too_late";
-            }
+            job.CancelMissed = false;
             job.Speed = 0;
             Notify(job);
             // The host answered a whole file: whatever it refused before is history.
