@@ -2640,6 +2640,10 @@ public sealed partial class ShellView : UserControl
     private async Task RestartPromptAsync(DownloadRowVm vm)
     {
         var row = vm.Row;
+        // The row's own answer, not the reason it stopped: only ResumeState.Possible means the bytes on the disk
+        // can be continued. When they cannot, there is one honest answer and the sentence names what it costs
+        // before it asks - a person can accept a re-download, and cannot accept being told their bytes are safe.
+        var canKeep = vm.CanKeepBytes;
         var bytes = row.BytesDone > 0 ? Fmt.Size(row.BytesDone, _text.Language) : _text["row.unknownSize"];
         var dialog = new ContentDialog
         {
@@ -2648,20 +2652,20 @@ public sealed partial class ShellView : UserControl
             Title = _text["restart.title"],
             Content = new TextBlock
             {
-                Text = string.Format(_text["restart.body"], bytes),
+                Text = canKeep ? string.Format(_text["restart.body"], bytes) : _text["restart.noResume"],
                 TextWrapping = TextWrapping.Wrap,
                 FontSize = 13,
             },
-            PrimaryButtonText = _text["restart.keep"],
-            SecondaryButtonText = _text["restart.over"],
+            PrimaryButtonText = canKeep ? _text["restart.keep"] : _text["restart.over"],
+            SecondaryButtonText = canKeep ? _text["restart.over"] : null,
             CloseButtonText = _text["restart.cancel"],
             DefaultButton = ContentDialogButton.Primary,
         };
         StyleDialog(dialog);
         var answer = await dialog.ShowAsync();
         if (answer == ContentDialogResult.None) return;
-        var keep = answer == ContentDialogResult.Primary;
-        Diag.Log("restart: keep=" + keep + " state=" + row.State + " bytes=" + row.BytesDone);
+        var keep = canKeep && answer == ContentDialogResult.Primary;
+        Diag.Log("restart: resume=" + row.Resume + " keep=" + keep + " state=" + row.State + " bytes=" + row.BytesDone);
         var result = await _engine.RestartAsync(row.Id, keep);
         Diag.Log("restart: ok=" + result.Ok + " code=" + result.Code + " kept=" + result.Kept);
         var sentence = result.Ok ? _text[keep ? "restart.kept" : "restart.startedOver"] : result.ReasonArabic;

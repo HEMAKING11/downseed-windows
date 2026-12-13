@@ -56,13 +56,14 @@ public class MenuActionTests
             + "it, so a row stuck in Verifying can only be cleared by restarting the app.");
     }
     /// <summary>
-    /// A row the server will not continue has two real answers and the person gives one of them: keep the bytes,
-    /// or start over. A plain pause has one answer, and the menu must not ask a question with nothing behind it.
+    /// The restart question is asked from the engine's resume fact, not from the reason a row stopped: Possible
+    /// gets keep-or-start-over, Impossible gets start-over alone, and Unknown gets nothing at all because the
+    /// engine has not probed and the window must not promise either way.
     /// </summary>
     [Fact]
-    public void ARowStoppedByAServerThatWillNotContinue_OffersTheRestartQuestion()
+    public void TheRestartQuestionFollowsTheResumeStateAndNothingElse()
     {
-        DownloadRow Make(string code) => new()
+        DownloadRow Make(ResumeState resume, string code = "range_lost") => new()
         {
             Id = "r2",
             Title = "مسلسل الهيبة S04E02",
@@ -72,15 +73,26 @@ public class MenuActionTests
             ReasonCode = code,
             CanResume = true,
             CanRetry = true,
+            Resume = resume,
         };
 
-        var stopped = new DownloadRowVm(Make("range_lost"), new Text(UiLanguage.Arabic));
-        Assert.True(stopped.CanAnswerRestart, "a range-lost row is the row this question exists for");
-        Assert.Contains(stopped.MenuActions(), e => e.Action == "restart" && e.Enabled);
+        var possible = new DownloadRowVm(Make(ResumeState.Possible), new Text(UiLanguage.Arabic));
+        Assert.True(possible.CanAnswerRestart);
+        Assert.True(possible.CanKeepBytes);
+        Assert.Contains(possible.MenuActions(), e => e.Action == "restart" && e.Enabled);
 
-        var plain = new DownloadRowVm(Make("user_pause"), new Text(UiLanguage.Arabic));
-        Assert.False(plain.CanAnswerRestart, "a pause the person made is not a question about bytes");
-        // The entry stays in the list, disabled, the way pause and resume do for a row that cannot take them.
-        Assert.DoesNotContain(plain.MenuActions(), e => e.Action == "restart" && e.Enabled);
+        // The row that produced the false promise: a single-connection file stopped by something else entirely.
+        var impossible = new DownloadRowVm(Make(ResumeState.Impossible, "access_challenge"), new Text(UiLanguage.Arabic));
+        Assert.True(impossible.CanAnswerRestart, "a row that cannot continue still has a question to ask");
+        Assert.False(impossible.CanKeepBytes, "and the only answer is to start over");
+        Assert.Contains(impossible.MenuActions(), e => e.Action == "restart" && e.Enabled);
+
+        var unknown = new DownloadRowVm(Make(ResumeState.Unknown), new Text(UiLanguage.Arabic));
+        Assert.False(unknown.CanAnswerRestart, "nothing learned yet is not an answer");
+        Assert.DoesNotContain(unknown.MenuActions(), e => e.Action == "restart" && e.Enabled);
+
+        // A pause the person made has a resume and nothing to decide.
+        var byPerson = new DownloadRowVm(Make(ResumeState.Possible, "user_pause"), new Text(UiLanguage.Arabic));
+        Assert.False(byPerson.CanAnswerRestart);
     }
 }
