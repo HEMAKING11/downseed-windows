@@ -48,6 +48,14 @@ jobs:
             dotnet build "$project" --nologo
           done
 
+      - name: The whole solution builds, not just the files CI names
+        # The solution file had been broken since cd5bba8 dropped the fake engine: it still listed two projects whose
+        # files no longer exist, with nesting lines for GUIDs it no longer defines. Every job here builds a named
+        # csproj, so nothing read the solution and nothing noticed for months. A file nothing reads rots. This reads it.
+        # The App project is not in the solution and cannot be built here, so this step works on Linux.
+        shell: bash
+        run: dotnet build Downseed.sln --nologo
+
       - name: The Core tests, which no job has ever run
         # They are the tests of the rules the window itself applies - the queue line, the row states, the press
         # decision, the copy catalogues - and until now they ran only on a developer's machine. A green CI with a
