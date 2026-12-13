@@ -198,6 +198,21 @@ public sealed partial class ShellView : UserControl
         // The design shots are the default for a --shots directory, not a catch-all: a named --shot mode that also
         // takes a directory was being swallowed here, so the mode never ran and the job looked at stills from a
         // different run. A mode has to be asked for by name before this branch sees it.
+        if (App.ReviewDir is { Length: > 0 } reviewDir)
+        {
+            try
+            {
+                await SeedReviewAsync(reviewDir);
+            }
+            catch (Exception ex)
+            {
+                Diag.Log("review failed: " + ex);
+                Environment.ExitCode = 2;
+                Application.Current.Exit();
+            }
+            return;
+        }
+
         if ((App.ShotPath is null or "shots") && App.ShotsDir is { Length: > 0 } shotsDir)
         {
             try
@@ -4568,12 +4583,13 @@ public sealed partial class ShellView : UserControl
         return false;
     }
 
-    private async Task CaptureAsync(string path, int settleMs = 250)
+    private async Task CaptureAsync(string path, int settleMs = 250, Action<byte[], int, int>? inspect = null)
     {
         Root.UpdateLayout();
         if (settleMs > 0) await Task.Delay(settleMs);
 
         var (pixels, width, height) = await RenderAsync(Root);
+        inspect?.Invoke(pixels, width, height);
 
         // A ContentDialog or a flyout lives in the window's popup layer, which is not a child of the page,
         // so rendering the page alone loses it. Render each open popup on top at its own offset: without

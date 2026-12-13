@@ -30,6 +30,9 @@ public partial class App : Application
     /// <summary>Set from the command line: --shot &lt;path&gt; [--lang ar|en] renders one screen and exits.</summary>
     public static string? ShotPath { get; private set; }
     public static string? ShotsDir { get; private set; }
+
+    /// <summary>Set from the command line: --review &lt;dir&gt; writes the review frames, one per thing to look at.</summary>
+    public static string? ReviewDir { get; private set; }
     public static string? FilmDir { get; private set; }
     public static bool FastFlow { get; private set; }
     public static bool FilmFast { get; private set; }
@@ -58,6 +61,7 @@ public partial class App : Application
             if (commandLine[i] == "--shot" && i + 1 < commandLine.Length) ShotPath = commandLine[i + 1];
             if (commandLine[i] == "--lang" && i + 1 < commandLine.Length) ShotLanguage = commandLine[i + 1];
             if (commandLine[i] == "--shots" && i + 1 < commandLine.Length) ShotsDir = commandLine[i + 1];
+            if (commandLine[i] == "--review" && i + 1 < commandLine.Length) ReviewDir = commandLine[i + 1];
             if (commandLine[i] == "--chain" && i + 1 < commandLine.Length) ChainUrl = commandLine[i + 1];
             if (commandLine[i] == "--film" && i + 1 < commandLine.Length) FilmDir = commandLine[i + 1];
             if (commandLine[i] == "--probe" && i + 1 < commandLine.Length) ProbeUrl = commandLine[i + 1];

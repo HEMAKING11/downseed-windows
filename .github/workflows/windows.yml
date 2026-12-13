@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'empty for the full build; engine-tests, shots, package, announce'
+        description: 'empty for the full build; engine-tests, shots, review, package, announce'
         default: ''
 
 concurrency:
@@ -154,6 +154,76 @@ jobs:
         with:
           name: design-stills
           path: shots/design/*.png
+          if-no-files-found: error
+
+  review:
+    # The UX lane's review frames, and only that: the app photographs its own Downloads page with seeded rows and
+    # writes fourteen PNGs plus a report. This mode exists on a review branch and never reaches a package - a hidden
+    # dev flag in the binary a person tests is not part of the app.
+    if: ${{ inputs.mode == 'review' }}
+    needs: gates
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Cache NuGet
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Publish app
+        run: dotnet publish src/Downseed.App/Downseed.App.csproj -c Release -r win-x64 -p:Platform=x64 -o publish --nologo
+
+      - name: The app photographs the review frames
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:GITHUB_WORKSPACE 'shots'
+          $frames = Join-Path $dir 'review'
+          New-Item -ItemType Directory -Force -Path $frames | Out-Null
+          $env:DOWNSEED_DIAG = $frames
+          $exe = (Resolve-Path publish\Downseed.exe).Path
+          $log = Join-Path $env:TEMP 'downseed-shot.log'
+          Remove-Item $log -ErrorAction SilentlyContinue
+          $p = Start-Process -FilePath $exe -ArgumentList @('--review', $frames, '--lang', 'ar') -PassThru
+          if (-not $p.WaitForExit(180000)) { $p.Kill(); throw 'the review run was killed at 180s' }
+          Write-Host ("exit code: {0}" -f $p.ExitCode)
+          $report = Join-Path $frames 'review-report.txt'
+          if (Test-Path $report) { Get-Content $report | Write-Host } else { throw 'no review-report.txt was written' }
+          Copy-Item $log (Join-Path $frames 'review.log') -ErrorAction SilentlyContinue
+          if ($p.ExitCode -ne 0) { throw "the review frames failed their own checks: exit $($p.ExitCode)" }
+
+      - name: Every frame is listed with its size, so a blank one shows
+        shell: pwsh
+        run: |
+          $frames = Join-Path $env:GITHUB_WORKSPACE 'shots\review'
+          Get-ChildItem $frames | Sort-Object Name | ForEach-Object { "{0}`t{1}" -f $_.Length, $_.Name } | Write-Host
+          $pngs = @(Get-ChildItem $frames -Filter *.png)
+          Write-Host ("frames: {0}" -f $pngs.Count)
+          if ($pngs.Count -ne 14) { throw "expected 14 frames, found $($pngs.Count)" }
+
+      - name: Assemble the video, if this runner has ffmpeg
+        shell: pwsh
+        run: |
+          $frames = Join-Path $env:GITHUB_WORKSPACE 'shots\review'
+          if (Get-Command ffmpeg -ErrorAction SilentlyContinue) {
+            & ffmpeg -y -framerate 2/7 -i "$frames\shot-%02d.png" -vf "scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p" -c:v libx264 -crf 20 -movflags +faststart "$frames\review.mp4"
+            Write-Host ("mp4 bytes: {0}" -f (Get-Item "$frames\review.mp4").Length)
+          } else {
+            Write-Host 'no ffmpeg on this runner; the PNGs are the deliverable'
+          }
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: review-frames
+          path: shots/review/*
           if-no-files-found: error
 
   package:
