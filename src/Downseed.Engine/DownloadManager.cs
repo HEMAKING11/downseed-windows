@@ -24,6 +24,8 @@ public sealed class DownloadManager : IDownloadEngine
 {
     private const int GlobalConnectionCap = 16;
     private const int PerHostConnections = 8;
+    /// <summary>The most connections one file may be asked for, whatever the setting says.</summary>
+    private const int MaxConnectionsPerFile = 4;
     private const double StallVisible = 8.0;
     private const double StallTimeout = 120.0;
     private const double SaveInterval = 0.5;
@@ -329,6 +331,12 @@ public sealed class DownloadManager : IDownloadEngine
             QueueNote = Arabic.Sentence("state_broken");
         }
 
+        foreach (var kv in result.HostNotBefore ?? new Dictionary<string, long>())
+        {
+            try { NoteNotBefore(kv.Key, DateTimeOffset.FromUnixTimeSeconds(kv.Value)); }
+            catch (ArgumentOutOfRangeException) { NoteNotBefore(kv.Key, DateTimeOffset.MaxValue); }
+        }
+
         lock (_lock)
         {
             foreach (var record in result.Records)
@@ -387,7 +395,17 @@ public sealed class DownloadManager : IDownloadEngine
         job.Attempt = r.RetryAttempt;
         job.ChangesSeen = r.ChangesSeen;
         job.StaleTwice = r.StaleTwice;
-        job.LinkGone = r.LinkGone;
+        // The budgets the give-up rules are made of survive the app being closed. A person who reopens the app
+        // used to get every counter handed back, which made the caps advisory: a row could drop, be closed on,
+        // and drop again for ever.
+        job.Drops = r.Drops;
+        job.Refreshes = r.Refreshes;
+        job.LinkPasses = r.LinkPasses;
+        job.RangeLostStops = r.RangeLostStops;
+        job.GateFails = r.GateFails;
+        job.BusyAttempt = r.BusyAttempt;
+        job.BusyStops = r.BusyStops;
+        job.ZeroByteAttempts = r.ZeroByteAttempts;
         job.LastSpeed = r.LastSpeed;
         job.CompletedAt = r.CompletedAt;
         job.PartPath = r.Part ?? "";
@@ -466,6 +484,12 @@ public sealed class DownloadManager : IDownloadEngine
             // the app was killed in the middle of may continue when the same download is asked for again.
             job.State = DownloadState.Paused;
             job.UserPaused = r.UserPaused;
+            // FolderBlocked is not written to the queue file: it is read back from the reason the row was saved with.
+            // Without this a reopened row that was blocked on its folder looked like any paused row, and the
+            // person's press of a new folder was treated as an ordinary retry of the same blocked path.
+            // Only save_path_blocked, and only with nothing written: name_no_room can also come after bytes exist.
+            job.FolderBlocked = job.NoteCode == "save_path_blocked" && !job.UserPaused
+                                && job.PartPath.Length == 0 && job.BytesDone == 0 && job.Chunks.Count == 0 && r.Bytes == 0 && (r.Chunks is null || r.Chunks.Count == 0);
             if (job.NoteCode.Length == 0 && job.UserPaused) job.NoteCode = "user_pause";
         }
         _jobs.Add(job);
@@ -566,6 +590,17 @@ public sealed class DownloadManager : IDownloadEngine
                 // starting a second copy. A row the person paused stays paused: only their press brings it
                 // back. A row the app was killed in the middle of continues, because the request in hand is
                 // the person asking for that file again.
+                // A row blocked on its folder, asked for again with a different folder, is the person choosing
+                // where to save it: the same row (same identity) is retargeted, with the decision made before any
+                // restart. If the retarget cannot be done and saved the row stays exactly as it was, and is not
+                // restarted into the same failure.
+                if (IsBlockedWithNothingWritten(existing) && !SamePath(ResolveFolder(request), existing.DestDir))
+                {
+                    var moved = RetargetCore(existing, ResolveFolder(request));
+                    if (moved.Ok) Diag(existing, "retarget", "row retargeted to the requested folder; starting");
+                    if (moved.Ok) Restart(existing.Id, clearFailure: false);
+                    return Task.FromResult(existing.Snapshot(Now()));
+                }
                 if (existing.State is DownloadState.Paused or DownloadState.Failed
                     && !existing.UserPaused && !existing.RestoreFailed)
                 {
@@ -595,9 +630,16 @@ public sealed class DownloadManager : IDownloadEngine
             var hostCap = Math.Max(1, Math.Min(ConnPolicy.Max, _hosts.Cap(host)));
             // The policy's number, never above the fixed count: a host measured as fast does not get more than
             // every other transfer gets, and a host measured as slow gets fewer (2, or 1 when it cannot range).
-            var startConnections = Math.Max(1, Math.Min(ConnPolicy.Start, Math.Min(hostCap, _hosts.PreferredConnections(host, hostCap))));
+            // The setting is a ceiling on what this file may ask for, clamped to 1..4; 0 means the policy
+            // chooses alone, exactly as it did before the setting existed. The policy keeps the last word on the
+            // way down: a refusal still lowers the count for the host and for this file.
+            int asked = _settings.ConnectionsPerFile <= 0
+                ? ConnPolicy.Start
+                : Math.Clamp(_settings.ConnectionsPerFile, 1, MaxConnectionsPerFile);
+            var startConnections = Math.Max(1, Math.Min(Math.Min(asked, ConnPolicy.Start), Math.Min(hostCap, _hosts.PreferredConnections(host, hostCap))));
             var job = new Job(request, folder);
-            job.Policy = new ConnPolicy(startConnections, hostCap);
+            job.Policy = new ConnPolicy(startConnections,
+                _settings.ConnectionsPerFile <= 0 ? hostCap : Math.Min(hostCap, asked));
             if (folderProblem is not null)
             {
                 job.PartPath = "";
@@ -696,6 +738,310 @@ public sealed class DownloadManager : IDownloadEngine
         return Task.CompletedTask;
     }
 
+    /// <summary>
+    /// The person's explicit press to save a blocked row in a folder they chose. It is deliberately narrow: only a
+    /// Paused row whose own folder could not be made, with no part file and no bytes, and not a row they paused.
+    /// The new folder is proved usable first (made, a probe file written and removed); the new address is then
+    /// written to the queue file, and only when that write succeeded does the row start. Any failure at any step
+    /// leaves the row exactly as it was. Nothing is moved: there is nothing to move.
+    /// </summary>
+    private RetargetResult Refused(Job? job, string code, string arabic, string detail)
+    {
+        if (job is not null)
+        {
+            job.RetargetCode = code;
+            job.RetargetDetail = Redact(detail);
+            Diag(job, "retarget", "refused: " + code + (detail.Length > 0 ? " (" + Redact(detail) + ")" : ""));
+            Notify(job);
+        }
+        return new RetargetResult(false, code, arabic, Redact(detail));
+    }
+
+    private RetargetResult RetargetCore(Job? job, string newFolder)
+    {
+        if (job is null || job.State != DownloadState.Paused || !job.FolderBlocked || job.UserPaused
+            || job.PartPath.Length > 0 || job.BytesDone > 0 || job.Chunks.Count > 0
+            || job.NoteCode is not ("save_path_blocked" or "name_no_room"))
+            return Refused(job, "retarget_not_allowed", Arabic.Sentence("retarget_not_allowed"), "");
+
+        string candidate, part;
+        try
+        {
+            if (string.IsNullOrWhiteSpace(newFolder)) throw new ArgumentException("no folder");
+            candidate = System.IO.Path.GetFullPath(newFolder.Trim());
+            Directory.CreateDirectory(candidate);
+            var probe = System.IO.Path.Combine(candidate, ".downseed-probe-" + Guid.NewGuid().ToString("N")[..8]);
+            File.WriteAllText(probe, "x");
+            File.Delete(probe);
+            part = System.IO.Path.Combine(candidate, FileNames.FitToFolder(job.Name, candidate) + "." + job.Id + ".part");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException
+                                  or NotSupportedException or System.Security.SecurityException
+                                  or FileNames.NoRoomForNameException)
+        {
+            return Refused(job, "retarget_folder_unusable",
+                Arabic.Sentence("retarget_folder_unusable", ("folder", newFolder ?? "")),
+                e.GetType().Name + " 0x" + e.HResult.ToString("X8"));
+        }
+
+        var old = (job.DestDir, job.PartPath, job.FolderBlocked, job.NoteCode, job.NoteWhy, job.NoteSentence, job.State, job.AutoAt);
+        job.DestDir = candidate;
+        job.PartPath = part;
+        job.FolderBlocked = false;
+        job.NoteCode = "";
+        job.NoteWhy = "";
+        job.NoteSentence = "";
+        SaveNow(flush: true);
+        var failedWrite = QueueError;
+        if (_stateFromNewerVersion is not null || failedWrite is not null)
+        {
+            (job.DestDir, job.PartPath, job.FolderBlocked, job.NoteCode, job.NoteWhy, job.NoteSentence, job.State, job.AutoAt) = old;
+            SaveNow(flush: true);   // best effort: the file on disk still has the old folder if this fails too
+            Notify(job);
+            return Refused(job, "retarget_not_saved", Arabic.Sentence("retarget_not_saved"),
+                           _stateFromNewerVersion is not null ? "state file is from a newer version" : Redact(failedWrite ?? ""));
+        }
+
+        job.RetargetCode = "retargeted";
+        job.RetargetDetail = "";
+        return new RetargetResult(true, "", "");
+    }
+
+    public async Task<RetargetResult> RetargetAsync(string id, string newFolder)
+    {
+        Job? job;
+        lock (_lock) job = _jobs.FirstOrDefault(j => j.Id == id);
+        RetargetResult result;
+        lock (_lock) result = RetargetCore(job, newFolder);
+        if (result.Ok) await Restart(id, clearFailure: false).ConfigureAwait(false);
+        return result;
+    }
+
+    private static bool IsBlockedWithNothingWritten(Job j) =>
+        j.State == DownloadState.Paused && j.FolderBlocked && !j.UserPaused && j.PartPath.Length == 0
+        && j.BytesDone == 0 && j.Chunks.Count == 0 && j.NoteCode is "save_path_blocked" or "name_no_room";
+
+    private string ResolveFolder(DownloadRequest request)
+    {
+        var folder = string.IsNullOrWhiteSpace(request.Folder) ? _settings.Folder : request.Folder;
+        if (string.IsNullOrWhiteSpace(folder)) folder = DefaultFolder();
+        if (!string.IsNullOrWhiteSpace(request.GroupKey))
+            folder = System.IO.Path.Combine(folder, FileNames.Sanitize(request.GroupKey, "Series"));
+        return folder;
+    }
+
+    private static bool SamePath(string a, string b)
+    {
+        try
+        {
+            return string.Equals(System.IO.Path.GetFullPath(a).TrimEnd('/', '\\'), System.IO.Path.GetFullPath(b).TrimEnd('/', '\\'),
+                                 OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+        }
+        catch (ArgumentException) { return string.Equals(a, b, StringComparison.Ordinal); }
+    }
+
+    /// <summary>What AddAsync would do with this request. Reads only: nothing is created, started or changed.</summary>
+    public AddPlan PreflightAdd(DownloadRequest request)
+    {
+        lock (_lock)
+        {
+            var key = DedupKey(request);
+            var existing = _jobs.FirstOrDefault(j => j.IsLive && DedupKeyOf(j) == key);
+            if (existing is null) return new AddPlan(AddPlanKind.New, "", false);
+            bool retarget = IsBlockedWithNothingWritten(existing) && !SamePath(ResolveFolder(request), existing.DestDir);
+            return new AddPlan(retarget ? AddPlanKind.RetargetsBlockedRow : AddPlanKind.SameAsExisting, existing.Id, retarget);
+        }
+    }
+
+    /// <summary>
+    /// The person's answer to the restart prompt: keep the bytes already on the disk, or start the file over.
+    ///
+    /// Only the start-over side does anything new. Keep clears what stopped the row on ranges - the range-lost
+    /// count, the single-connection verdict, the range-lost reason, the scheduled restart - and resumes, so the
+    /// bytes and the row's identity are exactly as they were. Start over deletes the part file and the chunk plan
+    /// and starts from zero, and the row keeps its id, its group key, its place in the queue, its title, its page
+    /// link and its quality: that is the whole reason this is not CancelAsync plus AddAsync, which would lose the
+    /// row and put a new one at the end of the queue.
+    /// </summary>
+    public async Task<RestartResult> RestartAsync(string id, bool keepBytes)
+    {
+        Job? job;
+        lock (_lock) job = _jobs.FirstOrDefault(j => j.Id == id);
+        if (job is null) return new RestartResult(false, "restart_not_allowed", Arabic.Sentence("restart_not_allowed"), keepBytes);
+        if (job.State is not (DownloadState.Paused or DownloadState.Failed) || job.RestoreFailed)
+            return new RestartResult(false, "restart_not_allowed", Arabic.Sentence("restart_not_allowed"), keepBytes);
+
+        if (keepBytes)
+        {
+            // The bytes stay, and so does everything that points at them. Only the verdict that the file cannot be
+            // continued is cleared, because that verdict is what the person was answering.
+            job.RangeLostStops = 0;
+            job.ForceSingle = false;
+            if (job.NoteCode is "range_lost" or "range_restart_cost" or "range_lost_spent")
+            {
+                job.NoteCode = "";
+                job.NoteWhy = "";
+                job.NoteSentence = "";
+            }
+            job.AutoAt = default;
+            Diag(job, "retarget", "restart: the bytes are kept, " + job.BytesDone + " of them");
+            Notify(job);
+            SaveNow(flush: true);
+        }
+        else
+        {
+            // Start over: the part file goes and the plan goes with it. Nothing else about the row changes.
+            string part = job.PartPath;
+            DiscardChunks(job);
+            job.ForceSingle = false;
+            job.RangeLostStops = 0;
+            job.ChangesSeen = 0;
+            job.StaleTwice = false;
+            job.Total = null;
+            job.SizeKnown = false;
+            job.Etag = "";
+            job.NoteCode = "";
+            job.NoteWhy = "";
+            job.NoteSentence = "";
+            job.AutoAt = default;
+            try
+            {
+                if (part.Length > 0 && File.Exists(part)) File.Delete(part);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                // The bytes are still there, so say that the file could not be removed rather than pretending it
+                // was: the next run overwrites it from the start anyway.
+                job.NoteCode = "part_delete_failed";
+                job.NoteWhy = e.Message;
+                Notify(job);
+                return new RestartResult(false, "part_delete_failed", Arabic.Sentence("part_delete_failed"), false, e.GetType().Name);
+            }
+            Diag(job, "retarget", "restart: started over, the bytes on the disk were removed");
+            Notify(job);
+            SaveNow(flush: true);
+        }
+
+        await Restart(id, clearFailure: true).ConfigureAwait(false);
+        return new RestartResult(true, keepBytes ? "restart_kept" : "restart_started_over", "", keepBytes);
+    }
+
+    // ---- the three compositions ---------------------------------------------------------------------------
+    //
+    // These live here, not in the window, so the rule cannot drift between the menu, the tray and a keyboard
+    // shortcut. Each returns its own numbers, because the awkward cases are the ones a person notices: a row that
+    // was left alone has to be named, and a clear that leaves a partial file has to say how many.
+
+    /// <summary>
+    /// Pause everything. A row that is running or queued on a server known not to support resuming is left alone,
+    /// because pausing it throws its progress away; the first one left is named and the rest are counted.
+    /// <paramref name="system"/> is the machine's own pause - a shutdown, a sleep - and that one takes every row,
+    /// including those: they come back as interrupted rather than as a pause the person made, so the window offers
+    /// Continue instead of pretending he pressed something.
+    /// </summary>
+    public async Task<BulkResult> PauseAllAsync(bool system = false)
+    {
+        int affected = 0, skipped = 0;
+        string firstSkipped = "";
+        foreach (var job in SnapshotJobs())
+        {
+            if (job.State is DownloadState.Done or DownloadState.Canceled or DownloadState.Failed) continue;
+            if (!system && (job.State is DownloadState.Running or DownloadState.Queued) && !Resumable(job))
+            {
+                // Its bytes would go with the pause: leave it running and say so once.
+                skipped++;
+                if (firstSkipped.Length == 0) firstSkipped = job.Id;
+                continue;
+            }
+            await PauseCore(job.Id, userPause: !system).ConfigureAwait(false);
+            affected++;
+        }
+        return new BulkResult(affected, skipped, firstSkipped);
+    }
+
+    /// <summary>
+    /// Resume every row that is waiting for a press. A row parked on a clock keeps its place and is not forced: it
+    /// is already on its way back, and dragging it forward would spend a request the host asked us not to make.
+    /// </summary>
+    public async Task<BulkResult> ResumeAllAsync()
+    {
+        int affected = 0, skipped = 0;
+        string firstSkipped = "";
+        foreach (var job in SnapshotJobs())
+        {
+            if (job.State != DownloadState.Paused) continue;
+            if (job.AutoAt != default || job.RestoreFailed)
+            {
+                skipped++;
+                if (firstSkipped.Length == 0) firstSkipped = job.Id;
+                continue;
+            }
+            await Restart(job.Id, clearFailure: false).ConfigureAwait(false);
+            affected++;
+        }
+        return new BulkResult(affected, skipped, firstSkipped);
+    }
+
+    /// <summary>
+    /// Take the finished rows out of the list: done, cancelled and failed. No file is deleted - not the finished
+    /// file and not a failed row's part file, because those bytes are the only thing a retry can use - and the
+    /// count of parts left behind comes back in the result so the window can say it.
+    /// </summary>
+    public Task<BulkResult> ClearFinishedAsync()
+    {
+        var gone = new List<Job>();
+        lock (_lock)
+        {
+            foreach (var job in _jobs.ToList())
+            {
+                if (job.State is DownloadState.Done or DownloadState.Canceled or DownloadState.Failed)
+                {
+                    _jobs.Remove(job);
+                    gone.Add(job);
+                }
+            }
+        }
+        int parts = 0;
+        foreach (var job in gone)
+        {
+            if (job.PartPath.Length > 0 && File.Exists(job.PartPath)) parts++;
+            RowRemoved?.Invoke(this, job.Id);
+        }
+        if (gone.Count > 0) SaveNow(flush: true);
+        return Task.FromResult(new BulkResult(gone.Count, PartsKept: parts));
+    }
+
+    /// <summary>Whether this row's bytes survive a pause: a single-connection transfer starts again from zero.</summary>
+    private static bool Resumable(Job job) => job.Mode != JobMode.Single && !job.ForceSingle;
+
+    private Task PauseCore(string id, bool userPause)
+    {
+        if (userPause) return PauseAsync(id);
+        // The machine is stopping, not the person: the row is paused and nothing marks it as his press, so it can
+        // come back by itself and the window can offer Continue.
+        Job? job;
+        lock (_lock) job = _jobs.FirstOrDefault(j => j.Id == id);
+        if (job is null) return Task.CompletedTask;
+        if (job.State is DownloadState.Running or DownloadState.Verifying)
+        {
+            job.StopCause = StopCause.Shutdown;   // not User: the row must not come back saying he stopped it
+            job.State = DownloadState.Pausing;
+            Notify(job);
+            job.Cts?.Cancel();
+            return Task.CompletedTask;
+        }
+        if (job.State is DownloadState.Queued or DownloadState.Retrying or DownloadState.Paused)
+        {
+            job.State = DownloadState.Paused;
+            job.UserPaused = false;
+            job.RetryAt = default;
+            job.AutoAt = default;
+            Notify(job);
+            SaveNow();
+        }
+        return Task.CompletedTask;
+    }
+
     public Task ResumeAsync(string id) => Restart(id, clearFailure: false);
 
     public Task RetryAsync(string id) => Restart(id, clearFailure: true);
@@ -708,6 +1054,10 @@ public sealed class DownloadManager : IDownloadEngine
         if (job.State is DownloadState.Done or DownloadState.Canceled) return Task.CompletedTask;
         if (job.State == DownloadState.Running) return Task.CompletedTask;
 
+        // The press restarts this row: any turn it was holding to probe its host goes back to the queue now,
+        // not whenever the row happens to fail next.
+        _breaker.ReleaseProbeIfHeld(HostOf(job.Url), job.Id);
+
         // A press is a new decision by the person, so every budget the last failure spent is given back: the
         // drop count, the fresh-link passes, the refusal code, the range-lost verdict. Without this the first
         // attempt after the press walked straight back into the exhausted ceiling and stopped again.
@@ -717,7 +1067,7 @@ public sealed class DownloadManager : IDownloadEngine
         job.Drops = 0;
         job.LinkPasses = 0;
         job.Refreshes = 0;
-        job.SameLinkInARow = 0;
+        job.RangeLostStops = 0;
         job.ChangesSeen = 0;
         job.StaleTwice = false;
         job.LastRefusalCode = 0;
@@ -774,11 +1124,18 @@ public sealed class DownloadManager : IDownloadEngine
         Job? job;
         lock (_lock) job = _jobs.FirstOrDefault(j => j.Id == id);
         if (job is null) return;
+        // A cancelled row is not probing its host any more, whether it is stopping now or was already waiting.
+        _breaker.ReleaseProbeIfHeld(HostOf(job.Url), job.Id);
         if (job.Committing)
         {
             // The bytes are whole and the rename is under way: deleting a finished file because the press
-            // arrived late would be the app undoing its own work.
+            // arrived late would be the app undoing its own work. The press is refused, not swallowed: the row
+            // carries the answer, and the finished row keeps it (see the Done block below).
             job.CancelMissed = true;
+            job.NoteCode = "cancel_missed";
+            job.NoteWhy = "";
+            Notify(job);
+            SaveNow();
             return;
         }
         job.State = DownloadState.Canceled;
@@ -825,6 +1182,8 @@ public sealed class DownloadManager : IDownloadEngine
             job = _jobs.FirstOrDefault(j => j.Id == id);
             if (job is null) return;
         }
+        // Removing a row ends any turn it was holding to probe its host: the row will never ask again.
+        _breaker.ReleaseProbeIfHeld(HostOf(job.Url), job.Id);
         if (job.State is DownloadState.Running or DownloadState.Verifying or DownloadState.Pausing)
         {
             // Refused, and the row says why: removing a row that is still writing would orphan its bytes.
@@ -907,6 +1266,7 @@ public sealed class DownloadManager : IDownloadEngine
         {
             if (job.State != DownloadState.Queued) continue;
             if (_running.ContainsKey(job.Id)) continue;
+            if (HoldForNotBefore(job, now)) continue;
             if (_running.Count >= Math.Clamp(_settings.FilesAtOnce, 1, 5)) break;
             _running[job.Id] = 1;
             job.Cts?.Dispose();
@@ -1004,7 +1364,14 @@ public sealed class DownloadManager : IDownloadEngine
                 // flushed by the commit itself, so the record is still a lower bound
             }
         }
-        QueueError = _store.Save(jobs);
+        // What hosts asked for goes into the file on its own, apart from any row: closing and reopening the app, or
+        // removing the last row of a host, does not make the app forget it.
+        var nowSave = Now();
+        var asked = new Dictionary<string, long>();
+        foreach (var kv in _notBefore)
+            if (kv.Value > nowSave && kv.Key.Length > 0)
+                asked[kv.Key] = Math.Min(kv.Value.ToUnixTimeSeconds(), 253402300799L);
+        QueueError = _store.Save(jobs, asked);
         _lastSave = Now();
     }
 
@@ -1225,7 +1592,7 @@ public sealed class DownloadManager : IDownloadEngine
             job.CompletedAt = Now();
             Diag(job, "done", job.BytesDone + " bytes in " + (Now() - job.RunStartedAt).TotalSeconds.ToString("0.0") + "s");
             RecordCompleted(job);
-            job.NoteCode = "";
+            job.NoteCode = job.CancelMissed ? "cancel_missed" : "";
             job.NoteWhy = "";
             job.Speed = 0;
             Notify(job);
@@ -1297,6 +1664,8 @@ public sealed class DownloadManager : IDownloadEngine
     {
         if (generation != job.RunGeneration) return;   // an older worker: the row belongs to a newer run now
         if (job.State == DownloadState.Canceled) return;
+        // A stopped row is not probing its host: a press, a shutdown or the stall guard ends the turn with it.
+        _breaker.ReleaseProbeIfHeld(HostOf(job.Url), job.Id);
         job.Recount();
         job.Speed = 0;
         job.ActiveConnections = 0;
@@ -1324,12 +1693,27 @@ public sealed class DownloadManager : IDownloadEngine
                 Notify(job);
                 break;
             default:
-                // The connection died: the stall guard, a read timeout, a server that closed. The long ladder
-                // says when it will try again, in Arabic, and every byte stays on the disk.
-                job.Attempt++;
-                job.NoteCode = "network";
-                job.NoteWhy = "";
-                Wait(job, Now(), RetryLadder.Delay(Ladder.Retry, job.Attempt - 1));
+                // The connection died: the stall guard, a read timeout, a server that closed. It is the same
+                // failure as a dropped connection and is counted the same way. This path used to increment the
+                // attempt and nothing else, so a source that accepted the connection and then sent nothing was
+                // retried every ten minutes for ever: no drop count, no ceiling, no give-up. In the Python engine
+                // a stall raises out of the read loop as a transient failure and goes through the drop counter
+                // (_check -> _Transient -> drops += 1 -> _drop_ceiling), so counting it here is the original rule.
+                // A connection that is accepted and then goes silent with nothing on the disk is the same
+                // evidence as a refused request, so it goes to the zero-byte rule that already exists: three
+                // attempts with nothing and the row stops naming the cause. This path could not reach that rule
+                // at all, which is why a silent server was retried every ten minutes for ever.
+                if (job.BytesDone == 0)
+                {
+                    job.ZeroByteAttempts++;
+                    Diag(job, "no-byte", "attempt " + job.ZeroByteAttempts + " produced nothing");
+                    if (job.ZeroByteAttempts >= 3)
+                    {
+                        StopNoBytes(job, "انقطع الاتصال قبل وصول أي بايت");
+                        break;
+                    }
+                }
+                CountFailedAttempt(job, "network", "", Now());
                 break;
         }
     }
@@ -1342,6 +1726,10 @@ public sealed class DownloadManager : IDownloadEngine
     {
         if (string.IsNullOrWhiteSpace(job.Url))
             job.Url = await FreshLinkAsync(job, ct).ConfigureAwait(false);
+        // A fresh link can name a host that asked for time while the row waited for it: the start-of-run check had
+        // no address to look at then, so it is made here, before the first request.
+        if (_notBefore.TryGetValue(HostOf(job.Url), out var heldUntil) && heldUntil > Now())
+            throw new NotBeforeException(heldUntil);
 
         var probe = await _client.ProbeAsync(job.Url, job.Referer, ct).ConfigureAwait(false);
         if (!string.IsNullOrWhiteSpace(probe.ContentType)) job.ContentType = probe.ContentType;
@@ -1374,6 +1762,16 @@ public sealed class DownloadManager : IDownloadEngine
             if (!sameFile)
             {
                 job.ChangesSeen++;
+                if (job.ChangesSeen >= 2)
+                {
+                    // Twice now the file under this row is a different file. The first change is thrown away and
+                    // fetched again, because one change is a file that was replaced while he was away. Two is a
+                    // file that keeps moving, and fetching it a third time spends his data on a decision he never
+                    // saw: the row stops, keeps what it has, and the press is his. (Python: _ChangedAtEnd, which
+                    // sets stale_twice, stops with changed_at_end_twice and clears auto_at.)
+                    job.StaleTwice = true;
+                    throw new StaleException();
+                }
                 // The bytes on the disk are a version the server no longer has: they cannot be continued,
                 // and mixing them with the new file would produce a container that is wrong in a way no
                 // check can see. This is the one honest restart, and the row says so: the sentence names what
@@ -1381,7 +1779,6 @@ public sealed class DownloadManager : IDownloadEngine
                 job.NoteCode = "range_lost";
                 job.NoteWhy = "the file changed on the server: length or validator no longer match";
                 DiscardChunks(job);
-                if (job.ChangesSeen >= 2) job.StaleTwice = true;
             }
             else
             {
@@ -1958,6 +2355,11 @@ public sealed class DownloadManager : IDownloadEngine
         try
         {
             final = ReserveName(job);
+            Diag(job, "commit", "target name " + System.IO.Path.GetFileName(final)
+                                + (string.Equals(System.IO.Path.GetFileName(final), job.FinalFileName(), StringComparison.Ordinal)
+                                    ? " (free)" : " (the plain name was occupied by a file, folder or link; sibling chosen)")
+                                + "; destination is the row's own folder: "
+                                + string.Equals(System.IO.Path.GetDirectoryName(final), job.DestDir.TrimEnd('/', '\\'), StringComparison.OrdinalIgnoreCase));
         }
         catch (FileNames.NoRoomForNameException)
         {
@@ -2026,8 +2428,79 @@ public sealed class DownloadManager : IDownloadEngine
 
     // ---- failures --------------------------------------------------------------------------
 
+    /// <summary>
+    /// Three attempts with nothing on the disk: the link does not work, and the row says which answer came back
+    /// instead of sitting in "retrying" all evening. One stop, used by a refused request and by a connection that
+    /// went silent, so the two cannot drift apart in what they tell the person.
+    /// </summary>
+    private void StopNoBytes(Job job, string why)
+    {
+        job.State = DownloadState.Failed;
+        job.NoteCode = "no_bytes";
+        job.NoteWhy = why;
+        job.NoteSentence = Arabic.Sentence("no_bytes", ("why", why), ("tries", job.ZeroByteAttempts.ToString()));
+        job.UserPaused = false;
+        job.AutoAt = default;
+        job.RetryAt = default;
+        Diag(job, "gave-up", "three attempts with no byte: " + why);
+        Notify(job);
+        SaveNow(flush: true);
+    }
+
+    /// <summary>
+    /// One attempt that got nowhere, counted against the job's own budget: the drop counter that ends a source
+    /// which keeps failing, the give-up clock, and the ladder step that follows. A dropped connection, a spent
+    /// attempt ceiling and a connection that went silent all come through here, because from the person's side
+    /// they are one thing, a source that is not delivering. Returns true when the row has stopped.
+    /// </summary>
+    private bool CountFailedAttempt(Job job, string noteCode, string why, DateTimeOffset now)
+    {
+        job.Attempt++;
+        job.Drops++;
+        if (job.Drops >= RetryLadder.MaxDropsPerJob)
+        {
+            job.State = DownloadState.Paused;
+            job.NoteCode = "ceiling_spent";
+            job.NoteWhy = why;
+            job.UserPaused = false;
+            job.AutoAt = default;
+            Diag(job, "gave-up", "the drop ceiling was spent after " + job.Drops + " attempts");
+            Notify(job);
+            SaveNow(flush: true);
+            return true;
+        }
+        if ((now - job.LastProgressAt).TotalSeconds >= RetryLadder.GiveUpAfterSeconds)
+        {
+            job.State = DownloadState.Paused;
+            job.NoteCode = "give_up";
+            job.NoteWhy = why;
+            job.UserPaused = false;
+            job.AutoAt = default;
+            Notify(job);
+            SaveNow(flush: true);
+            return true;
+        }
+
+        if (job.Attempt > job.MaxAttempts)
+        {
+            job.WaitingOn = Ladder.Ceiling;
+            job.NoteCode = "ceiling_spent";
+            Wait(job, now, RetryLadder.Delay(Ladder.Ceiling, job.Attempt - job.MaxAttempts - 1));
+            return false;
+        }
+
+        job.WaitingOn = Ladder.Retry;
+        job.NoteCode = noteCode;
+        job.NoteWhy = why;
+        Wait(job, now, RetryLadder.Delay(Ladder.Retry, job.Attempt - 1));
+        return false;
+    }
+
     private void HandleFailure(Job job, EngineException e)
     {
+        // Whatever happens below, this row is not using the probe turn any more. Only a busy answer keeps it,
+        // because the row that was told to wait is still the one that will ask next.
+        if (e is not BusyException) _breaker.ReleaseProbeIfHeld(HostOf(job.Url), job.Id);
         // A failure that lands while the person is stopping the row is the stop, not a failure: the bytes stay,
         // the row says paused, and nothing is put on the ladder.
         if (job.State == DownloadState.Pausing || job.StopCause == StopCause.User)
@@ -2047,6 +2520,28 @@ public sealed class DownloadManager : IDownloadEngine
                           // The message text is deliberately not logged: it can carry an address or a path, and
                           // the log may be public. Type, code and status are what the next run needs.
                           + " after " + job.BytesDone + " bytes");
+
+        // The file changed under the row a second time. Nothing is retried and nothing is deleted: the bytes on
+        // the disk are the old version, the sentence says the app will not fetch it a third time, and the press
+        // that starts over is the person's.
+        if (e is StaleException)
+        {
+            job.State = DownloadState.Paused;
+            job.NoteCode = "changed_at_end_twice";
+            job.NoteWhy = "the file changed on the server twice";
+            job.AutoAt = default;
+            job.UserPaused = false;
+            Diag(job, "gave-up", "the file changed on the server twice; stopped with its bytes kept");
+            Notify(job);
+            SaveNow(flush: true);
+            return;
+        }
+
+        if (e is NotBeforeException held)
+        {
+            ParkUntilNotBefore(job, held.Until, now, auto: held.Until - now <= AutoRestartLimit);
+            return;
+        }
 
         // An explicit access challenge ends the row at once: no second request, no change of identity, no counting
         // as a drop. Bytes already on disk stay where they are and the sentence says what the server asked for.
@@ -2087,7 +2582,6 @@ public sealed class DownloadManager : IDownloadEngine
                     BusyException b => "HTTP " + b.Status,
                     _ => e.Code.Length > 0 ? e.Code : e.Message,
                 };
-                job.State = DownloadState.Failed;
                 // The terminal "file is gone" code is the shell's cue to offer another quality, so it is
                 // narrow: a real 404/410 on a row that has an episode page and a resolver, after its one
                 // same-quality refresh was spent or handed back the same dead address. Pasted links, no-link,
@@ -2095,23 +2589,19 @@ public sealed class DownloadManager : IDownloadEngine
                 bool pageRow = job.PageUrl is not null && _resolver is not null && job.LastGoneStatus != 0;
                 if (gone && pageRow && e is RefusedException goneRefusal)
                 {
+                    job.State = DownloadState.Failed;
                     job.NoteCode = "file_gone_" + goneRefusal.Status;
                     job.NoteWhy = why;
                     job.NoteSentence = Arabic.Sentence(job.NoteCode);
+                    job.UserPaused = false;
+                    job.AutoAt = default;
+                    job.RetryAt = default;
+                    Diag(job, "gave-up", "the file is gone at the server: " + why);
+                    Notify(job);
+                    SaveNow(flush: true);
+                    return;
                 }
-                else
-                {
-                    job.NoteCode = "no_bytes";
-                    job.NoteWhy = why;
-                    job.NoteSentence = Arabic.Sentence("no_bytes", ("why", why),
-                                                       ("tries", job.ZeroByteAttempts.ToString()));
-                }
-                job.UserPaused = false;
-                job.AutoAt = default;
-                job.RetryAt = default;
-                Diag(job, "gave-up", "three attempts with no byte: " + job.NoteWhy);
-                Notify(job);
-                SaveNow(flush: true);
+                StopNoBytes(job, why);
                 return;
             }
         }
@@ -2146,12 +2636,35 @@ public sealed class DownloadManager : IDownloadEngine
 
         if (e is RangeLostException)
         {
-            // The object cannot continue where it stopped: the only way on is from zero, and the sentence
-            // says what that costs before the press.
-            DiscardChunks(job);
+            // The object cannot continue where it stopped. The first time the row keeps its bytes and looks again
+            // on the range ladder, because a single connection can still fetch the whole file. The second time it
+            // stops: a server that has refused ranges twice will not continue this file, and re-arming every three
+            // seconds only asks it again for ever. This is the Python engine's rule (_RangeLost: range_lost_seen,
+            // and at 2 the row is PAUSED with range_restart_cost and its restart time cleared).
+            job.RangeLostStops++;
+            job.NoteWhy = e.Why;
+            long had = job.BytesDone;
+            if (job.RangeLostStops >= RetryLadder.MaxRangeLostStops)
+            {
+                // Nothing is discarded here: the bytes on the disk are what the row is keeping, and the sentence
+                // says what starting over costs. No auto restart: that press is the person's.
+                job.State = DownloadState.Paused;
+                job.NoteCode = had > 0 ? "range_restart_cost" : "range_lost_spent";
+                job.NoteSentence = had > 0
+                    ? Arabic.Sentence("range_restart_cost", ("have", FormatBytes(had)))
+                    : Arabic.Sentence("range_lost_spent");
+                job.AutoAt = default;
+                job.UserPaused = false;
+                Diag(job, "gave-up", "the server refused to continue the file twice; stopped with " + had + " bytes kept");
+                Notify(job);
+                SaveNow(flush: true);
+                return;
+            }
+            // The chunks are kept: the bytes on the disk are still the file, and discarding them here was
+            // throwing away every byte of progress on each pass of a loop that never ended. The next run clears
+            // the plan itself when it takes the file whole on one connection.
             job.ForceSingle = true;
             job.NoteCode = "range_lost";
-            job.NoteWhy = e.Why;
             job.State = DownloadState.Paused;
             job.AutoAt = now + TimeSpan.FromSeconds(3);
             job.UserPaused = false;
@@ -2168,6 +2681,7 @@ public sealed class DownloadManager : IDownloadEngine
             job.NoteCode = "busy";
             job.NoteWhy = e.Why;
             var host = HostOf(job.Url);
+            if (busy.RetryAfter is { } statedWait) NoteNotBefore(host, NotBeforeFor(now, statedWait));
             // The queue's count comes first: forty rows each spending their own allowance is what bans an app
             // from a site, and no per-row budget can bound it. Five stops on this host, from whichever rows took
             // them, is the app's own definition of a site that is refusing.
@@ -2184,6 +2698,15 @@ public sealed class DownloadManager : IDownloadEngine
             if (job.BusyAttempt < RetryLadder.BusyDelays.Length)
             {
                 var delay = busy.RetryAfter ?? RetryLadder.Delay(Ladder.Busy, job.BusyAttempt - 1);
+                if (busy.RetryAfter is { } asked && asked > InteractiveWait)
+                {
+                    // The host said when it will take another request. Nothing from this app, for any row,
+                    // goes to it before that time; a wait too long to sit through as "retrying" parks the row
+                    // visibly, bytes kept. Up to a day it comes back by itself at the host's time; longer than
+                    // that it waits for the person, and the press is still held until the host's time.
+                    ParkUntilNotBefore(job, NotBeforeFor(now, asked), now, auto: asked <= AutoRestartLimit);
+                    return;
+                }
                 Wait(job, now, delay);
                 return;
             }
@@ -2242,43 +2765,7 @@ public sealed class DownloadManager : IDownloadEngine
 
         // A dropped connection or a ceiling: the long ladder, which repeats its last rung for as long as the
         // job makes no progress, and only the give-up clock ends the wait.
-        job.Attempt++;
-        job.Drops++;
-        if (job.Drops >= RetryLadder.MaxDropsPerJob)
-        {
-            job.State = DownloadState.Paused;
-            job.NoteCode = "ceiling_spent";
-            job.NoteWhy = e.Why;
-            job.UserPaused = false;
-            job.AutoAt = default;
-            Notify(job);
-            SaveNow();
-            return;
-        }
-        if ((now - job.LastProgressAt).TotalSeconds >= RetryLadder.GiveUpAfterSeconds)
-        {
-            job.State = DownloadState.Paused;
-            job.NoteCode = "give_up";
-            job.NoteWhy = e.Why;
-            job.UserPaused = false;
-            job.AutoAt = default;
-            Notify(job);
-            SaveNow();
-            return;
-        }
-
-        if (job.Attempt > job.MaxAttempts)
-        {
-            job.WaitingOn = Ladder.Ceiling;
-            job.NoteCode = "ceiling_spent";
-            Wait(job, now, RetryLadder.Delay(Ladder.Ceiling, job.Attempt - job.MaxAttempts - 1));
-            return;
-        }
-
-        job.WaitingOn = Ladder.Retry;
-        job.NoteCode = "dropped";
-        job.NoteWhy = e.Why;
-        Wait(job, now, RetryLadder.Delay(Ladder.Retry, job.Attempt - 1));
+        CountFailedAttempt(job, "dropped", e.Why, now);
     }
 
     /// <summary>
@@ -2298,6 +2785,57 @@ public sealed class DownloadManager : IDownloadEngine
             ParkOnCeiling(other, now);
         }
         SaveNow();
+    }
+
+    /// <summary>The longest a row is shown as "retrying" for a host's Retry-After; beyond it the row is parked in view.</summary>
+    internal static readonly TimeSpan InteractiveWait = TimeSpan.FromSeconds(30);
+
+    private readonly ConcurrentDictionary<string, DateTimeOffset> _notBefore = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Longest wait that restarts by itself; a host asking for more is parked until the person presses.</summary>
+    internal static readonly TimeSpan AutoRestartLimit = TimeSpan.FromHours(24);
+
+    /// <summary>now + wait, or the latest representable time when the sum does not fit: never an earlier one.</summary>
+    private static DateTimeOffset NotBeforeFor(DateTimeOffset now, TimeSpan wait)
+    {
+        try { return now + wait; }
+        catch (ArgumentOutOfRangeException) { return DateTimeOffset.MaxValue; }
+    }
+
+    private void NoteNotBefore(string host, DateTimeOffset at) =>
+        _notBefore.AddOrUpdate(host, at, (_, old) => old > at ? old : at);
+
+    /// <summary>Park a row until the host's not-before time: visible, resumable, bytes untouched, automatic.</summary>
+    private void ParkUntilNotBefore(Job job, DateTimeOffset until, DateTimeOffset now, bool auto = true)
+    {
+        var wait = until - now;
+        string span = wait.TotalSeconds < 120
+            ? ((int)Math.Ceiling(wait.TotalSeconds)).ToString() + " ثانية"
+            : wait.TotalHours < 48
+                ? ((int)Math.Ceiling(wait.TotalMinutes)).ToString() + " دقيقة"
+                : "أكثر من يومين";
+        job.State = DownloadState.Paused;
+        job.UserPaused = false;
+        job.RetryAt = default;
+        job.WaitingOn = Ladder.Busy;
+        job.NoteCode = auto ? "host_asked_wait" : "host_asked_long";
+        job.NoteWhy = span;
+        job.NoteSentence = Arabic.Sentence(job.NoteCode, ("wait", span));
+        job.AutoAt = auto ? until : default;
+        Diag(job, "wait", auto ? "host asked for " + (int)Math.Round(wait.TotalSeconds) + "s; parked until then" : "host asked for a very long wait; parked, no automatic restart");
+        Notify(job);
+        SaveNow();
+    }
+
+    /// <summary>
+    /// A row about to start on a host that asked for time is held until that time, whoever asked for the start:
+    /// the queue, the row's own timer or the person's press. Returns true when the row was held.
+    /// </summary>
+    private bool HoldForNotBefore(Job job, DateTimeOffset now)
+    {
+        if (!_notBefore.TryGetValue(HostOf(job.Url), out var until) || until <= now) return false;
+        ParkUntilNotBefore(job, until, now, auto: until - now <= AutoRestartLimit);
+        return true;
     }
 
     private void ParkOnCeiling(Job job, DateTimeOffset now)
@@ -2328,6 +2866,7 @@ public sealed class DownloadManager : IDownloadEngine
 
     private void Wait(Job job, DateTimeOffset now, TimeSpan delay)
     {
+        Diag(job, "wait", "next attempt in " + (int)Math.Round(delay.TotalSeconds) + "s");
         job.State = DownloadState.Retrying;
         job.RetryAt = now + delay;
         job.UserPaused = false;
@@ -2354,8 +2893,6 @@ public sealed class DownloadManager : IDownloadEngine
         }
         if (string.IsNullOrWhiteSpace(fresh))
             throw new NoLinkException("no_link", "الصفحة لا تحمل رابط تحميل بعد");
-        if (string.Equals(fresh, job.OrigUrl, StringComparison.Ordinal))
-            job.SameLinkInARow++;
         // The page handed back the very address that just said 404/410: asking it again cannot differ, so the
         // answer already in hand is the answer, with no second request to the host.
         if (job.LastGoneStatus != 0 && string.Equals(fresh, job.LastGoneUrl, StringComparison.Ordinal))

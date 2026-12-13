@@ -31,6 +31,14 @@ internal sealed class BusyBreaker
     /// milliseconds, so without the beat the turn cycles through every parked row in the same second.</summary>
     public const double ProbeWaitSeconds = 5.0;
 
+    /// <summary>
+    /// How long a turn may be held before it is treated as abandoned. A turn is one request, and a request has
+    /// its own 45-second send bound, so a turn still held after a minute belongs to a row that is not coming
+    /// back: it stopped, was removed, or the app lost it. Without this, one row that ends badly freezes every
+    /// other row on the host for ever, even after the host recovers.
+    /// </summary>
+    public const double ProbeLeaseSeconds = 60.0;
+
     private readonly object _lock = new();
     private readonly Dictionary<string, int> _stops = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, (DateTimeOffset At, int Step)> _rung = new(StringComparer.OrdinalIgnoreCase);
@@ -87,9 +95,17 @@ internal sealed class BusyBreaker
         {
             if (_probe.TryGetValue(host, out var holder) && holder != jobId)
             {
-                // someone else is probing this host: wait a beat rather than queue up behind it
-                wait = TimeSpan.FromSeconds(ProbeWaitSeconds);
-                return false;
+                // Someone else holds the turn. If they took it long enough ago that no request could still be
+                // running, they are not using it: the row stopped, was removed, or was lost with a restart.
+                bool abandoned = !_probeAt.TryGetValue(host, out var heldAt)
+                                 || (now - heldAt).TotalSeconds >= ProbeLeaseSeconds;
+                if (!abandoned)
+                {
+                    // someone else is probing this host: wait a beat rather than queue up behind it
+                    wait = TimeSpan.FromSeconds(ProbeWaitSeconds);
+                    return false;
+                }
+                _probe.Remove(host);
             }
             if (_probeAt.TryGetValue(host, out var at))
             {
@@ -111,6 +127,20 @@ internal sealed class BusyBreaker
     {
         if (host.Length == 0) return;
         lock (_lock) _probe.Remove(host);
+    }
+
+    /// <summary>
+    /// The row that took the turn is no longer using it: it failed, stopped, was paused, restarted by a press or
+    /// removed. Called from every one of those endings, because a turn that outlived its row pushed every other
+    /// row on the host back for ever with no traffic at all - one bad row froze the rest of the show.
+    /// </summary>
+    public void ReleaseProbeIfHeld(string host, string jobId)
+    {
+        if (host.Length == 0 || jobId.Length == 0) return;
+        lock (_lock)
+        {
+            if (_probe.TryGetValue(host, out var holder) && holder == jobId) _probe.Remove(host);
+        }
     }
 
     /// <summary>A byte arrived: this host is answering, so its counts are history and every row on it may ask again.</summary>

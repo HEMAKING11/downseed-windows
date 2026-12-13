@@ -151,10 +151,15 @@ internal sealed class Job
     /// <summary>Fresh links asked for in this pass; only the page can raise it.</summary>
     public int Refreshes { get; set; }
     public int LinkPasses { get; set; }
-    public int SameLinkInARow { get; set; }
     public int ChangesSeen { get; set; }
     public bool StaleTwice { get; set; }
-    public bool LinkGone { get; set; }
+    /// <summary>
+    /// Times the server said it cannot continue this file from where it stopped. The first one restarts on the
+    /// range ladder; the second stops the row (see RetryLadder.MaxRangeLostStops).
+    /// </summary>
+    public int RangeLostStops { get; set; }
+    [JsonIgnore] public string RetargetCode { get; set; } = "";
+    [JsonIgnore] public string RetargetDetail { get; set; } = "";
     public int LastRefusalCode { get; set; }
     /// <summary>The address a 404/410 just came back for, and the status; a fresh link equal to it is not asked for again.</summary>
     public string LastGoneUrl { get; set; } = "";
@@ -321,6 +326,8 @@ internal sealed class Job
             Progress = progress,
             StatusLine = statusLine,
             ReasonCode = reasonCode,
+            RetargetCode = RetargetCode,
+            RetargetDetail = RetargetDetail,
             HttpStatus = reasonCode == "file_gone_404" ? 404 : reasonCode == "file_gone_410" ? 410 : 0,
             ReasonArabic = reasonArabic,
             Stalled = Stalled,
