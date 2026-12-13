@@ -17,12 +17,13 @@ public class ManualGateTests
     private const string Site = "https://m.myseed.tv/";
     private const string QualityPage = "https://m.myseed.tv/download/film/";
 
-    private const string GatePage =
-        "<html><body><div class=\"gate\"><h3>Your file is being prepared</h3>"
-        + "<p>Please wait <span id=\"countdown\">30</span> seconds</p>"
-        + "<form><div class=\"g-recaptcha\" data-sitekey=\"abc123\"></div></form>"
-        + "<a href=\"/how-to-download/\">help</a></body></html>";
+    /// <summary>Real bodies saved from the live hosts on 2026-12-13. No synthetic pages: a detector proven against a
+    /// reconstruction is proven against the person who wrote it.</summary>
+    private static string Real(string name) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "real", name));
 
+    private static string GatePage => Real("frdl-my-gate-2026-12-13.html");
+
+    /// <summary>The readable server's page in the walk tests: a page with one media address on it.</summary>
     private const string FilePage =
         "<html><body><a class=\"downloadbtn\" href=\"https://cdn.example.test/v/film.mp4\">تحميل</a></body></html>";
 
@@ -67,26 +68,51 @@ public class ManualGateTests
         });
     }
 
-    [Fact]
-    public void A_captcha_and_countdown_page_with_no_file_link_is_a_gate()
+    [Theory]
+    [InlineData("frdl-my-gate-2026-12-13.html")]      // h-captcha widget, #countdown, input[name=captcha]
+    [InlineData("usersdrive-gate-2026-12-13.html")]   // cf-turnstile widget, #countdown. captcha word: none
+    [InlineData("up-4ever-gate-2026-12-13.html")]     // no widget; a wait control and a form
+    public void A_real_gate_page_is_a_gate(string fixture)
     {
-        Assert.True(ManualGate.Matches(GatePage, "https://frdl.io/page/x"));
+        Assert.True(ManualGate.Matches(Real(fixture), "https://host.example/page/x"), fixture);
+    }
+
+    [Fact]
+    public void The_one_real_gate_page_with_no_structural_evidence_is_not_detected_and_that_is_known()
+    {
+        // nitroflare's body carries one table cell reading "Captcha request" and no captcha element, no countdown and
+        // no wait control. Catching it would need a word match, and these pages carry the word in advertising too
+        // (up-4ever's premium block says "no captchas", "no countdowns"). Left undetected on purpose: a page wrongly
+        // called a gate sends the person to a browser for a file we could have fetched. Recorded here so the next
+        // person sees the limit rather than discovering it.
+        Assert.False(ManualGate.Matches(Real("nitroflare-gate-2026-12-13.html"), "https://nitroflare.com/view/X"));
+    }
+
+    [Fact]
+    public void The_servers_own_page_is_never_a_gate()
+    {
+        // The page the app must keep fetching. Zero captcha, countdown, turnstile or sitekey hits in the real body.
+        Assert.False(ManualGate.Matches(Real("arabseed-direct-2026-12-13.html"), "https://d.arabseed.top/yddi1ougttan"));
+    }
+
+    [Fact]
+    public void The_site_own_download_page_is_not_a_gate_even_though_it_carries_a_countdown_panel()
+    {
+        // Measured: the site's own download pages carry <div class="as-countdown-panel" id="asCountdownPanel">, so a
+        // wait control alone would call our own page a gate. Its server tiles are what exclude it.
+        foreach (var name in new[] { "clayface.film-download.html", "clayface.dl-countdown.html", "clayface.dl-after-countdown.html" })
+        {
+            var body = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", name));
+            Assert.False(ManualGate.Matches(body, "https://m.myseed.tv/download/film/", "https://m.myseed.tv/"), name);
+        }
     }
 
     [Fact]
     public void A_page_that_still_offers_a_file_is_not_a_gate()
     {
-        const string withFile = "<html><body><div class=\"g-recaptcha\"></div><p>please wait</p>"
+        const string withFile = "<html><body><div class=\"g-recaptcha\" data-sitekey=\"x\"></div><p>please wait</p>"
             + "<a href=\"https://cdn.example.test/v/film.mp4\">download</a></body></html>";
         Assert.False(ManualGate.Matches(withFile, "https://frdl.io/page/x"));
-    }
-
-    [Fact]
-    public void The_site_own_download_page_is_not_a_gate()
-    {
-        // The page we can read must never be classified as needing the person.
-        var body = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "clayface.film-download.html"));
-        Assert.False(ManualGate.Matches(body, "https://m.myseed.tv/download/film/"));
     }
 
     [Fact]

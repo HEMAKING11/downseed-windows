@@ -679,7 +679,7 @@ public sealed class Gateway
             // the page. A gate is never a download attempt and never a "no file here".
             bool NeedsThePerson()
             {
-                if (!ManualGate.Matches(LastFailurePage, LastFailureUrl)) return false;
+                if (!ManualGate.Matches(LastFailurePage, LastFailureUrl, site)) return false;
                 LastManual ??= new ManualOffer(LastFailureUrl, mirror.ServerLabel, mirror.ServerHost,
                     "this server answers with a check meant for a person, so the file is not ours to fetch");
                 manualCount++;
