@@ -161,6 +161,12 @@ public sealed record DownloadRow
     public TimeSpan? TimeRemaining { get; init; }
     /// <summary>0..1, or NaN when the size is not known.</summary>
     public double Progress { get; init; }
+    /// <summary>
+    /// The server this row is downloading from, by the name the page gives it, when it is not the recommended one.
+    /// Empty for the recommended server. A fact about the row, not a reason: the newest reason replaces the last
+    /// one, and this has to outlive that.
+    /// </summary>
+    public string OnServer { get; init; } = "";
 
     /// <summary>Arabic, ready to show: the state sentence, with the retry countdown when there is one.</summary>
     public string StatusLine { get; init; } = "";
@@ -368,6 +374,12 @@ public interface IDownloadEngine : IAsyncDisposable
     void ApplySettings(EngineSettings settings);
 
     void SetLinkResolver(ILinkResolver? resolver);
+
+    /// <summary>
+    /// The page's other servers, walked when a mirror says the file is not there. Null means no mirror walking:
+    /// a refused link is then a refused link, as before.
+    /// </summary>
+    void SetMirrorSource(IMirrorSource? mirrors);
 }
 
 /// <summary>The answer to a request to save a blocked row somewhere else. Ok false means nothing changed.</summary>

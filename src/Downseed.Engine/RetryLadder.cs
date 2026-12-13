@@ -41,6 +41,11 @@ public static class RetryLadder
     /// ever was asked for ever.
     /// </summary>
     public const int MaxRangeLostStops = 2;
+    /// <summary>
+    /// How many times one row may move to another server for the same file. The page lists a handful; this is the
+    /// ceiling that stops a page whose list keeps growing from turning one download into an evening of walking.
+    /// </summary>
+    public const int MaxMirrorSwitches = 8;
     /// <summary>No byte for this long and the job stops waiting by itself: paused with every byte kept, never failed.</summary>
     public const double GiveUpAfterSeconds = 72 * 3600;
     /// <summary>A connection that died before carrying a byte is not a file that needs a long rest.</summary>

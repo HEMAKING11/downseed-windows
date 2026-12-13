@@ -18,7 +18,13 @@ namespace Downseed.Engine;
 /// the rounding falls the other way.
 /// </para>
 /// </param>
-public sealed record MirrorOffer(string DirectUrl, string Host, string DisplayName, string SizeText, long SizeBytes);
+/// <remarks>
+/// <paramref name="Referer"/> is the sixth member and the one the site lane's copy did not carry. It is defaulted so
+/// their five-argument construction still compiles: empty means the row keeps the page address it already carries,
+/// which is what every mirror on this site wants. It is positional because the engine's own tests name all six, and a
+/// duplicate type missing a member the engine consumes is exactly the collision this one file exists to resolve.
+/// </remarks>
+public sealed record MirrorOffer(string DirectUrl, string Host, string DisplayName, string SizeText, long SizeBytes, string Referer = "");
 
 /// <summary>Why a mirror call ended the way it did.</summary>
 public enum MirrorOutcome

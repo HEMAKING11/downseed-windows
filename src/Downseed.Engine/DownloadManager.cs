@@ -49,6 +49,7 @@ public sealed class DownloadManager : IDownloadEngine
 
     private EngineSettings _settings;
     private ILinkResolver? _resolver;
+    private IMirrorSource? _mirrors;
     private CancellationTokenSource? _loopCts;
     private Task? _loop;
     private DateTimeOffset _lastSave = DateTimeOffset.MinValue;
@@ -153,6 +154,7 @@ public sealed class DownloadManager : IDownloadEngine
     public string QueueNote { get; private set; } = "";
 
     public void SetLinkResolver(ILinkResolver? resolver) => _resolver = resolver;
+    public void SetMirrorSource(IMirrorSource? mirrors) => _mirrors = mirrors;
 
     public void ApplySettings(EngineSettings settings)
     {
@@ -1620,7 +1622,12 @@ public sealed class DownloadManager : IDownloadEngine
             }
             job.LastByteAt = Now();
             job.LastProgressAt = Now();
-            Diag(job, "attempt", "starting on " + HostOf(job.Url) + (job.Url.Length > 0 ? "" : " (no link yet)") + ", from " + job.BytesDone + " bytes");
+            // A row with no address is one whose link was cleared after a refusal, so the page it came from is the
+            // only host there is. Saying so is not decoration: an empty host in this line reads like a corrupted
+            // address, and it cost a night of looking for one.
+            Diag(job, "attempt", "starting on "
+                                 + (job.Url.Length > 0 ? HostOf(job.Url) : "the page " + HostOf(job.PageUrl ?? "") + " (no link yet)")
+                                 + ", from " + job.BytesDone + " bytes");
             job.LastBytes = job.BytesDone;
             lock (job.Sync) job.Samples.Clear();
             Notify(job);
@@ -1697,7 +1704,7 @@ public sealed class DownloadManager : IDownloadEngine
                 }
                 else
                 {
-                    HandleFailure(job, Classify(e, job));
+                    await HandleFailureAsync(job, Classify(e, job), ct).ConfigureAwait(false);
                 }
             }
         }
@@ -1791,6 +1798,9 @@ public sealed class DownloadManager : IDownloadEngine
     {
         if (string.IsNullOrWhiteSpace(job.Url))
             job.Url = await FreshLinkAsync(job, ct).ConfigureAwait(false);
+        // The host this row starts on is the first one tried, so a walk never comes back to it.
+        if (job.Url.Length > 0 && !job.TriedHosts.Contains(HostOf(job.Url), StringComparer.OrdinalIgnoreCase))
+            job.TriedHosts.Add(HostOf(job.Url));
         // A fresh link can name a host that asked for time while the row waited for it: the start-of-run check had
         // no address to look at then, so it is made here, before the first request.
         if (_notBefore.TryGetValue(HostOf(job.Url), out var heldUntil) && heldUntil > Now())
@@ -2638,7 +2648,7 @@ public sealed class DownloadManager : IDownloadEngine
         return false;
     }
 
-    private void HandleFailure(Job job, EngineException e)
+    private async Task HandleFailureAsync(Job job, EngineException e, CancellationToken ct)
     {
         // Whatever happens below, this row is not using the probe turn any more. Only a busy answer keeps it,
         // because the row that was told to wait is still the one that will ask next.
@@ -2701,6 +2711,12 @@ public sealed class DownloadManager : IDownloadEngine
             SaveNow(flush: true);
             return;
         }
+
+        // The page offers other servers for the same file, and this one says the file is not on it. That is not a
+        // link having a bad minute and it is not a file that changed: it is a server to leave. It is decided here,
+        // before the zero-byte budget below, because otherwise a mirror that answers 404 spends the row's three
+        // attempts and the row ends saying no byte ever arrived while three servers still had the file.
+        if (IsMirrorGone(e) && await TrySwitchMirrorAsync(job, now, ct).ConfigureAwait(false)) return;
 
         // A transfer that has never received a byte is not a link having a bad minute: it is a link that does not
         // work. Three attempts with nothing at all, and the row stops with the reason instead of sitting in
@@ -2916,6 +2932,109 @@ public sealed class DownloadManager : IDownloadEngine
         // A dropped connection or a ceiling: the long ladder, which repeats its last rung for as long as the
         // job makes no progress, and only the give-up clock ends the wait.
         CountFailedAttempt(job, "dropped", e.Why, now);
+    }
+
+    /// <summary>
+    /// Does this failure mean "this server does not have the file", as opposed to a bad minute or a changed file?
+    ///
+    /// Gone is a 404 or a 410 from the host, or a body that is plainly not the file - a web page, JSON, or text
+    /// where a container should be. Those are the shapes a mirror gives when the object is not on it. Everything
+    /// else keeps its own meaning: a timeout or a 5xx is transient and must never cost the row its place on this
+    /// server, a challenge stops the row, and a compressed archive or a truncated body is a wrong file rather than
+    /// an absent one, so it stays where it is.
+    /// </summary>
+    private static bool IsMirrorGone(EngineException e) => e switch
+    {
+        RefusedException { Status: 404 or 410 } => true,
+        BadCopyException { Code: "html_page" or "json" or "text" } => true,
+        _ => false,
+    };
+
+    /// <summary>
+    /// Move this row to the next server the page lists for the same file. Returns false when there is nowhere to
+    /// go, and then the caller carries on with its own ending.
+    ///
+    /// The switch is deliberately not a retry: it spends no drop, no link pass and no refresh, the new server gets
+    /// its own three attempts with no byte, and it happens at once rather than on a ladder rung. What it does not
+    /// do is decide about the bytes - the start path does that, by comparing the new host's validator and length
+    /// with what the record holds, so a mirror serving the same file with the same date continues where the old
+    /// one stopped, and a mirror that does not match starts the part again.
+    /// </summary>
+    private async Task<bool> TrySwitchMirrorAsync(Job job, DateTimeOffset now, CancellationToken ct)
+    {
+        if (_mirrors is null || job.PageUrl is null || job.Url.Length == 0) return false;
+        if (job.MirrorSwitches >= RetryLadder.MaxMirrorSwitches) return false;
+
+        MirrorResult result;
+        try
+        {
+            result = await _mirrors.NextMirrorAsync(job.PageUrl, job.Quality, job.TriedHosts, ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            // A source that throws has not said the servers were tried. The row keeps the reason it already has and
+            // the caller ends it the ordinary way.
+            return false;
+        }
+
+        if (result.Outcome == MirrorOutcome.PageUnreadable)
+        {
+            // Nobody knows whether the other servers hold the file, so the row must not claim they were tried. It
+            // keeps the refusal it has, which is the truth about the server it was on.
+            Diag(job, "retarget", "the page could not be read again; staying on this server's answer");
+            return false;
+        }
+
+        var next = result.Offer;
+        if (result.Outcome != MirrorOutcome.Found || next is null || next.DirectUrl.Length == 0)
+        {
+            // Every server the page lists has been tried. The row says so with the count, keeps whatever bytes it
+            // has, and does not pretend this was a network problem.
+            job.State = DownloadState.Failed;
+            job.NoteCode = "all_mirrors_tried";
+            job.NoteWhy = "";
+            job.NoteSentence = Arabic.Sentence("all_mirrors_tried", ("tried", job.TriedHosts.Count.ToString()));
+            job.UserPaused = false;
+            job.AutoAt = default;
+            job.RetryAt = default;
+            Diag(job, "gave-up", "every server the page lists has been tried: " + job.TriedHosts.Count);
+            Notify(job);
+            SaveNow(flush: true);
+            return true;
+        }
+
+        // The server being left gives up any turn it held to probe its host, and the new one starts from its own
+        // profile - it may not honour ranges, in which case the mode changes with the switch.
+        _breaker.ReleaseProbeIfHeld(HostOf(job.Url), job.Id);
+        string from = job.OnServer.Length > 0 ? job.OnServer : HostOf(job.Url);
+        if (!job.TriedHosts.Contains(next.Host, StringComparer.OrdinalIgnoreCase)) job.TriedHosts.Add(next.Host);
+        job.MirrorSwitches++;
+        job.Url = next.DirectUrl;
+        if (next.Referer.Length > 0) job.Referer = next.Referer;
+        job.OnServer = next.DisplayName.Length > 0 ? next.DisplayName : next.Host;
+        // A different server is not a different file: the change counters belong to one host's validator, and
+        // leaving them would make the next attempt read as "the file changed twice" and stop the row.
+        job.ChangesSeen = 0;
+        job.StaleTwice = false;
+        // The address that just said 404 must not make the new host's first 404 read as "gone twice".
+        job.LastGoneUrl = "";
+        job.LastGoneStatus = 0;
+        job.ZeroByteAttempts = 0;
+        job.NoteCode = "mirror_moved";
+        job.NoteWhy = "";
+        job.NoteSentence = Arabic.Sentence("mirror_moved", ("from", from), ("to", job.OnServer));
+        job.State = DownloadState.Retrying;
+        job.WaitingOn = Ladder.Retry;
+        job.RetryAt = now;
+        job.UserPaused = false;
+        Diag(job, "retarget", "the server said the file is not there; moving to the next one the page lists");
+        Notify(job);
+        SaveNow();
+        return true;
     }
 
     /// <summary>
