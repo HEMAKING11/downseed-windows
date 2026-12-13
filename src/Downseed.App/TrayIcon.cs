@@ -116,6 +116,14 @@ internal sealed class TrayIcon : ITrayIcon
     /// <summary>The popup menu while it is up, so a proof can measure it from another thread.</summary>
     internal IntPtr LastMenu { get; private set; }
 
+    /// <summary>
+    /// What the menu proof saw, in words that survive the call: whether the icon's own handler ran at all, what
+    /// TrackPopupMenu returned and with what error, and what GetMenuItemRect said when the measurement failed.
+    /// The popup closes in microseconds when it cannot open, so a watcher polling for LastMenu cannot tell "never
+    /// created" from "created and gone"; this can.
+    /// </summary>
+    internal string MenuProof { get; private set; } = "not attempted";
+
     /// <summary>Where the icon really is, straight from the shell. False when it is not in the notification area.</summary>
     internal bool TryGetRect(out RECT rect)
     {
@@ -184,6 +192,12 @@ internal sealed class TrayIcon : ITrayIcon
         watcher.Start();
         PostCallback(WM_RBUTTONUP);
         done.Wait(TimeSpan.FromSeconds(9));
+        if (!measured)
+        {
+            // The last error here is from the failed GetMenuItemRect, which is the one that says whether the menu
+            // existed to be measured.
+            MenuProof += "; rect err=" + Marshal.GetLastWin32Error() + " lastMenu=" + (LastMenu == IntPtr.Zero ? "0" : "set");
+        }
         menu = found;
         return measured;
     }
@@ -287,7 +301,9 @@ internal sealed class TrayIcon : ITrayIcon
             // The foreground call is what makes the popup close when the person clicks elsewhere.
             SetForegroundWindow(_hwnd);
             LastMenu = menu;
+            MenuProof = "handler ran; track started";
             var chosen = TrackPopupMenu(menu, TPM_RETURNCMD, point.X, point.Y, 0, _hwnd, IntPtr.Zero);
+            MenuProof = "handler ran; track=" + chosen + " err=" + Marshal.GetLastWin32Error();
             LastMenu = IntPtr.Zero;
             PostMessage(_hwnd, WM_NULL, IntPtr.Zero, IntPtr.Zero);
             if (chosen == IdOpen) OpenRequested?.Invoke(this, EventArgs.Empty);
@@ -408,7 +424,7 @@ internal sealed class TrayIcon : ITrayIcon
     [DllImport("user32.dll")]
     private static extern bool DestroyMenu(IntPtr menu);
 
-    [DllImport("user32.dll")]
+    [DllImport("user32.dll", SetLastError = true)]
     private static extern int TrackPopupMenu(IntPtr menu, uint flags, int x, int y, int reserved, IntPtr hwnd, IntPtr rect);
 
     [DllImport("user32.dll")]
@@ -423,7 +439,7 @@ internal sealed class TrayIcon : ITrayIcon
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
     private static extern int Shell_NotifyIconGetRect(ref NOTIFYICONIDENTIFIER id, out RECT rect);
 
-    [DllImport("user32.dll")]
+    [DllImport("user32.dll", SetLastError = true)]
     private static extern bool GetMenuItemRect(IntPtr hwnd, IntPtr menu, uint item, out RECT rect);
 
     [DllImport("user32.dll")]

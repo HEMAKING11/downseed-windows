@@ -555,7 +555,8 @@ public sealed partial class ShellView : UserControl
             },
             out var menuRect);
         Diag.Log("tray-mock: menu=" + (menu ? "shown" : "missing") + " rect="
-            + (menu ? menuRect.Left + "," + menuRect.Top + "," + menuRect.Right + "," + menuRect.Bottom : "none"));
+            + (menu ? menuRect.Left + "," + menuRect.Top + "," + menuRect.Right + "," + menuRect.Bottom : "none")
+            + " proof=" + tray.MenuProof);
 
         // The icon leaves, and the shell says it is gone. Last, because everything above needs it present.
         tray.RemoveIcon();
