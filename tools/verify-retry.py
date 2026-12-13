@@ -142,6 +142,9 @@ def main() -> int:
         if not (ok_bright and ok_p50):
             print("A FAIL here means the brush did not reach the glyph, or the glyph's coverage dropped:")
             print("check that the after still was captured with the tone applied and that nothing else moved.")
+            # A check that prints FAIL and exits 0 is not a check: the job went green on a pair that did not
+            # change at all, and the only reason anyone noticed is that the numbers were printed beside it.
+            return 1
     return 0
 
 
