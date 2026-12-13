@@ -219,6 +219,7 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
             new("pause", "row.pause", _row.CanPause),
             new("resume", "row.resume", _row.CanResume),
             new("retry", "row.retry", _row.CanRetry),
+            new("restart", "row.restart", CanAnswerRestart),
             new("redownload", "row.redownload", _row.State == DownloadState.Done && !FileGone),
             new("openfile", "row.openFile", _row.State == DownloadState.Done, SeparatorBefore: true),
             new("folder", "row.openFolder", true),
@@ -240,6 +241,14 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     /// A refusal, an expired link and a browser challenge are not proof either, and a challenge is not
     /// something to route around. It is a choice, never a silent swap.
     /// </summary>
+    /// <summary>
+    /// The row stopped because the server will not continue the file, so there are two real answers and the
+    /// person is the one who gives one: keep the bytes already saved and resume from them, or erase them and
+    /// start at zero. A plain pause or a plain failure has one answer (resume, retry) and does not ask.
+    /// The three codes are the engine's own: range_lost, range_restart_cost, range_lost_spent.
+    /// </summary>
+    public bool CanAnswerRestart => _row.CanResume && _row.ReasonCode is "range_lost" or "range_restart_cost" or "range_lost_spent";
+
     public bool CanPickAnotherQuality => _row.PageUrl.Length > 0 && _row.State is DownloadState.Failed or DownloadState.Paused
         && _row.ReasonCode is "file_gone_404" or "file_gone_410";
 

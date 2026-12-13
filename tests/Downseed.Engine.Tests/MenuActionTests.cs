@@ -55,4 +55,32 @@ public class MenuActionTests
             + ". The view model says the row can be cancelled, the handler has a case for it, and no control sends "
             + "it, so a row stuck in Verifying can only be cleared by restarting the app.");
     }
+    /// <summary>
+    /// A row the server will not continue has two real answers and the person gives one of them: keep the bytes,
+    /// or start over. A plain pause has one answer, and the menu must not ask a question with nothing behind it.
+    /// </summary>
+    [Fact]
+    public void ARowStoppedByAServerThatWillNotContinue_OffersTheRestartQuestion()
+    {
+        DownloadRow Make(string code) => new()
+        {
+            Id = "r2",
+            Title = "مسلسل الهيبة S04E02",
+            Quality = "1080p",
+            State = DownloadState.Paused,
+            StatusKey = "paused",
+            ReasonCode = code,
+            CanResume = true,
+            CanRetry = true,
+        };
+
+        var stopped = new DownloadRowVm(Make("range_lost"), new Text(UiLanguage.Arabic));
+        Assert.True(stopped.CanAnswerRestart, "a range-lost row is the row this question exists for");
+        Assert.Contains(stopped.MenuActions(), e => e.Action == "restart" && e.Enabled);
+
+        var plain = new DownloadRowVm(Make("user_pause"), new Text(UiLanguage.Arabic));
+        Assert.False(plain.CanAnswerRestart, "a pause the person made is not a question about bytes");
+        // The entry stays in the list, disabled, the way pause and resume do for a row that cannot take them.
+        Assert.DoesNotContain(plain.MenuActions(), e => e.Action == "restart" && e.Enabled);
+    }
 }

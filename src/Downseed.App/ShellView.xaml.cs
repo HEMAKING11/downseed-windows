@@ -380,6 +380,7 @@ public sealed partial class ShellView : UserControl
         PageSummary.Text = active > 0 ? _text.ActiveCount(active, (long)speed) : _text.DownloadCount(total);
 
         SidebarStats.Text = FreeSpaceText();
+        UpdateBulkActions();
     }
 
     private string FreeSpaceText()
@@ -423,6 +424,15 @@ public sealed partial class ShellView : UserControl
         NavSettingsText.Text = _text["nav.settings"];
 
         DownloadsTitle.Text = _text["downloads.title"];
+        BulkPauseAll.Content = _text["bulk.pauseAll"];
+        BulkResumeAll.Content = _text["bulk.resumeAll"];
+        BulkClearFinished.Content = _text["bulk.clearFinished"];
+        AutomationProperties.SetName(BulkPauseAll, _text["bulk.pauseAll"]);
+        AutomationProperties.SetName(BulkResumeAll, _text["bulk.resumeAll"]);
+        AutomationProperties.SetName(BulkClearFinished, _text["bulk.clearFinished"]);
+        ToolTipService.SetToolTip(BulkPauseAll, _text["bulk.pauseAll"]);
+        ToolTipService.SetToolTip(BulkResumeAll, _text["bulk.resumeAll"]);
+        ToolTipService.SetToolTip(BulkClearFinished, _text["bulk.clearFinished"]);
         LinkBox.PlaceholderText = _text["paste.placeholder"];
         ScanButton.Content = _scanning ? _text["paste.scanning"] : _text["paste.scan"];
 
@@ -2454,6 +2464,9 @@ public sealed partial class ShellView : UserControl
             case "retry":
                 await _engine.RetryAsync(vm.Id);
                 break;
+            case "restart":
+                await RestartPromptAsync(vm);
+                break;
             case "cancel":
                 await _engine.CancelAsync(vm.Id, deleteBytes: false);
                 break;
@@ -2485,6 +2498,115 @@ public sealed partial class ShellView : UserControl
                 await RedownloadAsync(vm);
                 break;
         }
+    }
+
+    // ---- the whole queue: the restart question and the three bulk commands --------------------------
+
+    /// <summary>
+    /// What each bulk command is allowed to touch, read from the rows on screen. A command with nothing to act on
+    /// is disabled rather than hidden: a control that appears and disappears is one a keyboard has to hunt for.
+    /// </summary>
+    private void UpdateBulkActions()
+    {
+        var running = _rows.Any(r => r.Row.State is DownloadState.Running or DownloadState.Queued or DownloadState.Retrying);
+        var parked = _rows.Any(r => r.Row.State == DownloadState.Paused);
+        var finished = _rows.Any(r => r.Row.State is DownloadState.Done or DownloadState.Canceled or DownloadState.Failed);
+        BulkPauseAll.IsEnabled = running;
+        BulkResumeAll.IsEnabled = parked;
+        BulkClearFinished.IsEnabled = finished;
+    }
+
+    private async void BulkPauseAll_Click(object sender, RoutedEventArgs e)
+    {
+        // A row whose server cannot resume is left running, and the line names it: a pause that silently threw a
+        // transfer's progress away is worse than one that left the row alone and said so.
+        var result = await _engine.PauseAllAsync();
+        Diag.Log("bulk: pause affected=" + result.Affected + " skipped=" + result.Skipped);
+        ReportBulk(result, "bulk.paused", "bulk.pausedSkipped");
+    }
+
+    private async void BulkResumeAll_Click(object sender, RoutedEventArgs e)
+    {
+        // A row parked on a clock keeps its place and is not dragged forward: it is already on its way back.
+        var result = await _engine.ResumeAllAsync();
+        Diag.Log("bulk: resume affected=" + result.Affected + " skipped=" + result.Skipped);
+        ReportBulk(result, "bulk.resumed", "bulk.resumedSkipped");
+    }
+
+    private async void BulkClearFinished_Click(object sender, RoutedEventArgs e)
+    {
+        // Nothing is deleted, and the line says how many part files stayed, because those bytes are the only thing
+        // a retry can use and a person who clears the list should not have to guess what it cost.
+        var result = await _engine.ClearFinishedAsync();
+        Diag.Log("bulk: clear affected=" + result.Affected + " partsKept=" + result.PartsKept);
+        var sentence = result.Affected == 0
+            ? _text["bulk.nothing"]
+            : result.PartsKept > 0
+                ? string.Format(_text["bulk.clearedParts"], result.Affected, result.PartsKept)
+                : string.Format(_text["bulk.cleared"], result.Affected);
+        SayLine(sentence);
+    }
+
+    private void ReportBulk(BulkResult result, string plainKey, string skippedKey)
+    {
+        string sentence;
+        if (result.Affected == 0 && result.Skipped == 0) sentence = _text["bulk.nothing"];
+        else if (result.Skipped > 0)
+            sentence = string.Format(_text[skippedKey], result.Affected, TitleOf(result.FirstSkippedId));
+        else sentence = string.Format(_text[plainKey], result.Affected);
+        SayLine(sentence);
+    }
+
+    /// <summary>The row's title, for a sentence that has to name the one row a bulk command left alone.</summary>
+    private string TitleOf(string id)
+    {
+        if (id.Length == 0) return "";
+        var row = _rows.FirstOrDefault(r => r.Id == id);
+        return row is null ? "" : row.Row.Title;
+    }
+
+    /// <summary>One sentence under the folder line, said out loud as well as drawn: the region is already live.</summary>
+    private void SayLine(string sentence)
+    {
+        BatchNote.Text = sentence;
+        BatchNote.Visibility = Visibility.Visible;
+        Say(BatchNote);
+    }
+
+    /// <summary>
+    /// The question a row stopped by a server that will not continue it has to ask: keep the bytes on the disk, or
+    /// erase them and start over. Keeping is the primary and the default button, because those bytes are the only
+    /// thing a resume can use, and starting over throws away work the person may not know they are losing.
+    /// </summary>
+    private async Task RestartPromptAsync(DownloadRowVm vm)
+    {
+        var row = vm.Row;
+        var bytes = row.BytesDone > 0 ? Fmt.Size(row.BytesDone, _text.Language) : _text["row.unknownSize"];
+        var dialog = new ContentDialog
+        {
+            XamlRoot = Root.XamlRoot,
+            FlowDirection = Root.FlowDirection,
+            Title = _text["restart.title"],
+            Content = new TextBlock
+            {
+                Text = string.Format(_text["restart.body"], bytes),
+                TextWrapping = TextWrapping.Wrap,
+                FontSize = 13,
+            },
+            PrimaryButtonText = _text["restart.keep"],
+            SecondaryButtonText = _text["restart.over"],
+            CloseButtonText = _text["restart.cancel"],
+            DefaultButton = ContentDialogButton.Primary,
+        };
+        StyleDialog(dialog);
+        var answer = await dialog.ShowAsync();
+        if (answer == ContentDialogResult.None) return;
+        var keep = answer == ContentDialogResult.Primary;
+        Diag.Log("restart: keep=" + keep + " state=" + row.State + " bytes=" + row.BytesDone);
+        var result = await _engine.RestartAsync(row.Id, keep);
+        Diag.Log("restart: ok=" + result.Ok + " code=" + result.Code + " kept=" + result.Kept);
+        var sentence = result.Ok ? _text[keep ? "restart.kept" : "restart.startedOver"] : result.ReasonArabic;
+        if (sentence.Length > 0) SayLine(sentence);
     }
 
     private void OpenFolder(DownloadRowVm vm)

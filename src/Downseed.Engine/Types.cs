@@ -249,6 +249,29 @@ public interface IDownloadEngine : IAsyncDisposable
     Task CancelAsync(string id, bool deleteBytes);
     Task RemoveAsync(string id, bool keepFile);
 
+    /// <summary>
+    /// The person's answer to the restart prompt: keep the bytes already on the disk, or start the file over.
+    /// Keeping resumes from what is there; starting over erases it and begins at zero, and the row keeps its id
+    /// and its place in the queue either way.
+    /// </summary>
+    Task<RestartResult> RestartAsync(string id, bool keepBytes);
+
+    /// <summary>
+    /// Pause everything a pause cannot hurt. A row running on a server that cannot resume is left alone, because
+    /// pausing it throws its progress away; the first row left is named in the result. <paramref name="system"/>
+    /// is the machine's own pause and takes every row, which come back as interrupted rather than as a pause.
+    /// </summary>
+    Task<BulkResult> PauseAllAsync(bool system = false);
+
+    /// <summary>Resume every row waiting for a press. A row parked on a clock keeps its place and is not forced.</summary>
+    Task<BulkResult> ResumeAllAsync();
+
+    /// <summary>
+    /// Take the finished rows out of the list. No file is deleted, and the parts left behind are counted so the
+    /// window can say how many stayed.
+    /// </summary>
+    Task<BulkResult> ClearFinishedAsync();
+
     /// <summary>Flush the queue, stop every worker, keep the part files.</summary>
     Task ShutdownAsync();
 
