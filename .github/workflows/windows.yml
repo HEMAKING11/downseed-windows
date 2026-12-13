@@ -304,6 +304,40 @@ jobs:
             shots/retry-tone/retry-tone-after.png
           if-no-files-found: warn
 
+  perf:
+    # Fifty rows from a loopback server, timed. Fixtures only: no site, no network. The job asserts that all fifty
+    # finish and prints the numbers; it does not assert a duration, because a time on a hosted runner is not a promise.
+    needs: gates
+    if: ${{ inputs.mode == 'perf' }}
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Publish app
+        run: dotnet publish src/Downseed.App/Downseed.App.csproj -c Release -r win-x64 -p:Platform=x64 -o publish --nologo
+
+      - name: Fifty rows, timed
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:GITHUB_WORKSPACE 'shots\perf'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $env:DOWNSEED_DIAG = $dir
+          $exe = (Resolve-Path publish\Downseed.exe).Path
+          $p = Start-Process -FilePath $exe -ArgumentList @('--shot', 'perf', '--shots', $dir, '--lang', 'ar') -PassThru
+          if (-not $p.WaitForExit(420000)) { $p.Kill(); throw 'the perf run was killed at 420s' }
+          Write-Host ("exit code: {0}" -f $p.ExitCode)
+          $log = Join-Path $dir 'downseed-shot.log'
+          if (-not (Test-Path $log)) { throw 'no app log written' }
+          $lines = Get-Content $log | Where-Object { $_ -match 'perf:|launched; shot' }
+          $lines | ForEach-Object { Write-Host ($_ -replace '[A-Za-z]:\\[^\s"]+', '<path>') }
+          $done = ($lines | Select-String -Pattern 'done=(\d+)').Matches
+          if (-not $done -or [int]$done[0].Groups[1].Value -ne 50) { throw 'fifty rows were added and not all finished' }
+
   build:
     # A shots or engine-tests dispatch must not also buy the full build: one dispatch, one job.
     needs: gates

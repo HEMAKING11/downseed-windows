@@ -188,6 +188,20 @@ public sealed partial class ShellView : UserControl
             return;
         }
 
+        if (App.ShotPath == "perf" && App.ShotsDir is { Length: > 0 } perfDir)
+        {
+            try
+            {
+                await PerfMockAsync(perfDir);
+            }
+            catch (Exception ex)
+            {
+                Diag.Log("PERF FAILED: " + ex);
+                Application.Current.Exit();
+            }
+            return;
+        }
+
         if (App.ShotPath == "retry-tone" && App.ShotsDir is { Length: > 0 } toneDir)
         {
             try
@@ -2602,6 +2616,58 @@ public sealed partial class ShellView : UserControl
     /// the app raises LiveRegionChanged on the element that changed, so the app does the raising here and a UIA
     /// client in the job log is what counts the events - this method only drives the states and says when.
     /// </summary>
+    /// <summary>
+    /// Fifty rows against a loopback server, timed from the last press to the last finished file. Fixtures only: no
+    /// site, no network, nothing but this machine's own disk and the engine's queue. The numbers are the measurement;
+    /// the only assertion is that all fifty finish, because a time is this runner's and not a promise.
+    /// </summary>
+    private async Task PerfMockAsync(string dir)
+    {
+        Directory.CreateDirectory(dir);
+        using var server = new LoopbackMany();
+        _engine.SetLinkResolver(_site);
+        _engine.ApplySettings(_settings);
+        await _engine.StartAsync();
+        Diag.Log("perf: server=loopback port=" + server.Port + " files=50 bytes=" + server.Length
+            + " atOnce=" + _settings.FilesAtOnce);
+
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var added = new List<string>();
+        for (var i = 0; i < 50; i++)
+        {
+            var row = await _engine.AddAsync(new DownloadRequest
+            {
+                Url = server.UrlFor(i),
+                Title = "perf-" + (i + 1),
+                Folder = _settings.Folder,
+            });
+            added.Add(row.Id);
+        }
+        var addedMs = clock.ElapsedMilliseconds;
+
+        var deadline = DateTimeOffset.Now.AddMinutes(6);
+        while (DateTimeOffset.Now < deadline)
+        {
+            var rows = _engine.Rows.Where(r => added.Contains(r.Id)).ToList();
+            var finished = rows.Count(r => r.State is DownloadState.Done or DownloadState.Failed);
+            if (finished == added.Count) break;
+            await Task.Delay(100);
+        }
+        clock.Stop();
+
+        var final = _engine.Rows.Where(r => added.Contains(r.Id)).ToList();
+        var done = final.Count(r => r.State == DownloadState.Done);
+        var failed = final.Count(r => r.State == DownloadState.Failed);
+        var saved = Directory.Exists(_settings.Folder)
+            ? Directory.GetFiles(_settings.Folder, "perf-*").Length
+            : 0;
+        Diag.Log("perf: rows=50 done=" + done + " failed=" + failed + " files=" + saved
+            + " addedMs=" + addedMs + " totalMs=" + clock.ElapsedMilliseconds
+            + " requests=" + server.Requests);
+        await _engine.ShutdownAsync();
+        Application.Current.Exit();
+    }
+
     private async Task AnnounceMockAsync(string dir)
     {
         Directory.CreateDirectory(dir);
