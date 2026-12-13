@@ -18,6 +18,7 @@ public sealed partial class ShellView
     private const string ReviewTag = "review";
 
     private TextBlock? _reviewCaption;
+    private TextBlock? _reviewNote;
 
     private async Task SeedReviewAsync(string dir)
     {
@@ -25,46 +26,34 @@ public sealed partial class ShellView
         SizeWindow();
         ShowPage("downloads");
 
-        var frames = new List<(string Caption, Action Draw)>
+        var frames = new List<(string Caption, string Note, Action Draw)>
         {
-            ("(أ) — اللي موجود دلوقتي: الجملة لوحدها، مفيش زر ولا أيقونة.", () =>
+            ("(أ) — اللي موجود دلوقتي: الجملة لوحدها، مفيش زر ولا أيقونة.", "", () =>
             {
                 SeedNeedsPerson("a");
                 Decorate("a", hideAction: true);
             }),
-            ("(ب) — اللي لسه محتاج موافقة: نفس الجملة، وجنبها زر «افتح اللينك».", () =>
+            ("(ب) — اللي لسه محتاج موافقة: نفس الجملة، وجنبها زر «افتح اللينك».", "", () =>
             {
                 SeedNeedsPerson("b");
                 Decorate("b", openLink: true);
             }),
-            ("مقترح — قبل أول بايت: الرقم اللي بيتحرك هو الثواني، وجنبه السيرفر اللي بنجرّبه.", () =>
-            {
-                SeedExtraction();
-                Decorate("e1", middle: _text["review.serverOf"]);
-            }),
-            ("مقترح — بعد ٢٠ ثانية على نفس السيرفر: كلمة «بطيء» هي اللي بتظهر، مش الرقم.", () =>
-            {
-                SeedExtraction();
-                Decorate("e1", middle: _text["review.slow"]);
-            }),
-            ("مقترح — السيرفر رفض: العدّ بيتنازل، ورقم المحاولة مش رقم السيرفر.", () =>
-            {
-                SeedRetry();
-                Decorate("r1", middle: _text["review.retry"]);
-            }),
-            ("أول ما البايتات تبدأ: النسبة والسرعة والباقي، والبار هو اللي بيتحرك.", () => SeedDownloading()),
-            ("متوقف بأمرك: كلمة واحدة في مكان الأرقام، والزر «أكمل».", () => SeedPaused()),
-            ("أول مرة: الخانة اللي بتقول إيه اللي ينفع يتلزق.", () => RefreshEmptyState()),
-            ("(404) ده رقم من السيرفر، اللي بيقرا مش محتاجه.", () => SeedReason("c1", "file_gone_404")),
-            ("«الخادم» هنا، و«السيرفر» في باقي الشاشة — والجملة فصحى وسط كلام مصري.", () => SeedReason("c2", "wrong_file")),
-            ("«لم يكن ممكنًا» محدش بيتكلم كده، والجملة مش بتقول يعمل إيه.", () => SeedReason("c3", "bad_copy_lost")),
-            ("«اختفى من الرابط» مش واضح — المقصود إن السيرفر بقى مش بيقدّمه.", () => SeedReason("c4", "range_gone")),
-            ("الصف ده بيقول له يفتح لينك، ومفيش حاجة قصاده يفتحها. عشان كده أنا مع (ب).", () =>
+            ("مقترح — قبل أول بايت: الرقم اللي بيتحرك هو الثواني، وجنبه السيرفر اللي بنجرّبه.", _text["review.serverOf"], () => SeedExtraction()),
+            ("مقترح — بعد ٢٠ ثانية على نفس السيرفر: كلمة «بطيء» هي اللي بتظهر، مش الرقم.", _text["review.slow"], () => SeedExtraction()),
+            ("مقترح — السيرفر رفض: العدّ بيتنازل، ورقم المحاولة مش رقم السيرفر.", _text["review.retry"], () => SeedRetry()),
+            ("أول ما البايتات تبدأ: النسبة والسرعة والباقي، والبار هو اللي بيتحرك.", "", () => SeedDownloading()),
+            ("متوقف بأمرك: كلمة واحدة في مكان الأرقام، والزر «أكمل».", "", () => SeedPaused()),
+            ("أول مرة: الخانة اللي بتقول إيه اللي ينفع يتلزق.", "", () => RefreshEmptyState()),
+            ("(404) ده رقم من السيرفر، اللي بيقرا مش محتاجه.", "", () => SeedReason("c1", "file_gone_404")),
+            ("«الخادم» هنا، و«السيرفر» في باقي الشاشة — والجملة فصحى وسط كلام مصري.", "", () => SeedReason("c2", "wrong_file")),
+            ("«لم يكن ممكنًا» محدش بيتكلم كده، والجملة مش بتقول يعمل إيه.", "", () => SeedReason("c3", "bad_copy_lost")),
+            ("«اختفى من الرابط» مش واضح — المقصود إن السيرفر بقى مش بيقدّمه.", "", () => SeedReason("c4", "range_gone")),
+            ("الصف ده بيقول له يفتح لينك، ومفيش حاجة قصاده يفتحها. عشان كده أنا مع (ب).", "", () =>
             {
                 SeedNeedsPerson("a");
                 Decorate("a", hideAction: true);
             }),
-            ("سؤال واحد: الصف ده يبقى فيه زر «افتح اللينك»، ولا الجملة لوحدها؟", SeedQuestion),
+            ("سؤال واحد: الصف ده يبقى فيه زر «افتح اللينك»، ولا الجملة لوحدها؟", "", SeedQuestion),
         };
 
         var report = new List<string>
@@ -83,43 +72,40 @@ public sealed partial class ShellView
         var index = 1;
         foreach (var frame in frames)
         {
+            ClearDecorations();
             _rows.Clear();
             Root.UpdateLayout();
             frame.Draw();
             RefreshEmptyState();
-            Caption(frame.Caption);
+            Caption(frame.Caption, frame.Note);
             Root.UpdateLayout();
             await Task.Delay(150);
             Root.UpdateLayout();
 
             var name = "shot-" + index.ToString("00") + ".png";
             var path = Path.Combine(dir, name);
-            var ink = 0;
-            var runs = 0;
-            var spread = 0;
             var colours = 0;
             var shot = index;
             await CaptureAsync(path, 400, (pixels, w, h) =>
             {
                 width = w;
                 height = h;
-                (ink, runs, spread) = InkIn(pixels, w, h, Math.Max(0, h - 92), h);
                 colours = ColourCount(pixels);
                 if (shot == 1) firstPixels = pixels.ToArray();
                 if (shot == 2) secondPixels = pixels.ToArray();
             });
 
             var bytes = new FileInfo(path).Length;
+            // The measures that discriminate between frames: size, colour count, and (below) the a-versus-b pixel
+            // difference. The caption-band ink and stroke counts were dropped: they read the separator line and the
+            // band fill, so they returned the same number for fourteen different captions - a check that cannot fail.
             var verdict = "ok";
             if (bytes < 20_000) verdict = "FAIL blank-or-truncated: png under 20 KB";
             else if (colours < 200) verdict = "FAIL blank: under 200 distinct colours";
-            else if (ink < 300) verdict = "FAIL blank caption: under 300 ink pixels in the caption band";
-            else if (runs > 20 && spread <= 2) verdict = "WARN tofu: every caption stroke is the same width";
             if (verdict.StartsWith("FAIL", StringComparison.Ordinal)) failures++;
             if (verdict.StartsWith("WARN", StringComparison.Ordinal)) warns++;
 
-            report.Add(name + "  " + bytes + " bytes  ink " + ink + "  strokes " + runs + "  spread " + spread
-                       + "  colours " + colours + "  " + verdict);
+            report.Add(name + "  " + bytes + " bytes  colours " + colours + "  " + verdict);
             Diag.Log("review: " + name + " " + verdict);
             index++;
         }
@@ -157,67 +143,6 @@ public sealed partial class ShellView
         Application.Current.Exit();
     }
 
-    /// <summary>How much ink sits in a band of the frame, and whether every stroke is the same width (which is
-    /// what a font without Arabic looks like: a row of identical boxes).</summary>
-    private static (int Ink, int Runs, int Spread) InkIn(byte[] pixels, int width, int height, int y0, int y1)
-    {
-        var counts = new Dictionary<int, int>();
-        for (var y = y0; y < y1; y++)
-        {
-            for (var x = 0; x < width; x++)
-            {
-                var at = (y * width + x) * 4;
-                var key = pixels[at] << 16 | pixels[at + 1] << 8 | pixels[at + 2];
-                counts.TryGetValue(key, out var seen);
-                counts[key] = seen + 1;
-            }
-        }
-        var background = 0;
-        var best = -1;
-        foreach (var pair in counts)
-        {
-            if (pair.Value <= best) continue;
-            best = pair.Value;
-            background = pair.Key;
-        }
-
-        var ink = 0;
-        var runs = 0;
-        var widths = new List<int>();
-        for (var y = y0; y < y1; y++)
-        {
-            var inside = false;
-            var run = 0;
-            for (var x = 0; x < width; x++)
-            {
-                var at = (y * width + x) * 4;
-                var key = pixels[at] << 16 | pixels[at + 1] << 8 | pixels[at + 2];
-                if (key == background)
-                {
-                    if (inside && run > 0) widths.Add(run);
-                    inside = false;
-                    run = 0;
-                    continue;
-                }
-                ink++;
-                if (!inside)
-                {
-                    inside = true;
-                    runs++;
-                }
-                run++;
-            }
-        }
-
-        var spread = 0;
-        if (widths.Count > 4)
-        {
-            var min = widths.Min();
-            var max = widths.Max();
-            spread = max - min;
-        }
-        return (ink, runs, spread);
-    }
 
     private static int ColourCount(byte[] pixels)
     {
@@ -230,7 +155,7 @@ public sealed partial class ShellView
     }
 
     /// <summary>One line under the window, in the app's own type, so the video needs no separate caption track.</summary>
-    private void Caption(string text)
+    private void Caption(string text, string? note = null)
     {
         if (_reviewCaption is null)
         {
@@ -250,11 +175,41 @@ public sealed partial class ShellView
                 TextWrapping = TextWrapping.Wrap,
                 Foreground = (Brush)Application.Current.Resources["TextPrimary"],
             };
-            box.Child = _reviewCaption;
+            _reviewNote = new TextBlock
+            {
+                FontSize = 12,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 6, 0, 0),
+                Foreground = (Brush)Application.Current.Resources["TextSecondary"],
+            };
+            var stack = new StackPanel();
+            stack.Children.Add(_reviewCaption);
+            stack.Children.Add(_reviewNote);
+            box.Child = stack;
             Grid.SetRow(box, 1);
             if (Root is Grid root) root.Children.Add(box);
         }
         _reviewCaption.Text = text;
+        // The annotation lives here, in the caption band, and never over a row: an explanation drawn on top of the
+        // thing it explains turns both into a pile of glyphs, which is worse than no explanation.
+        if (_reviewNote is not null)
+        {
+            _reviewNote.Text = note ?? "";
+            _reviewNote.Visibility = string.IsNullOrEmpty(note) ? Visibility.Collapsed : Visibility.Visible;
+        }
+    }
+
+    /// <summary>Removes everything this pass added to a row container, so a decoration cannot ride a recycled
+    /// container into a frame it does not belong to.</summary>
+    private void ClearDecorations()
+    {
+        for (var i = 0; i < _rows.Count; i++)
+        {
+            if (RowsList.ContainerFromIndex(i) is not ListViewItem container) continue;
+            if (container.ContentTemplateRoot is not Border border || border.Child is not Grid grid) continue;
+            foreach (var child in grid.Children.OfType<FrameworkElement>().Where(c => ReferenceEquals(c.Tag, ReviewTag)).ToList())
+                grid.Children.Remove(child);
+        }
     }
 
     /// <summary>Draws the two things the build does not carry yet into one row's own free columns, and undoes it
