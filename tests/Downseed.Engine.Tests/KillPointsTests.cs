@@ -97,7 +97,19 @@ public sealed class KillPointsTests
         // The server's own counter is not the proof: it races ahead of the client by whatever is in the socket,
         // so a fast server can have served megabytes the disk never saw. The proof is the row: it resumed from
         // the byte it recorded, and the file it produced is exact.
-        Assert.Contains("resume-from " + afterKill.ClaimedBytes, second.StdOut);
+        // The record is static after the kill and the row comes back paused, so the second run's resume point is the
+        // record's own number. When it is not, the message has to carry both numbers: a bare Contains told nobody
+        // whether the row claimed one offset and resumed at another (a product fault, the person sees a resume that
+        // starts somewhere other than where the row said) or the test compared against a stale read (a test fault).
+        var printed = System.Text.RegularExpressions.Regex.Match(second.StdOut, @"resume-from (\d+)");
+        Assert.True(printed.Success, "the second run printed no resume point:\n" + second.StdOut + second.StdErr);
+        long resumed = long.Parse(printed.Groups[1].Value);
+        Assert.True(resumed == afterKill.ClaimedBytes,
+            $"the row recorded {afterKill.ClaimedBytes} bytes at the kill and resumed from {resumed}"
+            + $" (record status {afterKill.Status}, chunks with bytes {afterKill.ChunksWithBytes},"
+            + $" jobs {afterKill.Jobs}, history {afterKill.History});"
+            + " equal numbers mean a stale read in this test, different numbers mean the resume point disagrees with"
+            + " what the row told the person\n" + second.StdOut + second.StdErr);
         long servedSecond = Interlocked.Read(ref server.ServedBytes) - servedBefore;
         Assert.True(servedSecond <= body.Length + 2 * 1024 * 1024,
             $"the second run asked for {servedSecond} bytes of a {body.Length}-byte file, more than a whole copy");
