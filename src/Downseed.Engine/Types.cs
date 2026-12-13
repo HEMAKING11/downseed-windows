@@ -168,6 +168,15 @@ public sealed record DownloadRow
     /// </summary>
     public string OnServer { get; init; } = "";
 
+    /// <summary>
+    /// The server the row's own walk is on, as the page numbers it: 1-based index, the page's total for this quality
+    /// (0 when it did not say), and the page's name for that server. 0/0/"" while the row is on the recommended
+    /// server, which the scan already reported.
+    /// </summary>
+    public int MirrorIndex { get; init; }
+    public int MirrorCount { get; init; }
+    public string MirrorLabel { get; init; } = "";
+
     /// <summary>Arabic, ready to show: the state sentence, with the retry countdown when there is one.</summary>
     public string StatusLine { get; init; } = "";
     /// <summary>The catalogue code behind <see cref="ReasonArabic"/>, for a caller with its own strings.</summary>
@@ -226,6 +235,13 @@ public sealed record DownloadRow
 
     public int Attempt { get; init; }
     public int MaxAttempts { get; init; }
+
+    /// <summary>
+    /// Seconds until this row's next attempt, when it is waiting on one. Null means no countdown is known: the row
+    /// is not retrying, or it is parked on a host's own time or on the person's press. A window must render null as
+    /// no countdown - an up-clock or a plain wait - never as zero.
+    /// </summary>
+    public int? RetryInSeconds { get; init; }
 
     public string FinalPath { get; init; } = "";
     public string Folder { get; init; } = "";

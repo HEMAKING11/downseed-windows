@@ -39,8 +39,10 @@ public sealed class MirrorSwitchTests
             new MirrorResult(MirrorOutcome.Exhausted, null, ""));
 
         await using var manager = new DownloadManager(new EngineSettings { Folder = folder, QueueFile = queue }, queue);
+        var marks = new List<MirrorWalk>();
         manager.SetLinkResolver(new OneLink(dead.UrlFor("film.mp4")));
         manager.SetMirrorSource(mirrors);
+        manager.MirrorProgress = new Immediate<MirrorWalk>(marks.Add);
         await manager.StartAsync();
 
         var row = await manager.AddAsync(new DownloadRequest
@@ -64,6 +66,15 @@ public sealed class MirrorSwitchTests
 
         // It was a switch, not a retry: the ladder was never climbed.
         Assert.Equal(0, done.Attempt);
+
+        // One mark per server, as its turn started: the second and third servers of the page's list, with the page's
+        // own names, and no total - the walk hands one mirror at a time, so the engine does not invent a count.
+        Assert.Equal(2, marks.Count);
+        Assert.Equal(new[] { 2, 3 }, marks.Select(m => m.Index).ToArray());
+        Assert.All(marks, m => Assert.Equal(0, m.Count));
+        Assert.Equal(new[] { "File-Up", "Samaup" }, marks.Select(m => m.Label).ToArray());
+        Assert.Equal(3, done.MirrorIndex);
+        Assert.Equal("Samaup", done.MirrorLabel);
 
         var landed = await File.ReadAllBytesAsync(done.FinalPath);
         Assert.Equal(Convert.ToHexString(SHA256.HashData(body)), Convert.ToHexString(SHA256.HashData(landed)));
@@ -151,6 +162,14 @@ public sealed class MirrorSwitchTests
         }
         throw new TimeoutException("the row never reached the expected state: " + (last?.StatusKey ?? "missing")
                                    + " reason=" + (last?.ReasonCode ?? "-") + " attempt " + (last?.Attempt.ToString() ?? "-"));
+    }
+
+    /// <summary>Reports on the calling thread, so a test can read the marks without waiting for a scheduler.</summary>
+    private sealed class Immediate<T> : IProgress<T>
+    {
+        private readonly Action<T> _sink;
+        public Immediate(Action<T> sink) => _sink = sink;
+        public void Report(T value) => _sink(value);
     }
 
     /// <summary>A resolver that hands back one address, the way the scan's recommended server does.</summary>

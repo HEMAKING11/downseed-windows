@@ -44,6 +44,15 @@ public sealed class DropLadderTests
 
         // Back at the first rung. Without the reset this is 2, and the wait is two minutes instead of thirty seconds.
         Assert.Equal(1, second.Attempt);
+
+        // The row publishes the numbers the sentence needs rather than leaving a window to read a boolean: how long
+        // until the next attempt, and which attempt this is. The first rung is thirty seconds with up to twenty per
+        // cent of jitter either way, so a real countdown sits between twenty-four and thirty-six; null would mean
+        // the row had no countdown to give.
+        Assert.NotNull(second.RetryInSeconds);
+        Assert.InRange(second.RetryInSeconds!.Value, 24, 36);
+        Assert.Equal(1, second.Attempt);
+        Assert.Equal(3, second.MaxAttempts);
     }
 
     private static async Task<DownloadRow> WaitFor(DownloadManager manager, string id, Func<DownloadRow, bool> match, int seconds)

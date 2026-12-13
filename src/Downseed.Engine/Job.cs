@@ -94,6 +94,12 @@ internal sealed class Job
     public string OnServer { get; set; } = "";
     /// <summary>How many times this row has moved to another server for the same file.</summary>
     public int MirrorSwitches { get; set; }
+    /// <summary>Which server of the page's list this row is on, 1-based. 0 when it is on the recommended one.</summary>
+    public int MirrorIndex { get; set; }
+    /// <summary>How many servers the page lists for this quality, 0 when nobody said.</summary>
+    public int MirrorCount { get; set; }
+    /// <summary>The page's own name for the server the row is on.</summary>
+    public string MirrorLabel { get; set; } = "";
     /// <summary>The extension the file must land with, resolved from the address or the content type.</summary>
     public string Extension { get; set; } = "";
     /// <summary>What the server called the body. Only used to name the file when the address has no suffix.</summary>
@@ -353,6 +359,16 @@ internal sealed class Job
                 : Arabic.Sentence(reasonCode, ("why", NoteWhy), ("folder", DestDir), ("hours", "72"),
                 ("code", LastRefusalCode.ToString()), ("path", PartPath), ("reason", NoteWhy), ("secs", "300"));
 
+        // The retry row's own numbers, published rather than left to a sentence: how long until the next attempt and
+        // which attempt this is. Null when there is no next attempt scheduled - a parked row waits for a host's time
+        // or for the person's press, and a countdown to a time nothing will happen at is worse than no countdown.
+        int? retryInSeconds = null;
+        if (State == DownloadState.Retrying && RetryAt != default)
+        {
+            double leftSeconds = (RetryAt - now).TotalSeconds;
+            retryInSeconds = leftSeconds <= 0 ? 0 : (int)Math.Ceiling(leftSeconds);
+        }
+
         double progress = Total is > 0 ? Math.Clamp((double)BytesDone / Total.Value, 0, 1) : double.NaN;
         TimeSpan? eta = null;
         if (State == DownloadState.Running && Speed > 0 && Total is > 0)
@@ -383,8 +399,12 @@ internal sealed class Job
             PartPath = PartPath,
             Resume = ResumeStateOf(),
             OnServer = OnServer,
+            MirrorIndex = MirrorIndex,
+            MirrorCount = MirrorCount,
+            MirrorLabel = MirrorLabel,
             Stalled = Stalled,
             WaitingOnClock = State == DownloadState.Paused && AutoAt != default,
+            RetryInSeconds = retryInSeconds,
             Integrity = Integrity,
             Verified = Verified,
             CanPause = CanPause,

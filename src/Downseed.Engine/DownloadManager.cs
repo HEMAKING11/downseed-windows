@@ -156,6 +156,14 @@ public sealed class DownloadManager : IDownloadEngine
     public void SetLinkResolver(ILinkResolver? resolver) => _resolver = resolver;
     public void SetMirrorSource(IMirrorSource? mirrors) => _mirrors = mirrors;
 
+    /// <summary>
+    /// The row's own walk mark, reported once as each server's turn starts - the same shape and the same rules as
+    /// the scan's <c>ScanServer</c>: optional, silent once the caller has cancelled, one report per server and never
+    /// one per request. The row also carries the same three numbers, so a window that only listens to RowChanged
+    /// gets them without subscribing to this.
+    /// </summary>
+    public IProgress<MirrorWalk>? MirrorProgress { get; set; }
+
     public void ApplySettings(EngineSettings settings)
     {
         // A change applies to downloads that start after it: nothing already on its way is moved to another
@@ -3024,6 +3032,11 @@ public sealed class DownloadManager : IDownloadEngine
         job.Url = next.DirectUrl;
         if (next.Referer.Length > 0) job.Referer = next.Referer;
         job.OnServer = next.DisplayName.Length > 0 ? next.DisplayName : next.Host;
+        job.MirrorLabel = job.OnServer;
+        // The page's own numbering when it came with the offer; otherwise the position this row has reached, and no
+        // total at all, because the walk hands one mirror at a time and only says it is out at the end.
+        job.MirrorIndex = next.Index > 0 ? next.Index : job.MirrorSwitches + 1;
+        job.MirrorCount = next.Count;
         // A different server is not a different file: the change counters belong to one host's validator, and
         // leaving them would make the next attempt read as "the file changed twice" and stop the row.
         job.ChangesSeen = 0;
@@ -3041,6 +3054,8 @@ public sealed class DownloadManager : IDownloadEngine
         job.UserPaused = false;
         Diag(job, "retarget", "the server said the file is not there; moving to the next one the page lists");
         Notify(job);
+        if (!ct.IsCancellationRequested)
+            MirrorProgress?.Report(new MirrorWalk(job.MirrorIndex, job.MirrorCount, job.MirrorLabel));
         SaveNow();
         return true;
     }

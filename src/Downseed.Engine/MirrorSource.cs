@@ -24,7 +24,24 @@ namespace Downseed.Engine;
 /// which is what every mirror on this site wants. It is positional because the engine's own tests name all six, and a
 /// duplicate type missing a member the engine consumes is exactly the collision this one file exists to resolve.
 /// </remarks>
-public sealed record MirrorOffer(string DirectUrl, string Host, string DisplayName, string SizeText, long SizeBytes, string Referer = "");
+public sealed record MirrorOffer(string DirectUrl, string Host, string DisplayName, string SizeText, long SizeBytes,
+    string Referer = "",
+    /// <summary>
+    /// Where this mirror sits in the page's list for the quality, 1-based, and how many the page lists. Both are
+    /// optional and default to 0, which means "the page did not say": the row then shows the server's name without
+    /// a count rather than a number the engine guessed. The engine cannot work the count out for itself - the walk
+    /// hands it one mirror at a time and only says it is exhausted at the end. Index and Count arrive after the
+    /// defaulted Referer so the site lane's five-argument construction keeps compiling.
+    /// </summary>
+    int Index = 0,
+    int Count = 0);
+
+/// <summary>
+/// The engine's own version of the scan's per-server mark: which server the row's walk is on, out of how many the
+/// page lists, and the page's name for it. Index is 1-based. Count 0 means the page's total is not known, and a
+/// caller that renders "server N of M" must then show the name alone rather than invent an M.
+/// </summary>
+public readonly record struct MirrorWalk(int Index, int Count, string Label);
 
 /// <summary>Why a mirror call ended the way it did.</summary>
 public enum MirrorOutcome
