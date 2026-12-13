@@ -2278,7 +2278,9 @@ public sealed class DownloadManager : IDownloadEngine
             job.RecordedBytes = 0;
             startAt = 0;
             part.SetLength(0);
-            job.NoteCode = "range_lost";
+            // Its own code, not range_lost: that sentence promises the bytes are kept, and this path has just
+            // thrown them away. A row that restarts from zero must not read a sentence saying nothing was lost.
+            job.NoteCode = "file_changed";
             job.NoteWhy = "the file changed on the server: its date no longer matches";
             Notify(job);
         }
