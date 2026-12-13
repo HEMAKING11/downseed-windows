@@ -2248,6 +2248,17 @@ function Run-PreflightKeepGoing {
             Start-Sleep -Seconds 2
             $primaryA = Get-PrimaryButton $window
             if ($null -ne $primaryA) {
+                # Three readings taken at the same instant, immediately before the press: the queue's own byte count
+                # for that row, the part file on the disk, and what the window shows. They either agree or they do
+                # not, and which one disagrees is the finding.
+                $queueBeforeA = Get-QueueSample
+                $rowBytesA = 'no row in the queue file'
+                if ($null -ne $queueBeforeA -and $queueBeforeA.Jobs -gt 0) { $rowBytesA = [string]$queueBeforeA.MaxBytes + ' (status ' + $queueBeforeA.Status + ', note ' + $(if ($queueBeforeA.Note) { $queueBeforeA.Note } else { 'empty' }) + ')' }
+                $partBeforeA = Get-PartFileFacts $first
+                $percentTexts = @(Get-Texts $window | Where-Object { $_ -and ($_ -match '\d+\s*(%|٪)') } | Select-Object -Unique)
+                $result.Metrics['beforePressAQueue'] = 'queue bytes for the row: ' + $rowBytesA
+                $result.Metrics['beforePressAPart'] = $partBeforeA.Count.ToString() + ' part file(s), ' + $partBeforeA.Bytes + ' byte(s) in <first-folder>'
+                $result.Metrics['beforePressAWindow'] = if ($percentTexts.Count -gt 0) { 'the window shows ' + ($percentTexts -join ' | ') } else { 'no percentage text on the window' }
                 $bytesBeforeA = (Get-PartFacts $first).Bytes
                 Invoke-Element $primaryA | Out-Null
                 Start-Sleep -Seconds 4
