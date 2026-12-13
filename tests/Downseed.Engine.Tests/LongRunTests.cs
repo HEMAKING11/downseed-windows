@@ -108,7 +108,8 @@ public sealed class LongRunTests
         // The host goes away mid-file and stays away.
         server.Dead = true;
         var justDropped = await WaitFor(manager, row.Id, r => r.State is DownloadState.Retrying or DownloadState.Paused, 60);
-        Console.WriteLine("DIAG drop: " + justDropped.State + "/" + justDropped.ReasonCode + "/" + justDropped.BytesDone + "/" + justDropped.TotalBytes);
+        Console.WriteLine("DIAG drop: state=" + justDropped.State + " reason=" + justDropped.ReasonCode
+                          + " bytes=" + justDropped.BytesDone + " total=" + justDropped.TotalBytes);
         long goneAt = warp.Seconds;
 
         // Ten minutes pass on the engine's clock: the ladder fires against a host that is not there.

@@ -102,7 +102,9 @@ public sealed class ResumeProofTests
         // (b) The press starts the file again from zero, and the bytes that were there are gone: the server now
         // serves a different file of the same length, and that is what lands.
         server.ServeInstead(second);
-        await Task.Delay(500);   // the stopped run's last block is still being written by the server
+        // Wait for the stopped run's last block to finish rather than guessing at half a second: the press must not
+        // arrive while the server is still writing on the same listener.
+        Assert.True(await server.WaitIdleAsync(TimeSpan.FromSeconds(15)), "the server never finished the stopped run's body");
         server.Reset();
         await two.ResumeAsync(id);
         var done = await WaitFor(two, id, r => r.State is DownloadState.Done or DownloadState.Failed, 90);
@@ -201,8 +203,28 @@ public sealed class ResumeProofTests
             }
         }
 
+        /// <summary>How many requests this server is still answering, bodies included.</summary>
+        private int _inFlight;
+
+        /// <summary>
+        /// Wait until nothing is being written. The press used to go in after a fixed half-second, which on a slow
+        /// runner could be while the stopped run's last block was still going out on the same listener - a race in
+        /// the fixture that made a resume test fail on a state the resume had nothing to do with.
+        /// </summary>
+        public async Task<bool> WaitIdleAsync(TimeSpan limit)
+        {
+            var deadline = DateTime.UtcNow + limit;
+            while (DateTime.UtcNow < deadline)
+            {
+                if (Volatile.Read(ref _inFlight) == 0) return true;
+                await Task.Delay(20).ConfigureAwait(false);
+            }
+            return Volatile.Read(ref _inFlight) == 0;
+        }
+
         private async Task HandleAsync(HttpListenerContext ctx)
         {
+            Interlocked.Increment(ref _inFlight);
             var req = ctx.Request;
             var res = ctx.Response;
             try
@@ -287,6 +309,10 @@ public sealed class ResumeProofTests
             catch (Exception)
             {
                 try { res.Abort(); } catch { /* client gone */ }
+            }
+            finally
+            {
+                Interlocked.Decrement(ref _inFlight);
             }
         }
 
