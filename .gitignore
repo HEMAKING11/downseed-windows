@@ -4,3 +4,7 @@ publish/
 shots/
 *.user
 .vs/
+
+# Merge leftovers: a .orig or .rej beside a source file is how someone opens the wrong one.
+*.orig
+*.rej
