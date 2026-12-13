@@ -302,13 +302,16 @@ public sealed partial class ShellView
 
         if (openLink)
         {
-            grid.ColumnDefinitions[8].Width = new GridLength(120);
+            grid.ColumnDefinitions[8].Width = new GridLength(132);
             var button = new Button
             {
                 Content = _text["review.openLink"],
                 FontSize = 12,
                 Height = 24,
-                Padding = new Thickness(10, 0, 10, 0),
+                // Wide enough for «افتح اللينك» on one line: a button whose own label is cut argues against itself,
+                // and this frame exists to show the label.
+                Width = 124,
+                Padding = new Thickness(8, 0, 8, 0),
                 CornerRadius = new CornerRadius(6),
                 HorizontalAlignment = HorizontalAlignment.Right,
                 VerticalAlignment = VerticalAlignment.Center,
@@ -361,10 +364,15 @@ public sealed partial class ShellView
             Title = "مسلسل Clayface الموسم الأول الحلقة 2",
             Quality = "720p",
             State = DownloadState.Paused,
-            SizeKnown = false,
+            // A real size, so the frame shows the row and not the unknown-size placeholder cut off in a column.
+            SizeKnown = true,
+            TotalBytes = 1_610_612_736,
             StatusKey = "paused",
-            ReasonCode = "needs_person",
-            ReasonArabic = _text["review.needsPerson"],
+            // The engine's own code. The frames have to photograph the row the app actually paints, and the row keys
+            // its colour and its actions off this string: with anything else the frame shows a retry press and a red
+            // sentence, which is the state this whole change removed.
+            ReasonCode = "needs_the_person",
+            ReasonArabic = _text["reason.needs_the_person"],
             CanPause = false,
             CanResume = false,
             CanRetry = false,
