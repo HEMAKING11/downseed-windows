@@ -656,12 +656,12 @@ function Start-SiteStub {
                     $ctx.Response.StatusCode = 200
                     $ctx.Response.ContentType = 'video/mp4'
                     $ctx.Response.ContentLength64 = $payload.Length
-                    $piece = [int]($payload.Length / 16)
+                    $piece = [int]($payload.Length / 32)
                     for ($off = 0; $off -lt $payload.Length; $off += $piece) {
                         $n = [Math]::Min($piece, $payload.Length - $off)
                         $ctx.Response.OutputStream.Write($payload, $off, $n)
                         $ctx.Response.OutputStream.Flush()
-                        Start-Sleep -Milliseconds 500
+                        Start-Sleep -Milliseconds 1000
                     }
                     $ctx.Response.Close()
                     $counts['fileBytes'] = [long]$counts['fileBytes'] + $payload.Length
@@ -1927,20 +1927,25 @@ function Run-PreflightKeepGoing {
         if ($null -eq $primary) { return (Finish $result 'blocked' 'the batch download button was not in the dialog') }
         Invoke-Element $primary | Out-Null
 
-        # Bytes on the disk before the row is stopped: the slow body gives about seven seconds.
-        $gotBytes = Wait-Until { (Get-PartFacts $first).Bytes -gt 0 } 30 250
-        $result.Metrics['bytesBeforeStop'] = (Get-PartFacts $first).Bytes.ToString() + ' byte(s) in <first-folder>'
-        if (-not $gotBytes) { return (Finish $result 'blocked' 'no bytes reached <first-folder>, so the row cannot be the S4 row') }
-        $pauseButton = $null
-        foreach ($b in (Get-ByType $window ([System.Windows.Automation.ControlType]::Button))) {
-            try { $n = $b.Current.Name; if ($n -and ($n -eq 'إيقاف مؤقت' -or $n -eq 'Pause')) { $pauseButton = $b; break } } catch { }
+        # The row has to be stopped while it is still transferring, so its own pause button is what is waited for.
+        # The part file is preallocated by the engine, so its length is not the downloaded count; what matters for
+        # the S4 row is that a part file is there in the row's folder after the stop.
+        $pauseSeen = Wait-Until {
+            foreach ($b in (Get-ByType $window ([System.Windows.Automation.ControlType]::Button))) {
+                try { $n = $b.Current.Name; if ($n -and ($n -eq 'إيقاف مؤقت' -or $n -eq 'Pause')) { $script:pauseButton = $b; return $true } } catch { }
+            }
+            return $false
+        } 30 300
+        if (-not $pauseSeen) {
+            $result.Metrics['partFileInFirstFolder'] = (Get-PartFacts $first).Count.ToString() + ' file(s), ' + (Get-PartFacts $first).Bytes + ' byte(s)'
+            return (Finish $result 'blocked' 'the row never showed its pause button, so it could not be stopped while transferring')
         }
-        if ($null -eq $pauseButton) { return (Finish $result 'blocked' 'the row offered no pause button while it was transferring') }
-        Invoke-Element $pauseButton | Out-Null
+        Invoke-Element $script:pauseButton | Out-Null
         Start-Sleep -Seconds 2
         $partAfterStop = Get-PartFacts $first
-        $result.Metrics['rowStoppedWithBytes'] = if ($partAfterStop.Bytes -gt 0) { 'yes: ' + $partAfterStop.Bytes + ' byte(s) kept in <first-folder>' } else { 'no: the bytes were not kept' }
-        if ($partAfterStop.Bytes -le 0) { return (Finish $result 'blocked' 'the row stopped without keeping its bytes, so it is not the S4 row') }
+        $result.Metrics['partFileInFirstFolder'] = $partAfterStop.Count.ToString() + ' file(s), ' + $partAfterStop.Bytes + ' byte(s) (the part is preallocated, so the length is not the downloaded count)'
+        $result.Metrics['rowStoppedWithBytes'] = if ($partAfterStop.Bytes -gt 0) { 'yes: a part file is still in <first-folder> after the stop' } else { 'no: no part file was kept' }
+        if ($partAfterStop.Bytes -le 0) { return (Finish $result 'blocked' 'the row stopped without a part file, so it is not the S4 row') }
 
         # The setting moves to the other good folder: the row's bytes are now in a folder that is not the setting.
         Stop-Hard $app
