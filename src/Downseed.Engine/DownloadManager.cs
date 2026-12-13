@@ -409,6 +409,7 @@ public sealed class DownloadManager : IDownloadEngine
         job.LastSpeed = r.LastSpeed;
         job.CompletedAt = r.CompletedAt;
         job.PartPath = r.Part ?? "";
+        job.LastModified = r.LastModified ?? "";
         // Where the record says this download got to. Kept apart from the row's watermark: the restore may not
         // be able to rebuild the watermark, but it must not lose the fact either.
         job.RecordedBytes = Math.Max(0, r.Bytes);
@@ -479,7 +480,15 @@ public sealed class DownloadManager : IDownloadEngine
         // must survive the reopen: a single-connection file cannot be continued, and a row that forgets that comes
         // back looking as if its bytes might be kept. Nothing else about a non-resumable record is restored.
         if (!resumable && string.Equals(r.Mode, "single", StringComparison.OrdinalIgnoreCase))
+        {
             job.Mode = JobMode.Single;
+            // A single-connection row could not be continued before, so its watermark was never rebuilt and the
+            // row came back at zero. With a date from the server it can be: the bytes in the part are the file the
+            // date describes, and If-Range makes a changed file answer with the whole body instead of a part. The
+            // number only comes back when the part is really at least that long - the check below already zeroes
+            // the record's number when it is not, so this is read after it.
+            if (job.LastModified.Length > 0 && job.RecordedBytes > 0) job.BytesDone = job.RecordedBytes;
+        }
 
         // The number is only kept while the bytes it names are really there. A single-connection record has no
         // chunk plan, so nothing above would notice a part that was deleted or cut short - and a record that
@@ -1820,19 +1829,37 @@ public sealed class DownloadManager : IDownloadEngine
             // The row says what this mode costs before it costs it: a single connection cannot be continued, so
             // a drop means the file starts again from zero. The person should read that while it is downloading,
             // not discover it afterwards when the progress jumps back.
-            job.NoteCode = "single_no_resume";
-            job.NoteWhy = "the server does not support resuming this file";
+            // Can this row continue where it stopped? A single-connection host that honours ranges and dates its
+            // file can be asked for the rest with If-Range carrying that date: a file that has not changed answers
+            // 206 and the part is appended to, and a file that has changed answers 200 with the whole body, which
+            // the transfer takes as a fresh start in the same request. Nothing is mixed, because the server is the
+            // one deciding whether the bytes on the disk are still its file.
+            bool canContinue = !job.ForceSingle
+                && probe.HonoursRanges
+                && probe.LastModified.Length > 0
+                && string.Equals(job.LastModified, probe.LastModified, StringComparison.Ordinal)
+                && job.BytesDone > 0
+                && job.PartPath.Length > 0 && File.Exists(job.PartPath)
+                && new FileInfo(job.PartPath).Length >= job.BytesDone;
+            if (!canContinue)
+            {
+                // The sentence says what this mode costs, and the person should read it while it downloads rather
+                // than discover it when the progress jumps back. A row that is continuing does not need it.
+                job.NoteCode = "single_no_resume";
+                job.NoteWhy = "the server does not support resuming this file";
+                job.BytesDone = 0;
+                // The part is about to be written from byte zero, so what the record remembered is no longer on the
+                // disk. Dropping the number here, and only here on this path, is what keeps it from outliving the bytes.
+                job.RecordedBytes = 0;
+            }
+            job.LastModified = probe.LastModified;
             Notify(job);
             job.Total = total;
             job.SizeKnown = total is > 0;
             job.TotalEstimated = false;
             job.Chunks = new List<Chunk>();
-            job.BytesDone = 0;
-            // The part is about to be written from byte zero, so what the record remembered is no longer on the
-            // disk. Dropping the number here, and only here on this path, is what keeps it from outliving the bytes.
-            job.RecordedBytes = 0;
             if (job.PartPath.Length == 0) job.PartPath = PartFileName(job);
-            return OpenPart(job, truncate: true);
+            return OpenPart(job, truncate: !canContinue);
         }
 
         // A fresh segmented part is preallocated to its whole length, so this is the one place that needs the
@@ -2188,19 +2215,49 @@ public sealed class DownloadManager : IDownloadEngine
     /// <summary>One connection, whole body, no resume. A dropped connection starts this file again from zero.</summary>
     private async Task TransferSingleAsync(Job job, FileStream part, CancellationToken ct)
     {
+        // A row that already has bytes asks for the rest, with the file's date in If-Range. The date is what makes
+        // this safe: a server whose file has changed answers 200 with the whole body rather than a part, so the
+        // engine never glues two versions together - it starts the part again in the same request.
+        long have = job.BytesDone;
         using var resp = await _client.SendAsync(() =>
         {
             var req = new HttpRequestMessage(HttpMethod.Get, job.Url);
             req.Headers.TryAddWithoutValidation("Referer", job.Referer);
             req.Headers.TryAddWithoutValidation("Accept", "*/*");
             req.Headers.TryAddWithoutValidation("Accept-Encoding", "identity");
+            if (have > 0 && job.LastModified.Length > 0)
+            {
+                req.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(have, null);
+                req.Headers.TryAddWithoutValidation("If-Range", job.LastModified);
+            }
             return req;
         }, TimeSpan.FromSeconds(45), ct).ConfigureAwait(false);
         int status = (int)resp.StatusCode;
         if (RangeClient.IsChallenge(resp)) throw new ChallengeException(status);
         if (status is 429 or 503) throw new BusyException(status, RangeClient.RetryAfter(resp), RangeClient.RawRetryAfter(resp));
         if (status is 403 or 404 or 410 or 400 or 401) throw new RefusedException(status, pasted: job.PageUrl is null);
-        if (status != 200) throw new DroppedException($"unexpected status {status}");
+        long startAt = have;
+        if (have > 0 && status == 200)
+        {
+            // The file moved under the row: this is the whole body of a different file, not the rest of the old
+            // one. The part starts again from zero, and the sentence names why the progress went back.
+            job.BytesDone = 0;
+            job.RecordedBytes = 0;
+            startAt = 0;
+            part.SetLength(0);
+            job.NoteCode = "range_lost";
+            job.NoteWhy = "the file changed on the server: its date no longer matches";
+            Notify(job);
+        }
+        else if (have > 0)
+        {
+            if (status != 206) throw new DroppedException($"unexpected status {status} to a range request");
+            var (rangeStart, _, rangeTotal) = RangeClient.ParseContentRange(resp.Content.Headers.ContentRange?.ToString());
+            if (rangeStart is not null && rangeStart.Value != have)
+                throw new DroppedException($"the server answered a part from {rangeStart} instead of {have}");
+            if (rangeTotal is > 0) { job.Total = rangeTotal; job.SizeKnown = true; }
+        }
+        else if (status != 200) throw new DroppedException($"unexpected status {status}");
 
         var contentType = resp.Content.Headers.ContentType?.ToString() ?? "";
         if (contentType.Length > 0) job.ContentType = contentType;
@@ -2209,7 +2266,7 @@ public sealed class DownloadManager : IDownloadEngine
         if (notMedia is not null) throw new BadCopyException(notMedia, Sniff.ArabicCause(notMedia, ""));
 
         long? declared = resp.Content.Headers.ContentLength;
-        if (declared is > 0 && job.Total is null)
+        if (declared is > 0 && job.Total is null && startAt == 0)
         {
             job.Total = declared;
             job.SizeKnown = true;
@@ -2217,7 +2274,7 @@ public sealed class DownloadManager : IDownloadEngine
 
         var buffer = new byte[64 * 1024];
         await using var body = await resp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
-        long pos = 0;
+        long pos = startAt;
         while (true)
         {
             int n;
@@ -2239,9 +2296,9 @@ public sealed class DownloadManager : IDownloadEngine
             job.WaitingFirstByte = false;
             await _limiter.TakeAsync(n, ct).ConfigureAwait(false);
         }
-        if (declared is > 0 && pos != declared)
-            throw new DroppedException($"the body ended at {pos} of {declared} bytes");
-        if (pos == 0) throw new BadCopyException("empty_file", Arabic.Sentence("empty_file"));
+        if (declared is > 0 && pos - startAt != declared)
+            throw new DroppedException($"the body ended at {pos - startAt} of {declared} bytes");
+        if (pos - startAt == 0) throw new BadCopyException("empty_file", Arabic.Sentence("empty_file"));
     }
 
     // ---- the completion gate ---------------------------------------------------------------
