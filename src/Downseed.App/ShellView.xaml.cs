@@ -2118,7 +2118,18 @@ public sealed partial class ShellView : UserControl
             BatchNote.Text = _text["press.oldFolder"];
             BatchNote.Visibility = Visibility.Visible;
             Say(BatchNote);
-            return existing;
+            // And then it continues. Saying it continues and returning leaves the person with a promise and a row
+            // that never moves, which is the thing this method exists to prevent. If it still cannot run, the line
+            // carries the row's own reason instead of the sentence that promised it.
+            await _engine.RetryAsync(existing.Id);
+            var kept = _engine.Get(existing.Id) ?? existing;
+            if (kept.State is DownloadState.Paused or DownloadState.Failed)
+            {
+                BatchNote.Text = _text.Reason(kept.ReasonCode, kept.ReasonArabic);
+                BatchNote.Visibility = Visibility.Visible;
+                Say(BatchNote);
+            }
+            return kept;
         }
 
         var row = await _engine.AddAsync(request);
