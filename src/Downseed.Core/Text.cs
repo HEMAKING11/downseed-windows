@@ -211,10 +211,8 @@ public sealed class Text
         "reason.bad_copy_lost" => "النسخة لم تجتز الفحص ولم يكن ممكنًا الاحتفاظ بها.",
         "reason.range_lost" => "لا يستطيع الخادم استكمال هذا الملف، والبايتات محفوظة.",
         "reason.file_changed" => "تغيّر الملف على الخادم، فبدأ التحميل من أوله من جديد.",
-        "reason.range_gone" => "اختفى الملف من الرابط، والبايتات محفوظة.",
         "reason.refused" => "رفض الموقع الطلب.",
         "reason.network" => "انقطع الاتصال.",
-        "reason.part_lost_at_resume" => "البايتات التي تم تنزيلها لم تعد موجودة على القرص.",
         _ => key,
     };
 
@@ -395,10 +393,8 @@ public sealed class Text
         "reason.no_space" => "Not enough space on the disk. Free some space or choose another folder.",
         "reason.part_delete_failed" => "The part file could not be deleted. The download was canceled and its bytes are still in its folder.",
         "reason.part_from_older_build" => "This download's part file is from an older build and cannot be resumed. Resume starts it from the beginning.",
-        "reason.part_gone" => "The part file is gone. The remaining bytes are kept.",
         "reason.part_gone_twice" => "The part file went missing twice, so it will not retry.",
         "reason.range_encoded" => "The server compressed the part. The bytes are kept, and it retries on its own.",
-        "reason.range_extra" => "The server sent more data than was asked for. The bytes are kept, and it retries on its own.",
         "reason.range_long" => "The server's part ran past the limit. The bytes are kept, and it retries on its own.",
         "reason.range_no_header" => "The server sent no content range. The bytes are kept, and it retries on its own.",
         "reason.range_start" => "The server resumed from the wrong byte. The bytes are kept, and it retries on its own.",
@@ -432,10 +428,8 @@ public sealed class Text
         "reason.bad_copy_lost" => "The copy failed its check and could not be kept.",
         "reason.range_lost" => "The server cannot resume this file; the bytes are kept.",
         "reason.file_changed" => "The file changed on the server, so the download started again from the beginning.",
-        "reason.range_gone" => "The file disappeared from the link; the bytes are kept.",
         "reason.refused" => "The site refused the request.",
         "reason.network" => "The connection dropped.",
-        "reason.part_lost_at_resume" => "The bytes already downloaded are gone from disk.",
         _ => key,
     };
 }
