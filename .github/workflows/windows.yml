@@ -79,9 +79,12 @@ jobs:
           Stop-Job $watch -ErrorAction SilentlyContinue
           Receive-Job $watch -ErrorAction SilentlyContinue | Write-Host
           Remove-Job $watch -Force -ErrorAction SilentlyContinue
-          if ($p.ExitCode -ne 0) { throw "the handoff smoke reported failures" }
+          # The exit code is recorded, not thrown: a smoke that fails still has a log, and the log is only
+          # publishable after the scan below. Throwing here is what made the last failure silent.
+          "SMOKE_EXIT=$($p.ExitCode)" | Out-File -FilePath $env:GITHUB_ENV -Append
 
       - name: The log is safe to publish
+        if: always()
         shell: pwsh
         run: |
           "PUBLISH_SAFE=no" | Out-File -FilePath $env:GITHUB_ENV -Append
@@ -98,7 +101,16 @@ jobs:
           Write-Host 'the log names decisions, hashes and counts, no site, no path'
           # Only now, after the scan has read every line, is the log read out - and it is the smoke's own lines,
           # so a hang or a failure is legible without waiting for an artifact.
-          Get-Content (Join-Path $dir 'handoff-smoke.log') | Write-Host
+          if (Test-Path (Join-Path $dir 'handoff-smoke.log')) {
+            Get-Content (Join-Path $dir 'handoff-smoke.log') | Write-Host
+          } else { Write-Host 'no smoke log written' }
+
+      - name: The smoke passed
+        if: always()
+        shell: pwsh
+        run: |
+          if ($env:SMOKE_EXIT -ne '0') { throw "the handoff smoke reported failures (exit $env:SMOKE_EXIT)" }
+          Write-Host 'the handoff smoke passed'
 
       - uses: actions/upload-artifact@v4
         if: ${{ env.PUBLISH_SAFE == 'yes' }}
