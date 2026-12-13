@@ -2266,8 +2266,11 @@ public sealed class DownloadManager : IDownloadEngine
         if (notMedia is not null) throw new BadCopyException(notMedia, Sniff.ArabicCause(notMedia, ""));
 
         long? declared = resp.Content.Headers.ContentLength;
-        if (declared is > 0 && job.Total is null && startAt == 0)
+        if (declared is > 0 && startAt == 0)
         {
+            // A whole-body answer defines the file's length, including when it is the whole body of a file that
+            // changed under the row: the length the probe named is the old file's, and keeping it would make the
+            // completion gate reject a file that is exactly what the server just sent.
             job.Total = declared;
             job.SizeKnown = true;
         }

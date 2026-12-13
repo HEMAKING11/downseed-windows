@@ -40,6 +40,17 @@ public sealed class FakeFileServer : IAsyncDisposable
     public readonly List<string> IfRanges = new();
     /// <summary>The Range header of every request that carried one, in order.</summary>
     public readonly List<string> RangeHeaders = new();
+
+    /// <summary>
+    /// Swap the file the moment the Nth request carrying a Range is answered (1-based, the probe counts as one).
+    /// The date moves with it unless SwappedLastModified is left null. This is the race If-Range exists for: the
+    /// file changes between the probe and the body request, so the date the row recorded still matches what the
+    /// probe just said, and only the server can tell the client that its bytes are stale.
+    /// </summary>
+    public bool SwapOnContinuation;
+    public byte[]? SwappedBody;
+    public string? SwappedLastModified;
+    private int _swapped;
     public string ContentType { get; set; } = "video/mp4";
     public bool SupportRanges { get; set; } = true;
     /// <summary>Bytes per second per connection. 0 means as fast as the loopback allows.</summary>
@@ -142,6 +153,17 @@ public sealed class FakeFileServer : IAsyncDisposable
 
             var range = req.Headers["Range"];
             if (range is not null) lock (RangeHeaders) RangeHeaders.Add(range);
+            if (range is not null && SwapOnContinuation)
+            {
+                // A continuation asks for a part that does not start at zero. That is the moment the file is
+                // replaced: after the probe has already told the row which date it is continuing from.
+                var m = System.Text.RegularExpressions.Regex.Match(range, @"^bytes=(\d+)-");
+                if (m.Success && long.Parse(m.Groups[1].Value) > 0 && Interlocked.Exchange(ref _swapped, 1) == 0)
+                {
+                    if (SwappedBody is not null) Body = SwappedBody;
+                    if (SwappedLastModified is not null) LastModified = SwappedLastModified;
+                }
+            }
             if (RangeRefusedAfterServed >= 0 && Interlocked.Read(ref ServedBytes) > RangeRefusedAfterServed)
             {
                 res.StatusCode = 200;

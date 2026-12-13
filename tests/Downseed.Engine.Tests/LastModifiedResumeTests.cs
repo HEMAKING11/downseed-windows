@@ -85,6 +85,46 @@ public sealed class LastModifiedResumeTests
         Assert.Equal(second.Length, landed.Length);
     }
 
+    [Fact]
+    public async Task A_file_that_changes_between_the_probe_and_the_body_comes_back_whole()
+    {
+        // The race If-Range exists for, and the only case that proves it. The probe answers with the old date, the
+        // row decides to continue, and then the file is replaced before the body request arrives - with its date
+        // moving, which is what a real server does. Only the server can say the bytes on the disk are stale, and it
+        // says it by answering the range with the whole body instead of a part.
+        var first = TestMedia.Mp4(mediaBytes: 256 * 1024);
+        var second = TestMedia.Mp4(mediaBytes: 200 * 1024);
+        var folder = TestFolders.New("lastmod-race");
+        var queue = Path.Combine(folder, "queue.json");
+        await using var server = new FakeFileServer(first)
+        {
+            Etag = "",
+            LastModified = Date,
+            ThrottleBytesPerSecond = 128 * 1024,
+            SwapOnContinuation = true,          // the file is replaced as the continuation is answered
+            SwappedBody = second,
+            SwappedLastModified = LaterDate,
+        };
+        await using var manager = new DownloadManager(new EngineSettings { Folder = folder, QueueFile = queue }, queue);
+        await manager.StartAsync();
+
+        var row = await manager.AddAsync(new DownloadRequest { Url = server.UrlFor("film.mp4"), Title = "film", Folder = folder });
+        await WaitFor(manager, row.Id, r => r.BytesDone > 64 * 1024, 60);
+        await manager.PauseAsync(row.Id);
+        var stopped = await WaitFor(manager, row.Id, r => r.State == DownloadState.Paused, 30);
+        Assert.Equal(ResumeState.Possible, stopped.Resume);
+
+        await manager.ResumeAsync(row.Id);
+        var done = await WaitFor(manager, row.Id, r => r.State is DownloadState.Done or DownloadState.Failed, 90);
+        Assert.Equal(DownloadState.Done, done.State);
+
+        // The request carried the date, and the answer to it was the whole new file rather than its tail.
+        Assert.Contains(Date, server.IfRanges);
+        var landed = await File.ReadAllBytesAsync(done.FinalPath);
+        Assert.Equal(Convert.ToHexString(SHA256.HashData(second)), Convert.ToHexString(SHA256.HashData(landed)));
+        Assert.Equal(second.Length, landed.Length);
+    }
+
     private static async Task<DownloadRow> WaitFor(DownloadManager manager, string id, Func<DownloadRow, bool> match, int seconds)
     {
         var deadline = DateTime.UtcNow.AddSeconds(seconds);
