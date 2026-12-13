@@ -511,10 +511,23 @@ public sealed partial class ShellView : UserControl
         Diag.Log("tray-mock: rect=" + (hasRect
             ? iconRect.Left + "," + iconRect.Top + "," + iconRect.Right + "," + iconRect.Bottom
             : "none"));
-        if (hasRect)
-            CaptureScreen(Path.Combine(outDir, "40-tray-icon.png"),
-                iconRect.Left - 10, iconRect.Top - 10,
-                (iconRect.Right - iconRect.Left) + 20, (iconRect.Bottom - iconRect.Top) + 20);
+        // The still is best effort and nothing depends on it. A hosted runner has no composited desktop, so the
+        // capture returns a blank frame - and on that same session the GDI calls can end the process, which is
+        // what killed this run three statements before the hide. The proof here is the typed one: the icon was
+        // added and its rectangle is measured. The picture is not a claim this mode makes.
+        if (hasRect && Environment.GetEnvironmentVariable("DOWNSEED_TRAY_CAPTURE") == "1")
+        {
+            try
+            {
+                CaptureScreen(Path.Combine(outDir, "40-tray-icon.png"),
+                    iconRect.Left - 10, iconRect.Top - 10,
+                    (iconRect.Right - iconRect.Left) + 20, (iconRect.Bottom - iconRect.Top) + 20);
+            }
+            catch (Exception ex)
+            {
+                Diag.Log("tray-mock: capture failed " + ex.GetType().Name);
+            }
+        }
 
         // A close with a transfer running: the window goes, the icon stays.
         _activeOverride = 1;

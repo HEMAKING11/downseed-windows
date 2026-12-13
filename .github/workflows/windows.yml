@@ -146,7 +146,8 @@ jobs:
           if (-not $p.WaitForExit(300000)) { $p.Kill(); Write-Host 'the recovery mock was killed at 300s' }
           Write-Host ("exit code: {0}" -f $p.ExitCode)
           $log = Join-Path $dir 'downseed-shot.log'
-          if (Test-Path $log) { Get-Content $log | Write-Host } else { Write-Host 'no log written' }
+          # Never echoed: the artifact carries it after the scan, and this job log is public.
+          if (Test-Path $log) { Write-Host ("log lines: {0}" -f (Get-Content $log).Count) } else { Write-Host 'no log written' }
 
       - name: The run recovered exactly as promised
         shell: pwsh
@@ -238,12 +239,10 @@ jobs:
           if ($log -notmatch 'tray-mock: hidden=True iconPresent=True') { throw 'the window did not hide with the icon still there' }
           if ($log -notmatch 'tray-mock: afterDelete=gone') { throw 'the icon still had a rect after it was removed' }
           if ($log -notmatch 'tray-mock: menu=shown') { throw 'the menu never opened' }
-          foreach ($still in @('40-tray-icon.png', '41-tray-menu.png')) {
-            $path = Join-Path $dir $still
-            if (-not (Test-Path $path)) { throw "missing still: $still" }
-            if ((Get-Item $path).Length -lt 200) { throw "still is empty: $still" }
-          }
-          Write-Host 'added, measured, hid behind, removed, and the menu captured'
+          # No still is required and none is claimed: a hosted runner has no composited desktop, so the capture
+          # is blank at best and can end the process at worst. What this mode proves is typed - the icon was
+          # added, measured, kept while the window hid, removed, and the menu was opened.
+          Write-Host 'added, measured, hid behind, removed, menu opened - typed, no photograph claimed'
 
       - uses: actions/upload-artifact@v4
         if: always()
