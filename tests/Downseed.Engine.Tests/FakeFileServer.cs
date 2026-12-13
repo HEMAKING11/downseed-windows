@@ -61,6 +61,9 @@ public sealed class FakeFileServer : IAsyncDisposable
     public Func<HttpListenerRequest, HttpListenerResponse, bool>? Intercept { get; set; }
 
     public long ServedBytes;
+    /// <summary>Bytes this server wrote for each request, in the order the requests finished. A request the client
+    /// abandoned half way shows the bytes it managed to write before the socket went.</summary>
+    public readonly List<long> BytesPerRequest = new();
     public int Requests;
     public int RangeRequests;
 
@@ -196,6 +199,7 @@ public sealed class FakeFileServer : IAsyncDisposable
                 if (ThrottleBytesPerSecond > 0)
                     await Task.Delay((int)(n * 1000.0 / ThrottleBytesPerSecond), ct).ConfigureAwait(false);
             }
+            lock (BytesPerRequest) BytesPerRequest.Add(sent);
             if (KillConnectionAfterResponse)
             {
                 // the body is delivered, the socket is not: a pool that keeps it will write into a dead one next
@@ -206,6 +210,7 @@ public sealed class FakeFileServer : IAsyncDisposable
         }
         catch (Exception)
         {
+            lock (BytesPerRequest) BytesPerRequest.Add(sent);
             try { res.Abort(); } catch { /* client gone */ }
         }
     }
