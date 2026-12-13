@@ -78,14 +78,37 @@ public class ManualGateTests
     }
 
     [Fact]
-    public void The_one_real_gate_page_with_no_structural_evidence_is_not_detected_and_that_is_known()
+    public void A_page_that_reaches_its_file_only_through_a_press_is_a_gate()
     {
-        // nitroflare's body carries one table cell reading "Captcha request" and no captcha element, no countdown and
-        // no wait control. Catching it would need a word match, and these pages carry the word in advertising too
-        // (up-4ever's premium block says "no captchas", "no countdowns"). Left undetected on purpose: a page wrongly
-        // called a gate sends the person to a browser for a file we could have fetched. Recorded here so the next
-        // person sees the limit rather than discovering it.
-        Assert.False(ManualGate.Matches(Real("nitroflare-gate-2026-12-13.html"), "https://nitroflare.com/view/X"));
+        // nitroflare (2026-12-13) has no captcha element, no countdown and no wait control. What it has is
+        //   <form action="https://nitroflare.com/view/….mp4" method="post"> with a "Slow Download" button
+        // and no href or src to that file anywhere on the page. The only route to the bytes is a press, and after the
+        // press comes the wait and the captcha. No word matching is involved.
+        Assert.True(ManualGate.Matches(Real("nitroflare-gate-2026-12-13.html"), "https://nitroflare.com/view/X"));
+    }
+
+    [Fact]
+    public void A_page_whose_form_submits_to_itself_is_not_a_gate()
+    {
+        // The assertion that would have caught a naive "any submit means manual" rule. The server's own page has one
+        // form and one submit, and the action is empty, so it never carries a media address.
+        var body = Real("arabseed-direct-2026-12-13.html");
+        var doc = Html.Parse(body);
+        var form = doc.QuerySelector("form");
+        Assert.NotNull(form);
+        Assert.Equal("", (form!.GetAttribute("action") ?? "").Trim());
+        Assert.NotNull(form.QuerySelector("input[type=submit], button"));
+        Assert.False(ManualGate.Matches(body, "https://d.arabseed.top/yddi1ougttan"));
+    }
+
+    [Fact]
+    public void A_page_that_advertises_against_captchas_in_its_text_is_not_a_gate()
+    {
+        // up-4ever's premium block says "no captchas", "no countdowns", "no waits". Word matching would read that as
+        // a gate; nothing structural here is one.
+        const string ad = "<html><body><p>Premium gives you no captchas and no countdowns and no waits.</p>"
+            + "<a href=\"https://host.example/how-to\">help</a></body></html>";
+        Assert.False(ManualGate.Matches(ad, "https://host.example/page/x"));
     }
 
     [Fact]

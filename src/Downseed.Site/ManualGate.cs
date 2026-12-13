@@ -52,11 +52,23 @@ public static class ManualGate
             return false;
         }
 
-        // A page that still offers a media address is a download, whatever else it carries.
-        foreach (var a in doc.QuerySelectorAll("a[href]"))
+        // A page that still offers a media address as a plain link or source is a download, whatever else it carries.
+        foreach (var a in doc.QuerySelectorAll("a[href], video[src], audio[src], source[src], img[src]"))
         {
-            var href = UrlUtils.Resolve(url, a.GetAttribute("href") ?? "");
-            if (Discovery.FileExt.IsMatch(UrlUtils.Path(href))) return false;
+            var raw = a.GetAttribute("href") ?? a.GetAttribute("src") ?? "";
+            if (Discovery.FileExt.IsMatch(UrlUtils.Path(UrlUtils.Resolve(url, raw)))) return false;
+        }
+
+        // The one route to the bytes is a press: a form whose action is the file itself, with a control to press.
+        // Measured on nitroflare (2026-12-13): <form action="https://nitroflare.com/view/….mp4" method="post"> with
+        // a "Slow Download" button and no href or src to that file anywhere on the page. The pages that are ours to
+        // fetch do not look like this: the server's own page has <Form method="POST" action=''> and so submits to
+        // itself, and frdl.my's and up-4ever's forms all have empty actions too.
+        foreach (var form in doc.QuerySelectorAll("form[action]"))
+        {
+            var action = UrlUtils.Resolve(url, form.GetAttribute("action") ?? "");
+            if (!Discovery.FileExt.IsMatch(UrlUtils.Path(action))) continue;
+            if (form.QuerySelector("button, input[type=submit], input[type=image]") is not null) return true;
         }
 
         // The site's own download page: its server tiles are what tell it apart from a host's gate.
