@@ -73,7 +73,8 @@ public class QueueMathTests
         var moving = QueueMath.Of(new[] { Row(DownloadState.Running, 1_000_000, 500_000, 100_000) });
         var line = text.QueueLine(moving);
         Assert.Contains("شغال", line);
-        Assert.Contains("الباقي", line);
+        Assert.Contains("كيلو", line);              // the remaining size is on the line
+        Assert.DoesNotContain("الباقي", line);        // and the word for it is said once, by the time-left piece
         Assert.Contains("50%", line);
         Assert.DoesNotContain(" · 0%", line);   // a zero percent beside a moving row is the lie this line avoids
     }

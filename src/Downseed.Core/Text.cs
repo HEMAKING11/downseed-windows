@@ -59,7 +59,9 @@ public sealed class Text
             var waiting = t.Waiting > 0 ? t.Waiting.ToString(CultureInfo.InvariantCulture) + (IsArabic ? " في الانتظار" : " waiting") : "";
             parts.Add(active.Length > 0 && waiting.Length > 0 ? active + " · " + waiting : active + waiting);
         }
-        if (t.RemainingBytes > 0) parts.Add((IsArabic ? "الباقي " : "") + Fmt.Size(t.RemainingBytes, Language));
+        // No prefix on the size: the time-left piece already says «باقي», and a line that says it twice reads as a
+        // stutter in a language where it is one word.
+        if (t.RemainingBytes > 0) parts.Add(Fmt.Size(t.RemainingBytes, Language));
         if (t.SpeedBytesPerSecond > 0) parts.Add(Fmt.Speed(t.SpeedBytesPerSecond, Language) + (IsArabic ? "/ث" : "/s"));
         if (t.TimeLeft is { } left) { var eta = Fmt.Eta(left, Language); if (eta.Length > 0) parts.Add(eta); }
         if (t.Percent > 0 && t.Percent < 1) parts.Add(Fmt.Percent(t.Percent));
