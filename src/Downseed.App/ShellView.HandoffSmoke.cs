@@ -84,8 +84,13 @@ public sealed partial class ShellView
             }
         }
         catch { }
-        Check("the surviving hand-over process owns no window", windows == 0, "processes=" + alive.Length + " windows=" + windows);
-        Check("no second app startup reached the log", ctors == 1, "ctor=" + ctors + " windows created=" + windowsCreated + " handed over=" + handed);
+        // What the fix promises, stated as what is left: one process, and it is the one with the window. A launch
+        // that handed its link over is gone by now, so a count above the window count is a second app. The App
+        // constructor count is deliberately not asserted - a second launch must build one before it can redirect.
+        Check("no process is left beyond the one that owns the window", alive.Length == windows && windows == 1,
+            "processes=" + alive.Length + " windows=" + windows);
+        Check("exactly one window was created and exactly one handover was recorded",
+            windowsCreated == 1 && handed == 1, "ctor=" + ctors + " windows created=" + windowsCreated + " handed over=" + handed);
         Check("the shared queue file was not rewritten while the second process lived",
             queueBefore == queueAfter, "before=" + queueBefore + " after=" + queueAfter);
         Check("no request is made before the press", server.Requests == 0, "requests=" + server.Requests);
