@@ -11,3 +11,7 @@ shots/
 
 # A tool run under Mono leaves its registry here; it is not part of the build.
 .mono/
+
+# Python bytecode from the gates themselves
+__pycache__/
+*.pyc
