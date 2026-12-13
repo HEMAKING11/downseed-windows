@@ -691,7 +691,7 @@ function Start-SiteStub {
                     Send-Html $ctx '<!DOCTYPE html><html><body>healed</body></html>'
                     continue
                 }
-                if ($path -eq '/files/chal.mp4' -and [int]$counts['healed'] -eq 1) {
+                if (($path -eq '/files/chal.mp4' -or $path -eq '/files/cut.mp4') -and [int]$counts['healed'] -eq 1) {
                     # Healed: a normal file. Range is honoured, because a resumed transfer asks for the rest of it
                     # and a server that ignores Range would leave "did it continue" unanswerable.
                     $counts['healRequests'] = [int]$counts['healRequests'] + 1
@@ -747,7 +747,7 @@ function Start-SiteStub {
                     $ctx.Response.Close()
                     continue
                 }
-                if ($path -eq '/files/cut.mp4' -and [int]$counts['armed'] -eq 1) {
+                if ($path -eq '/files/cut.mp4' -and [int]$counts['armed'] -eq 1 -and [int]$counts['healed'] -eq 0) {
                     # The wall, reached only after 65,536 bytes are on the disk: the retry meets this instead of the
                     # drop, so the row becomes terminal. The arming is the case's, but its precondition is the
                     # write itself, which is why it cannot race the transfer the way a timer or a count did.
@@ -2201,7 +2201,7 @@ function Run-PreflightKeepGoing {
         # or a resumed transfer would be challenged again before it could write and the verdict would be mine.
         try { Invoke-WebRequest -Uri ($script:stub.Base + '/heal-chal') -UseBasicParsing -TimeoutSec 10 | Out-Null } catch { }
         $healProbe = $null
-        try { $healProbe = Invoke-WebRequest -Uri ($script:stub.Base + '/files/chal.mp4') -UseBasicParsing -TimeoutSec 60 } catch { }
+        try { $healProbe = Invoke-WebRequest -Uri ($script:stub.Base + '/files/cut.mp4') -UseBasicParsing -TimeoutSec 60 } catch { }
         $result.Metrics['healedServer'] = if ($null -ne $healProbe -and [int]$healProbe.StatusCode -eq 200 -and $healProbe.RawContentLength -ge 262144) { 'yes: the same address answers 200 with its whole length, so a resumed transfer can write' } else { 'could not confirm: the address did not answer with its whole length after the heal, so a still-resumed transfer would stop again' }
 
         # The setting moves to the other good folder: the row's bytes are now in a folder that is not the setting.
