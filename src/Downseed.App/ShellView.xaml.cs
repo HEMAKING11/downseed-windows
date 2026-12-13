@@ -45,6 +45,9 @@ public sealed partial class ShellView : UserControl
                 ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads", "Downseed")
                 : _saved.Folder,
             FilesAtOnce = _saved.FilesAtOnce,
+            // 0 lets the connection policy choose; anything else is a ceiling the engine still backs off from
+            // when a host refuses. The saved default is 4, which is what the phone uses.
+            ConnectionsPerFile = Math.Clamp(_saved.Connections, 0, 4),
         };
         _engine = new DownloadManager(_settings);
         _engine.Diagnostic += Engine_OnDiagnostic;
@@ -460,6 +463,14 @@ public sealed partial class ShellView : UserControl
         SettingsFolderLabel.Text = _text["settings.folder"];
         SettingsLanguageLabel.Text = _text["settings.language"];
         SettingsFilesLabel.Text = _text["settings.filesAtOnce"];
+        SettingsQualityLabel.Text = _text["settings.qualityMode"];
+        SettingsConnectionsLabel.Text = _text["settings.connections"];
+        SettingsAppliesNote.Text = _text["settings.appliesNext"];
+        FillQualityModeBox();
+        AutomationProperties.SetName(QualityModeBox, _text["settings.qualityMode"]);
+        AutomationProperties.SetName(ConnectionsBox, _text["settings.connections"]);
+        ToolTipService.SetToolTip(QualityModeBox, _text["settings.qualityMode"]);
+        ToolTipService.SetToolTip(ConnectionsBox, _text["settings.connections"]);
         FolderButton.Content = _text["settings.folder.change"];
         AutomationProperties.SetName(NavDownloads, _text["nav.downloads"]);
         AutomationProperties.SetName(NavFiles, _text["nav.files"]);
@@ -1854,7 +1865,13 @@ public sealed partial class ShellView : UserControl
     private void ShowPending()
     {
         if (_pendingScan is not { } result || result.Links.Count == 0) return;
-        var best = result.Links[0];
+        // The engine ranks the labels and refuses to rank one it cannot read: when nothing ranks, the site's own
+        // first link is the answer, which is what the press carried before there was a setting.
+        var pick = AutoQuality.Pick(result.Links.Select(l => l.Quality), SavedQualityMode);
+        var best = pick.Chosen.Length > 0
+            ? result.Links.FirstOrDefault(l => string.Equals(l.Quality, pick.Chosen, StringComparison.OrdinalIgnoreCase)) ?? result.Links[0]
+            : result.Links[0];
+        Diag.Log("quality: mode=" + SavedQualityMode + " offered=" + result.Links.Count + " picked=" + (pick.Chosen.Length > 0 ? pick.Chosen : "site-first"));
         ScanButton.Content = string.Format(_text["fast.download"], best.Quality, Fmt.Size(best.SizeBytes, _text.Language));
         QualityBox.Visibility = result.Links.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
         // The list is filled but nothing is chosen on the person's behalf: the primary already carries the
@@ -2733,14 +2750,45 @@ public sealed partial class ShellView : UserControl
     private void AdvancedSetting_Changed(NumberBox sender, NumberBoxValueChangedEventArgs args)
     {
         if (double.IsNaN(FilesBox.Value)) return;
+        var connections = double.IsNaN(ConnectionsBox.Value) ? _settings.ConnectionsPerFile : (int)Math.Clamp(ConnectionsBox.Value, 1, 4);
         _settings = _settings with
         {
             FilesAtOnce = (int)Math.Clamp(FilesBox.Value, 1, 6),
+            ConnectionsPerFile = connections,
         };
+        // The engine's own rule, said on the page: a change applies to downloads that start after it, and nothing
+        // already moving is re-shaped. That is the honest answer to "what does this do to a download in flight".
         _engine.ApplySettings(_settings);
-        _saved = _saved with { FilesAtOnce = _settings.FilesAtOnce };
+        _saved = _saved with { FilesAtOnce = _settings.FilesAtOnce, Connections = _settings.ConnectionsPerFile };
         ReportSave(SettingsStore.Save(_saved));
     }
+
+    /// <summary>Which quality the one-press download carries. Two choices, in the order the engine ranks them.</summary>
+    private void FillQualityModeBox()
+    {
+        _fillingQualityMode = true;
+        try
+        {
+            QualityModeBox.Items.Clear();
+            QualityModeBox.Items.Add(_text["settings.quality.highest"]);
+            QualityModeBox.Items.Add(_text["settings.quality.lowest"]);
+            QualityModeBox.SelectedIndex = _saved.QualityMode == "lowest" ? 1 : 0;
+        }
+        finally { _fillingQualityMode = false; }
+    }
+
+    private bool _fillingQualityMode;
+
+    private void QualityMode_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (_fillingQualityMode) return;
+        _saved = _saved with { QualityMode = QualityModeBox.SelectedIndex == 1 ? "lowest" : "highest" };
+        ReportSave(SettingsStore.Save(_saved));
+        Diag.Log("settings: quality mode=" + _saved.QualityMode);
+    }
+
+    /// <summary>The engine's own mode for the saved choice: Highest or Lowest, never a rank invented here.</summary>
+    private QualityMode SavedQualityMode => _saved.QualityMode == "lowest" ? QualityMode.Lowest : QualityMode.Highest;
 
     private void ReportSave(bool saved)
     {

@@ -9,6 +9,13 @@ public sealed record AppSettings
     public string Language { get; init; } = "ar";
     public int Connections { get; init; } = 4;
     public int FilesAtOnce { get; init; } = 2;
+
+    /// <summary>
+    /// Which quality a one-press download carries when the page offers several: "highest" or "lowest". The engine
+    /// ranks the labels it is given and refuses to rank one it cannot read, so a page whose qualities carry no
+    /// resolution falls back to the site's own first link instead of guessing a bottom rank.
+    /// </summary>
+    public string QualityMode { get; init; } = "highest";
 }
 
 public static class SettingsStore
