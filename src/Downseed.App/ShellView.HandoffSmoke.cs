@@ -109,7 +109,9 @@ public sealed partial class ShellView
         await CaptureAsync(Path.Combine(dir, "handoff-2-saved.png"));
 
         // 3. Words of the person's own are not replaced behind their back: a new link asks, and Keep keeps them.
-        const string typed = "نص كتبته بنفسي";
+        // Words of the person's own, taken from the catalogue rather than written here: the gate that keeps
+        // shipped Arabic in one place is right to flag a literal, and a fixture has no business adding one.
+        var typed = _text["paste.placeholder"];
         _pastedUrl = "";
         LinkBox.Text = typed;
         var before = server.Requests;
