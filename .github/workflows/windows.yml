@@ -42,11 +42,34 @@ jobs:
           $env:DOWNSEED_DIAG = $dir
           $exe = Join-Path (Get-Location) 'publish\Downseed.exe'
           if (-not (Test-Path $exe)) { throw "no exe at $exe" }
+          # A watchdog, because a hang has to leave evidence in a job log that survives a timeout: how many app
+          # processes are alive, what their windows are called, and how far the smoke's own log got. Names and
+          # counts only - no path, no address, no title that could carry one.
+          $watch = Start-Job -ScriptBlock {
+            param($dir, $exePath)
+            Start-Sleep -Seconds 420
+            Write-Output "WATCHDOG: the smoke has not finished after 7 minutes"
+            $procs = @(Get-Process -Name Downseed -ErrorAction SilentlyContinue)
+            Write-Output ("WATCHDOG: app processes={0}" -f $procs.Count)
+            foreach ($proc in $procs) {
+              $title = $proc.MainWindowTitle
+              if ($title -match '[:/\\]') { $title = '<withheld>' }
+              Write-Output ("WATCHDOG: pid={0} responding={1} window={2}" -f $proc.Id, $proc.Responding, ($title.Length -gt 0 ? $title : 'none'))
+            }
+            $log = Join-Path $dir 'handoff-smoke.log'
+            if (Test-Path $log) {
+              Write-Output ("WATCHDOG: smoke log lines={0}" -f (Get-Content $log).Count)
+              Get-Content $log | Select-Object -Last 3 | ForEach-Object { Write-Output ("WATCHDOG: last: " + $_) }
+            } else { Write-Output 'WATCHDOG: no smoke log written' }
+          } -ArgumentList $dir, $exe
           $p = Start-Process -FilePath $exe -ArgumentList @('--smoke-handoff', $dir) -PassThru -Wait
           Write-Host ("smoke exit={0}" -f $p.ExitCode)
           $log = Join-Path $dir 'handoff-smoke.log'
           # Never echoed: the artifact carries it after the scan below.
           if (Test-Path $log) { Write-Host ("log lines: {0}" -f (Get-Content $log).Count) } else { Write-Host 'no log written' }
+          Stop-Job $watch -ErrorAction SilentlyContinue
+          Receive-Job $watch -ErrorAction SilentlyContinue | Write-Host
+          Remove-Job $watch -Force -ErrorAction SilentlyContinue
           if ($p.ExitCode -ne 0) { throw "the handoff smoke reported failures" }
 
       - name: The log is safe to publish
