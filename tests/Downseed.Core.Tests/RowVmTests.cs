@@ -650,9 +650,12 @@ public class ManualGateRowWordsTests
         // No button at all: a retry here would walk back into the same gate and print the same sentence.
         Assert.Equal("", vm.PrimaryAction);
         Assert.False(vm.HasPrimaryAction);
-        // The menu keeps its shape - every row's menu lists the same actions and greys out what it cannot do - so the
-        // press is dead, not absent. What must not exist is a live one.
-        Assert.All(vm.MenuActions().Where(e => e.Action is "retry" or "resume" or "restart"), e => Assert.False(e.Enabled));
+        // The menu drops the two entries that promise a walk this row cannot do, and keeps the ones that work on any
+        // row. A greyed item that can never enable is an invitation to the press the row just argued against.
+        Assert.DoesNotContain(vm.MenuActions(), e => e.Action is "retry" or "resume" or "restart" or "redownload");
+        Assert.Contains(vm.MenuActions(), e => e.Action == "folder" && e.Enabled);
+        Assert.Contains(vm.MenuActions(), e => e.Action == "copylink" && e.Enabled);
+        Assert.Contains(vm.MenuActions(), e => e.Action == "delete" && e.Enabled);
         Assert.Equal("https://gate.example/landing/7", vm.Row.ManualUrl);
     }
 

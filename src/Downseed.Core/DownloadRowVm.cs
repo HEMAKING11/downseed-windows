@@ -369,6 +369,17 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     public IReadOnlyList<RowMenuEntry> MenuActions()
     {
         var verifying = _row.State == DownloadState.Verifying;
+        // A row waiting on a person keeps its menu but not the two entries that promise a walk it cannot do. A greyed
+        // item that can never enable is an invitation to the press the row has just argued against.
+        var waitingOnPerson = _row.ReasonCode == "needs_the_person";
+        if (waitingOnPerson)
+            return new List<RowMenuEntry>
+            {
+                new("folder", "row.openFolder", true),
+                new("copylink", "row.copyLink", true),
+                new("cancel", "row.cancel", _row.CanCancel, SeparatorBefore: true),
+                new("delete", "row.delete", true),
+            };
         return new List<RowMenuEntry>
         {
             new("pause", "row.pause", _row.CanPause),
