@@ -2239,55 +2239,76 @@ public sealed partial class ShellView : UserControl
     private async Task<DownloadRow?> EnqueueAsync(DownloadRequest request)
     {
         var wanted = string.IsNullOrWhiteSpace(request.Folder) ? _settings.Folder : request.Folder;
-        var sameFolderCheck = (string a, string b) => string.Equals((a ?? "").TrimEnd('\\', '/'), (b ?? "").TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase);
 
-        // Preflight, before anything is added: AddAsync on a duplicate is not a read - it restarts a paused row
-        // whose failure the engine can clear, which would spend an attempt in the old folder before this method
-        // ever gets to decide. So an existing row for the same page and quality is looked at first, and a press
-        // that changes the folder is answered without touching the engine at all.
-        var existing = _engine.Rows.FirstOrDefault(r => string.Equals(r.PageUrl, request.PageUrl, StringComparison.OrdinalIgnoreCase)
-                                                        && string.Equals(r.Quality, request.Quality, StringComparison.OrdinalIgnoreCase));
-        if (existing is not null && existing.State is DownloadState.Paused or DownloadState.Failed && !sameFolderCheck(existing.Folder, wanted))
+        // The engine answers what AddAsync would do, by the same rule AddAsync uses. The shell used to answer it
+        // itself with a string comparison on the raw page address and quality, which is a second copy of one rule:
+        // a page address stored with a trailing slash and asked for without one matched in the engine and not in
+        // the window, so the window called a row new that the engine was about to continue - and then made its
+        // folder decision about a row that was not the one the press would land on. One rule, one place.
+        var plan = _engine.PreflightAdd(request);
+        if (plan.Kind != AddPlanKind.New && plan.ExistingId.Length > 0)
         {
-            var early = Press.Decide(existing.Folder, wanted, existing.BytesDone, existing.ReasonCode, existing.CanResume, existing.CanRetry);
-            Diag.Log("press: preflight sameFolder=false bytes=" + existing.BytesDone + " code=" + existing.ReasonCode
-                     + " canResume=" + existing.CanResume + " canRetry=" + existing.CanRetry + " -> " + early);
-            if (early == PressOutcome.PausedByPerson)
+            var existing = _engine.Get(plan.ExistingId);
+            if (existing is not null && existing.State is DownloadState.Paused or DownloadState.Failed)
             {
-                BatchNote.Text = _text["press.alreadyPaused"];
-                BatchNote.Visibility = Visibility.Visible;
-                Say(BatchNote);
-                return existing;
+                var early = Press.Decide(existing.Folder, wanted, existing.BytesDone, existing.ReasonCode,
+                                         existing.CanResume, existing.CanRetry);
+                Diag.Log("press: preflight kind=" + plan.Kind + " wouldRetarget=" + plan.WouldRetarget
+                         + " bytes=" + existing.BytesDone + " code=" + existing.ReasonCode
+                         + " canResume=" + existing.CanResume + " canRetry=" + existing.CanRetry + " -> " + early);
+                if (early == PressOutcome.PausedByPerson)
+                {
+                    BatchNote.Text = _text["press.alreadyPaused"];
+                    BatchNote.Visibility = Visibility.Visible;
+                    Say(BatchNote);
+                    return existing;
+                }
+                if (early == PressOutcome.Retarget)
+                {
+                    Diag.Log("press: retarget wanted, engine has no retarget call in this build; row left untouched");
+                    BatchNote.Text = _text["press.retargetUnavailable"];
+                    BatchNote.Visibility = Visibility.Visible;
+                    Say(BatchNote);
+                    return existing;
+                }
+                if (early == PressOutcome.KeepOldFolder)
+                {
+                    Diag.Log("press: bytes exist in the row's own folder; keeping it. bytes=" + existing.BytesDone);
+                    BatchNote.Text = _text["press.oldFolder"];
+                    BatchNote.Visibility = Visibility.Visible;
+                    Say(BatchNote);
+                    // And then it continues. Saying it continues and returning leaves the person with a promise and
+                    // a row that never moves, which is the thing this method exists to prevent. If it still cannot
+                    // run, the line carries the row's own reason instead of the sentence that promised it.
+                    await _engine.RetryAsync(existing.Id);
+                    var kept = _engine.Get(existing.Id) ?? existing;
+                    if (kept.State is DownloadState.Paused or DownloadState.Failed)
+                    {
+                        BatchNote.Text = _text.Reason(kept.ReasonCode, kept.ReasonArabic);
+                        BatchNote.Visibility = Visibility.Visible;
+                        Say(BatchNote);
+                    }
+                    return kept;
+                }
+                // RetryInPlace: the same folder, so the engine's own duplicate handling continues the row.
             }
-            if (early == PressOutcome.Retarget)
-            {
-                Diag.Log("press: retarget wanted, engine has no retarget call in this build; row left untouched");
-                BatchNote.Text = _text["press.retargetUnavailable"];
-                BatchNote.Visibility = Visibility.Visible;
-                Say(BatchNote);
-                return existing;
-            }
-            Diag.Log("press: bytes exist in the row's own folder; keeping it. bytes=" + existing.BytesDone);
-            BatchNote.Text = _text["press.oldFolder"];
-            BatchNote.Visibility = Visibility.Visible;
-            Say(BatchNote);
-            // And then it continues. Saying it continues and returning leaves the person with a promise and a row
-            // that never moves, which is the thing this method exists to prevent. If it still cannot run, the line
-            // carries the row's own reason instead of the sentence that promised it.
-            await _engine.RetryAsync(existing.Id);
-            var kept = _engine.Get(existing.Id) ?? existing;
-            if (kept.State is DownloadState.Paused or DownloadState.Failed)
-            {
-                BatchNote.Text = _text.Reason(kept.ReasonCode, kept.ReasonArabic);
-                BatchNote.Visibility = Visibility.Visible;
-                Say(BatchNote);
-            }
-            return kept;
         }
 
         var row = await _engine.AddAsync(request);
+        // The engine's answer, asked before the press and reported after it: New, RetargetsBlockedRow, or the row
+        // it named. Nothing here is the window's guess, so the line cannot say one thing while the queue does
+        // another. The one case worth naming separately is a plan that named one row and a press that landed on
+        // another - it should not happen, and if it ever does the line says so instead of calling it "new".
+        var route = plan.Kind switch
+        {
+            AddPlanKind.New => "new",
+            AddPlanKind.RetargetsBlockedRow => "retarget",
+            _ => row.Id == plan.ExistingId ? "same" : "same-key-other-id",
+        };
+        Diag.Log("press: add route=" + route + " state=" + row.State + " code=" + (row.ReasonCode.Length > 0 ? row.ReasonCode : "none")
+                 + " bytes=" + row.BytesDone);
         if (row.State is not (DownloadState.Paused or DownloadState.Failed)) return row;
-        var sameFolder = sameFolderCheck(row.Folder, wanted);
+        var sameFolder = Press.SameFolder(row.Folder, wanted);
         var outcome = Press.Decide(row.Folder, wanted, row.BytesDone, row.ReasonCode, row.CanResume, row.CanRetry);
         // The inputs of the decision, so a run can say which route a press took without reading the code.
         Diag.Log("press: dedupe sameFolder=" + sameFolder + " bytes=" + row.BytesDone + " code=" + row.ReasonCode

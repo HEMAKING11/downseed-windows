@@ -243,6 +243,14 @@ public interface IDownloadEngine : IAsyncDisposable
     Task StartAsync(CancellationToken cancellationToken = default);
 
     Task<DownloadRow> AddAsync(DownloadRequest request, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// What AddAsync would do with this request, by the same rule AddAsync uses. Reads only: nothing is created,
+    /// started or changed. It is on the interface because the window has to make a decision before it adds - a row
+    /// the person paused, a row whose bytes are in its own folder - and it must not answer that question with its
+    /// own copy of the comparison. A copy that agrees today is a copy that disagrees after the next change.
+    /// </summary>
+    AddPlan PreflightAdd(DownloadRequest request);
     Task PauseAsync(string id);
     Task ResumeAsync(string id);
     Task RetryAsync(string id);

@@ -42,10 +42,18 @@ public static class Press
     private static string Normalise(string? folder)
         => (folder ?? "").TrimEnd('\\', '/');
 
+    /// <summary>
+    /// Whether two folder names are the same place. Public because the window has to ask this question before a
+    /// press and must not carry its own answer: a second comparison is a second rule, and a second rule is how the
+    /// same press got two verdicts.
+    /// </summary>
+    public static bool SameFolder(string? a, string? b)
+        => string.Equals(Normalise(a), Normalise(b), StringComparison.OrdinalIgnoreCase);
+
     public static PressOutcome Decide(string rowFolder, string wantedFolder, long bytesDone, string reasonCode,
                                       bool canResume, bool canRetry)
     {
-        var sameFolder = string.Equals(Normalise(rowFolder), Normalise(wantedFolder), StringComparison.OrdinalIgnoreCase);
+        var sameFolder = SameFolder(rowFolder, wantedFolder);
         // A row the person paused stays paused, and the line says so. The engine's two flags cannot carry this:
         // CanRetry is literally CanResume, so a test on them is dead code. The row already says it in its own
         // reason, which the engine sets wherever a pause comes from the person and nowhere else.

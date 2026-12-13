@@ -791,6 +791,37 @@ public sealed class DiagnosticsTests
         Assert.False(Directory.Exists(Path.Combine(folder, "Elsewhere")));
     }
 
+    /// <summary>
+    /// The window used to answer "is there already a row for this?" with its own comparison on the raw strings,
+    /// while the engine trims a trailing slash and lowercases. A page address stored with a slash and asked for
+    /// without one then matched in the engine and not in the window, so the window called the row new and made its
+    /// folder decision about a row the press was not going to land on. This pins the contract the window now uses:
+    /// the engine's own answer, for the addresses a site actually hands out.
+    /// </summary>
+    [Fact]
+    public async Task The_preflight_finds_the_row_whatever_the_trailing_slash_or_the_case_of_the_page_address()
+    {
+        var body = TestMedia.Mp4(mediaBytes: 256 * 1024);
+        await using var server = new FakeFileServer(body);
+        var folder = NewFolder();
+        var queue = Path.Combine(folder, "queue.json");
+        await using var manager = new DownloadManager(new EngineSettings { Folder = folder, QueueFile = queue }, queue);
+        await manager.StartAsync();
+        var row = await manager.AddAsync(new DownloadRequest
+        {
+            Url = server.UrlFor("p.mp4"), PageUrl = "https://Example.invalid/Show/Episode-1/", Title = "p", Quality = "1080p", Folder = folder,
+        });
+        await manager.PauseAsync(row.Id);
+        await WaitFor(manager, row.Id, r => r.State == DownloadState.Paused, 20);
+
+        var plan = manager.PreflightAdd(new DownloadRequest
+        {
+            Url = server.UrlFor("p.mp4"), PageUrl = "https://example.invalid/show/episode-1", Title = "p", Quality = "1080p", Folder = folder,
+        });
+        Assert.Equal(AddPlanKind.SameAsExisting, plan.Kind);
+        Assert.Equal(row.Id, plan.ExistingId);
+    }
+
     [Fact]
     public async Task Asking_again_with_a_chosen_folder_retargets_the_same_blocked_row_and_does_not_restart_it_first()
     {
