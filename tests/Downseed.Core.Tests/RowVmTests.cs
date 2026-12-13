@@ -440,7 +440,7 @@ public class RowThreeStatesTests
             Id = "pending-1", Title = "t", Quality = "", State = DownloadState.Queued, SizeKnown = false, StatusKey = "queued",
         }, text);
         vm.MarkPending();
-        vm.SetResolving(Resolving.Working(arabic: true, seconds: 12, server: Resolving.ServerMark(arabic: true, 1, 3, "")));
+        vm.SetResolving(Resolving.Working(arabic: true, workSeconds: 12, server: Resolving.ServerMark(arabic: true, 1, 3, "")));
 
         // The words are the row's state, in the state column, ticking with the clock.
         Assert.Equal("السيرفر 1 من 3 · بندوّر على اللينك… 12 ثانية", vm.StateWord);

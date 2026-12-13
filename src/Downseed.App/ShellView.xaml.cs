@@ -43,6 +43,26 @@ public sealed partial class ShellView : UserControl
     private string _pendingMark = "";
     private int _pendingSeq;
 
+    /// <summary>
+    /// Every row that is waiting for its file, with the moment it started waiting. The clock is the same clock whether the
+    /// window is still finding the link or the engine is walking the servers for the chosen quality: a row that goes quiet
+    /// while it resolves is the hang the person reports, and the row's owner is not something he can see.
+    /// </summary>
+    private sealed class RowClock
+    {
+        public DownloadRowVm Vm = null!;
+        public TimeSpan Work;
+        public TimeSpan InPhase;
+        public DateTimeOffset? RunningSince;
+        public Resolving.Phase Phase = Resolving.Phase.Looking;
+
+        public int WorkSeconds(DateTimeOffset now) => (int)(Work + (RunningSince is { } since ? now - since : TimeSpan.Zero)).TotalSeconds;
+        public int PhaseSeconds(DateTimeOffset now) => (int)(InPhase + (RunningSince is { } since ? now - since : TimeSpan.Zero)).TotalSeconds;
+    }
+
+    private readonly List<RowClock> _clocks = new();
+    private bool _clockRunning;
+
     /// <summary>Every finished file the engine has a record of, newest first. Bound by the files page.</summary>
     public ObservableCollection<CompletedRowVm> Completed { get; } = new();
     private EngineSettings _settings;
@@ -293,6 +313,19 @@ public sealed partial class ShellView : UserControl
             else _rows.Add(new DownloadRowVm(row, _text));
         }
         else existing.Apply(row);
+
+        // A row the engine is still resolving - it has the page and no address yet, or it is queued with nothing written -
+        // gets the same clock the press had: the extraction is where the minute is spent, and a row that says only
+        // «في الانتظار» for it is the thing this whole change exists to stop.
+        var existingVm = _rows.FirstOrDefault(r => r.Id == row.Id);
+        if (existingVm is not null)
+        {
+            var waiting = row.BytesDone == 0
+                          && row.State is DownloadState.Queued or DownloadState.Retrying
+                          && row.State is not DownloadState.Done;
+            if (waiting) StartClock(existingVm);
+            else StopClock(existingVm);
+        }
         QueuePaint();
         // Free space is a fact about the disk, and the disk changes as bytes land: painting it once at start
         // left «مساحة فاضية» unchanged through a whole download. Once a second while anything moves, and once
@@ -807,11 +840,12 @@ public sealed partial class ShellView : UserControl
                 return;
             }
 
-            // He is deciding now, not waiting on us: a row ticking through his own thinking time would be the app
-            // counting a wait it is not doing.
-            EndResolving();
+            // He is deciding now, not waiting on us: the clock stops while the picker is open and starts again from the
+            // same number when he picks. The row stays where it is - it is the row the download will use.
+            PauseClock(pending);
             var picked = await PickQualityAsync(outcome.Result);
-            if (picked is null) return;
+            if (picked is null) { EndResolving(); return; }
+            ResumeClock(pending, Resolving.Phase.Extracting);
 
             // No Url: the row resolves its own link from the page, which is where the walk and its clock live now.
             // The direct address that was just read is signed and dies, and the engine keeps it out of the queue file.
@@ -860,20 +894,71 @@ public sealed partial class ShellView : UserControl
         _pendingVm = vm;
         _rows.Insert(0, vm);
         QueuePaint();
-        _ = TickResolvingAsync(vm);
+        StartClock(vm);
         Diag.Log("press: a row is on screen while the link is found");
         return vm;
     }
 
-    /// <summary>One second at a time, for as long as this row is the window's own. Stops when the row is taken over.</summary>
-    private async Task TickResolvingAsync(DownloadRowVm vm)
+    /// <summary>Puts a row on the clock, or leaves it there if it already is.</summary>
+    private void StartClock(DownloadRowVm vm)
     {
-        while (ReferenceEquals(_pendingVm, vm))
+        if (_clocks.Any(c => ReferenceEquals(c.Vm, vm))) return;
+        _clocks.Add(new RowClock { Vm = vm, RunningSince = DateTimeOffset.UtcNow });
+        if (_clockRunning) return;
+        _clockRunning = true;
+        _ = TickClocksAsync();
+    }
+
+    /// <summary>
+    /// Stops counting without losing the number. The picker is where this is used: the app is waiting on the person, and
+    /// counting his deciding time as our work is the same lie as a clock that never started.
+    /// </summary>
+    private void PauseClock(DownloadRowVm vm)
+    {
+        var clock = _clocks.FirstOrDefault(c => ReferenceEquals(c.Vm, vm));
+        if (clock?.RunningSince is not { } since) return;
+        var now = DateTimeOffset.UtcNow;
+        clock.Work += now - since;
+        clock.InPhase += now - since;
+        clock.RunningSince = null;
+    }
+
+    /// <summary>Starts counting again from the number it stopped at, never from zero.</summary>
+    private void ResumeClock(DownloadRowVm vm, Resolving.Phase phase)
+    {
+        var clock = _clocks.FirstOrDefault(c => ReferenceEquals(c.Vm, vm));
+        if (clock is null) { StartClock(vm); return; }
+        if (clock.Phase != phase) { clock.Phase = phase; clock.InPhase = TimeSpan.Zero; }
+        clock.RunningSince ??= DateTimeOffset.UtcNow;
+    }
+
+    /// <summary>Stops a row's clock for good. A cancelled row that keeps counting is the same defect in a costume.</summary>
+    private void StopClock(DownloadRowVm vm) => _clocks.RemoveAll(c => ReferenceEquals(c.Vm, vm));
+
+    /// <summary>
+    /// One second at a time, for every row that is waiting. A row leaves the clock when it has bytes to show - the bar
+    /// and the speed are the truth from then on - or when it settles or leaves the list.
+    /// </summary>
+    private async Task TickClocksAsync()
+    {
+        while (_clocks.Count > 0)
         {
-            var seconds = (int)(DateTimeOffset.UtcNow - _pendingStarted).TotalSeconds;
-            vm.SetResolving(Resolving.Working(_text.IsArabic, seconds, _pendingMark));
-            try { await Task.Delay(1000); } catch (Exception ex) { Diag.Log("press: clock stopped " + ex.GetType().Name); return; }
+            try { await Task.Delay(1000); }
+            catch (Exception ex) { Diag.Log("press: clock stopped " + ex.GetType().Name); _clockRunning = false; return; }
+            var now = DateTimeOffset.UtcNow;
+            foreach (var clock in _clocks.ToList())
+            {
+                var vm = clock.Vm;
+                var done = !_rows.Contains(vm)
+                           || (vm.Row.State is DownloadState.Done or DownloadState.Failed or DownloadState.Canceled)
+                           || (vm.Row.BytesDone > 0 && !vm.IsResolving);
+                if (done) { StopClock(vm); continue; }
+                if (clock.RunningSince is null) continue;   // paused: the number is not moving, so neither is the row
+                vm.SetResolving(Resolving.Working(_text.IsArabic, clock.WorkSeconds(now), clock.Phase,
+                    clock.PhaseSeconds(now), ReferenceEquals(vm, _pendingVm) ? _pendingMark : ""));
+            }
         }
+        _clockRunning = false;
     }
 
     /// <summary>
@@ -885,7 +970,7 @@ public sealed partial class ShellView : UserControl
         var vm = _pendingVm;
         _pendingVm = null;
         _pendingMark = "";
-        if (vm is not null && _rows.Contains(vm)) _rows.Remove(vm);
+        if (vm is not null) { StopClock(vm); if (_rows.Contains(vm)) _rows.Remove(vm); }
         QueuePaint();
     }
 

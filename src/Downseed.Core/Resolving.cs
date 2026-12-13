@@ -22,22 +22,39 @@ public static class Resolving
     /// server's walk starts («السيرفر 2 من 3 · سيرفر ماي سيد المباشر»); it is empty when the walk has gone quiet,
     /// which happens by design after the first quality - the clock keeps running and the count simply stops.
     /// </summary>
-    public static string Working(bool arabic, int seconds, string server = "")
+    /// <summary>
+    /// Which half of the work the row is in. The words change with the phase, not with the number: after the person picks a
+    /// quality the app is no longer looking for a link, it is fetching one for the quality he picked, and a row that says
+    /// the same sentence for both is telling him it did not notice what he did.
+    /// </summary>
+    public enum Phase
     {
-        var s = Math.Max(0, seconds);
+        Looking,
+        Extracting,
+    }
+
+    /// <summary>
+    /// The line for a walk that is still going. <paramref name="workSeconds"/> is the work done so far - it never counts the
+    /// time the app spent waiting on the person, so it pauses while he decides and resumes after - and
+    /// <paramref name="phaseSeconds"/> is how long the current phase has been running, which is what the slow threshold
+    /// measures: twenty seconds of a working scan and twenty of a stalled extraction are different problems.
+    /// <paramref name="server"/> is the mark the scan reports as each server's turn starts; empty once it goes quiet.
+    /// </summary>
+    public static string Working(bool arabic, int workSeconds, Phase phase = Phase.Looking, int phaseSeconds = -1, string server = "")
+    {
+        var work = Math.Max(0, workSeconds);
+        var inPhase = phaseSeconds < 0 ? work : Math.Max(0, phaseSeconds);
+        var slow = inPhase >= SlowAt;
+        var verb = phase == Phase.Extracting
+            ? (arabic ? "بنجهّب اللينك…" : "Getting the link ready…")
+            : (arabic ? "بندوّر على اللينك…" : "Looking for the link…");
+        var slowVerb = phase == Phase.Extracting
+            ? (arabic ? "السيرفر بطيء، لسه بنجهّب…" : "The server is slow, still getting it ready…")
+            : (arabic ? "السيرفر بطيء، لسه بندوّر…" : "The server is slow, still looking…");
         string words;
-        if (arabic)
-        {
-            if (s < ShowCountAt) words = "بندوّر على اللينك…";
-            else if (s < SlowAt) words = "بندوّر على اللينك… " + s.ToString(System.Globalization.CultureInfo.InvariantCulture) + " ثانية";
-            else words = "السيرفر بطيء، لسه بندوّر… " + s.ToString(System.Globalization.CultureInfo.InvariantCulture) + " ثانية";
-        }
-        else
-        {
-            if (s < ShowCountAt) words = "Looking for the link…";
-            else if (s < SlowAt) words = "Looking for the link… " + s.ToString(System.Globalization.CultureInfo.InvariantCulture) + "s";
-            else words = "The server is slow, still looking… " + s.ToString(System.Globalization.CultureInfo.InvariantCulture) + "s";
-        }
+        if (slow) words = slowVerb + " " + work.ToString(System.Globalization.CultureInfo.InvariantCulture) + (arabic ? " ثانية" : "s");
+        else if (work < ShowCountAt) words = verb;
+        else words = verb + " " + work.ToString(System.Globalization.CultureInfo.InvariantCulture) + (arabic ? " ثانية" : "s");
         return server.Length > 0 ? server + " · " + words : words;
     }
 
