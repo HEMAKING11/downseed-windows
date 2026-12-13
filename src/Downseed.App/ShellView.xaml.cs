@@ -936,6 +936,9 @@ public sealed partial class ShellView : UserControl
         if (series.Seasons.Count == 1 && series.SeasonSource == SeasonListSource.Named)
         {
             var wider = await _series.WithEverySeasonAsync(series);
+            // The widening's own note, whether or not it widened anything: an Ok outcome with an empty message is the
+            // shape of a failure nobody can see, and this is the line that puts it in the run log.
+            if (wider.Message.Length > 0) Diag.Log("series: widen note=" + wider.Message);
             if (wider.Ok && wider.Result is not null && wider.Result.Seasons.Count > series.Seasons.Count)
             {
                 Diag.Log("series: widened seasons " + series.Seasons.Count + " -> " + wider.Result.Seasons.Count);

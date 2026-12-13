@@ -70,6 +70,13 @@ public static partial class SeriesPage
         => LoadSeasonAsync(http, series.PageUrl, series.CsrfToken, season.Term, series.Seasons, SeasonPath, ct);
 
     /// <summary>
+    /// The page in hand, with a note about what the widening did. Ok stays true - a widening is an improvement, never
+    /// a requirement - and the note is what a caller writes to its log so an invisible failure leaves a trace.
+    /// </summary>
+    private static SeriesOutcome Quiet(SeriesResult series, string note) =>
+        new(true, series, note, SiteFailureKind.None, false);
+
+    /// <summary>
     /// Every season the series has, when the page in hand shows only the one it is on.
     ///
     /// The site renders the whole season switcher on the series page (measured 2026-12-12: five seasons and
@@ -95,10 +102,12 @@ public static partial class SeriesPage
         }
         catch (Exception ex)
         {
-            // The page in hand is still the truth about what it shows; a failed widening is not a failure.
-            return SeriesOutcome.Success(series);
+            // The page in hand is still the truth about what it shows; a failed widening is not a failure. It still
+            // says why, so a caller's log carries it: an Ok outcome with an empty message is the shape of a failure
+            // nobody can see, and then the row says nothing and no one can tell what the widening did.
+            return Quiet(series, "widening threw " + ex.GetType().Name);
         }
-        if (!wider.Ok || wider.Result is null) return SeriesOutcome.Success(series);
+        if (!wider.Ok || wider.Result is null) return Quiet(series, "widening failed: " + wider.Message);
         return wider.Result.Seasons.Count > series.Seasons.Count ? wider : SeriesOutcome.Success(series);
     }
 
