@@ -33,6 +33,24 @@ public sealed class FakeFileServer : IAsyncDisposable
     public string UrlFor(string name) => Prefix + name;
     public byte[] Body { get; set; }
     public string Etag { get; set; }
+    /// <summary>The file's date, sent as Last-Modified. A host that dates its file but sends no ETag is the case the
+    /// single-connection continuation exists for.</summary>
+    public string LastModified { get; set; } = "";
+    /// <summary>The If-Range of every request that carried one, in order.</summary>
+    public readonly List<string> IfRanges = new();
+    /// <summary>The Range header of every request that carried one, in order.</summary>
+    public readonly List<string> RangeHeaders = new();
+
+    /// <summary>
+    /// Swap the file the moment the Nth request carrying a Range is answered (1-based, the probe counts as one).
+    /// The date moves with it unless SwappedLastModified is left null. This is the race If-Range exists for: the
+    /// file changes between the probe and the body request, so the date the row recorded still matches what the
+    /// probe just said, and only the server can tell the client that its bytes are stale.
+    /// </summary>
+    public bool SwapOnContinuation;
+    public byte[]? SwappedBody;
+    public string? SwappedLastModified;
+    private int _swapped;
     public string ContentType { get; set; } = "video/mp4";
     public bool SupportRanges { get; set; } = true;
     /// <summary>Bytes per second per connection. 0 means as fast as the loopback allows.</summary>
@@ -134,6 +152,18 @@ public sealed class FakeFileServer : IAsyncDisposable
             }
 
             var range = req.Headers["Range"];
+            if (range is not null) lock (RangeHeaders) RangeHeaders.Add(range);
+            if (range is not null && SwapOnContinuation)
+            {
+                // A continuation asks for a part that does not start at zero. That is the moment the file is
+                // replaced: after the probe has already told the row which date it is continuing from.
+                var m = System.Text.RegularExpressions.Regex.Match(range, @"^bytes=(\d+)-");
+                if (m.Success && long.Parse(m.Groups[1].Value) > 0 && Interlocked.Exchange(ref _swapped, 1) == 0)
+                {
+                    if (SwappedBody is not null) Body = SwappedBody;
+                    if (SwappedLastModified is not null) LastModified = SwappedLastModified;
+                }
+            }
             if (RangeRefusedAfterServed >= 0 && Interlocked.Read(ref ServedBytes) > RangeRefusedAfterServed)
             {
                 res.StatusCode = 200;
@@ -142,8 +172,27 @@ public sealed class FakeFileServer : IAsyncDisposable
                 return;
             }
             res.AddHeader("ETag", Etag);
+            if (LastModified.Length > 0) res.AddHeader("Last-Modified", LastModified);
             res.ContentType = ContentType;
             res.AddHeader("Accept-Ranges", SupportRanges ? "bytes" : "none");
+
+            // A real server compares If-Range with its own validator and answers the whole file when it does not
+            // match. That is the guard the engine leans on, so the fake has to behave the same way or the test
+            // would be proving something the internet does not do.
+            var ifRange = req.Headers["If-Range"];
+            if (ifRange is not null)
+            {
+                lock (IfRanges) IfRanges.Add(ifRange);
+                bool matches = string.Equals(ifRange, Etag, StringComparison.Ordinal)
+                               || string.Equals(ifRange, LastModified, StringComparison.Ordinal);
+                if (!matches)
+                {
+                    res.StatusCode = 200;
+                    res.ContentLength64 = Body.Length;
+                    await WriteThrottledAsync(res, Body, 0, Body.Length, ct).ConfigureAwait(false);
+                    return;
+                }
+            }
 
             if (!SupportRanges || string.IsNullOrEmpty(range))
             {

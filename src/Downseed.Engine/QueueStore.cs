@@ -43,6 +43,8 @@ internal sealed class QueueStore
         public string? Part { get; set; }
         public long? Total { get; set; }
         public string? Etag { get; set; }
+        /// <summary>The file's date, for a host that sends no strong ETag. Absent in an older queue.</summary>
+        public string? LastModified { get; set; }
         public string? Status { get; set; }
         public long Bytes { get; set; }
         public long ExpectedSize { get; set; }
@@ -182,6 +184,7 @@ internal sealed class QueueStore
                     Part = j.PartPath,
                     Total = j.Total,
                     Etag = j.Etag,
+                    LastModified = j.LastModified,
                     // A row that is Done but whose file is not on the disk is not finished: it is written as a
                     // paused transfer, with its chunks, so the next start can continue it.
                     Status = published ? j.State.ToString().ToLowerInvariant() : "paused",

@@ -103,7 +103,20 @@ internal sealed class RangeClient : IDisposable
     private static bool IsDeadPooledSocket(Exception e) =>
         e is HttpRequestException or System.IO.IOException;
 
-    public sealed record Probe(bool Ranged, long? Total, string Etag, string ContentType, int Status, string? NotMediaCode);
+    /// <summary>
+    /// What the server said about the file. LastModified is the second-best validator: a host that sends no strong
+    /// ETag but does date its file can still be continued, because If-Range takes a date and a server that has
+    /// changed the file answers the range with the whole body instead of a part. The Python engine treats it the
+    /// same way - its _validator_from returns a strong ETag, or failing that the Last-Modified.
+    /// </summary>
+    public sealed record Probe(bool Ranged, long? Total, string Etag, string ContentType, int Status, string? NotMediaCode,
+        string LastModified = "",
+        /// <summary>
+        /// The server answered a range ask with a part. Ranged is narrower: it also demands a strong ETag, which is
+        /// what the multi-connection path needs. A host can honour ranges and send only a date, and that is exactly
+        /// the host a single-connection row can be continued from.
+        /// </summary>
+        bool HonoursRanges = false);
 
     private static HttpRequestMessage ProbeRequest(string url, string referer)
     {
@@ -137,19 +150,21 @@ internal sealed class RangeClient : IDisposable
             if (IsChallenge(resp)) throw new ChallengeException(status);
             string etag = resp.Headers.ETag?.ToString() ?? "";
             string contentType = resp.Content.Headers.ContentType?.ToString() ?? "";
+            string lastModified = resp.Content.Headers.LastModified?.ToString("R") ?? "";
 
             if (status == 206)
             {
                 var (start, end, total) = ParseContentRange(resp.Content.Headers.ContentRange?.ToString());
-                if (total is > 0 && start == 0 && IsStrongEtag(etag))
-                    return new Probe(true, total, etag, contentType, status, null);
-                last = new Probe(false, total, etag, contentType, status, null);
+                bool honours = total is > 0 && start == 0;
+                if (honours && IsStrongEtag(etag))
+                    return new Probe(true, total, etag, contentType, status, null, lastModified, true);
+                last = new Probe(false, total, etag, contentType, status, null, lastModified, honours);
                 return last;
             }
             if (status == 200)
             {
                 long? total = resp.Content.Headers.ContentLength;
-                last = new Probe(false, total, etag, contentType, status, Sniff.NotMedia(ReadOnlySpan<byte>.Empty, contentType));
+                last = new Probe(false, total, etag, contentType, status, Sniff.NotMedia(ReadOnlySpan<byte>.Empty, contentType), lastModified);
                 // A cold object can answer 200 to the first range probe and 206 to the next: give it two
                 // more asks, a moment apart, before the file is called single for its whole life.
                 if (attempt < 2)

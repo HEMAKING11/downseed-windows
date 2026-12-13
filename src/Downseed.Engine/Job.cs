@@ -76,6 +76,12 @@ internal sealed class Job
     public bool TotalEstimated { get; set; }
     public bool SizeKnown { get; set; } = true;
     public string Etag { get; set; } = "";
+    /// <summary>
+    /// The server's date for the file, when it sent no strong ETag. A date is a weaker validator than a quoted
+    /// ETag, but If-Range accepts one, and a server that has changed the file answers the range with the whole
+    /// body - so a continuation guarded by a date cannot mix two versions. Empty means the host named neither.
+    /// </summary>
+    public string LastModified { get; set; } = "";
     /// <summary>The extension the file must land with, resolved from the address or the content type.</summary>
     public string Extension { get; set; } = "";
     /// <summary>What the server called the body. Only used to name the file when the address has no suffix.</summary>
@@ -301,6 +307,9 @@ internal sealed class Job
         if (RestoreFailed) return ResumeState.Impossible;
         if (State is DownloadState.Done or DownloadState.Canceled) return ResumeState.Impossible;
         if (Mode == JobMode.Segmented && Chunks.Count > 0 && RangeClient.IsStrongEtag(Etag)) return ResumeState.Possible;
+        // A single-connection row with a date from the server can be continued: If-Range carries the date and a
+        // changed file comes back whole. Without a date there is nothing to guard the join, so it stays impossible.
+        if (Mode == JobMode.Single && LastModified.Length > 0 && BytesDone > 0) return ResumeState.Possible;
         if (Mode == JobMode.Single) return ResumeState.Impossible;
         if (BytesDone > 0 && Chunks.Count == 0) return ResumeState.Impossible;
         return ResumeState.Unknown;
