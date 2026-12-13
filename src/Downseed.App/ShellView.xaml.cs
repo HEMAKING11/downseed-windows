@@ -2812,7 +2812,9 @@ public sealed partial class ShellView : UserControl
         Diag.Log("restart: resume=" + row.Resume + " keep=" + keep + " state=" + row.State + " bytes=" + row.BytesDone);
         var result = await _engine.RestartAsync(row.Id, keep);
         Diag.Log("restart: ok=" + result.Ok + " code=" + result.Code + " kept=" + result.Kept);
-        var sentence = result.Ok ? _text[keep ? "restart.kept" : "restart.startedOver"] : result.ReasonArabic;
+        // A failure goes through the catalogue like every other sentence: result.ReasonArabic is the engine's Arabic
+        // line, and printing it straight put an Arabic sentence in front of an English reader.
+        var sentence = result.Ok ? _text[keep ? "restart.kept" : "restart.startedOver"] : _text.Reason(result.Code, result.ReasonArabic);
         if (sentence.Length > 0) SayLine(sentence);
     }
 
