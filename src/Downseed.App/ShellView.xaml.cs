@@ -2556,12 +2556,23 @@ public sealed partial class ShellView : UserControl
         try
         {
             var outcome = await _site.ScanAsync(row.PageUrl);
-            var link = outcome.Ok && outcome.Result is not null
-                ? outcome.Result.Links.FirstOrDefault(l => l.Quality == row.Quality) ?? outcome.Result.Links.FirstOrDefault()
-                : null;
-            if (link is null)
+            var links = outcome.Ok && outcome.Result is not null ? outcome.Result.Links : Array.Empty<QualityLink>();
+            if (links.Count == 0)
             {
                 await ShowMessageAsync(_text["redownload.noLink"]);
+                return;
+            }
+            // The row says it is 720p, so this must fetch 720p. A page that no longer offers it is a fact for the
+            // row and a choice for the person - never a quiet swap to whatever quality the page happens to have,
+            // because that hands him a bigger file than the row he pressed said it was.
+            var link = links.FirstOrDefault(l => string.Equals(l.Quality, row.Quality, StringComparison.OrdinalIgnoreCase));
+            if (link is null)
+            {
+                vm.SetShellNote("quality.gone");
+                Diag.Log("redownload: the row's quality is gone from the page, links=" + links.Count);
+                // The same explicit picker the row's «غيّر الجودة» uses: it offers what the page does have and
+                // queues nothing until he presses.
+                await ChooseAnotherQualityAsync(vm);
                 return;
             }
             var added = await _engine.AddAsync(new DownloadRequest

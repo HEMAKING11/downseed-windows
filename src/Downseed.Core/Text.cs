@@ -202,6 +202,8 @@ public sealed class Text
         "press.retargetUnavailable" => "النسخة دي مش بتنقل تحميل بدأ في مجلد لمجلد تاني. تقدر تكمّله في المجلد القديم، أو تلغيه وتنزّله تاني في المجلد الجديد.",
         "quality.other" => "جودة تانية للحلقة دي",
         "quality.queued" => "اتضاف تحميل جديد بجودة {0}.",
+        // MAIN'S WORDING, NOT HEMA'S: on the copy list for him to replace. The flow is built; the sentence may change.
+        "quality.gone" => "الجودة اللي كان عليها مش موجودة في الصفحة دلوقتي",
         "quality.noneForRow" => "مفيش جودة تانية متاحة للحلقة دي دلوقتي. جرّب تاني بعد شوية.",
         "row.copyLink" => "انسخ الرابط",
         "row.delete" => "مسح",
@@ -402,6 +404,8 @@ public sealed class Text
         "press.retargetUnavailable" => "This build cannot move a started download to another folder. Let it finish in the old folder, or cancel it and start it again in the new one.",
         "quality.other" => "Another quality for this episode",
         "quality.queued" => "A new download was added at {0}.",
+        // MAIN'S WORDING, NOT HEMA'S: on the copy list for him to replace.
+        "quality.gone" => "The quality it was queued at is not on the page now.",
         "quality.noneForRow" => "No other quality is available for this episode right now. Try again in a moment.",
         "row.copyLink" => "Copy link",
         "row.delete" => "Delete",

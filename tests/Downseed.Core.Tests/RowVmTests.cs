@@ -375,4 +375,39 @@ public class RowThreeStatesTests
         Assert.False(vm.IsInterrupted);
         Assert.Equal("هيرجع لوحده", vm.StateWord);
     }
+
+    [Fact]
+    public void ANoteTheWindowPutsOnARow_ShowsUntilTheNextSnapshotAndNeverBeatsTheEnginesOwnReason()
+    {
+        var text = new Text(UiLanguage.Arabic);
+        DownloadRow Done() => new()
+        {
+            Id = "x", Title = "t", Quality = "720p", State = DownloadState.Done, SizeKnown = true,
+            TotalBytes = 1000, BytesDone = 1000, Progress = 1, StatusKey = "done",
+        };
+
+        var vm = new DownloadRowVm(Done(), text);
+        Assert.False(vm.HasReason);
+
+        // The page stopped offering the quality this row was queued at: the row says so, in the window's words.
+        vm.SetShellNote("quality.gone");
+        Assert.True(vm.HasReason);
+        Assert.Equal(text["quality.gone"], vm.ReasonText);
+
+        // The next snapshot from the engine clears it: a note cannot outlive the moment that made it true.
+        vm.Apply(Done());
+        Assert.False(vm.HasReason);
+
+        // And when the engine has a reason of its own, that is the sentence - the window's note stays out of its way.
+        vm.SetShellNote("quality.gone");
+        vm.Apply(new DownloadRow
+        {
+            Id = "x", Title = "t", Quality = "720p", State = DownloadState.Done, SizeKnown = true,
+            TotalBytes = 1000, BytesDone = 1000, Progress = 1, StatusKey = "done",
+            ReasonCode = "file_gone", ReasonArabic = "الملف مش موجود",
+        });
+        // The engine's reason goes through the catalogue like every other sentence, and the note is not consulted.
+        Assert.Equal(text.Reason("file_gone", "الملف مش موجود"), vm.ReasonText);
+        Assert.NotEqual(text["quality.gone"], vm.ReasonText);
+    }
 }

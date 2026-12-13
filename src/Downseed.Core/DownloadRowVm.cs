@@ -31,6 +31,20 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         _text = text;
     }
 
+    /// <summary>
+    /// A catalogue key the window puts on the row itself, for something the engine has no code for - a quality the
+    /// page stopped offering, say. A key and not a sentence, so the note follows the language like everything else.
+    /// It never overrides a reason the engine gave: the engine's fact wins, and the next snapshot clears it, so a
+    /// note cannot outlive the moment that made it true.
+    /// </summary>
+    private string _shellNoteKey = "";
+
+    public void SetShellNote(string key)
+    {
+        _shellNoteKey = key ?? "";
+        RaiseAll();
+    }
+
     public event PropertyChangedEventHandler? PropertyChanged;
 
     public DownloadRow Row => _row;
@@ -39,6 +53,7 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     public void Apply(DownloadRow row)
     {
         _row = row;
+        _shellNoteKey = "";
         RaiseAll();
     }
 
@@ -111,9 +126,9 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     public bool HasEta => EtaText.Length > 0;
 
     /// <summary>The engine's own Arabic sentence for why a row stopped or lost its file. Empty when nothing went wrong.</summary>
-    public string ReasonText => _text.Reason(_row.ReasonCode, _row.ReasonArabic);
+    public string ReasonText => _row.ReasonArabic.Length > 0 ? _text.Reason(_row.ReasonCode, _row.ReasonArabic) : (_shellNoteKey.Length > 0 ? _text[_shellNoteKey] : "");
 
-    private bool HasReasonRaw => _row.ReasonArabic.Length > 0;
+    private bool HasReasonRaw => _row.ReasonArabic.Length > 0 || _shellNoteKey.Length > 0;
 
     /// <summary>
     /// A finished row that also carries a reason ("the file is gone from the machine") must never print
