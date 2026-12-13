@@ -191,7 +191,18 @@ internal sealed class TrayIcon : ITrayIcon
         { IsBackground = true };
         watcher.Start();
         PostCallback(WM_RBUTTONUP);
-        done.Wait(TimeSpan.FromSeconds(9));
+        // The message was posted to this thread's own queue, so waiting on a handle here would block the only
+        // thread that can dispatch it - and the handler would never run. Pump while waiting instead.
+        var deadline = DateTime.UtcNow.AddSeconds(9);
+        while (!done.IsSet && DateTime.UtcNow < deadline)
+        {
+            while (PeekMessage(out var message, IntPtr.Zero, 0, 0, PM_REMOVE))
+            {
+                TranslateMessage(ref message);
+                DispatchMessage(ref message);
+            }
+            if (!done.IsSet) Thread.Sleep(20);
+        }
         if (!measured)
         {
             // The last error here is from the failed GetMenuItemRect, which is the one that says whether the menu
@@ -444,4 +455,27 @@ internal sealed class TrayIcon : ITrayIcon
 
     [DllImport("user32.dll")]
     private static extern IntPtr GetForegroundWindow();
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MSG
+    {
+        public IntPtr hwnd;
+        public uint message;
+        public IntPtr wParam;
+        public IntPtr lParam;
+        public uint time;
+        public int x;
+        public int y;
+    }
+
+    private const uint PM_REMOVE = 0x0001;
+
+    [DllImport("user32.dll")]
+    private static extern bool PeekMessage(out MSG message, IntPtr hwnd, uint min, uint max, uint remove);
+
+    [DllImport("user32.dll")]
+    private static extern bool TranslateMessage(ref MSG message);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr DispatchMessage(ref MSG message);
 }
