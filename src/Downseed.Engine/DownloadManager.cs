@@ -909,7 +909,7 @@ public sealed class DownloadManager : IDownloadEngine
             // continued is cleared, because that verdict is what the person was answering.
             job.RangeLostStops = 0;
             job.ForceSingle = false;
-            if (job.NoteCode is "range_lost" or "range_restart_cost" or "range_lost_spent")
+            if (job.NoteCode is "range_lost" or "range_restart_cost" or "range_lost_spent" or "file_changed")
             {
                 job.NoteCode = "";
                 job.NoteWhy = "";
@@ -1808,7 +1808,9 @@ public sealed class DownloadManager : IDownloadEngine
                 // and mixing them with the new file would produce a container that is wrong in a way no
                 // check can see. This is the one honest restart, and the row says so: the sentence names what
                 // happened and what starting over costs, so the person sees why his progress went back to zero.
-                job.NoteCode = "range_lost";
+                // Its own code, not range_lost: that sentence promises the bytes are kept, and this path discards
+                // them and starts the part again from zero.
+                job.NoteCode = "file_changed";
                 job.NoteWhy = "the file changed on the server: length or validator no longer match";
                 DiscardChunks(job);
             }
@@ -2245,7 +2247,7 @@ public sealed class DownloadManager : IDownloadEngine
             job.RecordedBytes = 0;
             startAt = 0;
             part.SetLength(0);
-            job.NoteCode = "range_lost";
+            job.NoteCode = "file_changed";
             job.NoteWhy = "the file changed on the server: its date no longer matches";
             Notify(job);
         }
