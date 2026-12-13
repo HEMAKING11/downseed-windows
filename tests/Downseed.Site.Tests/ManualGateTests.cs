@@ -1,3 +1,4 @@
+using Downseed.Engine;
 using Downseed.Site;
 using Xunit;
 
@@ -136,6 +137,28 @@ public class ManualGateTests
         const string withFile = "<html><body><div class=\"g-recaptcha\" data-sitekey=\"x\"></div><p>please wait</p>"
             + "<a href=\"https://cdn.example.test/v/film.mp4\">download</a></body></html>";
         Assert.False(ManualGate.Matches(withFile, "https://frdl.io/page/x"));
+    }
+
+    [Fact]
+    public async Task When_only_gates_are_left_the_answer_is_manual_with_the_address_to_open()
+    {
+        var http = new MapHttp(url =>
+        {
+            if (url.Contains("/l/", StringComparison.Ordinal))
+                return MapHttp.Redirect(url, "https://frdl.my/s5ljc0rzpkhl");
+            return MapHttp.Html(url, GatePage);
+        });
+        var page = new ScanResult("film", "", QualityPage, new[] { new QualityLink("720p", "", "", "", 0) }, Array.Empty<string>())
+        {
+            Mirrors = new[] { Mirror("سيرفر 1", "frdl.my", "GATE1"), Mirror("سيرفر 2", "frdl.my", "GATE2") },
+        };
+
+        var result = await new Scraper(http).NextMirrorResultAsync(page, "720p", Array.Empty<string>(), CancellationToken.None);
+
+        Assert.Equal(MirrorOutcome.NeedsThePerson, result.Outcome);
+        Assert.Null(result.Offer);                                   // no address to download from
+        Assert.Equal("https://frdl.my/s5ljc0rzpkhl", result.ManualUrl); // the page to open, not the wrapper
+        Assert.Equal("سيرفر 1", result.ManualLabel);
     }
 
     [Fact]

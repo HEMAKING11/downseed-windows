@@ -3005,6 +3005,14 @@ public sealed class DownloadManager : IDownloadEngine
             return false;
         }
 
+        if (result.Outcome == MirrorOutcome.NeedsThePerson)
+        {
+            // The next server is the person's to finish. Moving the row onto it would spend its attempts fetching a
+            // page of HTML and then end with a reason that is not the truth, so the row stays where it is.
+            Diag(job, "retarget", "the next server needs the person; the row stays on this one");
+            return false;
+        }
+
         var next = result.Offer;
         if (result.Outcome != MirrorOutcome.Found || next is null || next.DirectUrl.Length == 0)
         {

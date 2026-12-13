@@ -150,6 +150,33 @@ public sealed class MirrorSwitchTests
         Assert.Equal("file_gone_404", ended.ReasonCode);
     }
 
+    [Fact]
+    public async Task A_server_the_person_has_to_finish_never_becomes_the_rows_next_attempt()
+    {
+        var body = TestMedia.Mp4(mediaBytes: 64 * 1024);
+        var folder = TestFolders.New("mirror-manual");
+        var queue = Path.Combine(folder, "queue.json");
+        await using var dead = new FakeFileServer(body) { RefuseWithStatus = 404, RefuseCount = 1000 };
+        var mirrors = new ScriptedMirrors(new MirrorResult(MirrorOutcome.NeedsThePerson, null, "this server needs the person")
+        {
+            ManualUrl = "https://frdl.my/s5ljc0rzpkhl",
+            ManualLabel = "سيرفر 1",
+        });
+
+        await using var manager = new DownloadManager(new EngineSettings { Folder = folder, QueueFile = queue }, queue);
+        manager.SetLinkResolver(new OneLink(dead.UrlFor("film.mp4")));
+        manager.SetMirrorSource(mirrors);
+        await manager.StartAsync();
+
+        var row = await manager.AddAsync(new DownloadRequest { PageUrl = Page, Quality = "720p", Title = "film", Folder = folder });
+        var ended = await WaitFor(manager, row.Id, r => r.State == DownloadState.Failed, 60);
+
+        // The row does not move onto the gate: no switch, and no claim that the servers were tried.
+        Assert.NotEqual("mirror_moved", ended.ReasonCode);
+        Assert.NotEqual("all_mirrors_tried", ended.ReasonCode);
+        Assert.Equal("file_gone_404", ended.ReasonCode);
+    }
+
     private static async Task<DownloadRow> WaitFor(DownloadManager manager, string id, Func<DownloadRow, bool> match, int seconds)
     {
         var deadline = DateTime.UtcNow.AddSeconds(seconds);

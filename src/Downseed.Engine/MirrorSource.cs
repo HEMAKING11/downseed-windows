@@ -60,6 +60,13 @@ public enum MirrorOutcome
     /// the file. A row must not claim the servers were tried when this comes back.
     /// </summary>
     PageUnreadable,
+
+    /// <summary>
+    /// The next server the page lists is one only the person can finish: it answers with a check meant for a human,
+    /// not with a file. The row must not move onto it - that turns a failure into a slower failure with a wrong
+    /// reason - and must not say the servers were tried, because we cannot know what is behind that page.
+    /// </summary>
+    NeedsThePerson,
 }
 
 /// <summary>The result of asking for the next mirror.</summary>
@@ -68,6 +75,17 @@ public sealed record MirrorResult(MirrorOutcome Outcome, MirrorOffer? Offer, str
     public static MirrorResult Found(MirrorOffer offer) => new(MirrorOutcome.Found, offer, "");
     public static MirrorResult Exhausted(string message) => new(MirrorOutcome.Exhausted, null, message);
     public static MirrorResult Unreadable(string message) => new(MirrorOutcome.PageUnreadable, null, message);
+
+    /// <summary>A server the person has to finish themselves. <see cref="ManualUrl"/> is the address that lands on
+    /// its page, which is what a row hands over; <see cref="ManualLabel"/> is the page's own name for it.</summary>
+    public static MirrorResult Manual(string url, string label, string message) =>
+        new(MirrorOutcome.NeedsThePerson, null, message) { ManualUrl = url, ManualLabel = label };
+
+    /// <summary>The address to open when the outcome is <see cref="MirrorOutcome.NeedsThePerson"/>.</summary>
+    public string ManualUrl { get; init; } = "";
+
+    /// <summary>The page's own name for that server.</summary>
+    public string ManualLabel { get; init; } = "";
 }
 
 /// <summary>

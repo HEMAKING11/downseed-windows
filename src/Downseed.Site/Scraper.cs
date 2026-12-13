@@ -308,6 +308,11 @@ public sealed class Scraper
             return MirrorResult.Found(new MirrorOffer(link.DirectUrl, link.ServerHost, link.ServerLabel, link.SizeText, link.SizeBytes,
                 Index: link.PageIndex, Count: link.PageCount));
 
+        // No server we can fetch from, and at least one that is the person's to finish: that is its own answer, not
+        // "every server was tried" and not a failure.
+        if (_gateway.LastManual is { } manual)
+            return MirrorResult.Manual(manual.Url, manual.ServerLabel, manual.Reason);
+
         return LastFailureKind is SiteFailureKind.Refused or SiteFailureKind.Timeout or SiteFailureKind.NoConnection
             ? MirrorResult.Unreadable(LastFailure.Length > 0 ? LastFailure : "the site refused the mirror walk")
             : MirrorResult.Exhausted(LastFailure.Length > 0 ? LastFailure : "every mirror was tried");
