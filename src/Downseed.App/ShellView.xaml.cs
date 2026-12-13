@@ -3307,6 +3307,13 @@ public sealed partial class ShellView : UserControl
         await Task.Delay(400);
         await CaptureAsync(Path.Combine(dir, "05-settings.png"));
 
+        // The advanced section open, because the two settings that live there are the ones a person has to be able
+        // to find: a control behind a collapsed chevron is a control that does not exist on the screen anyone looks at.
+        AdvancedExpander.IsExpanded = true;
+        await Task.Delay(500);
+        await CaptureAsync(Path.Combine(dir, "05d-settings-advanced.png"));
+        AdvancedExpander.IsExpanded = false;
+
         // The finished files page, with the two records a person would see after a couple of downloads. The page
         // is shown first and seeded second: showing it refreshes from the engine, which is empty on a shot run,
         // and seeding before that was wiped by the refresh the page does when it opens.
