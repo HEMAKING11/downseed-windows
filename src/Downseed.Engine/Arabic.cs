@@ -30,31 +30,6 @@ public static class Arabic
         return N(n) + " ثانية";
     }
 
-    /// <summary>A count of attempts in the shape Arabic uses for it.</summary>
-    public static string Attempts(long n)
-    {
-        if (n == 1) return "محاولة واحدة";
-        if (n == 2) return "محاولتين";
-        if (n >= 3 && n <= 10) return N(n) + " محاولات";
-        return N(n) + " محاولة";
-    }
-
-    public static string Minutes(long n)
-    {
-        if (n == 1) return "دقيقة";
-        if (n == 2) return "دقيقتين";
-        if (n >= 3 && n <= 10) return N(n) + " دقائق";
-        return N(n) + " دقيقة";
-    }
-
-    public static string Hours(long n)
-    {
-        if (n == 1) return "ساعة";
-        if (n == 2) return "ساعتين";
-        if (n >= 3 && n <= 10) return N(n) + " ساعات";
-        return N(n) + " ساعة";
-    }
-
     /// <summary>
     /// The countdown a waiting row shows, counted down live: the wait, then which attempt this is.
     /// Past the ladder's own steps the wait has no count to promise, so the row says only the wait.
@@ -211,6 +186,4 @@ public static class Arabic
             text = text.Replace("{" + key + "}", value ?? "", StringComparison.Ordinal);
         return text;
     }
-
-    public static bool Has(string code) => !string.IsNullOrEmpty(code) && Catalogue.ContainsKey(code);
 }

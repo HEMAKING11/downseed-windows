@@ -25,9 +25,6 @@ public static class Discovery
 
     private static readonly string[] RankHints = { "recommended", "direct", "fast", "المباشر", "مباشر", "الأسرع", "سريع" };
 
-    public static bool IsGatewayUrl(string url, string siteUrl)
-        => url.Length > 0 && UrlUtils.SameFamily(url, siteUrl) && GatewayRe.IsMatch(url);
-
     /// <summary>/l/&lt;base64url&gt; wrapper destination, or "" when the link is not a wrapper. Used only to learn the host.</summary>
     public static string DecodeWrapperDestination(string href)
     {
