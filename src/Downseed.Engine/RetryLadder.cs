@@ -33,6 +33,14 @@ public static class RetryLadder
     public const int MaxLinkPasses = 5;
     /// <summary>A job may drop this many times in total before it stops with its bytes kept.</summary>
     public const int MaxDropsPerJob = 40;
+    /// <summary>
+    /// A server that will not continue the file from where it stopped gets one restart on the range ladder, and
+    /// the second one stops the row with its bytes kept. Ported from the Python engine, where the count is
+    /// `range_lost_seen` and the second one stops the row and clears its restart time (_RangeLost). Without the
+    /// bound the port re-armed every three seconds with nothing counting, so a server that refused ranges for
+    /// ever was asked for ever.
+    /// </summary>
+    public const int MaxRangeLostStops = 2;
     /// <summary>No byte for this long and the job stops waiting by itself: paused with every byte kept, never failed.</summary>
     public const double GiveUpAfterSeconds = 72 * 3600;
     /// <summary>A connection that died before carrying a byte is not a file that needs a long rest.</summary>
