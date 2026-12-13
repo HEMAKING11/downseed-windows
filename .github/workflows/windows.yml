@@ -21,6 +21,11 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
       - name: The three static gates
         shell: bash
         run: |
@@ -29,6 +34,13 @@ jobs:
           python3 tools/style-check.py
           python3 tools/a11y-check.py .
           python3 tools/a11y-check.py . --fixtures-only
+
+      - name: The Core tests, which no job has ever run
+        # They are the tests of the rules the window itself applies - the queue line, the row states, the press
+        # decision, the copy catalogues - and until now they ran only on a developer's machine. A green CI with a
+        # failing Core test in it is the gate that could not fail, one layer down from the one we fixed tonight.
+        shell: bash
+        run: dotnet test tests/Downseed.Core.Tests --nologo
 
   engine-tests:
     needs: gates
