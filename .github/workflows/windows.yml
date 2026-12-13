@@ -62,10 +62,19 @@ jobs:
               Get-Content $log | Select-Object -Last 3 | ForEach-Object { Write-Output ("WATCHDOG: last: " + $_) }
             } else { Write-Output 'WATCHDOG: no smoke log written' }
           } -ArgumentList $dir, $exe
-          $p = Start-Process -FilePath $exe -ArgumentList @('--smoke-handoff', $dir) -PassThru -Wait
+          # Bounded, not -Wait: a smoke that hangs must end at a time I chose, with the watchdog's evidence
+          # printed first, instead of running out the job's 25 minutes and telling us nothing.
+          $p = Start-Process -FilePath $exe -ArgumentList @('--smoke-handoff', $dir) -PassThru
+          if (-not $p.WaitForExit(720000)) {
+            Write-Host 'the smoke did not exit within 12 minutes'
+            Stop-Job $watch -ErrorAction SilentlyContinue
+            Receive-Job $watch -ErrorAction SilentlyContinue | Write-Host
+            try { $p.Kill() } catch { }
+            throw 'the smoke hung; the watchdog block above is its evidence'
+          }
           Write-Host ("smoke exit={0}" -f $p.ExitCode)
           $log = Join-Path $dir 'handoff-smoke.log'
-          # Never echoed: the artifact carries it after the scan below.
+          # Never echoed here: this job log is public, and the scan below decides whether the log may be read out.
           if (Test-Path $log) { Write-Host ("log lines: {0}" -f (Get-Content $log).Count) } else { Write-Host 'no log written' }
           Stop-Job $watch -ErrorAction SilentlyContinue
           Receive-Job $watch -ErrorAction SilentlyContinue | Write-Host
@@ -87,6 +96,9 @@ jobs:
           if ($bad.Count -gt 0) { throw ("not publishable: " + ($bad -join ', ')) }
           "PUBLISH_SAFE=yes" | Out-File -FilePath $env:GITHUB_ENV -Append
           Write-Host 'the log names decisions, hashes and counts, no site, no path'
+          # Only now, after the scan has read every line, is the log read out - and it is the smoke's own lines,
+          # so a hang or a failure is legible without waiting for an artifact.
+          Get-Content (Join-Path $dir 'handoff-smoke.log') | Write-Host
 
       - uses: actions/upload-artifact@v4
         if: ${{ env.PUBLISH_SAFE == 'yes' }}
