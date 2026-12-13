@@ -180,15 +180,18 @@ internal sealed class RangeClient : IDisposable
                && values.Any(v => v.Contains("challenge", StringComparison.OrdinalIgnoreCase));
     }
 
+    /// <summary>
+    /// The host's own not-before, exactly as it said it and never shortened. A value too large to schedule is
+    /// handled by the caller (parked, no automatic restart), not clamped here: clamping it would send early.
+    /// </summary>
     public static TimeSpan? RetryAfter(HttpResponseMessage resp)
     {
         var ra = resp.Headers.RetryAfter;
-        if (ra?.Delta is { } delta) return delta > TimeSpan.FromSeconds(300) ? TimeSpan.FromSeconds(300) : delta;
+        if (ra?.Delta is { } delta) return delta < TimeSpan.Zero ? TimeSpan.Zero : delta;
         if (ra?.Date is { } date)
         {
             var wait = date - DateTimeOffset.UtcNow;
-            if (wait < TimeSpan.Zero) return TimeSpan.Zero;
-            return wait > TimeSpan.FromSeconds(300) ? TimeSpan.FromSeconds(300) : wait;
+            return wait < TimeSpan.Zero ? TimeSpan.Zero : wait;
         }
         return null;
     }

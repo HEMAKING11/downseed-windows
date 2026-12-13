@@ -786,7 +786,7 @@ public sealed partial class ShellView : UserControl
             var pre = _engine.FindCompletedByPage(episodeUrl, episodeNumber);
             // No local paths in this log: the repository is public. Sizes and yes/no answers carry the meaning.
             Diag.Log("series: record-before episode=" + episodeNumber + " found=" + (pre is not null) + (pre is null ? "" : " stored=" + pre.Size + " disk=" + DiskLength(pre.Path) + " pathSet=" + (string.IsNullOrEmpty(pre.Path) ? "no" : "yes")));
-            Diag.Log("series: queue url=" + episodeUrl + " season=" + seasonNumber + " episode=" + episodeNumber + " label=" + label + " quality=" + link.Quality + " directHost=" + SafeHost(link.DirectUrl) + " directLen=" + link.DirectUrl.Length + " bytes=" + link.SizeBytes);
+            Diag.Log("series: queue host=" + SafeHost(episodeUrl) + " season=" + seasonNumber + " episode=" + episodeNumber + " label=" + label + " quality=" + link.Quality + " directHost=" + SafeHost(link.DirectUrl) + " directLen=" + link.DirectUrl.Length + " bytes=" + link.SizeBytes);
             // A save-path failure is one episode's problem, not the batch's: an exception out of AddAsync used to
             // escape this loop and abandon every episode after it, with nothing on screen to say so.
             DownloadRow? queued = null;
@@ -1001,7 +1001,7 @@ public sealed partial class ShellView : UserControl
                 // tries is called unreadable.
                 for (var attempt = 1; (!scan.Ok || scan.Result is null) && attempt <= 2; attempt++)
                 {
-                    Diag.Log("series: link scan retry " + attempt + " of 2 url=" + url + " kind=" + scan.Kind);
+                    Diag.Log("series: link scan retry " + attempt + " of 2 host=" + SafeHost(url) + " kind=" + scan.Kind);
                     await Task.Delay(attempt == 1 ? 700 : 1400);
                     scan = await _site.ScanAsync(url);
                 }
@@ -1009,7 +1009,7 @@ public sealed partial class ShellView : UserControl
                 {
                     // A refused or broken scan is a moment, not a fact about the episode: caching the empty
                     // list made one transient failure leave that episode unpickable for the rest of the dialog.
-                    Diag.Log("series: link scan failed url=" + url + " kind=" + scan.Kind + " why=" + scan.Message);
+                    Diag.Log("series: link scan failed host=" + SafeHost(url) + " kind=" + scan.Kind);
                     DumpFailurePage(url);
                     return Array.Empty<QualityLink>();
                 }
@@ -1764,7 +1764,7 @@ public sealed partial class ShellView : UserControl
     {
         FolderLineText.Text = TailOfPath(_settings.Folder);
         FolderLine.Visibility = _settings.Folder.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        Diag.Log("folder line: " + FolderLine.Visibility + " " + _settings.Folder);
+        Diag.Log("folder line: " + FolderLine.Visibility + " set=" + (_settings.Folder.Length > 0));
     }
 
     private async void PasteButton_Click(object sender, RoutedEventArgs e)
@@ -1913,7 +1913,7 @@ public sealed partial class ShellView : UserControl
             var png = await PosterLoader.LoadPngAsync(url);
             if (png is null)
             {
-                Diag.Log("poster: loaded=null " + url);
+                Diag.Log("poster: loaded=null host=" + SafeHost(url));
                 CollapsePoster(image);
                 return;
             }
@@ -1933,11 +1933,11 @@ public sealed partial class ShellView : UserControl
                 await bitmap.SetSourceAsync(stream);
             }
             image.Source = bitmap;
-            Diag.Log("poster: loaded=ok " + url);
+            Diag.Log("poster: loaded=ok host=" + SafeHost(url));
         }
         catch (Exception ex)
         {
-            Diag.Log("poster: bitmap failed " + ex.GetType().Name + " " + ex.Message + " " + url);
+            Diag.Log("poster: bitmap failed " + ex.GetType().Name + " host=" + SafeHost(url));
             CollapsePoster(image);
         }
     }
@@ -1992,7 +1992,7 @@ public sealed partial class ShellView : UserControl
     private void AttachPoster(DependencyObject container, DownloadRowVm vm)
     {
         var image = FindPoster(container);
-        Diag.Log("poster: frame=" + (image is null ? "missing" : "found") + " url=" + vm.PosterUrl);
+        Diag.Log("poster: frame=" + (image is null ? "missing" : "found") + " host=" + SafeHost(vm.PosterUrl));
         if (image is null) return;
         if (!Uri.TryCreate(vm.PosterUrl, UriKind.Absolute, out _))
         {
@@ -2085,103 +2085,164 @@ public sealed partial class ShellView : UserControl
     /// </summary>
     private async Task<DownloadRow?> EnqueueAsync(DownloadRequest request)
     {
-        var wanted = string.IsNullOrWhiteSpace(request.Folder) ? _settings.Folder : request.Folder;
-        var sameFolderCheck = (string a, string b) => string.Equals((a ?? "").TrimEnd('\\', '/'), (b ?? "").TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase);
-
-        // Preflight, before anything is added: AddAsync on a duplicate is not a read - it restarts a paused row
-        // whose failure the engine can clear, which would spend an attempt in the old folder before this method
-        // ever gets to decide. So an existing row for the same page and quality is looked at first, and a press
-        // that changes the folder is answered without touching the engine at all.
-        var existing = _engine.Rows.FirstOrDefault(r => string.Equals(r.PageUrl, request.PageUrl, StringComparison.OrdinalIgnoreCase)
-                                                        && string.Equals(r.Quality, request.Quality, StringComparison.OrdinalIgnoreCase));
-        if (existing is not null && existing.State is DownloadState.Paused or DownloadState.Failed && !sameFolderCheck(existing.Folder, wanted))
+        // A read-only look first, so the run says which route a press took. The engine decides the retarget itself
+        // inside its duplicate handling - same row, same identity, its own folder resolution, and only when it can
+        // prove and save the new address - so the press does not try to be clever around it.
+        // The preflight is on the concrete engine, not yet on the interface the shell holds; a null here simply
+        // means no line, never a press that behaves differently.
+        AddPlan? plan = null;
+        if (_engine is DownloadManager concrete)
         {
-            var early = Press.Decide(existing.Folder, wanted, existing.BytesDone, existing.ReasonCode, existing.CanResume, existing.CanRetry);
-            Diag.Log("press: preflight sameFolder=false bytes=" + existing.BytesDone + " code=" + existing.ReasonCode
-                     + " canResume=" + existing.CanResume + " canRetry=" + existing.CanRetry + " -> " + early);
+            plan = concrete.PreflightAdd(request);
+            Diag.Log("press: preflight kind=" + plan.Kind + " wouldRetarget=" + plan.WouldRetarget);
+        }
+
+        // The engine decides the retarget, but two answers are the shell's, and they come before AddAsync because
+        // AddAsync on a duplicate is not a read: a row the person paused stays paused, and a row whose bytes are in
+        // its own folder continues there. Both are read from the row itself, never guessed.
+        var wanted = request.Folder ?? _settings.Folder;
+        var existing = _engine.Rows.FirstOrDefault(r =>
+            string.Equals(r.PageUrl, request.PageUrl, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(r.Quality, request.Quality, StringComparison.OrdinalIgnoreCase));
+        if (existing is not null && existing.State is DownloadState.Paused or DownloadState.Failed)
+        {
+            var early = Press.Decide(existing.Folder, wanted, existing.BytesDone, existing.ReasonCode,
+                                     existing.CanResume, existing.CanRetry);
+            Diag.Log("press: decide code=" + (existing.ReasonCode.Length > 0 ? existing.ReasonCode : "none")
+                     + " bytes=" + (existing.BytesDone > 0 ? "some" : "none") + " -> " + early);
             if (early == PressOutcome.PausedByPerson)
             {
+                // Their pause is theirs. The row is not touched, and the line says why nothing happened.
                 BatchNote.Text = _text["press.alreadyPaused"];
                 BatchNote.Visibility = Visibility.Visible;
                 Say(BatchNote);
                 return existing;
             }
-            if (early == PressOutcome.Retarget)
+            if (early == PressOutcome.KeepOldFolder)
             {
-                Diag.Log("press: retarget wanted, engine has no retarget call in this build; row left untouched");
-                BatchNote.Text = _text["press.retargetUnavailable"];
+                // Its bytes are where they are: moving them is not this press's business. Saying it continues and
+                // returning would promise a continuation and leave the row stopped, so it continues - and if it
+                // still cannot run, the line carries the row's own reason instead of the promise.
+                BatchNote.Text = _text["press.oldFolder"];
                 BatchNote.Visibility = Visibility.Visible;
                 Say(BatchNote);
-                return existing;
+                await _engine.RetryAsync(existing.Id);
+                var kept = _engine.Get(existing.Id) ?? existing;
+                if (kept.State is DownloadState.Paused or DownloadState.Failed)
+                {
+                    BatchNote.Text = _text.Reason(kept.ReasonCode, kept.ReasonArabic);
+                    BatchNote.Visibility = Visibility.Visible;
+                    Say(BatchNote);
+                }
+                return kept;
             }
-            Diag.Log("press: bytes exist in the row's own folder; keeping it. bytes=" + existing.BytesDone);
-            BatchNote.Text = _text["press.oldFolder"];
-            BatchNote.Visibility = Visibility.Visible;
-            Say(BatchNote);
-            // And then it continues. Saying it continues and returning leaves the person with a promise and a row
-            // that never moves, which is the thing this method exists to prevent. If it still cannot run, the line
-            // carries the row's own reason instead of the sentence that promised it.
-            await _engine.RetryAsync(existing.Id);
-            var kept = _engine.Get(existing.Id) ?? existing;
-            if (kept.State is DownloadState.Paused or DownloadState.Failed)
-            {
-                BatchNote.Text = _text.Reason(kept.ReasonCode, kept.ReasonArabic);
-                BatchNote.Visibility = Visibility.Visible;
-                Say(BatchNote);
-            }
-            return kept;
+            // Everything else - a blocked row with nothing written, or the same folder - goes to the engine, which
+            // is the one that knows how to retarget and how to continue.
         }
 
         var row = await _engine.AddAsync(request);
+        // What the press actually did, in labels a public run can read: the same row or a new one, where that row
+        // now saves against the folder the press asked for, whether the queue file holds that address, and then
+        // whether anything moved. A state alone is not proof either way, so the bytes are taken with it.
+        var route = plan is not null && row.Id == plan.ExistingId ? "same" : "new";
+        var folder = PressTrace.Folder(request.Folder ?? "", row.Folder);
+        var persisted = PersistedFolder(row.Id, request.Folder ?? "");
+        Diag.Log("press: add row=" + route + " state=" + row.State + " code=" + (row.ReasonCode.Length > 0 ? row.ReasonCode : "none")
+                 + " folder=" + folder + " persisted=" + persisted);
+        WriteOutcome(route, row, folder, persisted, "none", 0);
+        _ = ObservePressAsync(row.Id, route, folder, persisted);
         if (row.State is not (DownloadState.Paused or DownloadState.Failed)) return row;
-        var sameFolder = sameFolderCheck(row.Folder, wanted);
-        var outcome = Press.Decide(row.Folder, wanted, row.BytesDone, row.ReasonCode, row.CanResume, row.CanRetry);
-        // The inputs of the decision, so a run can say which route a press took without reading the code.
-        Diag.Log("press: dedupe sameFolder=" + sameFolder + " bytes=" + row.BytesDone + " code=" + row.ReasonCode
-                 + " canResume=" + row.CanResume + " canRetry=" + row.CanRetry + " -> " + outcome);
-        if (outcome == PressOutcome.PausedByPerson)
+        // A row that is still stopped after the press keeps its own reason on the line: the engine's refusal of a
+        // retarget, a folder it could not use, or a pause the person asked for. No sentence is invented here.
+        Diag.Log("press: still stopped state=" + row.State + " code=" + row.ReasonCode);
+        if (row.CanResume && !row.CanRetry) BatchNote.Text = _text["press.alreadyPaused"];
+        else BatchNote.Text = _text.Reason(row.ReasonCode, row.ReasonArabic);
+        BatchNote.Visibility = Visibility.Visible;
+        Say(BatchNote);
+        return row;
+    }
+
+    /// <summary>
+    /// Watches the row the press just made for a few seconds, so the run can tell a retarget that never happened
+    /// from one that happened and then stopped: the first state it reached and the bytes it moved.
+    /// </summary>
+    private async Task ObservePressAsync(string id, string route, string folder, string persisted)
+    {
+        try
         {
-            Diag.Log("press: existing row is paused by the person; left paused");
-            BatchNote.Text = _text["press.alreadyPaused"];
-            BatchNote.Visibility = Visibility.Visible;
-            Say(BatchNote);
-            return row;
+            var after = "none";
+            long bytes = 0;
+            for (var tick = 0; tick < 12; tick++)
+            {
+                await Task.Delay(250);
+                var live = _engine.Rows.FirstOrDefault(r => r.Id == id);
+                if (live is null) break;
+                if (live.BytesDone > bytes) bytes = live.BytesDone;
+                if (after == "none" && live.State is not DownloadState.Paused) after = live.State.ToString();
+                if (live.State is DownloadState.Done or DownloadState.Failed)
+                {
+                    after = live.State.ToString();
+                    break;
+                }
+            }
+            Diag.Log("press: after started=" + (after is "none" or "Paused" ? "no" : "yes") + " state=" + after + " bytes=" + bytes);
+            var live2 = _engine.Rows.FirstOrDefault(r => r.Id == id);
+            if (live2 is not null) WriteOutcome(route, live2, folder, persisted, after, bytes);
         }
-        if (outcome == PressOutcome.KeepOldFolder)
+        catch
         {
-            // Its bytes are where they are. Moving them is not this press's business and redirecting the row
-            // would strand them, so it continues where its data is and the window says which folder that is.
-            Diag.Log("press: bytes exist in the row's own folder; keeping it. bytes=" + row.BytesDone);
-            BatchNote.Text = _text["press.oldFolder"];
-            BatchNote.Visibility = Visibility.Visible;
-            Say(BatchNote);
+            // A trace that cannot be taken must never be the reason a press misbehaves.
         }
-        if (outcome == PressOutcome.Retarget)
+    }
+
+    /// <summary>The press outcome as one small JSON object beside the settings, holding labels and counts only.</summary>
+    private static void WriteOutcome(string route, DownloadRow row, string folder, string persisted, string afterState, long afterBytes)
+    {
+        try
         {
-            // The engine's retarget call is not in this build yet. The press asked for a different folder, so
-            // retrying in the old one would be doing something other than what was asked: the row is left exactly
-            // as it is and the line says why nothing happened.
-            Diag.Log("press: retarget wanted, engine has no retarget call in this build; row left untouched");
-            BatchNote.Text = _text["press.retargetUnavailable"];
-            BatchNote.Visibility = Visibility.Visible;
-            Say(BatchNote);
-            return row;
+            var json = PressTrace.Json(DateTimeOffset.Now.ToString("HH:mm:ss.fff"), route, row.State.ToString(),
+                                       row.ReasonCode, folder, persisted, afterState, afterBytes);
+            // Beside the settings and the queue, where it always lands, and in the run's own folder when one is set.
+            foreach (var target in new[] { Diag.OutcomePath, Diag.OutcomeBesideData })
+            {
+                try
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                    File.WriteAllText(target, json + Environment.NewLine);
+                }
+                catch
+                {
+                    // One copy failing does not stop the other.
+                }
+            }
         }
-        // Retry, never remove. The engine's restart clears the restore verdict, gives every budget back, keeps the
-        // bytes already on disk and re-creates a folder that was blocked; removing the row instead would drop its
-        // record - and with it the chunk state that is the only way those bytes are ever resumed - and leave the
-        // part file orphaned. A row that still cannot run after the retry keeps its record and says why.
-        Diag.Log("press: existing row state=" + row.State + " code=" + row.ReasonCode + " -> retry");
-        await _engine.RetryAsync(row.Id);
-        var after = _engine.Get(row.Id) ?? row;
-        Diag.Log("press: after retry state=" + after.State + " code=" + after.ReasonCode + " bytes=" + after.BytesDone);
-        if (after.State is DownloadState.Paused or DownloadState.Failed)
+        catch
         {
-            BatchNote.Text = _text.Reason(after.ReasonCode, after.ReasonArabic);
-            BatchNote.Visibility = Visibility.Visible;
-            Say(BatchNote);
+            // Same rule: the trace is evidence, never a dependency.
         }
-        return after;
+    }
+
+    /// <summary>Whether the queue file holds this row under the folder the press asked for, as a label.</summary>
+    private static string PersistedFolder(string id, string asked)
+    {
+        try
+        {
+            var path = DownloadManager.DefaultQueueFile();
+            if (!File.Exists(path)) return "unknown";
+            var doc = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path));
+            var jobs = doc?["jobs"]?.AsArray();
+            if (jobs is null) return "unknown";
+            foreach (var job in jobs)
+            {
+                if (job?["id"]?.GetValue<string>() != id) continue;
+                return PressTrace.Persisted(true, asked, job["destDir"]?.GetValue<string>() ?? "");
+            }
+            return "unknown";
+        }
+        catch
+        {
+            return "unknown";
+        }
     }
 
     /// <summary>
@@ -2429,10 +2490,15 @@ public sealed partial class ShellView : UserControl
     {
         _settings = _settings with { Folder = path };
         _saved = _saved with { Folder = path };
+        // EngineSettings is a record: `with` makes a new one, and the engine still holds the instance it was built
+        // with. Without this the engine's own default folder stayed on the old one, and any row queued without a
+        // folder of its own (the quality swap does exactly that) landed in the folder the person just left.
+        _engine.ApplySettings(_settings);
         ReportSave(SettingsStore.Save(_saved));
         FolderText.Text = _settings.Folder;
         UpdateFolderLine();
-        Diag.Log("folder picked: row says '" + FolderText.Text + "' line says '" + FolderLineText.Text + "' saved=" + _saved.Folder);
+        // A path is not a safe field: a public run reads this log.
+        Diag.Log("folder picked: row and line updated, saved=" + (_saved.Folder.Length > 0));
     }
 
     /// <summary>

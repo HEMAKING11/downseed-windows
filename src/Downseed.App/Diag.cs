@@ -5,7 +5,25 @@ internal static class Diag
 {
     private static readonly object Gate = new();
 
-    public static string LogPath { get; } = Path.Combine(Path.GetTempPath(), "downseed-shot.log");
+    // DOWNSEED_DIAG points the trail at a folder a run collects; the temp file is the default.
+    public static string LogPath { get; } = Resolve(Environment.GetEnvironmentVariable("DOWNSEED_DIAG"), "downseed-shot.log");
+
+    /// <summary>The same press outcome as one small JSON object, beside the settings and the queue.</summary>
+    public static string OutcomePath { get; } = Resolve(Environment.GetEnvironmentVariable("DOWNSEED_DIAG"), "press-outcome.json");
+
+    /// <summary>Always written, so a run that collects nothing but the app's own folder still sees the outcome.</summary>
+    public static string OutcomeBesideData { get; } = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Downseed", "press-outcome.json");
+
+    private static string Resolve(string? over, string name)
+    {
+        if (string.IsNullOrWhiteSpace(over)) return Path.Combine(Path.GetTempPath(), name);
+        var path = over.Trim();
+        // A folder is what a run sets; a file name it already ends with is not doubled.
+        if (Directory.Exists(path) || !path.EndsWith(".log", StringComparison.OrdinalIgnoreCase) && !path.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+            return Path.Combine(path, name);
+        return path;
+    }
 
     public static void Log(string message)
     {
