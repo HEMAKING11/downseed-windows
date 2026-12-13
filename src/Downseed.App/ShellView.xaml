@@ -313,7 +313,7 @@
             </StackPanel>
 
             <ListView x:Name="FilesList" ItemsSource="{x:Bind Completed, Mode=OneWay}" SelectionMode="None"
-                      KeyDown="FilesList_KeyDown"
+                      KeyDown="FilesList_KeyDown" ContainerContentChanging="FilesList_ContainerContentChanging"
                       IsItemClickEnabled="True" ItemClick="FilesList_ItemClick"
                       Background="Transparent" BorderThickness="0" Padding="0">
               <ListView.ItemContainerStyle>

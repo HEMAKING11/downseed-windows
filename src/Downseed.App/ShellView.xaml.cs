@@ -651,6 +651,29 @@ public sealed partial class ShellView : UserControl
     private void FileRow_RightTapped(object sender, RightTappedRoutedEventArgs e)
     {
         if (sender is not FrameworkElement element || element.DataContext is not CompletedRowVm row) return;
+        ShowFileMenu(row, element, e.GetPosition(element));
+        e.Handled = true;
+    }
+
+    /// <summary>
+    /// The keyboard route to a finished file's commands, the same one the queue rows have: Shift+F10 or the menu key
+    /// on the focused row. Without it the only way into this menu was a right click, which a keyboard cannot make.
+    /// </summary>
+    private void FilesList_ContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
+    {
+        if (args.InRecycleQueue) return;
+        if (args.Item is not CompletedRowVm row) return;
+        if (args.ItemContainer is null) return;
+        var container = args.ItemContainer;
+        container.ContextRequested += (_, e) =>
+        {
+            ShowFileMenu(row, container, new Windows.Foundation.Point(8, 24));
+            e.Handled = true;
+        };
+    }
+
+    private void ShowFileMenu(CompletedRowVm row, FrameworkElement anchor, Windows.Foundation.Point? at)
+    {
         var menu = new MenuFlyout();
         void Add(string text, Action action)
         {
@@ -670,8 +693,8 @@ public sealed partial class ShellView : UserControl
             package.SetText(row.Path);
             Clipboard.SetContent(package);
         });
-        menu.ShowAt(element, new FlyoutShowOptions { Position = e.GetPosition(element) });
-        e.Handled = true;
+        if (at is { } point) menu.ShowAt(anchor, new FlyoutShowOptions { Position = point });
+        else menu.ShowAt(anchor);
     }
 
     // ---- paste and scan -----------------------------------------------------------------------------
