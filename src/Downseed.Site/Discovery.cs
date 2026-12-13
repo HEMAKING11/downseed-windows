@@ -18,6 +18,9 @@ public static class Discovery
     public static readonly Regex NoiseCtx = new("related|recommend|similar|suggest|popular|trending|more-?like|slider|carousel|widget|مشابه|اقتراح|ذات", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     public const int MaxGatewaySteps = 4;
+
+    /// <summary>Mirrors tried for one quality before the resolver gives up on it. Bounds every walk.</summary>
+    public const int MaxMirrorsPerQuality = 8;
     public const int MaxExternalHops = 2;
 
     private static readonly string[] RankHints = { "recommended", "direct", "fast", "المباشر", "مباشر", "الأسرع", "سريع" };

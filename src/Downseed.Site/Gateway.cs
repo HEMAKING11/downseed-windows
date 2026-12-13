@@ -3,7 +3,21 @@ using AngleSharp.Dom;
 
 namespace Downseed.Site;
 
-public sealed record FileInfo(string DirectLink, string FileName, string FileSize);
+public sealed record FileInfo(string DirectLink, string FileName, string FileSize)
+{
+    /// <summary>The server tile this file came from, as the page words it. Empty when the page named none.</summary>
+    public string ServerLabel { get; init; } = "";
+
+    /// <summary>The host that tile pointed at, which is what a caller reports back when the file turns out to be gone.</summary>
+    public string ServerHost { get; init; } = "";
+}
+
+/// <summary>
+/// One mirror tile on a download page: the server's own name, the host it points at, and the wrapper the site puts
+/// in front of it. Kept as strings so a scan can hand its mirror list to a caller that resolves a later one without
+/// fetching the page again.
+/// </summary>
+public sealed record MirrorLink(string Quality, string ServerLabel, string ServerHost, string WrapperHref, string QualityPageUrl);
 
 /// <summary>
 /// The key the wrapper hands to the gateway: a cookie named <c>_lnk_&lt;r&gt;</c> whose value is the server address
@@ -450,56 +464,121 @@ public sealed class Gateway
         return null;
     }
 
-    /// <summary>Try one quality's server links in a discovered order; keep the first whose redirect chain returns a file.</summary>
-    public async Task<FileInfo?> DownloadInfoAsync(IReadOnlyList<Anchor> candidates, string referer, string site, CancellationToken ct)
+    /// <summary>The page's server name for one tile: its own heading when it has one, else the tile's text.</summary>
+    public static string ServerLabelOf(IElement anchor)
     {
-        var ordered = candidates
+        var heading = anchor.QuerySelector("h4");
+        var text = Html.Collapse(heading?.TextContent ?? anchor.TextContent);
+        if (text.Length > 60) text = text[..60].Trim();
+        return text;
+    }
+
+    /// <summary>
+    /// The mirrors one quality page offers, in the order the resolver would try them: hosts that already worked
+    /// first, then the page's own ranking hints, then page order. This is what a caller keeps, so that a link the
+    /// engine proves dead can be replaced without reading the page again.
+    /// </summary>
+    public IReadOnlyList<MirrorLink> MirrorsFor(IReadOnlyList<Anchor> candidates, string quality, string qualityPageUrl)
+    {
+        return candidates
             .Select((anchor, index) => (anchor, index))
             .OrderBy(t => HostVerdict(HostOf(t.anchor.Element, t.anchor.Href)) ? 0 : 1)
             .ThenByDescending(t => Discovery.RankHintScore(t.anchor.Element))
             .ThenBy(t => t.index)
-            .Take(8)
+            .Take(Discovery.MaxMirrorsPerQuality)
+            .Select(t => new MirrorLink(
+                quality,
+                ServerLabelOf(t.anchor.Element),
+                HostOf(t.anchor.Element, t.anchor.Href),
+                t.anchor.Href,
+                qualityPageUrl))
             .ToList();
+    }
 
+    /// <summary>
+    /// Walk a quality's mirrors in order and keep the first that yields a file. Hosts the caller already tried are
+    /// skipped, so this can be called again after a link is proved gone. Bounded: at most MaxMirrorsPerQuality
+    /// candidates, each walked with the existing hop limits, and it always ends.
+    /// </summary>
+    public async Task<FileInfo?> TryMirrorsAsync(IReadOnlyList<MirrorLink> mirrors, string site, CancellationToken ct, IReadOnlyCollection<string>? skipHosts = null)
+    {
         var failed = new List<string>();
         LastFailureKind = SiteFailureKind.None;
         var kind = SiteFailureKind.None;
-        foreach (var (anchor, _) in ordered)
+        var skipped = new HashSet<string>(skipHosts ?? Array.Empty<string>(), StringComparer.OrdinalIgnoreCase);
+        var tried = 0;
+
+        foreach (var mirror in mirrors)
         {
-            var host = HostOf(anchor.Element, anchor.Href);
+            if (skipped.Contains(mirror.ServerHost)) continue;
+            tried++;
+            var referer = UrlUtils.BaseUrl(mirror.QualityPageUrl) + "/";
+            var name = Name(mirror);
             try
             {
-                var (gateway, _) = await FindGatewayAsync(anchor.Href, site, ct).ConfigureAwait(false);
+                var (gateway, _) = await FindGatewayAsync(mirror.WrapperHref, site, ct).ConfigureAwait(false);
                 if (gateway is null)
                 {
-                    failed.Add(host + ": no gateway");
+                    failed.Add(name + ": no gateway");
                     if (kind == SiteFailureKind.None) kind = SiteFailureKind.MarkupChanged;
                     continue;
                 }
-                var key = KeyFor(anchor.Href, gateway);
+                var key = KeyFor(mirror.WrapperHref, gateway);
                 if (key is not null) CarryCookie(gateway, key);
                 var info = await FollowGatewayAsync(gateway, site, ct).ConfigureAwait(false);
-                if (info is not null)
+                if (info is not null && info.DirectLink.Length > 0)
                 {
-                    _hostVerdict[host] = true;
-                    return info;
+                    _hostVerdict[mirror.ServerHost] = true;
+                    return info with { ServerLabel = mirror.ServerLabel, ServerHost = mirror.ServerHost };
                 }
-                failed.Add(host + ": " + (LastFailure.Length > 0 ? LastFailure : "chain broke"));
+                failed.Add(name + ": " + (LastFailure.Length > 0 ? LastFailure : "chain broke"));
                 if (kind == SiteFailureKind.None && LastFailureKind != SiteFailureKind.None) kind = LastFailureKind;
             }
             catch (SiteHttpException ex) when (ex.Kind == SiteFailureKind.Refused)
             {
                 throw;
             }
+            catch (OperationCanceledException)
+            {
+                // A cancelled walk must stop here. Swallowing it would move on to the next mirror while the caller
+                // believes it has been cancelled, which is a hang with a friendly face.
+                throw;
+            }
             catch (Exception ex)
             {
-                failed.Add(host + ": error " + ex.GetType().Name);
+                failed.Add(name + ": error " + ex.GetType().Name);
             }
         }
 
         LastFailureKind = kind == SiteFailureKind.None ? SiteFailureKind.MarkupChanged : kind;
-        LastFailure = "no server link produced a file; " + (failed.Count > 0 ? string.Join("; ", failed) : "no candidates");
+        if (tried == 0)
+        {
+            LastFailure = "no mirror left to try: all " + mirrors.Count + " of them were already tried";
+            return null;
+        }
+        // Say plainly that the page's mirrors were exhausted, not that the first one broke.
+        var head = mirrors.Count > 1
+            ? "every mirror tried (" + tried + " of " + mirrors.Count + "): "
+            : "no server link produced a file; ";
+        LastFailure = head + (failed.Count > 0 ? string.Join("; ", failed) : "no candidates");
         return null;
+    }
+
+    private static string Name(MirrorLink mirror)
+        => mirror.ServerLabel.Length > 0 ? mirror.ServerLabel + " (" + mirror.ServerHost + ")" : mirror.ServerHost;
+
+    /// <summary>Try one quality's server links in a discovered order; keep the first whose redirect chain returns a file.</summary>
+    public async Task<FileInfo?> DownloadInfoAsync(IReadOnlyList<Anchor> candidates, string referer, string site, CancellationToken ct)
+    {
+        if (candidates.Count == 0)
+        {
+            LastFailure = "no candidates";
+            LastFailureKind = SiteFailureKind.MarkupChanged;
+            return null;
+        }
+        var quality = Discovery.QualityOf(candidates[0].Element);
+        var plan = MirrorsFor(candidates, quality, site);
+        return await TryMirrorsAsync(plan, site, ct).ConfigureAwait(false);
     }
 
     private bool HostVerdict(string host) => _hostVerdict.TryGetValue(host, out var ok) && ok;

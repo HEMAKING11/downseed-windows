@@ -1,16 +1,42 @@
+using Downseed.Engine;
 using System.Globalization;
 using System.Text.RegularExpressions;
 
 namespace Downseed.Site;
 
-public sealed record QualityLink(string Quality, string DirectUrl, string Referer, string SizeText, long SizeBytes);
+/// <summary>
+/// One quality's resolved link.
+/// <para>
+/// <c>SizeBytes</c> is the size the page states, rounded, not a measurement. The page prints two decimals of a MiB, so
+/// the value can sit up to about 5,242 bytes either side of the real length; on the one file we measured it happened
+/// to land on the exact byte count, which is luck. Compare it as a band of about ±0.01%, never for equality: an
+/// equality check fails a healthy download the moment the rounding falls the other way.
+/// </para>
+/// </summary>
+public sealed record QualityLink(string Quality, string DirectUrl, string Referer, string SizeText, long SizeBytes)
+{
+    /// <summary>The server tile this link came from, as the page words it («سيرفر ماي سيد المباشر», «File-Up»).
+    /// A row that moves to another mirror says which one it is on.</summary>
+    public string ServerLabel { get; init; } = "";
+
+    /// <summary>The host this link points at, which is what a caller reports back when the file turns out to be gone.</summary>
+    public string ServerHost { get; init; } = "";
+
+}
 
 public sealed record ScanResult(
     string Title,
     string Poster,
     string PageUrl,
     IReadOnlyList<QualityLink> Links,
-    IReadOnlyList<string> Unresolved);
+    IReadOnlyList<string> Unresolved)
+{
+    /// <summary>
+    /// Every mirror the page offered, for every quality, in the order the resolver would try them. Kept so a link
+    /// the engine proves gone can be replaced by the next mirror without fetching the page again.
+    /// </summary>
+    public IReadOnlyList<MirrorLink> Mirrors { get; init; } = Array.Empty<MirrorLink>();
+}
 
 public sealed record ScanOutcome(bool Ok, ScanResult? Result, string Message, SiteFailureKind Kind, bool Transient)
 {
@@ -36,6 +62,9 @@ public sealed class Scraper
     }
 
     public string LastFailure => _gateway.LastFailure;
+
+    /// <summary>What the last failure was, so a caller can tell "the site refused us" from "the mirrors ran out".</summary>
+    public SiteFailureKind LastFailureKind => _gateway.LastFailureKind;
 
     /// <summary>The last page the gateway walk read and would not advance on, and its address, so a caller can save
     /// exactly the page instead of describing it.</summary>
@@ -102,15 +131,22 @@ public sealed class Scraper
             var referer = UrlUtils.BaseUrl(qualityPage) + "/";
             var links = new List<QualityLink>();
             var unresolved = new List<string>();
+            var mirrors = new List<MirrorLink>();
             _gateway.ResetHostVerdicts();
 
             foreach (var quality in qualities)
             {
                 ct.ThrowIfCancellationRequested();
-                var info = await _gateway.DownloadInfoAsync(groups[quality], referer, qualityPage, ct).ConfigureAwait(false);
+                var plan = _gateway.MirrorsFor(groups[quality], quality, qualityPage);
+                mirrors.AddRange(plan);
+                var info = await _gateway.TryMirrorsAsync(plan, qualityPage, ct).ConfigureAwait(false);
                 if (info is not null && info.DirectLink.Length > 0)
                 {
-                    links.Add(new QualityLink(Label(quality), info.DirectLink, referer, info.FileSize, ParseSizeBytes(info.FileSize)));
+                    links.Add(new QualityLink(Label(quality), info.DirectLink, referer, info.FileSize, ParseSizeBytes(info.FileSize))
+                    {
+                        ServerLabel = info.ServerLabel,
+                        ServerHost = info.ServerHost,
+                    });
                 }
                 else
                 {
@@ -125,7 +161,7 @@ public sealed class Scraper
 
             var title = Titles.PageTitleOf(doc, pageUrl).Title;
             var poster = Poster.Find(doc, pageUrl);
-            return ScanOutcome.Success(new ScanResult(title, poster, pageUrl, links, unresolved));
+            return ScanOutcome.Success(new ScanResult(title, poster, pageUrl, links, unresolved) { Mirrors = mirrors });
         }
         catch (OperationCanceledException)
         {
@@ -157,6 +193,72 @@ public sealed class Scraper
         => UrlUtils.Path(landed).Trim('/').Length == 0 && UrlUtils.Path(requested).Trim('/').Length > 0;
 
     /// <summary>"1080" becomes "1080p"; anything else is shown as the page words it.</summary>
+    /// <summary>
+    /// The next mirror for a quality whose link a caller proved gone. Called after a gone-file answer only: a slow
+    /// or failing transfer is the retry ladder's business, not the mirror's. Skips every host already tried, walks
+    /// the rest in the page's own order, and ends when there is nothing left to try.
+    /// </summary>
+    public async Task<QualityLink?> NextMirrorAsync(ScanResult page, string quality, IReadOnlyCollection<string> triedHosts, CancellationToken ct)
+    {
+        if (page is null || page.Mirrors.Count == 0) return null;
+        var wanted = Label(quality);
+        var plan = page.Mirrors
+            .Where(m => string.Equals(Label(m.Quality), wanted, StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(m.Quality, quality, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        if (plan.Count == 0) return null;
+
+        var site = plan[0].QualityPageUrl;
+        var info = await _gateway.TryMirrorsAsync(plan, site, ct, triedHosts).ConfigureAwait(false);
+        if (info is null || info.DirectLink.Length == 0) return null;
+        return new QualityLink(wanted, info.DirectLink, UrlUtils.BaseUrl(site) + "/", info.FileSize, ParseSizeBytes(info.FileSize))
+        {
+            ServerLabel = info.ServerLabel,
+            ServerHost = info.ServerHost,
+        };
+    }
+
+    /// <summary>
+    /// The next mirror, reported in the engine's own terms. This is the one place the outcome is decided, so the
+    /// answer to "did the site refuse us, or did the mirrors run out" cannot drift between callers.
+    /// A site refusal comes back as <see cref="MirrorOutcome.PageUnreadable"/>; only cancellation is thrown.
+    /// </summary>
+    public async Task<MirrorResult> NextMirrorResultAsync(ScanResult page, string quality, IReadOnlyCollection<string> triedHosts, CancellationToken ct)
+    {
+        if (page is null) return MirrorResult.Unreadable("no page to read mirrors from");
+        if (MirrorCount(page, quality) == 0)
+            return MirrorResult.Exhausted("the page offered no mirror for " + Label(quality));
+
+        QualityLink? link;
+        try
+        {
+            link = await NextMirrorAsync(page, quality, triedHosts, ct).ConfigureAwait(false);
+        }
+        catch (SiteHttpException ex) when (ex.Kind == SiteFailureKind.Refused)
+        {
+            return MirrorResult.Unreadable(ex.Message);
+        }
+        catch (SiteHttpException ex) when (ex.Kind is SiteFailureKind.Timeout or SiteFailureKind.NoConnection)
+        {
+            return MirrorResult.Unreadable(ex.Message);
+        }
+
+        if (link is not null)
+            return MirrorResult.Found(new MirrorOffer(link.DirectUrl, link.ServerHost, link.ServerLabel, link.SizeText, link.SizeBytes));
+
+        return LastFailureKind is SiteFailureKind.Refused or SiteFailureKind.Timeout or SiteFailureKind.NoConnection
+            ? MirrorResult.Unreadable(LastFailure.Length > 0 ? LastFailure : "the site refused the mirror walk")
+            : MirrorResult.Exhausted(LastFailure.Length > 0 ? LastFailure : "every mirror was tried");
+    }
+
+    /// <summary>How many mirrors the page offered for a quality, and how many a caller has tried so far.</summary>
+    public static int MirrorCount(ScanResult page, string quality)
+    {
+        if (page is null) return 0;
+        var wanted = Label(quality);
+        return page.Mirrors.Count(m => string.Equals(Label(m.Quality), wanted, StringComparison.OrdinalIgnoreCase));
+    }
+
     public static string Label(string quality)
     {
         var trimmed = quality.Trim();

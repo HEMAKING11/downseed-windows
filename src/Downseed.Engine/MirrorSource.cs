@@ -1,0 +1,69 @@
+namespace Downseed.Engine;
+
+/// <summary>
+/// One mirror the page offered for a quality, handed to the engine when its current link is proved gone.
+/// </summary>
+/// <param name="DirectUrl">The final CDN address. Already a file, never a gateway page that still needs a walk.</param>
+/// <param name="Host">The host the mirror points at. Add it to the tried set so the next call skips it.</param>
+/// <param name="DisplayName">The mirror's own name as the page words it («سيرفر ماي سيد المباشر», «File-Up»).
+/// It cannot be derived from the address, which is why it travels with it.</param>
+/// <param name="SizeText">The size the page states for this mirror, or "Unknown".</param>
+/// <param name="SizeBytes">
+/// That stated size in bytes, 0 when the page states none.
+/// <para>
+/// This is a rounded claim from the page, not a measurement. The page prints two decimals of a MiB, so the value can
+/// sit up to about 5,242 bytes either side of the real length. On the one file we measured ("410.91 ميجا بايت" for a
+/// 430,870,364-byte file) the round trip happened to land on the exact byte count, which is luck and not a rule.
+/// Compare it as a band of about ±0.01%, never for equality: an equality check fails a healthy download the moment
+/// the rounding falls the other way.
+/// </para>
+/// </param>
+public sealed record MirrorOffer(string DirectUrl, string Host, string DisplayName, string SizeText, long SizeBytes);
+
+/// <summary>Why a mirror call ended the way it did.</summary>
+public enum MirrorOutcome
+{
+    /// <summary>A mirror was found. <see cref="MirrorResult.Offer"/> is set.</summary>
+    Found,
+
+    /// <summary>
+    /// Every mirror for that quality was already tried, or was tried in this call and failed for a reason that is
+    /// not the site refusing us. This is the only outcome that may end a row saying every server was tried.
+    /// </summary>
+    Exhausted,
+
+    /// <summary>
+    /// The site refused, challenged, or the page could not be read, so we do not know whether the mirrors left hold
+    /// the file. A row must not claim the servers were tried when this comes back.
+    /// </summary>
+    PageUnreadable,
+}
+
+/// <summary>The result of asking for the next mirror.</summary>
+public sealed record MirrorResult(MirrorOutcome Outcome, MirrorOffer? Offer, string Message)
+{
+    public static MirrorResult Found(MirrorOffer offer) => new(MirrorOutcome.Found, offer, "");
+    public static MirrorResult Exhausted(string message) => new(MirrorOutcome.Exhausted, null, message);
+    public static MirrorResult Unreadable(string message) => new(MirrorOutcome.PageUnreadable, null, message);
+}
+
+/// <summary>
+/// The engine's door to the page's other mirrors. Implemented by the site layer, which keeps the mirror list the
+/// scan already read, so a call does not re-fetch the page.
+/// </summary>
+public interface IMirrorSource
+{
+    /// <summary>
+    /// The next mirror for <paramref name="quality"/> on <paramref name="pageUrl"/>, skipping every host in
+    /// <paramref name="triedHosts"/>.
+    /// <para>
+    /// Call it only for a gone-file answer: 404, 410, or a body that says the file is not there. A timeout, a 5xx or
+    /// a stall is the retry ladder's business and must not cost a mirror its place.
+    /// </para>
+    /// <para>
+    /// It never returns the same host twice and never offers more than the page did, so a loop that calls it until
+    /// the outcome stops being <see cref="MirrorOutcome.Found"/> always ends. It throws only on cancellation.
+    /// </para>
+    /// </summary>
+    Task<MirrorResult> NextMirrorAsync(string pageUrl, string quality, IReadOnlyCollection<string> triedHosts, CancellationToken cancellationToken);
+}
