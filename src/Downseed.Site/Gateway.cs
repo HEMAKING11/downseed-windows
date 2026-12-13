@@ -585,7 +585,6 @@ public sealed class Gateway
         return null;
     }
 
-    /// <summary>The page's server name for one tile: its own heading when it has one, else the tile's text.</summary>
     /// <summary>
     /// How much of a server tile's own text may become a server name. The fallback is the whole tile, so without a cap
     /// a tile carrying a paragraph would print that paragraph as a name in a row. A real name longer than this is cut,
