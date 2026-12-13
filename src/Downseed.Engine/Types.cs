@@ -99,6 +99,14 @@ public sealed record EngineSettings
 {
     public string Folder { get; init; } = "";
     public int FilesAtOnce { get; init; } = 2;
+    /// <summary>
+    /// How many connections one file may use, when the person has set a number. 0 (the default) lets the policy
+    /// choose, which is what the engine did before there was a setting.
+    ///
+    /// A ceiling, never a promise: the value is clamped to 1..4, and the connection policy still comes down a
+    /// step when a host refuses, so a file asked for four connections on a host that only takes two gets two.
+    /// </summary>
+    public int ConnectionsPerFile { get; init; }
     public long SpeedLimitBytesPerSecond { get; init; }
 
     /// <summary>
@@ -149,6 +157,15 @@ public sealed record DownloadRow
     /// page, after a real 404/410 answer and a refresh that was spent or returned the same dead address.
     /// </summary>
     public int HttpStatus { get; init; }
+    /// <summary>
+    /// The outcome of the last attempt to move this row to another folder (by AddAsync or RetargetAsync): empty when
+    /// none was made, "retargeted" when it was moved and started, otherwise retarget_not_allowed,
+    /// retarget_folder_unusable (the new folder could not be made or written) or retarget_not_saved (the queue file
+    /// could not be written, so nothing changed). A start failure after "retargeted" shows up as the row's own reason.
+    /// </summary>
+    public string RetargetCode { get; init; } = "";
+    /// <summary>Exception type and HResult (or the redacted queue-write error) behind RetargetCode. No paths.</summary>
+    public string RetargetDetail { get; init; } = "";
     /// <summary>Arabic sentence naming the real cause. Empty when nothing went wrong.</summary>
     public string ReasonArabic { get; init; } = "";
 
@@ -294,3 +311,23 @@ public interface IDownloadEngine : IAsyncDisposable
 
     void SetLinkResolver(ILinkResolver? resolver);
 }
+
+/// <summary>The answer to a request to save a blocked row somewhere else. Ok false means nothing changed.</summary>
+public sealed record RetargetResult(bool Ok, string Code, string ReasonArabic, string Detail = "");
+
+/// <summary>
+/// What a restart did. <c>Kept</c> says whether the bytes already on the disk were kept, so the window can tell
+/// the person which of the two presses it performed without reading the row afterwards.
+/// </summary>
+public sealed record RestartResult(bool Ok, string Code, string ReasonArabic, bool Kept, string Detail = "");
+
+/// <summary>
+/// What a bulk action did, in numbers the window can say out loud: how many rows it touched, how many it left
+/// alone, the first row it left, and how many partial files a clear left on the disk.
+/// </summary>
+public sealed record BulkResult(int Affected, int Skipped = 0, string FirstSkippedId = "", int PartsKept = 0);
+
+public enum AddPlanKind { New, SameAsExisting, RetargetsBlockedRow }
+
+/// <summary>What an add would do, decided without changing anything: a new row, the existing row, or the existing blocked row moved to the requested folder.</summary>
+public sealed record AddPlan(AddPlanKind Kind, string ExistingId, bool WouldRetarget);
