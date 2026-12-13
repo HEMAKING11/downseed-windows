@@ -79,4 +79,21 @@ public class QueueMathTests
         Assert.DoesNotContain("%", line);   // the percent is not one of the five pieces: every row has its own
 
     }
+
+    [Theory]
+    [InlineData(1, "واحد شغال")]
+    [InlineData(2, "اتنين شغالين")]
+    [InlineData(3, "3 شغالين")]
+    [InlineData(10, "10 شغالين")]
+    [InlineData(11, "11 شغال")]
+    public void TheQueueLineAgreesWithTheNumberItPrints(int active, string words)
+    {
+        var text = new Text(UiLanguage.Arabic);
+        var totals = new QueueTotals(RemainingBytes: 0, SpeedBytesPerSecond: 0, TimeLeft: null, Percent: 0,
+            Active: active, Waiting: 0, Done: 0);
+        var line = text.QueueLine(totals);
+        // The words come first and they agree: two are «شغالين», eleven take the singular, and no count is ever
+        // welded to the singular form that belongs to one.
+        Assert.StartsWith(words, line);
+    }
 }

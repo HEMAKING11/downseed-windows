@@ -2166,6 +2166,18 @@ public sealed partial class ShellView : UserControl
         // Opening is the double click, and «افتح الملف» in the row's menu, so there is a visible way too.
     }
 
+    private void RowsList_KeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
+    {
+        // The keyboard's version of the double click. A single click no longer opens a finished file, so without
+        // this the only way to open one from the keyboard is the row's context menu; Enter is what a list means.
+        if (e.Key != Windows.System.VirtualKey.Enter) return;
+        if (RowsList.SelectedItem is DownloadRowVm vm && vm.Row.State == DownloadState.Done && !vm.FileGone)
+        {
+            OpenFile(vm);
+            e.Handled = true;
+        }
+    }
+
     private void RowsList_ContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
     {
         if (args.InRecycleQueue) return;

@@ -55,7 +55,7 @@ public sealed class Text
         var parts = new List<string>();
         if (t.Active > 0 || t.Waiting > 0)
         {
-            var active = t.Active > 0 ? t.Active.ToString(CultureInfo.InvariantCulture) + (IsArabic ? " شغال" : " active") : "";
+            var active = t.Active > 0 ? ActiveWords(t.Active) : "";
             var waiting = t.Waiting > 0 ? t.Waiting.ToString(CultureInfo.InvariantCulture) + (IsArabic ? " في الانتظار" : " waiting") : "";
             parts.Add(active.Length > 0 && waiting.Length > 0 ? active + " · " + waiting : active + waiting);
         }
@@ -73,17 +73,23 @@ public sealed class Text
     public string ActiveCount(int count, long bytesPerSecond)
     {
         var rate = bytesPerSecond > 0 ? " · " + Fmt.Speed(bytesPerSecond, Language) + (IsArabic ? "/ث" : "/s") : "";
-        var words = IsArabic
-            ? count switch
-            {
-                1 => "واحد شغال",
-                2 => "اتنين شغالين",
-                <= 10 => count.ToString(CultureInfo.InvariantCulture) + " شغالين",
-                _ => count.ToString(CultureInfo.InvariantCulture) + " شغال",
-            }
-            : count == 1 ? "1 active" : count.ToString(CultureInfo.InvariantCulture) + " active";
-        return words + rate;
+        return ActiveWords(count) + rate;
     }
+
+    /// <summary>
+    /// How many are running, as words that agree with the number. The adjective inflects in Arabic - two are
+    /// «شغالين», not «شغال» - and the queue line used to weld the singular to any count, so a line reading
+    /// «2 شغال» sat at the top of the screen. Both the line and the count ask here now, and neither can disagree.
+    /// </summary>
+    public string ActiveWords(int count) => IsArabic
+        ? count switch
+        {
+            1 => "واحد شغال",
+            2 => "اتنين شغالين",
+            <= 10 => count.ToString(CultureInfo.InvariantCulture) + " شغالين",
+            _ => count.ToString(CultureInfo.InvariantCulture) + " شغال",
+        }
+        : count == 1 ? "1 active" : count.ToString(CultureInfo.InvariantCulture) + " active";
 
     private string Pick(string key) => IsArabic ? Arabic(key) : English(key);
 

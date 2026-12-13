@@ -142,7 +142,7 @@
           </Grid>
 
           <Grid Grid.Row="2" Margin="0,16,0,0">
-            <ListView x:Name="RowsList" AutomationProperties.Name="قائمة التحميلات" SelectionMode="Single" IsItemClickEnabled="True" ItemClick="RowsList_ItemClick" SelectionChanged="RowsList_SelectionChanged" SizeChanged="RowsList_SizeChanged" Padding="0,0,0,8"
+            <ListView x:Name="RowsList" AutomationProperties.Name="قائمة التحميلات" SelectionMode="Single" IsItemClickEnabled="True" ItemClick="RowsList_ItemClick" KeyDown="RowsList_KeyDown" SelectionChanged="RowsList_SelectionChanged" SizeChanged="RowsList_SizeChanged" Padding="0,0,0,8"
                       Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollMode="Disabled">
               <ListView.ItemContainerStyle>
                 <Style TargetType="ListViewItem">
