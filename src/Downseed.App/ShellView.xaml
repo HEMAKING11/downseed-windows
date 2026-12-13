@@ -323,8 +323,8 @@
                       </StackPanel>
                       <!-- Size and date are two different facts and they were reading as one run at the edge: the
                            size keeps a column of its own and the date is pushed to the far edge. -->
-                      <TextBlock Grid.Column="1" Text="{x:Bind SizeText}" FontSize="12" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" HorizontalAlignment="Left" FlowDirection="LeftToRight" />
-                      <TextBlock Grid.Column="2" Text="{x:Bind WhenText}" FontSize="12" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center" Margin="24,0,0,0" />
+                      <TextBlock Grid.Column="1" Text="{x:Bind SizeText}" FontSize="12" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" HorizontalAlignment="Left" FlowDirection="LeftToRight" LineHeight="16" LineStackingStrategy="BlockLineHeight" />
+                      <TextBlock Grid.Column="2" Text="{x:Bind WhenText}" FontSize="12" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center" Margin="24,0,0,0" LineHeight="16" LineStackingStrategy="BlockLineHeight" />
                     </Grid>
                   </Border>
                 </DataTemplate>
