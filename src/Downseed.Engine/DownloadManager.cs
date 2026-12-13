@@ -26,6 +26,10 @@ public sealed class DownloadManager : IDownloadEngine
     private const int PerHostConnections = 8;
     private const double StallVisible = 8.0;
     private const double StallTimeout = 120.0;
+    /// <summary>How long an integrity read may run before it is treated as a stop rather than a check. A 4 GB file
+    /// on a slow disk takes minutes, so this is generous; a locked volume never returns, and the row must not sit
+    /// on «بيتأكد من الملف» for ever.</summary>
+    private const double CheckTimeout = 600.0;
     private const double SaveInterval = 0.5;
     private const double SpeedWindow = 10.0;
 
@@ -967,9 +971,19 @@ public sealed class DownloadManager : IDownloadEngine
 
     private void WatchStall(Job job, DateTimeOffset now)
     {
-        if (job.State != DownloadState.Running) return;
+        // Verifying is watched too: the integrity read is the one phase with no bytes moving, so without this the
+        // stall guard is off exactly where a verifier that never returns would leave a row stuck for ever.
+        if (job.State is not (DownloadState.Running or DownloadState.Verifying)) return;
         if (job.StopCause != StopCause.None) return;   // a stop is already under way: do not relabel it
-        if (job.Saving || job.Checking) return;
+        if (job.Saving) return;
+        if (job.Checking)
+        {
+            if ((now - job.CheckStartedAt).TotalSeconds < CheckTimeout) return;
+            job.StopCause = StopCause.Stall;
+            job.Cts?.Cancel();
+            return;
+        }
+        if (job.State != DownloadState.Running) return;
         if ((now - job.LastByteAt).TotalSeconds < StallTimeout) return;
         // The read loop has its own timeout, so this is the outer guard for a server that answers the headers
         // and then holds the connection open for ever. It is a stall, not a press: the row must be able to
@@ -1215,6 +1229,7 @@ public sealed class DownloadManager : IDownloadEngine
 
             job.State = DownloadState.Verifying;
             job.Checking = true;
+            job.CheckStartedAt = Now();
             Notify(job);
             await GateAsync(job, ct).ConfigureAwait(false);
             job.Checking = false;

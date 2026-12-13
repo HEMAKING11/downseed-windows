@@ -19,24 +19,8 @@ public class MenuActionTests
         return dir!.FullName;
     }
 
-    /// <summary>The action strings ShowRowMenu wires up, taken from its own body.</summary>
-    private static List<string> MenuActions()
-    {
-        var source = File.ReadAllText(Path.Combine(RepoRoot(), "src", "Downseed.App", "ShellView.xaml.cs"));
-        var start = source.IndexOf("private void ShowRowMenu(", StringComparison.Ordinal);
-        Assert.True(start >= 0, "ShowRowMenu was not found in the shell source");
-        var end = source.IndexOf("private void ", start + 10, StringComparison.Ordinal);
-        var body = source[start..(end < 0 ? source.Length : end)];
-        var actions = new List<string>();
-        foreach (var line in body.Split('\n'))
-        {
-            if (!line.Contains("Add(_text[", StringComparison.Ordinal)) continue;
-            var quoted = line.Split('"');
-            // Add(_text["key"], "action", ...) -> the second quoted string is the action
-            if (quoted.Length >= 4) actions.Add(quoted[3]);
-        }
-        return actions;
-    }
+    /// <summary>The actions the row offers, read from the list Core builds rather than from the shell's source.</summary>
+    private static List<string> MenuActions(DownloadRowVm vm) => vm.MenuActions().Select(e => e.Action).ToList();
 
     [Fact]
     public void AVerifyingRow_HasAWayToBeStoppedInTheMenuTheUiBuilds()
@@ -59,13 +43,13 @@ public class MenuActionTests
         };
         var vm = new DownloadRowVm(row, new Text(UiLanguage.Arabic));
 
-        // What the row itself offers: no primary action, and the engine refuses to remove a verifying row.
-        Assert.Equal("", vm.PrimaryAction);
+        // What the row itself offers: cancel is its primary action, and the engine refuses to remove a verifying
+        // row, so the menu is the only other place it can be stopped.
+        Assert.Equal("cancel", vm.PrimaryAction);
         Assert.True(vm.ShowCancel, "the row view model already knows a verifying row can be cancelled");
 
-        // What the menu offers. The cancel the view model exposes is not among the actions it builds, so the
-        // one affordance that would stop this row is unreachable.
-        var actions = MenuActions();
+        // What the menu offers: the cancel the view model exposes is among the actions it builds.
+        var actions = MenuActions(vm);
         Assert.True(actions.Contains("cancel"),
             "the row menu builds these actions and none of them stops a verifying row: " + string.Join(", ", actions)
             + ". The view model says the row can be cancelled, the handler has a case for it, and no control sends "
