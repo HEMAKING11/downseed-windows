@@ -146,6 +146,10 @@ internal sealed class Job
     public bool Saving { get; set; }
 
     public int ActiveConnections { get; set; }
+
+    /// <summary>When the integrity read started. A verifier that never returns is bounded by this, the same way a
+    /// server that holds a connection open is bounded by <c>LastByteAt</c>.</summary>
+    public DateTimeOffset CheckStartedAt { get; set; }
     public int PeakConnections { get; set; }
 
     /// <summary>Fresh links asked for in this pass; only the page can raise it.</summary>
