@@ -92,6 +92,21 @@ public sealed record DownloadRequest
     public long SizeTolerance { get; init; }
 }
 
+/// <summary>
+/// Whether this job's bytes can be continued after a stop. A property of the job, not of the reason it stopped:
+/// NoteCode carries the latest reason and a later stop overwrites it, which is how a window ended up offering
+/// "keep the bytes" for a file the engine could only fetch again from zero.
+/// </summary>
+public enum ResumeState
+{
+    /// <summary>Nothing has been learned yet: no probe, no plan. Not an answer, so a window must not promise either way.</summary>
+    Unknown,
+    /// <summary>The bytes on disk can be continued: a chunk plan and a strong validator from the server.</summary>
+    Possible,
+    /// <summary>They cannot: a single-connection file, no chunk plan, the part is gone, or the row is finished.</summary>
+    Impossible,
+}
+
 /// <summary>One diagnostic line: which download, which attempt, which host, what happened and why.</summary>
 public sealed record EngineDiagnostic(string DownloadId, int Attempt, string Host, string Event, string Detail);
 
@@ -169,6 +184,18 @@ public sealed record DownloadRow
     /// <summary>Arabic sentence naming the real cause. Empty when nothing went wrong.</summary>
     public string ReasonArabic { get; init; } = "";
 
+    /// <summary>
+    /// Where this row's bytes are while it runs: the .part file inside its own folder. Empty when there is no part
+    /// file yet, which is itself an answer - a row that has never opened one has nothing to continue from.
+    /// </summary>
+    public string PartPath { get; init; } = "";
+
+    /// <summary>
+    /// Whether the bytes on disk can be continued. Computed from the job itself - the mode, the chunk plan and the
+    /// validator - and never from NoteCode, so a later stop cannot erase the fact. A window that offers "keep the
+    /// bytes that are there" asks this first.
+    /// </summary>
+    public ResumeState Resume { get; init; } = ResumeState.Unknown;
     /// <summary>The connection is held and has sent nothing: a state, not a stop.</summary>
     public bool Stalled { get; init; }
     /// <summary>

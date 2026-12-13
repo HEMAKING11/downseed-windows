@@ -280,6 +280,22 @@ internal sealed class Job
     public bool CanPause => State is DownloadState.Queued or DownloadState.Running or DownloadState.Retrying
         && !Saving && !ForceSingle;
     public bool CanResume => State is DownloadState.Paused or DownloadState.Failed && !RestoreFailed;
+
+    /// <summary>
+    /// Whether the bytes already on the disk can be continued, as opposed to whether the row can be started again.
+    /// A single-connection file has no plan to continue from: the next run writes it from zero. That is a rule of
+    /// the engine - without a strong validator there is no way to know the file did not change underneath us - and
+    /// this is the fact a dialog has to see before it offers to keep anything.
+    /// </summary>
+    public ResumeState ResumeStateOf()
+    {
+        if (RestoreFailed) return ResumeState.Impossible;
+        if (State is DownloadState.Done or DownloadState.Canceled) return ResumeState.Impossible;
+        if (Mode == JobMode.Segmented && Chunks.Count > 0 && RangeClient.IsStrongEtag(Etag)) return ResumeState.Possible;
+        if (Mode == JobMode.Single) return ResumeState.Impossible;
+        if (BytesDone > 0 && Chunks.Count == 0) return ResumeState.Impossible;
+        return ResumeState.Unknown;
+    }
     public bool CanRetry => CanResume;
     public bool CanCancel => !IsTerminal;
 
@@ -334,6 +350,8 @@ internal sealed class Job
             RetargetDetail = RetargetDetail,
             HttpStatus = reasonCode == "file_gone_404" ? 404 : reasonCode == "file_gone_410" ? 410 : 0,
             ReasonArabic = reasonArabic,
+            PartPath = PartPath,
+            Resume = ResumeStateOf(),
             Stalled = Stalled,
             WaitingOnClock = State == DownloadState.Paused && AutoAt != default,
             Integrity = Integrity,

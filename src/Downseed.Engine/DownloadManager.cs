@@ -475,6 +475,12 @@ public sealed class DownloadManager : IDownloadEngine
             }
         }
 
+        // A record that says this file was fetched on one connection is telling us something about the job that
+        // must survive the reopen: a single-connection file cannot be continued, and a row that forgets that comes
+        // back looking as if its bytes might be kept. Nothing else about a non-resumable record is restored.
+        if (!resumable && string.Equals(r.Mode, "single", StringComparison.OrdinalIgnoreCase))
+            job.Mode = JobMode.Single;
+
         if (job.RestoreFailed)
         {
             job.State = DownloadState.Failed;
