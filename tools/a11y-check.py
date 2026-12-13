@@ -166,7 +166,7 @@ def check_copy(root):
                  "the %s is frozen in Arabic (%r) and nothing sets it from the catalogue: it stays "
                  "Arabic after the English switch" % (what, lit.group(1)[:30]))
 
-    text = read(os.path.join(root, "src/Downseed.Core/Text.cs"))
+    text = read(os.path.join(root, "src/Downseed.Copy/Text.cs"))
     ar = text.split("private static string Arabic")[1].split("private static string English")[0]
     en = text.split("private static string English")[1]
     akeys = set(re.findall(r'"([a-z][\w.]*)"\s*=>', ar))
@@ -174,11 +174,11 @@ def check_copy(root):
     for k in sorted(akeys - ekeys):
         if k.startswith("reason."):
             continue  # the engine owns the Arabic sentence for a reason; see C6
-        fail("C2 parity", "src/Downseed.Core/Text.cs", "key %r is Arabic-only" % k)
+        fail("C2 parity", "src/Downseed.Copy/Text.cs", "key %r is Arabic-only" % k)
     for k in sorted(ekeys - akeys):
         if k.startswith("reason."):
             continue  # the engine owns the Arabic sentence for a reason; see C6
-        fail("C2 parity", "src/Downseed.Core/Text.cs", "key %r is English-only" % k)
+        fail("C2 parity", "src/Downseed.Copy/Text.cs", "key %r is English-only" % k)
 
     vm = read(os.path.join(root, "src/Downseed.Core/DownloadRowVm.cs"))
     reason = re.search(r"public string ReasonText[^\n]*", vm)
@@ -326,7 +326,7 @@ def check_colour(root):
 
 def catalogue(root):
     """key -> the strings that key can render, from both catalogues."""
-    text = read(os.path.join(root, "src/Downseed.Core/Text.cs"))
+    text = read(os.path.join(root, "src/Downseed.Copy/Text.cs"))
     out = {}
     for m in re.finditer(r'"([a-z][\w.]*)"\s*=>\s*"([^"]*)"', text):
         out.setdefault(m.group(1), []).append(m.group(2))
@@ -705,7 +705,7 @@ def check_catalogue_keys(root):
     Text.Pick falls through to the key when a lookup misses, so a missing key is painted and
     spoken as `press.retargetUnavailable` in the middle of the Arabic UI.
     """
-    text_path = os.path.join(root, "src/Downseed.Core/Text.cs")
+    text_path = os.path.join(root, "src/Downseed.Copy/Text.cs")
     if not os.path.exists(text_path):
         return
     text = read(text_path)
@@ -795,7 +795,7 @@ def check_raise_when_visible(root):
 
 FIXTURES = [
     # name, the check that must fire, file, pattern, replacement
-    ("catalogue key removed", "C5 key missing", "src/Downseed.Core/Text.cs",
+    ("catalogue key removed", "C5 key missing", "src/Downseed.Copy/Text.cs",
      r'^\s*"quality\.noneForRow"\s*=>.*\n', ""),
     ("container name set again", "I1 row name", "src/Downseed.App/ShellView.xaml.cs",
      r'^(\s*var container = args\.ItemContainer;\n)',
@@ -806,7 +806,7 @@ FIXTURES = [
     ("raise before visible", "G2 raise while collapsed", "src/Downseed.App/ShellView.xaml.cs",
      r'(\n\s*)BatchNote\.Visibility = Visibility\.Visible;(\n\s*Say\(BatchNote\);)',
      r'\2'),
-    ("reason sentence removed", "C6 reason sentence", "src/Downseed.Core/Text.cs",
+    ("reason sentence removed", "C6 reason sentence", "src/Downseed.Copy/Text.cs",
      r'^\s*"reason\.save_path_blocked"\s*=>.*\n', ""),
 ]
 
@@ -890,7 +890,7 @@ def check_reason_sentences(root):
     an English entry must carry none.
     """
     engine = os.path.join(root, "src/Downseed.Engine/Arabic.cs")
-    text_path = os.path.join(root, "src/Downseed.Core/Text.cs")
+    text_path = os.path.join(root, "src/Downseed.Copy/Text.cs")
     if not (os.path.exists(engine) and os.path.exists(text_path)):
         return
     codes = set(re.findall(r'\["([a-z0-9_]+)"\]\s*=', read(engine)))
@@ -906,12 +906,12 @@ def check_reason_sentences(root):
     en = text.split("private static string English")[-1]
     have = set(re.findall(r'"reason\.([a-z0-9_]+)"\s*=>', en))
     for code in sorted(codes - have):
-        fail("C6 reason sentence", "src/Downseed.Core/Text.cs",
+        fail("C6 reason sentence", "src/Downseed.Copy/Text.cs",
              "the engine paints a reason for %r and the English catalogue has no sentence for it: "
              "an English window says \"Stopped: %s.\"" % (code, code.replace("_", " ")))
     for m in re.finditer(r'"(reason\.[a-z0-9_]+)"\s*=>\s*"([^"]*)"', text):
         if re.search(r"\{[a-z]+\}", m.group(2)):
-            fail("C6 reason sentence", "src/Downseed.Core/Text.cs",
+            fail("C6 reason sentence", "src/Downseed.Copy/Text.cs",
                  "%r carries a placeholder the shell never fills: Text.Reason returns the string as "
                  "it is, so the person reads the braces" % m.group(1))
 

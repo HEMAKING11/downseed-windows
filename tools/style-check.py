@@ -161,7 +161,7 @@ def check_columns():
 def check_catalogue():
     """A key that appears twice makes the second arm unreachable, which is a compile error at best and a
     silently dead string at worst."""
-    path = os.path.join(ROOT, "src", "Downseed.Core", "Text.cs")
+    path = os.path.join(ROOT, "src", "Downseed.Copy", "Text.cs")
     text = open(path, encoding="utf-8").read()
     for language in ("Arabic", "English"):
         part = text.split("private static string " + language)[1]
@@ -170,7 +170,7 @@ def check_catalogue():
         seen = set()
         for key in keys:
             if key in seen:
-                fail(12, "src/Downseed.Core/Text.cs", f"catalogue key '{key}' appears twice in {language}")
+                fail(12, "src/Downseed.Copy/Text.cs", f"catalogue key '{key}' appears twice in {language}")
             seen.add(key)
 
 

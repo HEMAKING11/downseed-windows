@@ -12,7 +12,7 @@ import sys
 ROOT = sys.argv[1] if len(sys.argv) > 1 else "."
 XAML = ["src/Downseed.App/ShellView.xaml", "src/Downseed.App/MainWindow.xaml"]
 SOURCES = ["src/Downseed.Core/DownloadRowVm.cs", "src/Downseed.Core/CompletedRowVm.cs",
-           "src/Downseed.Core/Text.cs", "src/Downseed.App/ShellView.xaml.cs"]
+           "src/Downseed.Copy/Text.cs", "src/Downseed.App/ShellView.xaml.cs"]
 
 BIND = re.compile(r"\{x:Bind\s+([A-Za-z_][A-Za-z0-9_]*)")
 PROP = re.compile(r"public\s+(?:[\w<>?\[\],\. ]+?)\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?:\{|=>)")
