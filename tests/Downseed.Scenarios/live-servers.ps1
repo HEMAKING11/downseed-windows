@@ -1,5 +1,5 @@
-﻿# The three server tiles on a real episode, fetched the way the app fetches them: the same user agent the site
-# client uses, and redirects followed by hand because the app's SiteHttp does not follow them itself.
+﻿# The server tiles on real episodes, fetched the way the app fetches them: the same user agent the site client
+# uses, and redirects followed by hand because the app's SiteHttp does not follow them itself.
 #
 # Nothing here asserts. Hema asked for raw values: what each tile's address answers, how long it takes, whether
 # the body is a page that wants a person (captcha, countdown, "wait N seconds"), whether any media address is
@@ -8,6 +8,7 @@
 param(
     [string]$OutDir = 'scenario-out',
     [string]$EpisodeUrl = '',
+    [int]$Episodes = 3,
     [int]$MaxHops = 5
 )
 
@@ -25,14 +26,33 @@ $http = New-Object System.Net.Http.HttpClient($handler)
 [void]$http.DefaultRequestHeaders.TryAddWithoutValidation('User-Agent', $UA)
 $http.Timeout = [TimeSpan]::FromSeconds(60)
 
+$RX = [System.Text.RegularExpressions.RegexOptions]
+
 function Get-Title([string]$html) {
-    $m = [regex]::Match($html, '<title[^>]*>(.*?)</title>', [System.Text.RegularExpressions.RegexOptions]::Singleline)
+    $m = [regex]::Match($html, '<title[^>]*>(.*?)</title>', $RX::Singleline)
     if (-not $m.Success) { return '' }
     return ([regex]::Replace($m.Groups[1].Value, '\s+', ' ')).Trim()
 }
 
-function Test-Text([string]$html, [string]$pattern) {
-    return ([regex]::IsMatch($html, $pattern, [System.Text.RegularExpressions.RegexOptions]::IgnoreCase))
+function Get-Hits([string]$html, [string]$pattern) {
+    # The terms that matched, not a yes/no: "captcha=True" from a loose pattern says nothing a reader can check.
+    $hits = @()
+    foreach ($m in [regex]::Matches($html, $pattern, $RX::IgnoreCase)) {
+        $v = $m.Value.Trim()
+        if ($v.Length -gt 40) { $v = $v.Substring(0, 40) }
+        if ($hits -notcontains $v) { $hits += $v }
+        if ($hits.Count -ge 6) { break }
+    }
+    return $hits
+}
+
+function Get-VisibleText([string]$html, [int]$max = 220) {
+    $t = [regex]::Replace($html, '(?s)<script.*?</script>', ' ')
+    $t = [regex]::Replace($t, '(?s)<style.*?</style>', ' ')
+    $t = [regex]::Replace($t, '<[^>]+>', ' ')
+    $t = [regex]::Replace($t, '\s+', ' ').Trim()
+    if ($t.Length -gt $max) { $t = $t.Substring(0, $max) + ' ...' }
+    return $t
 }
 
 function Get-Fetch([string]$url, [hashtable]$extra = @{}) {
@@ -50,11 +70,10 @@ function Get-Fetch([string]$url, [hashtable]$extra = @{}) {
         if ($type -match 'text|json|xml|javascript|html') {
             $stream = $resp.Content.ReadAsStreamAsync().GetAwaiter().GetResult()
             $reader = New-Object System.IO.StreamReader($stream)
-            $buffer = New-Object char[] 200000
+            $buffer = New-Object char[] 400000
             $taken = $reader.ReadBlock($buffer, 0, $buffer.Length)
             $body = -join $buffer[0..([Math]::Max(0, $taken - 1))]
             $reader.Dispose()
-            if ($resp.Content.Headers.ContentLength -gt $body.Length) { $readNote = 'read the first ' + $body.Length + ' chars of ' + $resp.Content.Headers.ContentLength }
         } else {
             $readNote = 'binary body not read'
         }
@@ -72,11 +91,12 @@ function Get-Fetch([string]$url, [hashtable]$extra = @{}) {
         seconds     = [math]::Round($sw.Elapsed.TotalSeconds, 2)
         error       = $err
         title       = ''
-        captcha     = $false
-        wait        = $false
-        challenge   = $false
+        captcha     = @()
+        wait        = @()
+        challenge   = @()
         media       = @()
         note        = $readNote
+        text        = ''
         html        = ''
     }
     if ($null -ne $resp) {
@@ -86,15 +106,17 @@ function Get-Fetch([string]$url, [hashtable]$extra = @{}) {
         if ($null -ne $resp.Content.Headers.ContentLength) { $r.declared = [long]$resp.Content.Headers.ContentLength }
         $r.chars = $body.Length
         $r.title = Get-Title $body
-        $r.captcha = Test-Text $body 'captcha|recaptcha|hcaptcha|turnstile|not a robot|لست روبوت|تحقق|التحقق'
-        $r.wait = Test-Text $body 'countdown|wait\s+\d|waiting|seconds|انتظر|الانتظار|ثانية|ثواني|الثواني'
-        $r.challenge = Test-Text $body 'just a moment|cf-mitigated|checking your browser|challenge'
+        $r.captcha = @(Get-Hits $body 'captcha|recaptcha|hcaptcha|turnstile|not a robot|لست روبوت|أنا لست روبوت|تحقق من أنك|التحقق')
+        $r.wait = @(Get-Hits $body 'wait\s*\d+\s*sec|waiting\s*\d|countdown|انتظر\s*\d|ثانية|ثواني|يرجى الانتظار')
+        $r.challenge = @(Get-Hits $body 'just a moment|cf-mitigated|checking your browser|cf-challenge|__cf_chl')
         $found = @()
-        foreach ($m in [regex]::Matches($body, '(?:href|src)\s*=\s*"([^"]+)"')) {
+        foreach ($m in [regex]::Matches($body, '(?:href|src|data-[a-z-]+)\s*=\s*"([^"]+)"', $RX::IgnoreCase)) {
             $u = $m.Groups[1].Value
-            if ($u -match '\.(mp4|mkv|avi|zip)(\?|$)|/d/|download') { $found += $u }
+            if ($u -match '\.(mp4|mkv|avi|zip)(\?|$)|/d/|download|get_file|/file/') { $found += $u }
         }
+        foreach ($m in [regex]::Matches($body, '"(https?://[^"]+\.(?:mp4|mkv))"', $RX::IgnoreCase)) { $found += $m.Groups[1].Value }
         $r.media = @($found | Select-Object -Unique | Select-Object -First 5)
+        $r.text = Get-VisibleText $body
         $r.html = $body
     }
     return [pscustomobject]$r
@@ -133,60 +155,41 @@ function Decode-Tile([string]$href) {
     return $href
 }
 
-function Find-EpisodeUrl {
-    $ua = $UA
+function Find-EpisodeUrls([int]$want) {
+    $urls = @()
     foreach ($page in @('https://myseed.tv/recently/', 'https://myseed.tv/main/')) {
         try {
-            $r = Invoke-WebRequest -Uri $page -UseBasicParsing -TimeoutSec 40 -UserAgent $ua
-            $links = [regex]::Matches($r.Content, 'href="(https://myseed\.tv/[^"]*%d8%a7%d9%84%d8%ad%d9%84%d9%82%d8%a9[^"]*)"')
-            foreach ($m in $links) {
+            $r = Invoke-WebRequest -Uri $page -UseBasicParsing -TimeoutSec 40 -UserAgent $UA
+            foreach ($m in [regex]::Matches($r.Content, 'href="(https://myseed\.tv/[^"]*%d8%a7%d9%84%d8%ad%d9%84%d9%82%d8%a9[^"]*)"')) {
                 $u = $m.Groups[1].Value
-                if ($u -notmatch '/watch/|/download/') { return $u }
+                if ($u -match '/watch/|/download/') { continue }
+                if ($urls -notcontains $u) { $urls += $u }
+                if ($urls.Count -ge $want) { return $urls }
             }
         } catch { }
     }
-    return ''
+    return $urls
 }
 
-$report = [ordered]@{
-    startedAt = (Get-Date).ToString('o')
-    machine   = $env:COMPUTERNAME
-    userAgent = $UA
-    episode   = ''
-    quality   = ''
-    blockSize = ''
-    tiles     = @()
-}
+function Measure-Episode([string]$episodeUrl) {
+    $out = [ordered]@{ episode = $episodeUrl; quality = ''; blockSize = ''; pageStatus = -1; pageChars = 0; tiles = @() }
+    $downloadUrl = $episodeUrl.TrimEnd('/') + '/download/'
+    $page = Get-Fetch $downloadUrl @{ 'Referer' = 'https://myseed.tv/' }
+    $out.pageStatus = $page.status
+    $out.pageChars = $page.chars
+    Write-Host ('=== download page -> ' + $page.status + ' ' + $page.contentType + ', ' + $page.chars + ' chars, ' + $page.seconds + ' s')
 
-if ($EpisodeUrl -eq '') { $EpisodeUrl = Find-EpisodeUrl }
-Write-Host ('=== live-servers: episode ' + $EpisodeUrl)
-$report.episode = $EpisodeUrl
-
-if ($EpisodeUrl -eq '') {
-    Write-Host 'live-servers: no episode link was found on the site pages, so nothing was measured'
-    $report | ConvertTo-Json -Depth 8 | Set-Content -Path (Join-Path $OutDir 'live-servers.json') -Encoding UTF8
-    exit 0
-}
-
-$downloadUrl = $EpisodeUrl.TrimEnd('/') + '/download/'
-$page = Get-Fetch $downloadUrl @{ 'Referer' = 'https://myseed.tv/' }
-Write-Host ('live-servers: download page ' + $downloadUrl + ' -> ' + $page.status + ' ' + $page.contentType + ', ' + $page.chars + ' chars, ' + $page.seconds + ' s')
-
-# The quality blocks and their tiles, in page order, so the first tile is the site's own and the rest are the
-# external hosts - whatever they are on this page.
-$tiles = New-Object System.Collections.ArrayList
-$quality = ''
-$blockSize = ''
-foreach ($m in [regex]::Matches($page.html, 'as-download-quality-head')) {
-    $start = $m.Index
-    $len = [Math]::Min(4000, $page.html.Length - $start)
-    $seg = $page.html.Substring($start, $len)
-    if ($quality -eq '') {
-        $q = [regex]::Match(([regex]::Replace($seg, '<[^>]+>', ' ')), '(\d{3,4})\s*p')
-        $z = [regex]::Match(([regex]::Replace($seg, '<[^>]+>', ' ')), '([\d.,]+)\s*(MB|GB|ميجا|جيجا)')
+    $tiles = New-Object System.Collections.ArrayList
+    $quality = ''
+    $blockSize = ''
+    foreach ($m in [regex]::Matches($page.html, 'as-download-quality-head')) {
+        $seg = $page.html.Substring($m.Index, [Math]::Min(4000, $page.html.Length - $m.Index))
+        $plain = [regex]::Replace($seg, '<[^>]+>', ' ')
+        $q = [regex]::Match($plain, '(\d{3,4})\s*p')
+        $z = [regex]::Match($plain, '([\d.,]+)\s*(MB|GB|ميجا|جيجا)')
         if ($q.Success) { $quality = $q.Groups[1].Value + 'p' }
         if ($z.Success) { $blockSize = $z.Groups[1].Value + ' ' + $z.Groups[2].Value }
-        foreach ($a in [regex]::Matches($seg, '<a[^>]+href="([^"]+)"[^>]*>(.*?)</a>', 'Singleline')) {
+        foreach ($a in [regex]::Matches($seg, '<a[^>]+href="([^"]+)"[^>]*>(.*?)</a>', $RX::Singleline)) {
             $href = $a.Groups[1].Value
             if ($href -notmatch '/l/|^https?://') { continue }
             $label = ([regex]::Replace($a.Groups[2].Value, '<[^>]+>', ' ')) -replace '\s+', ' '
@@ -194,60 +197,80 @@ foreach ($m in [regex]::Matches($page.html, 'as-download-quality-head')) {
         }
         break
     }
-}
-$report.quality = $quality
-$report.blockSize = $blockSize
-Write-Host ('live-servers: quality ' + $quality + ' claims ' + $blockSize + '; tiles found: ' + $tiles.Count)
+    $out.quality = $quality
+    $out.blockSize = $blockSize
+    Write-Host ('=== quality ' + $quality + ' claims ' + $blockSize + '; tiles found: ' + $tiles.Count)
 
-$i = 0
-foreach ($tile in $tiles) {
-    $i++
-    $target = $tile.target
-    Write-Host ''
-    Write-Host ('--- tile ' + $i + ': ' + $tile.label + ' -> ' + (Get-HostOf $target))
-    $hops = Follow-Chain $target @{ 'Referer' = 'https://myseed.tv/' } $MaxHops
-    $last = $hops[$hops.Count - 1]
-    foreach ($h in $hops) {
-        Write-Host ('    hop ' + (Get-HostOf $h.url) + ' -> ' + $h.status + ', type ' + $h.contentType + ', declared ' + $h.declared + ', ' + $h.chars + ' chars, ' + $h.seconds + ' s' + $(if ($h.note) { ', ' + $h.note } else { '' }) + $(if ($h.location) { ', location ' + (Get-HostOf $h.location) } else { '' }) + $(if ($h.error) { ', error ' + $h.error } else { '' }))
-        if ($h.title) { Write-Host ('      title: ' + $h.title) }
-        Write-Host ('      captcha=' + $h.captcha + ' wait=' + $h.wait + ' challenge=' + $h.challenge)
-    }
-    $mediaProbe = 'no media address was found in the body'
-    if ($last.media.Count -gt 0) {
-        $first = [string]$last.media[0]
-        if ($first -notmatch '^https?://') {
-            try { $first = ([uri]::new([uri]$last.url, $first)).AbsoluteUri } catch { }
+    $i = 0
+    foreach ($tile in $tiles) {
+        $i++
+        $target = $tile.target
+        Write-Host ''
+        Write-Host ('--- tile ' + $i + ': ' + $tile.label + ' -> ' + (Get-HostOf $target))
+        $hops = Follow-Chain $target @{ 'Referer' = 'https://myseed.tv/' } $MaxHops
+        $last = $hops[$hops.Count - 1]
+        foreach ($h in $hops) {
+            Write-Host ('    hop ' + (Get-HostOf $h.url) + ' -> ' + $h.status + ', type ' + $h.contentType + ', declared ' + $h.declared + ', ' + $h.chars + ' chars, ' + $h.seconds + ' s' + $(if ($h.location) { ', location ' + $h.location } else { '' }) + $(if ($h.note) { ', ' + $h.note } else { '' }) + $(if ($h.error) { ', error ' + $h.error } else { '' }))
+            if ($h.title) { Write-Host ('      title: ' + $h.title) }
+            Write-Host ('      captcha terms: [' + ($h.captcha -join ' | ') + '] ; wait terms: [' + ($h.wait -join ' | ') + '] ; challenge terms: [' + ($h.challenge -join ' | ') + ']')
+            if ($h.text) { Write-Host ('      visible text: ' + $h.text) }
         }
-        $head = Get-Fetch $first @{ 'Referer' = $last.url }
-        $mediaProbe = 'first media address ' + (Get-HostOf $first) + ' -> ' + $head.status + ', type ' + $head.contentType + ', declared ' + $head.declared + ', ' + $head.seconds + ' s, title "' + $head.title + '"'
-        Write-Host ('    media: ' + $mediaProbe)
-        Write-Host ('      media candidates in the body: ' + (($last.media | ForEach-Object { Get-HostOf $_ }) -join ', '))
-    } else {
-        Write-Host ('    media: ' + $mediaProbe)
-    }
-    $again = Get-Fetch $target @{ 'Referer' = 'https://myseed.tv/' }
-    Write-Host ('    second request to the same tile: ' + $again.status + ', ' + $again.chars + ' chars, ' + $again.seconds + ' s, title "' + $again.title + '", same title=' + ($again.title -eq $last.title) + ', same status=' + ($again.status -eq $last.status))
-    [void]$report.tiles.Add([ordered]@{
-            label       = $tile.label
-            host        = (Get-HostOf $target)
-            finalStatus = $last.status
-            finalHost   = (Get-HostOf $last.url)
-            contentType = $last.contentType
-            declared    = $last.declared
-            chars       = $last.chars
-            seconds     = $last.seconds
-            title       = $last.title
-            captcha     = $last.captcha
-            wait        = $last.wait
-            challenge   = $last.challenge
-            hops        = $hops.Count
-            mediaCount  = $last.media.Count
-            mediaProbe  = $mediaProbe
-            secondStatus = $again.status
-            secondChars = $again.chars
+        $mediaProbe = 'no media address was found in the body'
+        if ($last.media.Count -gt 0) {
+            $first = [string]$last.media[0]
+            if ($first -notmatch '^https?://') {
+                try { $first = ([uri]::new([uri]$last.url, $first)).AbsoluteUri } catch { }
+            }
+            $head = Get-Fetch $first @{ 'Referer' = $last.url }
+            $mediaProbe = 'first media address ' + (Get-HostOf $first) + ' -> ' + $head.status + ', type ' + $head.contentType + ', declared ' + $head.declared + ', ' + $head.seconds + ' s, title "' + $head.title + '", ' + $head.note
+            Write-Host ('    media: ' + $mediaProbe)
+            Write-Host ('      media candidates in the body: ' + (($last.media | ForEach-Object { Get-HostOf $_ }) -join ', '))
+        } else {
+            Write-Host ('    media: ' + $mediaProbe)
+        }
+        $again = Get-Fetch $target @{ 'Referer' = 'https://myseed.tv/' }
+        Write-Host ('    second request to the same tile: ' + $again.status + ', ' + $again.chars + ' chars, ' + $again.seconds + ' s, title "' + $again.title + '", same title=' + ($again.title -eq $last.title) + ', same status=' + ($again.status -eq $last.status))
+        $out.tiles += @{
+            label         = $tile.label
+            host          = (Get-HostOf $target)
+            finalStatus   = $last.status
+            finalHost     = (Get-HostOf $last.url)
+            contentType   = $last.contentType
+            declared      = $last.declared
+            chars         = $last.chars
+            seconds       = $last.seconds
+            title         = $last.title
+            captchaTerms  = $last.captcha
+            waitTerms     = $last.wait
+            challengeTerms = $last.challenge
+            hops          = $hops.Count
+            mediaCount    = $last.media.Count
+            mediaProbe    = $mediaProbe
+            visibleText   = $last.text
+            secondStatus  = $again.status
+            secondChars   = $again.chars
             secondSeconds = $again.seconds
             secondSameTitle = ($again.title -eq $last.title)
-        })
+        }
+    }
+    return $out
+}
+
+$report = [ordered]@{
+    startedAt = (Get-Date).ToString('o')
+    machine   = $env:COMPUTERNAME
+    userAgent = $UA
+    episodes  = @()
+}
+
+$targets = @()
+if ($EpisodeUrl -ne '') { $targets = @($EpisodeUrl) } else { $targets = @(Find-EpisodeUrls $Episodes) }
+Write-Host ('=== live-servers: ' + $targets.Count + ' episode(s) to measure')
+
+foreach ($ep in $targets) {
+    Write-Host ''
+    Write-Host ('=== episode ' + $ep)
+    $report.episodes += (Measure-Episode $ep)
 }
 
 $report | ConvertTo-Json -Depth 8 | Set-Content -Path (Join-Path $OutDir 'live-servers.json') -Encoding UTF8
