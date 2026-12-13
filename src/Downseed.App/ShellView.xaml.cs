@@ -715,7 +715,8 @@ public sealed partial class ShellView : UserControl
                 // for the cause that actually happened, and a next step. The raw line goes to the log only.
                 Diag.Log("scan failed kind=" + outcome.Kind + " message=" + outcome.Message);
                 var (title, body) = ScanProblem(outcome);
-                await ShowMessageAsync(body, title);
+                // Only the blocked page offers the press: the other causes have nothing useful to open.
+                await ShowMessageAsync(body, title, outcome.Kind == SiteFailureKind.Refused ? url : null);
                 return;
             }
 
@@ -1782,7 +1783,7 @@ public sealed partial class ShellView : UserControl
         };
     }
 
-    private async Task ShowMessageAsync(string message, string? title = null)
+    private async Task ShowMessageAsync(string message, string? title = null, string? openUrl = null)
     {
         if (_dialogOpen) return;
         var dialog = new ContentDialog
@@ -1791,13 +1792,18 @@ public sealed partial class ShellView : UserControl
             FlowDirection = Root.FlowDirection,
             Title = title ?? _text["app.name"],
             Content = new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, FontSize = 13 },
+            // The blocked-page sentence tells the person to open the link in a browser. Saying that and giving him
+            // nothing to press is the dialog telling him to do the work it could have done for him.
+            PrimaryButtonText = openUrl is { Length: > 0 } ? _text["scan.blocked.open"] : null,
+            DefaultButton = openUrl is { Length: > 0 } ? ContentDialogButton.Primary : ContentDialogButton.Close,
             CloseButtonText = _text["common.close"],
         };
         StyleDialog(dialog);
         _dialogOpen = true;
         try
         {
-            await dialog.ShowAsync();
+            if (await dialog.ShowAsync() == ContentDialogResult.Primary && openUrl is { Length: > 0 } link)
+                OpenInBrowser(link);
         }
         finally
         {
@@ -2155,7 +2161,9 @@ public sealed partial class ShellView : UserControl
     /// <summary>One click on a finished row opens the file. A running row only selects.</summary>
     private void RowsList_ItemClick(object sender, ItemClickEventArgs e)
     {
-        if (e.ClickedItem is DownloadRowVm vm && vm.Row.State == DownloadState.Done && !vm.FileGone) OpenFile(vm);
+        // A single click selects, and that is all it does. Opening the file on it meant the click that picks a row
+        // out of the list also launched a video player, and the same click on the row next to it did nothing.
+        // Opening is the double click, and «افتح الملف» in the row's menu, so there is a visible way too.
     }
 
     private void RowsList_ContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
@@ -2708,6 +2716,20 @@ public sealed partial class ShellView : UserControl
         Diag.Log("restart: ok=" + result.Ok + " code=" + result.Code + " kept=" + result.Kept);
         var sentence = result.Ok ? _text[keep ? "restart.kept" : "restart.startedOver"] : result.ReasonArabic;
         if (sentence.Length > 0) SayLine(sentence);
+    }
+
+    /// <summary>Open an address in whatever the machine uses for it. Nothing about the download changes.</summary>
+    private void OpenInBrowser(string url)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+            Diag.Log("opened the blocked link in the browser");
+        }
+        catch (Exception ex)
+        {
+            Diag.Log("could not open the browser: " + ex.GetType().Name);
+        }
     }
 
     private void OpenFolder(DownloadRowVm vm)
