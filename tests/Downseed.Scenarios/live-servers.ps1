@@ -55,7 +55,19 @@ function Get-VisibleText([string]$html, [int]$max = 220) {
     return $t
 }
 
-function Get-Fetch([string]$url, [hashtable]$extra = @{}) {
+function Save-Body([string]$folder, [string]$url, [byte[]]$bytes) {
+    # The body exactly as it arrived, named by the address it came from, so a fixture says where it is from.
+    try {
+        $h = (Get-HostOf $url)
+        $tail = (([uri]$url).AbsolutePath.Trim('/') -replace '[^A-Za-z0-9._-]', '-')
+        if ($tail.Length -gt 40) { $tail = $tail.Substring(0, 40) }
+        $name = ($h -replace '[^A-Za-z0-9._-]', '-') + '_' + $tail + '_' + $bytes.Length + '.html'
+        $path = Join-Path $folder $name
+        [System.IO.File]::WriteAllBytes($path, $bytes)
+        return $name
+    } catch { return '' }
+}
+function Get-Fetch([string]$url, [hashtable]$extra = @{}, [string]$saveFolder = '') {
     $req = New-Object System.Net.Http.HttpRequestMessage([System.Net.Http.HttpMethod]::Get, $url)
     foreach ($k in $extra.Keys) { [void]$req.Headers.TryAddWithoutValidation($k, $extra[$k]) }
     $sw = [System.Diagnostics.Stopwatch]::StartNew()
@@ -63,17 +75,16 @@ function Get-Fetch([string]$url, [hashtable]$extra = @{}) {
     $body = ''
     $err = ''
     $readNote = ''
+    $savedAs = ''
     try {
         $resp = $http.SendAsync($req, [System.Net.Http.HttpCompletionOption]::ResponseHeadersRead).GetAwaiter().GetResult()
         $type = ''
         if ($null -ne $resp.Content.Headers.ContentType) { $type = $resp.Content.Headers.ContentType.ToString() }
         if ($type -match 'text|json|xml|javascript|html') {
-            $stream = $resp.Content.ReadAsStreamAsync().GetAwaiter().GetResult()
-            $reader = New-Object System.IO.StreamReader($stream)
-            $buffer = New-Object char[] 400000
-            $taken = $reader.ReadBlock($buffer, 0, $buffer.Length)
-            $body = -join $buffer[0..([Math]::Max(0, $taken - 1))]
-            $reader.Dispose()
+            $raw = $resp.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult()
+            if ($raw.Length -gt 4000000) { $raw = $raw[0..3999999] ; $readNote = 'kept the first 4,000,000 bytes' }
+            $body = [System.Text.Encoding]::UTF8.GetString($raw)
+            if ($saveFolder -ne '') { $savedAs = Save-Body $saveFolder $url $raw }
         } else {
             $readNote = 'binary body not read'
         }
@@ -96,6 +107,7 @@ function Get-Fetch([string]$url, [hashtable]$extra = @{}) {
         challenge   = @()
         media       = @()
         note        = $readNote
+        savedAs     = $savedAs
         text        = ''
         html        = ''
     }
@@ -207,7 +219,22 @@ function Measure-Episode([string]$episodeUrl) {
         $target = $tile.target
         Write-Host ''
         Write-Host ('--- tile ' + $i + ': ' + $tile.label + ' -> ' + (Get-HostOf $target))
-        $hops = Follow-Chain $target @{ 'Referer' = 'https://myseed.tv/' } $MaxHops
+        $fixtures = Join-Path $OutDir 'fixtures'
+        New-Item -ItemType Directory -Force -Path $fixtures | Out-Null
+        $hops = New-Object System.Collections.ArrayList
+        $current = $target
+        for ($h = 0; $h -lt $MaxHops; $h++) {
+            $r = Get-Fetch $current @{ 'Referer' = 'https://myseed.tv/' } $fixtures
+            [void]$hops.Add($r)
+            if ($r.savedAs) { Write-Host ('    saved: ' + $r.savedAs) }
+            if ($r.status -ge 300 -and $r.status -lt 400 -and $r.location) {
+                $next = $r.location
+                if ($next -notmatch '^https?://') { try { $next = ([uri]::new([uri]$current, $next)).AbsoluteUri } catch { break } }
+                $current = $next
+                continue
+            }
+            break
+        }
         $last = $hops[$hops.Count - 1]
         foreach ($h in $hops) {
             Write-Host ('    hop ' + (Get-HostOf $h.url) + ' -> ' + $h.status + ', type ' + $h.contentType + ', declared ' + $h.declared + ', ' + $h.chars + ' chars, ' + $h.seconds + ' s' + $(if ($h.location) { ', location ' + $h.location } else { '' }) + $(if ($h.note) { ', ' + $h.note } else { '' }) + $(if ($h.error) { ', error ' + $h.error } else { '' }))
@@ -235,6 +262,8 @@ function Measure-Episode([string]$episodeUrl) {
             host          = (Get-HostOf $target)
             finalStatus   = $last.status
             finalHost     = (Get-HostOf $last.url)
+            finalUrl      = $last.url
+            fixture       = $last.savedAs
             contentType   = $last.contentType
             declared      = $last.declared
             chars         = $last.chars
