@@ -672,6 +672,8 @@ public class ManualGateRowWordsTests
         Assert.Contains(vm.MenuActions(), e => e.Action == "copylink" && e.Enabled);
         Assert.Contains(vm.MenuActions(), e => e.Action == "delete" && e.Enabled);
         Assert.Equal("https://gate.example/landing/7", vm.Row.ManualUrl);
+        // No pause bars: nothing was stopped and nothing can be resumed, and the bars say otherwise beside the title.
+        Assert.False(vm.ShowPausedBars);
     }
 
     [Fact]

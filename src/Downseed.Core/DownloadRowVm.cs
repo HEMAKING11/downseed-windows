@@ -492,8 +492,12 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
 
     public bool HasStateGlyph => StateGlyph.Length > 0;
 
-    /// <summary>Paused is two solid bars drawn in the row, not the icon font's thin ones.</summary>
-    public bool ShowPausedBars => _row.State is DownloadState.Paused or DownloadState.Pausing;
+    /// <summary>
+    /// Paused is two solid bars drawn in the row, not the icon font's thin ones. Not for a row waiting on a person:
+    /// nothing was stopped and nothing can be resumed, and two pause bars beside the title say otherwise.
+    /// </summary>
+    public bool ShowPausedBars => _row.State is DownloadState.Paused or DownloadState.Pausing
+                                  && _row.ReasonCode != "needs_the_person";
 
     /// <summary>error | muted | normal. Only a failure gets a colour; the rest are quiet.</summary>
     public string StateGlyphTone => _row.State switch
