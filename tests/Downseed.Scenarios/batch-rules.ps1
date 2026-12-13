@@ -1957,7 +1957,7 @@ function Run-PreflightKeepGoing {
         # proved it - so that folder is searched as well, and never assumed to be empty.
         $appDefaultRoot = Join-Path (Join-Path ([Environment]::GetFolderPath('UserProfile')) 'Downloads') 'Downseed'
         $result.Metrics['appDefaultFolderBefore'] = (Get-PartFacts $appDefaultRoot).Count.ToString() + ' file(s), ' + (Get-PartFacts $appDefaultRoot).Bytes + ' byte(s)'
-        $result.Metrics['scope'] = 'episode 7, 480p, slow body: bytes land in <first-folder>, the setting moves to <second-folder>, then the same episode is queued again twice'
+        $result.Metrics['scope'] = 'episode 7, 480p: the body is cut after its first bytes and the retry is answered with a challenge, so the row should stop holding bytes in <first-folder>; the setting then moves to <second-folder> and the same episode is queued again twice'
 
         # The row, with bytes in the first folder, stopped by the person while the transfer is still running.
         $app = Start-App @()
