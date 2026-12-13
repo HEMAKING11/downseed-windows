@@ -244,6 +244,66 @@ jobs:
           }
           if ($probeExit -ne 0) { throw "the live region proof did not hold (probe exit $probeExit)" }
 
+  retry-tone:
+    # The pair of stills that says the retry glyph carries its tone, and the check that reads them.
+    needs: gates
+    if: ${{ inputs.mode == 'retry-tone' }}
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Publish app
+        run: dotnet publish src/Downseed.App/Downseed.App.csproj -c Release -r win-x64 -p:Platform=x64 -o publish --nologo
+
+      - name: Draw the pair
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:GITHUB_WORKSPACE 'shots\retry-tone'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $env:DOWNSEED_DIAG = $dir
+          $exe = (Resolve-Path publish\Downseed.exe).Path
+          $p = Start-Process -FilePath $exe -ArgumentList @('--shot', 'retry-tone', '--shots', $dir, '--lang', 'ar') -PassThru
+          if (-not $p.WaitForExit(180000)) { $p.Kill(); throw 'the pair was killed at 180s' }
+          Write-Host ("exit code: {0}" -f $p.ExitCode)
+          $log = Join-Path $dir 'downseed-shot.log'
+          if (Test-Path $log) { Write-Host ("log lines: {0}" -f (Get-Content $log).Count) } else { Write-Host 'no log written' }
+          foreach ($f in @('retry-tone-before.png','retry-tone-after.png')) {
+            if (-not (Test-Path (Join-Path $dir $f))) { throw "missing still: $f" }
+          }
+          Write-Host 'two stills written'
+
+      - name: Why the pair is missing, in the app's own words
+        if: always()
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:GITHUB_WORKSPACE 'shots\retry-tone'
+          $log = Join-Path $dir 'downseed-shot.log'
+          if (-not (Test-Path $log)) { Write-Host 'no app log'; exit 0 }
+          Get-Content $log | Where-Object { $_ -match 'retry-tone|launched; shot|shot written|SHOT|capture' } |
+            ForEach-Object { Write-Host ($_ -replace '[A-Za-z]:\\[^\s"]+', '<path>') }
+
+      - name: Measure the pair
+        shell: pwsh
+        run: |
+          python -m pip install --quiet pillow
+          $dir = Join-Path $env:GITHUB_WORKSPACE 'shots\retry-tone'
+          python tools/verify-retry.py (Join-Path $dir 'retry-tone-before.png') (Join-Path $dir 'retry-tone-after.png') --content-left 30 --content-right 790
+          if ($LASTEXITCODE -ne 0) { throw "the pair did not clear the check (exit $LASTEXITCODE)" }
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: retry-tone-pair
+          path: |
+            shots/retry-tone/retry-tone-before.png
+            shots/retry-tone/retry-tone-after.png
+          if-no-files-found: warn
+
   build:
     # A shots or engine-tests dispatch must not also buy the full build: one dispatch, one job.
     needs: gates
