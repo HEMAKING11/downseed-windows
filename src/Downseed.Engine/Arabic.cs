@@ -187,4 +187,12 @@ public static class Arabic
             text = text.Replace("{" + key + "}", value ?? "", StringComparison.Ordinal);
         return text;
     }
+
+    /// <summary>
+    /// Whether a code has a sentence. The cleanup deleted this at 3bbb159 where nothing called it; the site chain patch
+    /// landed after and its PageUnreadableTests asks exactly this question - does the new code have a sentence of its
+    /// own - so the member has a caller again. Restored rather than replaced: a test asking whether a sentence exists is
+    /// the one place an empty answer would hide.
+    /// </summary>
+    public static bool Has(string code) => !string.IsNullOrEmpty(code) && Catalogue.ContainsKey(code);
 }
