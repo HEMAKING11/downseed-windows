@@ -117,14 +117,21 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     public bool FileGone => DoneWithReason && _row.ReasonCode == "file_gone";
 
     /// <summary>
+    /// A finished row with a note that is not a lost file - the cancel that arrived after the bytes were whole.
+    /// The row still says it finished, and the note sits under it, because the completion is true and the press
+    /// that came too late must not go unanswered.
+    /// </summary>
+    private bool DoneNote => DoneWithReason && _row.ReasonCode != "file_gone";
+
+    /// <summary>
     /// A row prints one status sentence, the most specific true one. A failure says why it failed instead of
     /// saying "the download failed" and then saying why underneath it.
     /// </summary>
-    public bool HasReason => HasReasonRaw && !DoneWithReason;
+    public bool HasReason => HasReasonRaw && (!DoneWithReason || DoneNote);
 
     public string StatusText => FileGone
         ? _text["status.fileGone"]
-        : DoneWithReason
+        : DoneWithReason && !DoneNote
         ? ReasonText
         : _text.IsArabic
             ? (string.IsNullOrWhiteSpace(_row.StatusLine) ? _text["status." + _row.StatusKey] : _row.StatusLine)
@@ -153,8 +160,8 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     /// Any row that stopped with a reason shows it, not only a failed one. A paused row used to say «متوقف مؤقت…»
     /// and nothing else, so a save path the app could not write to looked like a pause the person had caused.
     /// </summary>
-    public bool HasReasonRegion => HasReasonRaw && _row.State is DownloadState.Failed or DownloadState.Paused
-        or DownloadState.Pausing or DownloadState.Canceled;
+    public bool HasReasonRegion => HasReasonRaw && (_row.State is DownloadState.Failed or DownloadState.Paused
+        or DownloadState.Pausing or DownloadState.Canceled || DoneNote);
 
     public bool IsActive => _row.State is DownloadState.Running or DownloadState.Retrying or DownloadState.Verifying;
 
