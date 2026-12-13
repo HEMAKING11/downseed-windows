@@ -29,6 +29,20 @@ public sealed partial class ShellView : UserControl
     private readonly ISeriesClient _series = new SeriesClient();
     private readonly ObservableCollection<DownloadRowVm> _rows = new();
 
+    /// <summary>
+    /// The row the press made, while the app is still finding the file. It is the window's own until an engine row takes
+    /// it over in place, and its clock runs from the press: no bytes exist to draw, so a number that moves and a
+    /// sentence that names the work are the only honest things on the row.
+    /// </summary>
+    private DownloadRowVm? _pendingVm;
+
+    /// <summary>Cancels the scan the pending row belongs to. The row's cancel press cancels this, nothing else.</summary>
+    private CancellationTokenSource? _scanCts;
+
+    private DateTimeOffset _pendingStarted;
+    private string _pendingMark = "";
+    private int _pendingSeq;
+
     /// <summary>Every finished file the engine has a record of, newest first. Bound by the files page.</summary>
     public ObservableCollection<CompletedRowVm> Completed { get; } = new();
     private EngineSettings _settings;
@@ -254,6 +268,10 @@ public sealed partial class ShellView : UserControl
     private void AddRow(DownloadRow row)
     {
         if (_rows.Any(r => r.Id == row.Id)) return;
+        // The engine row the press was waiting for lands in the row the press already made, in the same place: taking
+        // it over instead of adding it is what keeps the clock continuous and stops a row vanishing and reappearing at
+        // the moment the download starts.
+        if (_pendingVm is { } pending) { _pendingVm = null; pending.TakeOver(row); QueuePaint(); _ = PaintRowWordsLaterAsync(); return; }
         _rows.Add(new DownloadRowVm(row, _text));
         QueuePaint();
         _ = PaintRowWordsLaterAsync();
@@ -269,7 +287,11 @@ public sealed partial class ShellView : UserControl
     private void UpdateRow(DownloadRow row)
     {
         var existing = _rows.FirstOrDefault(r => r.Id == row.Id);
-        if (existing is null) _rows.Add(new DownloadRowVm(row, _text));
+        if (existing is null)
+        {
+            if (_pendingVm is { } pending) { _pendingVm = null; pending.TakeOver(row); }
+            else _rows.Add(new DownloadRowVm(row, _text));
+        }
         else existing.Apply(row);
         QueuePaint();
         // Free space is a fact about the disk, and the disk changes as bytes land: painting it once at start
@@ -748,13 +770,23 @@ public sealed partial class ShellView : UserControl
         }
 
         SetScanning(true);
+        var pending = BeginResolving(TitleForPress(url));
+        _scanCts = new CancellationTokenSource();
+        // Progress captures this thread's context, so the mark lands on the UI thread once per report rather than in
+        // each handler. The walk reports as each server's turn starts; after the first quality it goes quiet by design,
+        // and the clock keeps running with no count.
+        var progress = new Progress<ScanServer>(server =>
+            _pendingMark = Resolving.ServerMark(_text.IsArabic, server.Index, server.Count, server.Label));
         try
         {
-            if (await TrySeriesAsync(url)) return;
+            if (await TrySeriesAsync(url)) { EndResolving(); return; }
 
-            var outcome = await _site.ScanAsync(url);
+            // The first press lists the qualities and their sizes and stops: the walk belongs to the row that downloads,
+            // not to the press, so the person gets the list in two requests instead of nine to fifteen.
+            var outcome = await _site.ScanAsync(url, _scanCts.Token, progress, listOnly: true);
             if (!outcome.Ok || outcome.Result is null)
             {
+                EndResolving();
                 // The scanner speaks English and names its own causes. The person gets one Arabic sentence
                 // for the cause that actually happened, and a next step. The raw line goes to the log only.
                 Diag.Log("scan failed kind=" + outcome.Kind + " message=" + outcome.Message);
@@ -766,18 +798,26 @@ public sealed partial class ShellView : UserControl
 
             if (App.FastFlow)
             {
+                // The scan is done and the row it made is not the row that will download: the press that starts the
+                // download is the next one, and that row is the engine's.
+                EndResolving();
                 _pendingScan = outcome.Result;
                 ShowPending();
                 Diag.Log("fast: scanned, button says " + (ScanButton.Content as string ?? ""));
                 return;
             }
 
+            // He is deciding now, not waiting on us: a row ticking through his own thinking time would be the app
+            // counting a wait it is not doing.
+            EndResolving();
             var picked = await PickQualityAsync(outcome.Result);
             if (picked is null) return;
 
+            // No Url: the row resolves its own link from the page, which is where the walk and its clock live now.
+            // The direct address that was just read is signed and dies, and the engine keeps it out of the queue file.
             await EnqueueAsync(new DownloadRequest
             {
-                Url = picked.DirectUrl,
+                Url = "",
                 PageUrl = outcome.Result.PageUrl,
                 Title = outcome.Result.Title,
                 Quality = picked.Quality,
@@ -791,9 +831,67 @@ public sealed partial class ShellView : UserControl
         }
         finally
         {
+            EndResolving();
+            _scanCts?.Dispose();
+            _scanCts = null;
             SetScanning(false);
         }
     }
+
+    /// <summary>
+    /// The row the press makes, before any engine job exists. It goes to the top of the list because that is where the
+    /// person is looking, and it carries the clock: the app is working and there is nothing else to show for it.
+    /// </summary>
+    private DownloadRowVm BeginResolving(string title)
+    {
+        var vm = new DownloadRowVm(new DownloadRow
+        {
+            Id = "pending-" + (++_pendingSeq).ToString(System.Globalization.CultureInfo.InvariantCulture),
+            Title = title,
+            Quality = "",
+            State = DownloadState.Queued,
+            SizeKnown = false,
+            StatusKey = "queued",
+            Folder = _settings.Folder,
+        }, _text);
+        vm.MarkPending();
+        _pendingStarted = DateTimeOffset.UtcNow;
+        _pendingMark = "";
+        _pendingVm = vm;
+        _rows.Insert(0, vm);
+        QueuePaint();
+        _ = TickResolvingAsync(vm);
+        Diag.Log("press: a row is on screen while the link is found");
+        return vm;
+    }
+
+    /// <summary>One second at a time, for as long as this row is the window's own. Stops when the row is taken over.</summary>
+    private async Task TickResolvingAsync(DownloadRowVm vm)
+    {
+        while (ReferenceEquals(_pendingVm, vm))
+        {
+            var seconds = (int)(DateTimeOffset.UtcNow - _pendingStarted).TotalSeconds;
+            vm.SetResolving(Resolving.Working(_text.IsArabic, seconds, _pendingMark));
+            try { await Task.Delay(1000); } catch (Exception ex) { Diag.Log("press: clock stopped " + ex.GetType().Name); return; }
+        }
+    }
+
+    /// <summary>
+    /// Takes the row off the screen when the press did not become a download - a refused page, a closed picker. The clock
+    /// stops first: a cancelled row that keeps counting is the same defect in a different costume.
+    /// </summary>
+    private void EndResolving()
+    {
+        var vm = _pendingVm;
+        _pendingVm = null;
+        _pendingMark = "";
+        if (vm is not null && _rows.Contains(vm)) _rows.Remove(vm);
+        QueuePaint();
+    }
+
+    /// <summary>The row's name before the page has given it one: the site's own host, never a guess at a title.</summary>
+    private static string TitleForPress(string url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Host.Length > 0 ? uri.Host : url;
 
     private void SetScanning(bool scanning)
     {
@@ -1926,7 +2024,8 @@ public sealed partial class ShellView : UserControl
         Diag.Log("press: fast flow enqueue quality=" + link.Quality);
         await EnqueueAsync(new DownloadRequest
         {
-            Url = link.DirectUrl,
+            // The row resolves its own link from the page: the walk happens there, with the clock, not in the press.
+            Url = "",
             PageUrl = result.PageUrl,
             Title = result.Title,
             Quality = link.Quality,
@@ -2671,6 +2770,16 @@ public sealed partial class ShellView : UserControl
                 await RestartPromptAsync(vm);
                 break;
             case "cancel":
+                if (vm.IsResolving)
+                {
+                    // There is no engine job to cancel: the row is the window's own and the work is the scan behind it.
+                    // The clock stops here, and the row leaves with the scan.
+                    Diag.Log("press: cancelled while the link was still being found");
+                    try { _scanCts?.Cancel(); } catch (Exception ex) { Diag.Log("press: cancel threw " + ex.GetType().Name); }
+                    EndResolving();
+                    SetScanning(false);
+                    break;
+                }
                 await _engine.CancelAsync(vm.Id, deleteBytes: false);
                 break;
             case "folder":
