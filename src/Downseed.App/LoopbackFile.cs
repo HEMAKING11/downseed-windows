@@ -17,6 +17,7 @@ internal sealed class LoopbackFile : IDisposable
     private readonly byte[] _bytes;
     private readonly CancellationTokenSource _stop = new();
     private readonly int _bytesPerSecond;
+    private long _served;
 
     /// <param name="size">How many bytes the fixture holds.</param>
     /// <param name="bytesPerSecond">0 for loopback speed. Anything else makes the transfer take that long, so a
@@ -39,6 +40,10 @@ internal sealed class LoopbackFile : IDisposable
     public string Url => "http://127.0.0.1:" + Port + "/fixture.bin";
 
     public int Length => _bytes.Length;
+
+    /// <summary>Bytes actually written to a socket, across every request. A resume that asks for the remaining
+    /// bytes shows a total close to one file; a resume that silently starts over shows close to two.</summary>
+    public long Served => Interlocked.Read(ref _served);
 
     public string Sha256 => Convert.ToHexString(SHA256.HashData(_bytes)).ToLowerInvariant();
 
@@ -123,6 +128,8 @@ internal sealed class LoopbackFile : IDisposable
                     if (_bytesPerSecond <= 0)
                     {
                         await stream.WriteAsync(_bytes, (int)start, count);
+                        Interlocked.Add(ref _served, count);
+                    }
                     }
                     else
                     {
@@ -135,6 +142,7 @@ internal sealed class LoopbackFile : IDisposable
                             var take = Math.Min(slice, count - sent);
                             await stream.WriteAsync(_bytes, (int)start + sent, take);
                             await stream.FlushAsync();
+                            Interlocked.Add(ref _served, take);
                             sent += take;
                             if (sent < count) await Task.Delay(100, _stop.Token);
                         }

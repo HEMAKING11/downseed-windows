@@ -166,6 +166,17 @@ jobs:
             if ($log -notmatch [regex]::Escape($needle)) { throw "the log never said: $needle" }
           }
           if ($log -notmatch 'recover-mock: server=loopback port=\d+') { throw 'the fixture server line is missing' }
+          # Bytes on the wire, not bytes on disk: a resume that asked for the rest of the file serves about one
+          # file; one that silently started over serves about two. Half a file of slack covers the part already
+          # written plus a range request's own overhead.
+          $served = [regex]::Match($log, 'recover-mock: served=(\d+) of=(\d+)')
+          if (-not $served.Success) { throw 'the log never said what the resume cost on the wire' }
+          $got = [long]$served.Groups[1].Value
+          $total = [long]$served.Groups[2].Value
+          if ($got -gt ($total * 3 / 2)) {
+            throw "the resume re-downloaded the file: $got bytes served for a $total byte file"
+          }
+          Write-Host ("resume cost on the wire: {0} bytes served for a {1} byte file" -f $got, $total)
           Write-Host 'a save failed, the engine came back in place, one row paused, Resume finished the file, the next save landed'
 
       - name: A log a public repo can carry

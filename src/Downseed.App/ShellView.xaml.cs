@@ -478,6 +478,9 @@ public sealed partial class ShellView : UserControl
         var length = saved.Length > 0 ? new System.IO.FileInfo(saved[0]).Length : 0;
         Diag.Log("recover-mock: resumed state=" + (final?.State.ToString() ?? "none") + " bytes=" + length
             + " expected=" + server.Length + " files=" + saved.Length);
+        // What the resume cost on the wire: close to one file means it asked for the rest, close to two means it
+        // silently started again. Bytes served, not bytes saved, so the claim is about the request.
+        Diag.Log("recover-mock: served=" + server.Served + " of=" + server.Length);
 
         Directory.Delete(blocker, true);
         await _engine.ShutdownAsync();
