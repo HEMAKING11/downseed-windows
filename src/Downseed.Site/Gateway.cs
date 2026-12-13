@@ -43,6 +43,12 @@ public sealed record MirrorLink(string Quality, string ServerLabel, string Serve
 /// </summary>
 public sealed record GatewayKey(string Name, string Value, string SetByHost);
 
+/// <summary>
+/// A server the person has to finish themselves: the page it answered with is a captcha or a countdown, not a file.
+/// <see cref="Url"/> is the address that lands on that page, so a caller can hand it over rather than fetch it.
+/// </summary>
+public sealed record ManualOffer(string Url, string ServerLabel, string ServerHost, string Reason);
+
 public sealed record Pick(string? Url, string Why = "");
 
 public sealed record Anchor(IElement Element, string Href);
@@ -72,6 +78,12 @@ public sealed class Gateway
 
     /// <summary>The address of <see cref="LastFailurePage"/> after redirects.</summary>
     public string LastFailureUrl { get; private set; } = "";
+
+    /// <summary>
+    /// The first server the walk found that needs the person rather than us, or null when every server it saw was
+    /// ours to read. A server reported here is never fetched: there is nothing at the end of it but a page of HTML.
+    /// </summary>
+    public ManualOffer? LastManual { get; private set; }
 
     /// <summary>
     /// What the last failure actually was, so a scan does not collapse every host's reason into one kind. A site that
@@ -260,6 +272,8 @@ public sealed class Gateway
             {
                 if (Htmlish(response) && response.Body.Length > 0)
                 {
+                    LastFailurePage = response.Body;
+                    LastFailureUrl = response.Url.Length > 0 ? response.Url : url;
                     var baseUrl = response.Url.Length > 0 ? response.Url : url;
                     var doc = Html.Parse(response.Body);
                     foreach (var a in doc.QuerySelectorAll("a[href]"))
@@ -640,6 +654,8 @@ public sealed class Gateway
     {
         var failed = new List<string>();
         var deadline = DateTime.UtcNow.AddMilliseconds(walkBudgetMs);
+        LastManual = null;
+        var manualCount = 0;
         LastFailureKind = SiteFailureKind.None;
         var kind = SiteFailureKind.None;
         var skipped = new HashSet<string>(skipHosts ?? Array.Empty<string>(), StringComparer.OrdinalIgnoreCase);
@@ -656,6 +672,20 @@ public sealed class Gateway
             tried++;
             var referer = UrlUtils.BaseUrl(mirror.QualityPageUrl) + "/";
             var name = Name(mirror);
+            LastFailurePage = "";
+            LastFailureUrl = "";
+
+            // One place decides that a server is the person's to finish, whether the walk stopped at the hop or at
+            // the page. A gate is never a download attempt and never a "no file here".
+            bool NeedsThePerson()
+            {
+                if (!ManualGate.Matches(LastFailurePage, LastFailureUrl)) return false;
+                LastManual ??= new ManualOffer(LastFailureUrl, mirror.ServerLabel, mirror.ServerHost,
+                    "this server answers with a check meant for a person, so the file is not ours to fetch");
+                manualCount++;
+                failed.Add(name + ": needs the person");
+                return true;
+            }
             // One report per server, as its walk starts. A cancelled caller hears nothing more.
             ct.ThrowIfCancellationRequested();
             progress?.Report(new ScanServer(tried, mirrors.Count,
@@ -668,6 +698,7 @@ public sealed class Gateway
                 var (gateway, _) = await FindGatewayAsync(mirror.WrapperHref, site, budget.Token, budget).ConfigureAwait(false);
                 if (gateway is null)
                 {
+                    if (NeedsThePerson()) continue;
                     failed.Add(name + ": no gateway");
                     if (kind == SiteFailureKind.None) kind = SiteFailureKind.MarkupChanged;
                     continue;
@@ -686,6 +717,7 @@ public sealed class Gateway
                         PageCount = mirror.PageCount,
                     };
                 }
+                if (NeedsThePerson()) continue;
                 failed.Add(name + ": " + (LastFailure.Length > 0 ? LastFailure : "chain broke"));
                 if (kind == SiteFailureKind.None && LastFailureKind != SiteFailureKind.None) kind = LastFailureKind;
             }
@@ -719,10 +751,13 @@ public sealed class Gateway
             LastFailure = "no mirror left to try: all " + mirrors.Count + " of them were already tried";
             return null;
         }
-        // Say plainly that the page's mirrors were exhausted, not that the first one broke.
-        var head = mirrors.Count > 1
-            ? "every mirror tried (" + tried + " of " + mirrors.Count + "): "
-            : "no server link produced a file; ";
+        // Say plainly what happened, and never claim a server was tried for one we cannot fetch from.
+        var head = LastManual is not null
+            ? "no server we can download from (" + tried + " of " + mirrors.Count + " tried, "
+              + manualCount + " need the person): "
+            : mirrors.Count > 1
+                ? "every mirror tried (" + tried + " of " + mirrors.Count + "): "
+                : "no server link produced a file; ";
         LastFailure = head + (failed.Count > 0 ? string.Join("; ", failed) : "no candidates");
         return null;
     }
