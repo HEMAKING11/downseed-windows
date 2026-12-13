@@ -148,6 +148,33 @@ jobs:
       - name: Publish app (framework-dependent)
         run: dotnet publish src/Downseed.App/Downseed.App.csproj -c Release -r win-x64 -p:Platform=x64 -p:SelfContained=false -p:WindowsAppSDKSelfContained=false -o publish-fx --nologo
 
+      - name: Drop the machine-learning runtimes the app never loads
+        shell: pwsh
+        run: |
+          # Windows App SDK 2.7 ships onnxruntime and DirectML for its AI APIs. Downseed uses none of them, and
+          # together they are more than half the package. The step after this one starts the stripped build and
+          # takes a still, so "the app never loads them" is checked rather than assumed.
+          foreach ($dir in @('publish', 'publish-fx')) {
+            foreach ($dll in @('onnxruntime.dll', 'DirectML.dll')) {
+              $path = Join-Path $dir $dll
+              if (Test-Path $path) { Remove-Item $path -Force; Write-Host ("dropped {0} from {1}" -f $dll, $dir) }
+            }
+          }
+
+      - name: The stripped build still starts and draws
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:GITHUB_WORKSPACE 'shots\stripped'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $env:DOWNSEED_DIAG = $dir
+          $exe = (Resolve-Path publish\Downseed.exe).Path
+          $p = Start-Process -FilePath $exe -ArgumentList @('--shots', $dir, '--lang', 'ar') -PassThru
+          if (-not $p.WaitForExit(180000)) { $p.Kill(); throw 'the stripped build did not finish its shot run' }
+          if ($p.ExitCode -ne 0) { throw "the stripped build exited $($p.ExitCode)" }
+          $png = (Get-ChildItem $dir -Filter *.png).Count
+          Write-Host ("stripped build drew {0} stills" -f $png)
+          if ($png -lt 1) { throw 'the stripped build drew nothing' }
+
       - name: Zip both with the head they were built from
         shell: pwsh
         run: |
