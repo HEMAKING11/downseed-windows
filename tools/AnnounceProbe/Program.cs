@@ -68,6 +68,7 @@ internal static class Program
 
         string[] seen;
         lock (handler.Seen) seen = handler.Seen.ToArray();
+        Console.WriteLine($"probe: app exit code {app.ExitCode}");
         Console.WriteLine($"probe: events={seen.Length} expected={expect}");
         foreach (var name in seen) Console.WriteLine("  " + (name.Length > 0 ? name : "(no name)"));
         return seen.Length == expect ? 0 : 1;
