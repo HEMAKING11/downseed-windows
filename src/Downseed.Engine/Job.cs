@@ -150,6 +150,35 @@ internal sealed class Job
         NoteSentence = "";
         NoteValues.Clear();
     }
+
+    /// <summary>Take the note off the row: no code, no sentence, and no stale cause left behind either.</summary>
+    public void ClearNote()
+    {
+        NoteCode = "";
+        NoteSentence = "";
+        NoteWhy = "";
+        NoteValues.Clear();
+    }
+
+    /// <summary>
+    /// Put back the note a saved record carries, values and all. A record written before the row carried its values
+    /// gets the stored cause as its only value: that is the detail the sentence was written with, and inventing the
+    /// rest (a folder, an hour count, a status) would put a number on the row that nothing measured.
+    /// </summary>
+    public void RestoreNote(string code, string why, string sentence, IReadOnlyDictionary<string, string>? values)
+    {
+        NoteCode = code;
+        NoteWhy = why;
+        NoteSentence = sentence;
+        NoteValues.Clear();
+        if (values is not null)
+            foreach (var pair in values) NoteValues[pair.Key] = pair.Value ?? "";
+        if (NoteValues.Count == 0 && why.Length > 0)
+        {
+            NoteValues["why"] = why;
+            NoteValues["reason"] = why;
+        }
+    }
     /// <summary>Arabic detail for a note's {why} placeholder: the cause, not the code.</summary>
     public string NoteWhy { get; set; } = "";
     /// <summary>
@@ -384,12 +413,14 @@ internal sealed class Job
         // A row carries a reason whenever it has one to give: a stop, a failure, a refused press on a row
         // that is still writing ("stop it first, then remove it"), or a finished row whose file has gone.
         string reasonCode = NoteCode;
+        // The sentence comes from the note's own values, the same ones the row publishes, so what the window fills
+        // and what the row says cannot disagree. Nothing is filled in from the row's other fields: a folder, an hour
+        // count or a status that no site measured is a number the person would read as fact.
         string reasonArabic = reasonCode.Length == 0
             ? ""
             : NoteSentence.Length > 0
                 ? NoteSentence
-                : Arabic.Sentence(reasonCode, ("why", NoteWhy), ("folder", DestDir), ("hours", "72"),
-                ("code", LastRefusalCode.ToString()), ("path", PartPath), ("reason", NoteWhy), ("secs", "300"));
+                : Arabic.Sentence(reasonCode, NoteValues.Select(pair => (pair.Key, pair.Value)).ToArray());
 
         // The retry row's own numbers, published rather than left to a sentence: how long until the next attempt and
         // which attempt this is. Null when there is no next attempt scheduled - a parked row waits for a host's time

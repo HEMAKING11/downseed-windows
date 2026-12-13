@@ -35,6 +35,122 @@ public sealed class NoteValuesTests
         Assert.Equal(locked, ended.NoteValues["folder"]);
     }
 
+    [Fact]
+    public async Task A_rejected_copy_keeps_the_folder_and_the_cause_on_the_row()
+    {
+        // The sentence a person reads for a rejected copy names the folder the bytes are sitting in and the check
+        // that failed. Both are values, and this is the case that had the folder missing: the row carried the code
+        // and the cause, and the window's own copy of the sentence had nothing to put in {folder}.
+        var body = TestMedia.Mp4(mediaBytes: 256 * 1024);
+        int mdatAt = -1;
+        for (int i = 0; i + 4 < body.Length; i++)
+            if (body[i + 4] == 'm' && body[i + 5] == 'd' && body[i + 6] == 'a' && body[i + 7] == 't') { mdatAt = i; break; }
+        Assert.True(mdatAt > 0);
+        body[mdatAt] = 0x7F;   // a box size no file could have: positive evidence the copy is wrong
+
+        await using var server = new FakeFileServer(body);
+        var folder = TestFolders.New("note-values-bad-copy");
+        var queue = Path.Combine(folder, "queue.json");
+        await using var manager = new DownloadManager(new EngineSettings { Folder = folder, QueueFile = queue }, queue);
+        await manager.StartAsync();
+
+        var row = await manager.AddAsync(new DownloadRequest { Url = server.UrlFor("corrupt.mp4"), Title = "corrupt.mp4", Folder = folder });
+        var stopped = await WaitFor(manager, row.Id, r => r.State is DownloadState.Paused or DownloadState.Failed, 60);
+
+        Assert.Equal("bad_copy_kept", stopped.ReasonCode);
+        Assert.True(stopped.NoteValues.ContainsKey("folder"), "no folder value: " + string.Join(",", stopped.NoteValues.Keys));
+        Assert.Equal(folder, stopped.NoteValues["folder"]);
+        Assert.True(stopped.NoteValues.ContainsKey("why") && stopped.NoteValues["why"].Length > 0, "no cause value");
+        Assert.Contains(stopped.NoteValues["why"], stopped.ReasonArabic);
+    }
+
+    [Fact]
+    public async Task A_link_that_never_delivers_puts_the_attempt_count_and_the_cause_on_the_row()
+    {
+        // no_bytes carries two values: how many attempts were spent, and the status the site answered with. Both are
+        // numbers a person reads, and both used to live only inside the finished sentence.
+        var body = TestMedia.Mp4(mediaBytes: 64 * 1024);
+        await using var server = new FakeFileServer(body) { RefuseWithStatus = 403, RefuseCount = int.MaxValue };
+        var folder = TestFolders.New("note-values-no-bytes");
+        var queue = Path.Combine(folder, "queue.json");
+        await using var manager = new DownloadManager(new EngineSettings { Folder = folder, QueueFile = queue }, queue);
+        await manager.StartAsync();
+
+        var row = await manager.AddAsync(new DownloadRequest { Url = server.UrlFor("film.mp4"), Title = "film", Folder = folder });
+        var stopped = await WaitFor(manager, row.Id, r => r.State is DownloadState.Failed or DownloadState.Paused, 60);
+
+        Assert.Equal("no_bytes", stopped.ReasonCode);
+        Assert.True(stopped.NoteValues.ContainsKey("tries"), "no tries value: " + string.Join(",", stopped.NoteValues.Keys));
+        Assert.Equal("3", stopped.NoteValues["tries"]);
+        Assert.Contains("403", stopped.NoteValues["why"]);
+        Assert.Contains(stopped.NoteValues["tries"], stopped.ReasonArabic);
+    }
+
+    [Fact]
+    public async Task A_row_restored_after_a_restart_still_carries_its_values()
+    {
+        // The values have to survive the app being closed, or the same sentence comes back with the hole in it after
+        // every restart - which is when a person is most likely to be reading the row.
+        var root = TestFolders.New("note-values-restored");
+        var queue = Path.Combine(root, "queue.json");
+        var locked = Path.Combine(root, "locked");
+        Directory.CreateDirectory(locked);
+        File.SetUnixFileMode(locked, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        await using var server = new FakeFileServer(TestMedia.Mp4(mediaBytes: 32 * 1024));
+        string id;
+        await using (var first = new DownloadManager(new EngineSettings { Folder = root, QueueFile = queue }, queue))
+        {
+            await first.StartAsync();
+            var row = await first.AddAsync(new DownloadRequest { Url = server.UrlFor("film.mp4"), Title = "film", Folder = locked });
+            id = row.Id;
+            var ended = await WaitFor(first, id, r => r.State is DownloadState.Paused or DownloadState.Failed, 60);
+            Assert.Equal("folder_readonly", ended.ReasonCode);
+            await first.ShutdownAsync();
+        }
+        File.SetUnixFileMode(locked, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+
+        await using var second = new DownloadManager(new EngineSettings { Folder = root, QueueFile = queue }, queue);
+        await second.StartAsync();
+        var restored = second.Get(id);
+        Assert.NotNull(restored);
+        Assert.Equal("folder_readonly", restored!.ReasonCode);
+        Assert.True(restored.NoteValues.ContainsKey("folder"), "the folder value did not survive the restart: "
+            + string.Join(",", restored.NoteValues.Keys));
+        Assert.Equal(locked, restored.NoteValues["folder"]);
+        Assert.Contains(locked, restored.ReasonArabic);
+    }
+
+    [Fact]
+    public async Task A_hosts_wait_is_published_as_seconds_and_printed_in_the_rows_own_language()
+    {
+        // The value is a bare number of seconds; the Arabic catalogue prints the duration itself. When the engine
+        // formatted the wait into Arabic before publishing it, an English row read "wait 600 دقيقة", and nothing
+        // caught it because the placeholder was present and filled.
+        var body = TestMedia.Mp4(mediaBytes: 64 * 1024);
+        await using var server = new FakeFileServer(body);
+        server.Intercept = (req, res) =>
+        {
+            res.StatusCode = 429;
+            res.AddHeader("Retry-After", "600");
+            res.ContentLength64 = 0;
+            res.Close();
+            return true;
+        };
+        var folder = TestFolders.New("note-values-wait");
+        var queue = Path.Combine(folder, "queue.json");
+        await using var manager = new DownloadManager(new EngineSettings { Folder = folder, QueueFile = queue }, queue);
+        await manager.StartAsync();
+
+        var row = await manager.AddAsync(new DownloadRequest { Url = server.UrlFor("film.mp4"), Title = "film", Folder = folder });
+        var ended = await WaitFor(manager, row.Id, r => r.State is DownloadState.Failed or DownloadState.Paused, 30);
+
+        Assert.Equal("host_asked_wait", ended.ReasonCode);
+        Assert.True(ended.NoteValues.ContainsKey("wait"), "no wait value: " + string.Join(",", ended.NoteValues.Keys));
+        Assert.Equal("600", ended.NoteValues["wait"]);          // seconds, no unit word: a window formats its own
+        Assert.Contains("دقيقة", ended.ReasonArabic);           // and the Arabic sentence still reads as Arabic
+        Assert.DoesNotContain("ثانية", ended.NoteValues["wait"]);
+    }
+
     private static async Task<DownloadRow> WaitFor(DownloadManager manager, string id, Func<DownloadRow, bool> match, int seconds)
     {
         var deadline = DateTime.UtcNow.AddSeconds(seconds);
