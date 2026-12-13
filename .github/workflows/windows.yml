@@ -366,6 +366,61 @@ jobs:
             throw ("fifty rows were added and not all finished (done={0} of {1} perf lines)" -f $(if ($done) { $done[0].Groups[1].Value } else { 'absent' }), $lines.Count)
           }
 
+  chain:
+    # The live chain has its own mode and its own line. It was a step inside build that printed a failure and
+    # passed for three builds, and making it assert inside build would have made every build red for a reason that
+    # is not the code: the site publishing an address the CDN answers 404 for. Two honest signals beat one that is
+    # always red - a green build says the code compiled and ran, and a red chain says the site's link is dead.
+    needs: gates
+    if: ${{ inputs.mode == 'chain' }}
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Cache NuGet
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Publish app
+        shell: pwsh
+        run: dotnet publish src/Downseed.App/Downseed.App.csproj -c Release -r win-x64 --self-contained false -o publish
+
+      - name: The live chain lands a real file, or says why not
+        shell: pwsh
+        run: |
+          $exe = (Resolve-Path publish\Downseed.exe).Path
+          $log = Join-Path $env:TEMP 'downseed-shot.log'
+          Remove-Item $log -ErrorAction SilentlyContinue
+          $url = 'https://m.myseed.tv/%d9%81%d9%8a%d9%84%d9%85-clayface-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/'
+          $p = Start-Process -FilePath $exe -ArgumentList @('--chain', $url) -PassThru
+          if (-not $p.WaitForExit(180000)) { $p.Kill(); Write-Host 'chain run was killed at 180s' }
+          if (-not (Test-Path $log)) { throw 'the chain run wrote no log, so nothing about the live chain can be said' }
+          Copy-Item $log 'shots\chain.log' -Force
+          Get-Content $log | Write-Host
+          # This step asserts. It printed a failure and passed for three builds, which trains everyone to read a
+          # green build as proof that a real file lands - the same disease as a gate that cannot fail. A red build
+          # whose line names the cause is worth more than a green one that means nothing.
+          $row = Select-String -Path $log -Pattern 'one: t=' | Select-Object -Last 1
+          $disk = Select-String -Path $log -Pattern 'one: disk' | Select-Object -Last 1
+          if (-not $row) { throw 'the live chain never reported a row' }
+          if ($row.Line -notmatch 'state=Done') {
+          $last = (Select-String -Path $log -Pattern 'engine: (failed|gave-up)' | Select-Object -Last 1)
+          $why = if ($last) { ($last.Line -replace '^.*?engine: ', 'engine: ') } else { 'no engine line' }
+          throw ("the live chain did not land a file: " + ($row.Line -replace '^.*rows=1 \| ', '') + " | last: " + $why)
+          }
+          if (-not $disk -or $disk.Line -notmatch 'fileSet=yes') { throw 'the row says Done but no file is on the disk' }
+          Write-Host 'the live chain landed a real file'
+
+
+
   build:
     # A shots or engine-tests dispatch must not also buy the full build: one dispatch, one job.
     needs: gates
@@ -454,33 +509,6 @@ jobs:
           $p = Start-Process -FilePath $exe -ArgumentList @('--picker-diag') -PassThru
           if (-not $p.WaitForExit(60000)) { $p.Kill(); Write-Host 'picker diag was killed at 60s' }
           if (Test-Path $log) { Copy-Item $log 'shots\picker.log' -Force; Get-Content $log | Write-Host } else { Write-Host 'no log written' }
-
-      - name: Real chain against the site
-        shell: pwsh
-        run: |
-          $exe = (Resolve-Path publish\Downseed.exe).Path
-          $log = Join-Path $env:TEMP 'downseed-shot.log'
-          Remove-Item $log -ErrorAction SilentlyContinue
-          $url = 'https://m.myseed.tv/%d9%81%d9%8a%d9%84%d9%85-clayface-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/'
-          $p = Start-Process -FilePath $exe -ArgumentList @('--chain', $url) -PassThru
-          if (-not $p.WaitForExit(180000)) { $p.Kill(); Write-Host 'chain run was killed at 180s' }
-          if (-not (Test-Path $log)) { throw 'the chain run wrote no log, so nothing about the live chain can be said' }
-          Copy-Item $log 'shots\chain.log' -Force
-          Get-Content $log | Write-Host
-          # This step asserts. It printed a failure and passed for three builds, which trains everyone to read a
-          # green build as proof that a real file lands - the same disease as a gate that cannot fail. A red build
-          # whose line names the cause is worth more than a green one that means nothing.
-          $row = Select-String -Path $log -Pattern 'one: t=' | Select-Object -Last 1
-          $disk = Select-String -Path $log -Pattern 'one: disk' | Select-Object -Last 1
-          if (-not $row) { throw 'the live chain never reported a row' }
-          if ($row.Line -notmatch 'state=Done') {
-            $last = (Select-String -Path $log -Pattern 'engine: (failed|gave-up)' | Select-Object -Last 1)
-            $why = if ($last) { ($last.Line -replace '^.*?engine: ', 'engine: ') } else { 'no engine line' }
-            throw ("the live chain did not land a file: " + ($row.Line -replace '^.*rows=1 \| ', '') + " | last: " + $why)
-          }
-          if (-not $disk -or $disk.Line -notmatch 'fileSet=yes') { throw 'the row says Done but no file is on the disk' }
-          Write-Host 'the live chain landed a real file'
-
 
       - name: Film 25s Arabic walkthrough
         continue-on-error: true
