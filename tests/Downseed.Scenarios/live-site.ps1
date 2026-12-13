@@ -307,6 +307,22 @@ function Run-Live([string]$name, [string]$url) {
         $result.Metrics['title'] = [string]$record.title
         $result.Metrics['quality'] = [string]$record.quality
 
+        if ($name -eq 'live-episode') {
+            # The block's claim beside the number the row actually got, in the same units. Printed, never
+            # asserted: if they disagree the row's number is the truth, and this line says by how much.
+            $claims = Get-QualityBlockSizes $url
+            $picked = [string]$record.quality
+            $claim = ''
+            if ($claims.ContainsKey('error')) { $claim = 'the download page could not be read: ' + $claims['error'] }
+            elseif ($claims.ContainsKey($picked)) { $claim = $claims[$picked] }
+            else { $claim = 'no block named ' + $picked + ' (blocks on the page: ' + (($claims.Keys | Sort-Object) -join ', ') + ')' }
+            $declaredMb = if ($declared -gt 0) { [math]::Round($declared / 1MB, 2).ToString() + ' MB' } else { 'no size in the row' }
+            Write-Log $result ('size check: block claims ' + $claim + ' for ' + $picked + '; the file page reported ' + $declaredMb + ' (' + $declared + ' bytes)')
+            Write-Host ('size check: block claims ' + $claim + ' for ' + $picked + '; the file page reported ' + $declaredMb + ' (' + $declared + ' bytes)')
+            $result.Metrics['blockClaim'] = $claim
+            $result.Metrics['filePageSize'] = $declaredMb
+        }
+
         $problems = New-Object System.Collections.ArrayList
         if ($name -eq 'live-episode') {
             # The address names an episode; the row must be that episode, not any episode that matched.
@@ -340,6 +356,41 @@ function Run-Live([string]$name, [string]$url) {
 
 # ---- find a real episode link on the site itself ------------------------------------------------
 
+function Get-QualityBlockSizes([string]$pageUrl) {
+    # What the page's own quality blocks claim, per quality, read from the download page itself. This is the
+    # number the list will show; the row keeps the file page's number. Nothing here asserts - it is printed
+    # beside the row's number so a disagreement shows up by how much, on a real page.
+    $ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36'
+    $out = @{}
+    try {
+        $downloadUrl = $pageUrl
+        if ($downloadUrl -notmatch '/download/?$') { $downloadUrl = $downloadUrl.TrimEnd('/') + '/download/' }
+        $page = Invoke-WebRequest -Uri $downloadUrl -UseBasicParsing -TimeoutSec 40 -UserAgent $ua -Headers @{ 'Referer' = 'https://myseed.tv/' }
+        # A window of the page after each block heading, because the heading's own markup nests the size a level
+        # down: matching to the first closing tag stops before the number, which is how a first version of this
+        # read nothing at all.
+        $html = [string]$page.Content
+        $at = $html.IndexOf('as-download-quality-head')
+        $seen = 0
+        while ($at -ge 0 -and $seen -lt 12) {
+            $seen++
+            $len = [Math]::Min(900, $html.Length - $at)
+            $text = [regex]::Replace($html.Substring($at, $len), '<[^>]+>', ' ')
+            $text = [regex]::Replace($text, '\s+', ' ').Trim()
+            $q = [regex]::Match($text, '(\d{3,4})\s*p')
+            $z = [regex]::Match($text, '([\d.,]+)\s*(MB|GB|ميجا|جيجا|كيلوبايت)')
+            if ($q.Success -and $z.Success) {
+                $key = $q.Groups[1].Value + 'p'
+                if (-not $out.ContainsKey($key)) { $out[$key] = ($z.Groups[1].Value + ' ' + $z.Groups[2].Value) }
+            }
+            $at = $html.IndexOf('as-download-quality-head', $at + 1)
+        }
+        if ($out.Count -eq 0) { $out['error'] = 'no quality block with a size was found on the download page' }
+    } catch {
+        return @{ error = [string]$_ }
+    }
+    return $out
+}
 function Find-EpisodeUrl {
     # The site's own listing, and the address decoded before it is judged: the hrefs are percent-encoded, and
     # the word every episode address carries («الحلقة») only shows once they are decoded.
