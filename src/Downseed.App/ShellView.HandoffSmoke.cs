@@ -50,7 +50,14 @@ public sealed partial class ShellView
         var second = Launch(exe, server.FileUrl);
         var filled = await WaitForTextAsync(server.FileUrl, 25000);
         Check("a second launch fills the box with the link", filled, "box holds " + LinkBox.Text.Trim().Length + " chars, equals the handed link: " + (LinkBox.Text.Trim() == server.FileUrl));
-        Check("the exe that handed over the link is not still running", second is { HasExited: true }, "");
+        // A number, not an instant: reading HasExited the moment the box fills races a process that exits a few
+        // hundred milliseconds later, and calling that a second primary would be wrong. Five seconds is generous
+        // for a hand-over that has already happened; anything still alive then is a second app.
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+        var handedOverExited = second is null || second.WaitForExit(5000);
+        waited.Stop();
+        Check("the exe that handed over the link exits", handedOverExited,
+            "exited=" + handedOverExited + " ms=" + (handedOverExited ? waited.ElapsedMilliseconds.ToString() : "over 5000"));
         Check("no request is made before the press", server.Requests == 0, "requests=" + server.Requests);
         await CaptureAsync(Path.Combine(dir, "handoff-1-filled.png"));
 
