@@ -563,7 +563,7 @@ function Start-SiteStub {
         $flaky = @{ 'n' = 0 }
         # Every request the app makes, counted by kind, so a press can be checked by what the server was asked
         # for and not only by what the row says. The counter itself is never counted.
-        $counts = @{ series = 0; episode = 0; download = 0; filepage = 0; gateway = 0; file = 0; fileBytes = [long]0; fileWithRange = 0; gone = 0; cut = 0; chal = 0; armed = 0; chalWrote = 0; healed = 0; healRequests = 0; healRange = 0 }
+        $counts = @{ series = 0; episode = 0; download = 0; filepage = 0; gateway = 0; file = 0; fileBytes = [long]0; fileWithRange = 0; gone = 0; cut = 0; chal = 0; armed = 0; chalWrote = 0; cutChal = 0; healed = 0; healRequests = 0; healRange = 0 }
         while ($true) {
             $ctx = $listener.GetContext()
             try {
@@ -670,7 +670,7 @@ function Start-SiteStub {
                     $q = '480'
                     if ($query -match 'q=(\d+)') { $q = $Matches[1] }
                     $fileHref = if ($ep -eq 5 -and $q -eq '480') { $base + '/files/gone.mp4' }
-                        elseif ($ep -eq 7) { $base + '/files/chal.mp4' }
+                        elseif ($ep -eq 7) { $base + '/files/cut.mp4' }
                         else { $base + '/files/' + $ep + '.mp4' }
                     $html += '</div>' +
                              "<a class=""btn"" href=""$fileHref"">تحميل الملف</a>" +
@@ -738,6 +738,20 @@ function Start-SiteStub {
                         continue
                     }
                     # Every request after that is the challenge the engine stops on: 403 with cf-mitigated.
+                    $ctx.Response.StatusCode = 403
+                    $ctx.Response.Headers.Add('cf-mitigated', 'challenge')
+                    $ctx.Response.ContentType = 'text/html; charset=utf-8'
+                    $body = [System.Text.Encoding]::UTF8.GetBytes('<html><body>challenge</body></html>')
+                    $ctx.Response.ContentLength64 = $body.Length
+                    $ctx.Response.OutputStream.Write($body, 0, $body.Length)
+                    $ctx.Response.Close()
+                    continue
+                }
+                if ($path -eq '/files/cut.mp4' -and [int]$counts['armed'] -eq 1) {
+                    # The wall, reached only after 65,536 bytes are on the disk: the retry meets this instead of the
+                    # drop, so the row becomes terminal. The arming is the case's, but its precondition is the
+                    # write itself, which is why it cannot race the transfer the way a timer or a count did.
+                    $counts['cutChal'] = [int]$counts['cutChal'] + 1
                     $ctx.Response.StatusCode = 403
                     $ctx.Response.Headers.Add('cf-mitigated', 'challenge')
                     $ctx.Response.ContentType = 'text/html; charset=utf-8'
@@ -2045,10 +2059,14 @@ function Run-PreflightKeepGoing {
         # The window's text before the press, so that what appears afterwards is the row's own sentence.
         $textsBefore = @(Get-Texts $window)
         Invoke-Element $primary | Out-Null
-        # Nothing is armed from here any more: the stub decides from what each request asks for, so the row always
-        # gets its 65,536 bytes on disk before anything can stop it. The old timer could challenge the transfer's
-        # own first request, and that is how a run stopped with no part file at all.
-        $result.Metrics['stopMadeBy'] = 'the stub, by request: the first answers end early after 65,536 bytes and a request asking for the rest is challenged'
+        # The stop is the server's own behaviour: the body is cut at 65,536 bytes and the row stops on it. The
+        # challenge is armed afterwards and only once that many bytes are actually on the disk, so the write is
+        # the precondition of the wall rather than something the wall can outrun. A timer and then a request
+        # count both tried to guess that order and both lost it.
+        $bytesOnDisk = Wait-Until { (Get-PartFileFacts $first).Bytes -ge 65536 } 90 500
+        $result.Metrics['bytesOnDiskBeforeArming'] = if ($bytesOnDisk) { 'yes: 65,536 bytes were on disk before the challenge was armed' } else { 'no: no part file reached 65,536 bytes in 90 s; the challenge was armed anyway, so the row is still terminal' }
+        try { Invoke-WebRequest -Uri ($script:stub.Base + '/arm-chal') -UseBasicParsing -TimeoutSec 10 | Out-Null } catch { }
+        $result.Metrics['stopMadeBy'] = 'the server: the body is cut at 65,536 bytes, and the challenge is armed only after that many bytes are on disk'
 
         # The row stops because the body is cut off after its bytes have landed - the doc's own easiest way - so no
         # button is involved. A stopped row is one that offers retry, and its part file has to still be there.
@@ -2119,7 +2137,10 @@ function Run-PreflightKeepGoing {
         if ($sentence.Length -gt 500) { $sentence = $sentence.Substring(0, 500) + ' ...' }
         $result.Metrics['rowReasonSentence'] = if ($newTexts.Count -gt 0) { $sentence } else { 'no new window text after the stop' }
         $chalNow = Get-StubCounts
-        $result.Metrics['fileRequestsAtStop'] = if ($null -ne $chalNow -and $null -ne $countsBeforeTransfer) { ([int]$chalNow.chal - [int]$countsBeforeTransfer.chal).ToString() + ' file request(s) since the press' } else { 'counts unavailable' }
+        $result.Metrics['fileRequestsAtStop'] = if ($null -ne $chalNow -and $null -ne $countsBeforeTransfer) {
+            $askedFiles = ([int]$chalNow.cut + [int]$chalNow.chal + [int]$chalNow.cutChal) - ([int]$countsBeforeTransfer.cut + [int]$countsBeforeTransfer.chal + [int]$countsBeforeTransfer.cutChal)
+            $askedFiles.ToString() + ' file request(s) since the press, ' + ([int]$chalNow.cutChal - [int]$countsBeforeTransfer.cutChal) + ' of them challenged'
+        } else { 'counts unavailable' }
         $result.Metrics['partSeenBeforeStop'] = if ($script:kkPartCountMax -gt 0) { 'yes: up to ' + $script:kkPartCountMax + ' part file(s) / ' + $script:kkPartBytesMax + ' byte(s) in <first-folder> while it ran' } else { 'no: no part file in <first-folder> at any of ' + $script:kkTick + ' tick(s)' }
         $result.Metrics['partFirstSeenTick'] = if ($script:kkPartFirstTick -gt 0) { 'tick ' + $script:kkPartFirstTick + ' (' + $script:kkPartFirstFacts + ')' } else { 'never: no part file under <first-folder> in ' + $script:kkTick + ' tick(s)' }
         $result.Metrics['partSeenInAppDefault'] = if ($script:kkDefaultMax -gt 0) { 'yes: up to ' + $script:kkDefaultMax + ' byte(s) in the app''s default folder while it ran' } else { 'no: nothing in the app''s default folder' }
