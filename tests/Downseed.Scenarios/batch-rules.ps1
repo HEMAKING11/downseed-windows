@@ -535,7 +535,7 @@ function Start-SiteStub {
         $flaky = @{ 'n' = 0 }
         # Every request the app makes, counted by kind, so a press can be checked by what the server was asked
         # for and not only by what the row says. The counter itself is never counted.
-        $counts = @{ series = 0; episode = 0; download = 0; filepage = 0; gateway = 0; file = 0; fileBytes = [long]0; fileWithRange = 0; gone = 0 }
+        $counts = @{ series = 0; episode = 0; download = 0; filepage = 0; gateway = 0; file = 0; fileBytes = [long]0; fileWithRange = 0; gone = 0; cut = 0 }
         while ($true) {
             $ctx = $listener.GetContext()
             try {
@@ -642,12 +642,27 @@ function Start-SiteStub {
                     $q = '480'
                     if ($query -match 'q=(\d+)') { $q = $Matches[1] }
                     $fileHref = if ($ep -eq 5 -and $q -eq '480') { $base + '/files/gone.mp4' }
-                        elseif ($ep -eq 7) { $base + '/files/slow.mp4' }
+                        elseif ($ep -eq 7) { $base + '/files/cut.mp4' }
                         else { $base + '/files/' + $ep + '.mp4' }
                     $html += '</div>' +
                              "<a class=""btn"" href=""$fileHref"">تحميل الملف</a>" +
                              '</body></html>'
                     Send-Html $ctx $html
+                    continue
+                }
+                if ($path -eq '/files/cut.mp4') {
+                    # Bytes land, then the connection drops: the row stops with its part file still in the folder.
+                    $ctx.Response.StatusCode = 200
+                    $ctx.Response.ContentType = 'video/mp4'
+                    $ctx.Response.ContentLength64 = $payload.Length
+                    $piece = [int]($payload.Length / 32)
+                    for ($off = 0; $off -lt $piece * 8; $off += $piece) {
+                        $ctx.Response.OutputStream.Write($payload, $off, $piece)
+                        $ctx.Response.OutputStream.Flush()
+                        Start-Sleep -Milliseconds 300
+                    }
+                    $counts['cut'] = [int]$counts['cut'] + 1
+                    try { $ctx.Response.Abort() } catch { }
                     continue
                 }
                 if ($path -eq '/files/slow.mp4') {
@@ -1928,35 +1943,20 @@ function Run-PreflightKeepGoing {
         $countsBeforeTransfer = Get-StubCounts
         Invoke-Element $primary | Out-Null
 
-        # The row has to be stopped while it is still transferring, so its own pause button is what is waited for,
-        # and only once the transfer has really started: the stub has been asked for the file and the row shows
-        # progress. Pausing before a byte exists leaves no part file and is not the S4 row.
-        $progressSeen = Wait-Until {
-            $now = Get-StubCounts
-            $asked = $null -ne $now -and $null -ne $countsBeforeTransfer -and [int]$now.file -gt [int]$countsBeforeTransfer.file
-            $shows = $false
-            foreach ($t in (Get-Texts $window)) { if ($t -and ($t.Contains('متبقي') -or $t -match '\d+\s*%' -or $t.Contains('remaining'))) { $shows = $true; break } }
-            return ($asked -and $shows)
-        } 40 300
-        $result.Metrics['progressBeforeStop'] = if ($progressSeen) { 'yes: the stub was asked for the file and the row showed progress' } else { 'no progress seen before the pause' }
-        # The part file is preallocated by the engine, so its length is not the downloaded count; what matters for
-        # the S4 row is that a part file is there in the row's folder after the stop.
-        $pauseSeen = Wait-Until {
+        # The row stops because the body is cut off after its bytes have landed - the doc's own easiest way - so no
+        # button is involved. A stopped row is one that offers retry, and its part file has to still be there.
+        $stoppedSeen = Wait-Until {
+            $retry = $false
             foreach ($b in (Get-ByType $window ([System.Windows.Automation.ControlType]::Button))) {
-                try { $n = $b.Current.Name; if ($n -and ($n -eq 'إيقاف مؤقت' -or $n -eq 'Pause')) { $script:pauseButton = $b; return $true } } catch { }
+                try { $n = $b.Current.Name; if ($n -and ($n -like '*حاول*' -or $n -like '*Retry*')) { $retry = $true; break } } catch { }
             }
-            return $false
-        } 30 300
-        if (-not $pauseSeen) {
-            $result.Metrics['partFileInFirstFolder'] = (Get-PartFacts $first).Count.ToString() + ' file(s), ' + (Get-PartFacts $first).Bytes + ' byte(s)'
-            return (Finish $result 'blocked' 'the row never showed its pause button, so it could not be stopped while transferring')
-        }
-        Invoke-Element $script:pauseButton | Out-Null
-        Start-Sleep -Seconds 2
+            return $retry
+        } 120 500
+        $result.Metrics['rowStoppedByDroppedBody'] = if ($stoppedSeen) { 'yes: the row offers retry, so it stopped' } else { 'no: the row never showed a retry action' }
         $partAfterStop = Get-PartFacts $first
         $result.Metrics['partFileInFirstFolder'] = $partAfterStop.Count.ToString() + ' file(s), ' + $partAfterStop.Bytes + ' byte(s) (the part is preallocated, so the length is not the downloaded count)'
-        $result.Metrics['rowStoppedWithBytes'] = if ($partAfterStop.Bytes -gt 0) { 'yes: a part file is still in <first-folder> after the stop' } else { 'no: no part file was kept' }
-        if ($partAfterStop.Bytes -le 0) { return (Finish $result 'blocked' 'the row stopped without a part file, so it is not the S4 row') }
+        $result.Metrics['rowStoppedWithBytes'] = if ($stoppedSeen -and $partAfterStop.Bytes -gt 0) { 'yes: a part file is still in <first-folder> after the stop' } elseif ($partAfterStop.Bytes -gt 0) { 'a part file is there, but the row did not stop in time' } else { 'no: no part file was kept' }
+        if (-not $stoppedSeen -or $partAfterStop.Bytes -le 0) { return (Finish $result 'blocked' ('the row did not become a stopped row with bytes: ' + $result.Metrics['rowStoppedWithBytes'])) }
 
         # The setting moves to the other good folder: the row's bytes are now in a folder that is not the setting.
         Stop-Hard $app
