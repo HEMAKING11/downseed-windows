@@ -327,7 +327,9 @@ public sealed partial class ShellView
             // its colour and its actions off this string: with anything else the frame shows a retry press and a red
             // sentence, which is the state this whole change removed.
             ReasonCode = "needs_the_person",
-            ReasonArabic = _text["reason.needs_the_person"],
+            // The Arabic sentence for this code lives in the engine catalogue, not this one, so asking the indexer for
+            // it would paint the key itself. Reason() falls back to the sentence handed to it, which is the same words.
+            ReasonArabic = _text.Reason("needs_the_person", _text["review.needsPerson"]),
             CanPause = false,
             CanResume = false,
             CanRetry = false,
