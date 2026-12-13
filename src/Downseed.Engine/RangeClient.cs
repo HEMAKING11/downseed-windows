@@ -109,6 +109,14 @@ internal sealed class RangeClient : IDisposable
     {
         var req = new HttpRequestMessage(HttpMethod.Get, url);
         req.Headers.Range = new RangeHeaderValue(0, 0);
+        // The probe never shares its connection. A server that ignores ranges answers this one-byte ask with the
+        // whole file, and the answer is thrown away as soon as the headers are read - but the server keeps writing
+        // into the socket it was given. Returning that socket to the pool let the body request land on it, and
+        // whether the next request on a socket being written into gets a clean answer is a matter of timing nobody
+        // controls: on Windows it came back as a dropped connection, and on a real site that ignores ranges it is
+        // the first press of every download. Measured on a 262,392-byte file with no ranges: the probe transferred
+        // 229,376 bytes of it before the client let go, and the file was fetched twice over the wire.
+        req.Headers.ConnectionClose = true;
         req.Headers.TryAddWithoutValidation("Referer", referer);
         req.Headers.TryAddWithoutValidation("Accept", "*/*");
         req.Headers.TryAddWithoutValidation("Accept-Encoding", "identity");
