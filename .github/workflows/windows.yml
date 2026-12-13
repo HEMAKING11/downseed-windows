@@ -145,20 +145,26 @@ jobs:
       - name: Publish app (self-contained)
         run: dotnet publish src/Downseed.App/Downseed.App.csproj -c Release -r win-x64 -p:Platform=x64 -o publish --nologo
 
-      - name: Zip it with the head it was built from
+      - name: Publish app (framework-dependent)
+        run: dotnet publish src/Downseed.App/Downseed.App.csproj -c Release -r win-x64 -p:Platform=x64 -p:SelfContained=false -p:WindowsAppSDKSelfContained=false -o publish-fx --nologo
+
+      - name: Zip both with the head they were built from
         shell: pwsh
         run: |
           $sha = (git rev-parse --short HEAD).Trim()
           $version = (Get-Content src/Downseed.App/Downseed.App.csproj | Select-String '<Version>').Line -replace '.*<Version>','' -replace '</Version>.*',''
-          $name = "downseed-$version-$sha-win-x64.zip"
-          Compress-Archive -Path "publish\*" -DestinationPath $name -Force
-          Write-Host ("built {0} from {1} ({2:N1} MB)" -f $name, $sha, ((Get-Item $name).Length / 1MB))
-          "DOWNSEED_ZIP=$name" | Out-File -FilePath $env:GITHUB_ENV -Append
+          foreach ($pair in @(@('publish',''), @('publish-fx','-fx'))) {
+            $dir = $pair[0]; $suffix = $pair[1]
+            if (-not (Test-Path $dir)) { continue }
+            $name = "downseed-$version-$sha-win-x64$suffix.zip"
+            Compress-Archive -Path "$dir\*" -DestinationPath $name -Force
+            Write-Host ("built {0} from {1} ({2:N1} MB)" -f $name, $sha, ((Get-Item $name).Length / 1MB))
+          }
 
       - uses: actions/upload-artifact@v4
         with:
           name: downseed-build
-          path: downseed-*-win-x64.zip
+          path: downseed-*-win-x64*.zip
           if-no-files-found: error
 
   build:
