@@ -192,6 +192,9 @@ public sealed class Text
         "row.openFile" => "افتح الملف",
         "row.openFolder" => "افتح الفولدر",
         "row.chooseQuality" => "غيّر الجودة",
+        // MAIN'S WORDING, NOT HEMA'S, and on the copy list: one word for the cell, the full meaning for the name.
+        "row.directFile" => "ملف",
+        "row.directFileFull" => "ملف مباشر، مفيش جودات تختار منها",
         "press.alreadyPaused" => "التحميل ده متوقف من عندك. اضغط استكمال لما تحب تكمّل.",
         "press.noSpace" => "مفيش مساحة كفاية على الجهاز: الملف محتاج {0} والفاضي {1}.",
         "press.oldFolder" => "التحميل ده بيكمّل في المجلد اللي بدأ فيه، مش في المجلد الجديد.",
@@ -401,6 +404,8 @@ public sealed class Text
         "row.openFile" => "Open file",
         "row.openFolder" => "Open folder",
         "row.chooseQuality" => "Choose another quality",
+        "row.directFile" => "File",
+        "row.directFileFull" => "A direct file link, no qualities to choose from",
         "press.alreadyPaused" => "This download is paused by you. Press resume when you want it to continue.",
         "press.noSpace" => "There is not enough space on this machine: the file needs {0} and {1} is free.",
         "press.oldFolder" => "This download continues in the folder it started in, not the new one.",

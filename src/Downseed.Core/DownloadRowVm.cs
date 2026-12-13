@@ -147,7 +147,15 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
 
     public bool HasMarker => Marker.Length > 0;
 
-    public string Quality => _row.Quality;
+    /// <summary>
+    /// The quality cell. A direct file link has no quality to name, and a blank cell there reads as a broken control -
+    /// so it says «ملف», one word, because the column is 56px and «ملف مباشر» would ellipsis into nonsense. The full
+    /// meaning lives where there is no width limit: the tooltip and the accessible name.
+    /// </summary>
+    public string Quality => _row.Quality.Length > 0 ? _row.Quality : _text["row.directFile"];
+
+    /// <summary>What the quality cell means, in full, for the tooltip and the reader.</summary>
+    public string QualityName => _row.Quality.Length > 0 ? _row.Quality : _text["row.directFileFull"];
 
     /// <summary>
     /// The size the person already chose in the dialog is a real fact about this download, so the row shows it

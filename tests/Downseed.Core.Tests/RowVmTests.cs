@@ -412,6 +412,26 @@ public class RowThreeStatesTests
     }
 
     [Fact]
+    public void ADirectFileSaysOneWordInTheCellAndTheWholeTruthInItsName()
+    {
+        var text = new Text(UiLanguage.Arabic);
+        DownloadRowVm Row(string quality) => new(new DownloadRow
+        {
+            Id = "x", Title = "t", Quality = quality, State = DownloadState.Running, SizeKnown = true,
+            TotalBytes = 1000, BytesDone = 10, Progress = 0.01, StatusKey = "running",
+        }, text);
+
+        // A direct file link has no quality to name. A blank cell reads as a broken control, so it says one word.
+        var direct = Row("");
+        Assert.Equal("ملف", direct.Quality);
+        Assert.Equal("ملف مباشر، مفيش جودات تختار منها", direct.QualityName);
+        // A real quality is its own name, and the tooltip is the same fact rather than a second sentence.
+        var real = Row("720p");
+        Assert.Equal("720p", real.Quality);
+        Assert.Equal("720p", real.QualityName);
+    }
+
+    [Fact]
     public void ARowStillFindingTheFileSaysTheClockAndOffersOnlyCancel()
     {
         var text = new Text(UiLanguage.Arabic);
