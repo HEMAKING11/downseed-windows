@@ -1593,7 +1593,12 @@ public sealed class DownloadManager : IDownloadEngine
             }
             job.LastByteAt = Now();
             job.LastProgressAt = Now();
-            Diag(job, "attempt", "starting on " + HostOf(job.Url) + (job.Url.Length > 0 ? "" : " (no link yet)") + ", from " + job.BytesDone + " bytes");
+            // A row with no address is one whose link was cleared after a refusal, so the page it came from is the
+            // only host there is. Saying so is not decoration: an empty host in this line reads like a corrupted
+            // address, and it cost a night of looking for one.
+            Diag(job, "attempt", "starting on "
+                                 + (job.Url.Length > 0 ? HostOf(job.Url) : "the page " + HostOf(job.PageUrl ?? "") + " (no link yet)")
+                                 + ", from " + job.BytesDone + " bytes");
             job.LastBytes = job.BytesDone;
             lock (job.Sync) job.Samples.Clear();
             Notify(job);
