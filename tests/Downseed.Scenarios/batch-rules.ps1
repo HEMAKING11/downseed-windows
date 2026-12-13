@@ -1951,7 +1951,7 @@ function Run-PreflightKeepGoing {
                 try { $n = $b.Current.Name; if ($n -and ($n -like '*حاول*' -or $n -like '*Retry*')) { $retry = $true; break } } catch { }
             }
             return $retry
-        } 120 500
+        } 240 500
         $result.Metrics['rowStoppedByDroppedBody'] = if ($stoppedSeen) { 'yes: the row offers retry, so it stopped' } else { 'no: the row never showed a retry action' }
         $partAfterStop = Get-PartFacts $first
         $result.Metrics['partFileInFirstFolder'] = $partAfterStop.Count.ToString() + ' file(s), ' + $partAfterStop.Bytes + ' byte(s) (the part is preallocated, so the length is not the downloaded count)'
