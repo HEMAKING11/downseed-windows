@@ -160,6 +160,8 @@ public sealed class Text
         "series.episodeShort" => "الحلقة {0}",
         "series.season" => "موسم",
         "series.noEpisodes" => "الصفحة دي مفيهاش حلقات.",
+        // MAIN'S WORDING, NOT HEMA'S, on the copy list: a page that carried no episode list is not a season with none.
+        "series.noList" => "الصفحة دي مفيش فيها قائمة حلقات نقراها.",
         "series.have" => "عندك",
         "series.haveHint" => "الحلقة دي عندك على الجهاز؛ الزرار ده بينزّلها تاني.",
         "fast.download" => "نزّل {0} · {1}",
@@ -348,6 +350,7 @@ public sealed class Text
         "series.have" => "You have it",
         "series.haveHint" => "You already have this episode; this downloads another copy.",
         "series.noEpisodes" => "No episodes on this page",
+        "series.noList" => "This page carries no episode list to read.",
         "series.season" => "Season",
         "series.title" => "Episodes",
 

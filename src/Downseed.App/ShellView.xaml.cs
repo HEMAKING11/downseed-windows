@@ -1621,7 +1621,7 @@ public sealed partial class ShellView : UserControl
 
         footerButton.Click += (_, _) => SetAll(ticked.Count < rows.Count(r => r.Box.IsEnabled));
 
-        void Fill(IReadOnlyList<EpisodeInfo> episodes)
+        void Fill(IReadOnlyList<EpisodeInfo> episodes, string emptyKey = "series.noEpisodes")
         {
             panel.Children.Clear();
             rows.Clear();
@@ -1629,7 +1629,7 @@ public sealed partial class ShellView : UserControl
             all = episodes.ToList();
             if (episodes.Count == 0)
             {
-                panel.Children.Add(new TextBlock { Text = _text["series.noEpisodes"], FontSize = 12, TextWrapping = TextWrapping.Wrap });
+                panel.Children.Add(new TextBlock { Text = _text[emptyKey], FontSize = 12, TextWrapping = TextWrapping.Wrap });
                 Refresh();
                 return;
             }
@@ -1728,7 +1728,13 @@ public sealed partial class ShellView : UserControl
         }
 
 
-        Fill(series.Episodes);
+        // An empty list has two meanings and only the page knows which: a page that carried no episode list at all is
+        // not a season with no episodes, and saying the second when the first happened tells the person his series has
+        // nothing in it when the truth is that we could not read the list. EpisodesFrom is the engine's own answer to
+        // that, so the sentence comes from it rather than from the count.
+        Fill(series.Episodes, series.EpisodesFrom == EpisodeListSource.None && series.Episodes.Count == 0
+            ? "series.noList"
+            : "series.noEpisodes");
 
         var content = new StackPanel { Spacing = 12 };
         content.Children.Add(new TextBlock { Text = series.Title, FontSize = 12, Foreground = (Brush)Application.Current.Resources["TextSecondary"], TextWrapping = TextWrapping.Wrap });
