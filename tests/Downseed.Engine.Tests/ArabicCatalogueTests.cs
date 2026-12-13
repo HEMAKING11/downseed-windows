@@ -53,6 +53,17 @@ public class ArabicCatalogueTests
     }
 
     [Fact]
+    public void The_size_mismatch_sentence_shows_the_two_numbers_it_is_given()
+    {
+        // Both call sites pass ("got", bytes on disk) and ("want", bytes the server named). The sentence this
+        // replaced carried no placeholders, so the row said the copy was wrong and dropped both numbers.
+        var sentence = Arabic.Sentence("size_mismatch", ("got", "1258291200"), ("want", "1468006400"));
+        Assert.Contains("1258291200", sentence);
+        Assert.Contains("1468006400", sentence);
+        Assert.DoesNotContain("{", sentence);
+    }
+
+    [Fact]
     public void Every_key_the_engine_tests_ask_for_exists()
     {
         var tests = Path.Combine(RepoRoot(), "tests", "Downseed.Engine.Tests");
