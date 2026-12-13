@@ -275,9 +275,15 @@ jobs:
               }
           }
           '@
-          Add-Type -TypeDefinition $src -ReferencedAssemblies @(
-            [System.Windows.Automation.Automation].Assembly.Location,
-            [System.Windows.Automation.AutomationElement].Assembly.Location)
+          # -ReferencedAssemblies replaces PowerShell's default set rather than adding to it, so everything the
+          # session already has is passed back in alongside the two automation assemblies.
+          $refs = @([System.AppDomain]::CurrentDomain.GetAssemblies() |
+            Where-Object { -not $_.IsDynamic -and $_.Location } |
+            ForEach-Object { $_.Location }) +
+            @([System.Windows.Automation.Automation].Assembly.Location,
+              [System.Windows.Automation.AutomationElement].Assembly.Location) |
+            Select-Object -Unique
+          Add-Type -TypeDefinition $src -ReferencedAssemblies $refs
 
           $exe = (Resolve-Path publish\Downseed.exe).Path
           $p = Start-Process -FilePath $exe -ArgumentList @('--shot', 'announce', '--shots', $dir, '--lang', 'ar') -PassThru
