@@ -255,7 +255,10 @@ public sealed class DiagnosticsTests
         Assert.Equal(DownloadState.Failed, ended.State);
         Assert.Equal("file_gone_404", ended.ReasonCode);
         Assert.Equal(404, ended.HttpStatus);
-        Assert.Contains("404", ended.ReasonArabic);
+        // The sentence no longer prints the number: the UX lane's wording dropped it because the person reading the
+        // row has no use for it. HttpStatus above still proves the 404 was recorded.
+        Assert.Contains("مش موجود على السيرفر", ended.ReasonArabic);
+        Assert.DoesNotContain("404", ended.ReasonArabic);
         Assert.Equal(1, resolver.Calls);              // the page was asked once
         Assert.Equal(1, server.Requests);             // the dead address was asked once, never again
     }
