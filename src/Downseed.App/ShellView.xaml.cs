@@ -2097,6 +2097,47 @@ public sealed partial class ShellView : UserControl
             Diag.Log("press: preflight kind=" + plan.Kind + " wouldRetarget=" + plan.WouldRetarget);
         }
 
+        // Two answers are the shell's, and they are answered before AddAsync because AddAsync on a duplicate is
+        // not a read: a row the person paused stays paused, and a row whose bytes are in its own folder continues
+        // there. Both are read from the row itself, never guessed.
+        var wanted = request.Folder ?? _settings.Folder;
+        var existing = _engine.Rows.FirstOrDefault(r =>
+            string.Equals(r.PageUrl, request.PageUrl, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(r.Quality, request.Quality, StringComparison.OrdinalIgnoreCase));
+        if (existing is not null && existing.State is DownloadState.Paused or DownloadState.Failed)
+        {
+            var decision = Press.Decide(existing.Folder, wanted, existing.BytesDone, existing.ReasonCode,
+                                        existing.CanResume, existing.CanRetry);
+            Diag.Log("press: decide code=" + (existing.ReasonCode.Length > 0 ? existing.ReasonCode : "none")
+                     + " bytes=" + (existing.BytesDone > 0 ? "some" : "none") + " -> " + decision);
+            if (decision == PressOutcome.PausedByPerson)
+            {
+                // Their pause is theirs. The row is not touched, and the line says why nothing happened.
+                BatchNote.Text = _text["press.alreadyPaused"];
+                BatchNote.Visibility = Visibility.Visible;
+                Say(BatchNote);
+                return existing;
+            }
+            if (decision == PressOutcome.KeepOldFolder)
+            {
+                // Its bytes are where they are: moving them is not this press's business. Saying so and returning
+                // would promise a continuation and leave the row stopped, so it continues - and if it still cannot
+                // run, the line carries the row's own reason instead of the sentence that promised it.
+                BatchNote.Text = _text["press.oldFolder"];
+                BatchNote.Visibility = Visibility.Visible;
+                Say(BatchNote);
+                await _engine.RetryAsync(existing.Id);
+                var kept = _engine.Get(existing.Id) ?? existing;
+                if (kept.State is DownloadState.Paused or DownloadState.Failed)
+                {
+                    BatchNote.Text = _text.Reason(kept.ReasonCode, kept.ReasonArabic);
+                    BatchNote.Visibility = Visibility.Visible;
+                    Say(BatchNote);
+                }
+                return kept;
+            }
+        }
+
         var row = await _engine.AddAsync(request);
         // What the press actually did, in labels a public run can read: the same row or a new one, where that row
         // now saves against the folder the press asked for, whether the queue file holds that address, and then

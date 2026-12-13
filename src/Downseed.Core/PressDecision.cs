@@ -46,7 +46,11 @@ public static class Press
                                       bool canResume, bool canRetry)
     {
         var sameFolder = string.Equals(Normalise(rowFolder), Normalise(wantedFolder), StringComparison.OrdinalIgnoreCase);
-        if (canResume && !canRetry) return PressOutcome.PausedByPerson;
+        // A row the person paused stays paused, and the line says so. The engine's two flags cannot carry this:
+        // CanRetry is literally CanResume, so a test on them is dead code. The row already says it in its own
+        // reason, which the engine sets wherever a pause comes from the person and nowhere else.
+        if (canResume && string.Equals(reasonCode, "user_pause", StringComparison.OrdinalIgnoreCase))
+            return PressOutcome.PausedByPerson;
         if (sameFolder) return PressOutcome.RetryInPlace;
         // Nothing was ever written when the folder itself was the problem: the engine sets no part path in that
         // case, so there are provably no bytes and no part file to recover - not merely a counter that reads 0.
