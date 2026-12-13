@@ -2930,9 +2930,11 @@ public sealed partial class ShellView : UserControl
         await Task.Delay(400);
         await CaptureAsync(Path.Combine(dir, "05-settings.png"));
 
-        // The finished files page, with the two records a person would see after a couple of downloads.
-        SeedCompleted();
+        // The finished files page, with the two records a person would see after a couple of downloads. The page
+        // is shown first and seeded second: showing it refreshes from the engine, which is empty on a shot run,
+        // and seeding before that was wiped by the refresh the page does when it opens.
         ShowPage("files");
+        SeedCompleted();
         await Task.Delay(600);
         await CaptureAsync(Path.Combine(dir, "05b-files.png"));
 
