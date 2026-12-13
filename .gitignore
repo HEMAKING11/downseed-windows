@@ -8,3 +8,6 @@ shots/
 # Merge leftovers: a .orig or .rej beside a source file is how someone opens the wrong one.
 *.orig
 *.rej
+
+# A tool run under Mono leaves its registry here; it is not part of the build.
+.mono/

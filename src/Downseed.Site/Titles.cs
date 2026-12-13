@@ -11,7 +11,6 @@ public static class Titles
     public sealed record PageTitle(string Title, Source Source);
 
     private static readonly Regex Separators = new("\\s+(?:\\||-|–|—|»|«|::|•)\\s+", RegexOptions.Compiled);
-    private static readonly Regex BadFileChars = new("[\\\\/:*?\"<>|\\x00-\\x1f]", RegexOptions.Compiled);
     private static readonly Regex Whitespace = new("\\s+", RegexOptions.Compiled);
     private const int MaxTitle = 160;
     private const string Edge = " -–—»«:•";
@@ -87,13 +86,5 @@ public static class Titles
         }
 
         return new PageTitle(UrlUtils.TitleFromUrl(pageUrl), Source.Url);
-    }
-
-    /// <summary>Make a title safe as a file-name label.</summary>
-    public static string SafeLabel(string? text)
-    {
-        var cleaned = Whitespace.Replace(BadFileChars.Replace(text ?? "", " "), " ").Trim().Trim('.', ' ');
-        if (cleaned.Length > 150) cleaned = cleaned[..150];
-        return cleaned.TrimEnd('.', ' ');
     }
 }

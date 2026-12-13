@@ -70,12 +70,4 @@ public static class RetryLadder
         double delta = ((random ?? Random.Shared).NextDouble() * 2 - 1) * spread;
         return TimeSpan.FromSeconds(Math.Max(0.0, baseDelay + delta));
     }
-
-    public static int Rungs(Ladder ladder) => ladder switch
-    {
-        Ladder.Busy => BusyDelays.Length,
-        Ladder.Link => LinkDelays.Length,
-        Ladder.Ceiling => CeilingDelays.Length,
-        _ => RetryDelays.Length,
-    };
 }

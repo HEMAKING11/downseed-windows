@@ -1,16 +1,5 @@
 namespace Downseed.Engine;
 
-/// <summary>What a busy answer costs the row that took it.</summary>
-internal enum BusyOutcome
-{
-    /// <summary>The row still has quick looks of its own: the busy ladder, counted in seconds.</summary>
-    Quick,
-    /// <summary>The quick looks are spent: one shared rung for every row on the host, and it climbs.</summary>
-    SharedRung,
-    /// <summary>The host has been told enough times by the queue: every row on it parks on the ceiling.</summary>
-    Parked,
-}
-
 /// <summary>
 /// The queue's count of busy stops, per host. Ported from the Python engine's `_host_stops`, `_host_rung_at`
 /// and `_ceiling_probe_turn`, with their numbers.
