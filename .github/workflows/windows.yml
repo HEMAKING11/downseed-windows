@@ -35,6 +35,19 @@ jobs:
           python3 tools/a11y-check.py .
           python3 tools/a11y-check.py . --fixtures-only
 
+      - name: Every test project compiles, without running anything
+        # A cross-branch collision this build could not see: audit/cleanup-1 deleted Arabic.Has at a tip where nothing
+        # called it, the site chain patch landed after with a test that does, and the merged head's engine test project
+        # did not compile. The build job compiles the app and not the tests, so nothing on the push caught it. This does,
+        # for every test project, in a couple of minutes and without running a single test.
+        shell: bash
+        run: |
+          set -euo pipefail
+          for project in tests/*/*.csproj; do
+            echo "compiling $project"
+            dotnet build "$project" --nologo
+          done
+
       - name: The Core tests, which no job has ever run
         # They are the tests of the rules the window itself applies - the queue line, the row states, the press
         # decision, the copy catalogues - and until now they ran only on a developer's machine. A green CI with a
