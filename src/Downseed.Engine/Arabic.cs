@@ -89,7 +89,7 @@ public static class Arabic
         // them away. A row that restarts from zero must not read a sentence saying nothing was lost.
         ["file_changed"] = "تغيّر الملف على الخادم، فبدأ التحميل من أوله من جديد",
         // The page lists other servers for the same file. Drafted by the lane's owner for the copy pass.
-        ["mirror_moved"] = "السيرفر بقى مش بيقدم الملف ده، والبايتات اللي نزلت محفوظة.",
+        ["mirror_moved"] = "الملف اتنقل من {from} لـ{to}، والبايتات اللي نزلت محفوظة.",
         ["all_mirrors_tried"] = "جرّبنا {tried} سيرفرات للحلقة دي، ومفيش واحد فيهم عنده الملف.",
         // A gate is not a failure: the file exists, one step past a check only a person can pass. Nothing here
         // offers to open it, because that control is not decided yet.

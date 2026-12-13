@@ -182,8 +182,10 @@ def check_copy(root):
         fail("C2 parity", CATALOGUE, "key %r is English-only" % k)
 
     vm = read(os.path.join(root, "src/Downseed.Core/DownloadRowVm.cs"))
-    reason = re.search(r"public string ReasonText[^\n]*", vm)
-    if reason and "_text.Reason(" not in reason.group(0):
+    # The expression spans several lines now that it passes the engine's values through, so the check reads the
+    # whole property rather than its first line.
+    reason = re.search(r"public string ReasonText\s*=>(.*?);\n", vm, re.S)
+    if reason and "_text.Reason(" not in reason.group(1):
         fail("C3 reason", "src/Downseed.Core/DownloadRowVm.cs",
              "ReasonText does not go through the catalogue: English rows get the Arabic sentence")
 
@@ -910,11 +912,19 @@ def check_reason_sentences(root):
         fail("C6 reason sentence", CATALOGUE,
              "the engine paints a reason for %r and the English catalogue has no sentence for it: "
              "an English window says \"Stopped: %s.\"" % (code, code.replace("_", " ")))
-    for m in re.finditer(r'"(reason\.[a-z0-9_]+)"\s*=>\s*"([^"]*)"', text):
-        if re.search(r"\{[a-z]+\}", m.group(2)):
+    # A placeholder in an entry is legal: Text.Reason fills it from the values the engine publishes for that code and
+    # falls back to the engine's own sentence when a value is missing, rather than printing a brace. What is not legal
+    # is an entry asking for a value the engine never supplies for that code - a hole with no way to fill it.
+    supplied = {}
+    for m in re.finditer(r'\["([a-z0-9_]+)"\]\s*=\s*"((?:[^"\\]|\\.)*)"', read(engine)):
+        supplied[m.group(1)] = set(re.findall(r"\{([a-z_]+)\}", m.group(2)))
+    for m in re.finditer(r'"reason\.([a-z0-9_]+)"\s*=>\s*"([^"]*)"', text):
+        asked = set(re.findall(r"\{([a-z_]+)\}", m.group(2)))
+        missing = asked - supplied.get(m.group(1), set())
+        if missing:
             fail("C6 reason sentence", CATALOGUE,
-                 "%r carries a placeholder the shell never fills: Text.Reason returns the string as "
-                 "it is, so the person reads the braces" % m.group(1))
+                 "reason.%s asks for %s, which the engine never supplies for that code"
+                 % (m.group(1), ", ".join("{%s}" % n for n in sorted(missing))))
 
 
 def main():

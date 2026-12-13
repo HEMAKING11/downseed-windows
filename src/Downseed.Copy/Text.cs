@@ -273,17 +273,34 @@ public sealed class Text
         "reason.not_a_file" => "الخادم رجّع صفحة ويب بدل الملف.",
         "reason.wrong_file" => "السيرفر بعت ملف تاني. الجزء اللي نزل اتشال، والتحميل بيرجع من الأول.",
         "reason.empty_file" => "وصل ملف فارغ.",
-        "reason.save_path_blocked" => "مش قادر أحفظ في الفولدر. اختار فولدر تاني.",
-        "reason.name_no_room" => "الاسم طويل على الفولدر. قصّر العنوان.",
         "reason.file_gone" => "الملف مش موجود على الجهاز.",
         "reason.file_gone_404" => "الملف مش موجود على السيرفر. جرّب جودة تانية.",
         "reason.file_gone_410" => "الملف اتشال (410). جرّب جودة تانية.",
-        "reason.bad_copy_kept" => "توقف: النسخة لم تجتز الفحص، والبايتات محفوظة.",
-        "reason.bad_copy_lost" => "الملف اللي نزل مش سليم، ومقدرناش نحتفظ بيه. جرّب تاني.",
         "reason.range_lost" => "لا يستطيع الخادم استكمال هذا الملف، والبايتات محفوظة.",
         "reason.file_changed" => "تغيّر الملف على الخادم، فبدأ التحميل من أوله من جديد.",
         "reason.refused" => "رفض الموقع الطلب.",
         "reason.network" => "انقطع الاتصال.",
+        "reason.bad_copy_kept" => "الملف نزل مش سليم، والبايتات محفوظة في {folder}. جرّب تاني وهيكمّل من نفس البايتات ({why}).",
+        "reason.size_mismatch" => "الملف نزل ناقص. جرّب تاني. على القرص {got} والمفروض {want}.",
+        "reason.restore_missing" => "مش هينفع يكمّل: ملف الجزء المؤقت مش موجود ({path}). نزّله تاني.",
+        "reason.refused_expired" => "الرابط انتهت صلاحيته، والموقع رفض الطلب (HTTP {code}). الصق رابط جديد.",
+        "reason.refused_fresh" => "الموقع رفض الطلب حتى بعد رابط جديد (HTTP {code}). جرّب بعد شوية.",
+        "reason.give_up" => "بقاله {hours} ساعة مستني ومفيش بايت نزل. جرّب تاني لما النت يرجع.",
+        "reason.no_bytes" => "الرابط مش شغال: {tries} محاولات ومفيش بايت نزل. جرّب تاني أو الصق رابط تاني ({why}).",
+        "reason.disk_full" => "مفيش مساحة كفاية في {folder}. فضّي مكان أو اختار فولدر تاني.",
+        "reason.too_big" => "الملف أكبر من اللي الفولدر ده يستوعبه ({folder}). اختار فولدر تاني.",
+        "reason.folder_missing" => "فولدر التحميل مش موجود ({folder}). اختار فولدر تاني من الإعدادات.",
+        "reason.folder_readonly" => "مش قادر أكتب في {folder}. التحميل محفوظ — اختار فولدر تاني.",
+        "reason.access_challenge" => "الموقع طلب تحقّق من المتصفح. افتح اللينك في المتصفح وعدّيه وبعدها جرّب تاني ({why}).",
+        "reason.save_path_blocked" => "اختار فولدر تاني: مش قادر أعمل {folder} — فيه ملف بنفس الاسم أو المسار مش صالح.",
+        "reason.name_no_room" => "اختار فولدر أقصر: الاسم مع {folder} أطول من اللي النظام بيسمح بيه.",
+        "reason.no_space" => "محتاج {need} وفاضي {free} في {folder}. فضّي مكان أو اختار فولدر تاني.",
+        "reason.commit_failed" => "الملف نزل بس مش قادر أحطه في مكانه. التحميل محفوظ، جرّب تاني ({why}).",
+        "reason.flush_failed" => "مش متأكد إن الملف وصل للقرص في {folder}. جرّب تاني، والبايتات محفوظة.",
+        "reason.save_slow" => "حفظ الملف خد أكتر من {secs} ثانية، وبيحاول لوحده. البايتات محفوظة.",
+        "reason.bad_file_stuck" => "امسح الملف القديم اللي بنفس الاسم في {folder} ({path}) وجرّب تاني. {reason}",
+        "reason.part_delete_failed" => "التحميل اتلغى، والبايتات لسه في {folder} ومقدرناش نمسحها. امسحها بنفسك ({why}).",
+        "reason.mirror_moved" => "الملف اتنقل من {from} لـ{to}، والبايتات اللي نزلت محفوظة.",
         _ => key,
     };
 
@@ -296,12 +313,53 @@ public sealed class Text
     /// at all, and it is the thing to remove when the engine starts sending codes instead of sentences.
     /// </summary>
     public string Reason(string code, string arabicFallback)
+        => Reason(code, null, arabicFallback);
+
+    /// <summary>
+    /// The reason sentence, with the values the engine published for it. The catalogue wins over the engine's own
+    /// sentence, which is why every entry has to carry the placeholders that sentence carries: a catalogue entry
+    /// written without them prints the one actionable part of the message as nothing. When a value the entry asks for
+    /// is missing, the engine's own sentence is used instead - a sentence with a hole in it is worse than one in the
+    /// other language, and both are worse than a sentence that is true.
+    /// </summary>
+    public string Reason(string code, IReadOnlyDictionary<string, string>? args, string arabicFallback)
     {
         if (string.IsNullOrEmpty(code)) return arabicFallback;
         var key = "reason." + code;
         var text = this[key];
-        if (text != key) return text;
+        if (text != key)
+        {
+            var filled = Fill(text, args);
+            if (filled is not null) return filled;
+            return arabicFallback;
+        }
         return IsArabic ? arabicFallback : "Stopped: " + code.Replace('_', ' ') + ".";
+    }
+
+    /// <summary>
+    /// The sentence with its placeholders filled from the engine's values, or null when one of them is missing -
+    /// the caller then falls back rather than printing a brace.
+    /// </summary>
+    private static string? Fill(string sentence, IReadOnlyDictionary<string, string>? args)
+    {
+        var open = sentence.IndexOf('{');
+        if (open < 0) return sentence;
+        if (args is null) return null;
+        var built = new System.Text.StringBuilder(sentence.Length + 32);
+        var at = 0;
+        while (at < sentence.Length)
+        {
+            var start = sentence.IndexOf('{', at);
+            if (start < 0) { built.Append(sentence, at, sentence.Length - at); break; }
+            var end = sentence.IndexOf('}', start + 1);
+            if (end < 0) { built.Append(sentence, at, sentence.Length - at); break; }
+            built.Append(sentence, at, start - at);
+            var name = sentence[(start + 1)..end];
+            if (!args.TryGetValue(name, out var value)) return null;
+            built.Append(value);
+            at = end + 1;
+        }
+        return built.ToString();
     }
 
     private static string English(string key) => key switch
@@ -481,7 +539,6 @@ public sealed class Text
         "list.separator" => ", ",
         "a11y.lang.ar" => "العربية",
         "reason.user_pause" => "Paused by you.",
-        "reason.access_challenge" => "The site asked for a browser check that the app cannot complete. It will not retry. Open the link in a browser, or try again later.",
         "reason.busy" => "The site is refusing requests right now. It retries on its own in a moment.",
         "reason.cancel_too_late" => "The file arrived before the cancel did, so it was kept and nothing was thrown away.",
         "reason.cancel_missed" => "The cancel arrived after the file had started saving, so nothing was cancelled. The file is in your download folder, and you can delete it here if you did not want it.",
@@ -497,16 +554,10 @@ public sealed class Text
         "reason.ceiling_spent" => "Every wait has been spent and the link is still refused. The bytes are kept.",
         "reason.changed_at_end" => "The file changed on the server before it finished. The bytes are the old copy.",
         "reason.changed_at_end_twice" => "The file changed twice, so the app stops instead of downloading it a third time.",
-        "reason.commit_failed" => "The file downloaded but could not be saved in its place. The download is kept.",
-        "reason.disk_full" => "There is not enough space on the disk.",
         "reason.dropped" => "The connection dropped. It retries on its own.",
         "reason.file_locked" => "Another program is using this file. Close it.",
-        "reason.flush_failed" => "The finished file could not be flushed to disk. The download is kept.",
         "reason.flush_unsupported" => "The file system in this folder cannot guarantee a flush to disk. The file was saved without that guarantee.",
-        "reason.folder_missing" => "The save folder is missing.",
-        "reason.folder_readonly" => "Could not write to the save folder. The download is kept.",
         "reason.folder_unchecked" => "Could not confirm the save folder accepts files. The download is kept.",
-        "reason.give_up" => "Saved on disk and still waiting after hours. Press resume to try again.",
         "reason.held" => "Another program is using the file, so it has not been checked yet. The bytes are kept, and it retries on its own.",
         "reason.host_breaker" => "The server refused five requests in a minute. The other downloads continue; this one waits.",
         "reason.host_busy_parked" => "The site refused five requests in a minute without one byte landing. The other downloads continue; this one retries alone in a few minutes.",
@@ -515,54 +566,61 @@ public sealed class Text
         "reason.link_passes_spent" => "The server refused the link five times. Nothing was downloaded.",
         "reason.name_refused" => "The disk refused the file name: too long, or a name Windows reserves. Change the name or the save folder.",
         "reason.newer_state" => "The queue was saved by a newer version of the app. It was left alone, and this version will not save its own list over it.",
-        "reason.no_bytes" => "Not one byte downloaded after several attempts. The link is not working: try again, or paste another link.",
         "reason.no_file" => "There is no file at this link.",
         "reason.no_link" => "The page carries no download link yet. The app asks it again on its own.",
-        "reason.no_space" => "Not enough space on the disk. Free some space or choose another folder.",
         "reason.page_unreadable" => "The page that carries the link could not be read. The app retries on its own.",
-        "reason.part_delete_failed" => "The part file could not be deleted. The download was canceled and its bytes are still in its folder.",
         "reason.part_from_older_build" => "This download's part file is from an older build and cannot be resumed. Resume starts it from the beginning.",
         "reason.range_encoded" => "The server compressed the part. The bytes are kept, and it retries on its own.",
         "reason.range_long" => "The server's part ran past the limit. The bytes are kept, and it retries on its own.",
         "reason.range_no_header" => "The server sent no content range. The bytes are kept, and it retries on its own.",
         "reason.range_start" => "The server resumed from the wrong byte. The bytes are kept, and it retries on its own.",
-        "reason.refused_expired" => "The site refused the request. The link has probably expired.",
-        "reason.refused_fresh" => "The site refused the request even with a fresh link.",
         "reason.refused_pasted" => "The site refused the link.",
         "reason.remove_while_running" => "Stop it first, then remove the row.",
-        "reason.restore_missing" => "Could not restore it: its part file is not there.",
         "reason.same_file_unconfirmed" => "It was not confirmed that the new link is the same file. The bytes are kept.",
-        "reason.save_slow" => "Saving the file did not finish in time. The bytes are kept, and it retries on its own.",
         "reason.short_chunks" => "Some parts of the file did not arrive whole. The bytes are kept, and it retries.",
         "reason.short_file_done" => "The server named a size larger than what it sent. The file is what it sent, so it was not checked against that figure.",
         "reason.single_no_resume" => "This file downloads over one connection because the server cannot resume it. If the connection drops, it starts from the beginning.",
         "reason.single_pause" => "This server cannot resume the file, so it starts from the beginning.",
-        "reason.size_mismatch" => "The bytes on disk do not match the length the server named. The download is kept.",
         "reason.stale_part" => "The part file belongs to an older copy of the file. The bytes are kept.",
         "reason.state_broken" => "The saved queue could not be read. It was set aside and nothing in it was lost.",
-        "reason.too_big" => "This folder cannot hold a file this large. The disk format sets the limit; choose another folder.",
         "reason.unreadable" => "The finished file could not be read, so it was not checked. The download is kept.",
         "reason.write_denied" => "The folder refuses writing. The save folder can be changed in Settings.",
         "a11y.lang.en" => "English",
                 "reason.not_a_file" => "The server sent a web page instead of the file.",
         "reason.wrong_file" => "The server sent a different file. The part already downloaded was removed and the download starts over.",
         "reason.empty_file" => "The server sent an empty file.",
-        "reason.save_path_blocked" => "Could not save to that folder. Choose another folder.",
-        "reason.name_no_room" => "The name is too long for the folder. Shorten the title.",
         "reason.file_gone" => "This download's file is no longer on disk.",
         "reason.file_gone_404" => "The file is not on the server. Try another quality.",
         "reason.file_gone_410" => "The file was removed (410). Try another quality.",
-        "reason.bad_copy_kept" => "Stopped: the copy failed its check, and the bytes are kept.",
-        "reason.bad_copy_lost" => "The downloaded file was not intact, and we could not keep it. Try again.",
         "reason.range_lost" => "The server cannot resume this file; the bytes are kept.",
         "reason.file_changed" => "The file changed on the server, so the download started again from the beginning.",
         // MAIN'S WORDING, NOT HEMA'S, and on the copy list: the engine fills its own Arabic sentence for these two,
         // and there is no filled English one to hand, so the English line says the same thing without the values.
-        "reason.mirror_moved" => "The server no longer offers this file, and the bytes already downloaded are kept.",
         "reason.all_mirrors_tried" => "We tried the servers the page lists for this episode, and none of them has the file.",
         "reason.needs_the_person" => "Not direct from here; open the link and download it yourself.",
         "reason.refused" => "The site refused the request.",
         "reason.network" => "The connection dropped.",
+        "reason.bad_copy_kept" => "The file arrived damaged, and the bytes are kept in {folder}. Try again and it carries on from the same bytes ({why}).",
+        "reason.size_mismatch" => "The file came down short. Try again. {got} on disk against {want} the server declared.",
+        "reason.restore_missing" => "It cannot carry on: the part file is gone ({path}). Download it again.",
+        "reason.refused_expired" => "The link has expired and the site refused the request (HTTP {code}). Paste a new link.",
+        "reason.refused_fresh" => "The site refused the request even with a fresh link (HTTP {code}). Try again in a while.",
+        "reason.give_up" => "Waiting {hours} hours with no byte arriving. Try again when the connection is back.",
+        "reason.no_bytes" => "The link is not working: {tries} attempts, no bytes. Try again or paste another link ({why}).",
+        "reason.disk_full" => "Not enough room in {folder}. Free some space or pick another folder.",
+        "reason.too_big" => "The file is bigger than this folder can hold ({folder}). Pick another folder.",
+        "reason.folder_missing" => "The download folder is not there ({folder}). Pick another one in settings.",
+        "reason.folder_readonly" => "I cannot write in {folder}. The download is kept — pick another folder.",
+        "reason.access_challenge" => "The site asked for a browser check. Open the link in a browser, pass it, then try again here ({why}).",
+        "reason.save_path_blocked" => "Pick another folder: I cannot create {folder} — a file already has that name, or the path is not valid.",
+        "reason.name_no_room" => "Pick a shorter folder: the name with {folder} is longer than the system allows.",
+        "reason.no_space" => "Need {need}, {free} free in {folder}. Free some space or pick another folder.",
+        "reason.commit_failed" => "The file came down but I cannot put it in place. The download is kept; try again ({why}).",
+        "reason.flush_failed" => "I cannot be sure the file reached the disk in {folder}. Try again; the bytes are kept.",
+        "reason.save_slow" => "Saving took more than {secs} seconds, and it is retrying on its own. The bytes are kept.",
+        "reason.bad_file_stuck" => "Delete the old file with that name in {folder} ({path}) and try again. {reason}",
+        "reason.part_delete_failed" => "The download was cancelled and its bytes are still in {folder}; I could not remove them. Delete them yourself ({why}).",
+        "reason.mirror_moved" => "The file moved from {from} to {to}; the bytes already downloaded are kept.",
         _ => key,
     };
 }

@@ -198,7 +198,16 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     public bool HasEta => EtaText.Length > 0;
 
     /// <summary>The engine's own Arabic sentence for why a row stopped or lost its file. Empty when nothing went wrong.</summary>
-    public string ReasonText => _row.ReasonArabic.Length > 0 ? _text.Reason(_row.ReasonCode, _row.ReasonArabic) : (_shellNoteKey.Length > 0 ? _text[_shellNoteKey] : "");
+    /// <summary>
+    /// The values the engine published for the reason's placeholders, keyed by the names it already uses. Empty until
+    /// the engine publishes them on the row; the catalogue then falls back to the engine's own sentence rather than
+    /// printing a hole.
+    /// </summary>
+    private static readonly IReadOnlyDictionary<string, string> NoValues = new Dictionary<string, string>();
+
+    public string ReasonText => _row.ReasonArabic.Length > 0
+        ? _text.Reason(_row.ReasonCode, NoValues, _row.ReasonArabic)
+        : (_shellNoteKey.Length > 0 ? _text[_shellNoteKey] : "");
 
     private bool HasReasonRaw => _row.ReasonArabic.Length > 0 || _shellNoteKey.Length > 0;
 

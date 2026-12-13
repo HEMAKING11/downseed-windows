@@ -233,10 +233,25 @@ public class StoppedWithReasonTests
     [Fact]
     public void APausedRowWithAReasonShowsTheReasonAndNotTheGenericWord()
     {
+        // The catalogue's entry for this code asks for {folder}, and no values reach the row yet, so the row falls
+        // back to the engine's own sentence: a sentence with a hole in it is worse than the sentence that has values.
         var vm = Vm(DownloadState.Paused, "save_path_blocked", "تعذّر إنشاء مجلد الحفظ");
         Assert.True(vm.HasReasonRegion);
-        Assert.Contains("الفولدر", vm.ReasonText);
+        Assert.Equal("تعذّر إنشاء مجلد الحفظ", vm.ReasonText);
         Assert.Equal("", vm.StateWord);
+    }
+
+    [Fact]
+    public void ACatalogueEntryWithPlaceholdersIsFilledWhenTheValuesArrive()
+    {
+        var text = new Text(UiLanguage.English);
+        var filled = text.Reason("save_path_blocked",
+            new Dictionary<string, string> { ["folder"] = @"D:\Films" }, "arabic fallback");
+        Assert.Contains(@"D:\Films", filled);
+        Assert.DoesNotContain("{folder}", filled);
+        // One value missing is not a half-filled sentence: the fallback takes the whole thing.
+        var half = text.Reason("save_path_blocked", new Dictionary<string, string>(), "arabic fallback");
+        Assert.Equal("arabic fallback", half);
     }
 
     [Fact]
@@ -263,7 +278,7 @@ public class ReasonInAccessibleNameTests
             TotalBytes = 1000, BytesDone = 0, Progress = 0.0, StatusLine = "", StatusKey = "paused",
             ReasonCode = "save_path_blocked", ReasonArabic = "تعذّر إنشاء مجلد الحفظ", CanRetry = true, CanCancel = true,
         }, new Text(UiLanguage.Arabic));
-        Assert.Contains("الفولدر", vm.ReasonText);
+        Assert.Contains("مجلد الحفظ", vm.ReasonText);
         Assert.Contains(vm.ReasonText, vm.RowAccessibleName);
     }
 }
