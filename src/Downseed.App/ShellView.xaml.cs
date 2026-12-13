@@ -380,7 +380,13 @@ public sealed partial class ShellView : UserControl
         var active = _rows.Count(r => r.Row.State is DownloadState.Running or DownloadState.Retrying or DownloadState.Verifying);
         var speed = _rows.Where(r => r.Row.State == DownloadState.Running).Sum(r => r.Row.BytesPerSecond);
         var total = _rows.Count;
-        PageSummary.Text = active > 0 ? _text.ActiveCount(active, (long)speed) : _text.DownloadCount(total);
+        // The whole queue in one line: what is left, how fast, how long, and how far along - the question a queue
+        // exists to answer. With nothing moving it falls back to the count, which is all there is to say.
+        var totals = QueueMath.Of(_rows.Select(r => r.Row));
+        PageSummary.Text = totals.HasWork
+            ? _text.QueueLine(totals)
+            : _text.DownloadCount(total);
+        AutomationProperties.SetName(PageSummary, PageSummary.Text);
 
         SidebarStats.Text = FreeSpaceText();
         UpdateBulkActions();
@@ -401,6 +407,22 @@ public sealed partial class ShellView : UserControl
         var head = plus >= 0 && plus + 1 < info.Length ? info[(plus + 1)..] : "";
         if (head.Length > 7) head = head[..7];
         return head.Length > 0 ? "Downseed " + version + " · " + head : "Downseed " + version;
+    }
+
+    /// <summary>The free bytes on the folder a download would land in, or null when it cannot be read.</summary>
+    private static long? FreeBytes(string folder)
+    {
+        try
+        {
+            var root = Path.GetPathRoot(string.IsNullOrWhiteSpace(folder) ? Path.GetTempPath() : folder);
+            if (string.IsNullOrEmpty(root)) return null;
+            var drive = new DriveInfo(root);
+            return drive.IsReady ? drive.AvailableFreeSpace : null;
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     private string FreeSpaceText()
@@ -2266,6 +2288,18 @@ public sealed partial class ShellView : UserControl
         // a page address stored with a trailing slash and asked for without one matched in the engine and not in
         // the window, so the window called a row new that the engine was about to continue - and then made its
         // folder decision about a row that was not the one the press would land on. One rule, one place.
+        // A file that cannot fit is answered before a row exists, with the two numbers in the sentence: a download
+        // that dies at 80% on a full disk is the same wall discovered much later, with the bytes already spent.
+        if (request.ExpectedSize > 0 && FreeBytes(wanted) is { } free && free < request.ExpectedSize)
+        {
+            Diag.Log("press: not enough space, need=" + request.ExpectedSize + " free=" + free);
+            BatchNote.Text = string.Format(_text["press.noSpace"],
+                Fmt.Size(request.ExpectedSize, _text.Language), Fmt.Size(free, _text.Language));
+            BatchNote.Visibility = Visibility.Visible;
+            Say(BatchNote);
+            return null;
+        }
+
         var plan = _engine.PreflightAdd(request);
         if (plan.Kind != AddPlanKind.New && plan.ExistingId.Length > 0)
         {

@@ -45,6 +45,27 @@ public sealed class Text
     /// How many are running, with the live rate only when there is one: a rate of zero is the absence of a
     /// rate, and printing "/s" behind a zero says a download is stuck when it may simply not have started.
     /// </summary>
+    /// <summary>
+    /// The whole queue on one line: what is still to come, how fast it is moving, how long that leaves, and how much
+    /// of the known total is behind it. Each piece is left out when it is not true - a line that says "0 bytes left"
+    /// beside a running download is worse than a shorter line.
+    /// </summary>
+    public string QueueLine(QueueTotals t)
+    {
+        var parts = new List<string>();
+        if (t.Active > 0 || t.Waiting > 0)
+        {
+            var active = t.Active > 0 ? t.Active.ToString(CultureInfo.InvariantCulture) + (IsArabic ? " شغال" : " active") : "";
+            var waiting = t.Waiting > 0 ? t.Waiting.ToString(CultureInfo.InvariantCulture) + (IsArabic ? " في الانتظار" : " waiting") : "";
+            parts.Add(active.Length > 0 && waiting.Length > 0 ? active + " · " + waiting : active + waiting);
+        }
+        if (t.RemainingBytes > 0) parts.Add((IsArabic ? "الباقي " : "") + Fmt.Size(t.RemainingBytes, Language));
+        if (t.SpeedBytesPerSecond > 0) parts.Add(Fmt.Speed(t.SpeedBytesPerSecond, Language) + (IsArabic ? "/ث" : "/s"));
+        if (t.TimeLeft is { } left) { var eta = Fmt.Eta(left, Language); if (eta.Length > 0) parts.Add(eta); }
+        if (t.Percent > 0 && t.Percent < 1) parts.Add(Fmt.Percent(t.Percent));
+        return string.Join(" · ", parts);
+    }
+
     public string ActiveCount(int count, long bytesPerSecond)
     {
         var rate = bytesPerSecond > 0 ? " · " + Fmt.Speed(bytesPerSecond, Language) + (IsArabic ? "/ث" : "/s") : "";
@@ -165,6 +186,7 @@ public sealed class Text
         "row.openFolder" => "افتح الفولدر",
         "row.chooseQuality" => "غيّر الجودة",
         "press.alreadyPaused" => "التحميل ده متوقف من عندك. اضغط استكمال لما تحب تكمّل.",
+        "press.noSpace" => "مفيش مساحة كفاية على الجهاز: الملف محتاج {0} والفاضي {1}.",
         "press.oldFolder" => "التحميل ده بيكمّل في المجلد اللي بدأ فيه، مش في المجلد الجديد.",
         "press.retargetUnavailable" => "النسخة دي مش بتنقل تحميل بدأ في مجلد لمجلد تاني. تقدر تكمّله في المجلد القديم، أو تلغيه وتنزّله تاني في المجلد الجديد.",
         "quality.other" => "جودة تانية للحلقة دي",
@@ -364,6 +386,7 @@ public sealed class Text
         "row.openFolder" => "Open folder",
         "row.chooseQuality" => "Choose another quality",
         "press.alreadyPaused" => "This download is paused by you. Press resume when you want it to continue.",
+        "press.noSpace" => "There is not enough space on this machine: the file needs {0} and {1} is free.",
         "press.oldFolder" => "This download continues in the folder it started in, not the new one.",
         "press.retargetUnavailable" => "This build cannot move a started download to another folder. Let it finish in the old folder, or cancel it and start it again in the new one.",
         "quality.other" => "Another quality for this episode",
