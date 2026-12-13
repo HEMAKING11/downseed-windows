@@ -542,12 +542,9 @@ public sealed partial class ShellView : UserControl
         CarryOutClose(decision);
         Diag.Log("tray-mock: hidden=" + (Host?.AppWindow.IsVisible == false) + " iconPresent=" + tray.Ready);
 
-        // The icon leaves, and the shell says it is gone.
-        tray.RemoveIcon();
-        var stillThere = tray.TryGetRect(out _);
-        Diag.Log("tray-mock: afterDelete=" + (stillThere ? "present" : "gone"));
-
-        // The menu, last: the popup blocks the thread that opens it, so it is measured from another one.
+        // The menu comes while the icon is still there. It used to come after RemoveIcon, and a menu asked of an
+        // icon the shell has already been told to drop opens nothing: that is why the run said menu=missing with no
+        // rect at all. The proof is of the icon's own menu, so the icon has to exist when it is asked for.
         var menu = tray.ShowMenuForProof(
             rect =>
             {
@@ -559,6 +556,11 @@ public sealed partial class ShellView : UserControl
             out var menuRect);
         Diag.Log("tray-mock: menu=" + (menu ? "shown" : "missing") + " rect="
             + (menu ? menuRect.Left + "," + menuRect.Top + "," + menuRect.Right + "," + menuRect.Bottom : "none"));
+
+        // The icon leaves, and the shell says it is gone. Last, because everything above needs it present.
+        tray.RemoveIcon();
+        var stillThere = tray.TryGetRect(out _);
+        Diag.Log("tray-mock: afterDelete=" + (stillThere ? "present" : "gone"));
 
         tray.Dispose();
         Application.Current.Exit();
