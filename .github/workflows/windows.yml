@@ -231,12 +231,14 @@ jobs:
           # keeps its own reference to the delegate and its own list of what arrived.
           $src = @'
           using System;
-          using System.Collections.Generic;
           using System.Windows.Automation;
 
           public static class LiveRegionProbe
           {
-              public static readonly List<string> Seen = new List<string>();
+              // A fixed array rather than a generic list: -ReferencedAssemblies replaces PowerShell 7's default
+              // reference set, so System.Collections.Generic is not there to use.
+              public static readonly string[] Seen = new string[16];
+              public static int Count;
               private static AutomationEventHandler _handler;
               private static AutomationElement _root;
 
@@ -253,7 +255,10 @@ jobs:
                   {
                       string name = "";
                       try { name = sender.Current.Name; } catch { }
-                      lock (Seen) { Seen.Add(args.EventId.ProgrammaticName + " name=" + name); }
+                      lock (Seen)
+                      {
+                          if (Count < Seen.Length) Seen[Count++] = args.EventId.ProgrammaticName + " name=" + name;
+                      }
                   };
                   Automation.AddAutomationEventHandler(
                       AutomationElement.LiveRegionChangedEvent, _root, TreeScope.Subtree, _handler);
@@ -290,9 +295,10 @@ jobs:
             Write-Host 'no app log written'
           }
           $seen = [LiveRegionProbe]::Seen
-          Write-Host ("live region events observed: {0}" -f $seen.Count)
-          foreach ($e in $seen) { Write-Host ("  " + $e) }
-          if ($seen.Count -ne 2) { throw "expected two announcements for two changes, observed $($seen.Count)" }
+          $count = [LiveRegionProbe]::Count
+          Write-Host ("live region events observed: {0}" -f $count)
+          for ($i = 0; $i -lt $count; $i++) { Write-Host ("  " + $seen[$i]) }
+          if ($count -ne 2) { throw "expected two announcements for two changes, observed $count" }
 
   build:
     # A shots or engine-tests dispatch must not also buy the full build: one dispatch, one job.
