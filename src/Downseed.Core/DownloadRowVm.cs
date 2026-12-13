@@ -8,6 +8,9 @@ namespace Downseed.Core;
 /// One downloads row on screen. It copies an engine snapshot and never derives a state from counters:
 /// the state comes from <see cref="DownloadRow.State"/>, the status words from StatusLine (Arabic) or StatusKey (English).
 /// </summary>
+/// <summary>One action a row's menu offers. <paramref name="Action"/> is what the handler receives.</summary>
+public readonly record struct RowMenuEntry(string Action, string TextKey, bool Enabled, bool SeparatorBefore = false);
+
 public sealed class DownloadRowVm : INotifyPropertyChanged
 {
     private DownloadRow _row;
@@ -177,10 +180,40 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         DownloadState.Paused or DownloadState.Pausing when _row.ReasonCode.Length > 0 => "retry",
         DownloadState.Paused or DownloadState.Pausing => "resume",
         DownloadState.Running or DownloadState.Retrying => "pause",
+        // A verifying row can neither pause nor be removed: the engine refuses a removal while the integrity read
+        // runs. Cancel is the one thing that works, and it is also the only way out of a verifier that never
+        // returns, so it is the row's primary action for exactly that state.
+        DownloadState.Verifying => "cancel",
         _ => "",
     };
 
     public bool HasPrimaryAction => PrimaryAction.Length > 0;
+
+    /// <summary>
+    /// The actions a row's menu offers, in the order they appear: the token the handler takes, the catalogue key
+    /// the item draws, whether it is live for this row, and whether a separator comes before it. It lives here so
+    /// a test can assert on the list instead of parsing the shell's source, and so the window cannot offer
+    /// something the row itself says is impossible.
+    /// </summary>
+    public IReadOnlyList<RowMenuEntry> MenuActions()
+    {
+        var verifying = _row.State == DownloadState.Verifying;
+        return new List<RowMenuEntry>
+        {
+            new("pause", "row.pause", _row.CanPause),
+            new("resume", "row.resume", _row.CanResume),
+            new("retry", "row.retry", _row.CanRetry),
+            new("redownload", "row.redownload", _row.State == DownloadState.Done && !FileGone),
+            new("openfile", "row.openFile", _row.State == DownloadState.Done, SeparatorBefore: true),
+            new("folder", "row.openFolder", true),
+            new("copylink", "row.copyLink", true),
+            new("quality", "row.chooseQuality", CanPickAnotherQuality),
+            // The one affordance that stops a verifying row. Without it, a row whose integrity read never returns
+            // can only be cleared by restarting the app.
+            new("cancel", "row.cancel", verifying && _row.CanCancel, SeparatorBefore: true),
+            new("delete", "row.delete", true),
+        };
+    }
 
     /// <summary>
     /// The episode's file is gone, as a fact the engine established: the site's own address answered 404 or 410
@@ -208,6 +241,7 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         "resume" => "row.resume",
         "retry" => "row.retry",
         "redownload" => "row.redownload",
+        "cancel" => "row.cancel",
         _ => "row.openFolder",
     }];
 
@@ -250,6 +284,7 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         "retry" => "\uE72C",
         "openfile" => "\uE8E5",
         "redownload" => "\uE896",
+        "cancel" => "\uE711",
         _ => "",
     };
 

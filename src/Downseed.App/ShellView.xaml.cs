@@ -1807,19 +1807,13 @@ public sealed partial class ShellView : UserControl
             menu.Items.Add(item);
         }
 
-        Add(_text["row.pause"], "pause", vm.Row.CanPause);
-        Add(_text["row.resume"], "resume", vm.Row.CanResume);
-        Add(_text["row.retry"], "retry", vm.Row.CanRetry);
-        Add(_text["row.redownload"], "redownload", vm.Row.State == DownloadState.Done && !vm.FileGone);
-        menu.Items.Add(new MenuFlyoutSeparator());
-        Add(_text["row.openFile"], "openfile", vm.Row.State == DownloadState.Done);
-        Add(_text["row.openFolder"], "folder");
-        Add(_text["row.copyLink"], "copylink");
-        // The site's own list for this episode, when the file the row was given is gone: the row explains what
-        // happened, and this is the way out of it that does not mean pasting the season link again.
-        Add(_text["row.chooseQuality"], "quality", vm.CanPickAnotherQuality);
-        menu.Items.Add(new MenuFlyoutSeparator());
-        Add(_text["row.delete"], "delete");
+        // The list itself lives in Core, so a test reads the same list the window renders and the two cannot
+        // disagree about which actions a row has.
+        foreach (var entry in vm.MenuActions())
+        {
+            if (entry.SeparatorBefore) menu.Items.Add(new MenuFlyoutSeparator());
+            Add(_text[entry.TextKey], entry.Action, entry.Enabled);
+        }
 
         if (at is { } point) menu.ShowAt(anchor, new FlyoutShowOptions { Position = point });
         else menu.ShowAt(anchor);
