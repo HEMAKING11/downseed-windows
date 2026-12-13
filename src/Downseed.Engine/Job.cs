@@ -82,6 +82,18 @@ internal sealed class Job
     /// body - so a continuation guarded by a date cannot mix two versions. Empty means the host named neither.
     /// </summary>
     public string LastModified { get; set; } = "";
+    /// <summary>
+    /// The hosts this row has taken an address from, starting with the one the scan recommended. A mirror that
+    /// answered "not here" goes in here so the walk never asks it again.
+    /// </summary>
+    public List<string> TriedHosts { get; set; } = new();
+    /// <summary>
+    /// The name the page gives the server this row is on, when it is not the recommended one. Empty means the
+    /// recommended server, which is the row's state before any switch and after a restart that re-resolves it.
+    /// </summary>
+    public string OnServer { get; set; } = "";
+    /// <summary>How many times this row has moved to another server for the same file.</summary>
+    public int MirrorSwitches { get; set; }
     /// <summary>The extension the file must land with, resolved from the address or the content type.</summary>
     public string Extension { get; set; } = "";
     /// <summary>What the server called the body. Only used to name the file when the address has no suffix.</summary>
@@ -366,6 +378,7 @@ internal sealed class Job
             ReasonArabic = reasonArabic,
             PartPath = PartPath,
             Resume = ResumeStateOf(),
+            OnServer = OnServer,
             Stalled = Stalled,
             WaitingOnClock = State == DownloadState.Paused && AutoAt != default,
             Integrity = Integrity,
