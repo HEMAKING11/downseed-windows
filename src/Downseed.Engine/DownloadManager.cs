@@ -1242,6 +1242,14 @@ public sealed class DownloadManager : IDownloadEngine
             RecordCompleted(job);
             job.NoteCode = "";
             job.NoteWhy = "";
+            // A press that arrived while the bytes were already whole and the rename was under way changed nothing
+            // and threw nothing away. The outcome stands and the row says what happened to the press, rather than
+            // finishing in silence.
+            if (job.CancelMissed)
+            {
+                job.CancelMissed = false;
+                job.NoteCode = "cancel_too_late";
+            }
             job.Speed = 0;
             Notify(job);
             // The host answered a whole file: whatever it refused before is history.
