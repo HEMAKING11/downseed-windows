@@ -320,10 +320,21 @@ public sealed partial class ShellView : UserControl
         var existingVm = _rows.FirstOrDefault(r => r.Id == row.Id);
         if (existingVm is not null)
         {
+            // Every state between the enqueue and the first byte is on the clock. Queued and Retrying are the walk;
+            // Running with nothing written is the connection open and the server not yet sending, which has its own
+            // word but the same number. A state that showed no clock here would be a row that goes quiet exactly when
+            // the person is most likely to think it hung.
             var waiting = row.BytesDone == 0
-                          && row.State is DownloadState.Queued or DownloadState.Retrying
-                          && row.State is not DownloadState.Done;
-            if (waiting) StartClock(existingVm);
+                          && row.State is DownloadState.Queued or DownloadState.Retrying or DownloadState.Running;
+            if (waiting)
+            {
+                StartClock(existingVm);
+                ResumeClock(existingVm, row.State switch
+                {
+                    DownloadState.Queued or DownloadState.Retrying => Resolving.Phase.Extracting,
+                    _ => Resolving.Phase.Starting,
+                });
+            }
             else StopClock(existingVm);
         }
         QueuePaint();

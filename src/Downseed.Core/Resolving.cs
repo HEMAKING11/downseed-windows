@@ -31,6 +31,9 @@ public static class Resolving
     {
         Looking,
         Extracting,
+        /// <summary>The link is in hand and the connection is open, but no byte has arrived. Its own word, because the app
+        /// is no longer looking for anything - it is waiting on the server to start sending.</summary>
+        Starting,
     }
 
     /// <summary>
@@ -45,12 +48,18 @@ public static class Resolving
         var work = Math.Max(0, workSeconds);
         var inPhase = phaseSeconds < 0 ? work : Math.Max(0, phaseSeconds);
         var slow = inPhase >= SlowAt;
-        var verb = phase == Phase.Extracting
-            ? (arabic ? "بنجهّب اللينك…" : "Getting the link ready…")
-            : (arabic ? "بندوّر على اللينك…" : "Looking for the link…");
-        var slowVerb = phase == Phase.Extracting
-            ? (arabic ? "السيرفر بطيء، لسه بنجهّب…" : "The server is slow, still getting it ready…")
-            : (arabic ? "السيرفر بطيء، لسه بندوّر…" : "The server is slow, still looking…");
+        var verb = phase switch
+        {
+            Phase.Extracting => arabic ? "بنجهّب اللينك…" : "Getting the link ready…",
+            Phase.Starting => arabic ? "بيبدأ…" : "Starting…",
+            _ => arabic ? "بندوّر على اللينك…" : "Looking for the link…",
+        };
+        var slowVerb = phase switch
+        {
+            Phase.Extracting => arabic ? "السيرفر بطيء، لسه بنجهّب…" : "The server is slow, still getting it ready…",
+            Phase.Starting => arabic ? "السيرفر بطيء، لسه بيبدأ…" : "The server is slow, still starting…",
+            _ => arabic ? "السيرفر بطيء، لسه بندوّر…" : "The server is slow, still looking…",
+        };
         string words;
         if (slow) words = slowVerb + " " + work.ToString(System.Globalization.CultureInfo.InvariantCulture) + (arabic ? " ثانية" : "s");
         else if (work < ShowCountAt) words = verb;
