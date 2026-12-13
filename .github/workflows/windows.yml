@@ -4,13 +4,70 @@ on:
   # Dispatch only: pushing freely is free, and a verification run is asked for when there is something to
   # verify. Every push used to buy a Windows run at 2x.
   workflow_dispatch:
+    inputs:
+      mode:
+        description: 'empty for the full build; engine-tests for the engine suite alone'
+        default: ''
 
 concurrency:
   group: windows-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  engine-tests:
+    # The engine suite on the platform it ships to. It spawns processes and binds loopback, so Windows is where
+    # the answer counts; a local Linux run of the same suite stalls in the later classes.
+    if: ${{ inputs.mode == 'engine-tests' }}
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Cache NuGet
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: The engine suite
+        shell: pwsh
+        run: |
+          # Detailed output so a failing test carries its own diagnostics into this log: the park line the engine
+          # lane needs ("host asked for Ns; parked until then") only exists inside a test's captured output.
+          dotnet test tests/Downseed.Engine.Tests/Downseed.Engine.Tests.csproj --nologo --logger "console;verbosity=detailed"
+          if ($LASTEXITCODE -ne 0) { throw "the engine suite failed (exit $LASTEXITCODE)" }
+
+      - name: What the disk-full tests left behind
+        if: always()
+        shell: pwsh
+        run: |
+          # The two disk-full failures listed a folder as not empty. This prints what was in it, by name and size,
+          # so the engine lane gets evidence rather than a hypothesis. Names and sizes only: no file contents.
+          # Count every folder the suite made, so the temp-folder fix is a number rather than an impression.
+          $left = 0
+          foreach ($root in @($env:TEMP) + @("$env:LOCALAPPDATA\Temp")) {
+            if (-not (Test-Path $root)) { continue }
+            $left += (Get-ChildItem $root -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -like 'downseed-*' }).Count
+          }
+          Write-Host ("downseed temp folders left behind: {0}" -f $left)
+          $roots = @($env:TEMP) + @("$env:LOCALAPPDATA\Temp")
+          foreach ($root in $roots) {
+            if (-not (Test-Path $root)) { continue }
+            Get-ChildItem $root -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -like 'down*' } | ForEach-Object {
+              Write-Host ("dir: {0} entries {1}" -f $_.Name, (Get-ChildItem $_.FullName -Recurse -ErrorAction SilentlyContinue).Count)
+              Get-ChildItem $_.FullName -Recurse -ErrorAction SilentlyContinue | ForEach-Object {
+                Write-Host ("  {0} {1} bytes" -f $_.Name, $(if ($_.PSIsContainer) { 'dir' } else { $_.Length }))
+              }
+            }
+          }
+
   build:
+    if: ${{ inputs.mode == '' }}
     runs-on: windows-latest
     timeout-minutes: 40
     steps:
