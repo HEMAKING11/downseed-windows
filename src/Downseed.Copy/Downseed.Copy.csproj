@@ -1,0 +1,17 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    This project is called Copy, not Text, and the name is not a style choice. It holds the type Text, and a
+    namespace named Downseed.Text shadows that type in every file inside namespace Downseed.X: the bare name
+    resolves to the namespace, and the compiler answers CS0118, 'Text' is a namespace but is used like a type.
+    Six files failed that way on the first build. Renaming this project back to Text brings that back.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>Downseed.Copy</RootNamespace>
+    <AssemblyName>Downseed.Copy</AssemblyName>
+  </PropertyGroup>
+
+</Project>

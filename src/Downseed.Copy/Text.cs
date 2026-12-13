@@ -1,6 +1,8 @@
-using System.Globalization;
+﻿using System.Globalization;
 
-namespace Downseed.Core;
+// The project is Downseed.Copy rather than Downseed.Text because a namespace named Text would shadow this type in
+// every consumer of it: CS0118, 'Text' is a namespace but is used like a type. Downseed.Copy.csproj says the rest.
+namespace Downseed.Copy;
 
 public enum UiLanguage
 {

@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
@@ -8,5 +8,9 @@
     <RootNamespace>Downseed.Engine</RootNamespace>
     <AssemblyName>Downseed.Engine</AssemblyName>
   </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Downseed.Copy\Downseed.Copy.csproj" />
+  </ItemGroup>
 
 </Project>

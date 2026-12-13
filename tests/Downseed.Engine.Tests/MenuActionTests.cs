@@ -1,4 +1,5 @@
-using Downseed.Core;
+﻿using Downseed.Core;
+using Downseed.Copy;
 using Downseed.Engine;
 using Xunit;
 

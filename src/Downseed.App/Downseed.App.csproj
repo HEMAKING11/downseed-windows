@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
@@ -26,6 +26,7 @@
     <PackageReference Include="SixLabors.ImageSharp" Version="3.1.12" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\Downseed.Copy\Downseed.Copy.csproj" />
     <ProjectReference Include="..\Downseed.Core\Downseed.Core.csproj" />
     <ProjectReference Include="..\Downseed.Site\Downseed.Site.csproj" />
     <ProjectReference Include="..\Downseed.Engine\Downseed.Engine.csproj" />
