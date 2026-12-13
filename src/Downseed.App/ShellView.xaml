@@ -105,7 +105,7 @@
                     Click="PasteButton_Click">
               <FontIcon Glyph="&#xE77F;" FontSize="14" />
             </Button>
-            <Button x:Name="ScanButton" AutomationProperties.Name="فحص الرابط" Grid.Column="2" Height="38" MinWidth="96" CornerRadius="8"
+            <Button x:Name="ScanButton" Grid.Column="2" Height="38" MinWidth="96" CornerRadius="8"
                     Style="{StaticResource PrimaryButton}" Click="ScanButton_Click" />
             <!-- The chevron lists every quality with its size, so one press can carry the recommended one. -->
             <!-- The other qualities are a list of choices, so they are a combo the dialog owns rather than a

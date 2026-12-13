@@ -64,9 +64,13 @@ public sealed partial class ShellView : UserControl
 
         RowsList.ItemsSource = _rows;
         RowsList.ContainerContentChanging += RowsList_ContainerContentChanging;
-        _rows.CollectionChanged += (_, _) =>
+        _rows.CollectionChanged += (_, e) =>
         {
             RefreshEmptyState();
+            // A row was added: the box is empty again and the person is looking at the list, so the caret goes
+            // back where the next link would be typed. Only on an add - a removal is not a moment to move focus.
+            if (e.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Add)
+                LinkBox.Focus(FocusState.Programmatic);
             UpdateSidebarStats();
             UpdateLinkBarVisibility();
         };
@@ -74,6 +78,10 @@ public sealed partial class ShellView : UserControl
         WireEngine();
         ApplyLanguage();
         ShowPage("downloads");
+
+        // The window's first activation: the box holds the caret, so a cold Ctrl+V lands somewhere visible. The
+        // window-wide shortcut only serves the case where focus is elsewhere; in the box the field handles the key.
+        LinkBox.Loaded += (_, _) => LinkBox.Focus(FocusState.Programmatic);
 
     }
 
@@ -375,6 +383,17 @@ public sealed partial class ShellView : UserControl
         }
     }
 
+    /// <summary>
+    /// The press says one thing to both audiences. The name is set from the same string the button draws, in the
+    /// same statement, because the two drifted once already: the text changed to the quality it would carry while
+    /// the announced name still described the previous job.
+    /// </summary>
+    private void SetScanLabel(string text)
+    {
+        ScanButton.Content = text;
+        AutomationProperties.SetName(ScanButton, text);
+    }
+
     private void RefreshEmptyState()
     {
         var empty = _rows.Count == 0;
@@ -399,7 +418,7 @@ public sealed partial class ShellView : UserControl
 
         DownloadsTitle.Text = _text["downloads.title"];
         LinkBox.PlaceholderText = _text["paste.placeholder"];
-        ScanButton.Content = _scanning ? _text["paste.scanning"] : _text["paste.scan"];
+        SetScanLabel(_scanning ? _text["paste.scanning"] : _text["paste.scan"]);
 
         EmptyTitle.Text = _text["downloads.empty.title"];
         EmptyBody.Text = _text["downloads.empty.body"];
@@ -412,7 +431,6 @@ public sealed partial class ShellView : UserControl
         AutomationProperties.SetName(NavDownloads, _text["nav.downloads"]);
         AutomationProperties.SetName(NavSettings, _text["nav.settings"]);
         AutomationProperties.SetName(LinkBox, _text["paste.field"]);
-        AutomationProperties.SetName(ScanButton, _text["paste.scan"]);
         // The one press keeps naming the quality it will carry, across a language pass and a refresh.
         if (_pendingScan is not null) ShowPending();
         AutomationProperties.SetName(PasteButton, _text["paste.paste"]);
@@ -701,7 +719,7 @@ public sealed partial class ShellView : UserControl
         _scanning = scanning;
         ScanButton.IsEnabled = !scanning;
         LinkBox.IsEnabled = !scanning;
-        ScanButton.Content = scanning ? _text["paste.scanning"] : _text["paste.scan"];
+        SetScanLabel(scanning ? _text["paste.scanning"] : _text["paste.scan"]);
         if (!scanning && _pendingScan is not null) ShowPending();
     }
 
@@ -1855,7 +1873,7 @@ public sealed partial class ShellView : UserControl
         });
         Diag.Log("fast: started " + link.Quality);
         _pendingScan = null;
-        ScanButton.Content = _text["paste.scan"];
+        SetScanLabel(_text["paste.scan"]);
         QualityBox.Visibility = Visibility.Collapsed;
         LinkBox.Text = "";
         _pastedUrl = null;
@@ -1866,7 +1884,7 @@ public sealed partial class ShellView : UserControl
     {
         if (_pendingScan is not { } result || result.Links.Count == 0) return;
         var best = result.Links[0];
-        ScanButton.Content = string.Format(_text["fast.download"], best.Quality, Fmt.Size(best.SizeBytes, _text.Language));
+        SetScanLabel(string.Format(_text["fast.download"], best.Quality, Fmt.Size(best.SizeBytes, _text.Language)));
         QualityBox.Visibility = result.Links.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
         // The list is filled but nothing is chosen on the person's behalf: the primary already carries the
         // first quality, and a pick here is what starts a different one.
