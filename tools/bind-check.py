@@ -8,11 +8,12 @@ property and the file instead, in a second, before a Windows runner is spent on 
 import os
 import re
 import sys
+from gate_paths import CATALOGUE
 
 ROOT = sys.argv[1] if len(sys.argv) > 1 else "."
 XAML = ["src/Downseed.App/ShellView.xaml", "src/Downseed.App/MainWindow.xaml"]
 SOURCES = ["src/Downseed.Core/DownloadRowVm.cs", "src/Downseed.Core/CompletedRowVm.cs",
-           "src/Downseed.Copy/Text.cs", "src/Downseed.App/ShellView.xaml.cs"]
+           CATALOGUE, "src/Downseed.App/ShellView.xaml.cs"]
 
 BIND = re.compile(r"\{x:Bind\s+([A-Za-z_][A-Za-z0-9_]*)")
 PROP = re.compile(r"public\s+(?:[\w<>?\[\],\. ]+?)\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?:\{|=>)")
