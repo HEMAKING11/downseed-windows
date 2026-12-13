@@ -563,7 +563,7 @@ function Start-SiteStub {
         $flaky = @{ 'n' = 0 }
         # Every request the app makes, counted by kind, so a press can be checked by what the server was asked
         # for and not only by what the row says. The counter itself is never counted.
-        $counts = @{ series = 0; episode = 0; download = 0; filepage = 0; gateway = 0; file = 0; fileBytes = [long]0; fileWithRange = 0; gone = 0; cut = 0; chal = 0; armed = 0; healed = 0; healRequests = 0; healRange = 0 }
+        $counts = @{ series = 0; episode = 0; download = 0; filepage = 0; gateway = 0; file = 0; fileBytes = [long]0; fileWithRange = 0; gone = 0; cut = 0; chal = 0; armed = 0; chalWrote = 0; healed = 0; healRequests = 0; healRange = 0 }
         while ($true) {
             $ctx = $listener.GetContext()
             try {
@@ -718,10 +718,14 @@ function Start-SiteStub {
                 }
                 if ($path -eq '/files/chal.mp4') {
                     $counts['chal'] = [int]$counts['chal'] + 1
-                    # The engine probes the address before it transfers, so the first request is the probe's and
-                    # the second is the first transfer attempt: both answer with a short body, so the transfer
-                    # writes its bytes and is cut off. The challenge starts at the third, which is the retry.
-                    if ([int]$counts['armed'] -eq 0) {
+                    # The stop is made here, by what the request is, rather than by a timer the case watches: an
+                    # answer that has already written its 65,536 bytes is followed by the challenge as soon as a
+                    # request asks for the rest of the file (which is what a retry does) or by the third request
+                    # whatever it asks for. A timer lost that race once and the row stopped before writing.
+                    $askedRest = [string]$ctx.Request.Headers['Range']
+                    $challengeNow = ([int]$counts['chalWrote'] -ge 1) -and ($askedRest -ne '' -or [int]$counts['chal'] -ge 3)
+                    if (-not $challengeNow) {
+                        $counts['chalWrote'] = 1
                         # A short body on the first request: the bytes are written, then the body ends early.
                         $ctx.Response.StatusCode = 200
                         $ctx.Response.ContentType = 'video/mp4'
@@ -2039,20 +2043,10 @@ function Run-PreflightKeepGoing {
         # The window's text before the press, so that what appears afterwards is the row's own sentence.
         $textsBefore = @(Get-Texts $window)
         Invoke-Element $primary | Out-Null
-        # The challenge is armed only once the transfer's own first request has been answered, so that request
-        # writes its bytes and the retry is the one that stops the row.
-        # The app asks for the file twice before its transfer writes anything: a probe for the size and type, then
-        # the transfer itself. The challenge is armed after both, so the transfer's own bytes are written and its
-        # retry is the request that stops the row. A fallback timer arms it anyway, and which one armed it is said.
-        $armedOn = 'nothing'
-        $seen = Wait-Until {
-            $now = Get-StubCounts
-            if ($null -eq $now -or $null -eq $countsBeforeTransfer) { return $false }
-            return ([int]$now.chal - [int]$countsBeforeTransfer.chal) -ge 2
-        } 25 250
-        if ($seen) { $armedOn = 'two file requests' } else { $armedOn = 'the fallback timer' }
-        $result.Metrics['armedAfter'] = $armedOn
-        try { Invoke-WebRequest -Uri ($script:stub.Base + '/arm-chal') -UseBasicParsing -TimeoutSec 10 | Out-Null } catch { }
+        # Nothing is armed from here any more: the stub decides from what each request asks for, so the row always
+        # gets its 65,536 bytes on disk before anything can stop it. The old timer could challenge the transfer's
+        # own first request, and that is how a run stopped with no part file at all.
+        $result.Metrics['stopMadeBy'] = 'the stub, by request: the first answers end early after 65,536 bytes and a request asking for the rest is challenged'
 
         # The row stops because the body is cut off after its bytes have landed - the doc's own easiest way - so no
         # button is involved. A stopped row is one that offers retry, and its part file has to still be there.
