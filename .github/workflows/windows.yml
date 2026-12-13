@@ -332,6 +332,8 @@ jobs:
           & $exe --shot perf --shots $dir --lang ar 2>&1 | ForEach-Object { Write-Host ($_ -replace '[A-Za-z]:\\[^\s"]+', '<path>') }
           Write-Host ("exit code: {0}" -f $LASTEXITCODE)
           Write-Host ("files in the dir: {0}" -f ((Get-ChildItem $dir -ErrorAction SilentlyContinue).Name -join ', '))
+          $marker = Join-Path $dir 'reached-onlaunched.txt'
+          Write-Host ("OnLaunched marker: {0}" -f $(if (Test-Path $marker) { (Get-Content $marker -Raw) } else { 'absent - the app never reached it' }))
           $log = Join-Path $dir 'downseed-shot.log'
           if (-not (Test-Path $log)) { throw 'no app log written' }
           $lines = Get-Content $log | Where-Object { $_ -match 'perf:|launched; shot' }

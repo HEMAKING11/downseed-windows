@@ -50,6 +50,18 @@ public partial class App : Application
     {
         // The first line in the log, before anything can return early: a launch that redirects to an open window
         // used to leave no trace at all, so a mode that never ran looked exactly like one that ran and wrote nothing.
+        // A file written synchronously, not a log line: if the process dies before anything flushes, this is the
+        // only evidence that OnLaunched was reached at all, and its absence says the opposite just as clearly.
+        try
+        {
+            if (ShotsDir is { Length: > 0 } markerDir)
+            {
+                System.IO.Directory.CreateDirectory(markerDir);
+                System.IO.File.WriteAllText(System.IO.Path.Combine(markerDir, "reached-onlaunched.txt"),
+                    "args=" + Environment.GetCommandLineArgs().Length);
+            }
+        }
+        catch { /* the marker is evidence, not a feature */ }
         Diag.Log("launch: args=" + Environment.GetCommandLineArgs().Length);
 
         var commandLine = Environment.GetCommandLineArgs();
