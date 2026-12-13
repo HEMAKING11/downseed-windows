@@ -79,6 +79,11 @@ public sealed class DownloadManager : IDownloadEngine
     /// difference between a rename that works on Windows and one that fails with a sharing violation.
     /// </summary>
     internal Action<Job>? BeforeCommitMove { get; set; }
+    /// <summary>
+    /// A test hook for the write-through before the rename. A disk that refuses the flush is not something a test can
+    /// arrange on a CI machine, and the row's ending for it is the thing being proved: this runs where the flush runs.
+    /// </summary>
+    internal Action<Job>? BeforeFlush { get; set; }
 
     /// <summary>
     /// Test seam: asked before every block of bytes is written to the part file, and any exception it returns
@@ -2482,6 +2487,7 @@ public sealed class DownloadManager : IDownloadEngine
         job.Saving = true;
         try
         {
+            BeforeFlush?.Invoke(job);
             part.Flush(true);
         }
         catch (IOException e) when (IsDiskFull(e))
@@ -2780,6 +2786,24 @@ public sealed class DownloadManager : IDownloadEngine
             job.SetNote("bad_copy_kept", Arabic.Say("bad_copy_kept", ("why", e.Why), ("folder", job.DestDir)));
             job.AutoAt = default;
             job.UserPaused = false;
+            Notify(job);
+            SaveNow(flush: true);
+            return;
+        }
+
+        // The bytes could not be written through to the disk. Nothing about the host is wrong, so the drop ladder is
+        // the wrong place for it: asking the same disk again on a rung it never climbs out of is a loop the person
+        // cannot stop, and it ended with the row never showing the sentence the catalogue has for this case. One
+        // attempt, then the row ends here, paused, bytes kept, with its own code and its own sentence; the press that
+        // tries again is the person's, and the ladder is left for sources that are not delivering.
+        if (e.Code == "flush_failed")
+        {
+            job.State = DownloadState.Paused;
+            job.UserPaused = false;
+            job.AutoAt = default;
+            job.RetryAt = default;
+            job.SetNote("flush_failed", Arabic.Say("flush_failed", ("folder", job.DestDir)));
+            Diag(job, "gave-up", "the bytes could not be flushed to the disk; stopped with them kept");
             Notify(job);
             SaveNow(flush: true);
             return;

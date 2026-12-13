@@ -151,6 +151,35 @@ public sealed class NoteValuesTests
         Assert.DoesNotContain("ثانية", ended.NoteValues["wait"]);
     }
 
+    [Fact]
+    public async Task A_flush_that_fails_ends_the_row_with_its_own_sentence_instead_of_retrying_for_ever()
+    {
+        // The disk refusing the write-through is not the host having a bad minute. Before this branch the code fell
+        // through to the drop ladder, so the row retried a failed flush for ever and never showed the sentence that
+        // exists for it - two faults in one: a loop the person cannot stop, and a message they never see.
+        var body = TestMedia.Mp4(mediaBytes: 32 * 1024);
+        await using var server = new FakeFileServer(body);
+        var folder = TestFolders.New("note-values-flush");
+        var queue = Path.Combine(folder, "queue.json");
+        await using var manager = new DownloadManager(new EngineSettings { Folder = folder, QueueFile = queue }, queue);
+        manager.BeforeFlush = _ => throw new IOException("no write-through on this disk");
+        await manager.StartAsync();
+
+        var row = await manager.AddAsync(new DownloadRequest { Url = server.UrlFor("film.mp4"), Title = "film", Folder = folder });
+        var ended = await WaitFor(manager, row.Id, r => r.State is DownloadState.Paused or DownloadState.Failed, 60);
+
+        Assert.Equal("flush_failed", ended.ReasonCode);
+        Assert.Equal(DownloadState.Paused, ended.State);        // ended, not waiting on a rung
+        Assert.Contains(folder, ended.ReasonArabic);            // its own sentence, naming the folder
+        Assert.Equal(folder, ended.NoteValues["folder"]);
+        Assert.Equal(body.Length, ended.BytesDone);             // the bytes are kept
+
+        await Task.Delay(1500);
+        var later = manager.Get(row.Id)!;
+        Assert.Equal("flush_failed", later.ReasonCode);         // and it stays ended
+        Assert.NotEqual(DownloadState.Retrying, later.State);
+    }
+
     private static async Task<DownloadRow> WaitFor(DownloadManager manager, string id, Func<DownloadRow, bool> match, int seconds)
     {
         var deadline = DateTime.UtcNow.AddSeconds(seconds);
