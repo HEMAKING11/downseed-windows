@@ -92,6 +92,9 @@ public static class Arabic
         // The page lists other servers for the same file. Drafted by the lane's owner for the copy pass.
         ["mirror_moved"] = "سيرفر {from} مش شغال (الملف مش موجود عليه). بنكمّل نفس الملف على {to}.",
         ["all_mirrors_tried"] = "جرّبنا {tried} سيرفرات للحلقة دي، ومفيش واحد فيهم عنده الملف.",
+        // A gate is not a failure: the file exists, one step past a check only a person can pass. Nothing here
+        // offers to open it, because that control is not decided yet.
+        ["needs_the_person"] = "الملف ده مش بينزل على طول من هنا؛ السيرفر بيطلب إن حد يفتح اللينك وينزّله بنفسه",
         ["range_restart_cost"] =
             "رفض الخادم استكمال هذا الملف مرتين، فتوقف التحميل ولم يُعد المحاولة: {have} محفوظة على القرص، والبدء من الأول يمسحها. «استئناف» يعيد المحاولة",
         ["range_lost_spent"] =

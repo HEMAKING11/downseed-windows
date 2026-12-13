@@ -100,6 +100,9 @@ internal sealed class Job
     public int MirrorCount { get; set; }
     /// <summary>The page's own name for the server the row is on.</summary>
     public string MirrorLabel { get; set; } = "";
+    /// <summary>The address a person has to open when the row stopped at a gate, and the page's name for it.</summary>
+    public string ManualUrl { get; set; } = "";
+    public string ManualLabel { get; set; } = "";
     /// <summary>The extension the file must land with, resolved from the address or the content type.</summary>
     public string Extension { get; set; } = "";
     /// <summary>What the server called the body. Only used to name the file when the address has no suffix.</summary>
@@ -312,7 +315,10 @@ internal sealed class Job
 
     public bool CanPause => State is DownloadState.Queued or DownloadState.Running or DownloadState.Retrying
         && !Saving && !ForceSingle;
-    public bool CanResume => State is DownloadState.Paused or DownloadState.Failed && !RestoreFailed;
+    // A row waiting on a person is not waiting on a press: the press it needs is on the site's own page, which this
+    // build does not offer, so resuming it would only walk the same gates again and end in the same sentence.
+    public bool CanResume => State is DownloadState.Paused or DownloadState.Failed && !RestoreFailed
+                             && NoteCode != "needs_the_person";
 
     /// <summary>
     /// Whether the bytes already on the disk can be continued, as opposed to whether the row can be started again.
@@ -405,6 +411,8 @@ internal sealed class Job
             Stalled = Stalled,
             WaitingOnClock = State == DownloadState.Paused && AutoAt != default,
             RetryInSeconds = retryInSeconds,
+            ManualUrl = ManualUrl,
+            ManualLabel = ManualLabel,
             Integrity = Integrity,
             Verified = Verified,
             CanPause = CanPause,

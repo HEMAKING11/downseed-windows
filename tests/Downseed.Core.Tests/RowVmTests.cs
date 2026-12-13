@@ -602,3 +602,51 @@ public class WalkAndCountdownTests
         Assert.True(second is null || second < first, $"expected a smaller number, got {second} after {first}");
     }
 }
+
+/// <summary>
+/// What the person reads on a row that stopped at a gate. The row says the file needs them; it never says the
+/// servers were tried, in either language.
+/// </summary>
+public class ManualGateRowWordsTests
+{
+    private static DownloadRowVm Vm(UiLanguage language) => new(new DownloadRow
+    {
+        Id = "g1",
+        Title = "فيلم",
+        Quality = "1080p",
+        State = DownloadState.Paused,
+        StatusKey = "paused",
+        ReasonCode = "needs_the_person",
+        ReasonArabic = "الملف ده مش بينزل على طول من هنا؛ السيرفر بيطلب إن حد يفتح اللينك وينزّله بنفسه",
+        ManualUrl = "https://gate.example/landing/7",
+        ManualLabel = "File-Up",
+        CanResume = false,
+    }, new Text(language));
+
+    [Fact]
+    public void Arabic_says_the_file_needs_the_person_and_not_that_servers_were_tried()
+    {
+        var words = Vm(UiLanguage.Arabic).ReasonText;
+        Assert.Contains("وينزّله", words);
+        Assert.DoesNotContain("جرّبنا", words);
+        Assert.DoesNotContain("سيرفرات", words);
+    }
+
+    [Fact]
+    public void English_says_the_same_thing_and_never_mentions_trying_servers()
+    {
+        var words = Vm(UiLanguage.English).ReasonText;
+        Assert.Contains("by hand", words);
+        Assert.DoesNotContain("tried", words, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("every server", words, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void The_row_offers_no_press_because_the_press_it_needs_is_not_in_this_build()
+    {
+        var vm = Vm(UiLanguage.Arabic);
+        Assert.False(vm.ShowResume);
+        Assert.False(vm.ShowRetry);
+        Assert.Equal("https://gate.example/landing/7", vm.Row.ManualUrl);
+    }
+}

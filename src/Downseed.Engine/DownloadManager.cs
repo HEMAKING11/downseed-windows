@@ -2891,6 +2891,26 @@ public sealed class DownloadManager : IDownloadEngine
             return;
         }
 
+        // A walk that stopped at a gate is not a failed download and not an exhausted list of servers: it is a file
+        // one step past a check only a person can pass. The row stops here, keeps whatever it has, says the one
+        // sentence that is true, and keeps the address it would hand over if the window ever offers one.
+        if (e is NeedsThePersonException gate)
+        {
+            job.State = DownloadState.Paused;
+            job.NoteCode = "needs_the_person";
+            job.NoteWhy = e.Why;
+            job.NoteSentence = Arabic.Sentence("needs_the_person");
+            job.ManualUrl = gate.Url;
+            job.ManualLabel = gate.Label;
+            job.UserPaused = false;
+            job.AutoAt = default;
+            job.RetryAt = default;
+            Diag(job, "manual-gate", "the walk stopped at a server only the person can finish");
+            Notify(job);
+            SaveNow(flush: true);
+            return;
+        }
+
         // A page that could not be read is not a page that has no link. On the link ladder this row would spend
         // its one refresh, then its link passes, and end saying the file is gone while the site never answered.
         if (e is PageUnreadableException)
@@ -3197,6 +3217,11 @@ public sealed class DownloadManager : IDownloadEngine
         // the reason the site gave.
         if (fresh.Outcome == LinkOutcome.PageUnreadable)
             throw new PageUnreadableException(fresh.Message.Length > 0 ? fresh.Message : "the page could not be read");
+        // No link we can fetch, and one only a person can finish. Retrying the walk cannot change that, and calling it
+        // a failure would tell the row the download went wrong when the file is one hand's work away.
+        if (fresh.Outcome == LinkOutcome.NeedsThePerson)
+            throw new NeedsThePersonException(fresh.ManualUrl, fresh.ManualLabel,
+                fresh.Message.Length > 0 ? fresh.Message : "the server answers with a check meant for a person");
         var url = fresh.Outcome == LinkOutcome.Found ? fresh.Url : "";
         if (string.IsNullOrWhiteSpace(url))
             throw new NoLinkException("no_link", "الصفحة لا تحمل رابط تحميل بعد");

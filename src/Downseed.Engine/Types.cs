@@ -243,6 +243,15 @@ public sealed record DownloadRow
     /// </summary>
     public int? RetryInSeconds { get; init; }
 
+    /// <summary>
+    /// The address a person has to open, when the row stopped at a server only they can finish. Empty on every other
+    /// row. Nothing renders it yet: a control for it is not decided, and the row says the sentence only.
+    /// </summary>
+    public string ManualUrl { get; init; } = "";
+
+    /// <summary>The page's own name for that server, empty when the page did not name it.</summary>
+    public string ManualLabel { get; init; } = "";
+
     public string FinalPath { get; init; } = "";
     public string Folder { get; init; } = "";
     public string PosterUrl { get; init; } = "";
@@ -289,6 +298,12 @@ public enum LinkOutcome
     NoLink,
     /// <summary>The page could not be read: a refusal, a challenge, a timeout, or an answer that is not a page.</summary>
     PageUnreadable,
+    /// <summary>
+    /// The page carries no link the app can fetch, and it does carry one only a person can finish - a server that
+    /// answers with a check meant for a human. Not a failure and not "no link": the file exists, one step past a
+    /// gate, and the person is the only one who can take that step.
+    /// </summary>
+    NeedsThePerson,
 }
 
 /// <summary>One answer from <see cref="ILinkResolver"/>, with the reason when there is no link.</summary>
@@ -297,6 +312,17 @@ public sealed record LinkLookup(LinkOutcome Outcome, string Url, string Message)
     public static LinkLookup Found(string url) => new(LinkOutcome.Found, url, "");
     public static LinkLookup NoLink(string message) => new(LinkOutcome.NoLink, "", message);
     public static LinkLookup Unreadable(string message) => new(LinkOutcome.PageUnreadable, "", message);
+
+    /// <summary>
+    /// No link the app can fetch, and one that only a person can finish. <see cref="ManualUrl"/> is the address that
+    /// lands on that page - the address itself, not the wrapper in front of it - and <see cref="ManualLabel"/> is the
+    /// page's own name for the server, which is the only name we are allowed to print.
+    /// </summary>
+    public static LinkLookup Manual(string url, string label, string message) =>
+        new(LinkOutcome.NeedsThePerson, "", message) { ManualUrl = url, ManualLabel = label };
+
+    public string ManualUrl { get; init; } = "";
+    public string ManualLabel { get; init; } = "";
 }
 
 public interface IDownloadEngine : IAsyncDisposable

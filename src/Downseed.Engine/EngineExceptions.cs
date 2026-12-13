@@ -108,6 +108,23 @@ internal sealed class CanceledSignal : Exception
 /// page. This is neither "the page has no link" nor the file being gone, and it takes the drop ladder, not the
 /// link ladder, because asking the same page again on the link ladder ends with the row saying the file is gone.
 /// </summary>
+/// <summary>
+/// The walk stopped at a server only a person can finish. It carries the address to hand over, because the row that
+/// ends here is the one place that address is known.
+/// </summary>
+internal sealed class NeedsThePersonException : EngineException
+{
+    public NeedsThePersonException(string url, string label, string why)
+        : base("needs the person", "needs_the_person", why)
+    {
+        Url = url;
+        Label = label;
+    }
+
+    public string Url { get; }
+    public string Label { get; }
+}
+
 internal sealed class PageUnreadableException : EngineException
 {
     public PageUnreadableException(string why) : base("page unreadable: " + why, "page_unreadable", why) { }

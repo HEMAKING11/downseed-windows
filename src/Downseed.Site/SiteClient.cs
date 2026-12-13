@@ -110,6 +110,9 @@ public sealed class SiteClient : ISiteClient, ILinkResolver, IMirrorSource, IDis
         {
             MirrorOutcome.Found when walked.Offer is not null => LinkLookup.Found(walked.Offer.DirectUrl),
             MirrorOutcome.Exhausted => LinkLookup.NoLink(walked.Message),
+            // A gate is neither a missing link nor an unreadable page: it is the answer, and it carries the address a
+            // person would open. Reporting it as unreadable would send the row round the retry ladder for nothing.
+            MirrorOutcome.NeedsThePerson => LinkLookup.Manual(walked.ManualUrl, walked.ManualLabel, walked.Message),
             _ => LinkLookup.Unreadable(walked.Message),
         };
     }

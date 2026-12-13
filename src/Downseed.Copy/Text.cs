@@ -559,7 +559,8 @@ public sealed class Text
         // MAIN'S WORDING, NOT HEMA'S, and on the copy list: the engine fills its own Arabic sentence for these two,
         // and there is no filled English one to hand, so the English line says the same thing without the values.
         "reason.mirror_moved" => "The server that had this file is not working. Continuing the same file on the next one.",
-        "reason.all_mirrors_tried" => "Every server the page lists was tried, and none of them has this file.",
+        "reason.all_mirrors_tried" => "We tried the servers the page lists for this episode, and none of them has the file.",
+        "reason.needs_the_person" => "This file does not download directly from here; it has to be opened and downloaded by hand.",
         "reason.refused" => "The site refused the request.",
         "reason.network" => "The connection dropped.",
         _ => key,
