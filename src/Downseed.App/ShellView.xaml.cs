@@ -486,6 +486,9 @@ public sealed partial class ShellView : UserControl
         ToolTipService.SetToolTip(QualityBox, _text["quality.more"]);
         UpdateFolderLine();
         AboutLine.Text = VersionLine();
+        // The same line into the log, so a job can compare it with the commit it checked out instead of trusting
+        // a picture of the settings page.
+        Diag.Log("about: " + AboutLine.Text);
         AdvancedHeader.Text = _text["settings.advanced"];
         AdvancedWarning.Text = _text["settings.advancedWarning"];
         FolderText.Text = _settings.Folder;

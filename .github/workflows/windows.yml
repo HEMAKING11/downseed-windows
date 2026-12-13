@@ -417,6 +417,21 @@ jobs:
           $log = Join-Path $env:TEMP 'downseed-shot.log'
           if (Test-Path $log) { Copy-Item $log (Join-Path $dir 'shot.log'); Get-Content $log | Write-Host }
 
+      - name: The version line names the commit this build came from
+        shell: pwsh
+        run: |
+          # The app prints its own version line into its log at startup; this compares that line with the commit
+          # this job checked out. A version line that names a different commit is worse than no version line.
+          $sha = (git rev-parse --short HEAD).Trim()
+          $log = Join-Path $env:TEMP 'downseed-shot.log'
+          if (-not (Test-Path $log)) { throw 'no app log to read the version line from' }
+          $line = Get-Content $log | Where-Object { $_ -match 'about: ' } | Select-Object -Last 1
+          if (-not $line) { throw 'the app never printed its version line' }
+          Write-Host ("the app said: {0}" -f $line)
+          Write-Host ("the checkout is: {0}" -f $sha)
+          if ($line -notmatch [regex]::Escape($sha)) { throw 'the version line does not name the commit it was built from' }
+          Write-Host 'the version line and the checkout name the same commit'
+
       - name: Folder picker diagnosis
         continue-on-error: true
         shell: pwsh

@@ -1324,7 +1324,14 @@ public sealed class DownloadManager : IDownloadEngine
             job.LastByteAt = now;
             job.LastProgressAt = now;
             if (job.WaitingFirstByte) job.WaitingFirstByte = false;
-            if (job.Stalled) job.Stalled = false;
+            if (job.Stalled)
+            {
+                // The word has to clear itself the moment a byte lands. A state the engine stops holding but never
+                // republishes is a row that keeps saying «الاتصال واقف» after the connection came back, which is
+                // worse than never saying it at all.
+                job.Stalled = false;
+                Notify(job);
+            }
         }
         else if ((now - job.LastByteAt).TotalSeconds >= StallVisible && !job.Stalled)
         {
