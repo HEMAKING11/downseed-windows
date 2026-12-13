@@ -14,7 +14,24 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  gates:
+    # Every mode passes the same three gates before anything builds. A gate that lives in a mode nobody dispatches
+    # is the same as no gate: a hardcoded Arabic literal survived four activation runs that way.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: The three static gates
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/bind-check.py .
+          python3 tools/style-check.py
+          python3 tools/a11y-check.py .
+          python3 tools/a11y-check.py . --fixtures-only
+
   activation:
+    needs: gates
     # The link-handoff smoke: a second launch fills the box, nothing is requested before the press, the press
     # saves the exact bytes of an embedded MP4, and Keep leaves the person's own words alone. Loopback only.
     if: ${{ inputs.mode == 'activation' }}
@@ -122,6 +139,7 @@ jobs:
           if-no-files-found: error
 
   build:
+    needs: gates
     # Every live step lives in this job; a mode dispatch never reaches it.
     if: ${{ inputs.mode == '' }}
     runs-on: windows-latest
