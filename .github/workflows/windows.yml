@@ -224,75 +224,15 @@ jobs:
           $dir = Join-Path $env:GITHUB_WORKSPACE 'shots\announce'
           New-Item -ItemType Directory -Force -Path $dir | Out-Null
           $env:DOWNSEED_DIAG = $dir
-          Add-Type -AssemblyName UIAutomationClient
-          Add-Type -AssemblyName UIAutomationTypes
 
-          # A scriptblock delegate is not reliably marshalled into this API, so the handler is compiled C# that
-          # keeps its own reference to the delegate and its own list of what arrived.
-          $src = @'
-          using System;
-          using System.Windows.Automation;
+          dotnet build tools/AnnounceProbe/AnnounceProbe.csproj -c Release --nologo
+          if ($LASTEXITCODE -ne 0) { throw "the probe did not build (exit $LASTEXITCODE)" }
 
-          public static class LiveRegionProbe
-          {
-              // A fixed array rather than a generic list: -ReferencedAssemblies replaces PowerShell 7's default
-              // reference set, so System.Collections.Generic is not there to use.
-              public static readonly string[] Seen = new string[16];
-              public static int Count;
-              private static AutomationEventHandler _handler;
-              private static AutomationElement _root;
-
-              public static bool Attach(int pid)
-              {
-                  var condition = new PropertyCondition(AutomationElement.ProcessIdProperty, pid);
-                  for (var i = 0; i < 100 && _root == null; i++)
-                  {
-                      System.Threading.Thread.Sleep(200);
-                      _root = AutomationElement.RootElement.FindFirst(TreeScope.Children, condition);
-                  }
-                  if (_root == null) return false;
-                  _handler = (sender, args) =>
-                  {
-                      string name = "";
-                      try { name = sender.Current.Name; } catch { }
-                      lock (Seen)
-                      {
-                          if (Count < Seen.Length) Seen[Count++] = args.EventId.ProgrammaticName + " name=" + name;
-                      }
-                  };
-                  Automation.AddAutomationEventHandler(
-                      AutomationElement.LiveRegionChangedEvent, _root, TreeScope.Subtree, _handler);
-                  return true;
-              }
-
-              public static void Detach()
-              {
-                  if (_root != null && _handler != null)
-                  {
-                      Automation.RemoveAutomationEventHandler(
-                          AutomationElement.LiveRegionChangedEvent, _root, _handler);
-                  }
-              }
-          }
-          '@
-          # -ReferencedAssemblies replaces PowerShell's default set rather than adding to it, so everything the
-          # session already has is passed back in alongside the two automation assemblies.
-          $refs = @([System.AppDomain]::CurrentDomain.GetAssemblies() |
-            Where-Object { -not $_.IsDynamic -and $_.Location } |
-            ForEach-Object { $_.Location }) +
-            @([System.Windows.Automation.Automation].Assembly.Location,
-              [System.Windows.Automation.AutomationElement].Assembly.Location) |
-            Select-Object -Unique
-          Add-Type -TypeDefinition $src -ReferencedAssemblies $refs
-
-          $exe = (Resolve-Path publish\Downseed.exe).Path
-          $p = Start-Process -FilePath $exe -ArgumentList @('--shot', 'announce', '--shots', $dir, '--lang', 'ar') -PassThru
-          if (-not [LiveRegionProbe]::Attach($p.Id)) { $p.Kill(); throw 'the window never appeared to a UIA client' }
-          Write-Host 'listening for LiveRegionChanged'
-
-          if (-not $p.WaitForExit(120000)) { $p.Kill(); throw 'the announce run did not finish' }
-          Start-Sleep -Milliseconds 600
-          [LiveRegionProbe]::Detach()
+          $probe = (Resolve-Path 'tools\AnnounceProbe\bin\Release\net8.0-windows\AnnounceProbe.exe').Path
+          $app = (Resolve-Path 'publish\Downseed.exe').Path
+          # The probe starts the app, attaches to its window and counts the events a screen reader would receive.
+          & $probe $app --expect 2 -- --shot announce --shots $dir --lang ar
+          $probeExit = $LASTEXITCODE
 
           $log = Join-Path $dir 'downseed-shot.log'
           if (Test-Path $log) {
@@ -300,11 +240,7 @@ jobs:
           } else {
             Write-Host 'no app log written'
           }
-          $seen = [LiveRegionProbe]::Seen
-          $count = [LiveRegionProbe]::Count
-          Write-Host ("live region events observed: {0}" -f $count)
-          for ($i = 0; $i -lt $count; $i++) { Write-Host ("  " + $seen[$i]) }
-          if ($count -ne 2) { throw "expected two announcements for two changes, observed $count" }
+          if ($probeExit -ne 0) { throw "the live region proof did not hold (probe exit $probeExit)" }
 
   build:
     # A shots or engine-tests dispatch must not also buy the full build: one dispatch, one job.
