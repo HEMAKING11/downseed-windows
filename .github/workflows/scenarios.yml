@@ -27,6 +27,9 @@ on:
       focus:
         description: 'yes to run only the named engine fixtures and the two save-path window scenarios, no live site'
         default: 'no'
+      episode:
+        description: 'an episode page for the server probe; empty to discover three from the site'
+        default: ''
 
 concurrency:
   group: scenarios-${{ github.ref }}
@@ -150,7 +153,7 @@ jobs:
         if: ${{ inputs.only == 'servers' }}
         shell: pwsh
         run: |
-          & 'tests\Downseed.Scenarios\live-servers.ps1' -OutDir 'scenario-out'
+          & 'tests\Downseed.Scenarios\live-servers.ps1' -OutDir 'scenario-out' -EpisodeUrl '${{ inputs.episode }}'
 
       - name: Every scenario, in order, one list
         if: ${{ inputs.only != 'servers' }}
