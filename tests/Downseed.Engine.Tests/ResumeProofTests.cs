@@ -102,7 +102,20 @@ public sealed class ResumeProofTests
         // (b) The press starts the file again from zero, and the bytes that were there are gone: the server now
         // serves a different file of the same length, and that is what lands.
         server.ServeInstead(second);
-        await Task.Delay(500);   // the stopped run's last block is still being written by the server
+        // The stopped run's last block is still being written by the server, and on Windows that keeps succeeding
+        // for a while after the client has closed its side: a fixed pause is a guess, and on a slow runner the guess
+        // was short by eight blocks, which the counter then charged to the press. So: wait until nothing is in flight
+        // and the count has stopped moving, then zero it, and what is measured afterwards is the press's own.
+        long quietAt = -1;
+        var quietBy = DateTime.UtcNow.AddSeconds(30);
+        while (DateTime.UtcNow < quietBy)
+        {
+            long now = Interlocked.Read(ref server.BodyBytesServed);
+            if (server.InFlight == 0 && now == quietAt) break;
+            quietAt = now;
+            await Task.Delay(200);
+        }
+        Assert.Equal(0, server.InFlight);
         server.Reset();
         await two.ResumeAsync(id);
 
@@ -122,7 +135,14 @@ public sealed class ResumeProofTests
         Assert.True(final.Length > 0, "the press never landed the file");
 
         lock (server.Starts) Assert.Contains(-1, server.Starts);   // no Range header: a whole-file fetch
-        Assert.Equal(second.Length, Interlocked.Read(ref server.BodyBytesServed));   // the whole file, not the rest
+        long served = Interlocked.Read(ref server.BodyBytesServed);
+        int starts;
+        lock (server.Starts) starts = server.Starts.Count;
+        // One whole file per request, and nothing else: a restart that took the rest instead of the whole would not add
+        // up to that, and bytes no request asked for are bandwidth the person pays for.
+        Assert.True(served == second.Length * starts,
+            $"the press served {served} body bytes over {starts} whole-file request(s) for a {second.Length}-byte"
+            + $" file (in flight {server.InFlight}); the bytes must be exactly one whole file per request");
         var landed = await File.ReadAllBytesAsync(final);
         Assert.Equal(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(second)),
                      Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(landed)));
@@ -186,6 +206,14 @@ public sealed class ResumeProofTests
         public List<(long Start, long End)> AfterCut { get; } = new();
         /// <summary>Every body byte this server wrote for the file, probes excluded.</summary>
         public long BodyBytesServed;
+        private int _inFlight;
+        /// <summary>
+        /// Requests this server is still writing. A write to a socket the client has already closed keeps succeeding
+        /// for a while - Windows accepts a good deal of it before it reports the reset - so bytes land in the counter
+        /// after the run that asked for them has stopped. That is the server's own tail, not the next row's request,
+        /// and a measurement that wants to be about the next row has to wait for this to be zero.
+        /// </summary>
+        public int InFlight => Volatile.Read(ref _inFlight);
 
         /// <summary>Start counting again, for the part of a run a test wants to measure on its own.</summary>
         public void Reset()
@@ -218,6 +246,7 @@ public sealed class ResumeProofTests
         {
             var req = ctx.Request;
             var res = ctx.Response;
+            Interlocked.Increment(ref _inFlight);
             try
             {
                 var range = req.Headers["Range"] ?? "";
@@ -312,6 +341,10 @@ public sealed class ResumeProofTests
             catch (Exception)
             {
                 try { res.Abort(); } catch { /* client gone */ }
+            }
+            finally
+            {
+                Interlocked.Decrement(ref _inFlight);
             }
         }
 
