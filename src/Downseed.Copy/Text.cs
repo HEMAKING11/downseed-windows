@@ -301,6 +301,11 @@ public sealed class Text
         "reason.bad_file_stuck" => "امسح الملف القديم اللي بنفس الاسم في {folder} ({path}) وجرّب تاني. {reason}",
         "reason.part_delete_failed" => "التحميل اتلغى، والبايتات لسه في {folder} ومقدرناش نمسحها. امسحها بنفسك ({why}).",
         "reason.mirror_moved" => "الملف اتنقل من {from} لـ{to}، والبايتات اللي نزلت محفوظة.",
+        "reason.all_mirrors_tried" => "جرّبنا كل السيرفرات ({tried}) ومفيش واحد فيهم نزّل الملف. جرّب تاني بعد شوية.",
+        "reason.host_asked_wait" => "السيرفر بيطلب منك تستنى {wait} الأول، وبعدها ينفع تنزّله. جرّب تاني بعد كده.",
+        "reason.host_asked_long" => "السيرفر بيطلب استنى {wait}، وده أطول من اللي بنستنى. افتحه في المتصفح أو جرّب بعدين.",
+        "reason.range_restart_cost" => "مش هينفع يكمّل من مكانه. البدء من الأول معناه تنزيل {have} تاني. جرّب تاني.",
+        "reason.retarget_folder_unusable" => "الفولدر اللي اخترته مش صالح للتحميل ده ({folder}). اختار فولدر تاني.",
         _ => key,
     };
 
@@ -542,13 +547,9 @@ public sealed class Text
         "reason.busy" => "The site is refusing requests right now. It retries on its own in a moment.",
         "reason.cancel_too_late" => "The file arrived before the cancel did, so it was kept and nothing was thrown away.",
         "reason.cancel_missed" => "The cancel arrived after the file had started saving, so nothing was cancelled. The file is in your download folder, and you can delete it here if you did not want it.",
-        "reason.host_asked_wait" => "The site asked to wait a while before the next request. The download is kept and resumes on its own after that.",
-        "reason.host_asked_long" => "The site asked to wait a long time before the next request. The download is kept and will not resume by itself; press Resume after that.",
-        "reason.range_restart_cost" => "The server refused to continue this file twice, so the download stopped and will not retry: the bytes already saved are on disk, and starting over would erase them. Resume tries again.",
         "reason.range_lost_spent" => "The server refused to continue this file twice, so the download stopped and will not retry. Nothing of the file is left on disk, and starting over needs your press.",
         "reason.restart_not_allowed" => "This download cannot be restarted now: it is running or already finished. Stop it first, then try again.",
         "reason.interrupted" => "It was interrupted mid-download, not by you. Press Continue and it carries on from what was saved.",
-        "reason.retarget_folder_unusable" => "That folder cannot be used: it cannot be created or written to. The download stayed as it was.",
         "reason.retarget_not_allowed" => "This download's folder cannot be changed: only a stopped download whose folder was unusable, and which has downloaded nothing, can be moved.",
         "reason.retarget_not_saved" => "The download list could not be written to disk, so the folder was not changed. The download stayed as it was.",
         "reason.ceiling_spent" => "Every wait has been spent and the link is still refused. The bytes are kept.",
@@ -596,7 +597,6 @@ public sealed class Text
         "reason.file_changed" => "The file changed on the server, so the download started again from the beginning.",
         // MAIN'S WORDING, NOT HEMA'S, and on the copy list: the engine fills its own Arabic sentence for these two,
         // and there is no filled English one to hand, so the English line says the same thing without the values.
-        "reason.all_mirrors_tried" => "We tried the servers the page lists for this episode, and none of them has the file.",
         "reason.needs_the_person" => "Not direct from here; open the link and download it yourself.",
         "reason.refused" => "The site refused the request.",
         "reason.network" => "The connection dropped.",
@@ -621,6 +621,11 @@ public sealed class Text
         "reason.bad_file_stuck" => "Delete the old file with that name in {folder} ({path}) and try again. {reason}",
         "reason.part_delete_failed" => "The download was cancelled and its bytes are still in {folder}; I could not remove them. Delete them yourself ({why}).",
         "reason.mirror_moved" => "The file moved from {from} to {to}; the bytes already downloaded are kept.",
+        "reason.all_mirrors_tried" => "Every server was tried ({tried}) and none of them served the file. Try again in a while.",
+        "reason.host_asked_wait" => "The server asks you to wait {wait} first, then it can be downloaded. Try again after that.",
+        "reason.host_asked_long" => "The server wants a wait of {wait}, longer than we will hold. Open it in a browser, or try later.",
+        "reason.range_restart_cost" => "It cannot resume from where it stopped. Starting over means downloading {have} again. Try again.",
+        "reason.retarget_folder_unusable" => "The folder you picked cannot be used for this download ({folder}). Pick another folder.",
         _ => key,
     };
 }
