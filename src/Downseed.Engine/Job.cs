@@ -83,6 +83,15 @@ internal sealed class Job
     public JobMode Mode { get; set; } = JobMode.Pending;
     public List<Chunk> Chunks { get; set; } = new();
     public long BytesDone { get; set; }
+    /// <summary>
+    /// How far this download is known to have got, as the queue record remembers it. Separate from
+    /// <see cref="BytesDone"/> on purpose: the record is the only memory of where a download got to, and a row
+    /// that comes back from a restart has no chunk plan to rebuild its watermark from, so BytesDone comes back
+    /// zero while the bytes are still sitting in the part file. Restoring must not write that zero over the
+    /// record. It is lowered only where the bytes are really gone - the part was dropped, it was missing, or the
+    /// download started its part again from zero - never merely because a row cannot be continued yet.
+    /// </summary>
+    public long RecordedBytes { get; set; }
     public long ExpectedSize { get; set; }
     public long SizeTolerance { get; set; }
 

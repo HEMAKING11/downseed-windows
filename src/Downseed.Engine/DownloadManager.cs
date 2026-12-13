@@ -413,6 +413,9 @@ public sealed class DownloadManager : IDownloadEngine
         job.LastSpeed = r.LastSpeed;
         job.CompletedAt = r.CompletedAt;
         job.PartPath = r.Part ?? "";
+        // Where the record says this download got to. Kept apart from the row's watermark: the restore may not
+        // be able to rebuild the watermark, but it must not lose the fact either.
+        job.RecordedBytes = Math.Max(0, r.Bytes);
         // A record written by an older build named its part after the title alone, which two rows of the same
         // title shared. Bytes in a part that is not this job's own are not this file's bytes, so the path is
         // dropped and the row starts its part again under its own name instead of resuming someone else's.
@@ -430,6 +433,7 @@ public sealed class DownloadManager : IDownloadEngine
                     job.PartPath = "";
                     job.Chunks = new List<Chunk>();
                     job.BytesDone = 0;
+                    job.RecordedBytes = 0;
                     // And the old file goes with it: a part nothing owns is a file that would sit in his folder
                     // for ever, holding the space of a download that will never continue.
                     TryDelete(orphan);
@@ -481,11 +485,24 @@ public sealed class DownloadManager : IDownloadEngine
         if (!resumable && string.Equals(r.Mode, "single", StringComparison.OrdinalIgnoreCase))
             job.Mode = JobMode.Single;
 
+        // The number is only kept while the bytes it names are really there. A single-connection record has no
+        // chunk plan, so nothing above would notice a part that was deleted or cut short - and a record that
+        // outlived its part is worse than the zero this fix removes, because a dialog would promise a
+        // continuation from a file that is not on the disk.
+        if (job.RecordedBytes > 0)
+        {
+            long? onDisk = job.PartPath.Length > 0 ? LengthOnDisk(job.PartPath) : null;
+            if (onDisk is null || onDisk.Value < job.RecordedBytes) job.RecordedBytes = 0;
+        }
+
         if (job.RestoreFailed)
         {
             job.State = DownloadState.Failed;
             job.NoteCode = "restore_missing";
             job.NoteWhy = job.PartPath;
+            // The part this row needs is not on the disk, so the number goes with it: a record that kept it
+            // would let a later build promise a continuation from a file that is not there.
+            job.RecordedBytes = 0;
         }
         else
         {
@@ -1844,6 +1861,9 @@ public sealed class DownloadManager : IDownloadEngine
             job.TotalEstimated = false;
             job.Chunks = new List<Chunk>();
             job.BytesDone = 0;
+            // The part is about to be written from byte zero, so what the record remembered is no longer on the
+            // disk. Dropping the number here, and only here on this path, is what keeps it from outliving the bytes.
+            job.RecordedBytes = 0;
             if (job.PartPath.Length == 0) job.PartPath = PartFileName(job);
             return OpenPart(job, truncate: true);
         }
@@ -1859,6 +1879,7 @@ public sealed class DownloadManager : IDownloadEngine
         job.TotalEstimated = false;
         job.Chunks = ChunkPlan.Plan(total!.Value, job.Connections);
         job.BytesDone = 0;
+        job.RecordedBytes = 0;   // a fresh preallocated part: the bytes the record remembered are gone with it
         if (job.PartPath.Length == 0) job.PartPath = PartFileName(job);
         return OpenPart(job, truncate: true, length: total.Value);
     }
@@ -1884,6 +1905,9 @@ public sealed class DownloadManager : IDownloadEngine
     {
         job.Chunks = new List<Chunk>();
         job.BytesDone = 0;
+        // Called only where the bytes themselves are being given up on - a part that belongs to a version the
+        // server no longer has, or a person asking to start over. The record's number goes with them.
+        job.RecordedBytes = 0;
         job.ChunkHashes.Clear();
     }
 
