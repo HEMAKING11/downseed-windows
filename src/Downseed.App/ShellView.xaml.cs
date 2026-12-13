@@ -2343,6 +2343,29 @@ public sealed partial class ShellView : UserControl
     /// ignored the person. A row the person paused stays paused and the line says so; a row that cannot run is
     /// removed and added again; a failed row is retried.
     /// </summary>
+    /// <summary>
+    /// Bring the row a press landed on into view. The series path has scrolled to its first new row since the critic
+    /// named this; the single press did not, so on a machine that has downloaded before the new row appeared below a
+    /// screenful of finished ones while the view stayed exactly where it was - the dialog closed, the list looked
+    /// unchanged, and the press read as if it had done nothing. The row may arrive a poll after the press, so this
+    /// looks for it a few times rather than once.
+    /// </summary>
+    private async void BringIntoViewSoon(string id)
+    {
+        for (var attempt = 0; attempt < 10; attempt++)
+        {
+            var row = _rows.FirstOrDefault(r => r.Id == id);
+            if (row is not null)
+            {
+                try { RowsList.ScrollIntoView(row); }
+                catch (Exception ex) { Diag.Log("press: scroll failed " + ex.GetType().Name); }
+                return;
+            }
+            await Task.Delay(120);
+        }
+        Diag.Log("press: the row never appeared in the list");
+    }
+
     private async Task<DownloadRow?> EnqueueAsync(DownloadRequest request)
     {
         var wanted = string.IsNullOrWhiteSpace(request.Folder) ? _settings.Folder : request.Folder;
@@ -2380,6 +2403,7 @@ public sealed partial class ShellView : UserControl
                     BatchNote.Text = _text["press.alreadyPaused"];
                     BatchNote.Visibility = Visibility.Visible;
                     Say(BatchNote);
+                    BringIntoViewSoon(existing.Id);
                     return existing;
                 }
                 if (early == PressOutcome.Retarget)
@@ -2414,6 +2438,7 @@ public sealed partial class ShellView : UserControl
         }
 
         var row = await _engine.AddAsync(request);
+        BringIntoViewSoon(row.Id);
         // The engine's answer, asked before the press and reported after it: New, RetargetsBlockedRow, or the row
         // it named. Nothing here is the window's guess, so the line cannot say one thing while the queue does
         // another. The one case worth naming separately is a plan that named one row and a press that landed on
