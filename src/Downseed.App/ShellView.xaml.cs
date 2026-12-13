@@ -624,6 +624,27 @@ public sealed partial class ShellView : UserControl
     }
 
     /// <summary>
+    /// A finished file opens on a double click, the way every list of files does. The screen whose whole purpose is
+    /// opening files had only a right-click menu, which is a route a person has to be told about.
+    /// </summary>
+    private void FileRow_DoubleTapped(object sender, Microsoft.UI.Xaml.Input.DoubleTappedRoutedEventArgs e)
+    {
+        if (sender is FrameworkElement element && element.DataContext is CompletedRowVm row) OpenCompleted(row);
+    }
+
+    /// <summary>The keyboard's version of that double click: Enter on the focused file opens it.</summary>
+    private void FilesList_KeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
+    {
+        if (e.Key != Windows.System.VirtualKey.Enter) return;
+        // The list does not select (SelectionMode None), so the row comes from whatever inside it has the focus.
+        if (e.OriginalSource is FrameworkElement element && element.DataContext is CompletedRowVm row)
+        {
+            OpenCompleted(row);
+            e.Handled = true;
+        }
+    }
+
+    /// <summary>
     /// The menu on a finished file: open it, show where it is, copy its path. Nothing here deletes - a finished
     /// file is the person's, and the list is a record, not a place to throw things away from.
     /// </summary>

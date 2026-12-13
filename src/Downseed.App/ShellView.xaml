@@ -313,6 +313,7 @@
             </StackPanel>
 
             <ListView x:Name="FilesList" ItemsSource="{x:Bind Completed, Mode=OneWay}" SelectionMode="None"
+                      KeyDown="FilesList_KeyDown"
                       IsItemClickEnabled="True" ItemClick="FilesList_ItemClick"
                       Background="Transparent" BorderThickness="0" Padding="0">
               <ListView.ItemContainerStyle>
@@ -327,6 +328,7 @@
                 <DataTemplate x:DataType="core:CompletedRowVm">
                   <Border Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}" BorderThickness="1"
                           CornerRadius="8" Padding="12,8" RightTapped="FileRow_RightTapped"
+                          DoubleTapped="FileRow_DoubleTapped"
                           AutomationProperties.Name="{x:Bind AccessibleName}">
                     <Grid ColumnSpacing="16">
                       <Grid.ColumnDefinitions>
