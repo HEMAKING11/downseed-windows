@@ -76,7 +76,7 @@ public class QueueMathTests
         Assert.Contains("كيلو", line);              // the remaining size is on the line
         Assert.Equal(1, line.Split("الباقي").Length - 1);   // and the word is said exactly once
         Assert.DoesNotContain(" · 0%", line);
-        Assert.Contains("50%", line);
+        Assert.DoesNotContain("%", line);   // the percent is not one of the five pieces: every row has its own
 
     }
 }
