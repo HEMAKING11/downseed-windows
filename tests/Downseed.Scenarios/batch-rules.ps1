@@ -535,7 +535,7 @@ function Start-SiteStub {
         $flaky = @{ 'n' = 0 }
         # Every request the app makes, counted by kind, so a press can be checked by what the server was asked
         # for and not only by what the row says. The counter itself is never counted.
-        $counts = @{ series = 0; episode = 0; download = 0; filepage = 0; gateway = 0; file = 0; fileBytes = [long]0; fileWithRange = 0; gone = 0; cut = 0 }
+        $counts = @{ series = 0; episode = 0; download = 0; filepage = 0; gateway = 0; file = 0; fileBytes = [long]0; fileWithRange = 0; gone = 0; cut = 0; chal = 0; armed = 0 }
         while ($true) {
             $ctx = $listener.GetContext()
             try {
@@ -642,12 +642,43 @@ function Start-SiteStub {
                     $q = '480'
                     if ($query -match 'q=(\d+)') { $q = $Matches[1] }
                     $fileHref = if ($ep -eq 5 -and $q -eq '480') { $base + '/files/gone.mp4' }
-                        elseif ($ep -eq 7) { $base + '/files/cut.mp4' }
+                        elseif ($ep -eq 7) { $base + '/files/chal.mp4' }
                         else { $base + '/files/' + $ep + '.mp4' }
                     $html += '</div>' +
                              "<a class=""btn"" href=""$fileHref"">تحميل الملف</a>" +
                              '</body></html>'
                     Send-Html $ctx $html
+                    continue
+                }
+                if ($path -eq '/arm-chal') {
+                    # Armed by the case once the press has been made: every request after that is the challenge.
+                    $counts['armed'] = 1
+                    Send-Html $ctx '<!DOCTYPE html><html><body>armed</body></html>'
+                    continue
+                }
+                if ($path -eq '/files/chal.mp4') {
+                    $counts['chal'] = [int]$counts['chal'] + 1
+                    # The engine probes the address before it transfers, so the first request is the probe's and
+                    # the second is the first transfer attempt: both answer with a short body, so the transfer
+                    # writes its bytes and is cut off. The challenge starts at the third, which is the retry.
+                    if ([int]$counts['armed'] -eq 0) {
+                        # A short body on the first request: the bytes are written, then the body ends early.
+                        $ctx.Response.StatusCode = 200
+                        $ctx.Response.ContentType = 'video/mp4'
+                        $ctx.Response.ContentLength64 = $payload.Length
+                        $ctx.Response.OutputStream.Write($payload, 0, 65536)
+                        $ctx.Response.OutputStream.Flush()
+                        $ctx.Response.Close()
+                        continue
+                    }
+                    # Every request after that is the challenge the engine stops on: 403 with cf-mitigated.
+                    $ctx.Response.StatusCode = 403
+                    $ctx.Response.Headers.Add('cf-mitigated', 'challenge')
+                    $ctx.Response.ContentType = 'text/html; charset=utf-8'
+                    $body = [System.Text.Encoding]::UTF8.GetBytes('<html><body>challenge</body></html>')
+                    $ctx.Response.ContentLength64 = $body.Length
+                    $ctx.Response.OutputStream.Write($body, 0, $body.Length)
+                    $ctx.Response.Close()
                     continue
                 }
                 if ($path -eq '/files/cut.mp4') {
@@ -1942,6 +1973,14 @@ function Run-PreflightKeepGoing {
         if ($null -eq $primary) { return (Finish $result 'blocked' 'the batch download button was not in the dialog') }
         $countsBeforeTransfer = Get-StubCounts
         Invoke-Element $primary | Out-Null
+        # The challenge is armed only once the transfer's own first request has been answered, so that request
+        # writes its bytes and the retry is the one that stops the row.
+        $firstRequestSeen = Wait-Until {
+            $now = Get-StubCounts
+            $null -ne $now -and $null -ne $countsBeforeTransfer -and [int]$now.chal -gt [int]$countsBeforeTransfer.chal
+        } 20 250
+        $result.Metrics['transferStartedBeforeChallenge'] = if ($firstRequestSeen) { 'yes: the first transfer request was answered before the challenge was armed' } else { 'no: no transfer request was seen before arming' }
+        try { Invoke-WebRequest -Uri ($script:stub.Base + '/arm-chal') -UseBasicParsing -TimeoutSec 10 | Out-Null } catch { }
 
         # The row stops because the body is cut off after its bytes have landed - the doc's own easiest way - so no
         # button is involved. A stopped row is one that offers retry, and its part file has to still be there.
