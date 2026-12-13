@@ -292,8 +292,10 @@ public sealed partial class ShellView : UserControl
         // The engine row the press was waiting for lands in the row the press already made, in the same place: taking
         // it over instead of adding it is what keeps the clock continuous and stops a row vanishing and reappearing at
         // the moment the download starts.
-        if (_pendingVm is { } pending) { _pendingVm = null; pending.TakeOver(row); QueuePaint(); _ = PaintRowWordsLaterAsync(); return; }
-        _rows.Add(new DownloadRowVm(row, _text));
+        if (_pendingVm is { } pending) { _pendingVm = null; pending.TakeOver(row); EnsureRetryTicker(pending); QueuePaint(); _ = PaintRowWordsLaterAsync(); return; }
+        var added = new DownloadRowVm(row, _text);
+        _rows.Add(added);
+        EnsureRetryTicker(added);
         QueuePaint();
         _ = PaintRowWordsLaterAsync();
     }
@@ -314,6 +316,10 @@ public sealed partial class ShellView : UserControl
             else _rows.Add(new DownloadRowVm(row, _text));
         }
         else existing.Apply(row);
+
+        // A row the engine gave a countdown to is on screen counting: the number has to move every second, and the
+        // engine only speaks when its own numbers change. Every other row costs nothing here.
+        EnsureRetryTicker(existing ?? _rows.FirstOrDefault(r => r.Id == row.Id));
 
         // A row the engine is still resolving - it has the page and no address yet, or it is queued with nothing written -
         // gets the same clock the press had: the extraction is where the minute is spent, and a row that says only
@@ -971,6 +977,42 @@ public sealed partial class ShellView : UserControl
             }
         }
         _clockRunning = false;
+    }
+
+    private bool _retryTickerRunning;
+
+    /// <summary>
+    /// Starts the one-second retry ticker the first time a row has a countdown to show. It stops itself when no row has
+    /// one, so a window with nothing waiting on a retry pays nothing for it.
+    /// </summary>
+    private void EnsureRetryTicker(DownloadRowVm? vm)
+    {
+        if (_retryTickerRunning) return;
+        if (vm is null || !vm.HasRetryCountdown) return;
+        _retryTickerRunning = true;
+        _ = TickRetriesAsync();
+    }
+
+    /// <summary>
+    /// One second at a time, for the rows counting down to their next try. The number is the time left, not the time
+    /// that was left when the engine last spoke, so it has to be re-read here rather than bound to the snapshot.
+    /// </summary>
+    private async Task TickRetriesAsync()
+    {
+        while (true)
+        {
+            try { await Task.Delay(1000); }
+            catch (Exception ex) { Diag.Log("retry: ticker stopped " + ex.GetType().Name); _retryTickerRunning = false; return; }
+            var any = false;
+            foreach (var vm in _rows.ToList())
+            {
+                if (!vm.HasRetryCountdown) continue;
+                vm.TickRetry();
+                any = true;
+            }
+            if (!any) { _retryTickerRunning = false; return; }
+            QueuePaint();
+        }
     }
 
     /// <summary>

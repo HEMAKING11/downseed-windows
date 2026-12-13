@@ -26,10 +26,21 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     private DownloadRow _row;
     private Text _text;
 
+    /// <summary>
+    /// When the engine's countdown snapshot arrived. The engine publishes the seconds it has left at the moment it
+    /// speaks; the row counts them down from here, so the number on screen is the time actually left rather than the
+    /// time that was left when the last update happened to arrive.
+    /// </summary>
+    private DateTimeOffset? _retryAnchor;
+
     public DownloadRowVm(DownloadRow row, Text text)
     {
         _row = row;
         _text = text;
+        // A row built from a snapshot that already carries a countdown is anchored here, not only in Apply: a row can
+        // arrive ready-made (a restored queue, a row the press did not make), and an unanchored countdown would print
+        // the published number forever, which is the stale sentence this whole path exists to replace.
+        _retryAnchor = row.RetryInSeconds is null ? null : DateTimeOffset.UtcNow;
     }
 
     /// <summary>
@@ -55,6 +66,7 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     {
         _row = row;
         _shellNoteKey = "";
+        _retryAnchor = row.RetryInSeconds is null ? null : DateTimeOffset.UtcNow;
         RaiseAll();
     }
 
@@ -70,6 +82,7 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         _row = row;
         _shellNoteKey = "";
         _resolving = "";
+        _retryAnchor = row.RetryInSeconds is null ? null : DateTimeOffset.UtcNow;
         RaiseAll();
     }
 
@@ -216,9 +229,63 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         ? _text["status.fileGone"]
         : DoneWithReason && !DoneNote
         ? ReasonText
-        : _text.IsArabic
+        // The retry sentence is built here rather than taken from the engine's line when the engine published the
+        // seconds it has left: the engine's sentence is true only at the moment it was written, and a countdown that
+        // stops counting is the same lie as a clock that stops.
+        : RetryText.Length > 0
+        ? WithServerMark(RetryText)
+        : WithServerMark(_text.IsArabic
             ? (string.IsNullOrWhiteSpace(_row.StatusLine) ? _text["status." + _row.StatusKey] : _row.StatusLine)
-            : _text["status." + _row.StatusKey];
+            : _text["status." + _row.StatusKey]);
+
+    /// <summary>
+    /// The engine's own walk mark: which server of the page's list the row is on, out of how many the page names, and
+    /// the page's name for it. Empty while the row is on the recommended server - the engine never holds that name, the
+    /// scan reported it, and a name worked back out of an address would be a guess. Count 0 means the page did not say
+    /// how many, so the name is shown alone rather than "2 of 0".
+    /// </summary>
+    public string ServerMark => Resolving.ServerMark(_text.IsArabic, _row.MirrorIndex, _row.MirrorCount, _row.MirrorLabel);
+
+    public bool HasServerMark => ServerMark.Length > 0;
+
+    /// <summary>
+    /// Seconds until the row's next attempt, when the engine published one. Null when there is no countdown to give -
+    /// not retrying, parked on a host's own time, or waiting for the person's press - and a row must show no countdown
+    /// then rather than a zero that says the try is happening now.
+    /// </summary>
+    public int? RetrySecondsLeft
+    {
+        get
+        {
+            if (_row.RetryInSeconds is not { } published) return null;
+            if (_retryAnchor is not { } at) return published;
+            var left = published - (int)Math.Floor((DateTimeOffset.UtcNow - at).TotalSeconds);
+            // A countdown that has run out is the moment of the try, not a number: the row says the engine's own word
+            // then. Printing zero would read as "nothing is happening now", which is the opposite of the truth.
+            return left <= 0 ? null : left;
+        }
+    }
+
+    public bool HasRetryCountdown => RetrySecondsLeft is not null;
+
+    /// <summary>The retry sentence from three real numbers: the seconds left, the attempt, and how many are allowed.</summary>
+    public string RetryText => RetrySecondsLeft is { } left
+        ? Resolving.Retrying(_text.IsArabic, left, _row.Attempt, _row.MaxAttempts)
+        : "";
+
+    /// <summary>One second's tick, for a row that is counting down to its next try.</summary>
+    public void TickRetry()
+    {
+        if (!HasRetryCountdown) return;
+        Raise(nameof(RetrySecondsLeft));
+        Raise(nameof(RetryText));
+        Raise(nameof(StatusText));
+        Raise(nameof(StateWord));
+        Raise(nameof(RowAccessibleName));
+    }
+
+    private string WithServerMark(string sentence)
+        => ServerMark.Length > 0 && !sentence.Contains(ServerMark) ? sentence + " · " + ServerMark : sentence;
 
     /// <summary>error | done | normal. The row paints one accent for errors and nothing else.</summary>
     public string StatusTone => _row.State switch
@@ -446,6 +513,9 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     public string StateWord =>
         // While the app is finding the file there is nothing else to say: the clock and the verb are the state.
         _resolving.Length > 0 ? _resolving
+        // A row waiting on its next try says how long, and which try it is: "in a moment" is not something a person
+        // can plan around, and the engine published the number.
+        : RetryText.Length > 0 ? RetryText
         : IsStalled ? _text["row.stalled"]
         // A reason of any kind is the sentence, so the state word stays out of its way.
         : _row.State is DownloadState.Paused or DownloadState.Pausing && _row.ReasonCode.Length > 0 ? ""
@@ -460,7 +530,9 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         DownloadState.Queued => _text["status.queued"],
         // Started but nothing on disk yet: an empty state column beside a moving row says nothing happened.
         DownloadState.Running or DownloadState.Retrying when _row.BytesDone <= 0 => _text["status.starting"],
-        _ => "",
+        // The engine moved this row to another server: the column is empty while bytes arrive, so the walk mark goes
+        // there. It is the page's own name for the server, never one worked back out of an address.
+        _ => ServerMark,
     };
 
     /// <summary>
@@ -550,7 +622,7 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         nameof(ShowPause), nameof(ShowResume), nameof(ShowRetry), nameof(ShowCancel), nameof(ShowOpenFolder),
         nameof(ShowProgressBar), nameof(ShowEmptyTrack), nameof(HasReasonRegion), nameof(StateWord), nameof(HasStateWord), nameof(BarFraction), nameof(IsActive), nameof(AttemptText), nameof(HasAttempt), nameof(ReasonText), nameof(HasReason),
         nameof(PosterUrl), nameof(HasPoster), nameof(PosterLetter), nameof(EpisodeLabel), nameof(HasEpisodeLabel), nameof(Folder),
-        nameof(PrimaryAction), nameof(HasPrimaryAction), nameof(CanPickAnotherQuality), nameof(IsPauseAction), nameof(IsRetryAction), nameof(PrimaryGlyphTone), nameof(PrimaryGlyph), nameof(StateGlyph), nameof(HasStateGlyph), nameof(ShowPausedBars), nameof(StateGlyphTone), nameof(PercentOrEmpty), nameof(HasPercent), nameof(HasMeta), nameof(PrimaryActionName), nameof(ProgressAutomationName), nameof(ShowVerifyingBar), nameof(VerifyingText), nameof(FileGone), nameof(HasVerifyingText), nameof(MetaText), nameof(MetaLine), nameof(RowAccessibleName),
+        nameof(PrimaryAction), nameof(HasPrimaryAction), nameof(CanPickAnotherQuality), nameof(IsPauseAction), nameof(IsRetryAction), nameof(PrimaryGlyphTone), nameof(PrimaryGlyph), nameof(StateGlyph), nameof(HasStateGlyph), nameof(ShowPausedBars), nameof(StateGlyphTone), nameof(PercentOrEmpty), nameof(HasPercent), nameof(HasMeta), nameof(PrimaryActionName), nameof(ProgressAutomationName), nameof(ShowVerifyingBar), nameof(VerifyingText), nameof(FileGone), nameof(HasVerifyingText), nameof(MetaText), nameof(MetaLine), nameof(RowAccessibleName), nameof(ServerMark), nameof(HasServerMark), nameof(RetryText), nameof(HasRetryCountdown), nameof(RetrySecondsLeft),
     };
 
     private void Raise([CallerMemberName] string? name = null)

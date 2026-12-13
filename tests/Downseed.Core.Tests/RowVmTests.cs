@@ -502,3 +502,103 @@ public class RowThreeStatesTests
         Assert.Equal("redownload", gone.PrimaryAction);
     }
 }
+
+/// <summary>
+/// The row's walk mark and its retry countdown: the two numbers the engine publishes and the three rules that decide
+/// what a window may print from them.
+/// </summary>
+public class WalkAndCountdownTests
+{
+    private static DownloadRowVm Vm(DownloadRow row, UiLanguage language = UiLanguage.Arabic)
+        => new(row, new Text(language));
+
+    private static DownloadRow Retrying(int? retryInSeconds, int attempt = 2, int maxAttempts = 5) => new()
+    {
+        Id = "r1",
+        Title = "فيلم",
+        Quality = "1080p",
+        State = DownloadState.Retrying,
+        StatusLine = "إعادة المحاولة بعد 5 ثوان",
+        StatusKey = "retrying",
+        Attempt = attempt,
+        MaxAttempts = maxAttempts,
+        RetryInSeconds = retryInSeconds,
+    };
+
+    [Fact]
+    public void A_count_of_zero_shows_the_servers_name_alone_and_never_a_total()
+    {
+        var vm = Vm(Retrying(null) with { MirrorIndex = 2, MirrorCount = 0, MirrorLabel = "File-Up" });
+        Assert.Equal("File-Up", vm.ServerMark);
+        Assert.DoesNotContain("0", vm.ServerMark);
+    }
+
+    [Fact]
+    public void A_count_from_the_page_shows_the_place_out_of_it()
+    {
+        var vm = Vm(Retrying(null) with { MirrorIndex = 2, MirrorCount = 3, MirrorLabel = "File-Up" });
+        Assert.Contains("2", vm.ServerMark);
+        Assert.Contains("3", vm.ServerMark);
+        Assert.Contains("File-Up", vm.ServerMark);
+    }
+
+    [Fact]
+    public void The_recommended_server_has_no_mark_because_the_engine_never_held_its_name()
+        => Assert.Equal("", Vm(Retrying(null)).ServerMark);
+
+    [Fact]
+    public void No_published_countdown_means_no_countdown_and_never_a_zero()
+    {
+        var vm = Vm(Retrying(null));
+        Assert.Null(vm.RetrySecondsLeft);
+        Assert.False(vm.HasRetryCountdown);
+        Assert.Equal("", vm.RetryText);
+        // The engine's own sentence is what the row says instead, and it is not a countdown of ours.
+        Assert.Equal("إعادة المحاولة بعد 5 ثوان", vm.StatusText);
+    }
+
+    [Fact]
+    public void A_published_countdown_is_shown_with_the_attempt_it_belongs_to()
+    {
+        var vm = Vm(Retrying(30));
+        Assert.True(vm.HasRetryCountdown);
+        var left = vm.RetrySecondsLeft!.Value;
+        Assert.InRange(left, 29, 30);
+        Assert.Contains("30", vm.RetryText.Length > 0 ? "30" : "");
+        Assert.Contains(left.ToString(System.Globalization.CultureInfo.InvariantCulture), vm.RetryText);
+        Assert.Contains("2", vm.RetryText);
+        Assert.Contains("5", vm.RetryText);
+    }
+
+    [Fact]
+    public void The_attempt_never_reads_higher_than_the_attempts_allowed()
+    {
+        var vm = Vm(Retrying(30, attempt: 9, maxAttempts: 3));
+        Assert.DoesNotContain("9", vm.RetryText);
+        Assert.Contains("3", vm.RetryText);
+    }
+
+    [Fact]
+    public void A_zero_second_countdown_is_never_shown_as_a_zero()
+    {
+        // The engine can publish a row whose next try is due now. Printing "0s" would say nothing is happening at the
+        // exact moment something is, so the row falls back to the engine's own word instead of a zero of ours.
+        var vm = Vm(Retrying(0));
+        Assert.Null(vm.RetrySecondsLeft);
+        Assert.False(vm.HasRetryCountdown);
+        Assert.Equal("إعادة المحاولة بعد 5 ثوان", vm.StatusText);
+    }
+
+    [Fact]
+    public void The_countdown_counts_down_from_the_snapshot_rather_than_freezing_at_it()
+    {
+        // Two seconds published: the row reports what is left, and the number it reports is never the published one
+        // once time has passed, which is the whole difference between a countdown and a stale sentence.
+        var vm = Vm(Retrying(2));
+        var first = vm.RetrySecondsLeft;
+        Assert.NotNull(first);
+        Thread.Sleep(1100);
+        var second = vm.RetrySecondsLeft;
+        Assert.True(second is null || second < first, $"expected a smaller number, got {second} after {first}");
+    }
+}
