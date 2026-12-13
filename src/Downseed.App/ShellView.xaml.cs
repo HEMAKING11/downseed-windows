@@ -505,6 +505,10 @@ public sealed partial class ShellView : UserControl
         FolderText.Text = _settings.Folder;
         UpdateFolderLine();
         FilesBox.Value = _settings.FilesAtOnce;
+        // The number has to be on the control, not only in the settings: a NumberBox starts empty, and the still
+        // showed a control with nothing in it beside a label that said what it was for. A person reading it cannot
+        // tell whether that means "unset" or "broken".
+        ConnectionsBox.Value = _settings.ConnectionsPerFile;
 
         ArabicButton.Content = "العربية";
         EnglishButton.Content = "English";
