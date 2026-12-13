@@ -417,7 +417,10 @@ public sealed partial class ShellView : UserControl
     {
         Directory.CreateDirectory(outDir);
         Directory.CreateDirectory(_settings.Folder);
-        using var server = new LoopbackFile();
+        // Slow on purpose: 256 KB at 32 KB/s takes eight seconds, so the save is blocked and the engine is shut
+        // down while bytes are still moving. At loopback speed the file finished before the failure and the row
+        // came back Done, which proved nothing about resuming from a part file.
+        using var server = new LoopbackFile(bytesPerSecond: 32768);
         // No address in the log: this repository is public, and a port is enough to say where the fixture was.
         Diag.Log("recover-mock: server=loopback port=" + server.Port + " bytes=" + server.Length);
 

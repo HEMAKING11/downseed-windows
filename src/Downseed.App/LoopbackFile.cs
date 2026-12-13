@@ -16,9 +16,16 @@ internal sealed class LoopbackFile : IDisposable
     private readonly TcpListener _listener;
     private readonly byte[] _bytes;
     private readonly CancellationTokenSource _stop = new();
+    private readonly int _bytesPerSecond;
 
-    public LoopbackFile(int size = 262144)
+    /// <param name="size">How many bytes the fixture holds.</param>
+    /// <param name="bytesPerSecond">0 for loopback speed. Anything else makes the transfer take that long, so a
+    /// harness can catch it mid-file instead of watching a 256 KB file finish in the time it takes to block a save.
+    /// A fixture that is still moving when something interrupts it is the only way to prove a resume from a part
+    /// file: at loopback speed there is nothing left to resume.</param>
+    public LoopbackFile(int size = 262144, int bytesPerSecond = 0)
     {
+        _bytesPerSecond = bytesPerSecond;
         _bytes = new byte[size];
         for (var i = 0; i < size; i++) _bytes[i] = (byte)(i % 251);
         _listener = new TcpListener(IPAddress.Loopback, 0);
@@ -112,7 +119,27 @@ internal sealed class LoopbackFile : IDisposable
                 var headBytes = Encoding.ASCII.GetBytes(reply.ToString());
                 await stream.WriteAsync(headBytes, 0, headBytes.Length);
                 if (!string.Equals(method, "HEAD", StringComparison.OrdinalIgnoreCase))
-                    await stream.WriteAsync(_bytes, (int)start, count);
+                {
+                    if (_bytesPerSecond <= 0)
+                    {
+                        await stream.WriteAsync(_bytes, (int)start, count);
+                    }
+                    else
+                    {
+                        // A slice every 100 ms: the engine sees a live transfer, and a shutdown lands in the middle
+                        // of one instead of after it.
+                        var slice = Math.Max(1024, _bytesPerSecond / 10);
+                        var sent = 0;
+                        while (sent < count && !_stop.IsCancellationRequested)
+                        {
+                            var take = Math.Min(slice, count - sent);
+                            await stream.WriteAsync(_bytes, (int)start + sent, take);
+                            await stream.FlushAsync();
+                            sent += take;
+                            if (sent < count) await Task.Delay(100, _stop.Token);
+                        }
+                    }
+                }
                 await stream.FlushAsync();
             }
             catch
