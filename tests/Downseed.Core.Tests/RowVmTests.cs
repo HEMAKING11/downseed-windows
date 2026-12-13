@@ -410,4 +410,28 @@ public class RowThreeStatesTests
         Assert.Equal(text.Reason("file_gone", "الملف مش موجود"), vm.ReasonText);
         Assert.NotEqual(text["quality.gone"], vm.ReasonText);
     }
+
+    [Fact]
+    public void AFinishedRowOffersTheFileItFinished()
+    {
+        var text = new Text(UiLanguage.Arabic);
+        var done = new DownloadRowVm(new DownloadRow
+        {
+            Id = "x", Title = "t", Quality = "720p", State = DownloadState.Done, SizeKnown = true,
+            TotalBytes = 1000, BytesDone = 1000, Progress = 1, StatusKey = "done", FinalPath = "/tmp/x.mp4",
+        }, text);
+        // The row's whole point is a file on the disk: it carries the press that opens it, visibly, and says so.
+        Assert.Equal("openfile", done.PrimaryAction);
+        Assert.True(done.HasPrimaryAction);
+        Assert.Equal(text["row.openFile"], done.PrimaryActionName);
+
+        // A finished row whose file is gone asks for it back instead - that is the only useful press there.
+        var gone = new DownloadRowVm(new DownloadRow
+        {
+            Id = "y", Title = "t", Quality = "720p", State = DownloadState.Done, SizeKnown = true,
+            TotalBytes = 1000, BytesDone = 1000, Progress = 1, StatusKey = "done", FinalPath = "/tmp/y.mp4",
+            ReasonCode = "file_gone", ReasonArabic = "الملف مش موجود",
+        }, text);
+        Assert.Equal("redownload", gone.PrimaryAction);
+    }
 }

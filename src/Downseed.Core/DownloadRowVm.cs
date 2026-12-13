@@ -203,8 +203,9 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     public string PrimaryAction => _row.State switch
     {
         DownloadState.Done when FileGone => "redownload",
-        // A finished row opens with a single click, so it carries no open-file button of its own.
-        DownloadState.Done => "",
+        // A finished row opens the file. It used to open on a single click and so carried no button; that click now
+        // selects, and a row whose whole point is a file on the disk has to say, visibly, that pressing it opens it.
+        DownloadState.Done => "openfile",
         DownloadState.Failed => "retry",
         // Interrupted is not a wall the person has to get around: the machine stopped the row, and the press it
         // waits for is the same Continue a pause waits for.
@@ -310,6 +311,7 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         "retry" => "row.retry",
         "redownload" => "row.redownload",
         "cancel" => "row.cancel",
+        "openfile" => "row.openFile",
         _ => "row.openFolder",
     }];
 
