@@ -334,12 +334,25 @@ jobs:
           Write-Host ("files in the dir: {0}" -f ((Get-ChildItem $dir -ErrorAction SilentlyContinue).Name -join ', '))
           $marker = Join-Path $dir 'reached-onlaunched.txt'
           Write-Host ("OnLaunched marker: {0}" -f $(if (Test-Path $marker) { (Get-Content $marker -Raw) } else { 'absent - the app never reached it' }))
+          # The app writes its log where DOWNSEED_DIAG points. The fallback to the machine's temp folder is here
+          # because the first version of this step read only the shots folder and reported "no app log written" for
+          # a run that had in fact written one - the harness was looking somewhere else, which is not a product fact.
           $log = Join-Path $dir 'downseed-shot.log'
-          if (-not (Test-Path $log)) { throw 'no app log written' }
+          if (-not (Test-Path $log)) {
+            $tempLog = Join-Path $env:TEMP 'downseed-shot.log'
+            if (Test-Path $tempLog) { Copy-Item $tempLog $log -Force; Write-Host 'log was in temp, copied into the shots folder' }
+          }
+          if (-not (Test-Path $log)) { throw 'no app log written anywhere the job looked' }
+          $clean = { param($line) ($line -replace '[A-Za-z]:\\[^\s"]+', '<path>') -replace 'https?://\S+', '<url>' }
           $lines = Get-Content $log | Where-Object { $_ -match 'perf:|launched; shot' }
-          $lines | ForEach-Object { Write-Host ($_ -replace '[A-Za-z]:\\[^\s"]+', '<path>') }
+          $lines | ForEach-Object { Write-Host (& $clean $_) }
           $done = ($lines | Select-String -Pattern 'done=(\d+)').Matches
-          if (-not $done -or [int]$done[0].Groups[1].Value -ne 50) { throw 'fifty rows were added and not all finished' }
+          if (-not $done -or [int]$done[0].Groups[1].Value -ne 50) {
+            # The numbers beside the verdict, printed before the verdict, so a red run says what it saw.
+            Write-Host '--- the app log, last 25 lines ---'
+            Get-Content $log | Select-Object -Last 25 | ForEach-Object { Write-Host (& $clean $_) }
+            throw ("fifty rows were added and not all finished (done={0} of {1} perf lines)" -f $(if ($done) { $done[0].Groups[1].Value } else { 'absent' }), $lines.Count)
+          }
 
   build:
     # A shots or engine-tests dispatch must not also buy the full build: one dispatch, one job.
