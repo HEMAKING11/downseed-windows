@@ -2021,6 +2021,18 @@ function Run-PreflightKeepGoing {
         $result.Metrics['partSeenInAppDefault'] = if ($maxDefaultSeen -gt 0) { 'yes: up to ' + $maxDefaultSeen + ' byte(s) in the app''s default folder while it ran' } else { 'no: nothing in the app''s default folder' }
         $result.Metrics['rowStoppedByDroppedBody'] = if ($stoppedSeen) { 'yes: the row offers retry, so it stopped' } else { 'no: the row never showed a retry action' }
         $partAfterStop = Get-PartFacts $first
+        # The row itself, beside the folder listing: the engine says a part file is created before the first chunk,
+        # so if none was visible the row never reached that step and its own numbers say why.
+        $rowsAtStop = @((Get-QueueFacts).Jobs) + @((Get-QueueFacts).History)
+        $rowAtStop = $rowsAtStop | Select-Object -First 1
+        $rc = if ($null -ne $rowAtStop -and $null -ne $rowAtStop.PSObject.Properties['reasonCode']) { [string]$rowAtStop.reasonCode } else { 'not carried by the queue file' }
+        $bd = if ($null -ne $rowAtStop -and $null -ne $rowAtStop.PSObject.Properties['bytes']) { [string]$rowAtStop.bytes } else { '?' }
+        $tb = if ($null -ne $rowAtStop -and $null -ne $rowAtStop.PSObject.Properties['total']) { [string]$rowAtStop.total } else { '?' }
+        $st = if ($null -ne $rowAtStop -and $null -ne $rowAtStop.PSObject.Properties['status']) { [string]$rowAtStop.status } else { 'no row in the queue file' }
+        $gk = if ($null -ne $rowAtStop -and $null -ne $rowAtStop.PSObject.Properties['groupKey']) { if ([string]$rowAtStop.groupKey) { 'carries a group key' } else { 'no group key' } } else { 'group key not carried by the queue file' }
+        $result.Metrics['rowAtStop'] = 'status ' + $st + ', reason ' + $rc + ', bytes ' + $bd + ' of ' + $tb + ', ' + $gk
+        $partFiles = @(if (Test-Path $first) { Get-ChildItem $first -Filter '*.part' -Recurse -File -ErrorAction SilentlyContinue })
+        $result.Metrics['partFileCountInFirst'] = $partFiles.Count.ToString() + ' .part file(s) under <first-folder>'
         $defaultAfter = Get-PartFacts $appDefaultRoot
         $result.Metrics['partFileInFirstFolder'] = $partAfterStop.Count.ToString() + ' file(s), ' + $partAfterStop.Bytes + ' byte(s) (the part is preallocated, so the length is not the downloaded count)'
         $result.Metrics['partFileInAppDefault'] = $defaultAfter.Count.ToString() + ' file(s), ' + $defaultAfter.Bytes + ' byte(s)'
