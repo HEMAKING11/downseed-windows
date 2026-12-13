@@ -412,6 +412,26 @@ public class RowThreeStatesTests
     }
 
     [Fact]
+    public void ARowStillFindingTheFileSaysTheClockAndOffersOnlyCancel()
+    {
+        var text = new Text(UiLanguage.Arabic);
+        var vm = new DownloadRowVm(new DownloadRow
+        {
+            Id = "pending-1", Title = "t", Quality = "", State = DownloadState.Queued, SizeKnown = false, StatusKey = "queued",
+        }, text);
+        vm.MarkPending();
+        vm.SetResolving(Resolving.Working(arabic: true, seconds: 12, server: Resolving.ServerMark(arabic: true, 1, 3, "")));
+
+        // The words are the row's state, in the state column, ticking with the clock.
+        Assert.Equal("السيرفر 1 من 3 · بندوّر على اللينك… 12 ثانية", vm.StateWord);
+        // Cancel is the only press: a pause during the walk would silently cancel it.
+        Assert.Equal("cancel", vm.PrimaryAction);
+        Assert.Equal(text["row.cancel"], vm.PrimaryActionName);
+        // And a reason is a different fact from the clock - this row has no reason to show.
+        Assert.False(vm.HasReason);
+    }
+
+    [Fact]
     public void ARowWaitingForTheFileTakesTheEngineRowOverInPlace()
     {
         var text = new Text(UiLanguage.Arabic);

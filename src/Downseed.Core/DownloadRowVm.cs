@@ -68,8 +68,44 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     {
         _row = row;
         _shellNoteKey = "";
+        _resolving = "";
         RaiseAll();
     }
+
+    /// <summary>
+    /// The words a row shows while the app is still finding the file: a number that moves and a sentence that names
+    /// what is happening. Kept apart from <see cref="ReasonText"/> on purpose - a reason is a catalogue key the engine
+    /// owns, and this is a live clock the window owns. Empty on every row that has an engine job behind it.
+    /// </summary>
+    private string _resolving = "";
+
+    /// <summary>True while this row is the window's own, waiting for the engine job it will become.</summary>
+    public bool IsResolving => _resolving.Length > 0 || _isPending;
+
+    private bool _isPending;
+
+    public void SetResolving(string words)
+    {
+        _resolving = words ?? "";
+        Raise(nameof(ResolvingText));
+        Raise(nameof(IsResolving));
+        Raise(nameof(StateWord));
+        Raise(nameof(PrimaryAction));
+        Raise(nameof(HasPrimaryAction));
+        Raise(nameof(PrimaryActionName));
+    }
+
+    /// <summary>Marks this row as the window's own until an engine row takes it over.</summary>
+    public void MarkPending()
+    {
+        _isPending = true;
+        Raise(nameof(IsResolving));
+        Raise(nameof(PrimaryAction));
+        Raise(nameof(HasPrimaryAction));
+        Raise(nameof(PrimaryActionName));
+    }
+
+    public string ResolvingText => _resolving;
 
     public void SetText(Text text)
     {
@@ -214,7 +250,7 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     public string PosterLetter => string.IsNullOrWhiteSpace(_row.Title) ? "?" : _row.Title.Trim()[..1];
 
     /// <summary>The one action the row offers outside the menu: pause, resume or retry.</summary>
-    public string PrimaryAction => _row.State switch
+    public string PrimaryAction => _isPending ? "cancel" : _row.State switch
     {
         DownloadState.Done when FileGone => "redownload",
         // A finished row opens the file. It used to open on a single click and so carried no button; that click now
@@ -399,7 +435,9 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     /// like one that is stuck.
     /// </summary>
     public string StateWord =>
-        IsStalled ? _text["row.stalled"]
+        // While the app is finding the file there is nothing else to say: the clock and the verb are the state.
+        _resolving.Length > 0 ? _resolving
+        : IsStalled ? _text["row.stalled"]
         // A reason of any kind is the sentence, so the state word stays out of its way.
         : _row.State is DownloadState.Paused or DownloadState.Pausing && _row.ReasonCode.Length > 0 ? ""
         : _row.WaitingOnClock ? _text["row.comingBack"]
