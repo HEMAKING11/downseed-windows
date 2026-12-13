@@ -253,6 +253,7 @@
                            codepoint renders as two thin outlined capsules and reads as «00». -->
                       <Grid>
                         <FontIcon Glyph="{x:Bind PrimaryGlyph, Mode=OneWay}" FontSize="16"
+                                  Foreground="{x:Bind PrimaryGlyphTone, Mode=OneWay, Converter={StaticResource ToneToBrush}}"
                                   Visibility="{x:Bind IsPauseAction, Mode=OneWay, Converter={StaticResource BoolToVisCollapsed}}" />
                         <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center"
                                     Visibility="{x:Bind IsPauseAction, Mode=OneWay, Converter={StaticResource BoolToVis}}">

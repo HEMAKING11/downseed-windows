@@ -4,13 +4,88 @@ on:
   # Dispatch only: pushing freely is free, and a verification run is asked for when there is something to
   # verify. Every push used to buy a Windows run at 2x.
   workflow_dispatch:
+    inputs:
+      mode:
+        description: 'empty for the full app verification, retry-tone for the retry glyph pair'
+        default: ''
 
 concurrency:
   group: windows-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  retry-tone:
+    # One frame, twice, from one run: the row actions as they are and the same frame with only the retry glyph's
+    # tone applied. No network, no engine, no fixture beyond the seed the app already carries.
+    if: ${{ inputs.mode == 'retry-tone' }}
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Publish the app
+        run: dotnet publish src/Downseed.App/Downseed.App.csproj -c Release -r win-x64 -p:Platform=x64 -o publish --nologo
+
+      - name: The tone is wired
+        shell: pwsh
+        run: dotnet test tests/Downseed.Core.Tests/Downseed.Core.Tests.csproj -c Release --nologo --filter "FullyQualifiedName~RetryToneTests"
+
+      - name: Draw the pair
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:GITHUB_WORKSPACE 'shots\retry-tone'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $env:DOWNSEED_DIAG = $dir
+          $exe = (Resolve-Path publish\Downseed.exe).Path
+          $p = Start-Process -FilePath $exe -ArgumentList @('--shot', 'retry-tone', '--shots', $dir, '--lang', 'ar') -PassThru
+          if (-not $p.WaitForExit(180000)) { $p.Kill(); throw 'the pair was killed at 180s' }
+          Write-Host ("exit code: {0}" -f $p.ExitCode)
+          $log = Join-Path $dir 'downseed-shot.log'
+          if (Test-Path $log) { Write-Host ("log lines: {0}" -f (Get-Content $log).Count) } else { Write-Host 'no log written' }
+          foreach ($f in @('retry-tone-before.png','retry-tone-after.png')) {
+            if (-not (Test-Path (Join-Path $dir $f))) { throw "missing still: $f" }
+          }
+          Write-Host 'two stills written'
+
+      - name: Measure the pair
+        shell: pwsh
+        run: |
+          python -m pip install --quiet pillow
+          $dir = Join-Path $env:GITHUB_WORKSPACE 'shots\retry-tone'
+          python tools/verify-retry.py (Join-Path $dir 'retry-tone-before.png') (Join-Path $dir 'retry-tone-after.png') --content-left 30 --content-right 790
+          if ($LASTEXITCODE -ne 0) { throw "the pair did not clear the check (exit $LASTEXITCODE)" }
+
+      - name: The log is safe to publish
+        shell: pwsh
+        run: |
+          "PUBLISH_SAFE=no" | Out-File -FilePath $env:GITHUB_ENV -Append
+          $dir = Join-Path $env:GITHUB_WORKSPACE 'shots\retry-tone'
+          $log = Get-Content (Join-Path $dir 'downseed-shot.log') -Raw
+          if ($log -match 'myseed\.tv') { throw 'a site address appears in the log' }
+          if ($log -match '[A-Za-z]:\\') { throw 'a machine path appears in the log' }
+          "PUBLISH_SAFE=yes" | Out-File -FilePath $env:GITHUB_ENV -Append
+          Write-Host 'the log names counts, no site, no path'
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ env.PUBLISH_SAFE == 'yes' }}
+        with:
+          name: retry-tone-pair
+          path: |
+            shots/retry-tone/retry-tone-before.png
+            shots/retry-tone/retry-tone-after.png
+          if-no-files-found: error
+
   build:
+    # Every live step lives in this job; a mode dispatch never reaches it.
+    if: ${{ inputs.mode == '' }}
     runs-on: windows-latest
     timeout-minutes: 40
     steps:

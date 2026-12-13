@@ -61,6 +61,8 @@ public sealed partial class ToneToBrushConverter : IValueConverter
     private static readonly SolidColorBrush Error = new(Microsoft.UI.ColorHelper.FromArgb(255, 229, 72, 77));
     private static readonly SolidColorBrush Done = new(Microsoft.UI.ColorHelper.FromArgb(255, 140, 148, 158));
     private static readonly SolidColorBrush Normal = new(Microsoft.UI.ColorHelper.FromArgb(255, 176, 183, 192));
+    // The row's brightest text colour, for the one glyph a stopped row cannot do without.
+    private static readonly SolidColorBrush Primary = new(Microsoft.UI.ColorHelper.FromArgb(255, 237, 238, 241));
     private static readonly SolidColorBrush Warning = new(Microsoft.UI.ColorHelper.FromArgb(255, 224, 163, 62));
 
     public object Convert(object value, Type targetType, object parameter, string language)
@@ -69,6 +71,7 @@ public sealed partial class ToneToBrushConverter : IValueConverter
             "error" => Error,
             "done" => Done,
             "warning" => Warning,
+            "primary" => Primary,
             _ => Normal,
         };
 

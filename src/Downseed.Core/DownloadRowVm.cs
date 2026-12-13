@@ -5,6 +5,15 @@ using Downseed.Engine;
 namespace Downseed.Core;
 
 /// <summary>
+/// A switch that exists for one thing: a before/after still pair from the same run. With it set, the row draws
+/// the retry glyph in the colour it had before the change, so the two frames differ in nothing else.
+/// </summary>
+public static class RowTone
+{
+    public static bool Suppressed { get; set; }
+}
+
+/// <summary>
 /// One downloads row on screen. It copies an engine snapshot and never derives a state from counters:
 /// the state comes from <see cref="DownloadRow.State"/>, the status words from StatusLine (Arabic) or StatusKey (English).
 /// </summary>
@@ -201,6 +210,15 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     /// </summary>
     public bool IsPauseAction => PrimaryAction == "pause";
 
+    /// <summary>
+    /// A failed row's only way out is this one glyph, so it is drawn in the row's brightest text colour
+    /// instead of the grey every other row action uses. At 14px a 1.5px stroke lands between pixels and
+    /// the control renders at a third of its own contrast: measured #5F6369 on a #B0B7C0 brush.
+    /// </summary>
+    public bool IsRetryAction => PrimaryAction == "retry";
+
+    public string PrimaryGlyphTone => IsRetryAction && !RowTone.Suppressed ? "primary" : "";
+
     /// <summary>The primary button's accessible name, from the same catalogue as its tooltip.</summary>
     public string PrimaryActionName => _text[PrimaryAction switch
     {
@@ -359,7 +377,7 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         nameof(ShowPause), nameof(ShowResume), nameof(ShowRetry), nameof(ShowCancel), nameof(ShowOpenFolder),
         nameof(ShowProgressBar), nameof(ShowEmptyTrack), nameof(HasReasonRegion), nameof(StateWord), nameof(HasStateWord), nameof(BarFraction), nameof(IsActive), nameof(AttemptText), nameof(HasAttempt), nameof(ReasonText), nameof(HasReason),
         nameof(PosterUrl), nameof(HasPoster), nameof(PosterLetter), nameof(EpisodeLabel), nameof(HasEpisodeLabel), nameof(Folder),
-        nameof(PrimaryAction), nameof(HasPrimaryAction), nameof(CanPickAnotherQuality), nameof(IsPauseAction), nameof(PrimaryGlyph), nameof(StateGlyph), nameof(HasStateGlyph), nameof(ShowPausedBars), nameof(StateGlyphTone), nameof(PercentOrEmpty), nameof(HasPercent), nameof(HasMeta), nameof(PrimaryActionName), nameof(ProgressAutomationName), nameof(ShowVerifyingBar), nameof(VerifyingText), nameof(FileGone), nameof(HasVerifyingText), nameof(MetaText), nameof(MetaLine), nameof(RowAccessibleName),
+        nameof(PrimaryAction), nameof(HasPrimaryAction), nameof(CanPickAnotherQuality), nameof(IsPauseAction), nameof(IsRetryAction), nameof(PrimaryGlyphTone), nameof(PrimaryGlyph), nameof(StateGlyph), nameof(HasStateGlyph), nameof(ShowPausedBars), nameof(StateGlyphTone), nameof(PercentOrEmpty), nameof(HasPercent), nameof(HasMeta), nameof(PrimaryActionName), nameof(ProgressAutomationName), nameof(ShowVerifyingBar), nameof(VerifyingText), nameof(FileGone), nameof(HasVerifyingText), nameof(MetaText), nameof(MetaLine), nameof(RowAccessibleName),
     };
 
     private void Raise([CallerMemberName] string? name = null)

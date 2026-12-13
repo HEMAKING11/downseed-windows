@@ -167,6 +167,20 @@ public sealed partial class ShellView : UserControl
             return;
         }
 
+        if (App.ShotPath == "retry-tone" && App.ShotsDir is { Length: > 0 } toneDir)
+        {
+            try
+            {
+                await RetryToneShotsAsync(toneDir);
+            }
+            catch (Exception ex)
+            {
+                Diag.Log("RETRY TONE FAILED: " + ex);
+                Application.Current.Exit();
+            }
+            return;
+        }
+
         if (App.ShotPath is { Length: > 0 } path)
         {
             try
@@ -2802,6 +2816,36 @@ public sealed partial class ShellView : UserControl
     }
 
     /// <summary>Every state at once, for the design review.</summary>
+    /// <summary>
+    /// Two stills of one frame from one run: the row actions as they are, then the same frame with only the
+    /// retry glyph's tone applied. The seed already carries one failed row, so nothing else differs and a
+    /// comparison of the two can only be reading the glyph.
+    /// </summary>
+    private async Task RetryToneShotsAsync(string dir)
+    {
+        Directory.CreateDirectory(dir);
+        // The comparison is tuned to this width, so this mode says the size out loud instead of inheriting one.
+        Root.Width = 1028;
+        Root.Height = 768;
+        Root.HorizontalAlignment = HorizontalAlignment.Left;
+        Root.VerticalAlignment = VerticalAlignment.Top;
+        SeedStates();
+        ShowPage("downloads");
+        await Task.Delay(2500);
+
+        RowTone.Suppressed = true;
+        await Task.Delay(400);
+        await CaptureAsync(Path.Combine(dir, "retry-tone-before.png"));
+
+        RowTone.Suppressed = false;
+        await Task.Delay(400);
+        await CaptureAsync(Path.Combine(dir, "retry-tone-after.png"));
+
+        var failed = _rows.Count(r => r.PrimaryAction == "retry");
+        Diag.Log("retry-tone: frames=2 retryRows=" + failed + " frame=" + Math.Round(Root.ActualWidth) + "x" + Math.Round(Root.ActualHeight));
+        Application.Current.Exit();
+    }
+
     private async Task ShotsAsync(string dir)
     {
         Directory.CreateDirectory(dir);
