@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'empty for the full build; engine-tests for the engine suite alone'
+        description: 'empty for the full build; engine-tests for the engine suite alone; package for a build to try'
         default: ''
 
 concurrency:
@@ -116,6 +116,49 @@ jobs:
         with:
           name: design-stills
           path: shots/design/*.png
+          if-no-files-found: error
+
+  package:
+    # A build to try and nothing else: no live site, no screens, no registry, no release. The zip is what a person
+    # unzips and runs.
+    needs: gates
+    if: ${{ inputs.mode == 'package' }}
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Cache NuGet
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Restore
+        run: dotnet restore src/Downseed.App/Downseed.App.csproj -p:Platform=x64
+
+      - name: Publish app (self-contained)
+        run: dotnet publish src/Downseed.App/Downseed.App.csproj -c Release -r win-x64 -p:Platform=x64 -o publish --nologo
+
+      - name: Zip it with the head it was built from
+        shell: pwsh
+        run: |
+          $sha = (git rev-parse --short HEAD).Trim()
+          $version = (Get-Content src/Downseed.App/Downseed.App.csproj | Select-String '<Version>').Line -replace '.*<Version>','' -replace '</Version>.*',''
+          $name = "downseed-$version-$sha-win-x64.zip"
+          Compress-Archive -Path "publish\*" -DestinationPath $name -Force
+          Write-Host ("built {0} from {1} ({2:N1} MB)" -f $name, $sha, ((Get-Item $name).Length / 1MB))
+          "DOWNSEED_ZIP=$name" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: downseed-build
+          path: downseed-*-win-x64.zip
           if-no-files-found: error
 
   build:
