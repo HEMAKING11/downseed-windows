@@ -130,7 +130,6 @@ internal sealed class LoopbackFile : IDisposable
                         await stream.WriteAsync(_bytes, (int)start, count);
                         Interlocked.Add(ref _served, count);
                     }
-                    }
                     else
                     {
                         // A slice every 100 ms: the engine sees a live transfer, and a shutdown lands in the middle
