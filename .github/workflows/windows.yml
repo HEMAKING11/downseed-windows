@@ -4,13 +4,44 @@ on:
   # Dispatch only: pushing freely is free, and a verification run is asked for when there is something to
   # verify. Every push used to buy a Windows run at 2x.
   workflow_dispatch:
+    inputs:
+      mode:
+        description: 'empty for the full build; engine-tests for the engine suite alone'
+        default: ''
 
 concurrency:
   group: windows-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  engine-tests:
+    # The engine suite on the platform it ships to. It spawns processes and binds loopback, so Windows is where
+    # the answer counts; a local Linux run of the same suite stalls in the later classes.
+    if: ${{ inputs.mode == 'engine-tests' }}
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Cache NuGet
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: The engine suite
+        shell: pwsh
+        run: |
+          dotnet test tests/Downseed.Engine.Tests/Downseed.Engine.Tests.csproj --nologo --logger "console;verbosity=normal"
+          if ($LASTEXITCODE -ne 0) { throw "the engine suite failed (exit $LASTEXITCODE)" }
+
   build:
+    if: ${{ inputs.mode == '' }}
     runs-on: windows-latest
     timeout-minutes: 40
     steps:
