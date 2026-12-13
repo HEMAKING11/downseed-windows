@@ -4,13 +4,62 @@ on:
   # Dispatch only: pushing freely is free, and a verification run is asked for when there is something to
   # verify. Every push used to buy a Windows run at 2x.
   workflow_dispatch:
+    inputs:
+      mode:
+        description: 'empty for the full build; shots for the design stills alone'
+        default: ''
 
 concurrency:
   group: windows-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  shots:
+    # The design stills and nothing else: the app renders itself, so this is the page as it is drawn rather than a
+    # drawing of it. Gated on the mode, so a normal dispatch never pays for it.
+    if: ${{ inputs.mode == 'shots' }}
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Cache NuGet
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Publish app
+        run: dotnet publish src/Downseed.App/Downseed.App.csproj -c Release -r win-x64 -p:Platform=x64 -o publish --nologo
+
+      - name: The app photographs its own pages
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:GITHUB_WORKSPACE 'shots\design'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $env:DOWNSEED_DIAG = $dir
+          $exe = (Resolve-Path publish\Downseed.exe).Path
+          $p = Start-Process -FilePath $exe -ArgumentList @('--shots', $dir, '--lang', 'ar') -PassThru
+          if (-not $p.WaitForExit(300000)) { $p.Kill(); Write-Host 'the shot run was killed at 300s' }
+          Write-Host ("exit code: {0}" -f $p.ExitCode)
+          $shots = Get-ChildItem $dir -Filter *.png
+          Write-Host ("stills written: {0}" -f $shots.Count)
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: design-stills
+          path: shots/design/*.png
+          if-no-files-found: error
+
   build:
+    # A shots dispatch must not also buy the full build: one dispatch, one job.
+    if: ${{ inputs.mode == '' }}
     runs-on: windows-latest
     timeout-minutes: 40
     steps:
