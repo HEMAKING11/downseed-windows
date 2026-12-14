@@ -150,7 +150,7 @@
                   <Setter Property="Padding" Value="0" />
                   <Setter Property="MinHeight" Value="0" />
                   <Setter Property="Margin" Value="0" />
-                  <Setter Property="BorderBrush" Value="{StaticResource Line}" />
+                  <Setter Property="BorderBrush" Value="{StaticResource RowLine}" />
                   <Setter Property="BorderThickness" Value="0,0,0,1" />
                   <Setter Property="Background" Value="Transparent" />
                   <Setter Property="AutomationProperties.Name" Value="{Binding RowAccessibleName}" />
@@ -162,13 +162,14 @@
                   <Border x:Name="RowBorder" Background="Transparent" BorderThickness="0" CornerRadius="4"
                           PointerEntered="Card_PointerEntered" PointerExited="Card_PointerExited"
                           DoubleTapped="Card_DoubleTapped" RightTapped="Card_RightTapped">
-                  <Grid x:Name="RowGrid" Height="48" Padding="8,4" ColumnSpacing="12" Background="Transparent">
+                  <Grid x:Name="RowGrid" Height="48" Padding="8,6" ColumnSpacing="12" Background="Transparent">
                     <!-- Two lines, not ten columns on one: the title gets room to breathe, and the sentence that
                          says what the row is doing sits under it with the numbers. A one-line row had to cut
                          "متوقف مؤقتًا" to "متوقف مؤ…", and English is longer still. -->
                     <Grid.RowDefinitions>
-                      <RowDefinition Height="Auto" />
-                      <RowDefinition Height="Auto" />
+                      <RowDefinition Height="18" />
+                      <RowDefinition Height="2" />
+                      <RowDefinition Height="16" />
                     </Grid.RowDefinitions>
                     <Grid.ColumnDefinitions>
                       <ColumnDefinition Width="16" />
@@ -198,26 +199,26 @@
                       <Border Width="3" Height="12" CornerRadius="2" Background="{StaticResource TextSecondary}" />
                     </StackPanel>
 
-                    <TextBlock Grid.Column="1" Text="{x:Bind RowTitle, Mode=OneWay}" FontSize="14" LineHeight="22" FontWeight="SemiBold"
+                    <TextBlock Grid.Column="1" Text="{x:Bind RowTitle, Mode=OneWay}" FontSize="13" LineHeight="18" FontWeight="SemiBold"
                                MaxLines="1" TextTrimming="WordEllipsis" VerticalAlignment="Center"
                                ToolTipService.ToolTip="{x:Bind Title, Mode=OneWay}"
                                Foreground="{StaticResource TextPrimary}" />
 
-                    <TextBlock Grid.Column="2" Text="{x:Bind Quality, Mode=OneWay}" FontSize="12" LineHeight="18"
+                    <TextBlock Grid.Column="2" Text="{x:Bind Quality, Mode=OneWay}" FontSize="11" LineHeight="18" FontWeight="Medium" Margin="0,0,8,0" Foreground="{StaticResource TextQuality}"
                                ToolTipService.ToolTip="{x:Bind QualityName, Mode=OneWay}"
                                AutomationProperties.Name="{x:Bind QualityName, Mode=OneWay}"
                                HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="{StaticResource TextSecondary}" />
 
-                    <TextBlock Grid.Row="1" Grid.Column="3" Text="{x:Bind SizeText, Mode=OneWay}" FontSize="12" LineHeight="18"
+                    <TextBlock Grid.Row="2" Grid.Column="3" Text="{x:Bind SizeText, Mode=OneWay}" FontSize="12" LineHeight="16"
                                HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                Foreground="{StaticResource TextSecondary}" />
 
-                    <Grid Grid.Row="1" Grid.Column="4" Height="6" VerticalAlignment="Center"
+                    <Grid Grid.Row="2" Grid.Column="4" Height="6" VerticalAlignment="Center"
                           Visibility="{x:Bind ShowEmptyTrack, Mode=OneWay, Converter={StaticResource BoolToVis}}">
                       <Border Background="{StaticResource TrackEmpty}" CornerRadius="2" />
                     </Grid>
 
-                    <Grid Grid.Row="1" Grid.Column="4" Height="6" VerticalAlignment="Center"
+                    <Grid Grid.Row="2" Grid.Column="4" Height="6" VerticalAlignment="Center"
                           Visibility="{x:Bind ShowProgressBar, Mode=OneWay, Converter={StaticResource BoolToVis}}">
                       <Border Background="{StaticResource TrackFill}" CornerRadius="2" />
                       <Grid>
@@ -230,7 +231,7 @@
                     </Grid>
 
                     <!-- Verifying has no length: a 30% segment slides, so a two-minute check never looks frozen. -->
-                    <Grid Grid.Row="1" Grid.Column="4" Height="6" VerticalAlignment="Center"
+                    <Grid Grid.Row="2" Grid.Column="4" Height="6" VerticalAlignment="Center"
                           Visibility="{x:Bind ShowVerifyingBar, Mode=OneWay, Converter={StaticResource BoolToVis}}">
                       <Border Background="{StaticResource TrackFill}" CornerRadius="2" />
                       <ProgressBar IsIndeterminate="True" Height="6" BorderThickness="0" CornerRadius="2"
@@ -239,39 +240,39 @@
                     </Grid>
 
                     <!-- A failed row has no position, so the reason takes the numbers' width, one line, full sentence in the tooltip. -->
-                    <TextBlock Grid.Row="1" Grid.Column="4" Grid.ColumnSpan="4" Text="{x:Bind ReasonText, Mode=OneWay}" FontSize="12" LineHeight="18"
+                    <TextBlock Grid.Row="2" Grid.Column="4" Grid.ColumnSpan="4" Text="{x:Bind ReasonText, Mode=OneWay}" FontSize="12" LineHeight="16"
                                MaxLines="1" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
                                ToolTipService.ToolTip="{x:Bind ReasonText, Mode=OneWay}"
                                Visibility="{x:Bind HasReasonRegion, Mode=OneWay, Converter={StaticResource BoolToVis}}"
                                Foreground="{x:Bind ReasonTone, Mode=OneWay, Converter={StaticResource ToneToBrush}}" />
 
-                    <TextBlock Grid.Row="1" Grid.Column="5" Text="{x:Bind PercentOrEmpty, Mode=OneWay}" FontSize="12" LineHeight="18"
+                    <TextBlock Grid.Row="2" Grid.Column="5" Text="{x:Bind PercentOrEmpty, Mode=OneWay}" FontSize="12" LineHeight="16"
                                HorizontalAlignment="Right" VerticalAlignment="Center"
                                Visibility="{x:Bind HasPercent, Mode=OneWay, Converter={StaticResource BoolToVis}}"
                                Foreground="{StaticResource TextPrimary}" />
 
-                    <TextBlock Grid.Row="1" Grid.Column="6" Text="{x:Bind SpeedText, Mode=OneWay}" FontSize="12" LineHeight="18"
+                    <TextBlock Grid.Row="2" Grid.Column="6" Text="{x:Bind SpeedText, Mode=OneWay}" FontSize="12" LineHeight="16"
                                HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                Visibility="{x:Bind HasSpeed, Mode=OneWay, Converter={StaticResource BoolToVis}}"
                                Foreground="{StaticResource TextSecondary}" />
 
                     <!-- Set in code, not bound: the words that say a row is paused have to appear the moment it
                          pauses, and a binding that missed its update left the row wordless in the films. -->
-                    <TextBlock Grid.Row="1" x:Name="StateWordText" Grid.Column="9" FontSize="12" LineHeight="18"
+                    <TextBlock Grid.Row="2" x:Name="StateWordText" Grid.Column="9" FontSize="12" LineHeight="18"
                                HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                Visibility="Collapsed" Foreground="{StaticResource TextSecondary}" />
 
-                    <TextBlock Grid.Row="1" Grid.Column="7" Text="{x:Bind EtaText, Mode=OneWay}" FontSize="12" LineHeight="18"
+                    <TextBlock Grid.Row="2" Grid.Column="7" Text="{x:Bind EtaText, Mode=OneWay}" FontSize="12" LineHeight="16"
                                HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                Visibility="{x:Bind HasEta, Mode=OneWay, Converter={StaticResource BoolToVis}}"
                                Foreground="{StaticResource TextMuted}" />
 
-                    <TextBlock Grid.Row="1" Grid.Column="4" Text="{x:Bind MetaText, Mode=OneWay}" FontSize="12" LineHeight="18"
+                    <TextBlock Grid.Row="2" Grid.Column="4" Text="{x:Bind MetaText, Mode=OneWay}" FontSize="12" LineHeight="16"
                                HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                Visibility="{x:Bind HasMeta, Mode=OneWay, Converter={StaticResource BoolToVis}}"
                                Foreground="{StaticResource TextMuted}" />
 
-                    <TextBlock Grid.Row="1" Grid.Column="5" Text="{x:Bind VerifyingText, Mode=OneWay}" FontSize="12" LineHeight="18"
+                    <TextBlock Grid.Row="2" Grid.Column="5" Text="{x:Bind VerifyingText, Mode=OneWay}" FontSize="12" LineHeight="16"
                                HorizontalAlignment="Right" VerticalAlignment="Center"
                                Visibility="{x:Bind HasVerifyingText, Mode=OneWay, Converter={StaticResource BoolToVis}}"
                                Foreground="{StaticResource TextPrimary}" />
