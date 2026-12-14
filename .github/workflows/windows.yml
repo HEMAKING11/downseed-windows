@@ -39,6 +39,7 @@ jobs:
           python3 tools/a11y-check.py .
           python3 tools/a11y-check.py . --fixtures-only
           python3 tools/placeholder-check.py
+          python3 tools/reason-text-check.py --self-test
 
       - name: Every test project compiles, without running anything
         # A cross-branch collision this build could not see: audit/cleanup-1 deleted Arabic.Has at a tip where nothing

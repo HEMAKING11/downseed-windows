@@ -601,6 +601,7 @@ public sealed class Text
         "reason.refused" => "The site refused the request.",
         "reason.network" => "The connection dropped.",
         "reason.bad_copy_kept" => "The file arrived damaged, and the bytes are kept in {folder}. Try again and it carries on from the same bytes ({why}).",
+        "reason.bad_copy_lost" => "The file arrived damaged and its bytes could not be kept. Try again.",
         "reason.size_mismatch" => "The file came down short. Try again. {got} on disk against {want} the server declared.",
         "reason.restore_missing" => "It cannot carry on: the part file is gone ({path}). Download it again.",
         "reason.refused_expired" => "The link has expired and the site refused the request (HTTP {code}). Paste a new link.",
