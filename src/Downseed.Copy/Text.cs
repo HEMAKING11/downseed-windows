@@ -809,5 +809,14 @@ public static class Fmt
             : t.Minutes.ToString(Inv) + ":" + t.Seconds.ToString("00", Inv);
     }
 
-    public static string Percent(double progress01) => ((int)Math.Round(Math.Clamp(progress01, 0, 1) * 100, MidpointRounding.AwayFromZero)).ToString(Inv) + "%";
+    /// <summary>
+    /// A percentage, Western digits in both languages. In an Arabic line the whole token is isolated (LRI … PDI):
+    /// a bare "83%" after an Arabic word let the sign jump to the far side of the digits, so one row read «%83»
+    /// while a row that held nothing but the number read «62%». The same marks <see cref="Size"/> already carries.
+    /// </summary>
+    public static string Percent(double progress01, bool isolate = false)
+    {
+        var text = ((int)Math.Round(Math.Clamp(progress01, 0, 1) * 100, MidpointRounding.AwayFromZero)).ToString(Inv) + "%";
+        return isolate ? "\u2066" + text + "\u2069" : text;
+    }
 }

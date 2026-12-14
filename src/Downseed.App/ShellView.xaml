@@ -70,17 +70,16 @@
             <Border Height="1" Background="{StaticResource Line}" Margin="4,8,4,8" />
 
             <Button x:Name="NavDownloads" Style="{StaticResource NavButton}" Click="NavDownloads_Click" AutomationProperties.Name="التحميلات" Height="34">
-              <Grid>
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                  <FontIcon Glyph="&#xE896;" FontSize="16" />
-                  <TextBlock x:Name="NavDownloadsText" FontSize="13" VerticalAlignment="Center" />
-                </StackPanel>
-                <!-- A count and a dot, not a colour: how many are waiting, and whether one is moving now. -->
-                <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right" VerticalAlignment="Center">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <FontIcon Glyph="&#xE896;" FontSize="16" />
+                <TextBlock x:Name="NavDownloadsText" FontSize="13" VerticalAlignment="Center" />
+                <!-- A count and a dot, not a colour: how many are waiting, and whether one is moving now.
+                     They sit in the label's own line: an overlaid badge had no width to land in inside a 212 item. -->
+                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                   <Ellipse x:Name="NavDownloadsDot" Width="6" Height="6" Fill="{StaticResource Accent}" Visibility="Collapsed" />
                   <TextBlock x:Name="NavDownloadsCount" FontSize="11" VerticalAlignment="Center" Foreground="{StaticResource TextMuted}" Visibility="Collapsed" />
                 </StackPanel>
-              </Grid>
+              </StackPanel>
             </Button>
             <Button x:Name="NavLibrary" Style="{StaticResource NavButton}" Click="NavFiles_Click" AutomationProperties.Name="المكتبة" Height="34">
               <StackPanel Orientation="Horizontal" Spacing="8">
@@ -226,9 +225,9 @@
                       <ColumnDefinition Width="72" />
                       <ColumnDefinition x:Name="BarColumn" Width="*" MinWidth="120" />
                       <ColumnDefinition Width="44" />
-                      <ColumnDefinition x:Name="SpeedColumn" Width="72" />
+                      <ColumnDefinition x:Name="SpeedColumn" Width="104" />
                       <ColumnDefinition x:Name="EtaColumn" Width="64" />
-                      <ColumnDefinition x:Name="StateColumn" Width="120" />
+                      <ColumnDefinition x:Name="StateColumn" Width="140" />
                       <ColumnDefinition Width="56" />
                     </Grid.ColumnDefinitions>
 
@@ -443,7 +442,11 @@
         </ScrollViewer>
 
         <Grid x:Name="SettingsPage" Grid.Row="1" Padding="24,16,24,16" Visibility="Collapsed">
-          <StackPanel Spacing="16" MaxWidth="720" HorizontalAlignment="Center">
+          <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+          </Grid.RowDefinitions>
+          <StackPanel Grid.Row="0" Spacing="16" MaxWidth="720" HorizontalAlignment="Center" VerticalAlignment="Top">
             <TextBlock x:Name="SettingsTitle" FontSize="20" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
 
             <Border Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="8" Padding="16">
@@ -469,9 +472,6 @@
                 </StackPanel>
               </StackPanel>
             </Border>
-
-            <!-- What this build is, read from the assembly the CI stamped rather than written by hand. -->
-            <TextBlock x:Name="AboutLine" FontSize="11" Foreground="{StaticResource TextMuted}" FlowDirection="LeftToRight" />
 
             <Expander x:Name="AdvancedExpander" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                       Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="8" Padding="16">
@@ -500,6 +500,11 @@
               </StackPanel>
             </Expander>
           </StackPanel>
+
+          <!-- What this build is, read from the assembly the CI stamped rather than written by hand.
+               It sits at the foot of the page: between two cards it read like a card of its own. -->
+          <TextBlock Grid.Row="1" x:Name="AboutLine" FontSize="11" Margin="0,12,0,0" HorizontalAlignment="Center"
+                     Foreground="{StaticResource TextMuted}" FlowDirection="LeftToRight" />
         </Grid>
       </Grid>
     </Grid>

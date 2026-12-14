@@ -186,7 +186,7 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     /// <summary>The bar's own fraction, 0..1, with no NaN and no rounding.</summary>
     public double BarFraction => double.IsNaN(_row.Progress) ? 0 : Math.Clamp(_row.Progress, 0, 1);
 
-    public string PercentText => double.IsNaN(_row.Progress) ? "" : Fmt.Percent(_row.Progress);
+    public string PercentText => double.IsNaN(_row.Progress) ? "" : Fmt.Percent(_row.Progress, _text.IsArabic);
 
     public string SpeedText => _row.State == DownloadState.Running && _row.BytesPerSecond >= 1
         ? string.Format(_text["speed.perSecond"], Fmt.Speed(_row.BytesPerSecond, _text.Language))
@@ -555,7 +555,7 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         // A finished row says it finished and how big it is; a percentage next to "اكتمل 21:04" is noise.
         : _row.SizeKnown && !double.IsNaN(_row.Progress) && !FileGone
           && _row.State is not (DownloadState.Verifying or DownloadState.Queued or DownloadState.Canceled or DownloadState.Done or DownloadState.Failed)
-            ? Fmt.Percent(_row.Progress)
+            ? Fmt.Percent(_row.Progress, _text.IsArabic)
             : "";
 
     public bool HasPercent => PercentOrEmpty.Length > 0;
@@ -648,7 +648,7 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
             if (_row.State == DownloadState.Verifying) return "";
             if (_row.State == DownloadState.Done) return Fmt.Size(_row.TotalBytes, _text.Language);
             var parts = new List<string>();
-            if (_row.SizeKnown && !double.IsNaN(_row.Progress)) parts.Add(Fmt.Percent(_row.Progress));
+            if (_row.SizeKnown && !double.IsNaN(_row.Progress)) parts.Add(Fmt.Percent(_row.Progress, _text.IsArabic));
             var speed = SpeedText;
             if (speed.Length > 0) parts.Add(speed);
             var eta = EtaText;
