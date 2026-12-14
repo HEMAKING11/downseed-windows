@@ -114,7 +114,7 @@ public sealed class DiagnosticsTests
     }
 
     [Fact]
-    public async Task A_404_on_a_pasted_link_fails_at_once_and_names_the_status()
+    public async Task A_404_on_a_pasted_link_fails_at_once_and_says_the_file_is_not_there()
     {
         var body = TestMedia.Mp4(mediaBytes: 256 * 1024);
         await using var server = new FakeFileServer(body) { RefuseWithStatus = 404, RefuseCount = int.MaxValue };
@@ -129,7 +129,11 @@ public sealed class DiagnosticsTests
         var ended = await WaitFor(manager, row.Id, r => r.State is DownloadState.Failed or DownloadState.Paused, 10);
 
         Assert.Equal(DownloadState.Failed, ended.State);
-        Assert.Contains("404", ended.ReasonArabic);
+        // The sentence used to be "the link is not working: 3 attempts, no bytes (HTTP 404)", which described a link
+        // with a bad minute when the site had said the file is not there. The row now says that, once. The status
+        // stays on the job for the log - it is a diagnostic, and the sentence's job is what the person should do.
+        Assert.Equal("no_file", ended.ReasonCode);
+        Assert.Contains("ملف", ended.ReasonArabic);
         lock (lines) Assert.Equal(1, lines.Count(d => d.Event == "attempt"));   // one request, not three
     }
 
