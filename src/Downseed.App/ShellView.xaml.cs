@@ -91,6 +91,9 @@ public sealed partial class ShellView : UserControl
         // narrow window is narrow rather than cut off.
         Root.SizeChanged += (_, e) => ApplySidebarWidth(e.NewSize.Width);
         HookWindowMinimum();
+        // Every launch opens on a size that fits the screen it is on, not on a number written into the code.
+        Root.Loaded += (_, _) => SizeWindow();
+        RememberWindowSize();
 
         RowsList.ItemsSource = _rows;
         RowsList.ContainerContentChanging += RowsList_ContainerContentChanging;
@@ -3255,7 +3258,27 @@ public sealed partial class ShellView : UserControl
                 double scale = Root.XamlRoot?.RasterizationScale ?? 1.0;
                 int wantWidth = (int)Math.Min(1366 * scale, work.Width);
                 int wantHeight = (int)Math.Min(768 * scale, work.Height);
-                appWindow.MoveAndResize(new Windows.Graphics.RectInt32(work.X, work.Y, wantWidth, wantHeight));
+                int atX = work.X, atY = work.Y;
+
+                // The size the person left it at, if this display can still hold it whole. The check is the whole
+                // rectangle, not the width alone: a window that opens with its title bar above the screen is a
+                // window that cannot be dragged back.
+                bool captureRun = App.ShotsDir is { Length: > 0 } || App.FilmDir is { Length: > 0 };
+                if (!captureRun && _saved.WindowWidth > 0 && _saved.WindowHeight > 0
+                    && _saved.WindowWidth <= work.Width && _saved.WindowHeight <= work.Height
+                    && _saved.WindowWidth >= MinClientWidth * scale && _saved.WindowHeight >= 480 * scale)
+                {
+                    wantWidth = _saved.WindowWidth;
+                    wantHeight = _saved.WindowHeight;
+                    if (_saved.WindowX >= work.X && _saved.WindowY >= work.Y
+                        && _saved.WindowX + wantWidth <= work.X + work.Width
+                        && _saved.WindowY + wantHeight <= work.Y + work.Height)
+                    {
+                        atX = _saved.WindowX;
+                        atY = _saved.WindowY;
+                    }
+                }
+                appWindow.MoveAndResize(new Windows.Graphics.RectInt32(atX, atY, wantWidth, wantHeight));
                 var client = appWindow.ClientSize;
                 Diag.Log("window client " + client.Width + "x" + client.Height
                          + " display " + work.Width + "x" + work.Height + " at " + scale.ToString("0.##"));
@@ -3273,6 +3296,44 @@ public sealed partial class ShellView : UserControl
     }
 
     private bool _clamping;
+
+    /// <summary>
+    /// Puts the window's place and size in the settings when it closes, so the next launch opens where the person
+    /// left it. Nothing is written while it is being dragged: one write at the end, and a failed write changes
+    /// nothing about the window.
+    /// </summary>
+    private void RememberWindowSize()
+    {
+        try
+        {
+            var appWindow = Host?.AppWindow;
+            if (appWindow is null) return;
+            Host!.Closed += (_, _) =>
+            {
+                try
+                {
+                    var client = appWindow.ClientSize;
+                    var position = appWindow.Position;
+                    _saved = _saved with
+                    {
+                        WindowWidth = client.Width,
+                        WindowHeight = client.Height,
+                        WindowX = position.X,
+                        WindowY = position.Y,
+                    };
+                    SettingsStore.Save(_saved);
+                }
+                catch (Exception ex)
+                {
+                    Diag.Log("window size not remembered " + ex.GetType().Name);
+                }
+            };
+        }
+        catch (Exception ex)
+        {
+            Diag.Log("window size not remembered " + ex.GetType().Name);
+        }
+    }
 
     /// <summary>
     /// Keeps the window at or above the width the layout is drawn for. The presenter on this build carries no

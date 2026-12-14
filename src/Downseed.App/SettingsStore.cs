@@ -16,6 +16,16 @@ public sealed record AppSettings
     /// resolution falls back to the site's own first link instead of guessing a bottom rank.
     /// </summary>
     public string QualityMode { get; init; } = "highest";
+
+    /// <summary>
+    /// Where the window was and how big it was, in physical pixels. Zero means "never saved". A remembered size is
+    /// only used when the display it opens on can still hold it whole - a laptop that lost its second screen must not
+    /// come back with a window half off the panel.
+    /// </summary>
+    public int WindowWidth { get; init; }
+    public int WindowHeight { get; init; }
+    public int WindowX { get; init; }
+    public int WindowY { get; init; }
 }
 
 public static class SettingsStore
