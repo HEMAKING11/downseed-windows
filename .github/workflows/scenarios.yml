@@ -19,7 +19,7 @@ on:
   workflow_dispatch:
     inputs:
       only:
-        description: 'all for the full matrix, servers for the tile probe, ui-tour for the window walk, probe404 for the failing-row comparison'
+        description: 'all, servers, ui-tour, probe404, or pages for the three site pages the feed reader is built from'
         default: 'all'
       scenarios:
         description: 'comma-separated scenario names for the engine runner, empty for all of them'
@@ -97,6 +97,58 @@ jobs:
           echo "$out" | tail -40
           line=$(echo "$out" | grep -E 'Failed:[[:space:]]+[0-9]+, Passed:[[:space:]]+[0-9]+' | tail -1)
           echo "ENGINE SUITE: ${line:-no summary line}"
+
+      - name: The three feed pages, saved as the runner receives them
+        # /main, /trend and /recently, for the site lane to build the first screen's feed reader from. The point is
+        # what THIS machine receives: a page that answers 200 here and a challenge there is the finding, so the
+        # verdict says which one arrived instead of leaving an empty file to be read as data.
+        if: ${{ inputs.only == 'pages' }}
+        shell: bash
+        run: |
+          set -uo pipefail
+          mkdir -p pages
+          ua='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
+          : > pages/summary.txt
+          fetch() {
+            local host="$1" path="$2" name="$3"
+            local code bytes hrefs title verdict gate
+            code=$(curl -sS -L --max-time 60 -A "$ua" -H 'Accept: text/html,application/xhtml+xml' \
+              -o "pages/$name" -w '%{http_code}' "https://$host/$path/" 2>/dev/null || echo 000)
+            bytes=$(wc -c < "pages/$name" 2>/dev/null || echo 0)
+            hrefs=$(grep -o 'href=' "pages/$name" 2>/dev/null | wc -l || echo 0)
+            title=$(grep -o '<title>[^<]*' "pages/$name" 2>/dev/null | head -1 | sed 's/<title>//' | cut -c1-80)
+            gate=$(grep -oiE 'cf-challenge|just a moment\.\.\.|turnstile|hcaptcha|g-recaptcha' "pages/$name" 2>/dev/null | wc -l)
+            if [ "$code" != "200" ]; then verdict="not served (http $code)"
+            elif [ "$bytes" -lt 20000 ] && [ "$gate" -gt 0 ]; then verdict="a challenge, not the page"
+            elif [ "$hrefs" -lt 20 ]; then verdict="served, but it is not a listing"
+            else verdict="the listing itself"; fi
+            printf '%-12s /%-9s http=%s bytes=%s hrefs=%s gate-signs=%s title=%s -> %s\n' \
+              "$host" "$path" "$code" "$bytes" "$hrefs" "$gate" "$title" "$verdict" | tee -a pages/summary.txt
+            printf '{"host":"%s","path":"/%s/","file":"pages/%s","http":"%s","bytes":%s,"hrefs":%s,"gateSigns":%s,"title":"%s","verdict":"%s"}\n' \
+              "$host" "$path" "$name" "$code" "$bytes" "$hrefs" "$gate" "$(echo "$title" | sed 's/"/\\"/g')" "$verdict" >> pages/index.jsonl
+          }
+          fetch 'myseed.tv' 'main' 'main.html'
+          fetch 'myseed.tv' 'trend' 'trend.html'
+          fetch 'myseed.tv' 'recently' 'recently.html'
+          # The other host the app uses, one line each: same pages or not, from this machine.
+          for p in main trend recently; do
+            c=$(curl -sS -L --max-time 30 -A "$ua" -o /dev/null -w '%{http_code} %{size_download}' "https://m.myseed.tv/$p/" 2>/dev/null || echo '000 0')
+            echo "m.myseed.tv /$p/ http_bytes=$c" | tee -a pages/summary.txt
+          done
+          echo ""
+          echo "== what arrived, first 160 characters of each:"
+          for f in pages/*.html; do printf '%s: ' "$f"; head -c 400 "$f" | tr -d '\n' | cut -c1-160; echo; done
+          if grep -q 'a challenge, not the page' pages/summary.txt; then
+            echo "::warning::at least one page came back as a challenge from this runner, not as the listing"
+          fi
+
+      - name: Keep the three pages
+        if: ${{ always() && inputs.only == 'pages' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: feed-pages
+          path: pages/**
+          if-no-files-found: warn
 
       - name: The live chain tests
         # Three of them return immediately without DOWNSEED_LIVE, so without this they read green and prove
