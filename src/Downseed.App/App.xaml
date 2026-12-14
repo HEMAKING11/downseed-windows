@@ -10,26 +10,6 @@
         <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
       </ResourceDictionary.MergedDictionaries>
 
-      <SolidColorBrush x:Key="AppBackground" Color="#0B0C0F" />
-      <SolidColorBrush x:Key="SidebarBackground" Color="#101216" />
-      <SolidColorBrush x:Key="Surface" Color="#14161B" />
-      <SolidColorBrush x:Key="SurfaceHover" Color="#191C22" />
-      <SolidColorBrush x:Key="Line" Color="#22262E" />
-      <SolidColorBrush x:Key="RowLine" Color="#1A1E25" />
-      <SolidColorBrush x:Key="TextPrimary" Color="#EDEEF1" />
-      <SolidColorBrush x:Key="TextQuality" Color="#B0B7C0" />
-      <SolidColorBrush x:Key="TextSecondary" Color="#98A0AA" />
-      <SolidColorBrush x:Key="TextMuted" Color="#98A0AA" />
-      <SolidColorBrush x:Key="Accent" Color="#C93A3F" />
-      <!-- A ticked box is the app's accent, not Windows blue: one accent, everywhere. -->
-      <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillChecked" Color="#C93A3F" />
-      <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPointerOver" Color="#D2454A" />
-      <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPressed" Color="#B03338" />
-      <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundChecked" Color="#FFFFFF" />
-
-      <!-- The same brushes again, inside theme dictionaries. A control asks for these keys in its own theme scope,
-           and the copy inside XamlControlsResources wins over a plain app-level key - which is why eleven boxes
-           stayed Windows blue beside a red button. These are the copies that actually answer. -->
       <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Default">
           <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillChecked" Color="#C93A3F" />
@@ -74,6 +54,27 @@
           <SolidColorBrush x:Key="ToggleSwitchStrokeOn" Color="#C93A3F" />
         </ResourceDictionary>
       </ResourceDictionary.ThemeDictionaries>
+
+      <SolidColorBrush x:Key="AppBackground" Color="#0B0C0F" />
+      <SolidColorBrush x:Key="SidebarBackground" Color="#101216" />
+      <SolidColorBrush x:Key="Surface" Color="#14161B" />
+      <SolidColorBrush x:Key="SurfaceHover" Color="#191C22" />
+      <SolidColorBrush x:Key="Line" Color="#22262E" />
+      <SolidColorBrush x:Key="RowLine" Color="#1A1E25" />
+      <SolidColorBrush x:Key="TextPrimary" Color="#EDEEF1" />
+      <SolidColorBrush x:Key="TextQuality" Color="#B0B7C0" />
+      <SolidColorBrush x:Key="TextSecondary" Color="#98A0AA" />
+      <SolidColorBrush x:Key="TextMuted" Color="#98A0AA" />
+      <SolidColorBrush x:Key="Accent" Color="#C93A3F" />
+      <!-- A ticked box is the app's accent, not Windows blue: one accent, everywhere. -->
+      <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillChecked" Color="#C93A3F" />
+      <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPointerOver" Color="#D2454A" />
+      <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPressed" Color="#B03338" />
+      <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundChecked" Color="#FFFFFF" />
+
+      <!-- The same brushes again, inside theme dictionaries. A control asks for these keys in its own theme scope,
+           and the copy inside XamlControlsResources wins over a plain app-level key - which is why eleven boxes
+           stayed Windows blue beside a red button. These are the copies that actually answer. -->
       <SolidColorBrush x:Key="AccentSoft" Color="#1E0F11" />
       <SolidColorBrush x:Key="AccentText" Color="#F0666A" />
       <SolidColorBrush x:Key="ErrorSoft" Color="#1E1113" />
