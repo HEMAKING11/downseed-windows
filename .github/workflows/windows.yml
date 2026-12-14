@@ -678,6 +678,129 @@ jobs:
           if (-not (Test-Path $shot)) { Write-Host 'the extracted app wrote no frame'; exit 1 }
           Write-Host ("extracted archive runs: wrote {0} bytes" -f (Get-Item $shot).Length)
 
+      # The installer: one .exe a person double-clicks. No admin, no certificate, no runtime to install first.
+      # Inno Setup comes from the runner image's Chocolatey feed; the publish folder above is the whole app
+      # (self-contained), so the installer is that folder plus a shortcut, an uninstall entry and an uninstaller.
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          choco install innosetup --no-progress -y | Out-Host
+          $iscc = @('C:\Program Files (x86)\Inno Setup 6\ISCC.exe', 'C:\Program Files\Inno Setup 6\ISCC.exe') |
+            Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $iscc) { Write-Host 'no ISCC.exe on the runner after installing Inno Setup'; exit 1 }
+
+          $proj = [xml](Get-Content src/Downseed.App/Downseed.App.csproj)
+          $version = ($proj.Project.PropertyGroup | Where-Object { $_.Version } | Select-Object -First 1).Version
+          if (-not $version) { Write-Host 'the app csproj has no Version'; exit 1 }
+          Write-Host "app version $version"
+
+          & $iscc "/DAppVersion=$version" "/DSourceDir=$((Resolve-Path publish).Path)" installer\downseed.iss
+          if ($LASTEXITCODE -ne 0) { Write-Host "ISCC failed with exit code $LASTEXITCODE"; exit 1 }
+
+          $setup = Get-Item "dist-installer\DownseedSetup-$version.exe"
+          Write-Host ("installer: {0}, {1:N1} MB" -f $setup.Name, ($setup.Length / 1MB))
+          "APPVERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "SETUP=$($setup.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      # Install it the way a user would (double-click, then nothing else), start it, close it, uninstall it,
+      # and fail the job on anything the uninstall left behind. Every number printed here goes in the summary.
+      - name: Install it, run it, uninstall it
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = $env:SETUP
+          $appDir = Join-Path $env:LOCALAPPDATA 'Programs\Downseed'
+          $dataDir = Join-Path $env:LOCALAPPDATA 'Downseed'
+          $menuDir = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Downseed'
+          $uninstallKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Downseed_is1'
+          $report = New-Object System.Collections.Generic.List[string]
+
+          $log = Join-Path $env:TEMP 'downseed-install.log'
+          $sw = [Diagnostics.Stopwatch]::StartNew()
+          $inst = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$log" -Wait -PassThru
+          $sw.Stop()
+          $installSeconds = [math]::Round($sw.Elapsed.TotalSeconds, 1)
+          Write-Host "install: exit $($inst.ExitCode) in $installSeconds s"
+          if ($inst.ExitCode -ne 0) {
+            if (Test-Path $log) { Get-Content $log | Select-Object -Last 40 | Write-Host }
+            Write-Host "the silent install failed with exit code $($inst.ExitCode)"
+            exit 1
+          }
+
+          $exe = Join-Path $appDir 'Downseed.exe'
+          if (-not (Test-Path $exe)) { Write-Host "nothing at $exe after the install"; exit 1 }
+          $files = Get-ChildItem $appDir -Recurse -File
+          $installedMb = [math]::Round((($files | Measure-Object -Property Length -Sum).Sum / 1MB), 1)
+          Write-Host ("installed: {0} files, {1} MB, under {2}" -f $files.Count, $installedMb, $appDir)
+          $report.Add("| installer | $([math]::Round((Get-Item $setup).Length / 1MB, 1)) MB |")
+          $report.Add("| silent install | $installSeconds s |")
+          $report.Add("| installed size | $($files.Count) files, $installedMb MB |")
+          $report.Add("| installed into | ``$appDir`` |")
+
+          $shortcut = Join-Path $menuDir 'Downseed.lnk'
+          if (-not (Test-Path $shortcut)) { Write-Host "no Start Menu shortcut at $shortcut"; exit 1 }
+          if (-not (Test-Path $uninstallKey)) { Write-Host "no uninstall entry at $uninstallKey"; exit 1 }
+          $entry = Get-ItemProperty $uninstallKey
+          Write-Host ("uninstall entry: '{0}' {1} -> {2}" -f $entry.DisplayName, $entry.DisplayVersion, $entry.UninstallString)
+
+          # The icon is a file the install puts beside the app, so the shortcut can be checked rather than assumed.
+          $icoPath = Join-Path $appDir 'downseed.ico'
+          if (-not (Test-Path $icoPath)) { Write-Host "no icon at $icoPath"; exit 1 }
+          $lnkIcon = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut).IconLocation
+          Write-Host ("shortcut icon: {0}" -f $lnkIcon)
+          if ($lnkIcon -notlike '*downseed.ico*') { Write-Host "the shortcut does not point at the icon: $lnkIcon"; exit 1 }
+          $report.Add("| shortcut icon | ``$lnkIcon`` |")
+
+          # --shot renders one frame and exits: that is the app starting and closing with nothing clicked.
+          $shot = Join-Path $env:TEMP 'installed-downseed.png'
+          Remove-Item $shot -ErrorAction SilentlyContinue
+          $runSw = [Diagnostics.Stopwatch]::StartNew()
+          $run = Start-Process -FilePath $exe -ArgumentList @('--shot', $shot) -PassThru
+          if (-not $run.WaitForExit(90000)) { $run.Kill(); Write-Host 'the installed app did not exit within 90 s'; exit 1 }
+          $runSw.Stop()
+          if (-not (Test-Path $shot)) { Write-Host 'the installed app started but wrote no frame'; exit 1 }
+          Write-Host ("launch: exit {0} after {1:N1} s, wrote {2} bytes" -f $run.ExitCode, $runSw.Elapsed.TotalSeconds, (Get-Item $shot).Length)
+          $report.Add("| launch to exit (--shot) | $([math]::Round($runSw.Elapsed.TotalSeconds, 1)) s |")
+
+          # What the app remembers and what it has queued, so the uninstall has something of the user's to remove.
+          New-Item -ItemType Directory -Force -Path $dataDir | Out-Null
+          '{"Language":"ar"}' | Set-Content -Path (Join-Path $dataDir 'settings.json')
+          New-Item -ItemType File -Force -Path (Join-Path $dataDir 'queue.json') | Out-Null
+
+          $unins = Join-Path $appDir 'unins000.exe'
+          if (-not (Test-Path $unins)) { Write-Host 'the install put no uninstaller in the app folder'; exit 1 }
+          $unSw = [Diagnostics.Stopwatch]::StartNew()
+          $un = Start-Process -FilePath $unins -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -PassThru
+          if (-not $un.WaitForExit(60000)) { Write-Host 'the uninstaller did not return within 60 s' }
+          # The uninstaller hands itself to a copy in TEMP, so the wait above is not the uninstall finishing.
+          $deadline = (Get-Date).AddSeconds(120)
+          while ((Test-Path $appDir) -and ((Get-Date) -lt $deadline)) { Start-Sleep -Milliseconds 500 }
+          $unSw.Stop()
+          $uninstallSeconds = [math]::Round($unSw.Elapsed.TotalSeconds, 1)
+
+          $left = @(if (Test-Path $appDir) { Get-ChildItem $appDir -Recurse -File })
+          Write-Host ("uninstall: {0} s, {1} files left in {2}" -f $uninstallSeconds, $left.Count, $appDir)
+          foreach ($f in $left) { Write-Host ("  left: " + $f.FullName) }
+          $report.Add("| silent uninstall | $uninstallSeconds s |")
+          $report.Add("| files left in the install folder | $($left.Count) |")
+          $report.Add("| Start Menu shortcut after uninstall | $(if (Test-Path $menuDir) { 'still there' } else { 'gone' }) |")
+          $report.Add("| uninstall entry after uninstall | $(if (Test-Path $uninstallKey) { 'still there' } else { 'gone' }) |")
+          $report.Add("| settings folder after uninstall | $(if (Test-Path $dataDir) { 'still there' } else { 'gone' }) |")
+
+          $problems = @()
+          if ($left.Count -gt 0) { $problems += "$($left.Count) files left under $appDir" }
+          if (Test-Path $menuDir) { $problems += "the Start Menu folder survived: $menuDir" }
+          if (Test-Path $uninstallKey) { $problems += "the uninstall entry survived: $uninstallKey" }
+          if (Test-Path $dataDir) { $problems += "the settings folder survived: $dataDir" }
+          if ($problems.Count -gt 0) {
+            $problems | ForEach-Object { Write-Host ("PROBLEM: " + $_) }
+            exit 1
+          }
+          Write-Host 'uninstall took the app, the shortcut, the uninstall entry and the settings folder with it'
+
+          @('| what | value |', '| --- | --- |') + $report | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
       - name: Collect crash dumps
         if: always()
         shell: pwsh
@@ -697,6 +820,7 @@ jobs:
             publish/**
             publish-fx/**
             shots/**
+            dist-installer/**
           if-no-files-found: warn
 
       - uses: actions/upload-artifact@v4
@@ -709,4 +833,10 @@ jobs:
         with:
           name: downseed-framework-dependent-zip
           path: publish-fx.zip
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: downseed-installer
+          path: dist-installer/DownseedSetup-*.exe
           if-no-files-found: error

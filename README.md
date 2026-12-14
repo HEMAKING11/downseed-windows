@@ -27,6 +27,14 @@ dotnet publish src/Downseed.App/Downseed.App.csproj -c Release -r win-x64 -p:Pla
 `.github/workflows/windows.yml` restores, runs the tests, publishes the app, takes the 1366x768 Arabic
 screenshot and uploads both as the `downseed-win-x64` artifact.
 
+## Installer
+
+`installer/downseed.iss` (Inno Setup 6) turns the self-contained publish folder into
+`DownseedSetup-<version>.exe`: a per-user install with no admin prompt, a Start Menu shortcut, an uninstall
+entry and an uninstaller. The `build` job makes it, then installs it silently, starts the installed copy,
+closes it and uninstalls it, and fails on anything left behind. Why an installer and not MSIX, and what the
+SmartScreen warning means for a new user: [docs/INSTALLER.md](docs/INSTALLER.md).
+
 ## Screenshot mode
 
 `Downseed.exe --shot <path.png> [--lang ar|en]` renders the downloads screen with three demo rows and exits.
