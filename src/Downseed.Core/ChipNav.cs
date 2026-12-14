@@ -1,0 +1,60 @@
+namespace Downseed.Core;
+
+/// <summary>Which way a key moves inside a row of chips.</summary>
+public enum ChipKey
+{
+    None,
+    Next,
+    Previous,
+    First,
+    Last,
+}
+
+/// <summary>
+/// How the keyboard moves through one row of chips: the row is a single stop, and the arrows move inside it.
+///
+/// Measured 2026-12-15: the focus from the search field went search, feed tabs, and then a keyboard user had to walk
+/// through every chip of every row before reaching a card - thirteen chips in the episodes row alone. A row of
+/// mutually exclusive choices is one stop with arrows inside it, which is what a tab strip and a segmented control do
+/// and what a screen reader expects. This is the rule, written once, so the view and its test cannot disagree.
+/// </summary>
+public static class ChipNav
+{
+    /// <summary>
+    /// The one chip that is a tab stop for this row. The chosen chip is the natural one; when nothing is chosen the
+    /// first chip is, so a row is never a stop with nothing to land on.
+    /// </summary>
+    public static int TabStop(IReadOnlyList<bool> chosen, int lastFocused)
+    {
+        if (chosen.Count == 0) return -1;
+        if (lastFocused >= 0 && lastFocused < chosen.Count) return lastFocused;
+        for (var i = 0; i < chosen.Count; i++)
+            if (chosen[i]) return i;
+        return 0;
+    }
+
+    /// <summary>Where an arrow key moves the focus from <paramref name="index"/>, wrapping at the ends.</summary>
+    public static int Move(int index, int count, ChipKey key)
+    {
+        if (count <= 0) return -1;
+        if (index < 0) return 0;
+        return key switch
+        {
+            ChipKey.Next => (index + 1) % count,
+            ChipKey.Previous => (index - 1 + count) % count,
+            ChipKey.First => 0,
+            ChipKey.Last => count - 1,
+            _ => index,
+        };
+    }
+
+    /// <summary>The key a press means inside a row, in a right-to-left row read the way it looks.</summary>
+    public static ChipKey KeyOf(bool left, bool right, bool up, bool down, bool home, bool end)
+    {
+        if (home) return ChipKey.First;
+        if (end) return ChipKey.Last;
+        if (left || up) return ChipKey.Previous;
+        if (right || down) return ChipKey.Next;
+        return ChipKey.None;
+    }
+}

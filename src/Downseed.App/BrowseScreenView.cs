@@ -188,6 +188,32 @@ public sealed class BrowseScreenView : UserControl
                 Foreground = (Brush)Application.Current.Resources[chosen ? "AccentText" : "TextSecondary"],
             };
             AutomationProperties.SetName(chip, choice.Label + " · " + row.Title);
+            // Roving tab stop: exactly one chip of this row is in the tab order, and the arrows move inside it. Before
+            // this, a row of thirteen chips was thirteen tab stops and a keyboard user walked every chip of every row
+            // before reaching a card.
+            chip.IsTabStop = chosen;
+            var chips = row.Choices;
+            var at = chips.ToList().IndexOf(choice);
+            chip.KeyDown += (_, e) =>
+            {
+                var key = ChipNav.KeyOf(
+                    left: e.Key == Windows.System.VirtualKey.Left,
+                    right: e.Key == Windows.System.VirtualKey.Right,
+                    up: e.Key == Windows.System.VirtualKey.Up,
+                    down: e.Key == Windows.System.VirtualKey.Down,
+                    home: e.Key == Windows.System.VirtualKey.Home,
+                    end: e.Key == Windows.System.VirtualKey.End);
+                if (key == ChipKey.None) return;
+                e.Handled = true;
+                var to = ChipNav.Move(at, chips.Count, key);
+                if (to < 0 || to == at) return;
+                var next = FindChip(_rows, chips[to].Label + " · " + row.Title);
+                if (next is null) return;
+                // The stop moves with the focus, so leaving the row and coming back lands where the person left it.
+                chip.IsTabStop = false;
+                next.IsTabStop = true;
+                next.Focus(FocusState.Keyboard);
+            };
             if (!chosen) MakePressable(chip, keepBorder: true);
             if (!chosen)
             {
