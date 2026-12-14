@@ -4735,6 +4735,10 @@ public sealed partial class ShellView : UserControl
                          ?? row.Choices[0];
             var pick = row.Choices.FirstOrDefault(c => c.Label != chosen.Label) ?? chosen;
             var before = row.Rows.Select(c => c.Title).ToList();
+            // The row that is about to be pressed is brought into view first: a frame of the top of a long feed shows
+            // the rows above it, not the cards the press changes.
+            view.BringRowIntoView(row.Title);
+            await Task.Delay(600);
             var tryFile = Path.Combine(dir, "14b-try.png");
             await CaptureAsync(tryFile);
             var how = view.PressChip(row.Title, pick.Label);

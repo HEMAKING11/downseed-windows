@@ -30,6 +30,7 @@ public sealed class BrowseScreenView : UserControl
     private readonly ScrollViewer _scroll = new();
     private readonly Button _more = new() { Visibility = Visibility.Collapsed };
     private readonly Button _back = new();
+    private readonly Dictionary<string, FrameworkElement> _rowBlocks = new(StringComparer.Ordinal);
 
     private Text _text;
 
@@ -100,7 +101,13 @@ public sealed class BrowseScreenView : UserControl
         _more.Visibility = _pane.HasMore ? Visibility.Visible : Visibility.Collapsed;
 
         _rows.Children.Clear();
-        foreach (var row in _pane.Rows) _rows.Children.Add(Row(row));
+        _rowBlocks.Clear();
+        foreach (var row in _pane.Rows)
+        {
+            var block = Row(row);
+            _rowBlocks[row.Title] = block;
+            _rows.Children.Add(block);
+        }
     }
 
     /// <summary>
@@ -198,6 +205,15 @@ public sealed class BrowseScreenView : UserControl
             VerticalScrollMode = ScrollMode.Disabled,
         };
         return sideways;
+    }
+
+    /// <summary>
+    /// Brings one row into view. A frame captured at the top of a long feed shows the rows above the one that was
+    /// pressed, which is how a pair of frames can show a press and none of its cards.
+    /// </summary>
+    public void BringRowIntoView(string rowTitle)
+    {
+        if (_rowBlocks.TryGetValue(rowTitle, out var block)) block.StartBringIntoView();
     }
 
     /// <summary>
