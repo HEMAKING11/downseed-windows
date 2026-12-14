@@ -525,7 +525,35 @@ public sealed class Gateway
     /// walk uses, applied to the address: an external server that answers its first stage with the file itself has
     /// given us the answer at that hop, and walking into it fetched the file's body and threw it away.
     /// </summary>
-    public static bool IsFileAddress(string url) => Discovery.FileExt.IsMatch(UrlUtils.Path(url));
+    public static bool IsFileAddress(string url)
+    {
+        var path = UrlUtils.Path(url);
+        if (!Discovery.FileExt.IsMatch(path)) return false;
+        // A file host's view page ends in the file's own name: /view/ABC123/Jinx.2026.1080p.mkv is a page about the
+        // file, not the file. The extension test alone called that a file, and the engine would have downloaded the
+        // page's HTML and called it a film. A view page is never a file, whatever its path ends with.
+        foreach (var segment in path.Split('/', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (segment.Equals("view", StringComparison.OrdinalIgnoreCase)) return false;
+            if (segment.Equals("file", StringComparison.OrdinalIgnoreCase)) return false;
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// True when the answer is the file itself and not a page: a media content type, never an HTML one. The path
+    /// test alone cannot tell a direct link from a view page, so wherever the answer is in hand this is the test.
+    /// </summary>
+    public static bool IsFileAnswer(SiteResponse response)
+    {
+        var type = response.Headers.TryGetValue("content-type", out var v) ? v.ToLowerInvariant() : "";
+        if (type.Contains("html", StringComparison.Ordinal)) return false;
+        return type.StartsWith("video/", StringComparison.Ordinal)
+            || type.StartsWith("audio/", StringComparison.Ordinal)
+            || type.Contains("octet-stream", StringComparison.Ordinal)
+            || type.Contains("application/zip", StringComparison.Ordinal)
+            || type.Contains("application/x-", StringComparison.Ordinal);
+    }
 
     /// <summary>The file an address names, named by its own last path segment and sized from the answer when the
     /// server stated a length. No request is made: this is only ever called with an address already in hand.</summary>
@@ -565,7 +593,9 @@ public sealed class Gateway
             var actual = response.Url.Length > 0 ? response.Url : url;
             // A redirect landed on the file. Before this the body was parsed as a page, nothing was found in it, and
             // the mirror was written off while the file's address sat in hand.
-            if (IsFileAddress(actual)) return FileAt(actual, response);
+            // The answer is in hand here, so the content type decides: an address that ends in a media extension but
+            // answers with HTML is a view page, and the walk continues into it instead of stopping on it.
+            if (IsFileAddress(actual) && IsFileAnswer(response)) return FileAt(actual, response);
             if (IsHomePage(actual) && !IsHomePage(url))
             {
                 // The gateway reads the wrapper's cookie. Without it the site answers with its home page, which has
