@@ -4518,7 +4518,16 @@ public sealed partial class ShellView : UserControl
             // Two pickers, two primary buttons: a series page says «نزّل» and a film's quality picker says
             // «نزّل الجودة». Looking only for the series word left a film row queued at zero bytes for five minutes
             // with nothing pressed, which is exactly what the local film caught.
-            var pressed = ClickByNamePrefix(_text["series.downloadNeutral"]) || ClickByNamePrefix(_text["quality.download"]);
+            // The picker is drawn a moment after it is shown, and a press that lands before its button exists is a
+            // press that hit nothing: on the runner the local film sat on a queued row for five minutes because of
+            // exactly that, and the film gate caught it. So the press is tried until the button is there.
+            var pressed = false;
+            for (var attempt = 1; attempt <= 12 && !pressed; attempt++)
+            {
+                pressed = ClickByNamePrefix(_text["series.downloadNeutral"]) || ClickByNamePrefix(_text["quality.download"]);
+                Diag.Log("one: picker press attempt=" + attempt + " pressed=" + pressed);
+                if (!pressed) await Task.Delay(500);
+            }
             Diag.Log("one: picker press=" + pressed);
         }
         else if (_pendingScan is { } staged)
