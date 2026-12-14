@@ -125,6 +125,9 @@ public sealed class BrowseScreenView : UserControl
             {
                 Content = _text["browse.more"],
                 Height = 26,
+                // The padding has to leave room for the word inside a 26-high button: at the style's 16,7 the text
+                // was clipped and the row's "more" read «...» on every frame it appeared in.
+                Padding = new Thickness(12, 3, 12, 3),
                 MinWidth = 56,
                 CornerRadius = new CornerRadius(6),
                 Style = (Style)Application.Current.Resources["QuietButton"],

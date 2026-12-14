@@ -4537,28 +4537,7 @@ public sealed partial class ShellView : UserControl
                 {
                     File.WriteAllText(Path.Combine(dir, "page-arrived.txt"), "disk");
                     await CaptureAsync(Path.Combine(dir, "14d-feed-saved.png"));
-                    var row = savedPane.Rows.FirstOrDefault(r => r.Choices.Count > 1);
-                    if (row is not null)
-                    {
-                        var chosen = row.Choices.FirstOrDefault(c => row.ChosenLabel.Length > 0 ? c.Label == row.ChosenLabel : c.Selected)
-                                     ?? row.Choices[0];
-                        var pick = row.Choices.FirstOrDefault(c => c.Label != chosen.Label) ?? chosen;
-                        var before = row.Rows.Count > 0 ? row.Rows[0].Title : "";
-                        var beforeCount = row.Rows.Count;
-                        await CaptureAsync(Path.Combine(dir, "14b-chips-before.png"));
-                        var how = savedView.PressChip(row.Title, pick.Label);
-                        for (var wait = 0; wait < 20 && savedPane.Busy; wait++) await Task.Delay(300);
-                        await Task.Delay(1200);
-                        var after = savedPane.Rows.FirstOrDefault(r => r.Title == row.Title);
-                        File.AppendAllText(Path.Combine(dir, "shots-notes.txt"),
-                            "saved answer chips source=disk press=" + how + " choice=" + pick.Label
-                            + " before cards=" + beforeCount + " first=" + before
-                            + " after cards=" + (after?.Rows.Count ?? -1)
-                            + " chosen=" + (after?.ChosenLabel ?? "")
-                            + " first=" + (after is { Rows.Count: > 0 } ? after.Rows[0].Title : "")
-                            + Environment.NewLine);
-                        await CaptureAsync(Path.Combine(dir, "14c-chips-after.png"));
-                    }
+                    await ChipPressAsync(savedPane, savedView, dir);
                 }
             }
         }
@@ -4726,36 +4705,59 @@ public sealed partial class ShellView : UserControl
         await Task.Delay(900);
         await Shot("Ctrl+K, held");
 
-        // A chip press, with the row's cards changing under it.
-        var row = pane.Rows.FirstOrDefault(r => r.Choices.Count > 1);
-        if (row is null)
-        {
-            File.AppendAllText(notes, "chips: no row carries a filter list" + Environment.NewLine);
-        }
-        else
+        // A chip press, with the row's cards changing under it. The helper keeps the pair only when the cards really
+        // change, so the film never shows a press that did nothing.
+        await Shot("the chip row before the press");
+        await Task.Delay(700);
+        await ChipPressAsync(pane, view, dir);
+        await Shot("after the press");
+        await Task.Delay(1200);
+        await Shot("after the press, held");
+
+        Application.Current.Exit();
+    }
+#endif
+
+#if DOWNSEED_SHOTS
+    /// <summary>
+    /// Presses a row's chip and keeps the pair of frames only when the row's cards actually changed. With one saved
+    /// answer per row, the first row tried can come back with the same list it already had - a chip changing colour
+    /// over cards standing still is exactly what a frame must not be used to claim. Every attempt is written down,
+    /// the ones that did not change included.
+    /// </summary>
+    private async Task ChipPressAsync(BrowsePane pane, BrowseScreenView view, string dir)
+    {
+        var notes = new List<string>();
+        foreach (var row in pane.Rows.Where(r => r.Choices.Count > 1).ToList())
         {
             var chosen = row.Choices.FirstOrDefault(c => row.ChosenLabel.Length > 0 ? c.Label == row.ChosenLabel : c.Selected)
                          ?? row.Choices[0];
             var pick = row.Choices.FirstOrDefault(c => c.Label != chosen.Label) ?? chosen;
-            var before = row.Rows.Count > 0 ? row.Rows[0].Title : "";
-            await Shot("the chip row before the press");
-            await Task.Delay(600);
+            var before = row.Rows.Select(c => c.Title).ToList();
+            var tryFile = Path.Combine(dir, "14b-try.png");
+            await CaptureAsync(tryFile);
             var how = view.PressChip(row.Title, pick.Label);
-            await Task.Delay(500);
-            await Shot("the press");
             for (var wait = 0; wait < 25 && pane.Busy; wait++) await Task.Delay(300);
-            await Task.Delay(1000);
+            await Task.Delay(900);
             var after = pane.Rows.FirstOrDefault(r => r.Title == row.Title);
-            File.AppendAllText(notes, "chips press=" + how + " choice=" + pick.Label
-                + " before first=" + before + " cards=" + row.Rows.Count
-                + " after first=" + (after is { Rows.Count: > 0 } ? after.Rows[0].Title : "")
-                + " cards=" + (after?.Rows.Count ?? -1) + Environment.NewLine);
-            await Shot("the row after the press");
-            await Task.Delay(1200);
-            await Shot("the row after the press, held");
+            var afterTitles = after?.Rows.Select(c => c.Title).ToList() ?? new List<string>();
+            var changed = !before.SequenceEqual(afterTitles);
+            notes.Add("chips row=" + row.Title + " choice=" + pick.Label + " press=" + how
+                      + " before cards=" + before.Count + " after cards=" + afterTitles.Count + " changed=" + changed);
+            if (!changed)
+            {
+                try { File.Delete(tryFile); } catch { }
+                continue;
+            }
+            File.Move(tryFile, Path.Combine(dir, "14b-chips-before.png"), true);
+            await CaptureAsync(Path.Combine(dir, "14c-chips-after.png"));
+            notes.Add("chips used row=" + row.Title
+                      + " first before=" + (before.Count > 0 ? before[0] : "")
+                      + " first after=" + (afterTitles.Count > 0 ? afterTitles[0] : "")
+                      + " chosen=" + (after?.ChosenLabel ?? ""));
+            break;
         }
-
-        Application.Current.Exit();
+        File.AppendAllText(Path.Combine(dir, "shots-notes.txt"), string.Join(Environment.NewLine, notes) + Environment.NewLine);
     }
 #endif
 
