@@ -11,7 +11,7 @@ public enum UiLanguage
 }
 
 /// <summary>All shell copy. Arabic is the default; English is a full second set, never a machine translation of a status line.</summary>
-public sealed class Text
+public sealed partial class Text
 {
     public UiLanguage Language { get; }
 

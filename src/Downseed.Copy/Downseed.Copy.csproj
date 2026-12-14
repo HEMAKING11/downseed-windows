@@ -6,6 +6,12 @@
     resolves to the namespace, and the compiler answers CS0118, 'Text' is a namespace but is used like a type.
     Six files failed that way on the first build. Renaming this project back to Text brings that back.
   -->
+  <ItemGroup>
+    <!-- The typed catalogue keys are generated from Text.cs by this analyzer, so a missing key is a compile error. -->
+    <ProjectReference Include="..\Downseed.Copy.Generator\Downseed.Copy.Generator.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
