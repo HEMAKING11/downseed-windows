@@ -551,7 +551,6 @@ public sealed partial class Text
         "a11y.lang.ar" => "العربية",
         "reason.user_pause" => "Paused by you.",
         "reason.busy" => "The site is refusing requests right now. It retries on its own in a moment.",
-        "reason.cancel_too_late" => "The file arrived before the cancel did, so it was kept and nothing was thrown away.",
         "reason.cancel_missed" => "The cancel arrived after the file had started saving, so nothing was cancelled. The file is in your download folder, and you can delete it here if you did not want it.",
         "reason.range_lost_spent" => "The server refused to continue this file twice, so the download stopped and will not retry. Nothing of the file is left on disk, and starting over needs your press.",
         "reason.restart_not_allowed" => "This download cannot be restarted now: it is running or already finished. Stop it first, then try again.",

@@ -115,15 +115,10 @@ public class TypedCatalogueTests
     /// and the map writes Arabic for the codes it carries, so a code with an engine sentence is covered even when the
     /// map leaves it out: that is why this list is no longer the list of engine-written codes it used to be, and why a
     /// new engine code does not need a line here. What lands here is a code nothing says in Arabic. Adding one is a
-    /// decision, which is why it has to be written here rather than appearing in a row.
+    /// decision, which is why it has to be written here rather than appearing in a row. It is empty today: every
+    /// reason code has an Arabic sentence in the map or in the engine.
     /// </summary>
-    private static readonly string[] KnownArabicGaps =
-    {
-        // The one code with no Arabic sentence in either place. Nothing in the engine sets it (no producer), so it
-        // cannot reach a row today; it is recorded here so the gate says so out loud until copy either writes the
-        // Arabic or takes the English line away. Every other reason code is covered by Engine/Arabic.cs.
-        "reason.cancel_too_late",
-    };
+    private static readonly string[] KnownArabicGaps = Array.Empty<string>();
 
     private static readonly string[] KnownEnglishGaps = Array.Empty<string>();
 
