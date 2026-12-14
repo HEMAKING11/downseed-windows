@@ -132,7 +132,10 @@ public static class BrowseReader
             if (current is null) return;
             var cards = current;
             current = null;
-            if (cards.Count == 0) return;
+            // A row with no cards in the page's HTML is still a row when the page puts a filter list under it: its
+            // cards arrive from its own endpoint, and the screen draws the heading and the list until they do.
+            // Dropping it is how /main's series row disappeared and took eleven choices with it.
+            if (cards.Count == 0 && !filters.Any(f => f.RowTitle == rowTitle)) return;
             var title = rowTitle;
             // A series card states no category of its own; the row it sits in is the answer, and the screen shows one
             // tag per card the same way on every page.
@@ -140,7 +143,9 @@ public static class BrowseReader
             rows.Add(new BrowseRow(title, rowMore, filled));
         }
 
-        foreach (var node in doc.QuerySelectorAll("h2.__head__text, div.item__contents, div.innov-series-card"))
+        // The episodes row's card is the anchor itself (a.episode__item), not a box around one: without it in this
+        // list the row's 24 cards were never read and the row was dropped as empty.
+        foreach (var node in doc.QuerySelectorAll("h2.__head__text, div.item__contents, div.innov-series-card, a.episode__item"))
         {
             if (node.LocalName.Equals("h2", StringComparison.OrdinalIgnoreCase))
             {

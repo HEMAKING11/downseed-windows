@@ -71,3 +71,47 @@ public class FeedFilterTests
         Assert.Empty(FeedFilters.Read(""));
     }
 }
+
+/// <summary>
+/// The step from the page to the screen: a row's filter list has to reach that row and no other. The bug this guards
+/// against is quiet - the lists are read correctly and simply never attach, so the films row has chips and the two
+/// rows beside it have none, and nothing on the page says anything is missing.
+/// </summary>
+public class BrowseRowFilterAttachmentTests
+{
+    private static string Main => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "feed-main-2026-12-14.html"));
+
+    private static BrowsePage Page() => BrowseReader.Parse(Main, "https://myseed.tv/main/");
+
+    [Fact]
+    public void EveryRowThatHasAListOnThePageCarriesItOnTheScreen()
+    {
+        var page = Page();
+        var withLists = page.RowFilters.Select(f => f.RowTitle).ToArray();
+        Assert.Equal(3, withLists.Length);
+
+        var carried = page.Rows.Where(r => page.RowFilters.Any(f => f.RowTitle == r.Title)).Select(r => r.Title).ToArray();
+        // The three rows whose headings the page puts a list under, named as the page names them.
+        Assert.Equal(new[] { "احدث الحلقات", "الافلام", "المسلسلات" }, carried);
+    }
+
+    [Fact]
+    public void TheEpisodesRowsCardsAreRead()
+    {
+        var page = Page();
+        var episodes = page.Rows.Single(r => r.Title == "احدث الحلقات");
+        // The page carries 24 episode cards inline; before this fix the row was dropped and none of them reached
+        // the screen.
+        Assert.Equal(24, episodes.Cards.Count);
+        Assert.All(episodes.Cards, c => Assert.True(c.IsEpisode));
+    }
+
+    [Fact]
+    public void ARowThatHasNoListOnThePageCarriesNone()
+    {
+        var page = Page();
+        var carrying = page.Rows.Where(r => page.RowFilters.Any(f => f.RowTitle == r.Title)).Select(r => r.Title).ToList();
+        Assert.DoesNotContain("عروض المصارعة", carrying);
+        Assert.DoesNotContain("انمي", carrying);
+    }
+}

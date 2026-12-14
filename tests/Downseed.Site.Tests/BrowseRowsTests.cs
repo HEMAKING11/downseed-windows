@@ -214,20 +214,22 @@ public class BrowseRowsTests
     }
 
     [Fact]
-    public void The_home_feed_carries_three_rows_and_three_that_load_by_script()
+    public void The_home_feed_carries_the_five_rows_the_page_has()
     {
-        // Measured 2026-12-14. /main prints six row headings, but three of them - احدث الحلقات, المسلسلات, انمي - carry
-        // no card in the HTML at all: their rows sit behind a filter panel (data-exc, data-term) that loads by script,
-        // which is the AJAX filter work this lane deferred. The sixty cards that ARE in the page belong to the other
-        // three rows, and the reader reports exactly those. This test exists so nobody later "fixes" the missing three
-        // by inventing them.
+        // Measured 2026-12-14, corrected the same night. This test used to assert three rows and sixty cards, and its
+        // comment said the episodes row carried no card in the HTML. That was wrong: the row carries 24 cards, each
+        // one an anchor (a.episode__item) rather than a box, and the reader's walk did not look for that shape - so
+        // the row was dropped as empty and its thirteen choices reached no chip row. The same walk dropped the
+        // series row, which has no inline cards but does have a list, so it is now kept and drawn with its heading
+        // and its list until its own answer arrives. انمي is the sixth heading and stays out: no cards and no list.
         var page = BrowseReader.Parse(Fixture("feed-main-2026-12-14.html"), "https://myseed.tv/main/");
         Assert.Equal(BrowseKind.Feed, page.Kind);
-        Assert.Equal(3, page.Rows.Count);
-        Assert.Equal(new[] { "الافلام", "عروض المصارعة", "جديد ماي سيد" }, page.Rows.Select(r => r.Title));
-        Assert.Equal(new[] { 10, 10, 40 }, page.Rows.Select(r => r.Count));
-        Assert.Equal(60, page.CardCount);
-        Assert.Equal("https://myseed.tv/movies/", page.Rows[0].MoreUrl);
+        Assert.Equal(5, page.Rows.Count);
+        Assert.Equal(new[] { "احدث الحلقات", "الافلام", "المسلسلات", "عروض المصارعة", "جديد ماي سيد" },
+            page.Rows.Select(r => r.Title));
+        Assert.Equal(new[] { 24, 10, 0, 10, 40 }, page.Rows.Select(r => r.Count));
+        Assert.Equal(84, page.CardCount);
+        Assert.Equal("https://myseed.tv/movies/", page.Rows[1].MoreUrl);
         Assert.Equal(PagingKind.None, page.Paging);
         Assert.Equal("", page.NextUrl);
     }
