@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Net.Http.Headers;
 
 namespace Downseed.Site;
@@ -157,6 +157,12 @@ public sealed class SiteHttp : ISiteHttp, IDisposable
     private async Task<SiteResponse> SendAsync(HttpRequestMessage request, CancellationToken ct)
     {
         if (!string.IsNullOrEmpty(_referer)) request.Headers.Referrer = new Uri(_referer);
+        // The page side of the wire trace: the same fields the downloader prints for a file request, so the two can be
+        // put side by side in one run on one box. Shapes only - scheme, host, status, length, first byte - and whether
+        // a referer was sent, as a length.
+        var trace = request.RequestUri;
+        var refererLength = request.Headers.Referrer?.ToString().Length ?? 0;
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
         HttpResponseMessage response;
         try
         {
@@ -164,12 +170,21 @@ public sealed class SiteHttp : ISiteHttp, IDisposable
         }
         catch (TaskCanceledException) when (!ct.IsCancellationRequested)
         {
+            Downseed.Engine.WireTrace.Line("wire req=page scheme=" + (trace?.Scheme ?? "") + " host=" + (trace?.Host ?? "")
+                + " tls=fail result=timeout referer=" + (refererLength > 0 ? "yes" : "no") + " range=no ttfb="
+                + (long)System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds + "ms");
             throw new SiteHttpException("timeout", SiteFailureKind.Timeout);
         }
         catch (HttpRequestException ex)
         {
+            Downseed.Engine.WireTrace.Line("wire req=page scheme=" + (trace?.Scheme ?? "") + " host=" + (trace?.Host ?? "")
+                + " tls=fail result=" + ex.GetType().Name + " referer=" + (refererLength > 0 ? "yes" : "no") + " range=no ttfb="
+                + (long)System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds + "ms");
             throw new SiteHttpException(ex.Message, SiteFailureKind.NoConnection);
         }
+        Downseed.Engine.WireTrace.Line("wire req=page scheme=" + (trace?.Scheme ?? "") + " host=" + (trace?.Host ?? "")
+            + " tls=ok status=" + (int)response.StatusCode + " referer=" + (refererLength > 0 ? "yes" : "no") + " range=no ttfb="
+            + (long)System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds + "ms");
 
         using (response)
         {

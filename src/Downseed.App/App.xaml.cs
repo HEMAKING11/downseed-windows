@@ -1,4 +1,4 @@
-using Microsoft.UI.Xaml;
+﻿using Microsoft.UI.Xaml;
 
 namespace Downseed.App;
 
@@ -8,6 +8,9 @@ public partial class App : Application
 
     public App()
     {
+        // Both HTTP stacks report every request through one sink, with the same fields, so a page request and a file
+        // request from one run on one box can be read side by side. The lines carry no address, only its shape.
+        Downseed.Engine.WireTrace.Sink = line => Diag.Log(line);
         Diag.Log("app ctor");
         UnhandledException += (_, e) =>
         {

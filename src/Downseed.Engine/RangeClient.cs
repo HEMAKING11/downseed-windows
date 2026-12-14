@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 
@@ -83,13 +83,29 @@ internal sealed class RangeClient : IDisposable
             // caller's own read timeout.
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             cts.CancelAfter(readTimeout);
+            // The file side of the wire trace: the same fields the page reader prints, so a page request and a file
+            // request from one run can be read side by side. Shapes only, never the address.
+            var fileUri = req.RequestUri;
+            var hasRange = req.Headers.Range is not null;
+            var hasReferer = req.Headers.Referrer is not null;
+            var fileStarted = System.Diagnostics.Stopwatch.GetTimestamp();
             try
             {
                 if (DeadSocketFault?.Invoke(attempt) is { } dead) throw dead;
-                return await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cts.Token).ConfigureAwait(false);
+                var answered = await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cts.Token).ConfigureAwait(false);
+                WireTrace.Line("wire req=file scheme=" + (fileUri?.Scheme ?? "") + " host=" + (fileUri?.Host ?? "")
+                    + " tls=ok status=" + (int)answered.StatusCode + " referer=" + (hasReferer ? "yes" : "no")
+                    + " range=" + (hasRange ? "yes" : "no") + " ttfb="
+                    + (long)System.Diagnostics.Stopwatch.GetElapsedTime(fileStarted).TotalMilliseconds + "ms"
+                    + " attempt=" + attempt);
+                return answered;
             }
             catch (Exception e) when (!last && IsDeadPooledSocket(e) && !ct.IsCancellationRequested)
             {
+                WireTrace.Line("wire req=file scheme=" + (fileUri?.Scheme ?? "") + " host=" + (fileUri?.Host ?? "")
+                    + " tls=fail result=" + e.GetType().Name + " referer=" + (hasReferer ? "yes" : "no")
+                    + " range=" + (hasRange ? "yes" : "no") + " ttfb="
+                    + (long)System.Diagnostics.Stopwatch.GetElapsedTime(fileStarted).TotalMilliseconds + "ms attempt=" + attempt);
                 Interlocked.Increment(ref FreshConnectionsUsed);
             }
         }

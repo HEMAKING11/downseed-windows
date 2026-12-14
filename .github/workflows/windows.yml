@@ -677,8 +677,7 @@ jobs:
           # Three spread across a series and two films answer the question that matters - is this file dead, or has
           # the site started answering 404 for everything - and only the second one is worth telling anyone about.
           # A control from the same box, before the app: if PowerShell reaches the site and the app does not, the
-          # difference is the app's stack and not the network, and every "the site does not answer" line from today
-          # gets read again. Only the byte count is printed.
+          # difference is the app's stack and not the network. Only the byte count is printed.
           try {
             $probe = Invoke-WebRequest -Uri 'https://myseed.tv/' -UseBasicParsing -TimeoutSec 30
             Write-Host ("control: the site answered PowerShell with {0} bytes" -f $probe.RawContentLength)
@@ -692,6 +691,15 @@ jobs:
             @{ Name = 'film-clayface'; Url = 'https://myseed.tv/%d9%81%d9%8a%d9%84%d9%85-clayface-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/' }
           )
           $rows = @()
+          # And the same control one hop in, on the page the app must read to find a file: the same fields the app
+          # prints for its own page requests - status and body length - so the two lines can be compared directly.
+          try {
+            $page = Invoke-WebRequest -Uri $links[0].Url -UseBasicParsing -TimeoutSec 30
+            Write-Host ("control: the film page answered PowerShell status={0} bytes={1}" -f $page.StatusCode, $page.RawContentLength)
+          } catch {
+            $status = if ($_.Exception.Response) { [int]$_.Exception.Response.StatusCode } else { 0 }
+            Write-Host ("control: the film page did not answer PowerShell status={0} {1}" -f $status, $_.Exception.GetType().Name)
+          }
           foreach ($l in $links) {
             Remove-Item $log -ErrorAction SilentlyContinue
             # One link, one queue: the previous link's row would otherwise still be on screen, and this link's
@@ -723,7 +731,11 @@ jobs:
             }
             $row = Select-String -Path $log -Pattern 'one: t=' | Select-Object -Last 1
             $disk = Select-String -Path $log -Pattern 'one: disk' | Select-Object -Last 1
-            $last = (Select-String -Path $log -Pattern 'engine: (failed|gave-up)' | Select-Object -Last 1)
+            # The wire trace: what each request actually got, page and file, with the same fields on both sides.
+          Select-String -Path $log -Pattern 'wire req=' | Select-Object -First 12 | ForEach-Object {
+            Write-Host ("  " + ($_.Line -replace '^.*?wire ', 'wire '))
+          }
+          $last = (Select-String -Path $log -Pattern 'engine: (failed|gave-up)' | Select-Object -Last 1)
             $why = if ($last) { ($last.Line -replace '^.*?engine: ', 'engine: ') } else { 'no engine line' }
             $state = if ($row -and $row.Line -match 'state=(?<s>[A-Za-z]+)') { $Matches['s'] } else { 'no-row' }
             $line = if ($row) { ($row.Line -replace '^.*rows=1 \| ', '') } else { 'the live chain never reported a row' }
