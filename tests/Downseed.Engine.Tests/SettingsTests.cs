@@ -245,16 +245,19 @@ public sealed class SettingsTests
     public async Task More_connections_win_when_every_request_costs_a_round_trip()
     {
         // A loopback has no round trip, so extra connections buy nothing there. A real link has one, and the point of
-        // the setting is to cover it: the same file with 60 ms before every response. Eight against one says the
-        // feature has a point; four against one is the number that decides the default, because four is what a person
-        // gets without touching anything. Each count is run twice and the better time is kept: this box's own swing
-        // between two runs of the same setting was larger than the difference being measured.
+        // the setting is to cover it: the same file with 60 ms before every response.
+        //
+        // Five runs per count and the MEDIAN is reported, with the lowest and the highest beside it. The best of two
+        // was hiding this box's own swing - one count came in at 2.38 s and 1.63 s on two runs of the same setting -
+        // and a number whose spread is wider than its difference is not a number. If the ranges overlap, the honest
+        // answer is "no measured difference", and the test says so instead of picking a winner.
+        const int Runs = 5;
         long size = 256L * 1024 * 1024;
-        var best = new Dictionary<int, double>();
+        var times = new Dictionary<int, List<double>>();
         foreach (int asked in new[] { 8, 4, 1 })
         {
-            double fastest = double.MaxValue;
-            for (int run = 0; run < 2; run++)
+            times[asked] = new List<double>();
+            for (int run = 0; run < Runs; run++)
             {
                 await using var server = new RangeStreamingServer(size) { LatencyMs = 60 };
                 var folder = TestFolders.New($"settings-latency-{asked}-{run}");
@@ -269,17 +272,36 @@ public sealed class SettingsTests
                 Assert.Equal(DownloadState.Done, done.State);
                 Assert.Equal(size, new FileInfo(done.FinalPath).Length);
                 try { File.Delete(done.FinalPath); } catch (IOException) { }
-                fastest = Math.Min(fastest, clock.Elapsed.TotalSeconds);
-                Console.WriteLine($"[settings] 256 MiB, 60 ms per response, {asked} connections, run {run + 1}:"
-                    + $" {clock.Elapsed.TotalSeconds:0.00}s = {size / clock.Elapsed.TotalSeconds / (1024 * 1024):0.0} MiB/s,"
-                    + $" peak {server.PeakActive}");
+                times[asked].Add(clock.Elapsed.TotalSeconds);
             }
-            best[asked] = fastest;
         }
-        Console.WriteLine($"[settings] best of two: eight {best[8]:0.00}s, four {best[4]:0.00}s, one {best[1]:0.00}s;"
-            + $" four is {best[1] / best[4]:0.00}x one");
-        Assert.True(best[4] < best[1],
-            $"four connections were not faster than one with a round trip on every request: {best[4]:0.00}s against {best[1]:0.00}s");
+
+        static double Median(List<double> values)
+        {
+            var sorted = values.OrderBy(v => v).ToList();
+            int mid = sorted.Count / 2;
+            return sorted.Count % 2 == 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2.0;
+        }
+
+        foreach (var asked in new[] { 8, 4, 1 })
+        {
+            var values = times[asked];
+            Console.WriteLine($"[settings] 256 MiB, 60 ms per response, {asked} connections:"
+                + $" median {Median(values):0.00}s (min {values.Min():0.00}s, max {values.Max():0.00}s),"
+                + $" runs {string.Join(" ", values.Select(v => v.ToString("0.00")))}");
+        }
+
+        double m1 = Median(times[1]), m4 = Median(times[4]), m8 = Median(times[8]);
+        bool separated4v1 = times[4].Max() < times[1].Min();
+        Console.WriteLine($"[settings] four against one: median {m4:0.00}s against {m1:0.00}s"
+            + (separated4v1 ? $" - every run of four was faster than every run of one" : " - the ranges overlap")
+            + $"; eight against four: {m8:0.00}s against {m4:0.00}s");
+
+        Assert.True(m4 < m1,
+            $"four connections were not faster than one with a round trip on every request: median {m4:0.00}s against {m1:0.00}s");
+        if (times[8].Max() >= times[4].Min() && times[4].Max() >= times[8].Min())
+            Console.WriteLine("[settings] no measured difference between four and eight: their ranges overlap, and four is"
+                + " the cheaper of the two on the server");
     }
 
     /// <summary>A clock the test can run faster than the wall, so a ladder window costs milliseconds.</summary>
