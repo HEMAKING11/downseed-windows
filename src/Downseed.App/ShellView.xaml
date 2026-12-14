@@ -207,7 +207,7 @@
                     <TextBlock Grid.Column="2" Text="{x:Bind Quality, Mode=OneWay}" FontSize="11" LineHeight="18" FontWeight="Medium" Margin="0,0,8,0" Foreground="{StaticResource TextQuality}"
                                ToolTipService.ToolTip="{x:Bind QualityName, Mode=OneWay}"
                                AutomationProperties.Name="{x:Bind QualityName, Mode=OneWay}"
-                               HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="{StaticResource TextSecondary}" />
+                               HorizontalAlignment="Right" VerticalAlignment="Center" />
 
                     <TextBlock Grid.Row="2" Grid.Column="3" Text="{x:Bind SizeText, Mode=OneWay}" FontSize="12" LineHeight="16"
                                HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
