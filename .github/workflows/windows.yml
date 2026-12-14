@@ -261,7 +261,9 @@ jobs:
           restore-keys: nuget-${{ runner.os }}-
 
       - name: Publish app
-        run: dotnet publish src/Downseed.App/Downseed.App.csproj -c Release -r win-x64 -p:Platform=x64 -o publish --nologo
+        # ShotsHarness=true is what compiles the saved-answer pane in. Without it that file is not part of the app at
+        # all, which is the only way to be sure a release build cannot reach it.
+        run: dotnet publish src/Downseed.App/Downseed.App.csproj -c Release -r win-x64 -p:Platform=x64 -p:ShotsHarness=true -o publish --nologo
 
       - name: The site's own saved answers, at the site's own addresses
         # The browse and home screens cannot be photographed without a site, and a Windows runner does not get one.
@@ -302,7 +304,8 @@ jobs:
           $env:DOWNSEED_DIAG = $dir
           $exe = (Resolve-Path publish\Downseed.exe).Path
           $size = if ('${{ inputs.size }}') { '${{ inputs.size }}' } else { '1366x768' }
-          $p = Start-Process -FilePath $exe -ArgumentList @('--shots', $dir, '--lang', 'ar', '--size', $size) -PassThru
+          $saved = Join-Path $env:GITHUB_WORKSPACE 'tests/Downseed.Site.Tests/Fixtures'
+          $p = Start-Process -FilePath $exe -ArgumentList @('--shots', $dir, '--lang', 'ar', '--size', $size, '--saved-answers', $saved) -PassThru
           if (-not $p.WaitForExit(300000)) { $p.Kill(); Write-Host 'the shot run was killed at 300s' }
           Write-Host ("exit code: {0}" -f $p.ExitCode)
           Write-Host ("stills written: {0}" -f (Get-ChildItem $dir -Filter *.png).Count)
@@ -341,8 +344,13 @@ jobs:
           $caption = "Saved answer: the site's own page of 2026-12-14, served locally by the harness - not a live site"
           # Only when a page actually arrived. The first version of this step stamped the caption on a frame that was
           # showing the connection error, which is a caption telling the reader the opposite of what the picture says.
-          if (-not (Test-Path (Join-Path $dir 'page-arrived.txt'))) {
+          $arrived = Join-Path $dir 'page-arrived.txt'
+          if (-not (Test-Path $arrived)) {
             Write-Host 'no page arrived on this run, so no caption is stamped: the frames say what they say'
+            exit 0
+          }
+          if ((Get-Content $arrived -Raw).Trim() -ne 'yes') {
+            Write-Host 'the frames came from the saved answer on disk, which is labelled in Arabic inside the picture'
             exit 0
           }
           foreach ($name in @('14-home-feed.png','14b-chips-before.png','14c-chips-after.png')) {

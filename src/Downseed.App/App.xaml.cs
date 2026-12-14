@@ -33,6 +33,9 @@ public partial class App : Application
     /// <summary>Set from the command line: --shot &lt;path&gt; [--lang ar|en] renders one screen and exits.</summary>
     public static string? ShotPath { get; private set; }
     public static string? ShotsDir { get; private set; }
+
+    /// <summary>Where the site's saved pages are on disk, for the shot harness only. Empty in a normal run.</summary>
+    public static string? SavedAnswers { get; private set; }
     /// <summary>A capture run's window size, "1024x768", so the same screens can be photographed on two screens.</summary>
     public static string SizeOverride { get; private set; } = "";
     public static string? FilmDir { get; private set; }
@@ -71,6 +74,7 @@ public partial class App : Application
             if (commandLine[i] == "--chain" && i + 1 < commandLine.Length) ChainUrl = commandLine[i + 1];
             if (commandLine[i] == "--film" && i + 1 < commandLine.Length) FilmDir = commandLine[i + 1];
             if (commandLine[i] == "--probe" && i + 1 < commandLine.Length) ProbeUrl = commandLine[i + 1];
+            if (commandLine[i] == "--saved-answers" && i + 1 < commandLine.Length) SavedAnswers = commandLine[i + 1];
             if (commandLine[i] == "--fast-flow") FastFlow = true;
             if (commandLine[i] == "--picker-diag") PickerDiag = true;
             if (commandLine[i] == "--film-pause") FilmPause = true;

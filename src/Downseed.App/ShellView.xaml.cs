@@ -4486,6 +4486,73 @@ public sealed partial class ShellView : UserControl
             Diag.Log("shots: chips shot failed " + ex.GetType().Name);
         }
 
+#if DOWNSEED_SHOTS
+        // The saved answer, when the network one did not arrive: the site's own page from disk, read by the same
+        // reader and drawn by the same view. The Arabic line above it is part of the picture, and the notes file says
+        // source=disk, so no frame here can be read as a live page. Nothing else in the app can reach this pane.
+        try
+        {
+            var (netPane, _) = ScreenFor("home");
+            var savedDir = App.SavedAnswers ?? "";
+            if (netPane.Rows.Count == 0 && savedDir.Length > 0 && Directory.Exists(savedDir))
+            {
+                var real = new Downseed.Site.SiteWorkflow(_site, _series, new Downseed.Site.SearchClient());
+                var savedPane = new BrowsePane(new SavedAnswerWorkflow(real, savedDir));
+                var savedView = new BrowseScreenView(savedPane, _text);
+                var banner = new TextBlock
+                {
+                    Text = SavedAnswerWorkflow.Label,
+                    FontSize = 12,
+                    Margin = new Thickness(0, 0, 0, 8),
+                    Foreground = (Brush)Application.Current.Resources["AccentText"],
+                };
+                var stack = new StackPanel();
+                stack.Children.Add(banner);
+                stack.Children.Add(savedView);
+                BrowseHost.Children.Clear();
+                BrowseHost.Children.Add(stack);
+                await savedPane.LoadAsync(UrlOf("home"));
+                await Task.Delay(1500);
+                var rows = savedPane.Rows.Count;
+                var cards = savedPane.Rows.Sum(r => r.Count);
+                File.AppendAllText(Path.Combine(dir, "shots-notes.txt"),
+                    "saved answer source=disk rows=" + rows + " cards=" + cards + Environment.NewLine);
+                if (rows > 0)
+                {
+                    File.WriteAllText(Path.Combine(dir, "page-arrived.txt"), "disk");
+                    await CaptureAsync(Path.Combine(dir, "14d-feed-saved.png"));
+                    var row = savedPane.Rows.FirstOrDefault(r => r.Choices.Count > 1);
+                    if (row is not null)
+                    {
+                        var chosen = row.Choices.FirstOrDefault(c => row.ChosenLabel.Length > 0 ? c.Label == row.ChosenLabel : c.Selected)
+                                     ?? row.Choices[0];
+                        var pick = row.Choices.FirstOrDefault(c => c.Label != chosen.Label) ?? chosen;
+                        var before = row.Rows.Count > 0 ? row.Rows[0].Title : "";
+                        var beforeCount = row.Rows.Count;
+                        await CaptureAsync(Path.Combine(dir, "14b-chips-before.png"));
+                        var how = savedView.PressChip(row.Title, pick.Label);
+                        for (var wait = 0; wait < 20 && savedPane.Busy; wait++) await Task.Delay(300);
+                        await Task.Delay(1200);
+                        var after = savedPane.Rows.FirstOrDefault(r => r.Title == row.Title);
+                        File.AppendAllText(Path.Combine(dir, "shots-notes.txt"),
+                            "saved answer chips source=disk press=" + how + " choice=" + pick.Label
+                            + " before cards=" + beforeCount + " first=" + before
+                            + " after cards=" + (after?.Rows.Count ?? -1)
+                            + " chosen=" + (after?.ChosenLabel ?? "")
+                            + " first=" + (after is { Rows.Count: > 0 } ? after.Rows[0].Title : "")
+                            + Environment.NewLine);
+                        await CaptureAsync(Path.Combine(dir, "14c-chips-after.png"));
+                    }
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            File.AppendAllText(Path.Combine(dir, "shots-notes.txt"),
+                "saved answer failed " + ex.GetType().Name + Environment.NewLine);
+        }
+#endif
+
         // Ctrl+K, pressed for real: a keystroke into the window rather than a call to the handler, so the frame is the
         // app answering a person's shortcut. Where the caret went is logged, because a still cannot say that.
         try

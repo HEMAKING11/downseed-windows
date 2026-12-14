@@ -16,6 +16,9 @@
     <SelfContained>true</SelfContained>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <!-- The saved-answer pane exists only in a build that asks for the shot harness. A release build without this
+         property does not compile it in at all: there is no runtime switch to leave in the wrong position. -->
+    <DefineConstants Condition="'$(ShotsHarness)' == 'true'">$(DefineConstants);DOWNSEED_SHOTS</DefineConstants>
     <LangVersion>12</LangVersion>
     <ApplicationIcon>Assets\downseed.ico</ApplicationIcon>
     <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_BREAK_ON_UNHANDLED_EXCEPTION</DefineConstants>
