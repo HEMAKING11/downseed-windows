@@ -43,7 +43,7 @@ public class CountWordsTests
     public void ARateOfZeroIsNotPrinted()
     {
         Assert.Equal("واحد شغال", Ar.ActiveCount(1, 0));
-        Assert.DoesNotContain("/ث", Ar.ActiveCount(1, 0));
+        Assert.DoesNotContain("/s", Ar.ActiveCount(1, 0));
         Assert.Equal("1 active", En.ActiveCount(1, 0));
         Assert.DoesNotContain("/s", En.ActiveCount(1, 0));
     }
@@ -51,8 +51,8 @@ public class CountWordsTests
     [Fact]
     public void ALiveRateIsPrintedAfterTheWords()
     {
-        Assert.Contains("ميجا", Ar.ActiveCount(1, 12_600_000));
-        Assert.EndsWith("/ث", Ar.ActiveCount(1, 12_600_000));
+        Assert.Contains("MB", Ar.ActiveCount(1, 12_600_000));
+        Assert.EndsWith("/s", Ar.ActiveCount(1, 12_600_000));
         Assert.EndsWith("/s", En.ActiveCount(2, 12_600_000));
     }
 }

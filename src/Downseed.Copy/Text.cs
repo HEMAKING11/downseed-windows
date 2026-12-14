@@ -65,14 +65,14 @@ public sealed partial class Text
         // said once.
         if (t.RemainingBytes > 0)
             parts.Add((IsArabic ? "الباقي " : "") + Fmt.Size(t.RemainingBytes, Language) + (IsArabic ? "" : " left"));
-        if (t.SpeedBytesPerSecond > 0) parts.Add(Fmt.Speed(t.SpeedBytesPerSecond, Language) + (IsArabic ? "/ث" : "/s"));
+        if (t.SpeedBytesPerSecond > 0) parts.Add(Fmt.Speed(t.SpeedBytesPerSecond, Language) + "/s");
         if (t.TimeLeft is { } left && left.TotalSeconds >= 1) parts.Add(Fmt.Clock(left));
         return string.Join(" · ", parts);
     }
 
     public string ActiveCount(int count, long bytesPerSecond)
     {
-        var rate = bytesPerSecond > 0 ? " · " + Fmt.Speed(bytesPerSecond, Language) + (IsArabic ? "/ث" : "/s") : "";
+        var rate = bytesPerSecond > 0 ? " · " + Fmt.Speed(bytesPerSecond, Language) + "/s" : "";
         return ActiveWords(count) + rate;
     }
 
@@ -158,7 +158,7 @@ public sealed partial class Text
         "season.network" => "الطلب ما وصلش للموقع. جرّب تاني.",
         "season.noSeason" => "الصفحة مش بتقول رقم الموسم اللي عليها.",
 
-        "summary.active" => "{0} شغال · {1}/ث",
+        "summary.active" => "{0} شغال · {1}/s",
         "summary.downloads" => "{0} تحميلات",
         "summary.oneDownload" => "تحميل واحد",
         "sidebar.free" => "مساحة فاضية {0}",
@@ -294,7 +294,7 @@ public sealed partial class Text
         "status.done" => "اكتمل التحميل",
         "status.failed" => "فشل التحميل",
         "status.canceled" => "اتلغى",
-        "speed.perSecond" => "{0}/ث",
+        "speed.perSecond" => "{0}/s",
         "eta.left" => "باقي {0}",
         "common.close" => "إغلاق",
         "list.separator" => "، ",
@@ -783,8 +783,8 @@ public static class Fmt
         else if (b >= 1024d * 1024) { value = b / (1024d * 1024); unit = "MB"; }
         else { value = b / 1024d; unit = "KB"; }
         var num = value >= 100 ? value.ToString("0", Inv) : value.ToString("0.0", Inv);
-        if (lang == UiLanguage.Arabic)
-            unit = unit switch { "GB" => "جيجا", "MB" => "ميجا", _ => "كيلو" };
+        // The units stay Latin in both languages. His rule, and it was already learned once: the units were turned
+        // into «ميجا» and «جيجا» and he had them put back - MB, GB, MB/s everywhere, even in an Arabic screen.
         // Arabic only: the number is isolated (LRI … PDI) so it keeps its place beside its unit whatever its value.
         // Without it a plain integer and a decimal number landed on opposite sides of the unit in an RTL line -
         // «305 ميجا» on one row and «1.2 جيجا» on the next, for the same field - so the decimal one read as though

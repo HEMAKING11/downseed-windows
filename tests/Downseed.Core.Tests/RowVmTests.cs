@@ -8,12 +8,13 @@ namespace Downseed.Core.Tests;
 public class FormatTests
 {
     [Theory]
-    [InlineData(471859200L, UiLanguage.Arabic, "450 ميجا")]
-    [InlineData(471859200L, UiLanguage.English, "450 ميجا")]
+    [InlineData(471859200L, UiLanguage.Arabic, "450 MB")]
+    [InlineData(471859200L, UiLanguage.English, "450 MB")]
     public void SizeUsesTheRightUnitWord(long bytes, UiLanguage language, string _)
     {
         var text = Fmt.Size(bytes, language);
-        Assert.Contains(language == UiLanguage.Arabic ? "ميجا" : "MB", text);
+        // Latin in both languages: his rule, and the units were once translated and put back by him.
+        Assert.Contains("MB", text);
     }
 
     [Fact]
