@@ -25,12 +25,18 @@ jobs:
       - name: Build the probe
         run: dotnet build src/Downseed.Harness --nologo -v q
 
-      - name: Read the one link
+      - name: Read the one link, twice
+        # Twice, one after the other, on purpose: the app reads the page and then walks it again for the row, and a
+        # site that answers one read and refuses the burst answers the first and not the second. One read cannot tell
+        # "the site is silent" from "the site refused the second ask", and that difference is the whole diagnosis.
         run: |
           set -euo pipefail
           url=$(head -n 1 tools/watch-link.txt)
           if [ -z "$url" ]; then echo 'no link in tools/watch-link.txt'; exit 1; fi
+          echo '--- first read'
           dotnet run --project src/Downseed.Harness --no-build -- probe "$url" | tee probe.log
+          echo '--- second read, straight after the first'
+          dotnet run --project src/Downseed.Harness --no-build -- probe "$url" | tee -a probe.log
 
       - name: Did the site serve a byte
         # The probe always exits zero: what it found is the line. This step is the verdict, and it is the only place a
@@ -40,6 +46,8 @@ jobs:
         run: |
           set -euo pipefail
           if ! grep -q 'probe: download ' probe.log; then echo 'the probe printed no verdict'; exit 1; fi
+          echo 'verdicts:'
+          grep -E 'probe: (ok|download) ' probe.log || true
           if grep -q 'verdict=answered' probe.log; then
             echo 'THE SITE ANSWERED: a ranged read of the first link came back with bytes. Downloads can start again.'
             exit 1
