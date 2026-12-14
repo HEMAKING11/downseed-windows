@@ -164,11 +164,20 @@ public sealed class SiteHttp : ISiteHttp, IDisposable
         var refererLength = request.Headers.Referrer?.ToString().Length ?? 0;
         // What we claim, as a fingerprint and never as a value: an encoding we ask for and the server will not give
         // is an empty body with a 200 on it, and the language and user agent are how a wrapper decides who is asking.
+        // Read from the client's defaults as well as the request: the user agent, accept and accept-language are set
+        // on the client, so a fingerprint that reads only the request prints nothing and says nothing.
         static string Fingerprint(string? value) => string.IsNullOrEmpty(value) ? "none" : value.Replace(" ", "");
-        var acceptEncoding = Fingerprint(request.Headers.AcceptEncoding.ToString());
-        var acceptLanguage = Fingerprint(request.Headers.AcceptLanguage.ToString());
-        var agent = request.Headers.UserAgent.ToString();
+        var defaults = _client.DefaultRequestHeaders;
+        var acceptEncoding = Fingerprint(
+            request.Headers.AcceptEncoding.Count > 0 ? request.Headers.AcceptEncoding.ToString() : defaults.AcceptEncoding.ToString());
+        var acceptLanguage = Fingerprint(
+            request.Headers.AcceptLanguage.Count > 0 ? request.Headers.AcceptLanguage.ToString() : defaults.AcceptLanguage.ToString());
+        var agent = request.Headers.UserAgent.Count > 0 ? request.Headers.UserAgent.ToString() : defaults.UserAgent.ToString();
         var agentHead = agent.Length > 24 ? agent[..24].Replace(" ", "") : agent.Replace(" ", "");
+        // What the jar is carrying into this request, and for which host: a cookie set on one host and sent to another
+        // after a redirect is exactly the kind of thing a WAF answers with an empty document.
+        var cookies = _cookies.GetCookies(trace is null ? new Uri("https://invalid/") : trace);
+        var cookieHosts = string.Join(",", cookies.Cast<System.Net.Cookie>().Select(c => c.Domain).Distinct());
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
         HttpResponseMessage response;
         try
@@ -192,6 +201,7 @@ public sealed class SiteHttp : ISiteHttp, IDisposable
         Downseed.Engine.WireTrace.Line("wire req=page scheme=" + (trace?.Scheme ?? "") + " host=" + (trace?.Host ?? "")
             + " tls=ok status=" + (int)response.StatusCode + " http=" + response.Version.ToString()
             + " ae=" + acceptEncoding + " al=" + acceptLanguage + " ua=" + agentHead
+            + " cookies=" + cookies.Count + " cookiehosts=" + (cookieHosts.Length > 0 ? cookieHosts : "none")
             + " referer=" + (refererLength > 0 ? "yes" : "no") + " range=no ttfb="
             + (long)System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds + "ms");
 
