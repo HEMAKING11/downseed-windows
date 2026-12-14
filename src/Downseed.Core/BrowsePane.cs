@@ -5,12 +5,15 @@ namespace Downseed.Core;
 
 /// <summary>
 /// One row of a browse page, as the screen draws it: the heading the page gave it, the category that heading links to,
-/// and the cards under it in the page's own order. Named after <see cref="SearchHitRow"/> for the same reason - it is
-/// the Site's record with its card kinds made into the words a screen shows.
+/// and the cards under it in the page's own order.
+///
+/// The name says which layer it belongs to, because <see cref="BrowseRow"/> is the neighbouring type and the two are
+/// not the same thing: that one is the site's own reading, with its cards still <see cref="SearchHit"/>; this one is a
+/// screen row, with its cards turned into <see cref="SearchHitRow"/> and its words ready to bind.
 /// </summary>
-public sealed record BrowseRowRow(string Title, string MoreUrl, IReadOnlyList<SearchHitRow> Rows)
+public sealed record BrowseRowView(string Title, string MoreUrl, IReadOnlyList<SearchHitRow> Rows)
 {
-    public static BrowseRowRow Of(BrowseRow row) =>
+    public static BrowseRowView Of(BrowseRow row) =>
         new(row.Title, row.MoreUrl, row.Cards.Select(SearchHitRow.Of).ToList());
 
     /// <summary>How many cards the row holds.</summary>
@@ -36,7 +39,7 @@ public sealed record BrowseRowRow(string Title, string MoreUrl, IReadOnlyList<Se
 public sealed class BrowsePane : INotifyPropertyChanged
 {
     private readonly ISiteWorkflow _workflow;
-    private readonly List<BrowseRowRow> _rows = new();
+    private readonly List<BrowseRowView> _rows = new();
     private CancellationTokenSource? _cts;
     private string _nextUrl = "";
     private int _generation;
@@ -60,7 +63,7 @@ public sealed class BrowsePane : INotifyPropertyChanged
 
     public bool Busy { get; private set; }
 
-    public IReadOnlyList<BrowseRowRow> Rows => _rows;
+    public IReadOnlyList<BrowseRowView> Rows => _rows;
 
     /// <summary>True only when the page itself stated a next address. The films page never does.</summary>
     public bool HasMore => _nextUrl.Length > 0;
@@ -194,7 +197,7 @@ public sealed class BrowsePane : INotifyPropertyChanged
     private void Apply(BrowsePage page, bool append)
     {
         if (!append) _rows.Clear();
-        _rows.AddRange(page.Rows.Select(BrowseRowRow.Of));
+        _rows.AddRange(page.Rows.Select(BrowseRowView.Of));
         if (Title.Length == 0) Title = page.Title.Length > 0 ? page.Title : page.Url;
         Kind = page.Kind == BrowseKind.Unknown ? Kind : page.Kind;
         Page = page.Page > 0 ? page.Page : Page;

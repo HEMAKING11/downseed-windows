@@ -104,7 +104,7 @@ public sealed class BrowseScreenView : UserControl
     /// One row: its heading, the link to its category, and its cards sideways. A row with no cards is not drawn
     /// at all - the site layer never sends one, and an empty heading is a question with nothing under it.
     /// </summary>
-    private UIElement Row(Downseed.Core.BrowseRowRow row)
+    private UIElement Row(Downseed.Core.BrowseRowView row)
     {
         var block = new StackPanel { Spacing = 8 };
 
