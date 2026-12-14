@@ -1,0 +1,233 @@
+using System.ComponentModel;
+using Downseed.Site;
+
+namespace Downseed.Core;
+
+/// <summary>
+/// Where a screen's request stands. <see cref="Refused"/> and <see cref="Failed"/> are deliberately different: a
+/// refusal is the site answering, and it carries a sentence worth showing; a failure is not getting an answer at all,
+/// and it is the one that offers a retry.
+/// </summary>
+public enum SearchPhase
+{
+    Idle,
+    Searching,
+    Results,
+    NoResults,
+    Refused,
+    Failed,
+}
+
+/// <summary>One card or row on a search or browse screen. Kind is the site's own word for it, lowercased.</summary>
+public sealed record SearchHitRow(string Title, string Url, string Poster, string Kind, string Category, string Quality, bool IsEpisode)
+{
+    public static SearchHitRow Of(SearchHit hit) =>
+        new(hit.Title, hit.Url, hit.Poster, hit.Kind.ToString().ToLowerInvariant(), hit.Category, hit.Quality, hit.IsEpisode);
+
+    public bool HasPoster => Poster.Length > 0;
+}
+
+/// <summary>One of the site's own tabs. The active one is the tab the page came from.</summary>
+public sealed record SearchTabRow(string Label, string Type, bool Active)
+{
+    public static SearchTabRow Of(SearchTab tab) => new(tab.Label, tab.Type, tab.Active);
+}
+
+/// <summary>
+/// The search screen's state and commands, with no UI type anywhere in it, so it is built and tested on Linux.
+///
+/// Three rules a caller has to know:
+///  1. Construct it and call its commands on the UI thread. Nothing here uses ConfigureAwait(false), so every
+///     continuation comes back to the thread that called, and PropertyChanged is raised there.
+///  2. <see cref="Phase"/> changes only when an answer arrives; <see cref="Busy"/> is true while a request is in
+///     flight. "More" therefore cannot make the results already on screen disappear.
+///  3. A new search, a tab change or a cancel makes the older request's answer land nowhere: every run carries a
+///     generation, and a stale one is dropped instead of overwriting the newer screen.
+/// </summary>
+public sealed class SearchPane : INotifyPropertyChanged
+{
+    private readonly ISiteWorkflow _workflow;
+    private readonly List<SearchHitRow> _results = new();
+    private readonly List<SearchTabRow> _tabs = new();
+    private CancellationTokenSource? _cts;
+    private SearchOutcome? _page;
+    private int _generation;
+
+    public SearchPane(ISiteWorkflow workflow) => _workflow = workflow;
+
+    /// <summary>The word the results on screen came from. Empty before the first search.</summary>
+    public string Query { get; private set; } = "";
+
+    public SearchPhase Phase { get; private set; } = SearchPhase.Idle;
+
+    /// <summary>A request is in flight. The list on screen stays as it is.</summary>
+    public bool Busy { get; private set; }
+
+    public IReadOnlyList<SearchHitRow> Results => _results;
+
+    public IReadOnlyList<SearchTabRow> Tabs => _tabs;
+
+    /// <summary>The tab the results came from, as the site names it. Empty means the site's all-tab.</summary>
+    public string ActiveType { get; private set; } = "";
+
+    public bool HasMore { get; private set; }
+
+    /// <summary>The sentence for <see cref="SearchPhase.Refused"/> and <see cref="SearchPhase.Failed"/>, else "".</summary>
+    public string Message { get; private set; } = "";
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    /// <summary>Search for a word on the tab that is already chosen. A blank word clears the screen and asks nothing.</summary>
+    public async Task SearchAsync(string word)
+    {
+        var text = (word ?? "").Trim();
+        if (text.Length == 0)
+        {
+            Query = "";
+            _results.Clear();
+            _tabs.Clear();
+            _page = null;
+            HasMore = false;
+            Message = "";
+            Phase = SearchPhase.Idle;
+            Busy = false;
+            RaiseAll();
+            return;
+        }
+
+        var gen = Next();
+        var token = _cts!.Token;
+        Query = text;
+        Busy = true;
+        Phase = SearchPhase.Searching;
+        Message = "";
+        HasMore = false;
+        _page = null;
+        _results.Clear();
+        _tabs.Clear();
+        RaiseAll();
+
+        try
+        {
+            var outcome = await _workflow.SearchAsync(text, ActiveType, 1, token);
+            if (gen != _generation) return;
+            Apply(outcome, append: false);
+        }
+        catch (OperationCanceledException)
+        {
+            if (gen != _generation) return;
+            if (Phase == SearchPhase.Searching) Phase = SearchPhase.Idle;
+        }
+        catch (Exception ex)
+        {
+            if (gen != _generation) return;
+            Phase = SearchPhase.Failed;
+            Message = ex.GetType().Name;
+        }
+        finally
+        {
+            if (gen == _generation) { Busy = false; RaiseAll(); }
+        }
+    }
+
+    /// <summary>The next page of what is on screen. Does nothing when the site said there is no next page.</summary>
+    public async Task MoreAsync()
+    {
+        if (!HasMore || Busy || _page is null) return;
+        var gen = _generation;
+        var token = _cts?.Token ?? CancellationToken.None;
+        Busy = true;
+        RaiseAll();
+        try
+        {
+            var next = await _workflow.NextSearchPageAsync(_page, token);
+            if (gen != _generation) return;
+            Apply(next, append: true);
+        }
+        catch (OperationCanceledException)
+        {
+            // A cancel during "more" leaves the rows that are already there, which is the whole point of Busy.
+        }
+        catch (Exception ex)
+        {
+            if (gen != _generation) return;
+            Message = ex.GetType().Name;
+        }
+        finally
+        {
+            if (gen == _generation) { Busy = false; RaiseAll(); }
+        }
+    }
+
+    /// <summary>Ask the same word again on another tab, from its first page.</summary>
+    public async Task SelectTabAsync(string type)
+    {
+        ActiveType = type ?? "";
+        if (Query.Length == 0) { RaiseAll(); return; }
+        await SearchAsync(Query);
+    }
+
+    /// <summary>The failed search again, from its first page, with the word and the tab already chosen.</summary>
+    public Task RetryAsync() => Query.Length == 0 ? Task.CompletedTask : SearchAsync(Query);
+
+    /// <summary>Stop what is running. The screen keeps whatever it already shows, and a cancel is not a failure.</summary>
+    public void Cancel()
+    {
+        // The generation moves, so an answer that was already on its way lands nowhere instead of repainting the
+        // screen after the person cancelled it. The token source is cancelled and dropped, not disposed: a request
+        // still holding the token must not have it disposed underneath.
+        var cts = _cts;
+        _cts = null;
+        cts?.Cancel();
+        _generation++;
+        if (Busy) Busy = false;
+        if (Phase == SearchPhase.Searching) Phase = SearchPhase.Idle;
+        RaiseAll();
+    }
+
+    private int Next()
+    {
+        _cts?.Cancel();
+        _cts?.Dispose();
+        _cts = new CancellationTokenSource();
+        return ++_generation;
+    }
+
+    private void Apply(SearchOutcome outcome, bool append)
+    {
+        if (outcome is null || !outcome.Ok || outcome.Result is null)
+        {
+            Phase = outcome?.Kind == SiteFailureKind.Refused ? SearchPhase.Refused : SearchPhase.Failed;
+            Message = outcome?.Message.Length > 0 == true ? outcome!.Message : "the search did not answer";
+            if (!append)
+            {
+                _results.Clear();
+                _tabs.Clear();
+                HasMore = false;
+            }
+            _page = null;
+            return;
+        }
+
+        var page = outcome.Result;
+        if (!append) _results.Clear();
+        _results.AddRange(page.Hits.Select(SearchHitRow.Of));
+        _tabs.Clear();
+        _tabs.AddRange(page.Tabs.Select(SearchTabRow.Of));
+        ActiveType = page.ActiveType;
+        HasMore = page.MayHaveMore;
+        Message = "";
+        Phase = _results.Count == 0 ? SearchPhase.NoResults : SearchPhase.Results;
+        _page = outcome;
+    }
+
+    private void RaiseAll()
+    {
+        foreach (var name in new[]
+                 {
+                     nameof(Query), nameof(Phase), nameof(Busy), nameof(Results), nameof(Tabs),
+                     nameof(ActiveType), nameof(HasMore), nameof(Message),
+                 })
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+    }
+}
