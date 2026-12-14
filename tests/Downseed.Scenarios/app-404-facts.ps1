@@ -163,7 +163,10 @@ $reqCandidates = @()
 if ($env:LOCALAPPDATA) { $reqCandidates += (Join-Path $env:LOCALAPPDATA 'Downseed\requests.log') }
 foreach ($q in $queues) { $reqCandidates += (Join-Path (Split-Path $q.FullName -Parent) 'requests.log') }
 $reqCandidates += (Join-Path $OutDir 'app\requests.log')
+$reqCandidates += (Join-Path $OutDir 'app\requests-all.log')
 $reqCandidates += (Join-Path $OutDir 'requests.log')
+# Every scenario's own record: each one resets the app's folder, so this is where the live rows are kept.
+foreach ($f in (Get-ChildItem -Path $OutDir -Recurse -Filter 'requests.log' -File -ErrorAction SilentlyContinue)) { $reqCandidates += $f.FullName }
 foreach ($c in $reqCandidates) { if ($c -and (Test-Path $c)) { $reqLogs += (Get-Item $c) } }
 $reqLogs = $reqLogs | Sort-Object -Property LastWriteTime -Descending | Select-Object -Unique -First 2
 
@@ -181,7 +184,11 @@ foreach ($rl in $reqLogs) {
         $status = ''
         $ms = [regex]::Match($line, '-> status (\d{3})')
         if ($ms.Success) { $status = $ms.Groups[1].Value }
+        $rowId = ''
+        $fields = $line -split '\|'
+        if ($fields.Count -ge 3) { $rowId = $fields[1].Trim() }
         $rec = [pscustomobject]@{
+            row        = $rowId
             line       = (Protect-Url $u)
             url        = $u
             status     = $status
@@ -197,6 +204,22 @@ foreach ($rl in $reqLogs) {
         $appRequests += $rec
         if ($status -in @('404', '410') -or $rec.gaveUp) { $badRequests += $rec }
         $redactedLog += (Protect-Url $line)
+    }
+    # A give-up line names no address in this build. The request it gave up on does, and it carries the same row
+    # id, so the row's last request is the address that failed.
+    foreach ($bad in @($badRequests)) {
+        if ($bad.url -match '^https?://') { continue }
+        $same = @($appRequests | Where-Object { $_.row -eq $bad.row -and $_.url -match '^https?://' })
+        if ($same.Count -gt 0) {
+            $last = $same[$same.Count - 1]
+            $bad.url = $last.url
+            $bad.referer = $last.referer
+            $bad.cookies = $last.cookies
+            $bad.headers = $last.headers
+            $bad.ua = $last.ua
+            $bad.tokenSha8 = $last.tokenSha8
+            Write-Host ("404-FACTS the give-up for row " + $bad.row + " is the request: status '" + $last.status + "', headers '" + $last.headers + "', cookies '" + $last.cookies + "', referer '" + $last.referer + "', token-sha8 '" + $last.tokenSha8 + "'")
+        }
     }
 }
 if ($reqLogs.Count -gt 0) {
@@ -214,7 +237,7 @@ if ($bad) {
     $withUrl = $bad | Where-Object { $_.url -and $_.url -match '^https?://' } | Select-Object -First 1
     if ($withUrl) { $literal = $withUrl.url; $referer = $withUrl.pageUrl }
 }
-if (-not $literal -and $badRequests.Count -gt 0) {
+if (-not $literal -and @($badRequests).Count -gt 0) {
     $hit = $badRequests | Where-Object { $_.url -match '^https?://' } | Select-Object -First 1
     if ($hit) {
         $literal = $hit.url
@@ -222,10 +245,12 @@ if (-not $literal -and $badRequests.Count -gt 0) {
         Write-Host ("404-FACTS the app's own request line: status '" + $hit.status + "', headers '" + $hit.headers + "', cookies '" + $hit.cookies + "', referer '" + $hit.referer + "', ua '" + $hit.ua + "', token-sha8 '" + $hit.tokenSha8 + "'")
     }
 }
-if (-not $literal -and $addresses.Count -gt 0) { $literal = $addresses[0] }
-if (-not $literal -and $urlCandidates.Count -gt 0) {
+# A one-element list is a bare string in PowerShell, and indexing a string gives its first character: "h" for an
+# address. The @() is what keeps a single candidate an address.
+if (-not $literal -and @($addresses).Count -gt 0) { $literal = @($addresses)[0] }
+if (-not $literal -and @($urlCandidates).Count -gt 0) {
     # Only a candidate the log tied to a bad line: better than nothing, and labelled as such.
-    $literal = $urlCandidates[0]
+    $literal = @($urlCandidates)[0]
 }
 
 $out = [ordered]@{

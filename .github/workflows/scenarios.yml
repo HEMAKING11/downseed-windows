@@ -264,7 +264,7 @@ jobs:
         # address is the one the app itself wrote; when nothing wrote one, this says so and stops rather than
         # inventing a case to compare. It runs after the window walk in the same job, because the row it reads
         # was produced a few steps earlier and the app's own folder is on this machine only.
-        if: ${{ always() && (inputs.only == 'probe404' || inputs.only == 'all' || inputs.only == 'ui-tour') }}
+        if: ${{ always() && (inputs.only == 'probe404' || inputs.only == 'all' || inputs.only == 'ui-tour' || inputs.only == 'live') }}
         shell: pwsh
         run: |
           $factsArgs = @{ OutDir = 'scenario-out' }

@@ -63,7 +63,22 @@ function Get-QueueFacts([string]$path) {
     return [pscustomobject]@{ Jobs = $jobs.Count; History = $history.Count; Bytes = $bytes; Part = $part }
 }
 
+function Save-RequestTrail([string]$root) {
+    # requests.log lives beside the queue and is deleted with it. It is the only place a failing row's literal
+    # address exists, so it is appended to one growing file in the run's output before every wipe: the trail of
+    # the whole run survives, instead of only the last scenario's.
+    try {
+        $src = Join-Path $root 'requests.log'
+        if (-not (Test-Path $src)) { return }
+        $dir = Join-Path $OutDir 'app'
+        New-Item -ItemType Directory -Force -Path $dir | Out-Null
+        Add-Content -Path (Join-Path $dir 'requests-all.log') -Value ('--- ' + (Get-Date).ToString('HH:mm:ss') + ' ' + $root) -Encoding utf8
+        Get-Content -Path $src -ErrorAction SilentlyContinue | Add-Content -Path (Join-Path $dir 'requests-all.log') -Encoding utf8
+    } catch { }
+}
+
 function Reset-AppState {
+    Save-RequestTrail (Split-Path $appQueue -Parent)
     Remove-Item $appQueue -Force -ErrorAction SilentlyContinue
     Remove-Item $appLog -Force -ErrorAction SilentlyContinue
     if (Test-Path $appFolder) { Remove-Item $appFolder -Recurse -Force -ErrorAction SilentlyContinue }

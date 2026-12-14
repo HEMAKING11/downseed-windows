@@ -59,10 +59,25 @@ function Stop-Hard($proc) {
     try { $proc.WaitForExit(10000) | Out-Null } catch { }
 }
 
+function Save-RequestTrail([string]$root) {
+    # requests.log lives beside the queue and is deleted with it. It is the only place a failing row's literal
+    # address exists, so it is appended to one growing file in the run's output before every wipe: the trail of
+    # the whole run survives, instead of only the last scenario's.
+    try {
+        $src = Join-Path $root 'requests.log'
+        if (-not (Test-Path $src)) { return }
+        $dir = Join-Path $OutDir 'app'
+        New-Item -ItemType Directory -Force -Path $dir | Out-Null
+        Add-Content -Path (Join-Path $dir 'requests-all.log') -Value ('--- ' + (Get-Date).ToString('HH:mm:ss') + ' ' + $root) -Encoding utf8
+        Get-Content -Path $src -ErrorAction SilentlyContinue | Add-Content -Path (Join-Path $dir 'requests-all.log') -Encoding utf8
+    } catch { }
+}
+
 function Reset-AppRoot {
     # Everything the app keeps between runs: the queue, the history it rebuilds «عندك» from, and the hosts it
     # remembers. Deleting only the queue file left an earlier episode claiming «عندك» in the next scenario.
     $root = Join-Path $env:LOCALAPPDATA 'Downseed'
+    Save-RequestTrail $root
     for ($i = 0; $i -lt 5; $i++) {
         try {
             if (Test-Path $root) { Remove-Item $root -Recurse -Force -ErrorAction Stop }
