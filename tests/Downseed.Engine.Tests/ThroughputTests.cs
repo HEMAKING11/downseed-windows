@@ -205,7 +205,31 @@ internal sealed class RangeStreamingServer : IAsyncDisposable
     public string UrlFor(string name) => Prefix + name;
     public long BodyBytesServed;
     public int Requests;
+    /// <summary>Every range this server was asked for, in the order it answered them: what the engine's plan asked
+    /// the wire for, so a test can say which offsets were requested rather than infer them from the result.</summary>
+    public readonly List<(long Start, long End)> Ranges = new();
     public int PeakActive => Volatile.Read(ref _peakActive);
+
+    /// <summary>
+    /// The hash of the whole generated file, taken over the pattern instead of the file: the content is the pattern
+    /// repeated, so this costs a few thousand hashes and no disk at all. A test that had to hold the file to know
+    /// what it should contain would be a test of this machine's memory.
+    /// </summary>
+    public static string ExpectedSha256(long size)
+    {
+        using var hash = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
+        long left = size;
+        while (left > 0)
+        {
+            int n = (int)Math.Min(Pattern.Length, left);
+            hash.AppendData(Pattern, 0, n);
+            left -= n;
+        }
+        return Convert.ToHexString(hash.GetHashAndReset());
+    }
+
+    /// <summary>The bytes the generated file holds at an offset, without asking the server for them.</summary>
+    public static byte ByteAt(long offset) => Pattern[offset % Pattern.Length];
 
     private static byte[] BuildPattern()
     {
@@ -252,6 +276,7 @@ internal sealed class RangeStreamingServer : IAsyncDisposable
             {
                 start = long.Parse(match.Groups[1].Value);
                 if (match.Groups[2].Value.Length > 0) end = Math.Min(long.Parse(match.Groups[2].Value), _size - 1);
+                lock (Ranges) Ranges.Add((start, end));
                 if (start == 0 && end == 0)
                 {
                     // The probe: one byte, answered honestly. Declaring the whole file's length and then closing

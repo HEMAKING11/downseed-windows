@@ -90,6 +90,71 @@ public sealed class LinkRenewalTests
             + $" which is more than one block of slack (served {fromExpired} then {fromFresh})");
     }
 
+    [Fact]
+    public async Task With_one_connection_the_fresh_link_is_asked_to_start_at_the_exact_byte_it_stopped_on()
+    {
+        // The strict version of the same chain. One connection means exactly one byte range is in flight when the old
+        // address stops, so there is no "which chunk happened to be open" to explain: the first range asked of the fresh
+        // link has to be the byte after the last one the expired link delivered.
+        var body = TestMedia.Mp4(mediaBytes: 4 * 1024 * 1024);
+        await using var expired = new FakeFileServer(body) { ThrottleBytesPerSecond = 6 * 1024 * 1024 };
+        await using var fresh = new FakeFileServer(body);
+        long cutAfter = 1 * 1024 * 1024;
+        expired.Intercept = (request, response) =>
+        {
+            var range = request.Headers["Range"] ?? "";
+            if (range.StartsWith("bytes=0-0", StringComparison.Ordinal)) return false;   // the probe is answered
+            if (Interlocked.Read(ref expired.ServedBytes) < cutAfter) return false;      // serve up to the cut
+            response.StatusCode = 403;
+            response.ContentLength64 = 0;
+            response.Close();
+            return true;
+        };
+
+        var folder = TestFolders.New("link-renewal-one");
+        var queue = Path.Combine(folder, "queue.json");
+        await using var manager = new DownloadManager(
+            new EngineSettings { Folder = folder, QueueFile = queue, ConnectionsPerFile = 1 }, queue);
+        manager.SetLinkResolver(new ScriptedResolver(fresh.UrlFor("film.mp4"), fresh.UrlFor("film.mp4"), fresh.UrlFor("film.mp4")));
+        await manager.StartAsync();
+
+        var row = await manager.AddAsync(new DownloadRequest
+        {
+            Url = expired.UrlFor("film.mp4"),
+            PageUrl = expired.UrlFor("page/episode"),
+            Quality = "720p",
+            Title = "film.mp4",
+            Folder = folder,
+        });
+        var done = await WaitFor(manager, row.Id, r => r.State is DownloadState.Done or DownloadState.Failed, 180);
+
+        long fromExpired = Interlocked.Read(ref expired.ServedBytes);
+        long firstBodyStart;
+        lock (fresh.RangeHeaders)
+        {
+            firstBodyStart = fresh.RangeHeaders
+                .Select(h => System.Text.RegularExpressions.Regex.Match(h, @"bytes=(\d+)-"))
+                .Where(m => m.Success)
+                .Select(m => long.Parse(m.Groups[1].Value))
+                .Where(start => start > 0)
+                .DefaultIfEmpty(-1)
+                .Min();
+        }
+        Console.WriteLine($"[perf] renewal one connection: file {body.Length}, expired served {fromExpired},"
+            + $" first non-zero range asked of the fresh link {firstBodyStart},"
+            + $" fresh served {Interlocked.Read(ref fresh.ServedBytes)}");
+
+        Assert.Equal(DownloadState.Done, done.State);
+        var landed = await File.ReadAllBytesAsync(done.FinalPath);
+        Assert.Equal(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(body)),
+                     Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(landed)));
+        // The expired link served the probe plus the bytes up to the cut; the fresh link must start exactly there.
+        Assert.True(firstBodyStart > 0, "the fresh link was never asked to continue from a byte past zero");
+        // The expired link's counter includes the one byte its probe answered with, so the byte the file actually
+        // reached is one less than that: the fresh link must be asked for exactly that byte.
+        Assert.Equal(fromExpired - 1, firstBodyStart);
+    }
+
     private static async Task<DownloadRow> WaitFor(DownloadManager manager, string id, Func<DownloadRow, bool> match, int seconds)
     {
         var deadline = DateTime.UtcNow.AddSeconds(seconds);
