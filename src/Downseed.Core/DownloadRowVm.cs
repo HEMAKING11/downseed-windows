@@ -586,6 +586,9 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         DownloadState.Queued => _text["status.queued"],
         // Started but nothing on disk yet: an empty state column beside a moving row says nothing happened.
         DownloadState.Running or DownloadState.Retrying when _row.BytesDone <= 0 => _text["status.starting"],
+        // A finished row says it finished. It used to fall through to the server mark, which is empty for a row that
+        // never walked, so a completed row with a note of its own showed a size and no state at all.
+        DownloadState.Done => _text["status.done"],
         // The engine moved this row to another server: the column is empty while bytes arrive, so the walk mark goes
         // there. It is the page's own name for the server, never one worked back out of an address.
         _ => ServerMark,
