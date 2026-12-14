@@ -2118,7 +2118,13 @@ public sealed class DownloadManager : IDownloadEngine
     {
         try
         {
-            var stream = new FileStream(job.PartPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.Read,
+            // ReadWrite sharing, not Read: the durable save flushes the part through a handle of its own, and on
+            // Windows a second handle that asks for write access is refused by a first one that shares only reads.
+            // The refusal came back as a failed flush, which marks the record non-durable, and every restore then
+            // started the download over - nine tests on the runner said "the row came back with no bytes" while
+            // Linux, where sharing is advisory, passed all of them.
+            var stream = new FileStream(job.PartPath, FileMode.OpenOrCreate, FileAccess.ReadWrite,
+                FileShare.ReadWrite | FileShare.Delete,
                 64 * 1024, FileOptions.Asynchronous | FileOptions.RandomAccess);
             long want = truncate ? Math.Max(0, length) : -1;
             if (want >= 0 && stream.Length != want) stream.SetLength(want);
