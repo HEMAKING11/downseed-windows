@@ -1447,7 +1447,11 @@ public sealed class DownloadManager : IDownloadEngine
         // half second then costs nothing instead of costing everything that had been fetched.
         if (_jobs.Any(j => j.FirstBytesPending))
         {
-            foreach (var j in _jobs) j.FirstBytesPending = false;
+            foreach (var j in _jobs)
+            {
+                j.FirstBytesPending = false;
+                j.FirstBytesSaved = true;
+            }
             SaveNow();
         }
         else if ((now - _lastSave).TotalSeconds >= SaveIntervalSeconds) SaveNow();
@@ -2355,7 +2359,7 @@ public sealed class DownloadManager : IDownloadEngine
                 MarkHealed(job);
                 job.LastByteAt = Now();
                 job.WaitingFirstByte = false;
-                job.FirstBytesPending = true;
+                if (!job.FirstBytesSaved) job.FirstBytesPending = true;
                 if (job.Stalled)
                 {
                     job.Stalled = false;

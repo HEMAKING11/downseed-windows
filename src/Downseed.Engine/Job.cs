@@ -329,6 +329,10 @@ internal sealed class Job
     /// second had fetched; the first bytes are now written down as soon as they are on the disk.
     /// </summary>
     [JsonIgnore] public bool FirstBytesPending;
+
+    /// <summary>Set by the loop once a row's first bytes have been written down, so the flag above is asked for
+    /// exactly once per row and not on every block that lands.</summary>
+    [JsonIgnore] public bool FirstBytesSaved;
     [JsonIgnore] public object Sync { get; } = new();
     [JsonIgnore] public DateTimeOffset RunStartedAt { get; set; }
     [JsonIgnore] public long RunBytes0 { get; set; }
