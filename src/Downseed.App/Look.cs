@@ -21,8 +21,9 @@ internal static class Look
     public static string Note(SearchHitRow hit)
     {
         var parts = new List<string>(3);
+        // Never the raw kind: an episode card whose site gives no category was printing "episode" in Latin inside an
+        // Arabic note. The row's own heading already says what the row is.
         if (hit.Category.Length > 0) parts.Add(hit.Category);
-        else if (hit.Kind.Length > 0) parts.Add(hit.Kind);
         if (hit.HasGenre) parts.Add(hit.Genre);
         if (hit.Quality.Length > 0) parts.Add(hit.Quality);
         return string.Join(" · ", parts);

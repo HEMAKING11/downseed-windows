@@ -4693,7 +4693,42 @@ public sealed partial class ShellView : UserControl
         await pane.LoadAsync(UrlOf("home"));
         await Task.Delay(1500);
 
-        var row = pane.Rows.FirstOrDefault(r => r.Choices.Count > 1 && r.Rows.Count > 3);
+        // Which row to film is decided by pressing, not by picking the first one with a list: the first row is the
+        // episodes row, whose press changes eight of twenty-four titles, while the films row's press brings forty
+        // different films. A probe pane is pressed and thrown away, then a fresh pane is filmed from its own start.
+        var probe = new BrowsePane(new SavedAnswerWorkflow(
+            new Downseed.Site.SiteWorkflow(_site, _series, new Downseed.Site.SearchClient()), savedDir));
+        var probeView = new BrowseScreenView(probe, _text);
+        BrowseHost.Children.Clear();
+        BrowseHost.Children.Add(probeView);
+        await probe.LoadAsync(UrlOf("home"));
+        await Task.Delay(1200);
+        var bestTitle = "";
+        var bestChoice = "";
+        var bestChange = -1;
+        foreach (var candidate in probe.Rows.Where(r => r.Choices.Count > 1 && r.Rows.Count > 0).ToList())
+        {
+            var from = candidate.Choices.FirstOrDefault(c => candidate.ChosenLabel.Length > 0 ? c.Label == candidate.ChosenLabel : c.Selected)
+                       ?? candidate.Choices[0];
+            var to = candidate.Choices.FirstOrDefault(c => c.Label != from.Label) ?? from;
+            var before = candidate.Rows.Select(c => c.Title).ToList();
+            probeView.PressChip(candidate.Title, to.Label);
+            for (var wait = 0; wait < 25 && probe.Busy; wait++) await Task.Delay(200);
+            var after = probe.Rows.FirstOrDefault(r => r.Title == candidate.Title)?.Rows.Select(c => c.Title).ToList() ?? new List<string>();
+            var changed = after.Count(t => !before.Contains(t)) + before.Count(t => !after.Contains(t));
+            File.AppendAllText(notes, "probe row=" + candidate.Title + " choice=" + to.Label + " changed=" + changed + Environment.NewLine);
+            if (changed > bestChange) { bestChange = changed; bestTitle = candidate.Title; bestChoice = to.Label; }
+        }
+
+        // A fresh pane for the film, so the before frames are the row as it first arrived and not a row a probe left.
+        pane = new BrowsePane(new SavedAnswerWorkflow(
+            new Downseed.Site.SiteWorkflow(_site, _series, new Downseed.Site.SearchClient()), savedDir));
+        view = new BrowseScreenView(pane, _text);
+        BrowseHost.Children.Clear();
+        BrowseHost.Children.Add(view);
+        await pane.LoadAsync(UrlOf("home"));
+        await Task.Delay(1500);
+        var row = pane.Rows.FirstOrDefault(r => r.Title == bestTitle) ?? pane.Rows.FirstOrDefault(r => r.Choices.Count > 1);
         if (row is null)
         {
             File.AppendAllText(notes, "no row with a list and cards to film" + Environment.NewLine);
@@ -4704,7 +4739,8 @@ public sealed partial class ShellView : UserControl
         _chipFilmTitle = row.Title;
         var chosen = row.Choices.FirstOrDefault(c => row.ChosenLabel.Length > 0 ? c.Label == row.ChosenLabel : c.Selected)
                      ?? row.Choices[0];
-        var pick = row.Choices.FirstOrDefault(c => c.Label != chosen.Label) ?? chosen;
+        var pick = row.Choices.FirstOrDefault(c => c.Label == bestChoice)
+                   ?? row.Choices.FirstOrDefault(c => c.Label != chosen.Label) ?? chosen;
         File.AppendAllText(notes, "row=" + row.Title + " from=" + chosen.Label + " to=" + pick.Label
                                   + " cards=" + row.Rows.Count + Environment.NewLine);
 
