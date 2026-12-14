@@ -176,7 +176,7 @@
                       <ColumnDefinition Width="*" MinWidth="240" />
                       <ColumnDefinition Width="56" />
                       <ColumnDefinition Width="72" />
-                      <ColumnDefinition x:Name="BarColumn" Width="140" />
+                      <ColumnDefinition x:Name="BarColumn" Width="*" MinWidth="120" />
                       <ColumnDefinition Width="44" />
                       <ColumnDefinition x:Name="SpeedColumn" Width="72" />
                       <ColumnDefinition x:Name="EtaColumn" Width="64" />
@@ -213,12 +213,12 @@
                                TextWrapping="NoWrap" HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                Foreground="{StaticResource TextSecondary}" />
 
-                    <Grid Grid.Row="2" Grid.Column="4" Height="6" VerticalAlignment="Center"
+                    <Grid Grid.Column="4" Height="6" VerticalAlignment="Center"
                           Visibility="{x:Bind ShowEmptyTrack, Mode=OneWay, Converter={StaticResource BoolToVis}}">
                       <Border Background="{StaticResource TrackEmpty}" CornerRadius="2" />
                     </Grid>
 
-                    <Grid Grid.Row="2" Grid.Column="4" Height="6" VerticalAlignment="Center"
+                    <Grid Grid.Column="4" Height="6" VerticalAlignment="Center"
                           Visibility="{x:Bind ShowProgressBar, Mode=OneWay, Converter={StaticResource BoolToVis}}">
                       <Border Background="{StaticResource TrackFill}" CornerRadius="2" />
                       <Grid>
@@ -231,7 +231,7 @@
                     </Grid>
 
                     <!-- Verifying has no length: a 30% segment slides, so a two-minute check never looks frozen. -->
-                    <Grid Grid.Row="2" Grid.Column="4" Height="6" VerticalAlignment="Center"
+                    <Grid Grid.Column="4" Height="6" VerticalAlignment="Center"
                           Visibility="{x:Bind ShowVerifyingBar, Mode=OneWay, Converter={StaticResource BoolToVis}}">
                       <Border Background="{StaticResource TrackFill}" CornerRadius="2" />
                       <ProgressBar IsIndeterminate="True" Height="6" BorderThickness="0" CornerRadius="2"
@@ -246,7 +246,7 @@
                                Visibility="{x:Bind HasReasonRegion, Mode=OneWay, Converter={StaticResource BoolToVis}}"
                                Foreground="{x:Bind ReasonTone, Mode=OneWay, Converter={StaticResource ToneToBrush}}" />
 
-                    <TextBlock Grid.Row="2" Grid.Column="5" Text="{x:Bind PercentOrEmpty, Mode=OneWay}" FontSize="12" LineHeight="16"
+                    <TextBlock Grid.Column="5" Text="{x:Bind PercentOrEmpty, Mode=OneWay}" FontSize="12" LineHeight="16"
                                TextWrapping="NoWrap" HorizontalAlignment="Right" VerticalAlignment="Center"
                                Visibility="{x:Bind HasPercent, Mode=OneWay, Converter={StaticResource BoolToVis}}"
                                Foreground="{StaticResource TextPrimary}" />
