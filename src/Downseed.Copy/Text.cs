@@ -289,6 +289,7 @@ public sealed partial class Text
         "reason.clipboard_captured" => "لقينا اللينك اللي نسخته وبننزّل. لو ده مش الملف، الغيه.",
         "reason.size_mismatch" => "الملف نزل ناقص. جرّب تاني. على القرص {got} والمفروض {want}.",
         "reason.restore_missing" => "مش هينفع يكمّل: ملف الجزء المؤقت مش موجود ({path}). نزّله تاني.",
+        "reason.refused_after_refresh" => "The server kept refusing the request, even after the link was refreshed. Try again in a while.",
         "reason.refused_expired" => "الرابط انتهت صلاحيته، والموقع رفض الطلب (HTTP {code}). الصق رابط جديد.",
         "reason.refused_fresh" => "الموقع رفض الطلب حتى بعد رابط جديد (HTTP {code}). جرّب بعد شوية.",
         "reason.give_up" => "بقاله {hours} ساعة مستني ومفيش بايت نزل. جرّب تاني لما النت يرجع.",
