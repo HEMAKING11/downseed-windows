@@ -1543,11 +1543,12 @@ public sealed class DownloadManager : IDownloadEngine
             if (handle is null) continue;
             try
             {
-                if (handle.CanWrite)
-                {
-                    handle.Flush(true);
-                    job.PartDurable = true;   // the bytes just named are on the disk; the record follows the flush
-                }
+                // Flushed through a handle of its own, not the one the connections are writing through: a flush
+                // forced on a handle that four workers are writing at the same time surfaced inside the write as an
+                // I/O error, which the engine reads - correctly, from where it stands - as a dropped connection, and
+                // the row asked for the same range twice. FlushFileBuffers on a second handle flushes the file.
+                FlushPartToDisk(job.PartPath);
+                job.PartDurable = true;   // the bytes just named are on the disk; the record follows the flush
             }
             catch (IOException)
             {
@@ -1713,6 +1714,19 @@ public sealed class DownloadManager : IDownloadEngine
             return;
         throw new FolderException("no_space",
             Arabic.Sentence("no_space", ("folder", job.DestDir), ("need", FormatBytes(needed)), ("free", FormatBytes(free))));
+    }
+
+    /// <summary>
+    /// Put the part file's bytes on the disk through a handle of its own. The writer's handle is not touched: a
+    /// flush forced on it while four connections write through it came back as an I/O error inside a write, and the
+    /// row read that as a dropped connection and asked for the same range again.
+    /// </summary>
+    private static void FlushPartToDisk(string path)
+    {
+        if (string.IsNullOrEmpty(path)) return;
+        using var fs = new FileStream(path, FileMode.Open, FileAccess.ReadWrite,
+            FileShare.ReadWrite | FileShare.Delete, 1, FileOptions.None);
+        fs.Flush(true);
     }
 
     private static string FormatBytes(long bytes)
