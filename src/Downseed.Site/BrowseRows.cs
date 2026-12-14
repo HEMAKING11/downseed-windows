@@ -13,6 +13,13 @@ public enum BrowseKind
     Series,
     Category,
     Search,
+
+    /// <summary>
+    /// The home feed, the most-watched feed and the recently-added feed. One kind, because the three carry the same
+    /// rows and the same cards and differ only in the heading the page prints: the screen shows that heading, and a
+    /// second kind would be a second name for the same shape.
+    /// </summary>
+    Feed,
 }
 
 /// <summary>
@@ -100,45 +107,74 @@ public static class BrowseReader
         var next = NextUrlOf(doc, pageUrl, kind);
         var paging = PagingFor(kind, next);
 
-        var headings = doc.QuerySelectorAll("h2.__head__text").ToList();
+        // One walk in document order: a heading starts a row, and every card after it belongs to it until the next
+        // heading. Measured on the feeds 2026-12-14, several rows share one wrapper (their cards sit in sliders), so
+        // "the first ancestor holding cards" is the whole slider strip and a row would take its neighbours' cards -
+        // which is how /main's six rows read as three.
+        var rows = new List<BrowseRow>();
+        var loose = new List<SearchHit>();
+        string rowTitle = "";
+        string rowMore = "";
+        List<SearchHit>? current = null;
+        var seenInRow = new HashSet<string>(StringComparer.Ordinal);
+
+        void CloseRow()
+        {
+            if (current is null) return;
+            var cards = current;
+            current = null;
+            if (cards.Count == 0) return;
+            var title = rowTitle;
+            // A series card states no category of its own; the row it sits in is the answer, and the screen shows one
+            // tag per card the same way on every page.
+            var filled = cards.Select(c => c.Category.Length == 0 && title.Length > 0 ? c with { Category = title } : c).ToList();
+            rows.Add(new BrowseRow(title, rowMore, filled));
+        }
+
+        foreach (var node in doc.QuerySelectorAll("h2.__head__text, div.item__contents, div.innov-series-card"))
+        {
+            if (node.LocalName.Equals("h2", StringComparison.OrdinalIgnoreCase))
+            {
+                CloseRow();
+                // The films page puts the row's link inside its heading; the series listing puts it beside the
+                // heading, as a sibling. Both are the row's own link, never guessed from the row's name.
+                var more = node.QuerySelector("a[href]") ?? node.ParentElement?.QuerySelector("a[href]");
+                var moreUrl = more is null ? "" : UrlUtils.Resolve(pageUrl, more.GetAttribute("href") ?? "");
+                rowTitle = Html.Collapse(node.TextContent);
+                rowMore = UrlUtils.IsHttp(moreUrl) ? moreUrl : "";
+                seenInRow = new HashSet<string>(StringComparer.Ordinal);
+                current = new List<SearchHit>();
+                continue;
+            }
+
+            var hit = SearchPage.ReadCard(node, pageUrl);
+            if (hit is null) continue;
+            if (current is null)
+            {
+                // A card before any heading: the page put it outside every row. Kept, never dropped.
+                if (loose.All(h => h.Url != hit.Url)) loose.Add(hit);
+                continue;
+            }
+            if (seenInRow.Add(hit.Url)) current.Add(hit);
+        }
+        CloseRow();
 
         // A page with no row headings is a grid: its cards are one row with the page's own heading and no more-link,
         // so the screen draws the same thing it draws for a row and needs no second shape.
-        if (headings.Count == 0)
+        if (rows.Count == 0)
         {
             var one = Dedupe(all);
-            var rows = one.Count == 0
-                ? Array.Empty<BrowseRow>()
-                : new[] { new BrowseRow(heading, "", one) };
-            return new BrowsePage(pageUrl, kind, heading, page, next, rows, paging);
+            var single = one.Count == 0 ? Array.Empty<BrowseRow>() : new[] { new BrowseRow(heading, "", one) };
+            return new BrowsePage(pageUrl, kind, heading, page, next, single, paging);
         }
 
-        var built = new List<BrowseRow>();
-        var inRows = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var head in headings)
-        {
-            // The films page puts the row's link inside its heading; the series listing puts it beside the heading,
-            // as a sibling. Both are the row's own link, and neither is guessed from the row's name.
-            var more = head.QuerySelector("a[href]") ?? head.ParentElement?.QuerySelector("a[href]");
-            var moreUrl = more is null ? "" : UrlUtils.Resolve(pageUrl, more.GetAttribute("href") ?? "");
-            var cards = Dedupe(CardsOfRow(head, pageUrl));
-            // A row the page headed but left empty is not a row: the screen would draw a title over nothing.
-            if (cards.Count == 0) continue;
-            foreach (var card in cards) inRows.Add(card.Url);
-            var rowTitle = Html.Collapse(head.TextContent);
-            // A series card states no category of its own; the row it sits in is the answer, and the screen shows one
-            // tag per card the same way on every page.
-            cards = cards.Select(c => c.Category.Length == 0 && rowTitle.Length > 0 ? c with { Category = rowTitle } : c).ToList();
-            built.Add(new BrowseRow(rowTitle, UrlUtils.IsHttp(moreUrl) ? moreUrl : "", cards));
-        }
+        // Cards that sit outside every row. The measured pages have none; this is a page shape we have not seen. They
+        // are kept under the page's own heading rather than dropped: a card the page served that the screen never
+        // shows is the worse of the two errors.
+        var leftovers = Dedupe(loose.Where(h => rows.All(r => r.Cards.All(c => c.Url != h.Url))).ToList());
+        if (leftovers.Count > 0) rows.Add(new BrowseRow(heading, "", leftovers));
 
-        // Cards that sit outside every row. The two measured pages have none (180 in nine rows of twenty, forty in
-        // the category grid), so this is a page shape we have not seen. They are kept under the page's own heading
-        // rather than dropped: a card the page served that the screen never shows is the worse of the two errors.
-        var leftovers = Dedupe(all.Where(h => !inRows.Contains(h.Url)).ToList());
-        if (leftovers.Count > 0) built.Add(new BrowseRow(heading, "", leftovers));
-
-        return new BrowsePage(pageUrl, kind, heading, page, next, built, paging);
+        return new BrowsePage(pageUrl, kind, heading, page, next, rows, paging);
     }
 
     /// <summary>What kind of page an address is. Decided from the address, never from the page's contents.</summary>
@@ -147,6 +183,10 @@ public static class BrowseReader
         var path = UrlUtils.Path(url ?? "").TrimEnd('/');
         if (path.Length == 0) return BrowseKind.Unknown;
         if (path.StartsWith("/find", StringComparison.OrdinalIgnoreCase)) return BrowseKind.Search;
+        // Measured 2026-12-14: /main carries six titled rows and 60 cards; /trend and /recently are one grid each
+        // (40 and 42 cards) under the page's own heading. Same card component on all three.
+        foreach (var feed in new[] { "/main", "/trend", "/recently" })
+            if (path.Equals(feed, StringComparison.OrdinalIgnoreCase)) return BrowseKind.Feed;
         if (path.EndsWith("/movies", StringComparison.OrdinalIgnoreCase)) return BrowseKind.Films;
         if (path.EndsWith("/series", StringComparison.OrdinalIgnoreCase)) return BrowseKind.Series;
         if (path.Contains("/category/", StringComparison.OrdinalIgnoreCase)) return BrowseKind.Category;
@@ -154,7 +194,8 @@ public static class BrowseReader
     }
 
     /// <summary>Whether the address is a listing (films, series, a category) rather than a search or a title page.</summary>
-    public static bool IsListing(string url) => KindOf(url) is BrowseKind.Films or BrowseKind.Series or BrowseKind.Category;
+    public static bool IsListing(string url) =>
+        KindOf(url) is BrowseKind.Films or BrowseKind.Series or BrowseKind.Category or BrowseKind.Feed;
 
     /// <summary>
     /// The page number an address names: 1 for the plain address, N for /page/N/. The site pages listings by the
@@ -224,27 +265,10 @@ public static class BrowseReader
         BrowseKind.Series => nextUrl.Length > 0 ? PagingKind.Path : PagingKind.None,
         BrowseKind.Category => nextUrl.Length > 0 ? PagingKind.Path : PagingKind.None,
         BrowseKind.Search => nextUrl.Length > 0 ? PagingKind.Path : PagingKind.None,
+        // No feed page carries a pager: nothing to follow, and nothing is built for one.
+        BrowseKind.Feed => PagingKind.None,
         _ => PagingKind.None,
     };
-
-    /// <summary>
-    /// The cards of one row: the innermost ancestor of the heading that already holds cards. The site wraps each row
-    /// in its own container, so the first ancestor with cards in it is that row and not the page.
-    /// </summary>
-    private static List<SearchHit> CardsOfRow(IElement heading, string pageUrl)
-    {
-        for (var node = heading.ParentElement; node is not null; node = node.ParentElement)
-        {
-            // A container that holds another row's heading is a container of rows, not a row. Climbing past it would
-            // hand this row the next row's cards - which is how a headed-but-empty row ends up showing a neighbour's
-            // film. The row's own container is below this point or there is none.
-            if (node.QuerySelectorAll("h2.__head__text").Any(other => !ReferenceEquals(other, heading)))
-                return new List<SearchHit>();
-            if (node.QuerySelector("div.item__contents, div.innov-series-card") is null) continue;
-            return SearchPage.ReadCards(node, pageUrl);
-        }
-        return new List<SearchHit>();
-    }
 
     /// <summary>One row's cards with a repeated address kept once. Across rows nothing is deduplicated: two rows are
     /// two answers, and thinning one of them would hide the category it exists for.</summary>

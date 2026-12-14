@@ -214,6 +214,51 @@ public class BrowseRowsTests
     }
 
     [Fact]
+    public void The_home_feed_carries_three_rows_and_three_that_load_by_script()
+    {
+        // Measured 2026-12-14. /main prints six row headings, but three of them - احدث الحلقات, المسلسلات, انمي - carry
+        // no card in the HTML at all: their rows sit behind a filter panel (data-exc, data-term) that loads by script,
+        // which is the AJAX filter work this lane deferred. The sixty cards that ARE in the page belong to the other
+        // three rows, and the reader reports exactly those. This test exists so nobody later "fixes" the missing three
+        // by inventing them.
+        var page = BrowseReader.Parse(Fixture("feed-main-2026-12-14.html"), "https://myseed.tv/main/");
+        Assert.Equal(BrowseKind.Feed, page.Kind);
+        Assert.Equal(3, page.Rows.Count);
+        Assert.Equal(new[] { "الافلام", "عروض المصارعة", "جديد ماي سيد" }, page.Rows.Select(r => r.Title));
+        Assert.Equal(new[] { 10, 10, 40 }, page.Rows.Select(r => r.Count));
+        Assert.Equal(60, page.CardCount);
+        Assert.Equal("https://myseed.tv/movies/", page.Rows[0].MoreUrl);
+        Assert.Equal(PagingKind.None, page.Paging);
+        Assert.Equal("", page.NextUrl);
+    }
+
+    [Theory]
+    [InlineData("feed-trend-2026-12-14.html", "https://myseed.tv/trend/", "الأفلام والمسلسلات الأكثر مشاهدة على ماي سيد")]
+    [InlineData("feed-recently-2026-12-14.html", "https://myseed.tv/recently/", "أحدث الإضافات على ماي سيد")]
+    public void The_two_feeds_without_rows_are_one_grid_under_the_page_heading(string file, string url, string title)
+    {
+        var page = BrowseReader.Parse(Fixture(file), url);
+        Assert.Equal(BrowseKind.Feed, page.Kind);
+        Assert.Single(page.Rows);
+        Assert.Equal(title, page.Rows[0].Title);
+        Assert.Equal(40, page.Rows[0].Count);
+        Assert.Equal("", page.Rows[0].MoreUrl);
+        Assert.Equal(PagingKind.None, page.Paging);
+        // Both carry episode cards as well as film cards, and each card says which it is.
+        Assert.Contains(page.Rows[0].Cards, c => c.Kind == SearchKind.Episode);
+        Assert.Contains(page.Rows[0].Cards, c => c.Kind == SearchKind.Movie);
+    }
+
+    [Fact]
+    public void A_feed_address_is_a_listing_and_a_title_page_is_not()
+    {
+        Assert.Equal(BrowseKind.Feed, BrowseReader.KindOf("https://myseed.tv/main/"));
+        Assert.Equal(BrowseKind.Feed, BrowseReader.KindOf("https://m.myseed.tv/trend/"));
+        Assert.Equal(BrowseKind.Feed, BrowseReader.KindOf("https://myseed.tv/recently/"));
+        Assert.True(BrowseReader.IsListing("https://myseed.tv/recently/"));
+    }
+
+    [Fact]
     public void The_search_page_keeps_its_own_paging_rule()
     {
         var body = Fixture("search-movies-2026-12-12.html");
@@ -296,5 +341,56 @@ public class ReadBrowseTests
         const string maintenance = "<html><body><p>الموقع تحت الصيانة</p></body></html>";
         var thrown = await Assert.ThrowsAsync<SiteHttpException>(() => Workflow(() => Answered(maintenance, url)).ReadBrowseAsync(url));
         Assert.Equal(SiteFailureKind.MarkupChanged, thrown.Kind);
+    }
+}
+
+/// <summary>
+/// The genre a card states, and the year it does not. The feeds print <c>.__genre</c> on the card («كوميدي»), and the
+/// reader carries it; no page carries a year element at all, so there is nothing to carry and nothing is read out of
+/// a title.
+/// </summary>
+public class CardGenreTests
+{
+    private static string Fixture(string name) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", name));
+
+    [Fact]
+    public void A_feed_card_carries_the_genre_the_page_prints()
+    {
+        var page = BrowseReader.Parse(Fixture("feed-trend-2026-12-14.html"), "https://myseed.tv/trend/");
+        var cards = page.Rows.SelectMany(r => r.Cards).ToList();
+        Assert.Contains(cards, c => c.Genre.Length > 0);
+        Assert.Contains(cards, c => c.Genre == "كوميدي");
+    }
+
+    [Fact]
+    public void The_films_page_carries_a_genre_too()
+    {
+        // Measured: .__genre is on the films page and the category pages, not only on the feeds. The first card of the
+        // first row states «أكشن».
+        var page = BrowseReader.Parse(Fixture("movies-2026-12-14.html"), "https://myseed.tv/movies/");
+        Assert.Equal("أكشن", page.Rows[0].Cards[0].Genre);
+    }
+
+    [Fact]
+    public void A_card_with_no_genre_element_says_nothing_rather_than_guessing()
+    {
+        const string body = "<html><body><h1 class=\"__head__text\">قسم</h1>"
+                            + "<div class=\"item__contents\"><a class=\"movie__block\" href=\"/film/a/\" title=\"فيلم أ 2025\">"
+                            + "<h3>فيلم أ 2025</h3></a></div></body></html>";
+        var page = BrowseReader.Parse(body, "https://myseed.tv/movies/");
+        var card = page.Rows[0].Cards[0];
+        Assert.Equal("", card.Genre);
+        Assert.Equal("فيلم أ 2025", card.Title);
+    }
+
+    [Fact]
+    public void No_year_is_read_out_of_a_title()
+    {
+        // "فيلم Vitoria 2025 مترجم" carries a year in its name. There is no year field on the page, and the reader must
+        // not mine one out of the text: that would be a guess wearing a field's clothes.
+        var page = BrowseReader.Parse(Fixture("feed-trend-2026-12-14.html"), "https://myseed.tv/trend/");
+        var card = page.Rows.SelectMany(r => r.Cards).First(c => c.Title.Contains("2025"));
+        Assert.Equal("فيلم Vitoria 2025 مترجم", card.Title);   // the year stays part of the name
+        Assert.DoesNotContain(typeof(SearchHit).GetProperties(), p => p.Name.Contains("Year"));
     }
 }

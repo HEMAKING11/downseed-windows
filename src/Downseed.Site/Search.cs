@@ -21,6 +21,14 @@ public enum SearchKind
 public sealed record SearchHit(string Title, string Url, string Poster, SearchKind Kind, string Category, string Quality)
 {
     public bool IsEpisode => Kind == SearchKind.Episode;
+
+    /// <summary>
+    /// The card's own genre («كوميدي», «أكشن»), as the page prints it in <c>.__genre</c>. Measured 2026-12-14: the
+    /// element is on the films page, the category pages and the feeds alike; a card that does not carry one is left
+    /// saying nothing. A year is not here on purpose: no page carries a year element, and a year inside a title is
+    /// part of a name, not a field.
+    /// </summary>
+    public string Genre { get; init; } = "";
     public bool HasPoster => Poster.Length > 0;
 }
 
@@ -180,48 +188,64 @@ public static class SearchPage
     {
         var hits = new List<SearchHit>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        // Two card components, in the page's own order. Measured 2026-12-14: search, the films page and every
-        // category page use div.item__contents with a.movie__block; the series listing uses div.innov-series-card
-        // with a plain anchor, h3 and .badge-quality. One reader, because a caller holding a card should not have to
-        // know which of the two the page chose.
+        // Two card components, in the page's own order. Measured 2026-12-14: search, the films page, every category
+        // page and the three feeds use div.item__contents with a.movie__block; the series listing uses
+        // div.innov-series-card with a plain anchor, h3 and .badge-quality. One reader, because a caller holding a
+        // card should not have to know which of the two the page chose.
         foreach (var card in scope.QuerySelectorAll("div.item__contents, div.innov-series-card"))
         {
-            if (card.ClassList.Contains("innov-series-card"))
-            {
-                var seriesAnchor = card.QuerySelector("a[href]");
-                if (seriesAnchor is null) continue;
-                var seriesUrl = UrlUtils.Resolve(pageUrl, seriesAnchor.GetAttribute("href") ?? "");
-                if (!UrlUtils.IsHttp(seriesUrl) || !seen.Add(seriesUrl)) continue;
-                var seriesTitle = Html.Collapse(card.QuerySelector("h3")?.TextContent);
-                if (seriesTitle.Length == 0) seriesTitle = Html.Collapse(card.QuerySelector("img")?.GetAttribute("alt"));
-                if (seriesTitle.Length == 0) seriesTitle = UrlUtils.TitleFromUrl(seriesUrl);
-                hits.Add(new SearchHit(
-                    seriesTitle,
-                    seriesUrl,
-                    PosterOf(card, pageUrl),
-                    SearchKind.Series,
-                    Html.Collapse(card.QuerySelector(".post__category")?.TextContent),
-                    Html.Collapse(card.QuerySelector(".badge-quality, .__quality")?.TextContent)));
-                continue;
-            }
-            var anchor = card.QuerySelector("a.movie__block[href]") ?? card.QuerySelector("a[href]");
-            if (anchor is null) continue;
-            var url = UrlUtils.Resolve(pageUrl, anchor.GetAttribute("href") ?? "");
-            if (!UrlUtils.IsHttp(url) || !seen.Add(url)) continue;
-            var title = Html.Collapse(anchor.GetAttribute("title"));
-            if (title.Length == 0) title = Html.Collapse(card.QuerySelector("h3")?.TextContent);
-            if (title.Length == 0) title = Html.Collapse(anchor.QuerySelector("img")?.GetAttribute("alt"));
-            if (title.Length == 0) title = UrlUtils.TitleFromUrl(url);
-
-            hits.Add(new SearchHit(
-                title,
-                url,
-                PosterOf(card, pageUrl),
-                KindOf(card),
-                Html.Collapse(card.QuerySelector(".post__category")?.TextContent),
-                Html.Collapse(card.QuerySelector(".__quality")?.TextContent)));
+            var hit = ReadCard(card, pageUrl);
+            if (hit is null || !seen.Add(hit.Url)) continue;
+            hits.Add(hit);
         }
         return hits;
+    }
+
+    /// <summary>One card, or null when it is not a card the app can use. The row reader needs this shape: it walks a
+    /// page in document order and hands over one element at a time, so it cannot ask for a whole scope.</summary>
+    public static SearchHit? ReadCard(AngleSharp.Dom.IElement card, string pageUrl)
+    {
+        if (card.ClassList.Contains("innov-series-card"))
+        {
+            var seriesAnchor = card.QuerySelector("a[href]");
+            if (seriesAnchor is null) return null;
+            var seriesUrl = UrlUtils.Resolve(pageUrl, seriesAnchor.GetAttribute("href") ?? "");
+            if (!UrlUtils.IsHttp(seriesUrl)) return null;
+            var seriesTitle = Html.Collapse(card.QuerySelector("h3")?.TextContent);
+            if (seriesTitle.Length == 0) seriesTitle = Html.Collapse(card.QuerySelector("img")?.GetAttribute("alt"));
+            if (seriesTitle.Length == 0) seriesTitle = UrlUtils.TitleFromUrl(seriesUrl);
+            return new SearchHit(
+                seriesTitle,
+                seriesUrl,
+                PosterOf(card, pageUrl),
+                SearchKind.Series,
+                Html.Collapse(card.QuerySelector(".post__category")?.TextContent),
+                Html.Collapse(card.QuerySelector(".badge-quality, .__quality")?.TextContent))
+            {
+                Genre = Html.Collapse(card.QuerySelector(".__genre")?.TextContent),
+            };
+        }
+
+        var anchor = card.QuerySelector("a.movie__block[href]") ?? card.QuerySelector("a[href]");
+        if (anchor is null) return null;
+        var url = UrlUtils.Resolve(pageUrl, anchor.GetAttribute("href") ?? "");
+        if (!UrlUtils.IsHttp(url)) return null;
+
+        var title = Html.Collapse(anchor.GetAttribute("title"));
+        if (title.Length == 0) title = Html.Collapse(card.QuerySelector("h3")?.TextContent);
+        if (title.Length == 0) title = Html.Collapse(anchor.QuerySelector("img")?.GetAttribute("alt"));
+        if (title.Length == 0) title = UrlUtils.TitleFromUrl(url);
+
+        return new SearchHit(
+            title,
+            url,
+            PosterOf(card, pageUrl),
+            KindOf(card),
+            Html.Collapse(card.QuerySelector(".post__category")?.TextContent),
+            Html.Collapse(card.QuerySelector(".__quality")?.TextContent))
+        {
+            Genre = Html.Collapse(card.QuerySelector(".__genre")?.TextContent),
+        };
     }
 
     private static SearchKind KindOf(IElement card)
