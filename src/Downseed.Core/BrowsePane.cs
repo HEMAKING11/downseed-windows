@@ -11,10 +11,18 @@ namespace Downseed.Core;
 /// not the same thing: that one is the site's own reading, with its cards still <see cref="SearchHit"/>; this one is a
 /// screen row, with its cards turned into <see cref="SearchHitRow"/> and its words ready to bind.
 /// </summary>
-public sealed record BrowseRowView(string Title, string MoreUrl, IReadOnlyList<SearchHitRow> Rows)
+public sealed record BrowseRowView(string Title, string MoreUrl, IReadOnlyList<SearchHitRow> Rows,
+    /// <summary>The choices this row's own header offered, from the page itself. Empty when the row has none.</summary>
+    FeedFilterList? Filter = null)
 {
-    public static BrowseRowView Of(BrowseRow row) =>
-        new(row.Title, row.MoreUrl, row.Cards.Select(SearchHitRow.Of).ToList());
+    public static BrowseRowView Of(BrowseRow row, FeedFilterList? filter = null) =>
+        new(row.Title, row.MoreUrl, row.Cards.Select(SearchHitRow.Of).ToList(), filter);
+
+    /// <summary>The chips this row draws: the site's own words, in the site's own order.</summary>
+    public IReadOnlyList<FeedFilterItem> Choices => Filter?.Items ?? Array.Empty<FeedFilterItem>();
+
+    /// <summary>The choice the row is currently showing, by its label.</summary>
+    public string ChosenLabel { get; init; } = "";
 
     /// <summary>How many cards the row holds.</summary>
     public int Count => Rows.Count;
@@ -172,6 +180,45 @@ public sealed class BrowsePane : INotifyPropertyChanged
         }
     }
 
+    /// <summary>
+    /// Re-asks one row with one of its own filter choices and replaces that row's cards where it stands, with no page
+    /// reload and no other row touched. The choice is the site's own - its label and its term came from the page - and
+    /// the row says which one it is showing, so a screen can mark it without guessing.
+    /// </summary>
+    public async Task ApplyFilterAsync(string rowTitle, FeedFilterItem item, CancellationToken ct = default)
+    {
+        var index = _rows.FindIndex(r => r.Title == rowTitle);
+        if (index < 0 || _rows[index].Filter is null) return;
+        var row = _rows[index];
+        Busy = true;
+        ReasonCode = SiteReason.None;
+        RaiseAll();
+        try
+        {
+            var cards = await _workflow.ReadFeedRowAsync(Url, row.Filter!.Request(item), ct).ConfigureAwait(true);
+            if (index >= _rows.Count) return;
+            _rows[index] = row with { Rows = cards.Select(SearchHitRow.Of).ToList(), ChosenLabel = item.Label };
+            Phase = _rows[index].Rows.Count == 0 ? SearchPhase.NoResults : SearchPhase.Results;
+        }
+        catch (SiteHttpException ex)
+        {
+            ReasonCode = SiteReason.For(ex.Kind);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            ReasonCode = SiteReason.Network;
+        }
+        finally
+        {
+            Busy = false;
+            RaiseAll();
+        }
+    }
+
     public Task RetryAsync() => Url.Length == 0 ? Task.CompletedTask : LoadAsync(Url);
 
     public void Cancel()
@@ -199,7 +246,10 @@ public sealed class BrowsePane : INotifyPropertyChanged
     private void Apply(BrowsePage page, bool append)
     {
         if (!append) _rows.Clear();
-        _rows.AddRange(page.Rows.Select(BrowseRowView.Of));
+        // A row's filter list belongs to the row whose heading the page printed above it, matched by that heading:
+        // two rows with the same heading are one row to the site as well.
+        _rows.AddRange(page.Rows.Select(row => BrowseRowView.Of(row,
+            page.RowFilters.FirstOrDefault(f => f.RowTitle == row.Title))));
         if (Title.Length == 0) Title = page.Title.Length > 0 ? page.Title : page.Url;
         Kind = page.Kind == BrowseKind.Unknown ? Kind : page.Kind;
         Page = page.Page > 0 ? page.Page : Page;

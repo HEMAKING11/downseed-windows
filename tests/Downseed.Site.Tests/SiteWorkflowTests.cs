@@ -1,4 +1,4 @@
-using Downseed.Engine;
+﻿using Downseed.Engine;
 using Xunit;
 
 namespace Downseed.Site.Tests;
@@ -330,6 +330,9 @@ public class SiteWorkflowTests
 
     private sealed class FakeSearch : ISearchClient
     {
+        public Task<string> PostFeedRowAsync(string pageUrl, FeedRowRequest row, CancellationToken ct = default) =>
+            throw new NotSupportedException("these tests do not re-ask a feed row");
+
         private readonly object _gate = new();
         private int _calls;
 

@@ -1,4 +1,4 @@
-using Downseed.Site;
+﻿using Downseed.Site;
 using Xunit;
 
 namespace Downseed.Site.Tests;
@@ -289,6 +289,9 @@ public class ReadBrowseTests
 
     private sealed class FakeSearchClient : ISearchClient
     {
+        public Task<string> PostFeedRowAsync(string pageUrl, FeedRowRequest row, CancellationToken ct = default) =>
+            throw new NotSupportedException("these tests do not re-ask a feed row");
+
         private readonly Func<PageFetch> _answer;
         public FakeSearchClient(Func<PageFetch> answer) => _answer = answer;
         public Task<SearchOutcome> SearchAsync(string word, string type = "", int page = 1, CancellationToken ct = default)

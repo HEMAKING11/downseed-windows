@@ -135,6 +135,9 @@ public sealed class BrowseScreenView : UserControl
         }
         block.Children.Add(head);
 
+        var chips = Chips(row);
+        if (chips is not null) block.Children.Add(chips);
+
         var track = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
         foreach (var card in row.Rows) track.Children.Add(Card(card));
         var sideways = new ScrollViewer
@@ -147,6 +150,50 @@ public sealed class BrowseScreenView : UserControl
         };
         block.Children.Add(sideways);
         return block;
+    }
+
+    /// <summary>
+    /// A row's own filter list, as the site printed it: one chip per choice, its label the site's word for it. The
+    /// chosen chip is the one the pane says the row is showing - and before anything has been pressed, the one the
+    /// page itself marked - so the screen never invents a selection. Pressing a chip re-asks that row alone.
+    /// </summary>
+    private UIElement? Chips(Downseed.Core.BrowseRowView row)
+    {
+        if (row.Choices.Count == 0) return null;
+        var strip = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        foreach (var choice in row.Choices)
+        {
+            var chosen = row.ChosenLabel.Length > 0 ? choice.Label == row.ChosenLabel : choice.Selected;
+            var chip = new Button
+            {
+                Content = new TextBlock { Text = choice.Label, FontSize = 12 },
+                Height = 26,
+                MinWidth = 0,
+                Padding = new Thickness(12, 0, 12, 0),
+                CornerRadius = new CornerRadius(13),
+                Background = (Brush)Application.Current.Resources[chosen ? "AccentSoft" : "SurfaceHover"],
+                BorderThickness = new Thickness(1),
+                BorderBrush = (Brush)Application.Current.Resources[chosen ? "Accent" : "Line"],
+                Foreground = (Brush)Application.Current.Resources[chosen ? "AccentText" : "TextSecondary"],
+            };
+            AutomationProperties.SetName(chip, choice.Label + " · " + row.Title);
+            if (!chosen)
+            {
+                var title = row.Title;
+                var item = choice;
+                chip.Click += async (_, _) => await _pane.ApplyFilterAsync(title, item);
+            }
+            strip.Children.Add(chip);
+        }
+        var sideways = new ScrollViewer
+        {
+            Content = strip,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            HorizontalScrollMode = ScrollMode.Auto,
+            VerticalScrollMode = ScrollMode.Disabled,
+        };
+        return sideways;
     }
 
     /// <summary>One card: poster, name, and the two words the site gave about it. The press opens the title.</summary>

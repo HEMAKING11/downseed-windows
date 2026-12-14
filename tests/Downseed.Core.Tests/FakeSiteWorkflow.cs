@@ -1,4 +1,4 @@
-using Downseed.Site;
+﻿using Downseed.Site;
 
 namespace Downseed.Core.Tests;
 
@@ -56,6 +56,18 @@ internal sealed class FakeSiteWorkflow : ISiteWorkflow
         BrowseCalls++;
         LastToken = ct;
         return OnBrowse(url, ct);
+    }
+
+    /// <summary>The row a filter click re-asks, and what it answered. Set by a test that needs one.</summary>
+    public Func<string, FeedRowRequest, Task<IReadOnlyList<SearchHit>>> OnFeedRow { get; set; } =
+        (_, _) => Task.FromResult<IReadOnlyList<SearchHit>>(Array.Empty<SearchHit>());
+
+    public FeedRowRequest? LastFeedRequest { get; private set; }
+
+    public Task<IReadOnlyList<SearchHit>> ReadFeedRowAsync(string pageUrl, FeedRowRequest row, CancellationToken ct = default)
+    {
+        LastFeedRequest = row;
+        return OnFeedRow(pageUrl, row);
     }
 
     public Task<SearchOutcome> ReadSearchAsync(string url, CancellationToken ct = default)

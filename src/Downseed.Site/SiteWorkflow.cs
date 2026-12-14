@@ -1,4 +1,4 @@
-namespace Downseed.Site;
+﻿namespace Downseed.Site;
 
 /// <summary>
 /// What a series load found, after the widening the shell used to do itself.
@@ -72,6 +72,12 @@ public interface ISiteWorkflow
     /// </para>
     /// </summary>
     Task<BrowsePage> ReadBrowseAsync(string url, CancellationToken ct = default);
+
+    /// <summary>
+    /// One row of a page re-asked with one of its own filter choices: the cards that choice returns, in the site's
+    /// order. The choice and its term come from the page's own header, never from a list this app invented.
+    /// </summary>
+    Task<IReadOnlyList<SearchHit>> ReadFeedRowAsync(string pageUrl, FeedRowRequest row, CancellationToken ct = default);
 
     /// <summary>
     /// A series page, with every season it names and its episodes filled from the season request when the page itself
@@ -154,6 +160,12 @@ public sealed class SiteWorkflow : ISiteWorkflow
         if (page.Rows.Count == 0 && page.Title.Length == 0)
             throw new SiteHttpException("the answer is not a browse page", SiteFailureKind.MarkupChanged, url);
         return page;
+    }
+
+    public async Task<IReadOnlyList<SearchHit>> ReadFeedRowAsync(string pageUrl, FeedRowRequest row, CancellationToken ct = default)
+    {
+        var html = await _search.PostFeedRowAsync(pageUrl, row, ct).ConfigureAwait(false);
+        return FeedCards.Read(html, pageUrl);
     }
 
     public async Task<SeriesLoad> LoadSeriesAsync(string url, CancellationToken ct = default)

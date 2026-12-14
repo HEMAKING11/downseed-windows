@@ -264,3 +264,87 @@ public class BrowsePaneTests
         return dir!.FullName;
     }
 }
+
+/// <summary>
+/// The chips on a browse row: the choices are the page's own list, and pressing one re-asks that row alone and puts the
+/// answer back where the row stood. Nothing here decides what a genre is called - the labels come from the page - and
+/// nothing reloads the page, because a reload would lose the other rows' state and the user's place in it.
+/// </summary>
+public class BrowseRowFilterTests
+{
+    private const string MainUrl = "https://example.test/main/";
+
+    private static BrowseRow Row(string title, params string[] cards) =>
+        new(title, "", cards.Select((c, i) => new SearchHit(c, "https://example.test/p/" + i, "", SearchKind.Movie, "", "1080p")).ToList());
+
+    private static FeedFilterList Filter(string rowTitle, params string[] labels) => new(
+        rowTitle, "movies", FeedRows.FilmsEndpoint, "", "2496", 10,
+        labels.Select((l, i) => new FeedFilterItem(l, "term-" + i, "key-" + i, i == 0)).ToList());
+
+    private static BrowsePage Page() => new(
+        MainUrl, BrowseKind.Feed, "الرئيسية", 1, "",
+        new[] { Row("أفلام أجنبية", "A", "B"), Row("مسلسلات", "C") },
+        PagingKind.None,
+        new[] { Filter("أفلام أجنبية", "الكل", "أكشن", "كوميدي") });
+
+    [Fact]
+    public async Task A_row_carries_the_choices_the_page_gave_it_and_nothing_else()
+    {
+        var pane = new BrowsePane(new FakeSiteWorkflow { OnBrowse = (_, _) => Task.FromResult(Page()) });
+
+        await pane.LoadAsync(MainUrl);
+
+        Assert.Equal(new[] { "الكل", "أكشن", "كوميدي" }, pane.Rows[0].Choices.Select(c => c.Label));
+        Assert.Empty(pane.Rows[1].Choices);
+        Assert.Equal("", pane.Rows[0].ChosenLabel);
+    }
+
+    [Fact]
+    public async Task Pressing_a_choice_asks_the_site_for_that_choice_and_replaces_only_that_row()
+    {
+        var site = new FakeSiteWorkflow
+        {
+            OnBrowse = (_, _) => Task.FromResult(Page()),
+            OnFeedRow = (_, _) => Task.FromResult<IReadOnlyList<SearchHit>>(new[]
+            {
+                new SearchHit("أكشن 1", "https://example.test/p/x1", "", SearchKind.Movie, "أكشن", "1080p"),
+            }),
+        };
+        var pane = new BrowsePane(site);
+        await pane.LoadAsync(MainUrl);
+        var other = pane.Rows[1];
+
+        await pane.ApplyFilterAsync("أفلام أجنبية", pane.Rows[0].Choices[1]);
+
+        Assert.Equal(FeedRows.FilmsEndpoint, site.LastFeedRequest!.Endpoint);
+        Assert.Equal("term-1", site.LastFeedRequest.Term);
+        Assert.Equal("2496", site.LastFeedRequest.Exc);
+        Assert.Equal(10, site.LastFeedRequest.PerPage);
+
+        Assert.Single(pane.Rows[0].Rows);
+        Assert.Equal("أكشن 1", pane.Rows[0].Rows[0].Title);
+        Assert.Equal("أكشن", pane.Rows[0].ChosenLabel);
+        // The row that was not asked keeps its cards, in its own place.
+        Assert.Equal(other.Rows.Count, pane.Rows[1].Rows.Count);
+        Assert.Equal("مسلسلات", pane.Rows[1].Title);
+        Assert.Equal(SearchPhase.Results, pane.Phase);
+    }
+
+    [Fact]
+    public async Task A_row_with_no_list_ignores_the_press_rather_than_asking_the_site_anything()
+    {
+        var asked = 0;
+        var site = new FakeSiteWorkflow
+        {
+            OnBrowse = (_, _) => Task.FromResult(Page()),
+            OnFeedRow = (_, _) => { asked++; return Task.FromResult<IReadOnlyList<SearchHit>>(Array.Empty<SearchHit>()); },
+        };
+        var pane = new BrowsePane(site);
+        await pane.LoadAsync(MainUrl);
+
+        await pane.ApplyFilterAsync("مسلسلات", new FeedFilterItem("أكشن", "term-1", "key-1", false));
+
+        Assert.Equal(0, asked);
+        Assert.Equal(2, pane.Rows.Count);
+    }
+}

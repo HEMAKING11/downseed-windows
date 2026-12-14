@@ -217,3 +217,16 @@ public static class FeedFilters
         return lists;
     }
 }
+
+/// <summary>The cards a row's answer carries, read by the same reader every other card on the site is read by.</summary>
+public static class FeedCards
+{
+    private static readonly HtmlParser Parser = new();
+
+    public static IReadOnlyList<SearchHit> Read(string html, string pageUrl)
+    {
+        if (string.IsNullOrWhiteSpace(html)) return Array.Empty<SearchHit>();
+        using var doc = Parser.ParseDocument(html);
+        return SearchPage.ReadCards(doc, pageUrl);
+    }
+}

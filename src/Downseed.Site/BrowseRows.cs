@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using AngleSharp.Dom;
 using AngleSharp.Html.Parser;
 
@@ -54,8 +54,14 @@ public sealed record BrowsePage(
     int Page,
     string NextUrl,
     IReadOnlyList<BrowseRow> Rows,
-    PagingKind Paging)
+    PagingKind Paging,
+    /// <summary>The filter lists the page itself carries, one per row that has one. Empty on a page with none, and
+    /// the choices in them are the site's own words and terms - see <see cref="FeedFilters"/>.</summary>
+    IReadOnlyList<FeedFilterList>? Filters = null)
 {
+    /// <summary>The filter lists, never null, so a caller has one shape to read.</summary>
+    public IReadOnlyList<FeedFilterList> RowFilters => Filters ?? Array.Empty<FeedFilterList>();
+
     /// <summary>True when the page itself states a next page. The films page never does.</summary>
     public bool HasMore => NextUrl.Length > 0;
 
@@ -94,10 +100,13 @@ public static class BrowseReader
     public static BrowsePage Parse(string html, string pageUrl)
     {
         if (string.IsNullOrWhiteSpace(html)) return BrowsePage.Empty(pageUrl);
-        return Parse(Parser.ParseDocument(html), pageUrl);
+        var filters = FeedFilters.Read(html);
+        return Parse(Parser.ParseDocument(html), pageUrl, filters);
     }
 
-    public static BrowsePage Parse(IDocument doc, string pageUrl)
+    public static BrowsePage Parse(IDocument doc, string pageUrl) => Parse(doc, pageUrl, Array.Empty<FeedFilterList>());
+
+    public static BrowsePage Parse(IDocument doc, string pageUrl, IReadOnlyList<FeedFilterList> filters)
     {
         if (doc is null) return BrowsePage.Empty(pageUrl);
         var kind = KindOf(pageUrl);
@@ -165,7 +174,7 @@ public static class BrowseReader
         {
             var one = Dedupe(all);
             var single = one.Count == 0 ? Array.Empty<BrowseRow>() : new[] { new BrowseRow(heading, "", one) };
-            return new BrowsePage(pageUrl, kind, heading, page, next, single, paging);
+            return new BrowsePage(pageUrl, kind, heading, page, next, single, paging, filters);
         }
 
         // Cards that sit outside every row. The measured pages have none; this is a page shape we have not seen. They
@@ -174,7 +183,7 @@ public static class BrowseReader
         var leftovers = Dedupe(loose.Where(h => rows.All(r => r.Cards.All(c => c.Url != h.Url))).ToList());
         if (leftovers.Count > 0) rows.Add(new BrowseRow(heading, "", leftovers));
 
-        return new BrowsePage(pageUrl, kind, heading, page, next, rows, paging);
+        return new BrowsePage(pageUrl, kind, heading, page, next, rows, paging, filters);
     }
 
     /// <summary>What kind of page an address is. Decided from the address, never from the page's contents.</summary>

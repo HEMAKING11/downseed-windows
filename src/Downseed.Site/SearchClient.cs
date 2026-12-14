@@ -1,4 +1,4 @@
-namespace Downseed.Site;
+﻿namespace Downseed.Site;
 
 /// <summary>Search in, the site's own answer out. The same door shape as <see cref="ISeriesClient"/>.</summary>
 public interface ISearchClient
@@ -18,6 +18,13 @@ public interface ISearchClient
     /// a second, quieter copy of the fetch.
     /// </summary>
     Task<PageFetch> FetchAsync(string url, TimeSpan[]? retryDelays = null, CancellationToken ct = default);
+
+    /// <summary>
+    /// One feed row re-asked with one of its own filter choices: the cards the site answers with, as the site sent
+    /// them. The token the request needs is the page's own, so the page is read first and the row is asked with what
+    /// that page carried - never with a stored token, which the site refuses.
+    /// </summary>
+    Task<string> PostFeedRowAsync(string pageUrl, FeedRowRequest row, CancellationToken ct = default);
 }
 
 /// <summary>
@@ -49,6 +56,18 @@ public sealed class SearchClient : ISearchClient, IDisposable
     {
         if (page is null) return Task.FromResult(SearchOutcome.Fail("no page to continue", SiteFailureKind.Unclassified));
         return SearchAsync(page.Query, page.ActiveType, page.Page + 1, ct);
+    }
+
+    public async Task<string> PostFeedRowAsync(string pageUrl, FeedRowRequest row, CancellationToken ct = default)
+    {
+        using var http = new SiteHttp(string.IsNullOrEmpty(_userAgent) ? DefaultUserAgent : _userAgent);
+        var fetched = await PageFetching.FetchAsync(http, pageUrl.Trim(), ct).ConfigureAwait(false);
+        if (!fetched.Ok)
+            throw new SiteHttpException(fetched.Failure!.Message, fetched.Failure.Kind, pageUrl);
+        var answer = await FeedRows.FetchAsync(http, _siteUrl, fetched.PageUrl, fetched.Response!.Body, row, ct).ConfigureAwait(false);
+        if (!answer.Ok)
+            throw new SiteHttpException(answer.Note.Length > 0 ? answer.Note : "the row did not answer", SiteFailureKind.Unclassified, pageUrl);
+        return answer.Html;
     }
 
     public async Task<PageFetch> FetchAsync(string url, TimeSpan[]? retryDelays = null, CancellationToken ct = default)
