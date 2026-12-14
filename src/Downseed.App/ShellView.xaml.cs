@@ -87,6 +87,11 @@ public sealed partial class ShellView : UserControl
         _engine = new DownloadManager(_settings);
         _engine.Diagnostic += Engine_OnDiagnostic;
 
+        // The page follows the window: below CompactUnder the sidebar keeps its icons and drops its words, so a
+        // narrow window is narrow rather than cut off.
+        Root.SizeChanged += (_, e) => ApplySidebarWidth(e.NewSize.Width);
+        HookWindowMinimum();
+
         RowsList.ItemsSource = _rows;
         RowsList.ContainerContentChanging += RowsList_ContainerContentChanging;
         _rows.CollectionChanged += (_, _) =>
@@ -3223,22 +3228,108 @@ public sealed partial class ShellView : UserControl
     /// The design size is the window's, not the page's. Forcing the page wider than the window made every
     /// frame a measurement of something the app never shows, and pushed popups off centre.
     /// </summary>
+    /// <summary>
+    /// The smallest client width the layout is drawn for. Below it the sidebar is icons and the page still reads;
+    /// the window itself is not allowed under it, so a small screen gets a window that fits rather than a shell
+    /// cut off at the edge.
+    /// </summary>
+    private const int MinClientWidth = 900;
+
+    /// <summary>Under this width the sidebar drops its words and keeps its icons.</summary>
+    private const double CompactUnder = 1100;
+
+    private bool _sidebarCompact;
+
     private void SizeWindow()
     {
         try
         {
-            Host?.AppWindow.ResizeClient(new Windows.Graphics.SizeInt32(1366, 768));
-            var client = Host?.AppWindow.ClientSize;
-            Diag.Log("window client " + client?.Width + "x" + client?.Height);
+            var appWindow = Host?.AppWindow;
+            if (appWindow is not null)
+            {
+                // The display decides, not a number in the code: a 1366x768 request on a 1024x768 screen used to put
+                // 44 pixels of the window off the edge, and the sidebar's own labels went with them.
+                var area = Microsoft.UI.Windowing.DisplayArea.GetFromWindowId(
+                    appWindow.Id, Microsoft.UI.Windowing.DisplayAreaFallback.Primary);
+                var work = area.WorkArea;
+                double scale = Root.XamlRoot?.RasterizationScale ?? 1.0;
+                int wantWidth = (int)Math.Min(1366 * scale, work.Width);
+                int wantHeight = (int)Math.Min(768 * scale, work.Height);
+                appWindow.MoveAndResize(new Windows.Graphics.RectInt32(work.X, work.Y, wantWidth, wantHeight));
+                var client = appWindow.ClientSize;
+                Diag.Log("window client " + client.Width + "x" + client.Height
+                         + " display " + work.Width + "x" + work.Height + " at " + scale.ToString("0.##"));
+                Root.Width = client.Width / scale;
+                Root.Height = client.Height / scale;
+            }
         }
         catch (Exception ex)
         {
             Diag.Log("window resize failed " + ex.GetType().Name);
         }
-        Root.Width = 1366;
-        Root.Height = 768;
         Root.HorizontalAlignment = HorizontalAlignment.Left;
         Root.VerticalAlignment = VerticalAlignment.Top;
+        ApplySidebarWidth(Root.Width > 0 ? Root.Width : 1366);
+    }
+
+    private bool _clamping;
+
+    /// <summary>
+    /// Keeps the window at or above the width the layout is drawn for. The presenter on this build carries no
+    /// minimum, so the window is put back when a drag takes it under: a shell narrower than its own minimum is a
+    /// shell with its edge off the screen.
+    /// </summary>
+    private void HookWindowMinimum()
+    {
+        try
+        {
+            var appWindow = Host?.AppWindow;
+            if (appWindow is null) return;
+            appWindow.Changed += (_, args) =>
+            {
+                if (!args.DidSizeChange || _clamping) return;
+                double scale = Root.XamlRoot?.RasterizationScale ?? 1.0;
+                var client = appWindow.ClientSize;
+                int min = (int)Math.Ceiling(MinClientWidth * scale);
+                if (client.Width >= min) return;
+                _clamping = true;
+                try
+                {
+                    appWindow.ResizeClient(new Windows.Graphics.SizeInt32(min, Math.Max(client.Height, 480)));
+                    Diag.Log("window held at the minimum width: " + min);
+                }
+                finally { _clamping = false; }
+            };
+        }
+        catch (Exception ex)
+        {
+            Diag.Log("window minimum not applied " + ex.GetType().Name);
+        }
+    }
+
+    /// <summary>
+    /// The sidebar's own two shapes. Below <see cref="CompactUnder"/> the words go and the icons stay: a cut-off
+    /// sidebar is worse than a narrow one, because the cut half is the half that says where you are.
+    /// </summary>
+    private void ApplySidebarWidth(double width)
+    {
+        bool compact = width < CompactUnder;
+        if (compact == _sidebarCompact && SidebarColumn.Width.Value > 0) return;
+        _sidebarCompact = compact;
+        SidebarColumn.Width = new GridLength(compact ? 64 : 228);
+        SidebarInner.Padding = compact ? new Thickness(8, 8, 8, 12) : new Thickness(16, 8, 16, 12);
+        var words = compact ? Visibility.Collapsed : Visibility.Visible;
+        SidebarBrand.Visibility = words;
+        SidebarTagline.Visibility = words;
+        SidebarStats.Visibility = words;
+        SidebarFooter.Visibility = words;
+        NavDownloadsText.Visibility = words;
+        NavFilesText.Visibility = words;
+        NavSettingsText.Visibility = words;
+        var align = compact ? HorizontalAlignment.Center : HorizontalAlignment.Left;
+        NavDownloads.HorizontalContentAlignment = align;
+        NavFiles.HorizontalContentAlignment = align;
+        NavSettings.HorizontalContentAlignment = align;
     }
 
     /// <summary>
