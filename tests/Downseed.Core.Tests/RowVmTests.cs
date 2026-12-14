@@ -99,6 +99,19 @@ public class RowVmTests
     }
 
     [Fact]
+    public void TheLiveCountIsShortAndSaysNow()
+    {
+        var row = Row(DownloadState.Running) with { ActiveConnections = 4 };
+        var vm = new DownloadRowVm(row, new Text(UiLanguage.Arabic));
+        Assert.Equal("دلوقتي: 4", vm.ConnectionsText);
+        // It shares a 104 wide column with the speed. If this ever grows, the row trims it to an ellipsis and the
+        // person sees three dots instead of a number - which is exactly how it went missing once.
+        Assert.True(vm.ConnectionsText.Length <= 12, "connections text got long: " + vm.ConnectionsText);
+        var en = new DownloadRowVm(row, new Text(UiLanguage.English));
+        Assert.Equal("now: 4", en.ConnectionsText);
+    }
+
+    [Fact]
     public void SpeedAndEtaOnlyShowWhileRunning()
     {
         var running = new DownloadRowVm(Row(DownloadState.Running), new Text(UiLanguage.Arabic));

@@ -551,7 +551,10 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         // A stopped row counts down what is left instead of reporting a position nothing is moving from: "2%" on a
         // frozen row reads like a stuck download, "17% left" reads like a distance.
         && _row.State is DownloadState.Paused or DownloadState.Pausing && _row.ReasonCode == "user_pause"
-            ? string.Format(_text["row.remaining"], Math.Max(0, (int)Math.Ceiling(100 - _row.Progress * 100)))
+            // The number and its sign are one token, and Fmt.Percent isolates them: formatted as a bare int the
+            // sign jumped to the far side of the digits in an Arabic line and the row read «%83».
+            ? string.Format(_text["row.remaining"],
+                Fmt.Percent(Math.Max(0, 100 - _row.Progress * 100) / 100.0, _text.IsArabic))
         // A finished row says it finished and how big it is; a percentage next to "اكتمل 21:04" is noise.
         : _row.SizeKnown && !double.IsNaN(_row.Progress) && !FileGone
           && _row.State is not (DownloadState.Verifying or DownloadState.Queued or DownloadState.Canceled or DownloadState.Done or DownloadState.Failed)

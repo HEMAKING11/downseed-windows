@@ -299,7 +299,9 @@
                                Foreground="{StaticResource TextPrimary}" />
 
                     <!-- The live count beside the speed: a policy the person can see working, not a sentence about it. -->
-                    <TextBlock Grid.Row="1" Grid.Column="6" Text="{x:Bind ConnectionsText, Mode=OneWay}" FontSize="11" LineHeight="16"
+                    <!-- Row 0, not row 1: row 1 is the two-pixel rule between the two lines, so the count was being
+                         measured inside a two-pixel band and trimmed to three dots. It sits above the speed. -->
+                    <TextBlock Grid.Row="0" Grid.Column="6" Text="{x:Bind ConnectionsText, Mode=OneWay}" FontSize="11" LineHeight="16"
                                HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                Visibility="{x:Bind HasConnections, Mode=OneWay, Converter={StaticResource BoolToVis}}"
                                Foreground="{StaticResource TextMuted}" />
