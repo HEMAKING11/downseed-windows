@@ -104,7 +104,9 @@ public sealed class DiagnosticsTests
         var ended = await WaitFor(manager, row.Id, r => r.State is DownloadState.Failed or DownloadState.Paused or DownloadState.Done, 60);
 
         Assert.Equal(DownloadState.Failed, ended.State);
-        Assert.Equal("no_bytes", ended.ReasonCode);
+        // A 403 that survives every fresh link now ends with the sentence for a refusal, naming the status, rather
+        // than "three attempts and no byte": the server refused this client, and the person can act on that.
+        Assert.Equal("refused_expired", ended.ReasonCode);
         Assert.Contains("403", ended.ReasonArabic);
     }
 
