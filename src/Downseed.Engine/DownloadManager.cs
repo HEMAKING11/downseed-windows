@@ -1625,7 +1625,7 @@ public sealed class DownloadManager : IDownloadEngine
                 // forced on a handle that four workers are writing at the same time surfaced inside the write as an
                 // I/O error, which the engine reads - correctly, from where it stands - as a dropped connection, and
                 // the row asked for the same range twice. FlushFileBuffers on a second handle flushes the file.
-                FlushPartToDisk(job);
+                FlushPartToDisk(job.PartPath);
                 job.PartDurable = true;   // the bytes just named are on the disk; the record follows the flush
             }
             catch (IOException)
@@ -1804,24 +1804,21 @@ public sealed class DownloadManager : IDownloadEngine
     /// flush forced on it while four connections write through it came back as an I/O error inside a write, and the
     /// row read that as a dropped connection and asked for the same range again.
     /// </summary>
-    private static void FlushPartToDisk(Job job)
+    /// <summary>
+    /// Flush the part to the disk through a handle of its own, opened and closed each time.
+    ///
+    /// It was cached on the job to save the open, and that cost more than it saved: the cached handle kept the part
+    /// open with write access, so a reader on the runner hit "the process cannot access the file because it is being
+    /// used by another process" in the forty-row test, and two kill-and-resume tests came back with a record that
+    /// claimed bytes the disk did not hold - the flush had gone through a handle to a file that had since been
+    /// replaced. Speed bought with a record that lies about what is on the disk is not speed. The open stays.
+    /// </summary>
+    private static void FlushPartToDisk(string path)
     {
-        if (string.IsNullOrEmpty(job.PartPath)) return;
-        var fs = job.FlushHandle;
-        if (fs is null || !fs.CanWrite)
-        {
-            fs = new FileStream(job.PartPath, FileMode.Open, FileAccess.ReadWrite,
-                FileShare.ReadWrite | FileShare.Delete, 1, FileOptions.None);
-            job.FlushHandle = fs;
-        }
+        if (string.IsNullOrEmpty(path)) return;
+        using var fs = new FileStream(path, FileMode.Open, FileAccess.ReadWrite,
+            FileShare.ReadWrite | FileShare.Delete, 1, FileOptions.None);
         fs.Flush(true);
-    }
-
-    /// <summary>Close the flush handle. Called wherever the part handle is let go, so a reopen opens a fresh one.</summary>
-    private static void CloseFlushHandle(Job job)
-    {
-        try { job.FlushHandle?.Dispose(); } catch (IOException) { } catch (ObjectDisposedException) { }
-        job.FlushHandle = null;
     }
 
     private static string FormatBytes(long bytes)
@@ -1978,7 +1975,6 @@ public sealed class DownloadManager : IDownloadEngine
                 job.Checking = false;
                 job.Saving = false;
                 job.Part = null;
-                CloseFlushHandle(job);
                 Notify(job);
                 SaveNow();
             }
@@ -2845,7 +2841,6 @@ public sealed class DownloadManager : IDownloadEngine
             throw new EngineException(e.Message, "flush_failed", Arabic.Sentence("flush_failed", ("folder", job.DestDir)));
         }
         job.Part = null;
-        CloseFlushHandle(job);
 
         string final;
         try
