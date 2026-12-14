@@ -555,7 +555,7 @@ public sealed partial class Text
         "reason.cancel_missed" => "The cancel arrived after the file had started saving, so nothing was cancelled. The file is in your download folder, and you can delete it here if you did not want it.",
         "reason.range_lost_spent" => "The server refused to continue this file twice, so the download stopped and will not retry. Nothing of the file is left on disk, and starting over needs your press.",
         "reason.restart_not_allowed" => "This download cannot be restarted now: it is running or already finished. Stop it first, then try again.",
-        "reason.interrupted" => "It was interrupted mid-download, not by you. Press Continue and it carries on from what was saved.",
+        "reason.interrupted" => "Stopped when you closed the app. Press resume and it continues from where it left off.",
         "reason.retarget_not_allowed" => "This download's folder cannot be changed: only a stopped download whose folder was unusable, and which has downloaded nothing, can be moved.",
         "reason.retarget_not_saved" => "The download list could not be written to disk, so the folder was not changed. The download stayed as it was.",
         "reason.ceiling_spent" => "Every wait has been spent and the link is still refused. The bytes are kept.",
