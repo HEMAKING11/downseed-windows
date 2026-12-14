@@ -460,6 +460,10 @@ jobs:
           $rows = @()
           foreach ($l in $links) {
             Remove-Item $log -ErrorAction SilentlyContinue
+            # One link, one queue: the previous link's row would otherwise still be on screen, and this link's
+            # result would be read off a row that was never pressed for.
+            $q0 = Join-Path $env:LOCALAPPDATA 'Downseed\queue.json'
+            if (Test-Path $q0) { Remove-Item $q0 -Force }
             # --film-one presses a real link and waits for its row to settle, which is the only mode that answers this
             # job's question: does a real file land. --chain proves the scan and the picker and prints 'chain:' lines,
             # never a row - a gate that reads a line its own run does not print is another gate that cannot fail.
@@ -862,15 +866,30 @@ jobs:
             # Two kinds of film, two names: a walkthrough moves through the states, and only the local server
             # film shows a download that starts and finishes. The name says which one a person is watching.
             $out = Join-Path 'shots' $(if ($d.Name -eq 'localfilm') { 'download-completes.mp4' } else { 'walkthrough-' + $d.Name + '.mp4' })
-            # -pattern_type glob is a Unix-only ffmpeg feature; the frames are a numbered sequence, so image2 reads
-            # them from their own first number.
-            $first = [int]([regex]::Match((Get-ChildItem $d.FullName -Filter *.png | Sort-Object Name | Select-Object -First 1).BaseName, '(\d+)$').Value)
-            & ffmpeg -y -loglevel error -framerate 12 -start_number $first -i (Join-Path $d.FullName 'frame-%04d.png') -pix_fmt yuv420p -movflags +faststart $out
-            if (Test-Path $out) {
-              Write-Host ("{0}: {1} frames -> {2} bytes" -f $d.Name, $count, (Get-Item $out).Length)
-            } else {
-              throw ("{0}: ffmpeg produced no video from {1} frames" -f $d.Name, $count)
+            # -pattern_type glob is a Unix-only ffmpeg feature, and the frames do not all share a naming scheme: the
+            # older films write frame-0651.png and the local film writes 0000.png. So the frames are copied into a
+            # sequence with one name first, and image2 reads that: one pattern, every film, whatever the capture
+            # called its files. Without this the local film encoded nothing and, because the loop threw, the series
+            # film after it was never encoded either.
+            $seq = Join-Path $d.FullName 'seq'
+            Remove-Item $seq -Recurse -Force -ErrorAction SilentlyContinue
+            New-Item -ItemType Directory -Force -Path $seq | Out-Null
+            $n = 1
+            foreach ($f in (Get-ChildItem $d.FullName -Filter *.png | Sort-Object Name)) {
+              Copy-Item $f.FullName (Join-Path $seq ("s{0:0000}.png" -f $n)) -Force
+              $n++
             }
+            try {
+              & ffmpeg -y -loglevel error -framerate 12 -start_number 1 -i (Join-Path $seq 's%04d.png') -pix_fmt yuv420p -movflags +faststart $out
+              if (Test-Path $out) {
+                Write-Host ("{0}: {1} frames -> {2} bytes" -f $d.Name, $count, (Get-Item $out).Length)
+              } else {
+                Write-Host ("{0}: ffmpeg produced no video from {1} frames" -f $d.Name, $count)
+              }
+            } catch {
+              Write-Host ("{0}: ffmpeg failed: {1}" -f $d.Name, $_.Exception.Message)
+            }
+            Remove-Item $seq -Recurse -Force -ErrorAction SilentlyContinue
           }
 
       - name: The films produced frames, and the frames became a video
