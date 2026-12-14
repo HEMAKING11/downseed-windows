@@ -36,6 +36,15 @@ public static class RetryLadder
     /// answer (see DownloadManager's zero-byte block), because a file that is not there does not appear.
     /// </summary>
     public const int MaxRefreshes = 4;
+
+    /// <summary>
+    /// Fresh links a 403 is worth before the row stops, which is fewer than <see cref="MaxRefreshes"/>. A 429 or a 503
+    /// is a busy edge and does pass, so it keeps the full budget; a 403 is a refusal, and the site this engine was
+    /// built for answers 403 for an item it no longer holds as well as for a request it does not like. Two fresh links
+    /// tell those apart from a page that keeps handing back a dead address, and four more requests on somebody else's
+    /// server against a file that is probably gone is a cost with no chance behind it.
+    /// </summary>
+    public const int MaxRefreshesOnRefusal = 2;
     public const int MaxLinkPasses = 5;
     /// <summary>A job may drop this many times in total before it stops with its bytes kept.</summary>
     public const int MaxDropsPerJob = 40;

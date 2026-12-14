@@ -110,7 +110,10 @@ public sealed class DiagnosticsTests
         // byte": everything was tried, the site is still refusing, and the person can act on that. The sentence
         // carries no count and no status on purpose - a number would go stale the first time the budget changes.
         Assert.Equal("refused_after_refresh", ended.ReasonCode);
-        Assert.Contains("جرّب تاني بعد شوية", ended.ReasonArabic);
+        // The sentence changed by decision, not by drift: the site answers 403 for an item it no longer holds as well
+        // as for a request it dislikes, so the sentence names the three possibilities instead of implying a missing
+        // file or a refusal. What this test holds is that a refusal is never dressed as a gone file.
+        Assert.Contains("ممكن اللينك يكون قديم", ended.ReasonArabic);
     }
 
     [Fact]
@@ -427,7 +430,10 @@ public sealed class DiagnosticsTests
     public async Task Gone_code_is_never_emitted_for_an_ordinary_403_on_an_episode_row()
     {
         var ended = await RunGone(403, s => new ScriptedResolver(s.UrlFor("a.mp4"), s.UrlFor("b.mp4"), s.UrlFor("c.mp4")), page: true);
-        Assert.Equal("refused_fresh", ended.ReasonCode);   // a refusal on a page row, named as a refusal
+        // The ending follows the behaviour, and the behaviour is the branch's: a 403 is worth two fresh links rather
+        // than four, so the row reaches the ending that says the server refused. Still not file_gone: that is the
+        // point of this test.
+        Assert.Equal("refused_after_refresh", ended.ReasonCode);
         Assert.Equal(0, ended.HttpStatus);
     }
 

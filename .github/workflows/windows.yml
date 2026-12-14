@@ -3,10 +3,16 @@ name: windows
 on:
   # Dispatch only: pushing freely is free, and a verification run is asked for when there is something to
   # verify. Every push used to buy a Windows run at 2x.
+  # One scheduled run a day, and it is the soak only. Everything else here is dispatched because pushing is free and a
+  # verification run is asked for when there is something to verify - but a soak nobody dispatches is dead code that
+  # goes red in a month when somebody finally opens it. This is the one job whose whole value is that it runs when
+  # nobody is looking.
+  schedule:
+    - cron: '0 3 * * *'
   workflow_dispatch:
     inputs:
       mode:
-        description: 'empty for the full build; engine-tests, shots, package, announce'
+        description: 'empty for the full build; engine-tests, soak, shots, package, announce'
         default: ''
       size:
         description: 'window size for a capture run, WxH - 1024x768 photographs the narrow layout'
@@ -97,7 +103,7 @@ jobs:
         run: |
           # Detailed output so a failing test carries its own diagnostics into this log: the park line the engine
           # lane needs ("host asked for Ns; parked until then") only exists inside a test's captured output.
-          dotnet test tests/Downseed.Engine.Tests/Downseed.Engine.Tests.csproj --nologo --logger "console;verbosity=detailed"
+          dotnet test tests/Downseed.Engine.Tests/Downseed.Engine.Tests.csproj --nologo --logger "console;verbosity=detailed" --filter "Category!=Soak"
           if ($LASTEXITCODE -ne 0) { throw "the engine suite failed (exit $LASTEXITCODE)" }
 
       - name: What the disk-full tests left behind
@@ -115,6 +121,37 @@ jobs:
                 Write-Host ("  {0} {1} bytes" -f $_.Name, $(if ($_.PSIsContainer) { 'dir' } else { $_.Length }))
               }
             }
+          }
+
+  soak-tests:
+    # The long run, on its own line and its own dispatch: an hour of engine time for the download that must keep going
+    # and land byte for byte. The gate keeps a five-minute version of the same property, so a leak or a stop is caught
+    # on every dispatch; this one is for the question the short one cannot answer, which is whether an hour changes
+    # anything. Nobody waits on it to merge.
+    needs: gates
+    if: ${{ inputs.mode == 'soak' || github.event_name == 'schedule' }}
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: The soak
+        shell: pwsh
+        run: |
+          $out = dotnet test tests/Downseed.Engine.Tests/Downseed.Engine.Tests.csproj --nologo --logger "console;verbosity=detailed" --filter "Category=Soak" 2>&1 | Tee-Object -Variable lines
+          $out | ForEach-Object { Write-Host $_ }
+          if ($LASTEXITCODE -ne 0) {
+            # The schedule runs on the default branch, which can be a branch where the soak does not exist yet. That is
+            # not a failure and it is not a pass: it says so, out loud, in this log.
+            if (($lines -join "`n") -match 'No test matches the given testcase filter') {
+              Write-Host 'no soak tests on this branch - nothing ran'
+              exit 0
+            }
+            throw "the soak failed (exit $LASTEXITCODE)"
           }
 
   shots:

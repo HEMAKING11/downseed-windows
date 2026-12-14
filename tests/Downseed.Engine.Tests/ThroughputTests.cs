@@ -104,6 +104,11 @@ public sealed class ThroughputTests
         var queue = Path.Combine(folder, "queue.json");
         await using var manager = new DownloadManager(new EngineSettings { Folder = folder, QueueFile = queue }, queue);
 
+        // The engine's own split of the transfer into reading, writing and hashing, printed rather than guessed at.
+        manager.Diagnostic += (_, d) =>
+        {
+            if (d.Event == "phases") Console.WriteLine($"[perf] phases: {d.Detail}");
+        };
         await manager.StartAsync();
         var row = await manager.AddAsync(new DownloadRequest { Url = server.UrlFor("film.bin"), Title = "film.bin", Folder = folder });
 
@@ -138,8 +143,12 @@ public sealed class ThroughputTests
         lock (samples) curve = samples.ToList();
         Assert.True(curve.Count > 2, "the transfer was too short to sample");
         double seconds = clock.Elapsed.TotalSeconds;
-        double transferSeconds = curve[^1].Seconds;
         long total = curve[^1].Bytes;
+        // The last sample whose byte count moved, not the last sample taken: the sampler keeps running until the row
+        // settles, so the samples after the last byte belong to the gate, not to the transfer. Reading the last
+        // sample as the end of the transfer folded the readback into the rate and made the engine look slower than
+        // it is - the same mistake as measuring the gate with a stopwatch that started before the download.
+        double transferSeconds = curve.Last(p => p.Bytes == total).Seconds;
         double t10 = curve.First(p => p.Bytes >= total / 10).Seconds;
         double rampCost = t10 - transferSeconds / 10.0;
 
@@ -147,7 +156,8 @@ public sealed class ThroughputTests
             + $" = {total / transferSeconds / (1024 * 1024):0.0} MiB/s, ramp: first 10% took {t10:0.00}s"
             + $" (cost {rampCost:0.00}s over a transfer already at speed), row settled at {seconds:0.00}s"
             + $" (verify+commit {seconds - transferSeconds:0.00}s), {server.Requests} requests,"
-            + $" peak connections {server.PeakActive}, body bytes served {Interlocked.Read(ref server.BodyBytesServed)}");
+            + $" peak connections {server.PeakActive}, body bytes served {Interlocked.Read(ref server.BodyBytesServed)}"
+            + $", integrity {done.Integrity}");
 
         // The invariants, whatever the machine's speed: it was segmented, the server sent the file and not more, and
         // the connections it used were more than one.
@@ -156,9 +166,89 @@ public sealed class ThroughputTests
         // connections it actually used is a measurement, not an assertion: on a warm loopback one connection can
         // saturate the link, and the policy is allowed to say so.
         Assert.True(server.Requests > 1, "the file was fetched on one connection: the plan did not segment it");
-        Assert.True(server.PeakActive >= 1 && server.PeakActive <= 6,
-            $"the engine had {server.PeakActive} connections open at once, outside 1..6");
+        // The ceiling is the engine's own maximum, not a number that was true before the policy could climb: with the
+        // setting at 0 the policy chooses, and it is allowed to reach MaxConnectionsPerFile.
+        Assert.True(server.PeakActive >= 1 && server.PeakActive <= 8,
+            $"the engine had {server.PeakActive} connections open at once, outside 1..8");
         Assert.Equal(size, Interlocked.Read(ref server.BodyBytesServed));
+
+        // What hashing the file costs this machine, measured on the finished file in one pass. The engine hashes every
+        // byte as it lands, so this is the floor that work can cost; it is printed next to the transfer time so the
+        // two can be compared instead of guessed at. Deliberately after the assertions: it is a measurement, and a
+        // measurement must never be the reason a behavioural check passes or fails.
+        var hashClock = Stopwatch.StartNew();
+        using (var fs = File.OpenRead(done.FinalPath))
+        {
+            using var sha = System.Security.Cryptography.SHA256.Create();
+            sha.ComputeHash(fs);
+        }
+        hashClock.Stop();
+        Console.WriteLine($"[perf] sha256 of the finished {size / (1024.0 * 1024):0} MiB: {hashClock.Elapsed.TotalSeconds:0.00}s"
+            + $" = {size / hashClock.Elapsed.TotalSeconds / (1024 * 1024):0.0} MiB/s of hashing");
+    }
+
+    [Fact]
+    public async Task A_raw_parallel_fetch_says_what_this_machine_can_do()
+    {
+        // The engine's number means nothing on its own: a hosted runner's disk is slow, and a loopback has no network
+        // to be slow. This measures the same file the same way with nothing of ours in the path - four plain range
+        // requests over HttpClient - twice: once read and thrown away (the wire and the server), once read and written
+        // to disk at its offsets (the wire, the server and the disk). Whatever the engine scores against this is what
+        // the engine costs; the rest is the machine. No assertion here is about speed: the checks are that the server
+        // sent exactly the file and nothing more.
+        long size = long.TryParse(Environment.GetEnvironmentVariable("DOWNSEED_PERF_BYTES"), out var asked) && asked > 0
+            ? asked
+            : 1024L * 1024 * 1024;
+        await using var server = new RangeStreamingServer(size);
+        using var http = new HttpClient(new SocketsHttpHandler { MaxConnectionsPerServer = 8 })
+        {
+            Timeout = TimeSpan.FromMinutes(5),
+        };
+        var url = server.UrlFor("film.bin");
+
+        async Task FetchAsync(int quarter, Func<long, Stream, CancellationToken, Task> sink, CancellationToken ct)
+        {
+            long from = size * quarter / 4, to = size * (quarter + 1) / 4 - 1;
+            using var req = new HttpRequestMessage(HttpMethod.Get, url);
+            req.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(from, to);
+            using var resp = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+            resp.EnsureSuccessStatusCode();
+            await using var body = await resp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+            await sink(from, body, ct).ConfigureAwait(false);
+        }
+
+        var wire = Stopwatch.StartNew();
+        await Task.WhenAll(Enumerable.Range(0, 4).Select(q =>
+            FetchAsync(q, (_, body, ct) => body.CopyToAsync(Stream.Null, ct), CancellationToken.None))).ConfigureAwait(false);
+        wire.Stop();
+        Console.WriteLine($"[perf] raw wire only: {size / (1024.0 * 1024):0} MiB in {wire.Elapsed.TotalSeconds:0.00}s"
+            + $" = {size / wire.Elapsed.TotalSeconds / (1024 * 1024):0.0} MiB/s, {server.Requests} requests,"
+            + $" peak connections {server.PeakActive}");
+
+        var folder = TestFolders.New("throughput-raw");
+        var path = Path.Combine(folder, "raw.bin");
+        var disk = Stopwatch.StartNew();
+        using (var part = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.ReadWrite, 0, false))
+        {
+            part.SetLength(size);
+            await Task.WhenAll(Enumerable.Range(0, 4).Select(q => FetchAsync(q, async (from, body, ct) =>
+            {
+                var buffer = new byte[64 * 1024];
+                long at = from;
+                int n;
+                while ((n = await body.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0)
+                {
+                    await RandomAccess.WriteAsync(part.SafeFileHandle, buffer.AsMemory(0, n), at, ct).ConfigureAwait(false);
+                    at += n;
+                }
+            }, CancellationToken.None))).ConfigureAwait(false);
+        }
+        disk.Stop();
+        Console.WriteLine($"[perf] raw wire+disk: {size / (1024.0 * 1024):0} MiB in {disk.Elapsed.TotalSeconds:0.00}s"
+            + $" = {size / disk.Elapsed.TotalSeconds / (1024 * 1024):0.0} MiB/s, {server.Requests} requests in total");
+
+        Assert.Equal(2 * size, Interlocked.Read(ref server.BodyBytesServed));
+        Assert.Equal(size, new FileInfo(path).Length);
     }
 
     private static async Task<DownloadRow> WaitFor(DownloadManager manager, string id, Func<DownloadRow, bool> match, int seconds)
@@ -204,6 +294,12 @@ internal sealed class RangeStreamingServer : IAsyncDisposable
     public string Prefix { get; }
     public string UrlFor(string name) => Prefix + name;
     public long BodyBytesServed;
+    /// <summary>
+    /// Milliseconds to wait before each response's body, the way a real link's round trip does. A loopback has none,
+    /// which is why extra connections buy nothing there and a person's setting looks pointless; with latency they
+    /// cover it, and that is what a real download has.
+    /// </summary>
+    public int LatencyMs;
     public int Requests;
     /// <summary>Every range this server was asked for, in the order it answered them: what the engine's plan asked
     /// the wire for, so a test can say which offsets were requested rather than infer them from the result.</summary>
@@ -299,6 +395,7 @@ internal sealed class RangeStreamingServer : IAsyncDisposable
             {
                 response.StatusCode = 200;
             }
+            if (LatencyMs > 0) await Task.Delay(LatencyMs).ConfigureAwait(false);
             response.ContentLength64 = end - start + 1;
             response.AddHeader("Accept-Ranges", "bytes");
             response.AddHeader("ETag", "\"stream-1\"");

@@ -106,9 +106,24 @@ internal sealed class QueueStore
         public bool RestoreFailed { get; set; }
     }
 
+    /// <summary>
+    /// The two numbers the person can set, kept in the queue file so they survive a restart. Absent in a queue
+    /// written by an older build, and absent means "whatever the build shipped with" - not zero.
+    /// </summary>
+    public sealed class Settings
+    {
+        /// <summary>Connections for one file, 1..8. 0 means the policy chooses alone, which is what an untouched
+        /// install does and what the window shows as 4.</summary>
+        public int ConnectionsPerFile { get; set; }
+        public int FilesAtOnce { get; set; }
+        /// <summary>The folder new rows land in. Absent in an older queue, and then the app's own folder stands.</summary>
+        public string? DefaultFolder { get; set; }
+    }
+
     private sealed class FileShape
     {
         public int Version { get; set; }
+        public Settings? Settings { get; set; }
         public List<Record> Jobs { get; set; } = new();
         /// <summary>
         /// Finished rows, kept so a restart does not show an empty list beside a folder full of saved files.
@@ -132,7 +147,7 @@ internal sealed class QueueStore
         Broken,
     }
 
-    public sealed record LoadResult(LoadOutcome Outcome, List<Record> Records, string Note = "", List<Record>? History = null, Dictionary<string, long>? HostNotBefore = null);
+    public sealed record LoadResult(LoadOutcome Outcome, List<Record> Records, string Note = "", List<Record>? History = null, Dictionary<string, long>? HostNotBefore = null, Settings? Settings = null);
 
     public LoadResult Load()
     {
@@ -144,7 +159,7 @@ internal sealed class QueueStore
             if (shape is null) throw new JsonException("empty queue file");
             if (shape.Version > Version)
                 return new LoadResult(LoadOutcome.NewerVersion, new List<Record>(), "newer_state");
-            return new LoadResult(LoadOutcome.Ok, shape.Jobs ?? new List<Record>(), "", shape.History ?? new List<Record>(), shape.HostNotBefore);
+            return new LoadResult(LoadOutcome.Ok, shape.Jobs ?? new List<Record>(), "", shape.History ?? new List<Record>(), shape.HostNotBefore, shape.Settings);
         }
         catch (Exception e) when (e is JsonException or IOException or NotSupportedException)
         {
@@ -164,12 +179,13 @@ internal sealed class QueueStore
     /// Write the resumable rows atomically and durably. A failure is returned, never thrown: a state write
     /// must not kill the worker that called it.
     /// </summary>
-    public string? Save(IEnumerable<Job> jobs, IReadOnlyDictionary<string, long>? hostNotBefore = null)
+    public string? Save(IEnumerable<Job> jobs, IReadOnlyDictionary<string, long>? hostNotBefore = null,
+                        Settings? settings = null)
     {
         if (string.IsNullOrEmpty(Path)) return null;
         try
         {
-            var shape = new FileShape { Version = Version };
+            var shape = new FileShape { Version = Version, Settings = settings };
             if (hostNotBefore is { Count: > 0 }) shape.HostNotBefore = new Dictionary<string, long>(hostNotBefore);
             foreach (var j in jobs)
             {

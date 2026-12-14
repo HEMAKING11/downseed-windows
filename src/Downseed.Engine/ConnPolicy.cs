@@ -30,6 +30,8 @@ public sealed class ConnPolicy
     private readonly HashSet<int> _tried = new();
     private readonly Dictionary<string, int> _hostCaps = new(StringComparer.OrdinalIgnoreCase);
     private double _lastRate;
+    private int _flat;
+    private readonly object _lock = new();
 
     public ConnPolicy(int start = Start, int maximum = Max, double gain = Gain,
                       int flatWindows = FlatWindows, int probeAfter = ProbeAfter)
@@ -95,8 +97,36 @@ public sealed class ConnPolicy
     /// </summary>
     public int Observe(double rate, string host = "")
     {
-        _lastRate = Math.Max(0, rate);
-        return Target;
+        // The rule the class promises, and which was a stub: a window that beats the last one by Gain earns a
+        // connection (never above the ceiling); FlatWindows windows in a row with no gain give one back (never below
+        // one). Without this, a count the person chose stayed at its ceiling for the whole file even when the extra
+        // connections were buying nothing - every user paying for eight on a server that gained from four.
+        lock (_lock)
+        {
+            Added = 0;
+            double previous = _lastRate;
+            _lastRate = Math.Max(0, rate);
+            if (previous <= 0) return Target;   // the first window has nothing to compare against
+            if (_lastRate > previous * (1 + _gain))
+            {
+                _flat = 0;
+                if (Target < _maximum)
+                {
+                    Target++;
+                    Added = 1;
+                }
+            }
+            else
+            {
+                _flat++;
+                if (_flat >= _flatWindows && Target > Min)
+                {
+                    Target--;
+                    _flat = 0;
+                }
+            }
+            return Target;
+        }
     }
 
 

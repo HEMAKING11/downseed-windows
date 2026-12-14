@@ -324,6 +324,13 @@ internal sealed class Job
     [JsonIgnore] public bool PartDurable;
 
     /// <summary>
+    /// The byte count the part was last flushed to the disk at. The periodic save flushes only when this has moved:
+    /// a row waiting on a slow server writes nothing, and opening a handle on its part twice a second to flush
+    /// nothing is work with no promise behind it. Any byte written is still flushed within the same half second.
+    /// </summary>
+    [JsonIgnore] public long LastFlushedBytes;
+
+    /// <summary>
     /// Set by a worker when a row's first bytes land, and cleared by the loop when it has saved them. A kill inside
     /// the first save interval used to leave a record with no bytes at all, so the person lost everything the first
     /// second had fetched; the first bytes are now written down as soon as they are on the disk.
@@ -333,6 +340,22 @@ internal sealed class Job
     /// <summary>Set by the loop once a row's first bytes have been written down, so the flag above is asked for
     /// exactly once per row and not on every block that lands.</summary>
     [JsonIgnore] public bool FirstBytesSaved;
+
+    /// <summary>
+    /// True while the attempt in flight is the one-request probe turn. A probe is not a measurement of what a count
+    /// does: it runs on one connection by design, and counting it as a window made the policy step down to one
+    /// before the transfer started, so a person who chose eight saw one.
+    /// </summary>
+    [JsonIgnore] public bool MeasuringIsProbe;
+
+    /// <summary>
+    /// Where a transfer's time actually goes, in Stopwatch ticks: reading the socket, writing the disk, hashing the
+    /// chunk. Printed once when the last chunk lands. Measured rather than guessed - the first question about a slow
+    /// download is which of the three is the cost, and the answer is not the same on a hosted runner as on a laptop.
+    /// </summary>
+    [JsonIgnore] public long ReadTicks;
+    [JsonIgnore] public long WriteTicks;
+    [JsonIgnore] public long HashTicks;
     [JsonIgnore] public object Sync { get; } = new();
     [JsonIgnore] public DateTimeOffset RunStartedAt { get; set; }
     [JsonIgnore] public long RunBytes0 { get; set; }

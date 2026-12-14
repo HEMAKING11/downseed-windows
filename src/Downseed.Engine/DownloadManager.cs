@@ -25,7 +25,10 @@ public sealed class DownloadManager : IDownloadEngine
     private const int GlobalConnectionCap = 16;
     private const int PerHostConnections = 8;
     /// <summary>The most connections one file may be asked for, whatever the setting says.</summary>
-    private const int MaxConnectionsPerFile = 4;
+    /// <summary>The most connections the person may ask for one file. The policy still steps down on a refusal.</summary>
+    private const int MaxConnectionsPerFile = 8;
+    /// <summary>The most files that may run at once, whatever the setting says.</summary>
+    private const int MaxFilesAtOnce = 5;
 
     /// <summary>
     /// Below this many bytes a served body is not the file a page was pointing at, whatever the page claimed. Fixed,
@@ -55,6 +58,17 @@ public sealed class DownloadManager : IDownloadEngine
     private readonly Dictionary<string, CompletedFile> _completed = new(StringComparer.OrdinalIgnoreCase);
 
     private EngineSettings _settings;
+
+    /// <summary>
+    /// The person's settings, kept here rather than read from the settings object on every tick, because they can be
+    /// changed while rows run. 0 connections means the policy chooses alone - what an untouched install does - and the
+    /// window shows that as 4, the count the policy starts at.
+    /// </summary>
+    private int _connectionsSetting;
+    private int _filesAtOnce = 2;
+
+    /// <summary>The folder a row lands in when it does not name one. Changeable while rows run.</summary>
+    private string _defaultFolder = "";
     private ILinkResolver? _resolver;
     private IMirrorSource? _mirrors;
     private CancellationTokenSource? _loopCts;
@@ -77,6 +91,9 @@ public sealed class DownloadManager : IDownloadEngine
         _store = new QueueStore(path);
         _hosts = hosts ?? new HostProfiles(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(path) ?? ".", "hosts.json"));
         _limiter.SetLimit(_settings.SpeedLimitBytesPerSecond);
+        _connectionsSetting = Math.Clamp(_settings.ConnectionsPerFile, 0, MaxConnectionsPerFile);
+        _filesAtOnce = Math.Clamp(_settings.FilesAtOnce, 1, MaxFilesAtOnce);
+        _defaultFolder = _settings.Folder ?? "";
     }
 
     public event EventHandler<DownloadRow>? RowChanged;
@@ -86,6 +103,47 @@ public sealed class DownloadManager : IDownloadEngine
     public event EventHandler<CompletedFile>? FileCompleted;
 
     public EngineSettings Settings => _settings;
+
+    /// <summary>The connections one file may use. 0 means the policy chooses alone, which is an internal value only.</summary>
+    public int ConnectionsPerFile => _connectionsSetting;
+
+    /// <summary>
+    /// What the window shows in the connections field: never 0. An untouched install is the policy choosing, which
+    /// starts at four, so the field opens at four - there is no "automatic" option in front of the person.
+    /// </summary>
+    public int ConnectionsPerFileForDisplay => _connectionsSetting <= 0 ? ConnPolicy.Start : _connectionsSetting;
+
+    /// <summary>The folder new rows land in when they do not name one of their own.</summary>
+    public string DownloadFolder => _defaultFolder;
+
+    /// <summary>
+    /// Change the folder new rows land in. Rows already running keep the folder they started in - nothing is moved
+    /// under a transfer that is writing into it - and the value is written to the queue file like the other
+    /// settings, so a reopen keeps it.
+    /// </summary>
+    public void SetDownloadFolder(string folder)
+    {
+        if (string.IsNullOrWhiteSpace(folder)) return;
+        _defaultFolder = folder;
+        SaveNow(flush: true);
+    }
+
+    /// <summary>How many files may run at once.</summary>
+    public int FilesAtOnce => _filesAtOnce;
+
+    /// <summary>
+    /// Change the two numbers the person can set, while rows run. A row already transferring keeps its connections
+    /// and its folder: the new connection count reaches a row at its next plan, and a lower file count stops new
+    /// rows from starting rather than stopping a row that is already moving. The values are written to the queue
+    /// file at once, through the same temp-write, flush and rename as every other save, so a settings file is never
+    /// half written.
+    /// </summary>
+    public void ApplySettings(int connectionsPerFile, int filesAtOnce)
+    {
+        _connectionsSetting = Math.Clamp(connectionsPerFile, 0, MaxConnectionsPerFile);
+        _filesAtOnce = Math.Clamp(filesAtOnce, 1, MaxFilesAtOnce);
+        SaveNow(flush: true);
+    }
     public string QueueFile => _store.Path;
 
     /// <summary>
@@ -423,6 +481,14 @@ public sealed class DownloadManager : IDownloadEngine
     public Task StartAsync(CancellationToken cancellationToken = default)
     {
         var result = _store.Load();
+        // The person's numbers come back with the rows. A queue from an older build carries none, and then the
+        // values the app was started with stand - not zero.
+        if (result.Settings is { } storedSettings)
+        {
+            _connectionsSetting = Math.Clamp(storedSettings.ConnectionsPerFile, 0, MaxConnectionsPerFile);
+            _filesAtOnce = Math.Clamp(storedSettings.FilesAtOnce, 1, MaxFilesAtOnce);
+            if (!string.IsNullOrWhiteSpace(storedSettings.DefaultFolder)) _defaultFolder = storedSettings.DefaultFolder;
+        }
         if (result.Outcome == QueueStore.LoadOutcome.NewerVersion)
         {
             // Left exactly where it is, and this session will not save over it. That has to be visible: the
@@ -762,7 +828,9 @@ public sealed class DownloadManager : IDownloadEngine
                 return Task.FromResult(existing.Snapshot(Now()));
             }
 
-            var folder = string.IsNullOrWhiteSpace(request.Folder) ? _settings.Folder : request.Folder;
+            var folder = string.IsNullOrWhiteSpace(request.Folder)
+                ? (_defaultFolder.Length > 0 ? _defaultFolder : _settings.Folder)
+                : request.Folder;
             if (string.IsNullOrWhiteSpace(folder)) folder = DefaultFolder();
             // The mobile app's shape, which he expects on the desktop too: a series saves into a folder named
             // after the series, one folder for the whole show and no season subfolders.
@@ -786,13 +854,23 @@ public sealed class DownloadManager : IDownloadEngine
             // The setting is a ceiling on what this file may ask for, clamped to 1..4; 0 means the policy
             // chooses alone, exactly as it did before the setting existed. The policy keeps the last word on the
             // way down: a refusal still lowers the count for the host and for this file.
-            int asked = _settings.ConnectionsPerFile <= 0
+            int asked = _connectionsSetting <= 0
                 ? ConnPolicy.Start
                 : Math.Clamp(_settings.ConnectionsPerFile, 1, MaxConnectionsPerFile);
-            var startConnections = Math.Max(1, Math.Min(Math.Min(asked, ConnPolicy.Start), Math.Min(hostCap, _hosts.PreferredConnections(host, hostCap))));
+            // A number the person set is the number the plan starts at, not a ceiling it creeps towards: choosing eight
+            // and watching one connection is a setting that reads as broken. The policy still gives connections back
+            // when two measured windows bring no gain, and a host that refused a count is never asked for it again -
+            // hostCap carries that - so the ceiling is real from the first request without flooding a weak server.
+            var startConnections = _connectionsSetting > 0
+                ? Math.Max(1, Math.Min(asked, hostCap))
+                : Math.Max(1, Math.Min(Math.Min(asked, ConnPolicy.Start), Math.Min(hostCap, _hosts.PreferredConnections(host, hostCap))));
             var job = new Job(request, folder);
             job.Policy = new ConnPolicy(startConnections,
-                _settings.ConnectionsPerFile <= 0 ? hostCap : Math.Min(hostCap, asked));
+                _connectionsSetting <= 0 ? hostCap : Math.Min(hostCap, asked));
+            // The plan this row is about to make uses this number, and it used to be the policy's start whatever the
+            // setting said: a person who asked for one connection still got four ranges. The setting is the count the
+            // plan is cut with, and the policy only moves it afterwards.
+            job.Connections = startConnections;
             if (folderProblem is not null)
             {
                 job.PartPath = "";
@@ -1423,7 +1501,7 @@ public sealed class DownloadManager : IDownloadEngine
             if (job.State != DownloadState.Queued) continue;
             if (_running.ContainsKey(job.Id)) continue;
             if (HoldForNotBefore(job, now)) continue;
-            if (_running.Count >= Math.Clamp(_settings.FilesAtOnce, 1, 5)) break;
+            if (_running.Count >= _filesAtOnce) break;
             _running[job.Id] = 1;
             job.Cts?.Dispose();
             job.Cts = new CancellationTokenSource();
@@ -1547,7 +1625,16 @@ public sealed class DownloadManager : IDownloadEngine
                 // forced on a handle that four workers are writing at the same time surfaced inside the write as an
                 // I/O error, which the engine reads - correctly, from where it stands - as a dropped connection, and
                 // the row asked for the same range twice. FlushFileBuffers on a second handle flushes the file.
-                FlushPartToDisk(job.PartPath);
+                // Nothing written since the last flush means the record's offsets are already on the disk: the
+                // flush would open a handle to write nothing. A terminal save (flush: true) still always flushes.
+                // This is not a speed claim. It was measured on a loopback gigabyte and gained nothing there - a row
+                // that keeps writing always has new bytes - and its job is the row that is waiting on a slow server:
+                // it should not have a handle opened and flushed twice a second to put nothing on the disk.
+                if (flush || job.BytesDone != job.LastFlushedBytes)
+                {
+                    FlushPartToDisk(job.PartPath);
+                    job.LastFlushedBytes = job.BytesDone;
+                }
                 job.PartDurable = true;   // the bytes just named are on the disk; the record follows the flush
             }
             catch (IOException)
@@ -1569,7 +1656,12 @@ public sealed class DownloadManager : IDownloadEngine
         foreach (var kv in _notBefore)
             if (kv.Value > nowSave && kv.Key.Length > 0)
                 asked[kv.Key] = Math.Min(kv.Value.ToUnixTimeSeconds(), 253402300799L);
-        QueueError = _store.Save(jobs, asked);
+        QueueError = _store.Save(jobs, asked, new QueueStore.Settings
+        {
+            ConnectionsPerFile = _connectionsSetting,
+            FilesAtOnce = _filesAtOnce,
+            DefaultFolder = _defaultFolder,
+        });
         _lastSave = Now();
     }
 
@@ -1721,6 +1813,15 @@ public sealed class DownloadManager : IDownloadEngine
     /// flush forced on it while four connections write through it came back as an I/O error inside a write, and the
     /// row read that as a dropped connection and asked for the same range again.
     /// </summary>
+    /// <summary>
+    /// Flush the part to the disk through a handle of its own, opened and closed each time.
+    ///
+    /// It was cached on the job to save the open, and that cost more than it saved: the cached handle kept the part
+    /// open with write access, so a reader on the runner hit "the process cannot access the file because it is being
+    /// used by another process" in the forty-row test, and two kill-and-resume tests came back with a record that
+    /// claimed bytes the disk did not hold - the flush had gone through a handle to a file that had since been
+    /// replaced. Speed bought with a record that lies about what is on the disk is not speed. The open stays.
+    /// </summary>
     private static void FlushPartToDisk(string path)
     {
         if (string.IsNullOrEmpty(path)) return;
@@ -1769,6 +1870,20 @@ public sealed class DownloadManager : IDownloadEngine
                 // a probe is one request: it must not spend a wave of connections finding out the same thing
                 job.Connections = 1;
                 job.ProbeTurn = false;
+                job.MeasuringIsProbe = true;   // and it is not a window: one connection is what a probe is
+            }
+            else
+            {
+                job.MeasuringIsProbe = false;
+            }
+            // Each attempt starts from the number the person set, not from whatever the last attempt's windows left
+            // behind: a probe is one request and a bad window on it must not decide that the whole download runs on
+            // one connection. Refusals are remembered by the host cap, which survives this.
+            if (_connectionsSetting > 0)
+            {
+                int perAttempt = Math.Max(1, Math.Min(_connectionsSetting, Math.Min(PerHostConnections, _hosts.Cap(HostOf(job.Url)))));
+                if (job.Policy.Target != perAttempt) job.Policy = new ConnPolicy(perAttempt, perAttempt);
+                if (!job.ProbeTurn) job.Connections = perAttempt;
             }
             job.LastByteAt = Now();
             job.LastProgressAt = Now();
@@ -1791,6 +1906,7 @@ public sealed class DownloadManager : IDownloadEngine
             // watermark, and the commit closes it before the rename. Without this the flush is a no-op and the
             // queue records offsets that were never forced to the disk.
             job.Part = part;
+            job.LastFlushedBytes = 0;   // a new part: nothing of it is on the disk yet
             // The row is durable the moment it has a part file: a kill in the first second must still leave a
             // record to continue, not just bytes on the disk that nothing points at.
             SaveNow();
@@ -2125,6 +2241,10 @@ public sealed class DownloadManager : IDownloadEngine
             // Linux, where sharing is advisory, passed all of them.
             var stream = new FileStream(job.PartPath, FileMode.OpenOrCreate, FileAccess.ReadWrite,
                 FileShare.ReadWrite | FileShare.Delete,
+                // Asynchronous stays, and the number that keeps it: with the flag the runner wrote one gigabyte in
+                // 46.15 s of write time and read it in 0.36 s; without it, 115.72 s and 3.55 s. A handle without
+                // FILE_FLAG_OVERLAPPED makes RandomAccess.WriteAsync fall back to blocking writes on the thread pool,
+                // which serialises the workers. The flag was not the cost - it is what keeps the cost down.
                 64 * 1024, FileOptions.Asynchronous | FileOptions.RandomAccess);
             long want = truncate ? Math.Max(0, length) : -1;
             if (want >= 0 && stream.Length != want) stream.SetLength(want);
@@ -2164,8 +2284,14 @@ public sealed class DownloadManager : IDownloadEngine
             int free = Math.Max(0, GlobalConnectionCap - (GlobalConnectionCap - _globalConnections.CurrentCount));
             wanted = Math.Max(1, Math.Min(wanted, Math.Max(1, free)));
 
+            Diag(job, "plan", "target " + job.Policy.Target + ", ceiling " + ceiling + ", wanted " + wanted
+                             + ", pending " + pending.Count + ", setting " + _connectionsSetting
+                             + ", hostCap " + _hosts.Cap(host) + ", jobConnections " + job.Connections);
             var hostSlot = _hostSlots.GetOrAdd(host, _ => new SemaphoreSlim(PerHostConnections));
-            var queue = new ConcurrentQueue<Chunk>(pending);
+            // One wave is at most one chunk per worker, not the whole file: the count is decided by what a wave
+            // measured, and handing every chunk to the first wave left the policy with nothing to measure until the
+            // download was over - so a count that gained nothing could never come down.
+            var queue = new ConcurrentQueue<Chunk>(pending.Take(wanted));
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct);
             var workers = new List<Task>();
             for (int i = 0; i < wanted; i++)
@@ -2209,10 +2335,18 @@ public sealed class DownloadManager : IDownloadEngine
                 throw;
             }
 
+            if (job.Chunks.All(c => c.Done))
+            {
+                double per = (double)System.Diagnostics.Stopwatch.Frequency;
+                Diag(job, "phases", "read " + (job.ReadTicks / per).ToString("0.00") + "s,"
+                                  + " write " + (job.WriteTicks / per).ToString("0.00") + "s,"
+                                  + " hash " + (job.HashTicks / per).ToString("0.00") + "s");
+            }
+
             // One measured window: the count is decided by what the wire did, not by a setting.
             var now = Now();
             double span = (now - lastObserve).TotalSeconds;
-            if (span >= ConnPolicy.Window)
+            if (!job.MeasuringIsProbe && span >= ConnPolicy.Window)
             {
                 long bytes = job.Recount();
                 double rate = Math.Max(0, (bytes - lastObserveBytes) / span);
@@ -2329,7 +2463,9 @@ public sealed class DownloadManager : IDownloadEngine
                 int n;
                 try
                 {
+                    long readAt = System.Diagnostics.Stopwatch.GetTimestamp();
                     n = await ReadWithTimeoutAsync(body, buffer.AsMemory(0, buffer.Length), ct).ConfigureAwait(false);
+                    Interlocked.Add(ref job.ReadTicks, System.Diagnostics.Stopwatch.GetTimestamp() - readAt);
                 }
                 catch (IOException e)
                 {
@@ -2355,6 +2491,7 @@ public sealed class DownloadManager : IDownloadEngine
                 int usable = (int)Math.Min(n, chunk.Remaining);
                 var fault = WriteFault?.Invoke(job);
                 if (fault is not null) throw Classify(fault, job);
+                long writeAt = System.Diagnostics.Stopwatch.GetTimestamp();
                 try
                 {
                     await RandomAccess.WriteAsync(part.SafeFileHandle, buffer.AsMemory(0, usable), chunk.Pos, ct).ConfigureAwait(false);
@@ -2366,6 +2503,8 @@ public sealed class DownloadManager : IDownloadEngine
                     // and the folder instead of being handed to the network ladder.
                     throw Classify(e, job);
                 }
+                Interlocked.Add(ref job.WriteTicks, System.Diagnostics.Stopwatch.GetTimestamp() - writeAt);
+                long hashAt = System.Diagnostics.Stopwatch.GetTimestamp();
                 lock (job.Sync)
                 {
                     if (!job.ChunkHashes.TryGetValue(chunk.Start, out var hash))
@@ -2375,6 +2514,7 @@ public sealed class DownloadManager : IDownloadEngine
                     }
                     hash.AppendData(buffer, 0, usable);
                 }
+                Interlocked.Add(ref job.HashTicks, System.Diagnostics.Stopwatch.GetTimestamp() - hashAt);
                 chunk.Pos += usable;
                 MarkHealed(job);
                 job.LastByteAt = Now();
@@ -2968,12 +3108,16 @@ public sealed class DownloadManager : IDownloadEngine
             // is the answer: the check below (LastGoneUrl) stops a second round on the same file, which is what made
             // the runner ask three times and wait 25 seconds on a file that was never going to appear. A pasted link
             // has nothing to refresh from at all. 403, 429, 5xx and drops are the other story: those can be a bad
-            // minute, so they keep MaxRefreshes (3) at 0s, 5s and 20s.
+            // minute, so they keep MaxRefreshes at 0s, 5s and 20s - and a 403 gets two of them.
             // 404 and 410 say the object is not there, and the status is read from this failure as well as from the
             // record: a first 404 that arrives with the refresh already spent left LastGoneStatus at zero, the page
             // test below then said no, and a file that really is gone ended as the generic "three attempts, no byte"
             // - which is also why the window never offered the other qualities.
             int goneStatus = e is RefusedException { Status: 404 or 410 } goneNow ? goneNow.Status : 0;
+            // How many fresh links this answer is worth. A 403 is a refusal: the site answers it for an item it no
+            // longer holds as well as for a request it dislikes, so two fresh links is what tells the two apart. A
+            // 429 or a 503 is a busy edge and does pass, so it keeps the full budget.
+            int refreshBudget = e is RefusedException { Status: 403 } ? RetryLadder.MaxRefreshesOnRefusal : RetryLadder.MaxRefreshes;
             bool pageRowWithResolver = !string.IsNullOrEmpty(job.PageUrl) && _resolver is not null;
             // Only a refusal can say the file is gone. A page that offers no link is no-link, not a gone file, even
             // when the address that got it there was a 404: the two are different answers and the window treats them
@@ -2988,10 +3132,10 @@ public sealed class DownloadManager : IDownloadEngine
             // spend its next refresh - but only while the page has not already handed back the address that failed. A
             // fresh link that is the same address must not be asked again, and letting the refresh happen before that
             // check turned "asked once" into "asked three times" on the runner.
-            // A page that lists no server for this quality, or whose every server was walked, is not asking for a
-            // fresh link: spending the refresh budget on it would be three more walks that cannot differ.
+            // Two rules, both kept: the branch's own budget (a 403 is worth two fresh links, not four) and the site
+            // lane's guard (a quality the page no longer lists is not asking for a fresh link at all).
             bool spentQuality = e is NoLinkException { Code: "quality_gone" or "mirrors_exhausted" };
-            bool canStillRefresh = pageRowWithResolver && job.Refreshes < RetryLadder.MaxRefreshes
+            bool canStillRefresh = pageRowWithResolver && job.Refreshes < refreshBudget
                                    && (e is RefusedException || e is NoLinkException) && !spentQuality
                                    && job.LastGoneUrl.Length == 0;
             if (!canStillRefresh && (gone || job.ZeroByteAttempts >= 3))
@@ -3028,7 +3172,7 @@ public sealed class DownloadManager : IDownloadEngine
                 // server is refusing this client, and the sentence has to say that rather than "no byte arrived".
                 // It ends here only once the refresh budget is spent, so four fresh addresses were tried first.
                 if (e is RefusedException refusedSpent && pageRowWithResolver
-                    && job.Refreshes >= RetryLadder.MaxRefreshes)
+                    && job.Refreshes >= refreshBudget)
                 {
                     job.State = DownloadState.Failed;
                     job.NoteWhy = why;

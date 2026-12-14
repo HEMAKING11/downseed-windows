@@ -21,13 +21,55 @@ public sealed class ConnectionCountTests
     [Fact]
     public void Four_connections_and_no_window_moves_the_count()
     {
+        // This used to pin a stub: Observe recorded the rate and changed nothing, so the class doc's "climb to the
+        // ceiling, give one back when two windows bring no gain" was never true. With the rule in place a run of
+        // windows that each beat the last one climbs to the ceiling, and stops there.
         var policy = new ConnPolicy();
         Assert.Equal(ConnPolicy.Start, policy.Target);
-        for (int i = 0; i < 20; i++) policy.Observe(rate: 4 * 1024 * 1024 * (i + 1));
-        Assert.Equal(ConnPolicy.Start, policy.Target);
-        Assert.Equal(0, policy.Added);   // nothing was ever added on the strength of a fast window
+        policy.Observe(rate: 4.0 * 1024 * 1024);
+        Assert.Equal(0, policy.Added);   // the first window has nothing to be faster than
+        policy.Observe(rate: 8.0 * 1024 * 1024);
+        Assert.Equal(1, policy.Added);   // a window that beat the last one bought a connection
+        Assert.Equal(ConnPolicy.Start + 1, policy.Target);
+        // Each window beats the last by more than the policy's 25% gain bar; a straight line of rates does not, and
+        // the count correctly stops climbing on it.
+        for (int i = 0; i < 20; i++) policy.Observe(rate: 4 * 1024 * 1024 * Math.Pow(1.5, i));
+        Assert.Equal(ConnPolicy.Max, policy.Target);
         // The effective count is the target under the host's ceiling, and a healthy host's ceiling is above it.
-        Assert.Equal(ConnPolicy.Start, Math.Min(policy.Target, policy.CapFor("cdn.example")));
+        Assert.Equal(ConnPolicy.Max, Math.Min(policy.Target, policy.CapFor("cdn.example")));
+    }
+
+    [Fact]
+    public void A_window_that_gains_climbs_and_two_that_do_not_give_the_connection_back()
+    {
+        // The rule in both directions, on the numbers alone: no server, no timing, just what the policy does with
+        // what it measured. One direction alone would pass on a policy that only ever climbs.
+        var policy = new ConnPolicy();
+        Assert.Equal(ConnPolicy.Start, policy.Target);
+        policy.Observe(10_000_000);                       // the window there is nothing to compare against
+        Assert.Equal(ConnPolicy.Start, policy.Target);
+        policy.Observe(13_000_000);                       // 30% better than the last, over the 25% bar
+        Assert.Equal(ConnPolicy.Start + 1, policy.Target);
+        Assert.Equal(1, policy.Added);
+        policy.Observe(13_000_000);                       // one flat window is not two
+        Assert.Equal(ConnPolicy.Start + 1, policy.Target);
+        policy.Observe(13_000_000);                       // the second flat window gives it back
+        Assert.Equal(ConnPolicy.Start, policy.Target);
+        Assert.Equal(0, policy.Added);
+    }
+
+    [Fact]
+    public void The_count_never_climbs_past_the_ceiling_and_never_falls_below_one()
+    {
+        var climbing = new ConnPolicy();
+        climbing.Observe(1_000_000);
+        for (int i = 0; i < 20; i++) climbing.Observe(1_000_000 * Math.Pow(2, i + 1));
+        Assert.Equal(ConnPolicy.Max, climbing.Target);
+
+        var falling = new ConnPolicy(start: 2, maximum: 8);
+        falling.Observe(5_000_000);
+        for (int i = 0; i < 20; i++) falling.Observe(5_000_000);
+        Assert.Equal(1, falling.Target);                  // a download must always be able to make progress
     }
 
     [Fact]
