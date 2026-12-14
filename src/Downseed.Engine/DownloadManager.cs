@@ -2878,7 +2878,7 @@ public sealed class DownloadManager : IDownloadEngine
                     job.UserPaused = false;
                     job.AutoAt = default;
                     job.RetryAt = default;
-                    job.SetNote("readback_failed_thrice", Arabic.Say("readback_failed_thrice", ("folder", job.DestDir)));
+                    job.SetNote("readback_failed_thrice", Arabic.Say("readback_failed_thrice"));
                     job.NoteWhy = e.Why;
                     Diag(job, "gave-up", "the readback disagreed with the bytes written three times; the folder is the suspect");
                     Notify(job);

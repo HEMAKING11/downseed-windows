@@ -80,9 +80,19 @@ public static class Arabic
         // ---- the copy on disk failed its check ------------------------------------------------
         // The engine keeps the bytes exactly where they are, so the sentence says so instead of
         // claiming anything was moved or deleted.
-        ["bad_copy_kept"] =
-            "متوقف: النسخة لم تجتز الفحص ({why}) والبايتات محفوظة في {folder}؛ «استئناف» يعيد المحاولة على نفس البايتات",
-        ["bad_copy_lost"] = "الملف اللي نزل مش سليم، ومقدرناش نحتفظ بيه. جرّب تاني.",
+        // The approved copy, verbatim: no path, no cause in brackets, no "the copy" and no "the check". The cause
+        // stays in the log with the job id, where a person reporting a fault can find it and a row cannot show it.
+        ["bad_copy_kept"] = "الملف اللي نزل مش سليم، والبايتات محفوظة. جرّب تاني وهيكمّل من نفس المكان.",
+        ["bad_copy_lost"] = "الملف اللي نزل مش سليم، واتشال من الفولدر. نزّله تاني من الأول.",
+        // The readback ladder: the part written back did not match the part read, once, twice, three times. The third
+        // is the one that stops and names the folder, because nothing about the bytes explains it any more.
+        ["readback_mismatch"] = "الملف نزل، بس جزء منه اتكتب غلط. جرّب تاني وهو هينزّل الجزء ده بس.",
+        ["readback_failed_twice"] = "الجزء ده فشل مرتين، فالتطبيق بيرجع ينزّل الملف من الأول. مش محتاج تعمل حاجة.",
+        ["readback_failed_thrice"] = "نزّلناه من الأول تاني وبرضه فشل، فوقفنا. الفولدر اللي بننزّل فيه شكله فيه مشكلة — اختار فولدر تاني من الإعدادات.",
+        // A page that gates its link behind a step only a person can pass, and the link the person copied once they
+        // did. Two different rows: one waits for the person to finish in the browser, the other is already fetching.
+        ["needs_you"] = "مش بينزل من هنا لوحده. افتح اللينك وعدّي الخطوة، وأول ما تخلص هنكمّل التحميل هنا.",
+        ["clipboard_captured"] = "لقينا اللينك اللي نسخته وبننزّل. لو ده مش الملف، الغيه.",
         ["not_a_file"] = "أعاد الخادم صفحة ويب لا ملفًا",
         ["wrong_file"] = "السيرفر بعت ملف تاني. الجزء اللي نزل اتشال، والتحميل بيرجع من الأول.",
         ["empty_file"] = "وصل ملف فارغ (0 بايت)، فلا يوجد ما يمكن تنزيله",

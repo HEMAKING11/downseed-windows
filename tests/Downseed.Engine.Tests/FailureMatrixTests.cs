@@ -259,7 +259,11 @@ public sealed class FailureMatrixTests
 
         Assert.Equal(DownloadState.Paused, stopped.State);
         Assert.Equal("bad_copy_kept", stopped.ReasonCode);
-        Assert.Contains("ناقص", stopped.ReasonArabic);
+        // The row no longer carries the cause: the approved copy says the bytes are kept and that a retry continues
+        // from the same place, and the cause goes to the log with the job id. What this test still owes is that the
+        // row says the right thing and does not leak a brace or a path into the sentence.
+        Assert.Equal(Arabic.Sentence("bad_copy_kept"), stopped.ReasonArabic);
+        Assert.DoesNotContain("{", stopped.ReasonArabic);
         Assert.Equal(body.Length, stopped.BytesDone);          // the bytes are still there
         Assert.NotEqual(DownloadState.Done, stopped.State);
     }

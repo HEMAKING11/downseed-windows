@@ -355,6 +355,9 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         DownloadState.Paused when _row.ReasonCode == "needs_the_person" => "",
         // A paused row that carries a reason was stopped by something the person has to fix - a blocked save
         // path, a name with no room. Resume would walk back into the same wall; the honest action is a retry.
+        // A row the person stopped is waiting for the person, not for a fault to clear. Its press says Resume:
+        // "Try again" beside a sentence that says the bytes are kept reads like the file will start over.
+        DownloadState.Paused or DownloadState.Pausing when _row.ReasonCode == "user_pause" => "resume",
         DownloadState.Paused or DownloadState.Pausing when _row.ReasonCode.Length > 0 => "retry",
         DownloadState.Paused or DownloadState.Pausing => "resume",
         DownloadState.Running or DownloadState.Retrying => "pause",
