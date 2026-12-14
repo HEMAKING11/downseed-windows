@@ -1494,6 +1494,13 @@ public sealed class DownloadManager : IDownloadEngine
         var jobs = SnapshotJobs();
         // DURABLE WATERMARK: the offsets are read BEFORE the flush, so every byte they claim is on the disk
         // once the flush returns. A hard kill therefore costs at most the bytes written since the last save.
+        //
+        // The flush is a real one - to the disk, not to the operating system's cache. It used to be
+        // `Flush(flush)` with the flag defaulting to false, so every periodic save flushed into the cache and the
+        // record could claim bytes that a power cut would take with it: the queue said five megabytes, the disk
+        // held four, the preallocated part hid the gap from the length check on restore, and the row finished with
+        // a run of zeros inside it that nothing could see. A clean kill never showed it, because the cache
+        // survives the process. The cost is a flush every SaveInterval instead of a write into memory.
         foreach (var job in jobs)
         {
             if (job.State != DownloadState.Running) continue;
@@ -1502,7 +1509,7 @@ public sealed class DownloadManager : IDownloadEngine
             if (handle is null) continue;
             try
             {
-                if (handle.CanWrite) handle.Flush(flush);
+                if (handle.CanWrite) handle.Flush(true);
             }
             catch (IOException)
             {
