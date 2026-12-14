@@ -4753,6 +4753,11 @@ public sealed partial class ShellView : UserControl
             {
                 best = changed;
                 File.Move(tryFile, Path.Combine(dir, "14b-chips-before.png"), true);
+                // The pane redraws after the press, which rebuilds the rows and puts the scroll back at the top, so
+                // the row has to be brought into view again before the second frame - otherwise the after frame is
+                // the top of the feed and the changed cards are below the fold.
+                view.BringRowIntoView(row.Title);
+                await Task.Delay(700);
                 await CaptureAsync(Path.Combine(dir, "14c-chips-after.png"));
                 notes.Add("chips kept row=" + row.Title + " choice=" + pick.Label + " changed=" + changed
                           + " first before=" + (before.Count > 0 ? before[0] : "")
