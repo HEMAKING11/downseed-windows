@@ -23,9 +23,29 @@ public sealed class KillPointsTests
 
     private sealed record QueueShape(int Jobs, int History, long ClaimedBytes, long ChunkBytes, string? Status, bool UserPaused, int ChunksWithBytes);
 
+    /// <summary>
+    /// The record as the kill left it. The open is retried: killing a process tree returns before every descendant
+    /// has let go of its handles, so on Windows the read can land while the killed run's own child still holds the
+    /// queue file. That is the harness catching up with the kill, not the record being unwritable, and it says
+    /// nothing about the row - so it waits a moment instead of failing a test that is about the row.
+    /// </summary>
     private static QueueShape ReadQueue(string path)
     {
-        using var fs = File.OpenRead(path);
+        FileStream fs = null!;
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        while (true)
+        {
+            try
+            {
+                fs = File.OpenRead(path);
+                break;
+            }
+            catch (IOException) when (DateTime.UtcNow < deadline)
+            {
+                Thread.Sleep(100);
+            }
+        }
+        using var _ = fs;
         using var doc = JsonDocument.Parse(fs);
         var root = doc.RootElement;
         int jobs = root.TryGetProperty("jobs", out var j) && j.ValueKind == JsonValueKind.Array ? j.GetArrayLength() : 0;
