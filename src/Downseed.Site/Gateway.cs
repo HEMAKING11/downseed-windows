@@ -64,6 +64,15 @@ public sealed class Gateway
     private readonly List<string> _observed = new();
     private readonly Dictionary<string, bool> _hostVerdict = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// Hosts that answered a walk with a check meant for a person, and the address that answer landed on. Scoped to
+    /// one scan: the same host a few seconds later in the same scan will answer the same way, and asking it again
+    /// spends a request on a page whose answer we already know. Cleared with the rest of the scan's host knowledge,
+    /// never kept across scans - a host that was a gate yesterday may be serving today, and a memory that outlives
+    /// the scan would refuse a page nobody looked at.
+    /// </summary>
+    private readonly Dictionary<string, ManualOffer> _gateVerdict = new(StringComparer.OrdinalIgnoreCase);
+
     public Gateway(Fetcher fetch, ISiteHttp? http = null)
     {
         _fetch = fetch;
@@ -105,6 +114,10 @@ public sealed class Gateway
     }
 
     public void ResetHostVerdicts() => _hostVerdict.Clear();
+
+    /// <summary>Forget which hosts answered with a check. Called once at the start of a scan, beside
+    /// <see cref="ResetHostVerdicts"/>: both verdicts describe the same page read a moment ago.</summary>
+    public void ResetGateVerdicts() => _gateVerdict.Clear();
 
     /// <summary>
     /// The cookie the gateway will want, built from what the page already told us: the wrapper's own payload is the
@@ -624,7 +637,10 @@ public sealed class Gateway
     {
         return candidates
             .Select((anchor, index) => (anchor, index))
-            .OrderBy(t => HostVerdict(HostOf(t.anchor.Element, t.anchor.Href)) ? 0 : 1)
+            // A host that already worked goes first, an unknown host next, and a host that answered with a check
+            // for a person last: it is the one candidate that cannot yield a file, so every other server gets its
+            // turn before it.
+            .OrderBy(t => Rank(HostOf(t.anchor.Element, t.anchor.Href)))
             .ThenByDescending(t => Discovery.RankHintScore(t.anchor.Element))
             .ThenBy(t => t.index)
             .Take(Discovery.MaxMirrorsPerQuality)
@@ -664,6 +680,16 @@ public sealed class Gateway
         foreach (var mirror in mirrors)
         {
             if (skipped.Contains(mirror.ServerHost)) continue;
+            // This host answered with a check meant for a person earlier in this scan. Asking it again cannot
+            // produce a file, and the request would be one we are not allowed to use anyway: the address it gave
+            // last time is the one to hand over, so it is counted as a gate and not as a server that failed.
+            if (_gateVerdict.TryGetValue(mirror.ServerHost, out var knownGate))
+            {
+                LastManual ??= knownGate;
+                manualCount++;
+                failed.Add(Name(mirror) + ": needs the person (this host already answered with a check in this scan)");
+                continue;
+            }
             if (DateTime.UtcNow >= deadline)
             {
                 failed.Add(Name(mirror) + ": not tried, the walk's own budget was spent");
@@ -682,6 +708,9 @@ public sealed class Gateway
                 if (!ManualGate.Matches(LastFailurePage, LastFailureUrl, site)) return false;
                 LastManual ??= new ManualOffer(LastFailureUrl, mirror.ServerLabel, mirror.ServerHost,
                     "this server answers with a check meant for a person, so the file is not ours to fetch");
+                // Remember the host, not just this walk: the other qualities on the same page point at the same
+                // three hosts, and each of them would otherwise pay for the same answer again.
+                _gateVerdict[mirror.ServerHost] = LastManual;
                 manualCount++;
                 failed.Add(name + ": needs the person");
                 return true;
@@ -748,7 +777,13 @@ public sealed class Gateway
         LastFailureKind = kind == SiteFailureKind.None ? SiteFailureKind.MarkupChanged : kind;
         if (tried == 0)
         {
-            LastFailure = "no mirror left to try: all " + mirrors.Count + " of them were already tried";
+            // Nothing was fetched because everything on offer was already settled. When what settled it was a
+            // check meant for a person, "all of them were already tried" is the wrong sentence: nobody tried them,
+            // and one of them is a page the person can open.
+            LastFailure = LastManual is not null
+                ? "no server we can download from (0 of " + mirrors.Count + " tried, "
+                  + manualCount + " need the person): " + (failed.Count > 0 ? string.Join("; ", failed) : "no candidates")
+                : "no mirror left to try: all " + mirrors.Count + " of them were already tried";
             return null;
         }
         // Say plainly what happened, and never claim a server was tried for one we cannot fetch from.
@@ -780,6 +815,13 @@ public sealed class Gateway
     }
 
     private bool HostVerdict(string host) => _hostVerdict.TryGetValue(host, out var ok) && ok;
+
+    /// <summary>A host's place in the walk: 0 known good, 1 unknown, 2 known gate.</summary>
+    private int Rank(string host)
+    {
+        if (_gateVerdict.ContainsKey(host)) return 2;
+        return HostVerdict(host) ? 0 : 1;
+    }
 
     private static string HostOf(IElement a, string href)
     {

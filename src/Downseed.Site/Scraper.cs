@@ -155,6 +155,7 @@ public sealed class Scraper
             var unresolved = new List<string>();
             var mirrors = new List<MirrorLink>();
             _gateway.ResetHostVerdicts();
+            _gateway.ResetGateVerdicts();
 
             // The marker is for the wait the person is in, which is the walk for the quality they will get. Every
             // quality is walked to build the list, so reporting all of them would restart the count once per
