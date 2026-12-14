@@ -41,9 +41,24 @@ function New-Result([string]$name) {
 function Write-Log($result, [string]$line) {
     Add-Content -Path $result.LogFile -Value ((Get-Date -Format 'HH:mm:ss.fff') + ' ' + $line) -Encoding UTF8
 }
+function Save-AppLog($result) {
+    # The app's own trail, in the artifact, per scenario. The verdict is one line; the log is what says why, and
+    # the run that found the «no link» contradiction was solved by these lines, not by the word fail.
+    try {
+        if (-not (Test-Path $appLog)) { $result.Metrics['appLogFile'] = 'the app wrote no log'; return }
+        $dst = Join-Path $LogDir ($result.Name + '.app.log')
+        Copy-Item -Path $appLog -Destination $dst -Force
+        $result.Metrics['appLogFile'] = $dst
+        $result.Metrics['appLogLines'] = (Get-Content $appLog -ErrorAction SilentlyContinue | Measure-Object -Line).Lines
+    } catch {
+        $result.Metrics['appLogFile'] = 'could not copy the app log: ' + $_.Exception.Message
+    }
+}
+
 function Finish($result, [string]$status, [string]$detail) {
     $result.Status = $status
     $result.Detail = $detail
+    Save-AppLog $result
     return $result
 }
 function Wait-Until([scriptblock]$condition, [int]$seconds, [int]$pollMs = 500) {

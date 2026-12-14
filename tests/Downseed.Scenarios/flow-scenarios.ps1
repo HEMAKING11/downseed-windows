@@ -45,7 +45,26 @@ function New-Result([string]$name) {
 function Write-Log($result, [string]$line) {
     Add-Content -Path $result.LogFile -Value ((Get-Date -Format 'HH:mm:ss.fff') + ' ' + $line) -Encoding UTF8
 }
-function Finish($result, [string]$status, [string]$detail) { $result.Status = $status; $result.Detail = $detail; return $result }
+function Save-AppLog($result) {
+    # The app's own trail, in the artifact, per scenario: the verdict is one line, the log is what says why.
+    try {
+        if (-not (Test-Path $appLog)) { $result.Metrics['appLogFile'] = 'the app wrote no log'; return }
+        $dst = Join-Path (Join-Path $OutDir 'logs') ($result.Name + '.app.log')
+        New-Item -ItemType Directory -Force -Path (Split-Path $dst -Parent) | Out-Null
+        Copy-Item -Path $appLog -Destination $dst -Force
+        $result.Metrics['appLogFile'] = $dst
+        $result.Metrics['appLogLines'] = (Get-Content $appLog -ErrorAction SilentlyContinue | Measure-Object -Line).Lines
+    } catch {
+        $result.Metrics['appLogFile'] = 'could not copy the app log: ' + $_.Exception.Message
+    }
+}
+
+function Finish($result, [string]$status, [string]$detail) {
+    $result.Status = $status
+    $result.Detail = $detail
+    Save-AppLog $result
+    return $result
+}
 function Wait-Until([scriptblock]$condition, [int]$seconds, [int]$pollMs = 500) {
     $deadline = (Get-Date).AddSeconds($seconds)
     while ((Get-Date) -lt $deadline) { if (& $condition) { return $true }; Start-Sleep -Milliseconds $pollMs }
