@@ -853,6 +853,30 @@ public sealed partial class ShellView : UserControl
 
     private void TabRecently_Click(object sender, RoutedEventArgs e) => ShowBrowse("recently");
 
+    /// <summary>
+    /// The three feed tabs are one tab stop, and the arrows move inside them. Measured 2026-12-15: they were three
+    /// stops, so reaching the feed from the search field meant three presses and a keyboard user could not tell the
+    /// strip was one control. Left and right follow what the person sees in a right-to-left strip: the first tab is
+    /// on the right, so Left is the tab after it. Up and down are not taken here - they are the way out of the strip.
+    /// </summary>
+    private void Tab_KeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
+    {
+        var tabs = new[] { TabHome, TabTrend, TabRecently };
+        var at = Array.IndexOf(tabs, sender as Button);
+        if (at < 0) return;
+        var to = e.Key switch
+        {
+            Windows.System.VirtualKey.Left => (at + 1) % tabs.Length,
+            Windows.System.VirtualKey.Right => (at - 1 + tabs.Length) % tabs.Length,
+            Windows.System.VirtualKey.Home => 0,
+            Windows.System.VirtualKey.End => tabs.Length - 1,
+            _ => -1,
+        };
+        if (to < 0) return;
+        e.Handled = true;
+        tabs[to].Focus(FocusState.Keyboard);
+    }
+
     private void NavFiles_Click(object sender, RoutedEventArgs e) => ShowPage("files");
 
     private void NavFilms_Click(object sender, RoutedEventArgs e) => ShowBrowse("films");
@@ -934,6 +958,8 @@ public sealed partial class ShellView : UserControl
         {
             button.BorderBrush = selected ? marker : clear;
             text.Foreground = selected ? on : off;
+            // One stop for the strip, on the tab the feed is showing.
+            button.IsTabStop = selected;
         }
     }
 

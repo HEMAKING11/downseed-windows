@@ -441,13 +441,13 @@
           </Grid.RowDefinitions>
           <!-- The feed's three faces. The page's own long title stays in the content header; a tab is a word. -->
           <StackPanel x:Name="FeedTabs" Orientation="Horizontal" Spacing="4" Visibility="Collapsed">
-            <Button x:Name="TabHome" Height="34" Padding="12,0" CornerRadius="6" BorderThickness="0,0,0,2" Background="Transparent" Click="TabHome_Click" AutomationProperties.Name="رئيسية">
+            <Button x:Name="TabHome" Height="34" Padding="12,0" CornerRadius="6" BorderThickness="0,0,0,2" Background="Transparent" Click="TabHome_Click" KeyDown="Tab_KeyDown" AutomationProperties.Name="رئيسية">
               <TextBlock x:Name="TabHomeText" FontSize="13" VerticalAlignment="Center" />
             </Button>
-            <Button x:Name="TabTrend" Height="34" Padding="12,0" CornerRadius="6" BorderThickness="0,0,0,2" Background="Transparent" Click="TabTrend_Click" AutomationProperties.Name="ترند">
+            <Button x:Name="TabTrend" Height="34" Padding="12,0" CornerRadius="6" BorderThickness="0,0,0,2" Background="Transparent" Click="TabTrend_Click" KeyDown="Tab_KeyDown" AutomationProperties.Name="ترند">
               <TextBlock x:Name="TabTrendText" FontSize="13" VerticalAlignment="Center" />
             </Button>
-            <Button x:Name="TabRecently" Height="34" Padding="12,0" CornerRadius="6" BorderThickness="0,0,0,2" Background="Transparent" Click="TabRecently_Click" AutomationProperties.Name="أحدث">
+            <Button x:Name="TabRecently" Height="34" Padding="12,0" CornerRadius="6" BorderThickness="0,0,0,2" Background="Transparent" Click="TabRecently_Click" KeyDown="Tab_KeyDown" AutomationProperties.Name="أحدث">
               <TextBlock x:Name="TabRecentlyText" FontSize="13" VerticalAlignment="Center" />
             </Button>
           </StackPanel>

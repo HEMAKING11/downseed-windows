@@ -57,8 +57,9 @@ public class ChipNavTests
         // so a keyboard user could not leave a row of chips by pressing Down. Only left, right, Home and End belong
         // to the row; up and down are the way out of it.
         Assert.Equal(ChipKey.None, ChipNav.KeyOf(left: false, right: false, home: false, end: false));
-        Assert.Equal(ChipKey.Previous, ChipNav.KeyOf(left: true, right: false, home: false, end: false));
-        Assert.Equal(ChipKey.Next, ChipNav.KeyOf(left: false, right: true, home: false, end: false));
+        // A right-to-left row has its first chip on the right, so Left moves forward through the row.
+        Assert.Equal(ChipKey.Next, ChipNav.KeyOf(left: true, right: false, home: false, end: false));
+        Assert.Equal(ChipKey.Previous, ChipNav.KeyOf(left: false, right: true, home: false, end: false));
     }
 
     [Fact]

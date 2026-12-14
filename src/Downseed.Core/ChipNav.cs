@@ -60,8 +60,10 @@ public static class ChipNav
     {
         if (home) return ChipKey.First;
         if (end) return ChipKey.Last;
-        if (left) return ChipKey.Previous;
-        if (right) return ChipKey.Next;
+        // Right-to-left: the first chip is on the right, so the key that moves toward the left edge is the key that
+        // moves forward through the row.
+        if (left) return ChipKey.Next;
+        if (right) return ChipKey.Previous;
         return ChipKey.None;
     }
 }
