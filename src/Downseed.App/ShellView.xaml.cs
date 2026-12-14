@@ -369,7 +369,7 @@ public sealed partial class ShellView : UserControl
         // Done update, the queued paint then runs with the old row, and no further tick ever comes - so the row kept
         // the word it had while it was starting, beside the clock that only a finished row has. «بيبدأ · 07:13» on a
         // completed row is worse than a truncated word: it says something false.
-        if (row.State is DownloadState.Done or DownloadState.Failed or DownloadState.Canceled) PaintRowWords();
+        if (row.State is DownloadState.Done or DownloadState.Failed or DownloadState.Canceled) QueuePaint(force: true);
         else QueuePaint();
         // Free space is a fact about the disk, and the disk changes as bytes land: painting it once at start
         // left «مساحة فاضية» unchanged through a whole download. Once a second while anything moves, and once
@@ -394,8 +394,13 @@ public sealed partial class ShellView : UserControl
     /// One pending repaint at a time. A fast transfer raises a progress event many times a second, and queueing
     /// a full tree walk for each of them is how a download turns into a stalled window.
     /// </summary>
-    private void QueuePaint()
+    private void QueuePaint(bool force = false)
     {
+        // A row that just settled asks for its own paint: riding a paint that was queued before the settle landed
+        // is how the row kept the word it had while it was starting, beside the clock only a finished row has. It
+        // still goes through the queue - a visual tree walk on the engine's own thread is how a download turns into
+        // a stalled window - it just does not get skipped.
+        if (force) _paintQueued = false;
         if (_paintQueued) return;
         _paintQueued = true;
         DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
