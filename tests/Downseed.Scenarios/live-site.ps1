@@ -494,6 +494,13 @@ function Run-Probe {
 }
 
 # ---- a redirect that lands somewhere else is not a dead link -----------------------------------
+#
+# This scenario FLIPS, and that is why it stays. Measured on 2026-12-14: the same code (819364b) passed at
+# 05:11 with 514,894,554 bytes from cdnfdcp2505 and the link shape /d/sha8-960c09b0/, and failed at 05:39 with
+# five NoLinkException code=no_link and no request at all. The site changes underneath it, so a single pass
+# proves nothing and must never be read as "fixed". What it catches is the contradiction: the picker lists
+# 480p - 491 MB and the row then says «الرابط مش شغال» from no_link, which means "the page was read and has no
+# link for this quality". Keep it in the suite. Keep it failing honestly when it fails.
 
 function Test-DeadLinkSentence([object]$result) {
     # A sentence a person acts on. If the app said one of these about a link that redirects and then works,
