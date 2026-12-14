@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using Downseed.Engine;
 
@@ -26,14 +27,16 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
 
     public void Apply(DownloadRow row)
     {
+        var before = Snapshot();
         _row = row;
-        RaiseAll();
+        Publish(before);
     }
 
     public void SetText(Text text)
     {
+        var before = Snapshot();
         _text = text;
-        RaiseAll();
+        Publish(before);
     }
 
     public string Title => string.IsNullOrWhiteSpace(_row.Title) ? "—" : _row.Title;
@@ -347,9 +350,28 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
 
     public string Folder => _row.Folder;
 
-    private void RaiseAll()
+    /// <summary>
+    /// The value of every property a row can change, read once before and once after a new snapshot.
+    /// </summary>
+    private object?[] Snapshot()
     {
-        foreach (var name in Names) Raise(name);
+        var values = new object?[Names.Length];
+        for (var i = 0; i < Names.Length; i++) values[i] = Readers[i].GetValue(this);
+        return values;
+    }
+
+    /// <summary>
+    /// Announces the properties whose value actually moved. Thirty rows at a few updates a second used to
+    /// raise fifty-odd notifications each, and every one of them re-evaluated a binding for a cell that had
+    /// not changed. The comparison is over the row's own values, so a property added to the list cannot be
+    /// forgotten here without a test saying so.
+    /// </summary>
+    private void Publish(object?[] before)
+    {
+        for (var i = 0; i < Names.Length; i++)
+        {
+            if (!Equals(before[i], Readers[i].GetValue(this))) Raise(Names[i]);
+        }
     }
 
     private static readonly string[] Names =
@@ -361,6 +383,10 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         nameof(PosterUrl), nameof(HasPoster), nameof(PosterLetter), nameof(EpisodeLabel), nameof(HasEpisodeLabel), nameof(Folder),
         nameof(PrimaryAction), nameof(HasPrimaryAction), nameof(CanPickAnotherQuality), nameof(IsPauseAction), nameof(PrimaryGlyph), nameof(StateGlyph), nameof(HasStateGlyph), nameof(ShowPausedBars), nameof(StateGlyphTone), nameof(PercentOrEmpty), nameof(HasPercent), nameof(HasMeta), nameof(PrimaryActionName), nameof(ProgressAutomationName), nameof(ShowVerifyingBar), nameof(VerifyingText), nameof(FileGone), nameof(HasVerifyingText), nameof(MetaText), nameof(MetaLine), nameof(RowAccessibleName),
     };
+
+    /// <summary>One reader per announced property, resolved once: the list above is the only place a name lives.</summary>
+    private static readonly PropertyInfo[] Readers =
+        Names.Select(n => typeof(DownloadRowVm).GetProperty(n)!).ToArray();
 
     private void Raise([CallerMemberName] string? name = null)
         => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
