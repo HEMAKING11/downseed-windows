@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -45,6 +45,15 @@ internal static class Native
     {
         keybd_event(VK_CONTROL, 0, 0, UIntPtr.Zero);
         Tap(VK_V);
+        keybd_event(VK_CONTROL, 0, KEYUP, UIntPtr.Zero);
+        return true;
+    }
+
+    /// <summary>Ctrl+K: the shortcut the search field answers to, sent as a keystroke to the focused window.</summary>
+    public static bool SendCtrlK()
+    {
+        keybd_event(VK_CONTROL, 0, 0, UIntPtr.Zero);
+        Tap(0x4B);                                       // K
         keybd_event(VK_CONTROL, 0, KEYUP, UIntPtr.Zero);
         return true;
     }

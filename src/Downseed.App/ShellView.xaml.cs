@@ -4432,12 +4432,65 @@ public sealed partial class ShellView : UserControl
             await Task.Delay(7000);
             await CaptureAsync(Path.Combine(dir, "14-home-feed.png"));
             var (homePane, _) = ScreenFor("home");
-            Diag.Log("shots: home feed url=" + homePane.Url + " rows=" + homePane.Rows.Count
-                     + " cards=" + homePane.Rows.Sum(r => r.Count));
+            Diag.Log("shots: home feed rows=" + homePane.Rows.Count
+                     + " cards=" + homePane.Rows.Sum(r => r.Count)
+                     + " answered=" + (homePane.Url.Length > 0));
         }
         catch (Exception ex)
         {
             Diag.Log("shots: home feed shot failed " + ex.GetType().Name + ": " + ex.Message);
+        }
+
+        // The chips, as two frames of the same row: before a press and after it, so the still shows the row's cards
+        // changing and not only a chip changing colour. The press goes through the chip's own button. If the page did
+        // not arrive there is no row to photograph, and the log says so rather than the shot pretending otherwise.
+        try
+        {
+            var (homePane, homeView) = ScreenFor("home");
+            var row = homePane.Rows.FirstOrDefault(r => r.Choices.Count > 1);
+            if (row is null)
+            {
+                Diag.Log("shots: chips skipped - no row on the page carries a filter list");
+            }
+            else
+            {
+                var chosen = row.Choices.FirstOrDefault(c => row.ChosenLabel.Length > 0 ? c.Label == row.ChosenLabel : c.Selected)
+                             ?? row.Choices[0];
+                var pick = row.Choices.FirstOrDefault(c => c.Label != chosen.Label) ?? chosen;
+                var before = row.Rows.Count > 0 ? row.Rows[0].Title : "";
+                await CaptureAsync(Path.Combine(dir, "14b-chips-before.png"));
+                var how = homeView.PressChip(row.Title, pick.Label);
+                Diag.Log("shots: chips press=" + how + " choice=" + pick.Label + " cards before=" + row.Rows.Count);
+                for (var wait = 0; wait < 40 && homePane.Busy; wait++) await Task.Delay(500);
+                await Task.Delay(1200);
+                var after = homePane.Rows.FirstOrDefault(r => r.Title == row.Title);
+                Diag.Log("shots: chips after cards=" + (after?.Rows.Count ?? -1)
+                         + " chosen=" + (after?.ChosenLabel ?? "")
+                         + " first=" + (after is { Rows.Count: > 0 } ? after.Rows[0].Title : "")
+                         + " changed=" + (after is not null && before.Length > 0 && (after.Rows.Count == 0 || after.Rows[0].Title != before)));
+                await CaptureAsync(Path.Combine(dir, "14c-chips-after.png"));
+            }
+        }
+        catch (Exception ex)
+        {
+            Diag.Log("shots: chips shot failed " + ex.GetType().Name + ": " + ex.Message);
+        }
+
+        // Ctrl+K, pressed for real: a keystroke into the window rather than a call to the handler, so the frame is the
+        // app answering a person's shortcut. Where the caret went is logged, because a still cannot say that.
+        try
+        {
+            var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(Host);
+            Native.Foreground(hwnd);
+            await Task.Delay(300);
+            Native.SendCtrlK();
+            await Task.Delay(700);
+            Diag.Log("shots: ctrlK focus=" + SearchBox.FocusState + " dest=" + _dest);
+            await CaptureAsync(Path.Combine(dir, "15-search-ctrlk.png"));
+        }
+        catch (Exception ex)
+        {
+            Diag.Log("shots: ctrlK shot failed " + ex.GetType().Name + ": " + ex.Message);
         }
 
         try

@@ -3,6 +3,7 @@ using Downseed.Core;
 using Downseed.Site;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
@@ -194,6 +195,40 @@ public sealed class BrowseScreenView : UserControl
             VerticalScrollMode = ScrollMode.Disabled,
         };
         return sideways;
+    }
+
+    /// <summary>
+    /// Presses one of a row's chips the way a person does: the button's own automation peer raises its click, so what
+    /// follows is the app answering a press and not a call into the pane. Returns how it went, because a still of the
+    /// frame after it must be able to say whether the press was real.
+    /// </summary>
+    public string PressChip(string rowTitle, string label)
+    {
+        var button = FindChip(_rows, label + " · " + rowTitle);
+        if (button is null) return "no chip named " + label;
+        if (FrameworkElementAutomationPeer.CreatePeerForElement(button) is not Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider press)
+            return "no peer";
+        try
+        {
+            press.Invoke();
+            return "pressed";
+        }
+        catch (Exception ex)
+        {
+            return "peer refused: " + ex.GetType().Name;
+        }
+    }
+
+    private static Button? FindChip(DependencyObject root, string name)
+    {
+        var count = VisualTreeHelper.GetChildrenCount(root);
+        for (var i = 0; i < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is Button button && AutomationProperties.GetName(button) == name) return button;
+            if (FindChip(child, name) is { } found) return found;
+        }
+        return null;
     }
 
     /// <summary>One card: poster, name, and the two words the site gave about it. The press opens the title.</summary>

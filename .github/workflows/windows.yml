@@ -1,4 +1,4 @@
-name: windows
+﻿name: windows
 
 on:
   # Dispatch only: pushing freely is free, and a verification run is asked for when there is something to
@@ -280,8 +280,10 @@ jobs:
           Import-Certificate -FilePath site-cert.pem -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
           $hosts = Join-Path $env:SystemRoot 'System32\drivers\etc\hosts'
           Add-Content -Path $hosts -Value "127.0.0.1 myseed.tv`r`n127.0.0.1 m.myseed.tv"
+          # -u because a redirected stdout is block-buffered: without it the harness log can end mid-file and a
+          # request the app did make would look like one it never made. That mistake cost a whole night's theory.
           $server = Start-Process -FilePath python -PassThru -RedirectStandardOutput site-server.log -RedirectStandardError site-server.err `
-              -ArgumentList @('tools/site-server.py','--port','443','--fixtures','tests/Downseed.Site.Tests/Fixtures','--cert','site-cert.pem','--key','site-key.pem')
+              -ArgumentList @('-u','tools/site-server.py','--port','443','--fixtures','tests/Downseed.Site.Tests/Fixtures','--cert','site-cert.pem','--key','site-key.pem')
           Set-Content -Path site-server.pid -Value $server.Id
           Start-Sleep -Seconds 4
           $probe = Invoke-WebRequest -Uri 'https://myseed.tv/main/' -UseBasicParsing
@@ -302,6 +304,24 @@ jobs:
           Write-Host ("exit code: {0}" -f $p.ExitCode)
           Write-Host ("stills written: {0}" -f (Get-ChildItem $dir -Filter *.png).Count)
 
+      - name: What the app's own page requests did, as counts and its own structured lines
+        # Counts and my own `shots:` fields only: no addresses, no page bodies, no free-form detail. The harness log
+        # says whether a request ever arrived at all, which is the question a still cannot answer.
+        if: always()
+        shell: pwsh
+        run: |
+          $log = Join-Path $env:GITHUB_WORKSPACE 'site-server.log'
+          if (Test-Path $log) {
+            $lines = Get-Content $log
+            $tls = ($lines | Select-String -Pattern 'TLS ok' -SimpleMatch).Count
+            $gets = ($lines | Select-String -Pattern 'GET ' -SimpleMatch).Count
+            Write-Host ("harness: {0} handshakes, {1} GETs, {2} log lines" -f $tls, $gets, $lines.Count)
+          } else { Write-Host 'harness: no server log' }
+          $diag = Get-ChildItem -Path (Join-Path $env:GITHUB_WORKSPACE 'shots\design') -Filter *.log -ErrorAction SilentlyContinue
+          foreach ($file in $diag) {
+            Get-Content $file.FullName | Select-String -Pattern '^shots: (home feed rows|chips|ctrlK)' | ForEach-Object { Write-Host $_.Line }
+          }
+
       - name: The caption says what those two frames are
         # On the image, not only in a message: anyone who finds the frame later, with nothing attached, has to be
         # able to tell that the page in it is the site's saved answer and not the site. A caption line at the edge,
@@ -311,7 +331,7 @@ jobs:
           Add-Type -AssemblyName System.Drawing
           $dir = Join-Path $env:GITHUB_WORKSPACE 'shots\design'
           $caption = "Saved answer: the site's own page of 2026-12-14, served locally by the harness - not a live site"
-          foreach ($name in @('14-home-feed.png')) {
+          foreach ($name in @('14-home-feed.png','14b-chips-before.png','14c-chips-after.png')) {
             $path = Join-Path $dir $name
             if (-not (Test-Path $path)) { Write-Host ("no {0} to caption" -f $name); continue }
             $image = [System.Drawing.Image]::FromFile($path)
