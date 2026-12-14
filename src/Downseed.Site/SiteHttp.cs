@@ -267,14 +267,26 @@ public sealed class Fetcher
     /// which every caller read as "this is the real page". A plain page on a protected site carries
     /// <c>challenge-platform</c> for its ordinary script, so that word alone is not a marker.
     /// </summary>
-    public static bool LooksLikeChallenge(SiteResponse r)
+    public static bool LooksLikeChallenge(SiteResponse r) => ChallengeEvidence(r).Length > 0;
+
+    /// <summary>
+    /// The evidence that made an answer a challenge, as a token, or empty when it was not one. A refusal has to be
+    /// able to name its evidence: a page that merely carries Cloudflare's script somewhere in a 200 with a real body
+    /// is not a challenge, and a detector that cannot say which marker fired is the defect rather than the site.
+    /// </summary>
+    public static string ChallengeEvidence(SiteResponse r)
     {
-        var server = r.Headers.TryGetValue("server", out var s) ? s.ToLowerInvariant() : "";
-        var head = r.Body.Length > 4000 ? r.Body[..4000].ToLowerInvariant() : r.Body.ToLowerInvariant();
-        if (r.Headers.ContainsKey("cf-mitigated")) return true;
-        if (head.Contains("_cf_chl_opt") || head.Contains("cf-browser-verification")) return true;
-        if (r.Status is not (403 or 429 or 503)) return false;
-        return server.Contains("cloudflare") || head.Contains("just a moment");
+        if (r.Headers.ContainsKey("cf-mitigated")) return "cf-mitigated-header";
+        var head = r.Body.Length > 4000 ? r.Body[..4000] : r.Body;
+        if (head.Contains("_cf_chl_opt", StringComparison.OrdinalIgnoreCase)) return "cf_chl_opt-marker";
+        if (head.Contains("cf-browser-verification", StringComparison.OrdinalIgnoreCase)) return "cf-browser-verification-marker";
+        if (r.Status is 403 or 429 or 503)
+        {
+            var server = r.Headers.TryGetValue("server", out var s) ? s.ToLowerInvariant() : "";
+            if (server.Contains("cloudflare") || head.Contains("just a moment", StringComparison.OrdinalIgnoreCase))
+                return "status" + r.Status + "-cloudflare";
+        }
+        return "";
     }
 
     /// <summary>
@@ -352,7 +364,7 @@ public sealed class Fetcher
         // is either the site's bot protection or this detector misfiring, and only these two numbers tell them apart.
         if (Uri.TryCreate(r.Url, UriKind.Absolute, out var seen))
             Downseed.Engine.WireTrace.Line("wire page-read host=" + seen.Host + " status=" + r.Status
-                + " len=" + r.Body.Length + " challenge=" + (LooksLikeChallenge(r) ? "yes" : "no"));
+                + " len=" + r.Body.Length + " challenge=" + (ChallengeEvidence(r) is { Length: > 0 } why ? why : "no"));
         if (LooksLikeChallenge(r)) throw new SiteHttpException("anti-bot challenge", SiteFailureKind.Refused, challenged: true);
         if (r.Truncated) throw new SiteHttpException("page over the body cap", SiteFailureKind.MarkupChanged);
         var unreadable = UnreadableAnswer(r);
