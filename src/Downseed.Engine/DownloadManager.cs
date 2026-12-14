@@ -112,13 +112,67 @@ public sealed class DownloadManager : IDownloadEngine
     /// Diagnostics leave the process (the app writes them to a log that can end up in a public CI artifact). An
     /// exception message can carry the signed address, a query string or a folder under the person's name, so
     /// every address and every path is replaced before the line is emitted; host and status are kept.
+    ///
+    /// An address is not flattened to one placeholder: the site signs its links in the path
+    /// (<c>/dl/&lt;token&gt;/file.mp4</c>), not only in the query, and a log line that says nothing but "&lt;url&gt;"
+    /// cannot be read by the next person to look. Each address keeps its host and its file name, loses its query
+    /// whole, and turns every long segment - which is where a token sits - into a fingerprint of itself. Two lines
+    /// about the same address still match, and no line can be replayed.
     /// </summary>
     internal static string Redact(string text)
     {
         if (string.IsNullOrEmpty(text)) return text;
-        text = UrlLike.Replace(text, "<url>");
+        // Addresses are taken out before the path rule runs and put back after it: a redacted address still has
+        // slashes in it, and the path rule would eat the host and the file name the log needs to keep.
+        var kept = new List<string>();
+        text = UrlLike.Replace(text, m =>
+        {
+            kept.Add(RedactAddress(m.Value));
+            return "\u0001" + (kept.Count - 1) + "\u0001";
+        });
         text = PathLike.Replace(text, "<path>");
+        for (int i = 0; i < kept.Count; i++) text = text.Replace("\u0001" + i + "\u0001", kept[i]);
         return text;
+    }
+
+    /// <summary>
+    /// One address with its secret gone and its identity kept: scheme, host and file name stay, the query goes
+    /// whole (a signed link carries its permission there), and a long path segment becomes the first eight hex of
+    /// its SHA-256. Sixteen characters is the line: a real path word ("dl", "watch", "season-2") is shorter, a
+    /// signed token is longer, and over-redacting a segment costs a log line a word while under-redacting one
+    /// costs the person their account.
+    /// </summary>
+    internal static string RedactAddress(string url)
+    {
+        int schemeAt = url.IndexOf("://", StringComparison.Ordinal);
+        string scheme = schemeAt >= 0 ? url[..(schemeAt + 3)] : "";
+        string rest = schemeAt >= 0 ? url[(schemeAt + 3)..] : url;
+        string tail = "";
+        int mark = rest.IndexOfAny(new[] { '?', '#' });
+        if (mark >= 0)
+        {
+            tail = rest[mark] == '?' ? "?<query>" : "#<fragment>";
+            rest = rest[..mark];
+        }
+        var parts = rest.Split('/');
+        for (int i = 1; i < parts.Length; i++)
+        {
+            string part = parts[i];
+            if (part.Length == 0) continue;
+            bool last = i == parts.Length - 1;
+            // A file name is what makes the row recognisable; a long last segment with no dot in it is a token
+            // wearing the file name's place, and gets the same treatment as the rest.
+            bool looksLikeName = last && part.Contains('.');
+            if (!looksLikeName && part.Length >= 16) parts[i] = Fingerprint(part);
+        }
+        return scheme + string.Join('/', parts) + tail;
+    }
+
+    /// <summary>The first eight hex of a segment's SHA-256: stable for the log, useless to anyone reading it.</summary>
+    private static string Fingerprint(string segment)
+    {
+        var hash = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(segment));
+        return "sha8-" + Convert.ToHexString(hash, 0, 4).ToLowerInvariant();
     }
 
     private void Diag(Job job, string what, string detail)
