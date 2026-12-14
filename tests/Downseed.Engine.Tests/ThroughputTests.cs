@@ -76,6 +76,15 @@ public sealed class ThroughputTests
             + $" peak connections {peak}");
         Assert.True(peak >= 2, $"only {peak} connection(s) were open at once after the resume: the plan did not come back");
 
+        // The same proof, on the row this time: the number the window can show the person. A continued row carries
+        // roughly what was missing; a restart from zero carries the whole file.
+        Console.WriteLine($"[perf] resume (row): bytesFromServer {done.BytesFromServer}, bytesDone {done.BytesDone},"
+            + $" file {body.Length}");
+        Assert.True(done.BytesFromServer <= remaining + 512 * 1024,
+            $"the row says it took {done.BytesFromServer} bytes off the network for a {remaining}-byte remainder");
+        Assert.True(done.BytesFromServer >= remaining - 512 * 1024,
+            $"the row says it took only {done.BytesFromServer} bytes off the network but {remaining} were missing");
+
         var landed = await File.ReadAllBytesAsync(done.FinalPath);
         Assert.Equal(body.Length, landed.Length);
         Assert.Equal(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(body)),

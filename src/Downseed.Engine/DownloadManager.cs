@@ -2211,6 +2211,9 @@ public sealed class DownloadManager : IDownloadEngine
                 }
                 if (n <= 0) break;
 
+                // What arrived, not what was kept: a byte that came over the wire and was thrown away was still paid
+                // for, and that is exactly the number a person wants when they ask what a restart cost them.
+                job.CountFromServer(n);
                 int usable = (int)Math.Min(n, chunk.Remaining);
                 var fault = WriteFault?.Invoke(job);
                 if (fault is not null) throw Classify(fault, job);
@@ -2760,8 +2763,11 @@ public sealed class DownloadManager : IDownloadEngine
             // Only a refusal can say the file is gone. A page that offers no link is no-link, not a gone file, even
             // when the address that got it there was a 404: the two are different answers and the window treats them
             // differently.
-            bool gone = e is RefusedException
-                        && (goneStatus != 0 || job.LastGoneStatus != 0)
+            // A 404/410 is the answer for this quality, whether or not the page has another link to offer: what the
+            // person needs to hear is "the file is not there at this quality, try another one", not a generic failure.
+            // A page that never had a link is a different thing and stays no-link: nothing said the file is gone.
+            bool gone = (e is RefusedException || e is NoLinkException)
+                        && (goneStatus != 0 || job.LastGoneStatus is 404 or 410)
                         && (!pageRowWithResolver || job.Refreshes >= RetryLadder.MaxRefreshes || job.LastGoneStatus != 0);
             // A refusal with a fresh link still available is not the end of the row: the zero-byte count used to end it
             // here, before the refusal branch below could spend its next refresh, so a row that would have been given a
