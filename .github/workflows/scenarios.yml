@@ -264,7 +264,9 @@ jobs:
         # address is the one the app itself wrote; when nothing wrote one, this says so and stops rather than
         # inventing a case to compare. It runs after the window walk in the same job, because the row it reads
         # was produced a few steps earlier and the app's own folder is on this machine only.
-        if: ${{ always() && (inputs.only == 'probe404' || inputs.only == 'all' || inputs.only == 'ui-tour' || inputs.only == 'live') }}
+        # Any run where the app actually ran gets the comparison: a single live scenario is the run most likely to
+        # have a failing row in it, and leaving it out is how one of these runs reported nothing to compare.
+        if: ${{ always() && inputs.only != 'servers' && inputs.only != 'pages' && inputs.only != 'batch' && inputs.only != 'screen-reader' }}
         shell: pwsh
         run: |
           $factsArgs = @{ OutDir = 'scenario-out' }
