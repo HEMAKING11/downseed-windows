@@ -1155,3 +1155,67 @@ jobs:
           name: downseed-installer
           path: dist-installer/DownseedSetup-*.exe
           if-no-files-found: error
+
+  report:
+    # Every job's own result, in one place, with the skipped ones named. A run that says "green" while half its jobs
+    # never started is the same lie as a gate that cannot fail: the engine suite was conditioned on a mode, so a full
+    # build never ran it and every "all green" that night was a green over an empty room. This job makes the empty
+    # room visible without opening eleven job pages.
+    if: ${{ always() }}
+    needs: [gates, engine-tests, soak-tests, shots, package, announce, retry-tone, perf, chain, pages, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: What ran, what did not, and what failed
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            echo "## What this run actually did"
+            echo ""
+            echo "| job | result |"
+            echo "| --- | --- |"
+            for name in gates engine-tests soak-tests shots package announce retry-tone perf chain pages build; do
+              key=$(echo "$name" | tr '-' '_')
+              value=""
+              case "$name" in
+                gates) value="${{ needs.gates.result }}" ;;
+                engine-tests) value="${{ needs.engine-tests.result }}" ;;
+                soak-tests) value="${{ needs.soak-tests.result }}" ;;
+                shots) value="${{ needs.shots.result }}" ;;
+                package) value="${{ needs.package.result }}" ;;
+                announce) value="${{ needs.announce.result }}" ;;
+                retry-tone) value="${{ needs.retry-tone.result }}" ;;
+                perf) value="${{ needs.perf.result }}" ;;
+                chain) value="${{ needs.chain.result }}" ;;
+                pages) value="${{ needs.pages.result }}" ;;
+                build) value="${{ needs.build.result }}" ;;
+              esac
+              if [ -z "$value" ]; then value="unknown"; fi
+              if [ "$value" = "skipped" ]; then
+                echo "| $name | **skipped by condition, not run** |"
+              else
+                echo "| $name | $value |"
+              fi
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+          # And out loud in the log, because a summary is easy to not open.
+          echo "jobs skipped by condition, not run:" 
+          skipped=0
+          for name in gates engine-tests soak-tests shots package announce retry-tone perf chain pages build; do
+            case "$name" in
+              gates) value="${{ needs.gates.result }}" ;;
+              engine-tests) value="${{ needs.engine-tests.result }}" ;;
+              soak-tests) value="${{ needs.soak-tests.result }}" ;;
+              shots) value="${{ needs.shots.result }}" ;;
+              package) value="${{ needs.package.result }}" ;;
+              announce) value="${{ needs.announce.result }}" ;;
+              retry-tone) value="${{ needs.retry-tone.result }}" ;;
+              perf) value="${{ needs.perf.result }}" ;;
+              chain) value="${{ needs.chain.result }}" ;;
+              pages) value="${{ needs.pages.result }}" ;;
+              build) value="${{ needs.build.result }}" ;;
+            esac
+            if [ "$value" = "skipped" ]; then echo "  - $name: skipped by condition, not run"; skipped=$((skipped+1)); fi
+          done
+          echo "skipped: $skipped of 11"
