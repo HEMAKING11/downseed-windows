@@ -1,0 +1,259 @@
+using System.Globalization;
+using AngleSharp.Dom;
+using AngleSharp.Html.Parser;
+
+namespace Downseed.Site;
+
+/// <summary>What kind of page an address is, decided from the address alone. <see cref="Unknown"/> means "not a
+/// listing and not a search", which is a title page: a caller with a pane draws nothing for it.</summary>
+public enum BrowseKind
+{
+    Unknown = 0,
+    Films,
+    Series,
+    Category,
+    Search,
+}
+
+/// <summary>
+/// How a listing gets to its next page. <see cref="Path"/>: the page itself carries the address
+/// (<c>rel="next"</c>), and <see cref="BrowsePage.NextUrl"/> holds it. <see cref="Row"/>: the page has no pager at
+/// all; each row's own category link is the way further in, which is what the films page is. <see cref="None"/>:
+/// there is nowhere to go from here.
+/// </summary>
+public enum PagingKind
+{
+    None = 0,
+    Path,
+    Row,
+}
+
+/// <summary>One row of a browse page: the heading the page gave it, the category that heading links to, and the
+/// cards under it, in the page's own order.</summary>
+public sealed record BrowseRow(string Title, string MoreUrl, IReadOnlyList<SearchHit> Cards)
+{
+    public int Count => Cards.Count;
+}
+
+/// <summary>
+/// A browse page as the screen draws it: its rows in the page's order, its page number, and the one address it
+/// states for the next page. Every page returns rows - a category page is one row with no more-link - so a screen
+/// has one path and no special case.
+/// </summary>
+public sealed record BrowsePage(
+    string Url,
+    BrowseKind Kind,
+    string Title,
+    int Page,
+    string NextUrl,
+    IReadOnlyList<BrowseRow> Rows,
+    PagingKind Paging)
+{
+    /// <summary>True when the page itself states a next page. The films page never does.</summary>
+    public bool HasMore => NextUrl.Length > 0;
+
+    /// <summary>How many cards the page holds, rows and all.</summary>
+    public int CardCount => Rows.Sum(r => r.Cards.Count);
+
+    public static BrowsePage Empty(string url) =>
+        new(url, BrowseReader.KindOf(url), "", BrowseReader.PageOf(url), "", Array.Empty<BrowseRow>(), PagingKind.None);
+}
+
+/// <summary>
+/// A browse page's rows, read from the page itself.
+///
+/// Measured on the live site (2026-12-14, both pages saved as fixtures):
+///
+///   /movies/        nine rows, twenty cards each, every row headed by h2.__head__text carrying a link to that
+///                   row's own category. No pager anywhere on the page.
+///   /category/x/    one grid of forty cards, no row headings, and <c>rel="next"</c> at
+///                   /category/x/page/N/ - the page states its own next address, so nothing is built here.
+///
+/// The cards are the component the search page already reads, so one card is read by <see cref="SearchPage"/>
+/// rather than by a second reader here. What is new is the row: a card belongs to the row whose heading sits above
+/// it, and a film that appears in two rows appears twice, because two rows are two answers. Deduplicating across the
+/// page would hide the second category, which is the one thing a row is for.
+/// </summary>
+public static class BrowseReader
+{
+    /// <summary>Cards the site puts in one browse row. Measured: twenty on every row of the films page.</summary>
+    public const int RowSize = 20;
+
+    /// <summary>Cards the site puts on one category page. Measured: forty, on two different categories.</summary>
+    public const int CategoryPageSize = 40;
+
+    private static readonly HtmlParser Parser = new();
+
+    public static BrowsePage Parse(string html, string pageUrl)
+    {
+        if (string.IsNullOrWhiteSpace(html)) return BrowsePage.Empty(pageUrl);
+        return Parse(Parser.ParseDocument(html), pageUrl);
+    }
+
+    public static BrowsePage Parse(IDocument doc, string pageUrl)
+    {
+        if (doc is null) return BrowsePage.Empty(pageUrl);
+        var kind = KindOf(pageUrl);
+        var page = PageOf(pageUrl);
+        var heading = Html.Collapse(doc.QuerySelector("h1.__head__text")?.TextContent);
+        var all = SearchPage.ReadCards(doc, pageUrl);
+        var next = NextUrlOf(doc, pageUrl, kind);
+        var paging = PagingFor(kind, next);
+
+        var headings = doc.QuerySelectorAll("h2.__head__text").ToList();
+
+        // A page with no row headings is a grid: its cards are one row with the page's own heading and no more-link,
+        // so the screen draws the same thing it draws for a row and needs no second shape.
+        if (headings.Count == 0)
+        {
+            var one = Dedupe(all);
+            var rows = one.Count == 0
+                ? Array.Empty<BrowseRow>()
+                : new[] { new BrowseRow(heading, "", one) };
+            return new BrowsePage(pageUrl, kind, heading, page, next, rows, paging);
+        }
+
+        var built = new List<BrowseRow>();
+        var inRows = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var head in headings)
+        {
+            // The films page puts the row's link inside its heading; the series listing puts it beside the heading,
+            // as a sibling. Both are the row's own link, and neither is guessed from the row's name.
+            var more = head.QuerySelector("a[href]") ?? head.ParentElement?.QuerySelector("a[href]");
+            var moreUrl = more is null ? "" : UrlUtils.Resolve(pageUrl, more.GetAttribute("href") ?? "");
+            var cards = Dedupe(CardsOfRow(head, pageUrl));
+            // A row the page headed but left empty is not a row: the screen would draw a title over nothing.
+            if (cards.Count == 0) continue;
+            foreach (var card in cards) inRows.Add(card.Url);
+            var rowTitle = Html.Collapse(head.TextContent);
+            // A series card states no category of its own; the row it sits in is the answer, and the screen shows one
+            // tag per card the same way on every page.
+            cards = cards.Select(c => c.Category.Length == 0 && rowTitle.Length > 0 ? c with { Category = rowTitle } : c).ToList();
+            built.Add(new BrowseRow(rowTitle, UrlUtils.IsHttp(moreUrl) ? moreUrl : "", cards));
+        }
+
+        // Cards that sit outside every row. The two measured pages have none (180 in nine rows of twenty, forty in
+        // the category grid), so this is a page shape we have not seen. They are kept under the page's own heading
+        // rather than dropped: a card the page served that the screen never shows is the worse of the two errors.
+        var leftovers = Dedupe(all.Where(h => !inRows.Contains(h.Url)).ToList());
+        if (leftovers.Count > 0) built.Add(new BrowseRow(heading, "", leftovers));
+
+        return new BrowsePage(pageUrl, kind, heading, page, next, built, paging);
+    }
+
+    /// <summary>What kind of page an address is. Decided from the address, never from the page's contents.</summary>
+    public static BrowseKind KindOf(string url)
+    {
+        var path = UrlUtils.Path(url ?? "").TrimEnd('/');
+        if (path.Length == 0) return BrowseKind.Unknown;
+        if (path.StartsWith("/find", StringComparison.OrdinalIgnoreCase)) return BrowseKind.Search;
+        if (path.EndsWith("/movies", StringComparison.OrdinalIgnoreCase)) return BrowseKind.Films;
+        if (path.EndsWith("/series", StringComparison.OrdinalIgnoreCase)) return BrowseKind.Series;
+        if (path.Contains("/category/", StringComparison.OrdinalIgnoreCase)) return BrowseKind.Category;
+        return BrowseKind.Unknown;
+    }
+
+    /// <summary>Whether the address is a listing (films, series, a category) rather than a search or a title page.</summary>
+    public static bool IsListing(string url) => KindOf(url) is BrowseKind.Films or BrowseKind.Series or BrowseKind.Category;
+
+    /// <summary>
+    /// The page number an address names: 1 for the plain address, N for /page/N/. The site pages listings by the
+    /// path; the search page keeps its own rule in <see cref="SearchPage.PageOf"/>.
+    /// </summary>
+    public static int PageOf(string url)
+    {
+        var path = UrlUtils.Path(url ?? "").TrimEnd('/');
+        var marker = path.LastIndexOf("/page/", StringComparison.OrdinalIgnoreCase);
+        if (marker >= 0 && int.TryParse(path[(marker + 6)..], NumberStyles.Integer, CultureInfo.InvariantCulture, out var page) && page > 0)
+            return page;
+        return 1;
+    }
+
+    /// <summary>
+    /// The next page, as the page itself states it: the <c>rel="next"</c> link, resolved and checked to be an
+    /// http(s) address. Nothing is built from a pattern here - the films page carries no pager at all, and a
+    /// category that has run out of pages states nothing.
+    /// </summary>
+    private static string NextUrlOf(IDocument doc, string pageUrl, BrowseKind kind)
+    {
+        if (kind == BrowseKind.Search)
+        {
+            // The search page states no next page: the site renders an empty pager there, and its paging is a path
+            // the app already knows and uses (SearchPage.UrlFor). Reused rather than rebuilt.
+            var page = SearchPage.PageOf(pageUrl);
+            var word = SearchPage.QueryOf(pageUrl);
+            if (word.Length == 0) return "";
+            return SearchPage.UrlFor(UrlUtils.BaseUrl(pageUrl), word, ActiveTypeOf(doc), page + 1);
+        }
+        var link = doc.QuerySelector("link[rel~=next][href]") ?? doc.QuerySelector("a[rel~=next][href]");
+        if (link is null) return "";
+        var url = UrlUtils.Resolve(pageUrl, link.GetAttribute("href") ?? "");
+        return UrlUtils.IsHttp(url) ? url : "";
+    }
+
+    private static string ActiveTypeOf(IDocument doc)
+    {
+        foreach (var tab in doc.QuerySelectorAll("a[href]"))
+        {
+            var classes = Html.ClassBlob(tab).ToLowerInvariant();
+            if (!classes.Contains("active")) continue;
+            var href = tab.GetAttribute("href") ?? "";
+            if (!href.Contains("find", StringComparison.OrdinalIgnoreCase)) continue;
+            var type = TypeOf(href);
+            if (type.Length > 0) return type;
+        }
+        return "";
+    }
+
+    private static string TypeOf(string url)
+    {
+        var query = Uri.TryCreate(url, UriKind.Absolute, out var uri) ? uri.Query : "";
+        foreach (var pair in query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var at = pair.IndexOf('=');
+            if (at > 0 && pair[..at].Equals("type", StringComparison.OrdinalIgnoreCase))
+                return Uri.UnescapeDataString(pair[(at + 1)..]);
+        }
+        return "";
+    }
+
+    private static PagingKind PagingFor(BrowseKind kind, string nextUrl) => kind switch
+    {
+        // The films page has no pager: its way further in is each row's own category link.
+        BrowseKind.Films => PagingKind.Row,
+        BrowseKind.Series => nextUrl.Length > 0 ? PagingKind.Path : PagingKind.None,
+        BrowseKind.Category => nextUrl.Length > 0 ? PagingKind.Path : PagingKind.None,
+        BrowseKind.Search => nextUrl.Length > 0 ? PagingKind.Path : PagingKind.None,
+        _ => PagingKind.None,
+    };
+
+    /// <summary>
+    /// The cards of one row: the innermost ancestor of the heading that already holds cards. The site wraps each row
+    /// in its own container, so the first ancestor with cards in it is that row and not the page.
+    /// </summary>
+    private static List<SearchHit> CardsOfRow(IElement heading, string pageUrl)
+    {
+        for (var node = heading.ParentElement; node is not null; node = node.ParentElement)
+        {
+            // A container that holds another row's heading is a container of rows, not a row. Climbing past it would
+            // hand this row the next row's cards - which is how a headed-but-empty row ends up showing a neighbour's
+            // film. The row's own container is below this point or there is none.
+            if (node.QuerySelectorAll("h2.__head__text").Any(other => !ReferenceEquals(other, heading)))
+                return new List<SearchHit>();
+            if (node.QuerySelector("div.item__contents, div.innov-series-card") is null) continue;
+            return SearchPage.ReadCards(node, pageUrl);
+        }
+        return new List<SearchHit>();
+    }
+
+    /// <summary>One row's cards with a repeated address kept once. Across rows nothing is deduplicated: two rows are
+    /// two answers, and thinning one of them would hide the category it exists for.</summary>
+    private static List<SearchHit> Dedupe(IEnumerable<SearchHit> hits)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var kept = new List<SearchHit>();
+        foreach (var hit in hits)
+            if (seen.Add(hit.Url)) kept.Add(hit);
+        return kept;
+    }
+}

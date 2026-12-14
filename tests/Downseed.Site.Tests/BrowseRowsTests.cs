@@ -1,0 +1,228 @@
+using Downseed.Site;
+using Xunit;
+
+namespace Downseed.Site.Tests;
+
+/// <summary>
+/// The pages the site served on 2026-12-14, saved as fixtures: the films page (nine rows of twenty cards, each row
+/// headed by a link to its category, no pager) and two category pages (one grid of forty, paged at
+/// /category/&lt;slug&gt;/page/N/ and stating that next page itself).
+///
+/// The screen draws rows and nothing else, so every page here returns rows: a category page is one row with the
+/// page's own heading and no more-link, which is why there is no second shape for a caller to handle.
+/// </summary>
+public class BrowseRowsTests
+{
+    private static string Fixture(string name) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", name));
+
+    private const string FilmsUrl = "https://myseed.tv/movies/";
+    private const string CategoryUrl = "https://myseed.tv/category/foreign-movies/";
+
+    [Fact]
+    public void The_films_page_is_nine_rows_of_twenty_cards()
+    {
+        var page = BrowseReader.Parse(Fixture("movies-2026-12-14.html"), FilmsUrl);
+        Assert.Equal(BrowseKind.Films, page.Kind);
+        Assert.Equal(9, page.Rows.Count);
+        Assert.All(page.Rows, row => Assert.Equal(20, row.Count));
+        Assert.Equal(180, page.CardCount);
+        Assert.Equal("مشاهدة وتحميل الأفلام على ماي سيد", page.Title);
+        Assert.Equal(1, page.Page);
+    }
+
+    [Fact]
+    public void Every_row_is_headed_by_its_own_name_and_a_link_to_its_category()
+    {
+        var page = BrowseReader.Parse(Fixture("movies-2026-12-14.html"), FilmsUrl);
+        Assert.Equal(
+            new[] { "أفلام عربية", "أفلام نتفليكس", "أفلام أجنبية", "أفلام آسيوية", "أفلام هندية",
+                    "أفلام أنيميشن", "أفلام مدبلجة", "أفلام تركية", "أفلام كلاسيكية" },
+            page.Rows.Select(r => r.Title));
+        Assert.All(page.Rows, row => Assert.Contains("/category/", row.MoreUrl, StringComparison.OrdinalIgnoreCase));
+        // Absolute and http(s), never the page's own relative href.
+        Assert.All(page.Rows, row => Assert.StartsWith("https://myseed.tv/", row.MoreUrl));
+    }
+
+    [Fact]
+    public void A_film_in_two_rows_is_two_answers_and_neither_row_is_thinned()
+    {
+        var page = BrowseReader.Parse(Fixture("movies-2026-12-14.html"), FilmsUrl);
+        var everywhere = page.Rows.SelectMany(r => r.Cards).ToList();
+        // 180 cards on the page, 160 different films: the rows overlap, and a page-wide dedupe would hide the
+        // second category a film belongs to.
+        Assert.Equal(180, everywhere.Count);
+        Assert.Equal(160, everywhere.Select(h => h.Url).Distinct().Count());
+        // Inside one row, though, a repeated card is one card.
+        Assert.All(page.Rows, row => Assert.Equal(row.Count, row.Cards.Select(h => h.Url).Distinct().Count()));
+    }
+
+    [Fact]
+    public void A_card_is_read_the_way_the_search_page_reads_one()
+    {
+        var page = BrowseReader.Parse(Fixture("movies-2026-12-14.html"), FilmsUrl);
+        var first = page.Rows[0].Cards[0];
+        Assert.Contains("فيلم", first.Title);
+        Assert.Equal(SearchKind.Movie, first.Kind);
+        Assert.Equal("أفلام عربية", first.Category);
+        Assert.StartsWith("https://myseed.tv/", first.Url);
+        Assert.NotEqual("", first.Poster);
+    }
+
+    [Fact]
+    public void A_category_page_is_one_row_with_no_more_link_and_the_page_states_its_next()
+    {
+        var page = BrowseReader.Parse(Fixture("category-foreign-movies-2026-12-14.html"), CategoryUrl);
+        Assert.Equal(BrowseKind.Category, page.Kind);
+        Assert.Single(page.Rows);
+        var row = page.Rows[0];
+        Assert.Equal(40, row.Count);
+        Assert.Equal("أفلام أجنبية", row.Title);
+        Assert.Equal("", row.MoreUrl);
+        Assert.Equal(PagingKind.Path, page.Paging);
+        Assert.True(page.HasMore);
+        Assert.Equal("https://myseed.tv/category/foreign-movies/page/2/", page.NextUrl);
+    }
+
+    [Fact]
+    public void The_films_page_has_no_next_page_and_says_so()
+    {
+        var page = BrowseReader.Parse(Fixture("movies-2026-12-14.html"), FilmsUrl);
+        // The page carries no pager at all. Nothing is built for it: an invented /movies/page/2/ is an address
+        // nobody has seen answer, and the way further in is each row's own category link.
+        Assert.Equal("", page.NextUrl);
+        Assert.False(page.HasMore);
+        Assert.Equal(PagingKind.Row, page.Paging);
+    }
+
+    [Theory]
+    [InlineData("https://myseed.tv/movies/", 1)]
+    [InlineData("https://myseed.tv/category/arabic-movies/", 1)]
+    [InlineData("https://myseed.tv/category/arabic-movies/page/2/", 2)]
+    [InlineData("https://myseed.tv/category/foreign-movies/page/278/", 278)]
+    public void A_listing_address_carries_its_own_page_number(string url, int expected)
+        => Assert.Equal(expected, BrowseReader.PageOf(url));
+
+    [Theory]
+    [InlineData("https://myseed.tv/movies/", BrowseKind.Films)]
+    [InlineData("https://myseed.tv/series/", BrowseKind.Series)]
+    [InlineData("https://myseed.tv/category/arabic-movies/", BrowseKind.Category)]
+    [InlineData("https://myseed.tv/category/arabic-movies/page/2/", BrowseKind.Category)]
+    [InlineData("https://myseed.tv/find/?word=hayba", BrowseKind.Search)]
+    [InlineData("https://myseed.tv/find/page/2/?word=hayba", BrowseKind.Search)]
+    [InlineData("https://myseed.tv/%d9%81%d9%8a%d9%84%d9%85-clayface-2026/", BrowseKind.Unknown)]
+    public void A_page_kind_is_decided_from_the_address_alone(string url, BrowseKind expected)
+        => Assert.Equal(expected, BrowseReader.KindOf(url));
+
+    [Fact]
+    public void A_title_page_is_not_a_listing_and_not_a_search()
+    {
+        Assert.False(BrowseReader.IsListing("https://myseed.tv/%d9%81%d9%8a%d9%84%d9%85-clayface-2026/"));
+        Assert.False(BrowseReader.IsListing("https://myseed.tv/find/?word=hayba"));
+        Assert.True(BrowseReader.IsListing("https://myseed.tv/movies/"));
+        Assert.True(BrowseReader.IsListing("https://myseed.tv/category/arabic-movies/page/3/"));
+    }
+
+    [Fact]
+    public void A_page_that_served_nothing_returns_no_rows_and_does_not_throw()
+    {
+        // A challenge page, an empty answer, or a page whose shape we do not know: the screen gets "nothing to draw"
+        // and its own message, never an exception out of the reader.
+        foreach (var body in new[]
+                 {
+                     "",
+                     "   ",
+                     "<html><head><title>Just a moment...</title></head><body><p>Checking your browser</p></body></html>",
+                 })
+        {
+            var page = BrowseReader.Parse(body, CategoryUrl);
+            Assert.Empty(page.Rows);
+            Assert.Equal(0, page.CardCount);
+            Assert.Equal(BrowseKind.Category, page.Kind);
+        }
+    }
+
+    [Fact]
+    public void A_heading_with_no_cards_under_it_is_not_a_row()
+    {
+        const string body = "<html><body><h1 class=\"__head__text\">الأفلام</h1>"
+                            + "<section><h2 class=\"__head__text\"><a href=\"/category/empty/\">قسم فاضي</a></h2></section>"
+                            + "<section><h2 class=\"__head__text\"><a href=\"/category/one/\">قسم فيه واحد</a></h2>"
+                            + "<div class=\"item__contents\"><a class=\"movie__block\" href=\"/film/a/\"><h3>فيلم أ</h3></a></div>"
+                            + "</section></body></html>";
+        var page = BrowseReader.Parse(body, FilmsUrl);
+        Assert.Single(page.Rows);
+        Assert.Equal("قسم فيه واحد", page.Rows[0].Title);
+        Assert.Equal("https://myseed.tv/category/one/", page.Rows[0].MoreUrl);
+        Assert.Equal(1, page.Rows[0].Count);
+    }
+
+    [Fact]
+    public void The_series_page_is_eight_rows_of_series_cards()
+    {
+        // A different card component from the film card: div.innov-series-card, a plain anchor, h3 and
+        // .badge-quality. Measured 2026-12-14: eight rows, 111 cards, and the row's own link sits beside the
+        // heading rather than inside it.
+        var page = BrowseReader.Parse(Fixture("series-2026-12-14.html"), "https://myseed.tv/series/");
+        Assert.Equal(BrowseKind.Series, page.Kind);
+        Assert.Equal(8, page.Rows.Count);
+        Assert.Equal(new[] { 15, 15, 15, 15, 15, 15, 12, 9 }, page.Rows.Select(r => r.Count).ToArray());
+        Assert.Equal(111, page.CardCount);
+        Assert.Equal("مسلسلات عربية", page.Rows[0].Title);
+        Assert.All(page.Rows, row => Assert.Contains("/category/", row.MoreUrl, StringComparison.OrdinalIgnoreCase));
+        Assert.All(page.Rows.SelectMany(r => r.Cards), card => Assert.Equal(SearchKind.Series, card.Kind));
+        Assert.All(page.Rows, row => Assert.All(row.Cards, card => Assert.Equal(row.Title, card.Category)));
+        // No pager on this page either, and nothing is invented for it.
+        Assert.Equal("", page.NextUrl);
+        Assert.Equal(PagingKind.None, page.Paging);
+    }
+
+    [Fact]
+    public void A_second_page_states_its_own_next_page_and_is_still_one_row()
+    {
+        var page = BrowseReader.Parse(Fixture("category-foreign-movies-page2-2026-12-14.html"),
+            "https://myseed.tv/category/foreign-movies/page/2/");
+        Assert.Equal(2, page.Page);
+        Assert.Single(page.Rows);
+        Assert.Equal(40, page.Rows[0].Count);
+        Assert.Equal("أفلام أجنبية", page.Rows[0].Title);
+        // The site states the next page itself on every page but the last, which is why nothing is built here.
+        Assert.Equal("https://myseed.tv/category/foreign-movies/page/3/", page.NextUrl);
+        Assert.Equal(PagingKind.Path, page.Paging);
+    }
+
+    [Fact]
+    public void No_page_leaves_a_card_outside_a_row()
+    {
+        // The reader keeps a card that sits outside every row under the page's own heading, so a page of a shape we
+        // have not seen loses nothing. None of the four measured pages needs that: every card is in a row, and no
+        // row carries the page's own heading as a title.
+        foreach (var (file, url) in new[]
+                 {
+                     ("movies-2026-12-14.html", FilmsUrl),
+                     ("series-2026-12-14.html", "https://myseed.tv/series/"),
+                     ("category-foreign-movies-2026-12-14.html", "https://myseed.tv/category/foreign-movies/"),
+                     ("category-foreign-movies-page2-2026-12-14.html", "https://myseed.tv/category/foreign-movies/page/2/"),
+                 })
+        {
+            var page = BrowseReader.Parse(Fixture(file), url);
+            Assert.NotEmpty(page.Rows);
+            var titled = page.Rows.Count(r => r.Title == page.Title);
+            // The category grid's single row IS the page heading; anything else means a leftover row was added.
+            Assert.True(page.Rows.Count == 1 || titled == 0, file + " gained a leftover row");
+            Assert.Equal(page.CardCount, page.Rows.Sum(r => r.Cards.Select(c => c.Url).Distinct().Count()));
+        }
+    }
+
+    [Fact]
+    public void The_search_page_keeps_its_own_paging_rule()
+    {
+        var body = Fixture("search-movies-2026-12-12.html");
+        var page = BrowseReader.Parse(body, "https://myseed.tv/find/?word=hayba");
+        Assert.Equal(BrowseKind.Search, page.Kind);
+        Assert.True(page.Rows.Count >= 1);
+        // /find/page/N/?word= - the path, never ?page=N, which answers 404 on this site.
+        Assert.Contains("/find/page/2/", page.NextUrl);
+        Assert.Contains("word=", page.NextUrl);
+        Assert.Equal(PagingKind.Path, page.Paging);
+    }
+}
