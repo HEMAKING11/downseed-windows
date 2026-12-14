@@ -80,6 +80,14 @@ jobs:
         shell: bash
         run: dotnet test tests/Downseed.Core.Tests --nologo
 
+      - name: The site tests, which this gate compiled and nothing ran
+        # The same hole as the Core tests, one project further out: this job built this project on every push and
+        # never ran it, so 259 tests over the site's own saved pages - the reader that turns a page into rows, the
+        # requests the homepage's rows make, the filter list each row carries - only ever ran on a developer's
+        # machine. Every page they read is a fixture, so they need no network and cost about three seconds.
+        shell: bash
+        run: dotnet test tests/Downseed.Site.Tests --nologo
+
   engine-tests:
     needs: gates
     # The engine suite on the platform it ships to. It spawns processes and binds loopback, so Windows is where

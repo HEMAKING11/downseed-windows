@@ -1,6 +1,8 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using AngleSharp.Dom;
+using AngleSharp.Html.Parser;
 
 namespace Downseed.Site;
 
@@ -138,5 +140,80 @@ public sealed class FeedSession
         return answer.Unauthorized
             ? new FeedRowAnswer(false, "", Requests - before, "the site refused the row's request twice")
             : answer.ToAnswer(Requests - before);
+    }
+}
+
+/// <summary>One entry in a row's own filter list, as the page prints it.</summary>
+public sealed record FeedFilterItem(string Label, string Term, string Key, bool Selected);
+
+/// <summary>
+/// A row's filter list, taken from the page that draws the row. The site ships it in the row's own header -
+/// <c>div.list__sub__cats</c> with <c>id="&lt;kind&gt;__filter"</c>, the list's <c>data-exc</c> or <c>data-ppp</c>, and one
+/// <c>li[data-term]</c> per choice carrying its own label - so the choices are the site's words and the terms are the
+/// site's terms, never a list this app invents. Measured 2026-12-14 on /main: episodes 13 choices, series 11, films
+/// with <c>data-ppp="10"</c> instead of <c>data-exc</c>.
+/// </summary>
+public sealed record FeedFilterList(string RowTitle, string Kind, string Endpoint, string Type, string Exc, int PerPage,
+    IReadOnlyList<FeedFilterItem> Items)
+{
+    /// <summary>The request that asks this row for one of its own choices.</summary>
+    public FeedRowRequest Request(FeedFilterItem item) => new(Endpoint, item.Term, Exc, Type, PerPage);
+}
+
+/// <summary>
+/// The filter lists a page carries, in the page's order. Only the three the site actually ships are read, and each
+/// one names its endpoint from its own id: a list whose id names nothing known is skipped rather than guessed at,
+/// because a guessed endpoint is a row that silently stops arriving.
+/// </summary>
+public static class FeedFilters
+{
+    private static readonly HtmlParser Parser = new();
+
+    public static IReadOnlyList<FeedFilterList> Read(string pageHtml)
+    {
+        if (string.IsNullOrWhiteSpace(pageHtml)) return Array.Empty<FeedFilterList>();
+        using var doc = Parser.ParseDocument(pageHtml);
+        var lists = new List<FeedFilterList>();
+        foreach (var list in doc.QuerySelectorAll("div.list__sub__cats"))
+        {
+            var id = list.GetAttribute("id") ?? "";
+            const string suffix = "__filter";
+            if (!id.EndsWith(suffix, StringComparison.Ordinal)) continue;
+            var kind = id[..^suffix.Length];
+            var (endpoint, type) = kind switch
+            {
+                "movies" => (FeedRows.FilmsEndpoint, ""),
+                "episodes" => (FeedRows.EpisodesEndpoint, "episodes"),
+                "series" => (FeedRows.SeriesEndpoint, "series"),
+                _ => ("", ""),
+            };
+            if (endpoint.Length == 0) continue;
+
+            var items = new List<FeedFilterItem>();
+            foreach (var li in list.QuerySelectorAll("li[data-term]"))
+            {
+                var term = li.GetAttribute("data-term") ?? "";
+                if (term.Length == 0) continue;
+                var label = Html.Collapse(li.QuerySelector("span")?.TextContent ?? li.TextContent);
+                if (label.Length == 0) continue;
+                items.Add(new FeedFilterItem(label, term, li.GetAttribute("data-key") ?? "",
+                    li.ClassList.Contains("selected")));
+            }
+            if (items.Count == 0) continue;
+
+            var perPage = 0;
+            if (int.TryParse(list.GetAttribute("data-ppp") ?? "", NumberStyles.Integer, CultureInfo.InvariantCulture, out var ppp))
+                perPage = ppp;
+
+            // The row's own heading, from the header block the list sits in; the filter button repeats it when a
+            // page has no heading above the list.
+            var head = list.ParentElement;
+            while (head is not null && !head.ClassList.Contains("main__head")) head = head.ParentElement;
+            var title = Html.Collapse(head?.QuerySelector("h2.__head__text")?.TextContent
+                                      ?? list.QuerySelector(".filter__bttn b")?.TextContent ?? "");
+
+            lists.Add(new FeedFilterList(title, kind, endpoint, type, list.GetAttribute("data-exc") ?? "", perPage, items));
+        }
+        return lists;
     }
 }
