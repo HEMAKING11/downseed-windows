@@ -52,17 +52,30 @@ jobs:
           python3 tools/a11y-check.py . --fixtures-only
           python3 tools/placeholder-check.py
 
-      - name: Every test project compiles, without running anything
+      - name: Every test project compiles, and every one of them is run by something
         # A cross-branch collision this build could not see: audit/cleanup-1 deleted Arabic.Has at a tip where nothing
         # called it, the site chain patch landed after with a test that does, and the merged head's engine test project
         # did not compile. The build job compiles the app and not the tests, so nothing on the push caught it. This does,
         # for every test project, in a couple of minutes and without running a single test.
+        #
+        # And the rule that came out of the site project: a test project that is compiled must be run by something
+        # that fails. This job compiled Downseed.Site.Tests on every push for hours and no job ran it, so 259 tests
+        # over the site's own saved pages only ever ran on a developer's machine. A green build over tests nobody
+        # runs is the most expensive kind of phantom gate. So every project is checked against the list of projects
+        # a job actually runs, and an orphan fails here, by name, instead of passing quietly.
         shell: bash
         run: |
           set -euo pipefail
+          # Every project some job in this workflow runs. Adding a test project means adding a step that runs it and
+          # a line here; a project that is only compiled fails this step with its own name in the message.
+          run_somewhere="tests/Downseed.Core.Tests/Downseed.Core.Tests.csproj tests/Downseed.Site.Tests/Downseed.Site.Tests.csproj tests/Downseed.Engine.Tests/Downseed.Engine.Tests.csproj"
           for project in tests/*/*.csproj; do
             echo "compiling $project"
             dotnet build "$project" --nologo
+            case " $run_somewhere " in
+              *" $project "*) echo "  run by a job: $project" ;;
+              *) echo "::error::$project is compiled here and run by no job in this workflow - a test that runs nowhere is not a test"; exit 1 ;;
+            esac
           done
 
       - name: The whole solution builds, not just the files CI names
