@@ -4733,15 +4733,15 @@ public sealed partial class ShellView : UserControl
             var bounds = view.RowBounds(hoverRow.Title);
             if (bounds.Width > 0 && bounds.Height > 0)
             {
-                var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(Host);
-                Native.Foreground(hwnd);
+                var hoverHwnd = WinRT.Interop.WindowNative.GetWindowHandle(Host);
+                Native.Foreground(hoverHwnd);
                 await Task.Delay(300);
                 // Right to left, the way the row reads: three cards, then a stop on the fourth.
                 for (var step = 0; step < 4; step++)
                 {
                     var x = bounds.X + bounds.Width * (0.88 - 0.16 * step);
                     var y = bounds.Y + bounds.Height * 0.78;
-                    var moved = Native.MovePointer(hwnd, x, y);
+                    var moved = Native.MovePointer(hoverHwnd, x, y);
                     await Task.Delay(450);
                     await Shot("pointer on card " + (step + 1) + " of " + hoverRow.Title + (moved ? "" : " (the move was refused)"));
                 }

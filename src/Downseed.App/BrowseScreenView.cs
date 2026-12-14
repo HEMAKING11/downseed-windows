@@ -242,7 +242,9 @@ public sealed class BrowseScreenView : UserControl
         try
         {
             var at = block.TransformToVisual(null).TransformPoint(new Windows.Foundation.Point(0, 0));
-            return new Windows.Foundation.Rect(at.X, at.Y, block.ActualWidth, block.ActualHeight);
+            var width = block is FrameworkElement sized ? sized.ActualWidth : 0;
+            var height = block is FrameworkElement sized2 ? sized2.ActualHeight : 0;
+            return new Windows.Foundation.Rect((float)at.X, (float)at.Y, (float)width, (float)height);
         }
         catch (Exception)
         {
