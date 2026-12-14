@@ -172,13 +172,25 @@ public sealed class SettingsTests
 
             var clock = System.Diagnostics.Stopwatch.StartNew();
             var row = await manager.AddAsync(new DownloadRequest { Url = server.UrlFor("film.bin"), Title = "film.bin", Folder = folder });
+            int peakRowConnections = 0;
+            var sampler = Task.Run(async () =>
+            {
+                while (clock.IsRunning)
+                {
+                    var current = manager.Get(row.Id);
+                    if (current is not null && current.ActiveConnections > peakRowConnections) peakRowConnections = current.ActiveConnections;
+                    await Task.Delay(25);
+                }
+            });
             var done = await WaitFor(manager, row.Id, r => r.State is DownloadState.Done or DownloadState.Failed, 600);
             clock.Stop();
+            try { await sampler; } catch (OperationCanceledException) { }
             Assert.Equal(DownloadState.Done, done.State);
             Assert.Equal(size, new FileInfo(done.FinalPath).Length);
             Console.WriteLine($"[settings] 1 GiB at {asked}: {clock.Elapsed.TotalSeconds:0.00}s"
                 + $" = {size / clock.Elapsed.TotalSeconds / (1024 * 1024):0.0} MiB/s, peak connections {server.PeakActive},"
-                + $" requests {server.Requests}, bytes served {Interlocked.Read(ref server.BodyBytesServed)}");
+                + $" requests {server.Requests}, bytes served {Interlocked.Read(ref server.BodyBytesServed)},"
+                + $" row active connections peak {peakRowConnections}");
             try { File.Delete(done.FinalPath); } catch (IOException) { }
         }
     }

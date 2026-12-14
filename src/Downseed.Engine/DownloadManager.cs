@@ -857,7 +857,13 @@ public sealed class DownloadManager : IDownloadEngine
             int asked = _connectionsSetting <= 0
                 ? ConnPolicy.Start
                 : Math.Clamp(_settings.ConnectionsPerFile, 1, MaxConnectionsPerFile);
-            var startConnections = Math.Max(1, Math.Min(Math.Min(asked, ConnPolicy.Start), Math.Min(hostCap, _hosts.PreferredConnections(host, hostCap))));
+            // A number the person set is the number the plan starts at, not a ceiling it creeps towards: choosing eight
+            // and watching one connection is a setting that reads as broken. The policy still gives connections back
+            // when two measured windows bring no gain, and a host that refused a count is never asked for it again -
+            // hostCap carries that - so the ceiling is real from the first request without flooding a weak server.
+            var startConnections = _connectionsSetting > 0
+                ? Math.Max(1, Math.Min(asked, hostCap))
+                : Math.Max(1, Math.Min(Math.Min(asked, ConnPolicy.Start), Math.Min(hostCap, _hosts.PreferredConnections(host, hostCap))));
             var job = new Job(request, folder);
             job.Policy = new ConnPolicy(startConnections,
                 _connectionsSetting <= 0 ? hostCap : Math.Min(hostCap, asked));
