@@ -315,6 +315,24 @@ internal sealed class Job
     [JsonIgnore] public List<(DateTimeOffset At, long Bytes)> Samples { get; } = new();
     [JsonIgnore] public ConnPolicy Policy { get; set; } = new();
     [JsonIgnore] public Dictionary<long, IncrementalHash> ChunkHashes { get; } = new();
+
+    /// <summary>
+    /// Whether the bytes this row's part file holds have been flushed to the disk at least once since they were
+    /// written, and the record naming them was written after that flush. Only a save that flushed successfully
+    /// sets it; a flush that throws clears it. A restore that finds it false gives the bytes up.
+    /// </summary>
+    [JsonIgnore] public bool PartDurable;
+
+    /// <summary>
+    /// Set by a worker when a row's first bytes land, and cleared by the loop when it has saved them. A kill inside
+    /// the first save interval used to leave a record with no bytes at all, so the person lost everything the first
+    /// second had fetched; the first bytes are now written down as soon as they are on the disk.
+    /// </summary>
+    [JsonIgnore] public bool FirstBytesPending;
+
+    /// <summary>Set by the loop once a row's first bytes have been written down, so the flag above is asked for
+    /// exactly once per row and not on every block that lands.</summary>
+    [JsonIgnore] public bool FirstBytesSaved;
     [JsonIgnore] public object Sync { get; } = new();
     [JsonIgnore] public DateTimeOffset RunStartedAt { get; set; }
     [JsonIgnore] public long RunBytes0 { get; set; }

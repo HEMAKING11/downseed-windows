@@ -76,6 +76,9 @@ public sealed class LongRunTests
         // ever looks like a stall, so every window the engine measures - the stall guard, the queue saves, the
         // give-up clock - sees a real hour pass while the bytes keep landing.
         using var warp = new Warp(manager, secondsPerStep: 6);
+        // An hour of engine time in a couple of seconds of real time: at the normal cadence the save would flush the
+        // part to the disk every millisecond of real time, which is not a fact about a long download.
+        manager.SaveIntervalSeconds = 120;
 
         await manager.StartAsync();
         var row = await manager.AddAsync(new DownloadRequest { Url = server.UrlFor("film.mp4"), Title = "film", Folder = folder });

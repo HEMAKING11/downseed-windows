@@ -46,6 +46,15 @@ internal sealed class QueueStore
         /// <summary>The file's date, for a host that sends no strong ETag. Absent in an older queue.</summary>
         public string? LastModified { get; set; }
         public string? Status { get; set; }
+        /// <summary>
+        /// True only when this record was written after the part file's bytes were flushed to the disk, and the
+        /// record itself was flushed to the disk. It is the one thing a restore is allowed to trust: the numbers in
+        /// an unmarked record may only have reached the operating system's cache, and a power cut takes those with
+        /// it - leaving a queue that claims five megabytes over a disk that holds four, with a run of zeros in the
+        /// middle that no later check can see. Absent (an older build) reads as false, and false costs a
+        /// re-download, never a file with a hole in it.
+        /// </summary>
+        public bool Durable { get; set; }
         public long Bytes { get; set; }
         public long ExpectedSize { get; set; }
         public bool SizeKnown { get; set; } = true;
@@ -238,6 +247,9 @@ internal sealed class QueueStore
                     SizeTolerance = j.SizeTolerance,
                     CompletedAt = j.CompletedAt,
                     RestoreFailed = j.RestoreFailed,
+                    // Last, and only true when the flush that covers these numbers already returned: the flag is a
+                    // promise about the bytes above it, so it cannot be written before them.
+                    Durable = j.PartDurable,
                 });
             }
 

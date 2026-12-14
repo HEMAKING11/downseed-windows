@@ -60,6 +60,14 @@ public sealed class DownloadManager : IDownloadEngine
     private CancellationTokenSource? _loopCts;
     private Task? _loop;
     private DateTimeOffset _lastSave = DateTimeOffset.MinValue;
+
+    /// <summary>
+    /// How often the queue is saved while rows run. A test that drives the engine on a warped clock sets this in
+    /// engine seconds, because the save now flushes the part to the disk: at 0.5 s of a clock that runs six hundred
+    /// times faster than the wall, that is a flush every millisecond, and the transfer spends its time waiting for
+    /// the disk instead of being the transfer the test is about.
+    /// </summary>
+    internal double SaveIntervalSeconds { get; set; } = SaveInterval;
     private string? _stateFromNewerVersion;
 
     public DownloadManager(EngineSettings? settings = null, string? queueFile = null, HostProfiles? hosts = null)
@@ -589,6 +597,21 @@ public sealed class DownloadManager : IDownloadEngine
         // chunk plan, so nothing above would notice a part that was deleted or cut short - and a record that
         // outlived its part is worse than the zero this fix removes, because a dialog would promise a
         // continuation from a file that is not on the disk.
+        // The record's numbers are trusted only if the record was written after the part was flushed to the disk.
+        // Without that flag the bytes it names may only have reached the operating system's cache, and a power cut
+        // takes those: the queue would claim five megabytes over a disk holding four, and the length check below
+        // cannot see it because a segmented part is preallocated to the whole file. So the numbers are given up and
+        // the row starts over - a re-download, never a finished file with a run of zeros inside it.
+        job.PartDurable = r.Durable;
+        if (!r.Durable)
+        {
+            job.RecordedBytes = 0;
+            job.BytesDone = 0;
+            job.Chunks = new List<Chunk>();
+            job.LastGoneUrl = "";
+            job.LastGoneStatus = 0;
+        }
+
         if (job.RecordedBytes > 0)
         {
             long? onDisk = job.PartPath.Length > 0 ? LengthOnDisk(job.PartPath) : null;
@@ -1420,7 +1443,18 @@ public sealed class DownloadManager : IDownloadEngine
             }, CancellationToken.None);
         }
 
-        if ((now - _lastSave).TotalSeconds >= SaveInterval) SaveNow();
+        // A row's first bytes are written down at once, not at the next tick of the cadence: a kill in the first
+        // half second then costs nothing instead of costing everything that had been fetched.
+        if (_jobs.Any(j => j.FirstBytesPending))
+        {
+            foreach (var j in _jobs)
+            {
+                j.FirstBytesPending = false;
+                j.FirstBytesSaved = true;
+            }
+            SaveNow();
+        }
+        else if ((now - _lastSave).TotalSeconds >= SaveIntervalSeconds) SaveNow();
         _hosts.FlushIfDue();
     }
 
@@ -1494,6 +1528,13 @@ public sealed class DownloadManager : IDownloadEngine
         var jobs = SnapshotJobs();
         // DURABLE WATERMARK: the offsets are read BEFORE the flush, so every byte they claim is on the disk
         // once the flush returns. A hard kill therefore costs at most the bytes written since the last save.
+        //
+        // The flush is a real one - to the disk, not to the operating system's cache. It used to be
+        // `Flush(flush)` with the flag defaulting to false, so every periodic save flushed into the cache and the
+        // record could claim bytes that a power cut would take with it: the queue said five megabytes, the disk
+        // held four, the preallocated part hid the gap from the length check on restore, and the row finished with
+        // a run of zeros inside it that nothing could see. A clean kill never showed it, because the cache
+        // survives the process. The cost is a flush every SaveInterval instead of a write into memory.
         foreach (var job in jobs)
         {
             if (job.State != DownloadState.Running) continue;
@@ -1502,16 +1543,23 @@ public sealed class DownloadManager : IDownloadEngine
             if (handle is null) continue;
             try
             {
-                if (handle.CanWrite) handle.Flush(flush);
+                // Flushed through a handle of its own, not the one the connections are writing through: a flush
+                // forced on a handle that four workers are writing at the same time surfaced inside the write as an
+                // I/O error, which the engine reads - correctly, from where it stands - as a dropped connection, and
+                // the row asked for the same range twice. FlushFileBuffers on a second handle flushes the file.
+                FlushPartToDisk(job.PartPath);
+                job.PartDurable = true;   // the bytes just named are on the disk; the record follows the flush
             }
             catch (IOException)
             {
                 // a flush that fails is recorded by the next attempt; the offsets stay a lower bound
+                job.PartDurable = false;
             }
             catch (ObjectDisposedException)
             {
                 // the commit closed it between the read of the offsets and this flush: the bytes it wrote were
                 // flushed by the commit itself, so the record is still a lower bound
+                job.PartDurable = true;
             }
         }
         // What hosts asked for goes into the file on its own, apart from any row: closing and reopening the app, or
@@ -1666,6 +1714,19 @@ public sealed class DownloadManager : IDownloadEngine
             return;
         throw new FolderException("no_space",
             Arabic.Sentence("no_space", ("folder", job.DestDir), ("need", FormatBytes(needed)), ("free", FormatBytes(free))));
+    }
+
+    /// <summary>
+    /// Put the part file's bytes on the disk through a handle of its own. The writer's handle is not touched: a
+    /// flush forced on it while four connections write through it came back as an I/O error inside a write, and the
+    /// row read that as a dropped connection and asked for the same range again.
+    /// </summary>
+    private static void FlushPartToDisk(string path)
+    {
+        if (string.IsNullOrEmpty(path)) return;
+        using var fs = new FileStream(path, FileMode.Open, FileAccess.ReadWrite,
+            FileShare.ReadWrite | FileShare.Delete, 1, FileOptions.None);
+        fs.Flush(true);
     }
 
     private static string FormatBytes(long bytes)
@@ -2057,7 +2118,13 @@ public sealed class DownloadManager : IDownloadEngine
     {
         try
         {
-            var stream = new FileStream(job.PartPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.Read,
+            // ReadWrite sharing, not Read: the durable save flushes the part through a handle of its own, and on
+            // Windows a second handle that asks for write access is refused by a first one that shares only reads.
+            // The refusal came back as a failed flush, which marks the record non-durable, and every restore then
+            // started the download over - nine tests on the runner said "the row came back with no bytes" while
+            // Linux, where sharing is advisory, passed all of them.
+            var stream = new FileStream(job.PartPath, FileMode.OpenOrCreate, FileAccess.ReadWrite,
+                FileShare.ReadWrite | FileShare.Delete,
                 64 * 1024, FileOptions.Asynchronous | FileOptions.RandomAccess);
             long want = truncate ? Math.Max(0, length) : -1;
             if (want >= 0 && stream.Length != want) stream.SetLength(want);
@@ -2312,6 +2379,7 @@ public sealed class DownloadManager : IDownloadEngine
                 MarkHealed(job);
                 job.LastByteAt = Now();
                 job.WaitingFirstByte = false;
+                if (!job.FirstBytesSaved) job.FirstBytesPending = true;
                 if (job.Stalled)
                 {
                     job.Stalled = false;
