@@ -4544,6 +4544,7 @@ public sealed partial class ShellView : UserControl
         }
 
         var started = DateTime.UtcNow;
+        _filmStarted = DateTimeOffset.UtcNow;
         // Frames, not just a log: this mode is filmed. Without a capture in this loop the run produced a log full of
         // state lines and a folder with zero PNGs, so the film that was supposed to prove a download finished could
         // not have existed at all. One frame every tick, numbered, so the video is the download moving.
@@ -4585,6 +4586,7 @@ public sealed partial class ShellView : UserControl
     }
 
     private bool _filmPaused;
+    private DateTimeOffset _filmStarted = DateTimeOffset.UtcNow;
 
     /// <summary>
     /// One pause and one resume, pressed on the row's own button so the film shows the two presses a person makes
@@ -4594,7 +4596,11 @@ public sealed partial class ShellView : UserControl
     private async Task MaybePauseAndResumeAsync()
     {
         if (_filmPaused) return;
-        var vm = _rows.FirstOrDefault(r => r.Row.State == DownloadState.Running && r.Row.BytesDone > 0);
+        // A row is worth pausing once it is running, whether or not a byte has been counted yet: the engine counts a
+        // chunk when it finishes, and a chunk can be most of the file, so waiting for bytes was waiting forever and
+        // the film had no pause in it at all.
+        var running = DateTimeOffset.UtcNow - _filmStarted;
+        var vm = _rows.FirstOrDefault(r => r.Row.State == DownloadState.Running && (r.Row.BytesDone > 0 || running > TimeSpan.FromSeconds(6)));
         if (vm is null) return;
         _filmPaused = true;
         var before = vm.Row.BytesDone;

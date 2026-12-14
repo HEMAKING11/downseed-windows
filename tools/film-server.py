@@ -84,6 +84,14 @@ class Handler(BaseHTTPRequestHandler):
 
     def send_file(self, body):
         conf = self.server.conf
+        # Each connection gets a different speed. The engine counts a chunk when it finishes, and its smallest chunk
+        # is 4 MB, so an 8 MB file with four connections is two chunks that finish together: the row reads 0% and
+        # then 100% and there is no progress to film. A real CDN does not hand out equal speeds either. The mix is
+        # fixed and printed, so the film is a server with a slow connection in it, not a faked progress bar.
+        with conf["lock"]:
+            index = conf["served"]
+            conf["served"] += 1
+        multiplier = conf["multipliers"][index % len(conf["multipliers"])]
         start, end = 0, len(body) - 1
         status = 200
         asked = self.headers.get("Range")
@@ -107,7 +115,7 @@ class Handler(BaseHTTPRequestHandler):
         # Paced, and paced per connection: a film needs the download to take long enough to watch, and a threaded
         # server keeps that pace on every range at once instead of one after another.
         chunk = 65536
-        per_chunk = chunk / float(conf["rate_kb"] * 1024)
+        per_chunk = chunk / float(conf["rate_kb"] * 1024 * multiplier)
         sent = 0
         try:
             while sent < len(part):
@@ -125,11 +133,12 @@ def main():
     ap.add_argument("--mode", choices=["pages", "file"], required=True)
     ap.add_argument("--name", default="external-check.mp4")
     ap.add_argument("--size-mb", type=int, default=8)
-    ap.add_argument("--rate-kb", type=int, default=640, help="per connection, kilobytes per second")
+    ap.add_argument("--rate-kb", type=int, default=500, help="the fastest connection, kilobytes per second")
     ap.add_argument("--seconds", type=int, default=600)
     args = ap.parse_args()
 
-    conf = {"mode": args.mode, "rate_kb": args.rate_kb, "files": {}}
+    conf = {"mode": args.mode, "rate_kb": args.rate_kb, "files": {}, "served": 0,
+            "lock": threading.Lock(), "multipliers": [1.0, 0.25, 0.6, 0.35]}
     if args.mode == "file":
         conf["file_path"] = "/files/" + args.name
         conf["file_body"] = body_for(args.size_mb, 11)
