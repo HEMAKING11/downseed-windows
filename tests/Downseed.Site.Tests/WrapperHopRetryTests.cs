@@ -41,7 +41,8 @@ public class WrapperHopRetryTests
             Downseed.Engine.WireTrace.Sink = before;
         }
 
-        Assert.Equal(Gateway.HopAttempts, asked);
+        Assert.True(Gateway.HopAttempts == asked,
+            "asked " + asked + " times: " + string.Join(" ; ", http.Requested));
         // One line per ask, and each one carries the status and the body size. No address and no token.
         Assert.Equal(Gateway.HopAttempts, lines.Count(l => l.StartsWith("hop attempt=", StringComparison.Ordinal)));
         Assert.All(lines, l => Assert.DoesNotContain("/l/", l));
