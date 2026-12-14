@@ -677,14 +677,17 @@ public class ManualGateRowWordsTests
     }
 
     [Fact]
-    public void The_row_offers_no_press_because_the_press_it_needs_is_not_in_this_build()
+    public void The_row_offers_the_one_press_that_can_work_and_names_it()
     {
         var vm = Vm(UiLanguage.Arabic);
         Assert.False(vm.ShowResume);
         Assert.False(vm.ShowRetry);
-        // No button at all: a retry here would walk back into the same gate and print the same sentence.
-        Assert.Equal("", vm.PrimaryAction);
-        Assert.False(vm.HasPrimaryAction);
+        // The press this row needs is on the site's own page, and the row carries the address: the button opens it.
+        // It used to offer nothing, which left the sentence "open the link" with nothing to press.
+        Assert.Equal("openlink", vm.PrimaryAction);
+        Assert.True(vm.HasPrimaryAction);
+        Assert.Equal("افتح اللينك", vm.PrimaryActionName);
+        Assert.NotEqual("", vm.PrimaryGlyph);
         // The menu drops the two entries that promise a walk this row cannot do, and keeps the ones that work on any
         // row. A greyed item that can never enable is an invitation to the press the row just argued against.
         Assert.DoesNotContain(vm.MenuActions(), e => e.Action is "retry" or "resume" or "restart" or "redownload");

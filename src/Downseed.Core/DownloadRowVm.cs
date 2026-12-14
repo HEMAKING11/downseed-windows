@@ -356,7 +356,9 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         // A row waiting on a person is not waiting on a press: the only press that helps is on the site's own page,
         // which this build does not offer. A retry here would walk back into the same gate and print the same
         // sentence, so the row offers nothing rather than something that cannot work.
-        DownloadState.Paused when _row.ReasonCode == "needs_the_person" => "",
+        // A row whose only way forward is a step on the site's own page carries the address the engine read, and this
+        // is the press that opens it. Without it the row says "open the link" and there is nothing to press.
+        DownloadState.Paused when _row.ReasonCode == "needs_the_person" => "openlink",
         // A paused row that carries a reason was stopped by something the person has to fix - a blocked save
         // path, a name with no room. Resume would walk back into the same wall; the honest action is a retry.
         // A row the person stopped is waiting for the person, not for a fault to clear. Its press says Resume:
@@ -473,7 +475,11 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         "redownload" => "row.redownload",
         "cancel" => "row.cancel",
         "openfile" => "row.openFile",
-        _ => "row.openFolder",
+        "openFolder" => "row.openFolder",
+        "openlink" => "row.openLink",
+        // No fallback: an action nobody named used to borrow "open the folder" and drew a button with an empty glyph
+        // and a name that was not true. An unnamed action now draws no name at all, and the A4 gate fails the build.
+        _ => "",
     }];
 
     public string ProgressAutomationName => (_text.IsArabic ? "تقدم التحميل " : "Download progress ") + PercentText;
@@ -518,6 +524,7 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         "resume" => "\uE768",
         "retry" => "\uE72C",
         "openfile" => "\uE8E5",
+        "openlink" => "\uE8A7",
         "redownload" => "\uE896",
         "cancel" => "\uE711",
         _ => "",

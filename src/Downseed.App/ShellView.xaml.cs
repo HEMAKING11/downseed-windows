@@ -2919,6 +2919,20 @@ public sealed partial class ShellView : UserControl
             case "retry":
                 await _engine.RetryAsync(vm.Id);
                 break;
+            case "openlink":
+                // The row's only way forward is a step on the site's own page. The engine read the address; this
+                // hands it to the browser and changes nothing about the row.
+                if (vm.Row.ManualUrl.Length > 0)
+                {
+                    Diag.Log("openlink: handed to the browser");
+                    try { Process.Start(new ProcessStartInfo(vm.Row.ManualUrl) { UseShellExecute = true }); }
+                    catch (Exception ex) { Diag.Log("openlink failed " + ex.GetType().Name); }
+                }
+                else
+                {
+                    Diag.Log("openlink: the row carries no address");
+                }
+                break;
             case "restart":
                 await RestartPromptAsync(vm);
                 break;
