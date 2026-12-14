@@ -4420,6 +4420,26 @@ public sealed partial class ShellView : UserControl
         await Task.Delay(600);
         await CaptureAsync(Path.Combine(dir, "13-empty-1028.png"));
 
+        // The home feed. The request this makes is the production one, to the site's own address; what answers it
+        // in a shot run is the harness, which serves the site's own saved page at that address. The workflow stamps
+        // the caption that says so on this file, so the frame cannot be read as the site answering from Windows.
+        try
+        {
+            Host?.AppWindow.ResizeClient(new Windows.Graphics.SizeInt32(1366, 768));
+            Root.Width = 1366;
+            Root.Height = 768;
+            ShowBrowse("home");
+            await Task.Delay(7000);
+            await CaptureAsync(Path.Combine(dir, "14-home-feed.png"));
+            var (homePane, _) = ScreenFor("home");
+            Diag.Log("shots: home feed url=" + homePane.Url + " rows=" + homePane.Rows.Count
+                     + " cards=" + homePane.Rows.Sum(r => r.Count));
+        }
+        catch (Exception ex)
+        {
+            Diag.Log("shots: home feed shot failed " + ex.GetType().Name + ": " + ex.Message);
+        }
+
         try
         {
             Host?.AppWindow.ResizeClient(new Windows.Graphics.SizeInt32(1366, 768));

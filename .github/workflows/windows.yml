@@ -241,6 +241,31 @@ jobs:
       - name: Publish app
         run: dotnet publish src/Downseed.App/Downseed.App.csproj -c Release -r win-x64 -p:Platform=x64 -o publish --nologo
 
+      - name: The site's own saved answers, at the site's own addresses
+        # The browse and home screens cannot be photographed without a site, and a Windows runner does not get one.
+        # So the harness redirects the host names at the network layer - a hosts entry and a local TLS server - and
+        # the app makes the request it makes in production, to the same address. No line of the app knows this
+        # exists; if one did, the still would stop proving anything about the path. The caption stamped on those
+        # stills afterwards says the page shown is a saved answer, and no report may read it as the site answering
+        # from a Windows runner: those are two different claims and only one of them is tested here.
+        shell: pwsh
+        run: |
+          $openssl = 'C:\Program Files\Git\usr\bin\openssl.exe'
+          & $openssl req -x509 -newkey rsa:2048 -nodes -keyout site-key.pem -out site-cert.pem -days 2 `
+              -subj '/CN=myseed.tv' -addext 'subjectAltName=DNS:myseed.tv,DNS:m.myseed.tv' 2>$null
+          if (-not (Test-Path site-cert.pem)) { throw 'no certificate was made' }
+          Import-Certificate -FilePath site-cert.pem -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
+          $hosts = Join-Path $env:SystemRoot 'System32\drivers\etc\hosts'
+          Add-Content -Path $hosts -Value "127.0.0.1 myseed.tv`r`n127.0.0.1 m.myseed.tv"
+          $server = Start-Process -FilePath python -PassThru -RedirectStandardOutput site-server.log -RedirectStandardError site-server.err `
+              -ArgumentList @('tools/site-server.py','--port','443','--fixtures','tests/Downseed.Site.Tests/Fixtures','--cert','site-cert.pem','--key','site-key.pem')
+          Set-Content -Path site-server.pid -Value $server.Id
+          Start-Sleep -Seconds 4
+          $probe = Invoke-WebRequest -Uri 'https://myseed.tv/main/' -UseBasicParsing
+          Write-Host ("saved answer at the site's own address: {0} bytes" -f $probe.RawContentLength)
+          $row = (Invoke-WebRequest -Uri 'https://myseed.tv/series/' -UseBasicParsing).RawContentLength
+          Write-Host ("second page: {0} bytes" -f $row)
+
       - name: The app photographs its own pages
         shell: pwsh
         run: |
@@ -254,12 +279,52 @@ jobs:
           Write-Host ("exit code: {0}" -f $p.ExitCode)
           Write-Host ("stills written: {0}" -f (Get-ChildItem $dir -Filter *.png).Count)
 
+      - name: The caption says what those two frames are
+        # On the image, not only in a message: anyone who finds the frame later, with nothing attached, has to be
+        # able to tell that the page in it is the site's saved answer and not the site. A caption line at the edge,
+        # not a watermark across the picture.
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          $dir = Join-Path $env:GITHUB_WORKSPACE 'shots\design'
+          $caption = "Saved answer: the site's own page of 2026-12-14, served locally by the harness - not a live site"
+          foreach ($name in @('14-home-feed.png')) {
+            $path = Join-Path $dir $name
+            if (-not (Test-Path $path)) { Write-Host ("no {0} to caption" -f $name); continue }
+            $image = [System.Drawing.Image]::FromFile($path)
+            $height = 26
+            $bitmap = New-Object System.Drawing.Bitmap $image.Width, ($image.Height + $height)
+            $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+            $graphics.Clear([System.Drawing.Color]::FromArgb(11,12,15))
+            $graphics.DrawImage($image, 0, 0, $image.Width, $image.Height)
+            $font = New-Object System.Drawing.Font 'Segoe UI', 10
+            $brush = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(200,200,205))
+            $graphics.DrawString($caption, $font, $brush, 12, ($image.Height + 6))
+            $graphics.Dispose(); $image.Dispose()
+            $bitmap.Save($path, [System.Drawing.Imaging.ImageFormat]::Png)
+            $bitmap.Dispose()
+            Write-Host ("captioned {0}" -f $name)
+          }
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: design-stills
           path: shots/design/*.png
           if-no-files-found: error
+
+      - name: The harness puts the runner back
+        if: always()
+        shell: pwsh
+        run: |
+          if (Test-Path site-server.pid) {
+            $id = Get-Content site-server.pid
+            Stop-Process -Id $id -ErrorAction SilentlyContinue
+          }
+          $hosts = Join-Path $env:SystemRoot 'System32\drivers\etc\hosts'
+          $kept = Get-Content $hosts | Where-Object { $_ -notmatch 'myseed\.tv' }
+          Set-Content -Path $hosts -Value $kept
+          if (Test-Path site-server.log) { Get-Content site-server.log | Select-Object -First 40 }
 
   package:
     # A build to try and nothing else: no live site, no screens, no registry, no release. The zip is what a person
