@@ -4527,8 +4527,16 @@ public sealed partial class ShellView : UserControl
                 stack.Children.Add(savedView);
                 BrowseHost.Children.Clear();
                 BrowseHost.Children.Add(stack);
+                // A capture of the whole feed, tall enough that no scrolling is involved: the pressed row is inside
+                // the frame by construction, so no BringIntoView or render timing can move it out. The frame's own
+                // size is written to the notes, because a still is only evidence with its dimensions beside it.
+                Root.Width = 1366;
+                Root.Height = 2400;
+                await Task.Delay(300);
                 await savedPane.LoadAsync(UrlOf("home"));
                 await Task.Delay(1500);
+                File.AppendAllText(Path.Combine(dir, "shots-notes.txt"),
+                    "feed frame size=" + Root.ActualWidth + "x" + Root.ActualHeight + Environment.NewLine);
                 var rows = savedPane.Rows.Count;
                 var cards = savedPane.Rows.Sum(r => r.Count);
                 File.AppendAllText(Path.Combine(dir, "shots-notes.txt"),
