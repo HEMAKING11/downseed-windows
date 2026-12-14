@@ -24,6 +24,21 @@ public class FormatTests
         => Assert.Equal("450 MB", Fmt.Size(471859200L, UiLanguage.English));
 
     [Fact]
+    public void AnArabicSizeKeepsItsUnitWithItsNumber()
+    {
+        // HIS INSTRUCTION, 30 Nov 2026 (Latin units) decides what the unit says; this decides where it sits.
+        // The isolate used to cover the number alone, so the unit became its own left-to-right run and an RTL
+        // line put it on the far side of the number - «GB 24.9» in the sidebar, and on the queue line a size
+        // reading «… الباقي 2.1 · 2:55 … · GB» with its GB stranded at the far end. One isolate over both keeps
+        // the pair together, so this asserts the whole token and not just the unit inside it.
+        Assert.Equal("\u2066" + "450 MB" + "\u2069", Fmt.Size(471859200L, UiLanguage.Arabic));
+        Assert.Equal("\u2066" + "12.0 MB/s" + "\u2069", Fmt.Speed(12_600_000, UiLanguage.Arabic));
+        // A left-to-right line has no reordering to guard against, so it gets no marks.
+        Assert.Equal("450 MB", Fmt.Size(471859200L, UiLanguage.English));
+        Assert.Equal("12.0 MB/s", Fmt.Speed(12_600_000, UiLanguage.English));
+    }
+
+    [Fact]
     public void UnknownSizeIsADash()
         => Assert.Equal("—", Fmt.Size(0, UiLanguage.Arabic));
 

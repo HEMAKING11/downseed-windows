@@ -65,14 +65,14 @@ public sealed partial class Text
         // said once.
         if (t.RemainingBytes > 0)
             parts.Add((IsArabic ? "الباقي " : "") + Fmt.Size(t.RemainingBytes, Language) + (IsArabic ? "" : " left"));
-        if (t.SpeedBytesPerSecond > 0) parts.Add(Fmt.Speed(t.SpeedBytesPerSecond, Language) + "/s");
+        if (t.SpeedBytesPerSecond > 0) parts.Add(Fmt.Speed(t.SpeedBytesPerSecond, Language));
         if (t.TimeLeft is { } left && left.TotalSeconds >= 1) parts.Add(Fmt.Clock(left));
         return string.Join(" · ", parts);
     }
 
     public string ActiveCount(int count, long bytesPerSecond)
     {
-        var rate = bytesPerSecond > 0 ? " · " + Fmt.Speed(bytesPerSecond, Language) + "/s" : "";
+        var rate = bytesPerSecond > 0 ? " · " + Fmt.Speed(bytesPerSecond, Language) : "";
         return ActiveWords(count) + rate;
     }
 
@@ -776,6 +776,22 @@ public static class Fmt
     public static string Size(long bytes, UiLanguage lang)
     {
         if (bytes <= 0) return "—";
+        return Token(Split(bytes), lang);
+    }
+
+    /// <summary>The rate, unit and slash together: «12.0 MB/s».</summary>
+    public static string Speed(double bytesPerSecond, UiLanguage lang)
+    {
+        if (bytesPerSecond < 1) return "";
+        return Token(Split((long)bytesPerSecond) + "/s", lang);
+    }
+
+    /// <summary>
+    /// A byte count as a number and a Latin unit. The units stay Latin in both languages: his rule, and it was
+    /// already learned once - they were turned into «ميجا» and «جيجا» and he had them put back.
+    /// </summary>
+    private static string Split(long bytes)
+    {
         double b = bytes;
         string unit;
         double value;
@@ -783,20 +799,19 @@ public static class Fmt
         else if (b >= 1024d * 1024) { value = b / (1024d * 1024); unit = "MB"; }
         else { value = b / 1024d; unit = "KB"; }
         var num = value >= 100 ? value.ToString("0", Inv) : value.ToString("0.0", Inv);
-        // The units stay Latin in both languages. His rule, and it was already learned once: the units were turned
-        // into «ميجا» and «جيجا» and he had them put back - MB, GB, MB/s everywhere, even in an Arabic screen.
-        // Arabic only: the number is isolated (LRI … PDI) so it keeps its place beside its unit whatever its value.
-        // Without it a plain integer and a decimal number landed on opposite sides of the unit in an RTL line -
-        // «305 ميجا» on one row and «1.2 جيجا» on the next, for the same field - so the decimal one read as though
-        // the unit came first. A left-to-right line has no such reordering and needs no marks.
-        return lang == UiLanguage.Arabic ? "\u2066" + num + "\u2069 " + unit : num + " " + unit;
+        return num + " " + unit;
     }
 
-    public static string Speed(double bytesPerSecond, UiLanguage lang)
-    {
-        if (bytesPerSecond < 1) return "";
-        return Size((long)bytesPerSecond, lang);
-    }
+    /// <summary>
+    /// In an Arabic line the whole token is isolated (LRI … PDI), number and unit together. Isolating the number
+    /// alone is what let the two come apart: the unit sat outside the isolate as its own left-to-right run, so an
+    /// RTL line placed it on the far side of the number and then further left than the pieces after it. On the
+    /// queue line the size read «… الباقي 2.1 · 2:55 … · GB» with its GB stranded at the far end of the line, and
+    /// the free-space line read «GB 24.9». One isolate around «2.1 GB» keeps the pair reading as one size. A
+    /// left-to-right line has no such reordering and gets no marks.
+    /// </summary>
+    private static string Token(string body, UiLanguage lang)
+        => lang == UiLanguage.Arabic ? "\u2066" + body + "\u2069" : body;
 
     public static string Eta(TimeSpan? remaining, UiLanguage lang)
     {

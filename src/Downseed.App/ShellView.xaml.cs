@@ -4303,6 +4303,16 @@ public sealed partial class ShellView : UserControl
         await Task.Delay(400);
         await CaptureAsync(Path.Combine(dir, "06-downloads-en.png"));
 
+        // The English screen with rows, not only the empty one. Units, the queue line and the rate are the three
+        // pieces that read differently in the other direction, and an empty page shows none of them - so the
+        // English side of a bidi change had no still to be checked against.
+        _rows.Clear();
+        SeedStates();
+        await Task.Delay(900);
+        await CaptureAsync(Path.Combine(dir, "07-downloads-en-states.png"));
+        _rows.Clear();
+        RefreshEmptyState();
+
         // Twenty rows: the pitch and the columns are the point, at the design width and at a small window.
         _text = new Text(UiLanguage.Arabic);
         ApplyLanguage();
