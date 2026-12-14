@@ -821,8 +821,12 @@ FIXTURES = [
      r'\2'),
     ("reason sentence removed", "C6 reason sentence", CATALOGUE,
      r'^\s*"reason\.save_path_blocked"\s*=>.*\n', ""),
-    ("note value dropped", "C7 note values", "src/Downseed.Engine/DownloadManager.cs",
-     r'\("why", e\.Message\), \("folder", job\.DestDir\)', '"why", e.Message'),
+    # Anchored on SetNote's signature, not on a call site: the call sites move whenever the site path is
+    # edited, and a fixture that follows them turns a product change into a gate failure. This plants a
+    # call that is missing a value the sentence carries, inside a method that must exist.
+    ("note value dropped", "C7 note values", "src/Downseed.Engine/Job.cs",
+     r'(public void SetNote\(string code, Arabic\.Phrase phrase\)\n\s*\{\n)',
+     '\\1        Arabic.Say("part_delete_failed", ("why", "x"));\n'),
     # Anchored on the property's own signature, not on one of its arms: the arms move whenever a row state is
     # added or reworded, and a fixture that follows them turns a product change into a gate failure.
     ("row action without a map", "A4 action maps", "src/Downseed.Core/DownloadRowVm.cs",
