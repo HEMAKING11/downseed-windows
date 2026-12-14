@@ -8,6 +8,12 @@ public enum IntegrityVerdict
     NotChecked,
     /// <summary>Provably short, or not media at all. The only verdict that stops a file.</summary>
     Bad,
+    /// <summary>
+    /// The container is one this check does not know, and every chunk's hash matched on the readback. Not a container
+    /// verdict at all: it is what the row records when the only evidence it has is the checksum, and it is a value in
+    /// its own right so a window can treat it as verified without being told a container was walked.
+    /// </summary>
+    ChecksumOk,
 }
 
 public sealed record IntegrityResult(IntegrityVerdict Verdict, string ReasonCode, string Detail)

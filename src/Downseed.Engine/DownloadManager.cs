@@ -2439,12 +2439,54 @@ public sealed class DownloadManager : IDownloadEngine
         if (verdict.Verdict == IntegrityVerdict.Bad)
             throw new BadCopyException(verdict.ReasonCode, Sniff.ArabicCause(verdict.ReasonCode, verdict.Detail));
 
-        job.Integrity = verdict.Verdict == IntegrityVerdict.StructureOk
-            ? (hashed ? "structure_and_checksum_ok" : "structure_ok")
-            : "not_checked";
+        // An unknown container with every chunk's hash matched is not "not checked": the readback checked every byte
+        // against what was written, and a row that says otherwise hides the only evidence it has.
+        var overall = verdict.Verdict == IntegrityVerdict.StructureOk
+            ? IntegrityVerdict.StructureOk
+            : hashed ? IntegrityVerdict.ChecksumOk : IntegrityVerdict.NotChecked;
+        job.Integrity = overall switch
+        {
+            IntegrityVerdict.StructureOk => hashed ? "structure_and_checksum_ok" : "structure_ok",
+            IntegrityVerdict.ChecksumOk => "checksum_ok",
+            _ => "not_checked",
+        };
+
+        // What the file looks like from its two ends, logged and never shown to the person: the site ships mp4, mkv,
+        // avi and zip, and a signature that matches none of them is not a fault - the row stays Done and says nothing.
+        Diag(job, "signature", "head " + SignatureAt(path, fromEnd: false) + ", tail " + SignatureAt(path, fromEnd: true));
         if (verdict.Verdict == IntegrityVerdict.StructureOk) verified.Add("structure");
         if (hashed) verified.Add("readback");
         job.Verified = string.Join(",", verified);
+    }
+
+    /// <summary>
+    /// The container a file's first or last bytes look like, for the log only. Four families is what the site serves;
+    /// anything else comes back as "unknown", which is an answer and not a problem.
+    /// </summary>
+    private static string SignatureAt(string path, bool fromEnd)
+    {
+        try
+        {
+            using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 16);
+            var head = new byte[16];
+            if (fromEnd)
+            {
+                if (fs.Length < head.Length) return "too_short";
+                fs.Seek(-head.Length, SeekOrigin.End);
+            }
+            int n = fs.Read(head, 0, head.Length);
+            if (n < 4) return "too_short";
+            if (head[0] == 0x1A && head[1] == 0x45 && head[2] == 0xDF && head[3] == 0xA3) return "mkv";
+            if (head[0] == 0x50 && head[1] == 0x4B && head[2] == 0x03 && head[3] == 0x04) return "zip";
+            if (head[0] == 0x52 && head[1] == 0x49 && head[2] == 0x46 && head[3] == 0x46) return "avi";
+            if (n >= 12 && head[4] == 0x66 && head[5] == 0x74 && head[6] == 0x79 && head[7] == 0x70) return "mp4";
+            if (n >= 8 && head[4] == 0x6D && head[5] == 0x6F && head[6] == 0x6F && head[7] == 0x76) return "mp4";
+            return "unknown";
+        }
+        catch (Exception)
+        {
+            return "unreadable";
+        }
     }
 
     /// <summary>Read the assembled file once and compare each chunk with the hash kept while it was written.</summary>
