@@ -31,8 +31,8 @@ screenshot and uploads both as the `downseed-win-x64` artifact.
 
 `installer/downseed.iss` (Inno Setup 6) turns the self-contained publish folder into
 `DownseedSetup-<version>.exe`: a per-user install with no admin prompt, a Start Menu shortcut, an uninstall
-entry and an uninstaller. The `build` job makes it, then installs it silently, starts the installed copy,
-closes it and uninstalls it, and fails on anything left behind. Why an installer and not MSIX, and what the
+entry and an uninstaller. The `build` and `package` jobs both make it, then install it silently, start the
+installed copy, close it and uninstall it, and fail on anything left behind. Why an installer and not MSIX, and what the
 SmartScreen warning means for a new user: [docs/INSTALLER.md](docs/INSTALLER.md).
 
 ## Screenshot mode
