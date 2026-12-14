@@ -104,8 +104,11 @@ public sealed class DiagnosticsTests
         var ended = await WaitFor(manager, row.Id, r => r.State is DownloadState.Failed or DownloadState.Paused or DownloadState.Done, 60);
 
         Assert.Equal(DownloadState.Failed, ended.State);
-        Assert.Equal("no_bytes", ended.ReasonCode);
-        Assert.Contains("403", ended.ReasonArabic);
+        // A 403 that survives every fresh link now ends with its own sentence rather than "three attempts and no
+        // byte": everything was tried, the site is still refusing, and the person can act on that. The sentence
+        // carries no count and no status on purpose - a number would go stale the first time the budget changes.
+        Assert.Equal("refused_after_refresh", ended.ReasonCode);
+        Assert.Contains("جرّب تاني بعد شوية", ended.ReasonArabic);
     }
 
     [Fact]

@@ -135,6 +135,10 @@ public static class Arabic
         ["no_file"] = "لا يوجد ملف بهذا الرابط",
         ["refused_expired"] = "رفض الموقع الطلب (HTTP {code})؛ غالبًا انتهت صلاحية الرابط",
         ["refused_fresh"] = "رفض الموقع الطلب (HTTP {code}) حتى بعد رابط جديد",
+        // The ending after every fresh link has been refused. No number in it on purpose: a count would be wrong the
+        // first time the budget changes, and the person does not need the count - they need to know that everything
+        // was tried and the site is still refusing.
+        ["refused_after_refresh"] = "السيرفر فضل يرفض الطلب حتى بعد تجديد الرابط. جرّب تاني بعد شوية.",
         ["refused"] = "رفض الموقع الطلب؛ غالبًا انتهت صلاحية الرابط",
         ["refused_pasted"] = "رفض الموقع الرابط",
         ["link_passes_spent"] = "رفض الخادم الرابط 5 مرات؛ لم يتم تحميل أي شيء",

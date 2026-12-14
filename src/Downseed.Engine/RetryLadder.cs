@@ -29,7 +29,13 @@ public static class RetryLadder
 
     public const double Jitter = 0.2;
     public const int MaxAutoRetries = 3;
-    public const int MaxRefreshes = 3;
+    /// <summary>
+    /// Fresh links asked of the page before a row that keeps being refused stops. Four, not three: a refusal is
+    /// usually an expired signature or a mirror refusing this session, and a fresh link or another server can
+    /// fix either - so it gets the room. A 404/410 does not spend this budget at all: it ends on its second
+    /// answer (see DownloadManager's zero-byte block), because a file that is not there does not appear.
+    /// </summary>
+    public const int MaxRefreshes = 4;
     public const int MaxLinkPasses = 5;
     /// <summary>A job may drop this many times in total before it stops with its bytes kept.</summary>
     public const int MaxDropsPerJob = 40;

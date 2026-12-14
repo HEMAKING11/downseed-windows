@@ -2928,6 +2928,23 @@ public sealed class DownloadManager : IDownloadEngine
                     SaveNow(flush: true);
                     return;
                 }
+                // A page-bound row whose fresh links were all refused is not a row that never got a byte: the
+                // server is refusing this client, and the sentence has to say that rather than "no byte arrived".
+                // It ends here only once the refresh budget is spent, so four fresh addresses were tried first.
+                if (e is RefusedException refusedSpent && pageRowWithResolver
+                    && job.Refreshes >= RetryLadder.MaxRefreshes)
+                {
+                    job.State = DownloadState.Failed;
+                    job.NoteWhy = why;
+                    job.SetNote("refused_after_refresh", Arabic.Say("refused_after_refresh"));
+                    job.UserPaused = false;
+                    job.AutoAt = default;
+                    job.RetryAt = default;
+                    Diag(job, "gave-up", "the server refused every fresh link: " + why);
+                    Notify(job);
+                    SaveNow(flush: true);
+                    return;
+                }
                 StopNoBytes(job, why);
                 return;
             }
@@ -3236,7 +3253,9 @@ public sealed class DownloadManager : IDownloadEngine
     /// </summary>
     private static bool IsMirrorGone(EngineException e) => e switch
     {
-        RefusedException { Status: 404 or 410 } => true,
+        // 403 as well: a refusal is a reason to leave this server, and the page usually lists another one. It is
+        // tried before any refresh is spent, because a different server may not refuse at all.
+        RefusedException { Status: 403 or 404 or 410 } => true,
         BadCopyException { Code: "html_page" or "json" or "text" } => true,
         _ => false,
     };

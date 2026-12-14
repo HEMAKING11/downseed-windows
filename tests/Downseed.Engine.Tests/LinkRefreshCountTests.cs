@@ -78,6 +78,69 @@ public sealed class LinkRefreshCountTests
         Assert.Equal("file_gone_404", end.ReasonCode);
     }
 
+    [Fact]
+    public async Task A_host_that_answers_403_every_time_spends_the_refresh_budget_and_then_says_it_refused()
+    {
+        // The other ladder: a refusal is not a missing file. It gets the mirror walk first (there is no other
+        // server here, so that ends at once) and then four fresh links, and only then does the row stop.
+        var body = TestMedia.Mp4(mediaBytes: 1024 * 1024);
+        await using var server = new FakeFileServer(body) { RefuseWithStatus = 403, RefuseCount = int.MaxValue };
+        var folder = TestFolders.New("refresh-403");
+        var queue = Path.Combine(folder, "queue.json");
+        await using var manager = new DownloadManager(new EngineSettings { Folder = folder, QueueFile = queue }, queue);
+        var resolver = new FreshEveryTime(n => server.UrlFor($"dl/tok-refused-{n:D6}/movie.mp4"));
+        manager.SetLinkResolver(resolver);
+        // The ladder's waits are sat through in a test's own time: the engine reads its clock from here.
+        using var warp = new Warp(manager, secondsPerStep: 1.0);
+        await manager.StartAsync();
+
+        var row = await manager.AddAsync(new DownloadRequest
+        {
+            Url = server.UrlFor("dl/tok-first-000000000/movie.mp4"),
+            PageUrl = server.UrlFor("page/episode"), Quality = "720p", Title = "movie.mp4", Folder = folder,
+        });
+        var end = await WaitFor(manager, row.Id, r => r.State is DownloadState.Failed or DownloadState.Paused, 120);
+
+        Console.WriteLine($"[count] 403 every time: resolver calls {resolver.Calls}, network requests {server.Requests},"
+            + $" end {end.State}/{end.ReasonCode}, status {end.HttpStatus}, sentence {end.ReasonArabic}");
+        Assert.Equal(4, resolver.Calls);
+        Assert.Equal(5, server.Requests);
+        Assert.Equal(DownloadState.Failed, end.State);
+        Assert.Equal("refused_after_refresh", end.ReasonCode);
+        Assert.Equal("السيرفر فضل يرفض الطلب حتى بعد تجديد الرابط. جرّب تاني بعد شوية.", end.ReasonArabic);
+    }
+
+    /// <summary>
+    /// A clock the test can jump, so a ladder wait does not have to be sat through: the engine reads its time from
+    /// here and nothing else about the run changes. Same shape as the one in CeilingTests.
+    /// </summary>
+    private sealed class Warp : IDisposable
+    {
+        private readonly CancellationTokenSource _cts = new();
+        private readonly Task _task;
+        private long _milli;
+        private readonly DateTimeOffset _start = DateTimeOffset.Now;
+
+        public Warp(DownloadManager manager, double secondsPerStep, int stepMs = 10)
+        {
+            manager.Clock = () => _start.AddMilliseconds(Interlocked.Read(ref _milli));
+            _task = Task.Run(async () =>
+            {
+                while (!_cts.IsCancellationRequested)
+                {
+                    await Task.Delay(stepMs).ConfigureAwait(false);
+                    Interlocked.Add(ref _milli, (long)(secondsPerStep * 1000.0 * stepMs / 10.0));
+                }
+            });
+        }
+
+        public void Dispose()
+        {
+            _cts.Cancel();
+            try { _task.Wait(2000); } catch (AggregateException) { }
+        }
+    }
+
     /// <summary>A resolver that never runs out of fresh addresses.</summary>
     private sealed class FreshEveryTime : ILinkResolver
     {
