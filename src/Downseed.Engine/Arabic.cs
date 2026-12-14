@@ -124,7 +124,7 @@ public static class Arabic
         ["stale_part"] = "متوقف: الجزء المؤقت يخص نسخة أقدم من الملف؛ البايتات محفوظة",
         ["size_mismatch"] = "متوقف: عدد البايتات على القرص ({got}) لا يطابق الطول الذي ذكره الخادم ({want})؛ التحميل محفوظ",
         ["short_chunks"] = "متوقف: أجزاء من الملف لم تصل كاملة؛ البايتات محفوظة، ويعيد المحاولة",
-        ["restore_missing"] = "تعذّر استرجاعه: ملف الجزء المؤقت غير موجود ({path})",
+        ["restore_missing"] = "تعذّر استرجاعه: ملف الجزء المؤقت مش موجود في {folder}؛ نزّله تاني",
         ["changed_at_end"] = "متوقف: تغيّر الملف على الخادم قبل نهايته؛ البايتات هي النسخة القديمة",
         ["changed_at_end_twice"] = "متوقف: تغيّر الملف مرتين، فالبرنامج يتوقف بدلًا من تنزيله ثالثة",
         ["same_file_unconfirmed"] = "متوقف: لم يتأكد أن الرابط الجديد هو نفس الملف؛ البايتات محفوظة",
@@ -133,6 +133,7 @@ public static class Arabic
         ["page_unreadable"] = "تعذّر قراءة الصفحة التي تحمل الرابط؛ البرنامج يعيد المحاولة",
         ["no_link"] = "متوقف: الصفحة لا تحمل رابط تحميل بعد؛ والبرنامج يسألها من جديد تلقائيًا",
         ["no_file"] = "لا يوجد ملف بهذا الرابط",
+        ["quality_gone"] = "الصفحة مش بتعرض سيرفر للجودة دي، فمفيش لينك تنزّله منها",
         ["refused_expired"] = "رفض الموقع الطلب (HTTP {code})؛ غالبًا انتهت صلاحية الرابط",
         ["refused_fresh"] = "رفض الموقع الطلب (HTTP {code}) حتى بعد رابط جديد",
         // The ending after every fresh link has been refused. No number in it on purpose: a count would be wrong the
@@ -140,14 +141,14 @@ public static class Arabic
         // was tried and the site is still refusing.
         ["refused_after_refresh"] = "السيرفر رفض الطلب حتى بعد تجديد الرابط. ممكن اللينك يكون قديم، أو الملف اتشال، أو الموقع بيمنع التحميل من مكانك.",
         ["refused"] = "رفض الموقع الطلب؛ غالبًا انتهت صلاحية الرابط",
-        ["refused_pasted"] = "رفض الموقع الرابط",
-        ["link_passes_spent"] = "رفض الخادم الرابط 5 مرات؛ لم يتم تحميل أي شيء",
+        ["refused_pasted"] = "رفض الموقع الرابط (HTTP {code})",
+        ["link_passes_spent"] = "رفض الخادم الرابط {times} مرات؛ لم يتم تحميل أي شيء",
         ["link_passes_paused"] =
-            "متوقف مؤقتًا: رفض الموقع هذا الرابط 5 مرات؛ ما تم تحميله محفوظ؛ «استئناف» يطلب رابطًا جديدًا",
+            "متوقف مؤقتًا: رفض الموقع هذا الرابط {times} مرات؛ ما تم تحميله محفوظ؛ «استئناف» يطلب رابطًا جديدًا",
 
         // ---- the host, the line, the ladder ---------------------------------------------------
         ["host_breaker"] = "رفض الخادم خمسة طلبات في دقيقة؛ بقية التحميلات تكمل، وهذا ينتظر",
-        ["ceiling_spent"] = "استُنفدت كل درجات الانتظار والرابط ما زال يرفض؛ البايتات محفوظة",
+        ["ceiling_spent"] = "استُنفدت كل درجات الانتظار ومفيش بايت جديد وصل؛ البايتات محفوظة",
         ["busy"] = "الموقع يرفض الطلبات الآن؛ يعيد المحاولة تلقائيًا بعد لحظات",
         ["host_busy_parked"] = "متوقف مؤقتًا: رفض الموقع خمسة طلبات في دقيقة دون أن ينزل بايت؛ بقية التحميلات مستمرة، وهذا يعيد المحاولة وحده بعد دقائق",
         ["host_busy_soon"] = "الموقع يرفض الطلبات الآن؛ يعيد المحاولة تلقائيًا بعد ثوانٍ والبقية مستمرة",
@@ -186,7 +187,7 @@ public static class Arabic
         ["file_locked"] = "برنامج آخر يستخدم هذا الملف. أغلقه",
         ["held"] = "متوقف: الملف مستخدم في برنامج آخر ولم يُفحص بعد؛ البايتات محفوظة، ويعيد المحاولة تلقائيًا",
         ["unreadable"] = "الملف غير مقروء فحُفظ جانبًا",
-        ["part_delete_failed"] = "تعذّر حذف الملف المؤقت ({why})؛ التحميل أُلغي وبايتاته ما زالت في {folder}، ويمكن حذفها يدويًا",
+        ["part_delete_failed"] = "التحميل أُلغي، وبايتاته لسه في {folder} ومقدرناش نمسحها؛ امسحها بنفسك",
         ["file_gone"] = "لم يعد ملف هذا التحميل موجودًا",
         ["state_broken"] = "تعذّرت قراءة قائمة التحميلات المحفوظة؛ حُفظت جانبًا ولم يضع منها شيء",
         ["newer_state"] = "القائمة محفوظة من إصدار أحدث من البرنامج؛ لم نلمسها، ولن نحفظ قائمتنا فوقها.",
@@ -238,4 +239,33 @@ public static class Arabic
     /// the one place an empty answer would hide.
     /// </summary>
     public static bool Has(string code) => !string.IsNullOrEmpty(code) && Catalogue.ContainsKey(code);
+
+    /// <summary>Every code this catalogue can say, so a gate can walk them all instead of a person remembering them.</summary>
+    public static IEnumerable<string> Codes => Catalogue.Keys;
+
+    /// <summary>
+    /// A failure's cause as a person reads it. An internal code is not a cause: "no_link" in the middle of a
+    /// sentence is the engine talking to itself, and nobody can act on it. A code that has a sentence of its own
+    /// uses it, a message that reads as words is kept, and anything else says plainly that the answer was not one
+    /// the app expected - never the identifier.
+    /// </summary>
+    public static string CauseOf(string code, string message)
+    {
+        // A sentence with a placeholder in it cannot be handed over as a finished cause: it would reach the row as
+        // "the file moved from {from} to {to}". Only a sentence that is whole on its own is used here.
+        if (Has(code) && !Catalogue[code].Contains('{')) return Sentence(code);
+        if (message.Length > 0 && !LooksLikeACode(message)) return message;
+        return "رد غير متوقع من السيرفر";
+    }
+
+    /// <summary>True for a word the engine made up (lower case, digits and underscores), never for a sentence.</summary>
+    public static bool LooksLikeACode(string text)
+    {
+        if (string.IsNullOrEmpty(text) || !text.Contains('_')) return false;
+        foreach (var c in text)
+        {
+            if (!(char.IsLower(c) || char.IsDigit(c) || c == '_')) return false;
+        }
+        return true;
+    }
 }

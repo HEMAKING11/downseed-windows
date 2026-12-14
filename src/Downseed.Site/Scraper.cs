@@ -44,10 +44,11 @@ public sealed record ScanResult(
     public IReadOnlyList<MirrorLink> Mirrors { get; init; } = Array.Empty<MirrorLink>();
 }
 
-public sealed record ScanOutcome(bool Ok, ScanResult? Result, string Message, SiteFailureKind Kind, bool Transient)
+public sealed record ScanOutcome(bool Ok, ScanResult? Result, string Message, SiteFailureKind Kind, bool Transient, bool Challenged = false)
 {
     public static ScanOutcome Success(ScanResult result) => new(true, result, "", SiteFailureKind.None, false);
-    public static ScanOutcome Fail(string message, SiteFailureKind kind, bool transient = false) => new(false, null, message, kind, transient);
+    public static ScanOutcome Fail(string message, SiteFailureKind kind, bool transient = false, bool challenged = false)
+        => new(false, null, message, kind, transient, challenged);
 }
 
 /// <summary>
@@ -102,7 +103,7 @@ public sealed class Scraper
             }
 
             if (response.Truncated) return ScanOutcome.Fail("the page did not arrive whole", SiteFailureKind.MarkupChanged);
-            if (Fetcher.LooksLikeChallenge(response)) return ScanOutcome.Fail("blocked by the site's anti-bot challenge", SiteFailureKind.Refused);
+            if (Fetcher.LooksLikeChallenge(response)) return ScanOutcome.Fail("blocked by the site's anti-bot challenge", SiteFailureKind.Refused, challenged: true);
             if (response.Status == 404) return ScanOutcome.Fail("page not found (404)", SiteFailureKind.NotFound);
             if (response.Status != 200) return ScanOutcome.Fail("server returned status " + response.Status, KindOf(response.Status));
 
@@ -132,7 +133,7 @@ public sealed class Scraper
             _http.SetReferer(UrlUtils.BaseUrl(pageUrl) + "/");
             var qualityResponse = await _fetch.BoundedGetAsync(qualityPage, true, ct).ConfigureAwait(false);
             if (qualityResponse.Truncated) return ScanOutcome.Fail("the quality page did not arrive whole", SiteFailureKind.MarkupChanged);
-            if (Fetcher.LooksLikeChallenge(qualityResponse)) return ScanOutcome.Fail("blocked by the site's anti-bot challenge on the quality page", SiteFailureKind.Refused);
+            if (Fetcher.LooksLikeChallenge(qualityResponse)) return ScanOutcome.Fail("blocked by the site's anti-bot challenge on the quality page", SiteFailureKind.Refused, challenged: true);
 
             // Same rule one page down: a quality page that answers with the file has answered.
             if (Fetcher.ReadAsPage(qualityResponse) is { } notQuality)
@@ -208,7 +209,7 @@ public sealed class Scraper
         }
         catch (SiteHttpException ex)
         {
-            return ScanOutcome.Fail(ex.Message, ex.Kind, transient: ex.Kind is SiteFailureKind.Timeout or SiteFailureKind.NoConnection);
+            return ScanOutcome.Fail(ex.Message, ex.Kind, transient: ex.Kind is SiteFailureKind.Timeout or SiteFailureKind.NoConnection, challenged: ex.Challenged);
         }
         catch (PageTooDeepException)
         {
@@ -330,6 +331,27 @@ public sealed class Scraper
         if (MirrorCount(page, quality) == 0)
             return MirrorResult.Exhausted("the page offered no mirror for " + Label(quality));
         return await NextMirrorResultAsync(page, quality, Array.Empty<string>(), ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// What one walk's ending means for the row, decided here so the answer is the same at every door into it and can
+    /// be tested without a network. Three endings are three different sentences, and the difference matters: a page
+    /// that lists no server for the quality is not a page whose servers were all tried, and neither of them is "the
+    /// page carries no download link" - the page carries links, and the row must not say otherwise.
+    /// </summary>
+    public static LinkLookup LinkFrom(MirrorResult walked, ScanResult page, string quality)
+    {
+        if (MirrorCount(page, quality) == 0)
+            return LinkLookup.QualityGone("the page lists no server for " + Label(quality));
+        return walked.Outcome switch
+        {
+            MirrorOutcome.Found when walked.Offer is not null => LinkLookup.Found(walked.Offer.DirectUrl),
+            MirrorOutcome.Exhausted => LinkLookup.MirrorsExhausted(walked.Message),
+            // A gate is neither a missing link nor an unreadable page: it is the answer, and it carries the address a
+            // person would open. Reporting it as unreadable would send the row round the retry ladder for nothing.
+            MirrorOutcome.NeedsThePerson => LinkLookup.Manual(walked.ManualUrl, walked.ManualLabel, walked.Message),
+            _ => LinkLookup.Unreadable(walked.Message),
+        };
     }
 
     public static int MirrorCount(ScanResult page, string quality)

@@ -621,7 +621,7 @@ public sealed class DownloadManager : IDownloadEngine
         if (job.RestoreFailed)
         {
             job.State = DownloadState.Failed;
-            job.SetNote("restore_missing", Arabic.Say("restore_missing", ("path", job.PartPath)));
+            job.SetNote("restore_missing", Arabic.Say("restore_missing", ("folder", job.DestDir)));
             job.NoteWhy = job.PartPath;
             // The part this row needs is not on the disk, so the number goes with it: a record that kept it
             // would let a later build promise a continuation from a file that is not there.
@@ -1059,11 +1059,11 @@ public sealed class DownloadManager : IDownloadEngine
             {
                 // The bytes are still there, so say that the file could not be removed rather than pretending it
                 // was: the next run overwrites it from the start anyway.
-                job.SetNote("part_delete_failed", Arabic.Say("part_delete_failed", ("why", e.Message), ("folder", job.DestDir)));
+                job.SetNote("part_delete_failed", Arabic.Say("part_delete_failed", ("folder", job.DestDir)));
                 job.NoteWhy = e.Message;
                 Notify(job);
                 return new RestartResult(false, "part_delete_failed",
-                    Arabic.Sentence("part_delete_failed", ("why", e.Message), ("folder", job.DestDir)), false, e.GetType().Name);
+                    Arabic.Sentence("part_delete_failed", ("folder", job.DestDir)), false, e.GetType().Name);
             }
             Diag(job, "retarget", "restart: started over, the bytes on the disk were removed");
             Notify(job);
@@ -1324,7 +1324,7 @@ public sealed class DownloadManager : IDownloadEngine
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             // Surfaced, not swallowed: the person can delete it, but only if he is told it is there.
-                job.SetNote("part_delete_failed", Arabic.Say("part_delete_failed", ("why", e.Message), ("folder", job.DestDir)));
+                job.SetNote("part_delete_failed", Arabic.Say("part_delete_failed", ("folder", job.DestDir)));
                 job.NoteWhy = e.Message;
             Notify(job);
         }
@@ -2867,6 +2867,10 @@ public sealed class DownloadManager : IDownloadEngine
         // Whatever happens below, this row is not using the probe turn any more. Only a busy answer keeps it,
         // because the row that was told to wait is still the one that will ask next.
         if (e is not BusyException) _breaker.ReleaseProbeIfHeld(HostOf(job.Url), job.Id);
+        // A refusal is remembered even when the walk it starts ends somewhere else. A page whose fresh links were
+        // all refused and then had no link left to hand over ends on a no-link answer, and that answer must not
+        // become "the link does not work": the site refused every address it gave, and the ending has to say so.
+        if (e is RefusedException refusedHere) job.LastRefusalCode = refusedHere.Status;
         // A failure that lands while the person is stopping the row is the stop, not a failure: the bytes stay,
         // the row says paused, and nothing is put on the ladder.
         if (job.State == DownloadState.Pausing || job.StopCause == StopCause.User)
@@ -2939,6 +2943,26 @@ public sealed class DownloadManager : IDownloadEngine
         {
             job.ZeroByteAttempts++;
             Diag(job, "no-byte", "attempt " + job.ZeroByteAttempts + " produced nothing");
+            // The page's own list answered for this quality: it lists no server for it, or every server it lists was
+            // walked. Neither answer can differ on a second attempt, so the row ends here with it instead of spending
+            // three attempts and then telling the person the page carries no download link.
+            if (e is NoLinkException spent && spent.Code is "quality_gone" or "mirrors_exhausted")
+            {
+                job.State = DownloadState.Failed;
+                job.NoteWhy = spent.Why;
+                // The sentence for "every server was tried" already exists and is the same news here.
+                if (spent.Code == "mirrors_exhausted")
+                    job.SetNote("all_mirrors_tried", Arabic.Say("all_mirrors_tried", ("tried", job.TriedHosts.Count.ToString(System.Globalization.CultureInfo.InvariantCulture))));
+                else
+                    job.SetNote("quality_gone");
+                job.UserPaused = false;
+                job.AutoAt = default;
+                job.RetryAt = default;
+                Diag(job, "gave-up", "the page's own list answered for this quality: " + spent.Why);
+                Notify(job);
+                SaveNow(flush: true);
+                return;
+            }
             // 404 and 410 say the object is not there: the file is missing at this quality, not late. One fresh
             // address is still worth asking the page for - it may have re-signed the link - and after that the answer
             // is the answer: the check below (LastGoneUrl) stops a second round on the same file, which is what made
@@ -2964,8 +2988,11 @@ public sealed class DownloadManager : IDownloadEngine
             // spend its next refresh - but only while the page has not already handed back the address that failed. A
             // fresh link that is the same address must not be asked again, and letting the refresh happen before that
             // check turned "asked once" into "asked three times" on the runner.
+            // A page that lists no server for this quality, or whose every server was walked, is not asking for a
+            // fresh link: spending the refresh budget on it would be three more walks that cannot differ.
+            bool spentQuality = e is NoLinkException { Code: "quality_gone" or "mirrors_exhausted" };
             bool canStillRefresh = pageRowWithResolver && job.Refreshes < RetryLadder.MaxRefreshes
-                                   && (e is RefusedException || e is NoLinkException)
+                                   && (e is RefusedException || e is NoLinkException) && !spentQuality
                                    && job.LastGoneUrl.Length == 0;
             if (!canStillRefresh && (gone || job.ZeroByteAttempts >= 3))
             {
@@ -2975,7 +3002,8 @@ public sealed class DownloadManager : IDownloadEngine
                 {
                     RefusedException r => "HTTP " + r.Status,
                     BusyException b => "HTTP " + b.Status,
-                    _ => e.Code.Length > 0 ? e.Code : e.Message,
+                    // Never the bare code: an identifier inside a sentence is the engine talking to itself.
+                    _ => Arabic.CauseOf(e.Code, e.Message),
                 };
                 // The terminal "file is gone" code is the shell's cue to offer another quality, so it is
                 // narrow: a real 404/410 on a row that has an episode page and a resolver, after its one
@@ -3009,6 +3037,35 @@ public sealed class DownloadManager : IDownloadEngine
                     job.AutoAt = default;
                     job.RetryAt = default;
                     Diag(job, "gave-up", "the server refused every fresh link: " + why);
+                    Notify(job);
+                    SaveNow(flush: true);
+                    return;
+                }
+                // A refusal is the site's answer about this address, and it is not "the link does not work". A
+                // pasted link answered 403 sends the person to replace an address that is fine; a 404 is the site
+                // saying the object is not there at all. Each one gets the sentence that is true, with the status
+                // the server actually gave, so the next step matches what happened instead of blaming the link.
+                int answeredStatus = e switch
+                {
+                    RefusedException answered => answered.Status,
+                    // The page ran out of links after refusing the ones it gave: the refusal is still the cause.
+                    NoLinkException when job.LastRefusalCode is 400 or 401 or 403 => job.LastRefusalCode,
+                    _ => 0,
+                };
+                if (answeredStatus != 0)
+                {
+                    string answeredWhy = "HTTP " + answeredStatus.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    string answeredCode = answeredStatus is 404 or 410
+                        ? "no_file"
+                        : string.IsNullOrEmpty(job.PageUrl) ? "refused_pasted" : "refused_fresh";
+                    job.State = DownloadState.Failed;
+                    job.NoteWhy = answeredWhy;
+                    if (answeredCode == "no_file") job.SetNote(answeredCode);
+                    else job.SetNote(answeredCode, Arabic.Say(answeredCode, ("code", answeredWhy)));
+                    job.UserPaused = false;
+                    job.AutoAt = default;
+                    job.RetryAt = default;
+                    Diag(job, "gave-up", "the server answered " + answeredWhy + "; the row stops with that answer, not as a dead link");
                     Notify(job);
                     SaveNow(flush: true);
                     return;
@@ -3274,7 +3331,9 @@ public sealed class DownloadManager : IDownloadEngine
             {
                 job.State = DownloadState.Paused;
                 var passesCode = job.BytesDone > 0 ? "link_passes_paused" : "link_passes_spent";
-                job.SetNote(passesCode);
+                // The count comes from the ladder, not from the sentence: a sentence with a number typed into it
+                // goes wrong the first time the ladder changes and nothing fails when it does.
+                job.SetNote(passesCode, Arabic.Say(passesCode, ("times", RetryLadder.MaxLinkPasses.ToString(System.Globalization.CultureInfo.InvariantCulture))));
                 job.NoteWhy = e.Why;
                 job.UserPaused = false;
                 job.AutoAt = default;
@@ -3567,6 +3626,12 @@ public sealed class DownloadManager : IDownloadEngine
         // the reason the site gave.
         if (fresh.Outcome == LinkOutcome.PageUnreadable)
             throw new PageUnreadableException(fresh.Message.Length > 0 ? fresh.Message : "the page could not be read");
+        // The page was read and said something specific about this quality. Each answer carries its own code, so the
+        // row can say it; the site's own words stay on the job for the log.
+        if (fresh.Outcome == LinkOutcome.QualityGone)
+            throw new NoLinkException("quality_gone", fresh.Message);
+        if (fresh.Outcome == LinkOutcome.MirrorsExhausted)
+            throw new NoLinkException("mirrors_exhausted", fresh.Message);
         // No link we can fetch, and one only a person can finish. Retrying the walk cannot change that, and calling it
         // a failure would tell the row the download went wrong when the file is one hand's work away.
         if (fresh.Outcome == LinkOutcome.NeedsThePerson)

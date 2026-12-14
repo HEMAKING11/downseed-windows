@@ -71,8 +71,8 @@ public sealed class NoteValuesTests
     [Fact]
     public async Task A_link_that_never_delivers_puts_the_attempt_count_and_the_cause_on_the_row()
     {
-        // no_bytes carries two values: how many attempts were spent, and the status the site answered with. Both are
-        // numbers a person reads, and both used to live only inside the finished sentence.
+        // The row publishes the values its sentence carries: how many attempts were spent, and the status the site
+        // answered with. Both are numbers a person reads, and both used to live only inside the finished sentence.
         var body = TestMedia.Mp4(mediaBytes: 64 * 1024);
         await using var server = new FakeFileServer(body) { RefuseWithStatus = 403, RefuseCount = int.MaxValue };
         var folder = TestFolders.New("note-values-no-bytes");
@@ -83,11 +83,12 @@ public sealed class NoteValuesTests
         var row = await manager.AddAsync(new DownloadRequest { Url = server.UrlFor("film.mp4"), Title = "film", Folder = folder });
         var stopped = await WaitFor(manager, row.Id, r => r.State is DownloadState.Failed or DownloadState.Paused, 60);
 
-        Assert.Equal("no_bytes", stopped.ReasonCode);
-        Assert.True(stopped.NoteValues.ContainsKey("tries"), "no tries value: " + string.Join(",", stopped.NoteValues.Keys));
-        Assert.Equal("3", stopped.NoteValues["tries"]);
-        Assert.Contains("403", stopped.NoteValues["why"]);
-        Assert.Contains(stopped.NoteValues["tries"], stopped.ReasonArabic);
+        // A 403 is the site refusing this address: the ending says so, and carries the status in its own value
+        // rather than only inside the finished sentence.
+        Assert.Equal("refused_pasted", stopped.ReasonCode);
+        Assert.True(stopped.NoteValues.ContainsKey("code"), "no code value: " + string.Join(",", stopped.NoteValues.Keys));
+        Assert.Contains("403", stopped.NoteValues["code"]);
+        Assert.Contains("403", stopped.ReasonArabic);
     }
 
     [Fact]

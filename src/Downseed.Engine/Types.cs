@@ -308,6 +308,16 @@ public enum LinkOutcome
     Found,
     /// <summary>The page was read and carries no link for this quality: asking it again changes nothing.</summary>
     NoLink,
+    /// <summary>
+    /// The page lists no server for this quality at all. Different from <see cref="NoLink"/>: nothing was tried and
+    /// there is nothing to try, so the sentence is about the quality being gone, not about a link that failed.
+    /// </summary>
+    QualityGone,
+    /// <summary>
+    /// The page lists servers for this quality and every one of them was walked without a file. Also not
+    /// <see cref="NoLink"/>: the page does carry links, they were asked, and none of them served the file.
+    /// </summary>
+    MirrorsExhausted,
     /// <summary>The page could not be read: a refusal, a challenge, a timeout, or an answer that is not a page.</summary>
     PageUnreadable,
     /// <summary>
@@ -323,6 +333,8 @@ public sealed record LinkLookup(LinkOutcome Outcome, string Url, string Message)
 {
     public static LinkLookup Found(string url) => new(LinkOutcome.Found, url, "");
     public static LinkLookup NoLink(string message) => new(LinkOutcome.NoLink, "", message);
+    public static LinkLookup QualityGone(string message) => new(LinkOutcome.QualityGone, "", message);
+    public static LinkLookup MirrorsExhausted(string message) => new(LinkOutcome.MirrorsExhausted, "", message);
     public static LinkLookup Unreadable(string message) => new(LinkOutcome.PageUnreadable, "", message);
 
     /// <summary>

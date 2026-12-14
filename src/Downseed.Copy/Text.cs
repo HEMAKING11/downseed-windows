@@ -204,6 +204,8 @@ public sealed partial class Text
         "scan.moved.body" => "اللينك ده بيوصّل لصفحة الموقع الرئيسية دلوقتي، مش للحلقة. افتح صفحة المسلسل واختار الحلقة من هناك.",
         "scan.notFound.title" => "الصفحة مش موجودة",
         "scan.notFound.body" => "اللينك ده مش موجود على الموقع. يمكن قديم أو مكتوب غلط.",
+        "scan.refused.title" => "الموقع رفض فتح الصفحة",
+        "scan.refused.body" => "الموقع رفض فتح الصفحة. يمكن اللينك قديم، أو الصفحة محتاجة تسجيل دخول، أو محجوبة من مكانك. جرّب تفتحها من المتصفح الأول.",
         "scan.unknown.title" => "معرفتش أقرأ الصفحة",
         "scan.unknown.body" => "حصلت مشكلة وأنا بقرا الصفحة. جرّب تاني بعد شوية.",
         "row.pause" => "إيقاف مؤقت",
@@ -309,8 +311,13 @@ public sealed partial class Text
         "reason.readback_failed_thrice" => "نزّلناه من الأول تاني وبرضه فشل، فوقفنا. الفولدر اللي بننزّل فيه شكله فيه مشكلة — اختار فولدر تاني من الإعدادات.",
         "reason.needs_you" => "مش بينزل من هنا لوحده. افتح اللينك وعدّي الخطوة، وأول ما تخلص هنكمّل التحميل هنا.",
         "reason.clipboard_captured" => "لقينا اللينك اللي نسخته وبننزّل. لو ده مش الملف، الغيه.",
+        "reason.quality_gone" => "الصفحة مش بتعرض سيرفر للجودة دي، فمفيش لينك تنزّله منها.",
+        "reason.cancel_missed" => "وصل الإلغاء بعد ما الملف بدأ يتخزن، فملغيش. الملف في فولدر التحميل، وامسحه من هنا لو مش عايزه.",
+        "reason.ceiling_spent" => "استُنفدت كل درجات الانتظار ومفيش بايت جديد وصل؛ البايتات محفوظة.",
+        "reason.link_passes_paused" => "متوقف مؤقتًا: رفض الموقع هذا الرابط {times} مرات؛ اللي نزل محفوظ، و«استئناف» بيطلب رابط جديد.",
+        "reason.link_passes_spent" => "رفض الموقع الرابط {times} مرات؛ ومفيش أي حاجة نزلت.",
         "reason.size_mismatch" => "الملف نزل ناقص. جرّب تاني. على القرص {got} والمفروض {want}.",
-        "reason.restore_missing" => "مش هينفع يكمّل: ملف الجزء المؤقت مش موجود ({path}). نزّله تاني.",
+        "reason.restore_missing" => "مش هينفع يكمّل: ملف الجزء المؤقت مش موجود في {folder}. نزّله تاني.",
         "reason.refused_expired" => "الرابط انتهت صلاحيته، والموقع رفض الطلب (HTTP {code}). الصق رابط جديد.",
         "reason.refused_fresh" => "الموقع رفض الطلب حتى بعد رابط جديد (HTTP {code}). جرّب بعد شوية.",
         "reason.give_up" => "بقاله {hours} ساعة مستني ومفيش بايت نزل. جرّب تاني لما النت يرجع.",
@@ -327,7 +334,7 @@ public sealed partial class Text
         "reason.flush_failed" => "مش متأكد إن الملف وصل للقرص في {folder}. جرّب تاني، والبايتات محفوظة.",
         "reason.save_slow" => "حفظ الملف خد أكتر من {secs} ثانية، وبيحاول لوحده. البايتات محفوظة.",
         "reason.bad_file_stuck" => "امسح الملف القديم اللي بنفس الاسم في {folder} ({path}) وجرّب تاني. {reason}",
-        "reason.part_delete_failed" => "التحميل اتلغى، والبايتات لسه في {folder} ومقدرناش نمسحها. امسحها بنفسك ({why}).",
+        "reason.part_delete_failed" => "التحميل اتلغى، والبايتات لسه في {folder} ومقدرناش نمسحها. امسحها بنفسك.",
         "reason.mirror_moved" => "الملف اتنقل من {from} لـ{to}، والبايتات اللي نزلت محفوظة.",
         "reason.all_mirrors_tried" => "جرّبنا كل السيرفرات ({tried}) ومفيش واحد فيهم نزّل الملف. جرّب تاني بعد شوية.",
         "reason.host_asked_wait" => "السيرفر بيطلب منك تستنى {wait} الأول، وبعدها ينفع تنزّله. جرّب تاني بعد كده.",
@@ -362,18 +369,64 @@ public sealed partial class Text
         var text = this[key];
         if (text != key)
         {
-            var filled = Fill(text, args);
+            var filled = Fill(text, args, IsArabic);
             if (filled is not null) return filled;
             return arabicFallback;
         }
         return IsArabic ? arabicFallback : "Stopped: " + code.Replace('_', ' ') + ".";
     }
 
+    /// <summary>How one placeholder becomes text, and why that rule is the right one for it.</summary>
+    public readonly record struct PlaceholderRule(Func<string, bool, string> Convert, string Why);
+
     /// <summary>
-    /// The sentence with its placeholders filled from the engine's values, or null when one of them is missing -
-    /// the caller then falls back rather than printing a brace.
+    /// Every placeholder a sentence can carry, and how it is turned into text. A name that is not here never
+    /// reaches a sentence: Fill refuses it and the row falls back to the engine's own sentence, which is the loud
+    /// failure. The reason on each line is the point - a value that is safe to paste raw says why it is safe, and a
+    /// value that has to become words (a wait, a status) is turned here and not at the call site. A gate test fails
+    /// on any placeholder in the catalogue that is missing from this table, so a new one cannot slip through.
     /// </summary>
-    private static string? Fill(string sentence, IReadOnlyDictionary<string, string>? args)
+    public static readonly IReadOnlyDictionary<string, PlaceholderRule> PlaceholderRules =
+        new Dictionary<string, PlaceholderRule>(StringComparer.Ordinal)
+        {
+            // Published as a bare number of seconds so each language prints the duration its own way. Pasted raw it
+            // read "the server asks you to wait 5400 first": a wait with no unit.
+            ["wait"] = new((value, arabic) =>
+                long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var seconds)
+                    ? Duration(seconds, arabic)
+                    : value, "bare seconds; printed as a duration in the language of the sentence"),
+            // Raw is right: the engine already writes it as words a person acts on ("HTTP 403"), and a status is the
+            // one part of the message that must not be reworded.
+            ["code"] = new((value, _) => value, "raw: a status or answer the person acts on, already text"),
+            ["why"] = new((value, _) => value, "raw: the cause, already written as words by the engine (Arabic.CauseOf)"),
+            // Counts and sizes: digits stay Latin in both languages by the user's own rule, so nothing to convert.
+            ["tries"] = new((value, _) => value, "raw: a count, printed with Latin digits in both languages"),
+            ["hours"] = new((value, _) => value, "raw: a count of hours, printed with Latin digits"),
+            ["times"] = new((value, _) => value, "raw: a count of passes, printed with Latin digits"),
+            ["secs"] = new((value, _) => value, "raw: the sentence already names the unit, so the number needs nothing"),
+            ["got"] = new((value, _) => value, "raw: a byte count, printed with Latin digits"),
+            ["want"] = new((value, _) => value, "raw: a byte count, printed with Latin digits"),
+            ["need"] = new((value, _) => value, "raw: a size, printed with its own unit"),
+            ["free"] = new((value, _) => value, "raw: a size, printed with its own unit"),
+            ["tried"] = new((value, _) => value, "raw: a count of servers, printed with Latin digits"),
+            ["have"] = new((value, _) => value, "raw: a count, printed with Latin digits"),
+            // A path or a folder is the person's own: it is shown exactly as the disk names it, never reworded.
+            ["folder"] = new((value, _) => value, "raw: the person's own folder path, shown as the disk names it"),
+            ["path"] = new((value, _) => value, "raw: a file path the person can go and look at"),
+            ["from"] = new((value, _) => value, "raw: a server's name, as the page words it"),
+            ["to"] = new((value, _) => value, "raw: a server's name, as the page words it"),
+            ["reason"] = new((value, _) => value, "raw: a sentence already assembled by the engine"),
+            // Positional placeholders: the call site passes finished text for these.
+            ["0"] = new((value, _) => value, "raw: the call site passes finished text or a Latin-digit count"),
+            ["1"] = new((value, _) => value, "raw: the call site passes finished text or a Latin-digit count"),
+            ["2"] = new((value, _) => value, "raw: the call site passes finished text or a Latin-digit count"),
+        };
+
+    /// <summary>
+    /// The sentence with its placeholders filled from the engine's values, or null when one of them is missing or
+    /// has no rule - the caller then falls back rather than printing a brace or a raw value nobody converted.
+    /// </summary>
+    private static string? Fill(string sentence, IReadOnlyDictionary<string, string>? args, bool arabic)
     {
         var open = sentence.IndexOf('{');
         if (open < 0) return sentence;
@@ -389,10 +442,27 @@ public sealed partial class Text
             built.Append(sentence, at, start - at);
             var name = sentence[(start + 1)..end];
             if (!args.TryGetValue(name, out var value)) return null;
-            built.Append(value);
+            // One table decides what every value becomes. A placeholder with no rule is not pasted raw: the sentence
+            // falls back, because a value nobody converted is how "wait 5400" reached the screen.
+            if (!PlaceholderRules.TryGetValue(name, out var rule)) return null;
+            built.Append(rule.Convert(value, arabic));
             at = end + 1;
         }
         return built.ToString();
+    }
+
+    /// <summary>A wait as this language reads it: seconds under two minutes, whole minutes under two days, then days.</summary>
+    private static string Duration(long seconds, bool arabic)
+    {
+        if (seconds < 120)
+        {
+            return arabic
+                ? seconds.ToString(CultureInfo.InvariantCulture) + (seconds == 1 ? " ثانية" : seconds == 2 ? " ثانيتين" : " ثانية")
+                : seconds.ToString(CultureInfo.InvariantCulture) + (seconds == 1 ? " second" : " seconds");
+        }
+        if (seconds < 2 * 24 * 3600)
+            return ((seconds + 59) / 60).ToString(CultureInfo.InvariantCulture) + (arabic ? " دقيقة" : " minutes");
+        return arabic ? "أكثر من يومين" : "more than two days";
     }
 
     private static string English(string key) => key switch
@@ -508,6 +578,8 @@ public sealed partial class Text
         "scan.moved.body" => "This link now lands on the site's home page, not the episode. Open the series page and pick the episode from there.",
         "scan.notFound.title" => "Page not found",
         "scan.notFound.body" => "That link does not exist on the site. It may be old or mistyped.",
+        "scan.refused.title" => "The site refused to open the page",
+        "scan.refused.body" => "The site refused to open the page. The link may be old, the page may need a sign-in, or it may be blocked from where you are. Try opening it in a browser first.",
         "scan.unknown.title" => "The page could not be read",
         "scan.unknown.body" => "Something went wrong while reading the page. Try again in a moment.",
         "row.pause" => "Pause",
@@ -601,7 +673,7 @@ public sealed partial class Text
         "reason.interrupted" => "Stopped when you closed the app. Press resume and it continues from where it left off.",
         "reason.retarget_not_allowed" => "This download's folder cannot be changed: only a stopped download whose folder was unusable, and which has downloaded nothing, can be moved.",
         "reason.retarget_not_saved" => "The download list could not be written to disk, so the folder was not changed. The download stayed as it was.",
-        "reason.ceiling_spent" => "Every wait has been spent and the link is still refused. The bytes are kept.",
+        "reason.ceiling_spent" => "Every wait has been spent and nothing new has arrived. The bytes are kept.",
         "reason.changed_at_end" => "The file changed on the server before it finished. The bytes are the old copy.",
         "reason.changed_at_end_twice" => "The file changed twice, so the app stops instead of downloading it a third time.",
         "reason.dropped" => "The connection dropped. It retries on its own.",
@@ -612,11 +684,12 @@ public sealed partial class Text
         "reason.host_breaker" => "The server refused five requests in a minute. The other downloads continue; this one waits.",
         "reason.host_busy_parked" => "The site refused five requests in a minute without one byte landing. The other downloads continue; this one retries alone in a few minutes.",
         "reason.host_busy_soon" => "The site is refusing requests right now. It retries on its own in seconds; the others continue.",
-        "reason.link_passes_paused" => "Paused: the site refused this link five times. What has downloaded is kept; resume asks for a fresh link.",
-        "reason.link_passes_spent" => "The server refused the link five times. Nothing was downloaded.",
+        "reason.link_passes_paused" => "Paused: the site refused this link {times} times. What has downloaded is kept; resume asks for a fresh link.",
+        "reason.link_passes_spent" => "The server refused the link {times} times. Nothing was downloaded.",
         "reason.name_refused" => "The disk refused the file name: too long, or a name Windows reserves. Change the name or the save folder.",
         "reason.newer_state" => "The queue was saved by a newer version of the app. It was left alone, and this version will not save its own list over it.",
         "reason.no_file" => "There is no file at this link.",
+        "reason.quality_gone" => "The page lists no server for that quality, so there is no link to download from it.",
         "reason.no_link" => "The page carries no download link yet. The app asks it again on its own.",
         "reason.page_unreadable" => "The page that carries the link could not be read. The app retries on its own.",
         "reason.part_from_older_build" => "This download's part file is from an older build and cannot be resumed. Resume starts it from the beginning.",
@@ -624,7 +697,7 @@ public sealed partial class Text
         "reason.range_long" => "The server's part ran past the limit. The bytes are kept, and it retries on its own.",
         "reason.range_no_header" => "The server sent no content range. The bytes are kept, and it retries on its own.",
         "reason.range_start" => "The server resumed from the wrong byte. The bytes are kept, and it retries on its own.",
-        "reason.refused_pasted" => "The site refused the link.",
+        "reason.refused_pasted" => "The site refused the link (HTTP {code}).",
         "reason.remove_while_running" => "Stop it first, then remove the row.",
         "reason.same_file_unconfirmed" => "It was not confirmed that the new link is the same file. The bytes are kept.",
         "reason.short_chunks" => "Some parts of the file did not arrive whole. The bytes are kept, and it retries.",
@@ -657,7 +730,7 @@ public sealed partial class Text
         "reason.needs_you" => "This one does not download on its own. Open the link and pass the step; as soon as you are done we carry on downloading here.",
         "reason.clipboard_captured" => "We found the link you copied and we are downloading it. If it is not the file you wanted, cancel it.",
         "reason.size_mismatch" => "The file came down short. Try again. {got} on disk against {want} the server declared.",
-        "reason.restore_missing" => "It cannot carry on: the part file is gone ({path}). Download it again.",
+        "reason.restore_missing" => "It cannot carry on: the part file is gone from {folder}. Download it again.",
         "reason.refused_after_refresh" => "The server refused the request even after the link was refreshed. The link may be old, the file may have been removed, or the site may block downloads from where you are.",
         "reason.refused_expired" => "The link has expired and the site refused the request (HTTP {code}). Paste a new link.",
         "reason.refused_fresh" => "The site refused the request even with a fresh link (HTTP {code}). Try again in a while.",
@@ -675,7 +748,7 @@ public sealed partial class Text
         "reason.flush_failed" => "I cannot be sure the file reached the disk in {folder}. Try again; the bytes are kept.",
         "reason.save_slow" => "Saving took more than {secs} seconds, and it is retrying on its own. The bytes are kept.",
         "reason.bad_file_stuck" => "Delete the old file with that name in {folder} ({path}) and try again. {reason}",
-        "reason.part_delete_failed" => "The download was cancelled and its bytes are still in {folder}; I could not remove them. Delete them yourself ({why}).",
+        "reason.part_delete_failed" => "The download was cancelled and its bytes are still in {folder}; I could not remove them. Delete them yourself.",
         "reason.mirror_moved" => "The file moved from {from} to {to}; the bytes already downloaded are kept.",
         "reason.all_mirrors_tried" => "Every server was tried ({tried}) and none of them served the file. Try again in a while.",
         "reason.host_asked_wait" => "The server asks you to wait {wait} first, then it can be downloaded. Try again after that.",

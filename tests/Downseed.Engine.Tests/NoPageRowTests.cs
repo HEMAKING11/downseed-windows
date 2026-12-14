@@ -65,7 +65,7 @@ public class NoPageRowTests
 
         Assert.Equal(0, resolver.Calls);                       // no page, so there is nothing to resolve from
         Assert.DoesNotContain("link_passes", ended.ReasonCode); // and no link ladder spent on an empty address
-        Assert.Equal("no_bytes", ended.ReasonCode);            // the pasted-link ending, named, not blank
+        Assert.Equal("no_file", ended.ReasonCode);             // a 404 on a pasted link: the file is not there, named
         Assert.Equal(DownloadState.Failed, ended.State);
     }
 }

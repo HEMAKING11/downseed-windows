@@ -106,15 +106,7 @@ public sealed class SiteClient : ISiteClient, ILinkResolver, IMirrorSource, IDis
         using var http = new SiteHttp(string.IsNullOrEmpty(_userAgent) ? DefaultUserAgent : _userAgent);
         var scraper = new Scraper(http);
         var walked = await scraper.ResolveQualityAsync(page, quality, ct).ConfigureAwait(false);
-        return walked.Outcome switch
-        {
-            MirrorOutcome.Found when walked.Offer is not null => LinkLookup.Found(walked.Offer.DirectUrl),
-            MirrorOutcome.Exhausted => LinkLookup.NoLink(walked.Message),
-            // A gate is neither a missing link nor an unreadable page: it is the answer, and it carries the address a
-            // person would open. Reporting it as unreadable would send the row round the retry ladder for nothing.
-            MirrorOutcome.NeedsThePerson => LinkLookup.Manual(walked.ManualUrl, walked.ManualLabel, walked.Message),
-            _ => LinkLookup.Unreadable(walked.Message),
-        };
+        return Scraper.LinkFrom(walked, page, quality);
     }
 
     private static string Key(string pageUrl) => (pageUrl ?? "").Split('#')[0].TrimEnd('/');
