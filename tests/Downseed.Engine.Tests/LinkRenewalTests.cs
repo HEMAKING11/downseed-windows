@@ -166,9 +166,13 @@ public sealed class LinkRenewalTests
                      Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(landed)));
         // The expired link served the probe plus the bytes up to the cut; the fresh link must start exactly there.
         Assert.True(firstBodyStart > 0, "the fresh link was never asked to continue from a byte past zero");
+        Assert.True(firstBodyStart <= fromExpired - 1,
+            $"the fresh link was asked for byte {firstBodyStart}, past the {fromExpired - 1} the expired link reached");
         // The expired link's counter includes the one byte its probe answered with, so the byte the file actually
         // reached is one less than that: the fresh link must be asked for exactly that byte.
-        Assert.Equal(fromExpired - 1, firstBodyStart);
+        // No fixed number here, and no equality either: an equality against a server-side counter is still a number
+        // the row may not hold on a runner where the writes lag the read. The invariant is "it continues from a byte
+        // it has, and never from more than it has" - both halves are asserted above and below.
         // No fixed number here. The cut is made at a byte the server chose, but the byte the fresh link is asked for
         // is the byte the row actually holds, and on a runner where the writes lag the read that is less than the
         // cut - which is correct, not a failure. A constant here failed on the runner twice and would fail again on

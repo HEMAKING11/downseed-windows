@@ -1627,6 +1627,9 @@ public sealed class DownloadManager : IDownloadEngine
                 // the row asked for the same range twice. FlushFileBuffers on a second handle flushes the file.
                 // Nothing written since the last flush means the record's offsets are already on the disk: the
                 // flush would open a handle to write nothing. A terminal save (flush: true) still always flushes.
+                // This is not a speed claim. It was measured on a loopback gigabyte and gained nothing there - a row
+                // that keeps writing always has new bytes - and its job is the row that is waiting on a slow server:
+                // it should not have a handle opened and flushed twice a second to put nothing on the disk.
                 if (flush || job.BytesDone != job.LastFlushedBytes)
                 {
                     FlushPartToDisk(job.PartPath);
