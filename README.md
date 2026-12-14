@@ -27,6 +27,14 @@ dotnet publish src/Downseed.App/Downseed.App.csproj -c Release -r win-x64 -p:Pla
 `.github/workflows/windows.yml` restores, runs the tests, publishes the app, takes the 1366x768 Arabic
 screenshot and uploads both as the `downseed-win-x64` artifact.
 
+## Git hooks
+
+One guard, optional, for anyone who works on `main`:
+
+    git config core.hooksPath tools/hooks
+
+`tools/hooks/pre-push` refuses a push to `main` when you are standing on another branch, when the tree has uncommitted changes, or when `main` on the remote moved since your last fetch. It says which one failed. Other branches push as before. Nothing installs itself: a fresh clone has no hook until that one command runs.
+
 ## Installer
 
 `installer/downseed.iss` (Inno Setup 6) turns the self-contained publish folder into
