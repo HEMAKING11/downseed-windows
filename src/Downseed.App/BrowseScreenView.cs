@@ -213,7 +213,20 @@ public sealed class BrowseScreenView : UserControl
     /// </summary>
     public void BringRowIntoView(string rowTitle)
     {
-        if (_rowBlocks.TryGetValue(rowTitle, out var block)) block.StartBringIntoView();
+        if (!_rowBlocks.TryGetValue(rowTitle, out var block)) return;
+        // The offset is computed rather than asked for: StartBringIntoView on a block inside a stack inside this
+        // scroll viewer did nothing at all, and a pair of frames taken at the top of a long feed shows the rows above
+        // the one that was pressed. ChangeView with the row's own position is one call and no animation to wait for.
+        try
+        {
+            if (_scroll.Content is not FrameworkElement content) return;
+            var offset = block.TransformToVisual(content).TransformPoint(new Windows.Foundation.Point(0, 0)).Y;
+            _scroll.ChangeView(null, Math.Max(0, offset - 8), null, true);
+        }
+        catch (Exception ex)
+        {
+            Diag.Log("browse: bringing a row into view failed " + ex.GetType().Name);
+        }
     }
 
     /// <summary>
