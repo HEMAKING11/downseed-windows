@@ -89,6 +89,14 @@ public sealed class DownloadManager : IDownloadEngine
     public string QueueFile => _store.Path;
 
     /// <summary>
+    /// Where the request record goes: a file beside the queue, never the event stream. A signed address carries its
+    /// token in the path, and the event stream ends up in artifacts that are public; this file stays on the machine
+    /// that ran the row. The literal address is what makes a 404 comparable with a browser's request for the same
+    /// address, so it is written here and nowhere else.
+    /// </summary>
+    public string RequestLogFile { get; init; } = "";
+
+    /// <summary>
     /// Test seam: called immediately before the finished part is moved into its final name, with the file
     /// already closed. A test uses it to prove that the handle really is closed at that moment, which is the
     /// difference between a rename that works on Windows and one that fails with a sharing violation.
@@ -185,10 +193,44 @@ public sealed class DownloadManager : IDownloadEngine
 
     private void Diag(Job job, string what, string detail)
     {
+        var clean = Redact(detail);
+        // The record beside the queue gets the line as it was written: an address is the whole point of it, and that
+        // file does not leave the machine. Everything that leaves the process goes through Redact, as before.
+        if (what is "http" or "gave-up") RecordRequest(job, what, detail);
         var handler = Diagnostic;
         if (handler is null) return;
-        try { handler(this, new EngineDiagnostic(job.Id, job.Attempt, HostOf(job.Url), what, Redact(detail))); }
+        try { handler(this, new EngineDiagnostic(job.Id, job.Attempt, HostOf(job.Url), what, clean)); }
         catch { /* a subscriber's failure is not the engine's */ }
+    }
+
+    private readonly object _requestLogGate = new();
+
+    /// <summary>
+    /// Append one request line to the record beside the queue. Best effort: a file that cannot be written is not a
+    /// reason to fail a download, and the row's own state never depends on it.
+    /// </summary>
+    private void RecordRequest(Job job, string what, string detail)
+    {
+        var path = RequestLogFile.Length > 0
+            ? RequestLogFile
+            : (QueueFile.Length > 0 && Path.GetDirectoryName(QueueFile) is { Length: > 0 } dir
+                ? Path.Combine(dir, "requests.log")
+                : "");
+        if (path.Length == 0) return;
+        var line = DateTimeOffset.UtcNow.ToString("yyyy-MM-dd HH:mm:ss.fff", System.Globalization.CultureInfo.InvariantCulture)
+                   + " | " + job.Id + " | attempt " + job.Attempt + " | " + what + " | " + detail;
+        lock (_requestLogGate)
+        {
+            try
+            {
+                // Bounded on purpose: a long queue would otherwise grow this file for ever.
+                var info = new FileInfo(path);
+                if (info.Exists && info.Length > 8 * 1024 * 1024) File.Move(path, path + ".1", overwrite: true);
+                File.AppendAllText(path, line + Environment.NewLine);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
     }
 
     /// <summary>How many requests were re-sent on a fresh connection because the pooled one was already dead.</summary>
@@ -1954,7 +1996,8 @@ public sealed class DownloadManager : IDownloadEngine
         if (_notBefore.TryGetValue(HostOf(job.Url), out var heldUntil) && heldUntil > Now())
             throw new NotBeforeException(heldUntil);
 
-        var probe = await _client.ProbeAsync(job.Url, job.Referer, ct).ConfigureAwait(false);
+        var probe = await _client.ProbeAsync(job.Url, job.Referer, ct,
+            exchange => Diag(job, "http", exchange.Request + " -> " + exchange.Response)).ConfigureAwait(false);
         // This address answered with a file, so whatever gate the row once stopped at is behind it. Keeping that
         // address on a row that downloads fine is stale state waiting to be rendered.
         job.ManualUrl = "";
@@ -2271,7 +2314,7 @@ public sealed class DownloadManager : IDownloadEngine
                 req.Headers.TryAddWithoutValidation("Accept", "*/*");
                 req.Headers.TryAddWithoutValidation("Accept-Encoding", "identity");
                 return req;
-            }, TimeSpan.FromSeconds(45), ct).ConfigureAwait(false);
+            }, TimeSpan.FromSeconds(45), ct, exchange => Diag(job, "http", exchange.Request + " -> " + exchange.Response)).ConfigureAwait(false);
             int status = (int)resp.StatusCode;
 
             if (status == 200)
@@ -2441,7 +2484,7 @@ public sealed class DownloadManager : IDownloadEngine
                 req.Headers.TryAddWithoutValidation("If-Range", job.LastModified);
             }
             return req;
-        }, TimeSpan.FromSeconds(45), ct).ConfigureAwait(false);
+        }, TimeSpan.FromSeconds(45), ct, exchange => Diag(job, "http", exchange.Request + " -> " + exchange.Response)).ConfigureAwait(false);
         int status = (int)resp.StatusCode;
         if (RangeClient.IsChallenge(resp)) throw new ChallengeException(status);
         if (status is 429 or 503) throw new BusyException(status, RangeClient.RetryAfter(resp), RangeClient.RawRetryAfter(resp));
@@ -2991,7 +3034,10 @@ public sealed class DownloadManager : IDownloadEngine
                     job.UserPaused = false;
                     job.AutoAt = default;
                     job.RetryAt = default;
-                    Diag(job, "gave-up", "the file is gone at the server: " + why);
+                    // The literal address, so whoever compares this with a browser has the exact URL to open and
+                    // does not have to reconstruct it from the row.
+                    Diag(job, "gave-up", "the file is gone at the server: " + why + " | url: " + job.Url
+                                         + " | quality: " + job.Quality + " | referer: " + (job.Referer.Length > 0 ? job.Referer : "none"));
                     Notify(job);
                     SaveNow(flush: true);
                     return;
