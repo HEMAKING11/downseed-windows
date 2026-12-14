@@ -102,6 +102,28 @@ function Get-ButtonReport($window) {
     }
     return $out
 }
+function Get-RowControls($window, $band) {
+    # Every element in the row's band, whatever its type: the list a keyboard or screen-reader user actually has
+    # to work with, not just the ones the automation tree calls Button.
+    $out = @()
+    $cond = [System.Windows.Automation.Condition]::TrueCondition
+    foreach ($e in $window.FindAll($TS::Descendants, $cond)) {
+        try {
+            if ($e.Current.IsOffscreen) { continue }
+            $r = $e.Current.BoundingRectangle
+            if ($r.Width -le 0 -or $r.Height -le 0) { continue }
+            $mid = $r.Y + ($r.Height / 2)
+            if ($mid -lt $band.Top -or $mid -gt $band.Bottom) { continue }
+            $t = ''
+            try { $t = $e.Current.ControlType.ProgrammaticName -replace 'ControlType\.', '' } catch { }
+            $n = ''
+            try { $n = $e.Current.Name } catch { }
+            if (-not $n) { $n = '(empty)' }
+            $out += ("type=" + $t + " name='" + $n + "' size=" + [int]$r.Width + "x" + [int]$r.Height + "@" + [int]$r.X + "," + [int]$r.Y)
+        } catch { }
+    }
+    return $out
+}
 function Get-Texts($window) {
     $out = @()
     foreach ($e in (Get-ByType $window $CT::Text)) { try { if ($e.Current.Name) { $out += $e.Current.Name } } catch { } }
@@ -220,7 +242,11 @@ try {
     }
     if ($null -eq $pause) { $result.Metrics['buttonsAtPause'] = (Get-ButtonNames $window) -join ' | ' }
     $pauseId = ''
-    if ($null -ne $pause) { try { $pauseId = $pause.Current.AutomationId } catch { } }
+    $pauseRect = $null
+    if ($null -ne $pause) {
+        try { $pauseId = $pause.Current.AutomationId } catch { }
+        try { $pauseRect = $pause.Current.BoundingRectangle } catch { }
+    }
     if ($null -ne $pause) {
         Invoke-Element $pause | Out-Null
         Start-Sleep -Seconds 2
@@ -230,6 +256,20 @@ try {
         $result.Metrics['step05_paused'] = 'pressed ' + $result.Metrics['pauseControl'] + '; row ' + (Get-RowState) + '; bytes ' + $bytesPausedA + ' then ' + $bytesPausedB + ' after 3 s (' + $(if ($bytesPausedB -eq $bytesPausedA) { 'frozen' } else { 'still moving' }) + '): ' + (Snap $window '05-paused')
         # What the window offers while the row is stopped, with the accessibility facts beside every button.
         $result.Metrics['buttonsAfterPause'] = (Get-ButtonReport $window) -join ' || '
+        if ($null -ne $pauseRect) {
+            $band = @{ Top = ($pauseRect.Y - 60); Bottom = ($pauseRect.Y + 60) }
+            $result.Metrics['rowControlsAfterPause'] = (Get-RowControls $window $band) -join ' || '
+        }
+        # A stopped row must not move: two frames two seconds apart, compared byte for byte.
+        $f1 = Join-Path $OutDir 'pause-still-a.png'
+        $f2 = Join-Path $OutDir 'pause-still-b.png'
+        [void](Save-Frame $window 'pause-still-a')
+        Start-Sleep -Seconds 2
+        [void](Save-Frame $window 'pause-still-b')
+        $h1 = ''; $h2 = ''
+        try { if (Test-Path $f1) { $h1 = (Get-FileHash -Algorithm SHA256 $f1).Hash } } catch { }
+        try { if (Test-Path $f2) { $h2 = (Get-FileHash -Algorithm SHA256 $f2).Hash } } catch { }
+        $result.Metrics['rowStillWhilePaused'] = if ($h1 -ne '' -and $h1 -eq $h2) { 'yes: two frames 2 s apart are identical' } else { 'no: the window changed while the row was stopped' }
     } else {
         $result.Metrics['step05_paused'] = 'no pause control was found; the buttons on the window were recorded instead: ' + (Snap $window '05-paused-missing')
     }
