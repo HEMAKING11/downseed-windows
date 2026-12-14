@@ -111,7 +111,7 @@ public sealed partial class ShellView : UserControl
 
         // The one place in this window that knows how the site layer is built. If the workflow's own constructor
         // changes, this is the only line that changes with it.
-        _search = new SearchPane(new Downseed.Site.SiteWorkflow());
+        _search = new SearchPane(new Downseed.Site.SiteWorkflow(_site, _series, new Downseed.Site.SearchClient()));
 
         RowsList.ItemsSource = _rows;
         RowsList.ContainerContentChanging += RowsList_ContainerContentChanging;
