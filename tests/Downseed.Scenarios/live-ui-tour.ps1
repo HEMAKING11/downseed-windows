@@ -77,6 +77,31 @@ function Get-ButtonNames($window) {
     }
     return $names
 }
+function Get-ButtonReport($window) {
+    # Every button, with what a person using a screen reader or the keyboard would actually get: the accessible
+    # name, whether the control carries any visible text at all, and its identity. A control that is an icon with
+    # no name is a real defect, and this is the line that shows it rather than my search failing quietly.
+    $out = @()
+    foreach ($b in (Get-ByType $window $CT::Button)) {
+        try {
+            $name = $b.Current.Name
+            if (-not $name) { $name = '(empty)' }
+            $id = ''
+            try { $id = $b.Current.AutomationId } catch { }
+            $cls = ''
+            try { $cls = $b.Current.ClassName } catch { }
+            $help = ''
+            try { $help = $b.Current.HelpText } catch { }
+            $texts = @()
+            foreach ($t in $b.FindAll($TS::Descendants, (New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, $CT::Text)))) {
+                try { if ($t.Current.Name) { $texts += $t.Current.Name } } catch { }
+            }
+            $r = $b.Current.BoundingRectangle
+            $out += ("name='" + $name + "' id='" + $id + "' class='" + $cls + "' help='" + $help + "' enabled=" + $b.Current.IsEnabled + " offscreen=" + $b.Current.IsOffscreen + " visibleText='" + $(if ($texts.Count -gt 0) { $texts -join '|' } else { '(none)' }) + "' rect=" + [int]$r.Width + "x" + [int]$r.Height + "@" + [int]$r.X + "," + [int]$r.Y)
+        } catch { }
+    }
+    return $out
+}
 function Get-Texts($window) {
     $out = @()
     foreach ($e in (Get-ByType $window $CT::Text)) { try { if ($e.Current.Name) { $out += $e.Current.Name } } catch { } }
@@ -194,6 +219,8 @@ try {
         if ($null -ne $pause) { $result.Metrics['pauseControl'] = $label; break }
     }
     if ($null -eq $pause) { $result.Metrics['buttonsAtPause'] = (Get-ButtonNames $window) -join ' | ' }
+    $pauseId = ''
+    if ($null -ne $pause) { try { $pauseId = $pause.Current.AutomationId } catch { } }
     if ($null -ne $pause) {
         Invoke-Element $pause | Out-Null
         Start-Sleep -Seconds 2
@@ -201,6 +228,8 @@ try {
         Start-Sleep -Seconds 3
         $bytesPausedB = Get-RowBytes
         $result.Metrics['step05_paused'] = 'pressed ' + $result.Metrics['pauseControl'] + '; row ' + (Get-RowState) + '; bytes ' + $bytesPausedA + ' then ' + $bytesPausedB + ' after 3 s (' + $(if ($bytesPausedB -eq $bytesPausedA) { 'frozen' } else { 'still moving' }) + '): ' + (Snap $window '05-paused')
+        # What the window offers while the row is stopped, with the accessibility facts beside every button.
+        $result.Metrics['buttonsAfterPause'] = (Get-ButtonReport $window) -join ' || '
     } else {
         $result.Metrics['step05_paused'] = 'no pause control was found; the buttons on the window were recorded instead: ' + (Snap $window '05-paused-missing')
     }
@@ -211,7 +240,19 @@ try {
         $resume = Find-ByName $window $label $CT::Button
         if ($null -ne $resume) { $result.Metrics['resumeControl'] = $label; break }
     }
-    if ($null -eq $resume -and $null -eq $pause) { $result.Metrics['buttonsAtResume'] = (Get-ButtonNames $window) -join ' | ' }
+    if ($null -eq $resume -and $null -ne $pause) {
+        # The same control that paused may simply change what it does, or keep an empty name. Its identity is the
+        # only stable handle: same AutomationId, or the same element, pressed again.
+        $same = $null
+        if ($pauseId -ne '') {
+            foreach ($b in (Get-ByType $window $CT::Button)) {
+                try { if ($b.Current.AutomationId -eq $pauseId) { $same = $b; break } } catch { }
+            }
+        }
+        if ($null -ne $same) { $resume = $same; $result.Metrics['resumeControl'] = 'the same control by AutomationId (' + $pauseId + '), name now "' + $same.Current.Name + '"' }
+        elseif ($null -ne $pause) { $resume = $pause; $result.Metrics['resumeControl'] = 'the same element pressed again' }
+    }
+    if ($null -eq $resume) { $result.Metrics['buttonsAtResume'] = (Get-ButtonReport $window) -join ' || ' }
     if ($null -ne $resume) {
         $before = Get-RowBytes
         Invoke-Element $resume | Out-Null
@@ -227,7 +268,7 @@ try {
         if (-not (Test-Path $appQueue)) { return $false }
         try { $doc = Get-Content $appQueue -Raw | ConvertFrom-Json } catch { return $false }
         return (@($doc.history).Count -ge 1)
-    } $MaxWaitSeconds 1000
+    } ([Math]::Min($MaxWaitSeconds, 300)) 1000
     $elapsed = ((Get-Date) - $started).TotalSeconds
     $path = ''; $size = -1
     try {
