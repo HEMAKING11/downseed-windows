@@ -73,7 +73,12 @@
           <StackPanel Spacing="4">
             <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
               <TextBlock x:Name="DownloadsTitle" FontSize="20" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center" />
-              <TextBlock x:Name="PageSummary" FontSize="12" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" />
+              <!-- The line is the queue's own sentence. When it names something a press can clear, the line
+                   itself is the press: one action for three failures instead of a hunt down thirty rows. -->
+              <Button x:Name="PageSummaryButton" Background="Transparent" BorderThickness="0" Padding="0"
+                      VerticalAlignment="Center" Click="PageSummary_Click" IsTabStop="False">
+                <TextBlock x:Name="PageSummary" FontSize="12" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" />
+              </Button>
             </StackPanel>
             <!-- The folder is where the files actually go, so it belongs on the screen that lists them. -->
             <Button x:Name="FolderLine" Background="Transparent" BorderThickness="0" Padding="0" HorizontalAlignment="Right" Tag="folderline"

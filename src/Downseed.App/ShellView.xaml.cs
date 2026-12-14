@@ -325,12 +325,32 @@ public sealed partial class ShellView : UserControl
 
     private void UpdateSidebarStats()
     {
-        var active = _rows.Count(r => r.Row.State is DownloadState.Running or DownloadState.Retrying or DownloadState.Verifying);
-        var speed = _rows.Where(r => r.Row.State == DownloadState.Running).Sum(r => r.Row.BytesPerSecond);
-        var total = _rows.Count;
-        PageSummary.Text = active > 0 ? _text.ActiveCount(active, (long)speed) : _text.DownloadCount(total);
+        var summary = QueueSummary.Of(_rows.Select(r => r.Row));
+        PageSummary.Text = _text.Summary(summary);
+        // The line is pressable only while it names something a press can clear: a failure, or a stop the app
+        // caused. A pause the person made is his, and the line never offers to undo it.
+        PageSummaryButton.IsHitTestVisible = summary.NeedsAPress;
+        PageSummaryButton.IsTabStop = summary.NeedsAPress;
+        AutomationProperties.SetName(PageSummaryButton,
+            summary.NeedsAPress ? PageSummary.Text + " · " + _text["summary.continue"] : PageSummary.Text);
+        // A tooltip on a line that cannot be pressed never shows: hit testing is what gates both.
+        ToolTipService.SetToolTip(PageSummaryButton, _text["summary.continue"]);
 
         SidebarStats.Text = FreeSpaceText();
+    }
+
+    /// <summary>
+    /// One press for everything that stopped: the same action each row's own button would take, applied to the
+    /// rows the line counted. A row the person paused is not in that set.
+    /// </summary>
+    private async void PageSummary_Click(object sender, RoutedEventArgs e)
+    {
+        var targets = _rows
+            .Where(vm => Attention.NeedsAPress(vm.Row) && vm.PrimaryAction is "retry" or "resume")
+            .ToList();
+        if (targets.Count == 0) return;
+        Diag.Log("queue: continue pressed rows=" + targets.Count);
+        foreach (var vm in targets) await RunActionAsync(vm, vm.PrimaryAction);
     }
 
     private string FreeSpaceText()

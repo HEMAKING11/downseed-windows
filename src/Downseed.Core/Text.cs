@@ -60,6 +60,81 @@ public sealed class Text
         return words + rate;
     }
 
+    /// <summary>
+    /// The queue as one line. What needs the person wins over what is going well: a batch with three failures
+    /// says the three failures, because that is the only part of it he has to do something about.
+    /// </summary>
+    public string Summary(QueueSummary q)
+    {
+        if (q.Total == 0) return DownloadCount(0);
+        if (q.NeedsAPress)
+        {
+            var stopped = new List<string>();
+            if (q.Failed > 0) stopped.Add(FailedCount(q.Failed));
+            if (q.Stopped > 0) stopped.Add(StoppedCount(q.Stopped));
+            return string.Join(" · ", stopped);
+        }
+        if (q.Active > 0)
+        {
+            var moving = new List<string>
+            {
+                q.Done > 0 ? ProgressCount(q.Done, q.Total) : ActiveCount(q.Active, q.SpeedBytes),
+            };
+            if (q.TimeLeft is { } left)
+            {
+                var eta = Fmt.Eta(left, Language);
+                if (eta.Length > 0) moving.Add(eta);
+            }
+            return string.Join(" · ", moving);
+        }
+        if (q.Waiting > 0) return WaitingCount(q.Waiting);
+        if (q.Done > 0 && q.Done == q.Total) return DoneAllCount(q.Done);
+        return DownloadCount(q.Total);
+    }
+
+    public string FailedCount(int count) => IsArabic
+        ? count switch
+        {
+            1 => "واحد فشل",
+            2 => "اتنين فشلوا",
+            <= 10 => count.ToString(CultureInfo.InvariantCulture) + " فشلوا",
+            _ => count.ToString(CultureInfo.InvariantCulture) + " فشل",
+        }
+        : count == 1 ? "1 failed" : count.ToString(CultureInfo.InvariantCulture) + " failed";
+
+    public string StoppedCount(int count) => IsArabic
+        ? count switch
+        {
+            1 => "واحد متوقف",
+            2 => "اتنين متوقفين",
+            <= 10 => count.ToString(CultureInfo.InvariantCulture) + " متوقفين",
+            _ => count.ToString(CultureInfo.InvariantCulture) + " متوقف",
+        }
+        : count == 1 ? "1 stopped" : count.ToString(CultureInfo.InvariantCulture) + " stopped";
+
+    public string WaitingCount(int count) => IsArabic
+        ? count switch
+        {
+            1 => "واحد في الانتظار",
+            2 => "اتنين في الانتظار",
+            _ => count.ToString(CultureInfo.InvariantCulture) + " في الانتظار",
+        }
+        : count == 1 ? "1 waiting" : count.ToString(CultureInfo.InvariantCulture) + " waiting";
+
+    public string DoneAllCount(int count) => IsArabic
+        ? count switch
+        {
+            1 => "خلص",
+            2 => "اتنين خلصوا",
+            <= 10 => count.ToString(CultureInfo.InvariantCulture) + " خلصوا",
+            _ => count.ToString(CultureInfo.InvariantCulture) + " خلص",
+        }
+        : count == 1 ? "done" : count.ToString(CultureInfo.InvariantCulture) + " done";
+
+    public string ProgressCount(int done, int total) => IsArabic
+        ? done.ToString(CultureInfo.InvariantCulture) + " من " + total.ToString(CultureInfo.InvariantCulture)
+        : done.ToString(CultureInfo.InvariantCulture) + " of " + total.ToString(CultureInfo.InvariantCulture);
+
     private string Pick(string key) => IsArabic ? Arabic(key) : English(key);
 
     private static string Arabic(string key) => key switch
@@ -104,6 +179,7 @@ public sealed class Text
         "summary.active" => "{0} شغال · {1}/ث",
         "summary.downloads" => "{0} تحميلات",
         "summary.oneDownload" => "تحميل واحد",
+        "summary.continue" => "كمّل اللي وقف",
         "sidebar.free" => "مساحة فاضية {0}",
         "sidebar.tagline" => "تحميل من ماي سيد",
         "row.deleteAsk" => "تمسح الملف من الجهاز كمان؟",
@@ -280,6 +356,7 @@ public sealed class Text
         "summary.active" => "{0} active · {1}/s",
         "summary.downloads" => "{0} downloads",
         "summary.oneDownload" => "1 download",
+        "summary.continue" => "Continue what stopped",
         "sidebar.free" => "{0} free",
         "sidebar.tagline" => "MySeed downloads",
         "row.deleteAsk" => "Delete the file from disk as well?",
