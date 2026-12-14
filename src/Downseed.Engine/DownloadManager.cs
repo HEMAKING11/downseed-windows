@@ -26,6 +26,13 @@ public sealed class DownloadManager : IDownloadEngine
     private const int PerHostConnections = 8;
     /// <summary>The most connections one file may be asked for, whatever the setting says.</summary>
     private const int MaxConnectionsPerFile = 4;
+
+    /// <summary>
+    /// Below this many bytes a served body is not the file a page was pointing at, whatever the page claimed. Fixed,
+    /// and deliberately not a fraction of the page's claim: a number taken from the claim makes the check stricter the
+    /// more the page lies.
+    /// </summary>
+    private const long AdvertisedSizeFloor = 256 * 1024;
     private const double StallVisible = 8.0;
     private const double StallTimeout = 120.0;
     /// <summary>How long an integrity read may run before it is treated as a stop rather than a check. A 4 GB file
@@ -1948,8 +1955,11 @@ public sealed class DownloadManager : IDownloadEngine
         long gap = Math.Abs(served.Value - job.ExpectedSize);
         if (gap <= job.SizeTolerance) return;
         job.SizeGap = gap;
-        long floor = Math.Min(1024 * 1024, job.ExpectedSize / 100);
-        if (served.Value < floor)
+        // The floor is absolute on purpose. It used to be derived from the page's own claim - min(1 MB, claim/100) -
+        // so the bigger the lie the higher the floor, and a page claiming 1.2 GB for a 900 KB trailer set a 12 MB
+        // floor that every real file under it failed. A page's number is a claim; this only catches a served length
+        // so small that no file could be meant, and the container check after the download has the final word.
+        if (served.Value < AdvertisedSizeFloor)
             throw new BadCopyException("wrong_file", Arabic.Sentence("wrong_file"));
     }
 
@@ -2741,8 +2751,18 @@ public sealed class DownloadManager : IDownloadEngine
             // 404 and 410 say the object is not there. A pasted link has nothing to refresh from, and a page link has
             // had its one fresh address: asking a third time changes nothing, so the row names it now. Other
             // statuses (403, 429, 5xx, drops) can be a bad minute and keep their bounded retries.
-            bool gone = e is RefusedException { Status: 404 or 410 }
-                        && (string.IsNullOrEmpty(job.PageUrl) || _resolver is null || job.LastGoneStatus != 0);
+            // 404 and 410 say the object is not there, and the status is read from this failure as well as from the
+            // record: a first 404 that arrives with the refresh already spent left LastGoneStatus at zero, the page
+            // test below then said no, and a file that really is gone ended as the generic "three attempts, no byte"
+            // - which is also why the window never offered the other qualities.
+            int goneStatus = e is RefusedException { Status: 404 or 410 } goneNow ? goneNow.Status : 0;
+            bool pageRowWithResolver = !string.IsNullOrEmpty(job.PageUrl) && _resolver is not null;
+            // Only a refusal can say the file is gone. A page that offers no link is no-link, not a gone file, even
+            // when the address that got it there was a 404: the two are different answers and the window treats them
+            // differently.
+            bool gone = e is RefusedException
+                        && (goneStatus != 0 || job.LastGoneStatus != 0)
+                        && (!pageRowWithResolver || job.Refreshes >= RetryLadder.MaxRefreshes || job.LastGoneStatus != 0);
             if (gone || job.ZeroByteAttempts >= 3)
             {
                 // The sentence names what the server actually said, not the engine's own vocabulary: "HTTP 403"
@@ -2757,12 +2777,13 @@ public sealed class DownloadManager : IDownloadEngine
                 // narrow: a real 404/410 on a row that has an episode page and a resolver, after its one
                 // same-quality refresh was spent or handed back the same dead address. Pasted links, no-link,
                 // ordinary refusals, challenges and plain zero bytes never carry it.
-                bool pageRow = !string.IsNullOrEmpty(job.PageUrl) && _resolver is not null && job.LastGoneStatus != 0;
-                if (gone && pageRow && e is RefusedException goneRefusal)
+                bool pageRow = pageRowWithResolver && (goneStatus != 0 || job.LastGoneStatus != 0);
+                if (gone && pageRow)
                 {
+                    int finalStatus = goneStatus != 0 ? goneStatus : job.LastGoneStatus;
                     job.State = DownloadState.Failed;
                     job.NoteWhy = why;
-                    job.SetNote("file_gone_" + goneRefusal.Status);
+                    job.SetNote("file_gone_" + finalStatus);
                     job.UserPaused = false;
                     job.AutoAt = default;
                     job.RetryAt = default;
@@ -2782,8 +2803,10 @@ public sealed class DownloadManager : IDownloadEngine
         {
             job.GateFails++;
             job.State = DownloadState.Paused;
+            // The cause and the folder stay on the job for the log; the sentence no longer carries them, so the row
+            // publishes no values for it. A value the sentence has no place for is a value a window cannot use.
             job.NoteWhy = e.Why;
-            job.SetNote("bad_copy_kept", Arabic.Say("bad_copy_kept", ("why", e.Why), ("folder", job.DestDir)));
+            job.SetNote("bad_copy_kept");
             job.AutoAt = default;
             job.UserPaused = false;
             Notify(job);
@@ -2977,8 +3000,19 @@ public sealed class DownloadManager : IDownloadEngine
                 SaveNow();
                 return;
             }
-            var pastedCode = string.IsNullOrEmpty(job.PageUrl) ? "refused_pasted" : "no_file";
-            job.SetNote(pastedCode);
+            // A page-bound row is not automatically a missing file. 403 is the site refusing the request - a block,
+            // a geo-refusal, a link that expired - and telling the person "there is no file at this link" sends them
+            // to look for the wrong thing. Only 404 and 410 mean the object is not there.
+            string finalCode;
+            if (e is RefusedException refusedLast)
+                finalCode = refusedLast.Status is 404 or 410
+                    ? "no_file"
+                    : string.IsNullOrEmpty(job.PageUrl)
+                        ? "refused_pasted"
+                        : job.LastRefusalCode > 0 ? "refused_expired" : "refused";
+            else
+                finalCode = string.IsNullOrEmpty(job.PageUrl) ? "refused_pasted" : "no_file";
+            job.SetNote(finalCode, Arabic.Say(finalCode, ("code", e.Why)));
             job.NoteWhy = e.Why;
             job.WaitingOn = Ladder.Link;
             // The long link ladder (2, 10, 30, 60 minutes) is for a file that was working. A link that has never
