@@ -526,13 +526,17 @@ jobs:
           $exe = (Resolve-Path publish\Downseed.exe).Path
           $log = Join-Path $env:TEMP 'downseed-shot.log'
           New-Item -ItemType Directory -Force -Path shots | Out-Null
+          # The addresses come from the site's own markup (the saved fixtures), not typed from memory: the first
+          # version of this list carried a Clayface address missing its «مترجم» ending, the site answered 404, and
+          # the run blamed the app for a page that was never there.
+          #
           # Three links, not one. A single dead file says nothing about the site: one 404 could be one broken episode.
           # Three spread across a series and two films answer the question that matters - is this file dead, or has
           # the site started answering 404 for everything - and only the second one is worth telling anyone about.
           $links = @(
             @{ Name = 'series-heiba'; Url = 'https://myseed.tv/%D9%85%D8%B3%D9%84%D8%B3%D9%84-%D8%A7%D9%84%D9%87%D9%8A%D8%A8%D8%A9-%D8%A7%D9%84%D8%B1%D8%AF-%D8%A7%D9%84%D9%85%D9%88%D8%B3%D9%85-%D8%A7%D9%84%D8%B1%D8%A7%D8%A8%D8%B9-%D8%A7%D9%84%D8%AD%D9%84%D9%82-l7/' },
             @{ Name = 'film-jinx'; Url = 'https://myseed.tv/%D9%81%D9%8A%D9%84%D9%85-jinx-2026-%D9%85%D8%AA%D8%B1%D8%AC%D9%85/' },
-            @{ Name = 'film-clayface'; Url = 'https://myseed.tv/%d9%81%d9%8a%d9%84%d9%85-clayface-2026/' }
+            @{ Name = 'film-clayface'; Url = 'https://myseed.tv/%d9%81%d9%8a%d9%84%d9%85-clayface-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/' }
           )
           $rows = @()
           foreach ($l in $links) {
