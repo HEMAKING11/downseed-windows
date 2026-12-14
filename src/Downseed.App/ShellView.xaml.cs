@@ -3629,8 +3629,11 @@ public sealed partial class ShellView : UserControl
                 var client = appWindow.ClientSize;
                 Diag.Log("window client " + client.Width + "x" + client.Height
                          + " display " + work.Width + "x" + work.Height + " at " + scale.ToString("0.##"));
-                Root.Width = client.Width / scale;
-                Root.Height = client.Height / scale;
+                // A capture run renders the page, not the window, so the page keeps the design size even when the
+                // window the desktop allowed is smaller. Without this the stills came out at the window's width
+                // (1028) and a review image was never the size the layout was drawn for.
+                Root.Width = capture ? 1366 : client.Width / scale;
+                Root.Height = capture ? 768 : client.Height / scale;
             }
         }
         catch (Exception ex)
