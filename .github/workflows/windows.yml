@@ -805,6 +805,20 @@ jobs:
             }
           }
 
+      - name: Install ffmpeg for the films
+        # The runner has no ffmpeg, and the app writes frames rather than video. Installing it here keeps the video a
+        # build artifact instead of a thing someone remembers to do; the install is checked, not assumed.
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          if (Get-Command ffmpeg -ErrorAction SilentlyContinue) { Write-Host 'ffmpeg already present'; exit 0 }
+          choco install ffmpeg -y --no-progress
+          $machine = [System.Environment]::GetEnvironmentVariable('Path', 'Machine')
+          $user = [System.Environment]::GetEnvironmentVariable('Path', 'User')
+          $env:Path = $machine + ';' + $user + ';' + $env:Path
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) { throw 'ffmpeg install did not put ffmpeg on PATH' }
+          Write-Host ('ffmpeg: ' + ((ffmpeg -version) | Select-Object -First 1))
+
       - name: Encode the films into a video
         # The app writes frames, not a video: one PNG per captured moment. A person watching the app needs the
         # video, so the frames are encoded here. ffmpeg missing is a loud line, not a silent empty artifact - and
@@ -820,7 +834,10 @@ jobs:
             $count = (Get-ChildItem $d.FullName -Filter *.png).Count
             if ($count -lt 2) { Write-Host ("{0}: {1} frames, nothing to encode" -f $d.Name, $count); continue }
             $out = Join-Path 'shots' ($d.Name + '.mp4')
-            & ffmpeg -y -loglevel error -framerate 12 -pattern_type glob -i (Join-Path $d.FullName '*.png') -pix_fmt yuv420p -movflags +faststart $out
+            # -pattern_type glob is a Unix-only ffmpeg feature; the frames are a numbered sequence, so image2 reads
+            # them from their own first number.
+            $first = [int]([regex]::Match((Get-ChildItem $d.FullName -Filter *.png | Sort-Object Name | Select-Object -First 1).BaseName, '(\d+)$').Value)
+            & ffmpeg -y -loglevel error -framerate 12 -start_number $first -i (Join-Path $d.FullName 'frame-%04d.png') -pix_fmt yuv420p -movflags +faststart $out
             if (Test-Path $out) {
               Write-Host ("{0}: {1} frames -> {2} bytes" -f $d.Name, $count, (Get-Item $out).Length)
             } else {
