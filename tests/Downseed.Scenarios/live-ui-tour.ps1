@@ -171,6 +171,10 @@ try {
     for ($i = 0; $i -lt 5; $i++) { try { if (Test-Path $root) { Remove-Item $root -Recurse -Force -ErrorAction Stop }; break } catch { Start-Sleep -Milliseconds 700 } }
     New-Item -ItemType Directory -Force -Path $appFolder | Out-Null
 
+    # Point the app's own trail at this run's output, so the log it writes is inside the artifact instead of
+    # in the temp folder nobody collects. The queue and press outcome are copied below for the same reason:
+    # the app's own account of a row is the evidence a failing row is read from.
+    $env:DOWNSEED_DIAG = (Resolve-Path $OutDir).Path
     $app = Start-Process -FilePath $exe -PassThru
     $window = Get-AppWindow $app.Id
     if ($null -eq $window) { $result.Status = 'blocked'; $result.Detail = 'UI Automation could not attach to the app window'; $result | ConvertTo-Json -Depth 6 | Set-Content (Join-Path $OutDir 'live-ui-tour.json') -Encoding UTF8; exit 0 }
@@ -330,6 +334,20 @@ try {
     $result.Detail = 'the tour threw: ' + $_
 } finally {
     Stop-Hard $app
+    # What the app wrote about this run, carried into the artifact: its log, its queue, its press outcome.
+    try {
+        $collect = Join-Path $OutDir 'app'
+        New-Item -ItemType Directory -Force -Path $collect | Out-Null
+        $root = Join-Path $env:LOCALAPPDATA 'Downseed'
+        foreach ($f in @((Join-Path $root 'queue.json'), (Join-Path $root 'press-outcome.json'), (Join-Path $root 'settings.json'))) {
+            if (Test-Path $f) { Copy-Item -Path $f -Destination (Join-Path $collect (Split-Path $f -Leaf)) -Force }
+        }
+        $tempLog = Join-Path $env:TEMP 'downseed-shot.log'
+        if (Test-Path $tempLog) { Copy-Item -Path $tempLog -Destination (Join-Path $collect 'downseed-shot.log') -Force }
+        $result.Metrics['appFiles'] = (@(Get-ChildItem $collect -File | ForEach-Object { $_.Name + '(' + $_.Length + ')' }) -join ', ')
+    } catch {
+        $result.Metrics['appFiles'] = 'could not collect the app''s own files: ' + $_.Exception.Message
+    }
     $result | ConvertTo-Json -Depth 6 | Set-Content (Join-Path $OutDir 'live-ui-tour.json') -Encoding UTF8
 }
 exit 0

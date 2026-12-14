@@ -19,7 +19,7 @@ on:
   workflow_dispatch:
     inputs:
       only:
-        description: 'all for the full matrix, live for the site tests alone'
+        description: 'all for the full matrix, servers for the tile probe, ui-tour for the window walk, probe404 for the failing-row comparison'
         default: 'all'
       scenarios:
         description: 'comma-separated scenario names for the engine runner, empty for all of them'
@@ -29,6 +29,12 @@ on:
         default: 'no'
       episode:
         description: 'an episode page for the server probe; empty to discover three from the site'
+        default: ''
+      probe_url:
+        description: 'a literal file address to compare app against plain request; empty to take the one the app wrote'
+        default: ''
+      diag_log:
+        description: 'path to the app log a diagnostic build left; empty to search the usual places'
         default: ''
 
 concurrency:
@@ -164,7 +170,7 @@ jobs:
           & 'tests\Downseed.Scenarios\live-ui-tour.ps1' -PublishDir 'publish' -OutDir 'scenario-out'
 
       - name: Every scenario, in order, one list
-        if: ${{ inputs.only != 'servers' && inputs.only != 'ui-tour' }}
+        if: ${{ inputs.only != 'servers' && inputs.only != 'ui-tour' && inputs.only != 'probe404' }}
         shell: powershell
         run: |
           $exe = (Resolve-Path 'tests\Downseed.Scenarios\bin\Release\net8.0\Downseed.Scenarios.exe').Path
@@ -177,6 +183,34 @@ jobs:
             Write-Host 'app exe: missing - the window scenarios will report themselves blocked, and nothing they say speaks for the app'
           }
           & 'tests\Downseed.Scenarios\run-all.ps1' -PublishDir 'publish' -OutDir 'scenario-out' -ScenariosExe $exe -Only '${{ inputs.only }}' -Focus '${{ inputs.focus }}'
+
+      - name: A failing row against a plain request
+        # What the app says and what a plain request says about the same address, from the same machine. The
+        # address is the one the app itself wrote; when nothing wrote one, this says so and stops rather than
+        # inventing a case to compare. It runs after the window walk in the same job, because the row it reads
+        # was produced a few steps earlier and the app's own folder is on this machine only.
+        if: ${{ always() && (inputs.only == 'probe404' || inputs.only == 'all') }}
+        shell: pwsh
+        run: |
+          $factsArgs = @{ OutDir = 'scenario-out' }
+          if ('${{ inputs.diag_log }}') { $factsArgs['DiagLog'] = '${{ inputs.diag_log }}' }
+          & 'tests\Downseed.Scenarios\app-404-facts.ps1' @factsArgs
+          $url = '${{ inputs.probe_url }}'
+          $referer = ''
+          if (-not $url -and (Test-Path 'scenario-out\app-404-address-path.txt')) {
+            $p = (Get-Content 'scenario-out\app-404-address-path.txt' -Raw).Trim()
+            if ($p -and (Test-Path $p)) {
+              $full = Get-Content $p -Raw | ConvertFrom-Json
+              $url = [string]$full.url
+              $referer = [string]$full.referer
+            }
+          }
+          if (-not $url) {
+            Write-Host '404-COMPARE no failing row in this run carried a literal address: nothing to compare, and nothing invented'
+            exit 0
+          }
+          Write-Host ('404-COMPARE comparing the address the app used' + $(if ($referer) { ' with the page it came from' } else { ' with no referer' }))
+          & 'tests\Downseed.Scenarios\plain-request.ps1' -Url $url -Referer $referer -OutDir 'scenario-out' -Label 'failing-row'
 
       - uses: actions/upload-artifact@v4
         if: always()
