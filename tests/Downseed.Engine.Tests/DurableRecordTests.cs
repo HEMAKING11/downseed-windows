@@ -11,6 +11,7 @@ namespace Downseed.Engine.Tests;
 /// see the hole once the row continues over it. The only thing that decides is whether the record was written after
 /// its bytes were flushed. These two tests are that rule, both ways.
 /// </summary>
+[Collection(SerialTimingCollection.Name)]
 public sealed class DurableRecordTests
 {
     [Fact]

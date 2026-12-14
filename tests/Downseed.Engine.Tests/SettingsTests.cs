@@ -8,6 +8,7 @@ namespace Downseed.Engine.Tests;
 /// enforced where the work is scheduled, they have to survive a restart, and changing them while rows run must not
 /// throw away work that is already moving.
 /// </summary>
+[Collection(SerialTimingCollection.Name)]
 public sealed class SettingsTests
 {
     [Fact]
