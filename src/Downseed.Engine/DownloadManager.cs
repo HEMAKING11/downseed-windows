@@ -60,6 +60,14 @@ public sealed class DownloadManager : IDownloadEngine
     private CancellationTokenSource? _loopCts;
     private Task? _loop;
     private DateTimeOffset _lastSave = DateTimeOffset.MinValue;
+
+    /// <summary>
+    /// How often the queue is saved while rows run. A test that drives the engine on a warped clock sets this in
+    /// engine seconds, because the save now flushes the part to the disk: at 0.5 s of a clock that runs six hundred
+    /// times faster than the wall, that is a flush every millisecond, and the transfer spends its time waiting for
+    /// the disk instead of being the transfer the test is about.
+    /// </summary>
+    internal double SaveIntervalSeconds { get; set; } = SaveInterval;
     private string? _stateFromNewerVersion;
 
     public DownloadManager(EngineSettings? settings = null, string? queueFile = null, HostProfiles? hosts = null)
@@ -1435,7 +1443,14 @@ public sealed class DownloadManager : IDownloadEngine
             }, CancellationToken.None);
         }
 
-        if ((now - _lastSave).TotalSeconds >= SaveInterval) SaveNow();
+        // A row's first bytes are written down at once, not at the next tick of the cadence: a kill in the first
+        // half second then costs nothing instead of costing everything that had been fetched.
+        if (_jobs.Any(j => j.FirstBytesPending))
+        {
+            foreach (var j in _jobs) j.FirstBytesPending = false;
+            SaveNow();
+        }
+        else if ((now - _lastSave).TotalSeconds >= SaveIntervalSeconds) SaveNow();
         _hosts.FlushIfDue();
     }
 
@@ -2340,6 +2355,7 @@ public sealed class DownloadManager : IDownloadEngine
                 MarkHealed(job);
                 job.LastByteAt = Now();
                 job.WaitingFirstByte = false;
+                job.FirstBytesPending = true;
                 if (job.Stalled)
                 {
                     job.Stalled = false;

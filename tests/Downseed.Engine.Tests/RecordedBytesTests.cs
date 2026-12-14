@@ -172,6 +172,9 @@ public sealed class RecordedBytesTests
                 ["mode"] = "single",
                 ["url"] = url ?? "http://127.0.0.1:9/film.mp4",
                 ["sizeKnown"] = false,
+                // The record a build writes after it has flushed the part: the flag is what makes a restore trust
+                // the numbers, and a record without it is the case where the bytes are given up on purpose.
+                ["durable"] = true,
             }),
             ["history"] = new JsonArray(),
         };

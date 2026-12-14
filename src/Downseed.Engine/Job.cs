@@ -322,6 +322,13 @@ internal sealed class Job
     /// sets it; a flush that throws clears it. A restore that finds it false gives the bytes up.
     /// </summary>
     [JsonIgnore] public bool PartDurable;
+
+    /// <summary>
+    /// Set by a worker when a row's first bytes land, and cleared by the loop when it has saved them. A kill inside
+    /// the first save interval used to leave a record with no bytes at all, so the person lost everything the first
+    /// second had fetched; the first bytes are now written down as soon as they are on the disk.
+    /// </summary>
+    [JsonIgnore] public bool FirstBytesPending;
     [JsonIgnore] public object Sync { get; } = new();
     [JsonIgnore] public DateTimeOffset RunStartedAt { get; set; }
     [JsonIgnore] public long RunBytes0 { get; set; }
