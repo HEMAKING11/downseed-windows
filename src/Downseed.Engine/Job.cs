@@ -315,6 +315,13 @@ internal sealed class Job
     [JsonIgnore] public List<(DateTimeOffset At, long Bytes)> Samples { get; } = new();
     [JsonIgnore] public ConnPolicy Policy { get; set; } = new();
     [JsonIgnore] public Dictionary<long, IncrementalHash> ChunkHashes { get; } = new();
+
+    /// <summary>
+    /// Whether the bytes this row's part file holds have been flushed to the disk at least once since they were
+    /// written, and the record naming them was written after that flush. Only a save that flushed successfully
+    /// sets it; a flush that throws clears it. A restore that finds it false gives the bytes up.
+    /// </summary>
+    [JsonIgnore] public bool PartDurable;
     [JsonIgnore] public object Sync { get; } = new();
     [JsonIgnore] public DateTimeOffset RunStartedAt { get; set; }
     [JsonIgnore] public long RunBytes0 { get; set; }

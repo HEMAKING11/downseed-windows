@@ -589,6 +589,21 @@ public sealed class DownloadManager : IDownloadEngine
         // chunk plan, so nothing above would notice a part that was deleted or cut short - and a record that
         // outlived its part is worse than the zero this fix removes, because a dialog would promise a
         // continuation from a file that is not on the disk.
+        // The record's numbers are trusted only if the record was written after the part was flushed to the disk.
+        // Without that flag the bytes it names may only have reached the operating system's cache, and a power cut
+        // takes those: the queue would claim five megabytes over a disk holding four, and the length check below
+        // cannot see it because a segmented part is preallocated to the whole file. So the numbers are given up and
+        // the row starts over - a re-download, never a finished file with a run of zeros inside it.
+        job.PartDurable = r.Durable;
+        if (!r.Durable)
+        {
+            job.RecordedBytes = 0;
+            job.BytesDone = 0;
+            job.Chunks = new List<Chunk>();
+            job.LastGoneUrl = "";
+            job.LastGoneStatus = 0;
+        }
+
         if (job.RecordedBytes > 0)
         {
             long? onDisk = job.PartPath.Length > 0 ? LengthOnDisk(job.PartPath) : null;
@@ -1509,16 +1524,22 @@ public sealed class DownloadManager : IDownloadEngine
             if (handle is null) continue;
             try
             {
-                if (handle.CanWrite) handle.Flush(true);
+                if (handle.CanWrite)
+                {
+                    handle.Flush(true);
+                    job.PartDurable = true;   // the bytes just named are on the disk; the record follows the flush
+                }
             }
             catch (IOException)
             {
                 // a flush that fails is recorded by the next attempt; the offsets stay a lower bound
+                job.PartDurable = false;
             }
             catch (ObjectDisposedException)
             {
                 // the commit closed it between the read of the offsets and this flush: the bytes it wrote were
                 // flushed by the commit itself, so the record is still a lower bound
+                job.PartDurable = true;
             }
         }
         // What hosts asked for goes into the file on its own, apart from any row: closing and reopening the app, or
