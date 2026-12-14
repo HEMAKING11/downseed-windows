@@ -30,7 +30,7 @@ public sealed class BrowseScreenView : UserControl
     private readonly ScrollViewer _scroll = new();
     private readonly Button _more = new() { Visibility = Visibility.Collapsed };
     private readonly Button _back = new();
-    private readonly Dictionary<string, FrameworkElement> _rowBlocks = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, UIElement> _rowBlocks = new(StringComparer.Ordinal);
 
     private Text _text;
 
