@@ -4410,7 +4410,7 @@ public sealed partial class ShellView : UserControl
 
         _rows.Add(new DownloadRowVm(Make("f1", "مسلسل The Reckoning الموسم الثاني الحلقة 7", "480p", DownloadState.Failed,
             524_288_000, 209_715_200, "failed", "فشل التحميل",
-            "متوقف: أعاد الخادم صفحة ويب لا ملفًا؛ البايتات محفوظة في التحميلات", "not_a_file"), _text));
+            "الخادم رجع صفحة ويب بدل الملف", "not_a_file") with { ManualUrl = "https://gate.example/landing/7" }, _text));
         _rows.Add(new DownloadRowVm(Make("f2", "مسلسل Good Daughter الموسم الأول الحلقة 4", "720p", DownloadState.Queued,
             734_003_200, 0, "queued", "في الانتظار"), _text));
         RefreshEmptyState();
@@ -4860,7 +4860,7 @@ public sealed partial class ShellView : UserControl
         _rows.Add(new DownloadRowVm(P("s3", "مسلسل Good Daughter الموسم الأول الحلقة 5", "720p", DownloadState.Paused, 741_294_080, 128_849_018, 0, "paused", "متوقف بأمرك", "", "متوقف بأمرك", "user_pause"), _text));
         _rows.Add(new DownloadRowVm(P("s4", "فيلم 6 ساعات 2026 مترجم", "1080p", DownloadState.Verifying, 3_221_225_472, 3_221_225_472, 0, "verifying", "جارٍ التحقق من الملف", poster), _text));
         _rows.Add(new DownloadRowVm(P("s5", "مسلسل The Reckoning الموسم الثاني الحلقة 7", "480p", DownloadState.Failed, 524_288_000, 209_715_200, 0, "failed", "فشل التحميل", "",
-            "متوقف: أعاد الخادم صفحة ويب لا ملفًا؛ البايتات محفوظة في التحميلات", "not_a_file"), _text));
+            "الخادم رجع صفحة ويب بدل الملف", "not_a_file") with { ManualUrl = "https://gate.example/landing/7" }, _text));
         _rows.Add(new DownloadRowVm(P("s6", "فيلم The Social Reckoning 2026 مترجم", "2160p", DownloadState.Done, 6_871_947_674, 6_871_947_674, 0, "done", "اكتمل التحميل", ""), _text));
         _rows.Add(new DownloadRowVm(P("s7", "مسلسل Clayface الموسم الأول الحلقة 2", "720p", DownloadState.Done, 812_646_400, 812_646_400, 0, "done", "اكتمل التحميل", "",
             "الملف نفسه مش موجود على الجهاز", "file_gone"), _text));
