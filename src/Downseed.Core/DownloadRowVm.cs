@@ -349,6 +349,9 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         // A file that has gone is fetched again from the row's menu, where the word can say what that costs, instead
         // of wearing a second arrow in a list of twenty.
         DownloadState.Done => "openfile",
+        // A page that answered with a web page instead of the file will answer the same way again: retrying is not a
+        // press that can work. When the engine read an address, the press that opens it is the one the row offers.
+        DownloadState.Failed when _row.ReasonCode == "not_a_file" && _row.ManualUrl.Length > 0 => "openlink",
         DownloadState.Failed => "retry",
         // Interrupted is not a wall the person has to get around: the machine stopped the row, and the press it
         // waits for is the same Continue a pause waits for.

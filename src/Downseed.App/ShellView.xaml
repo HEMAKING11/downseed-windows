@@ -210,7 +210,7 @@
                                HorizontalAlignment="Right" VerticalAlignment="Center" />
 
                     <TextBlock Grid.Row="2" Grid.Column="3" Text="{x:Bind SizeText, Mode=OneWay}" FontSize="12" LineHeight="16"
-                               HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                               TextWrapping="NoWrap" HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                Foreground="{StaticResource TextSecondary}" />
 
                     <Grid Grid.Row="2" Grid.Column="4" Height="6" VerticalAlignment="Center"
@@ -241,29 +241,29 @@
 
                     <!-- A failed row has no position, so the reason takes the numbers' width, one line, full sentence in the tooltip. -->
                     <TextBlock Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="3" Text="{x:Bind ReasonText, Mode=OneWay}" FontSize="12" LineHeight="16"
-                               MaxLines="1" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                               MaxLines="1" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
                                ToolTipService.ToolTip="{x:Bind ReasonText, Mode=OneWay}"
                                Visibility="{x:Bind HasReasonRegion, Mode=OneWay, Converter={StaticResource BoolToVis}}"
                                Foreground="{x:Bind ReasonTone, Mode=OneWay, Converter={StaticResource ToneToBrush}}" />
 
                     <TextBlock Grid.Row="2" Grid.Column="5" Text="{x:Bind PercentOrEmpty, Mode=OneWay}" FontSize="12" LineHeight="16"
-                               HorizontalAlignment="Right" VerticalAlignment="Center"
+                               TextWrapping="NoWrap" HorizontalAlignment="Right" VerticalAlignment="Center"
                                Visibility="{x:Bind HasPercent, Mode=OneWay, Converter={StaticResource BoolToVis}}"
                                Foreground="{StaticResource TextPrimary}" />
 
                     <TextBlock Grid.Row="2" Grid.Column="6" Text="{x:Bind SpeedText, Mode=OneWay}" FontSize="12" LineHeight="16"
-                               HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                               TextWrapping="NoWrap" HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                Visibility="{x:Bind HasSpeed, Mode=OneWay, Converter={StaticResource BoolToVis}}"
                                Foreground="{StaticResource TextSecondary}" />
 
                     <!-- Set in code, not bound: the words that say a row is paused have to appear the moment it
                          pauses, and a binding that missed its update left the row wordless in the films. -->
-                    <TextBlock Grid.Row="2" x:Name="StateWordText" Grid.Column="9" FontSize="12" LineHeight="18"
+                    <TextBlock Grid.Row="2" x:Name="StateWordText" Grid.Column="1" Grid.ColumnSpan="3" FontSize="12" LineHeight="16" TextWrapping="NoWrap"
                                HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                Visibility="Collapsed" Foreground="{StaticResource TextSecondary}" />
 
                     <TextBlock Grid.Row="2" Grid.Column="7" Text="{x:Bind EtaText, Mode=OneWay}" FontSize="12" LineHeight="16"
-                               HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                               TextWrapping="NoWrap" HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                Visibility="{x:Bind HasEta, Mode=OneWay, Converter={StaticResource BoolToVis}}"
                                Foreground="{StaticResource TextMuted}" />
 
