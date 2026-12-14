@@ -4438,7 +4438,7 @@ public sealed partial class ShellView : UserControl
         }
         catch (Exception ex)
         {
-            Diag.Log("shots: home feed shot failed " + ex.GetType().Name + ": " + ex.Message);
+            Diag.Log("shots: home feed shot failed " + ex.GetType().Name);
         }
 
         // The chips, as two frames of the same row: before a press and after it, so the still shows the row's cards
@@ -4473,7 +4473,7 @@ public sealed partial class ShellView : UserControl
         }
         catch (Exception ex)
         {
-            Diag.Log("shots: chips shot failed " + ex.GetType().Name + ": " + ex.Message);
+            Diag.Log("shots: chips shot failed " + ex.GetType().Name);
         }
 
         // Ctrl+K, pressed for real: a keystroke into the window rather than a call to the handler, so the frame is the

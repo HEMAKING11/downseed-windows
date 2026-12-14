@@ -277,7 +277,10 @@ jobs:
               -subj '/CN=myseed.tv' -addext 'subjectAltName=DNS:myseed.tv,DNS:m.myseed.tv' `
               -addext 'extendedKeyUsage=serverAuth' -addext 'basicConstraints=critical,CA:FALSE' 2>$null
           if (-not (Test-Path site-cert.pem)) { throw 'no certificate was made' }
+          # Both stores: the machine one for the service, the user one because the app runs as the runner's user and
+          # a trust the app cannot see is a harness the app cannot reach.
           Import-Certificate -FilePath site-cert.pem -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
+          Import-Certificate -FilePath site-cert.pem -CertStoreLocation Cert:\CurrentUser\Root | Out-Null
           $hosts = Join-Path $env:SystemRoot 'System32\drivers\etc\hosts'
           Add-Content -Path $hosts -Value "127.0.0.1 myseed.tv`r`n127.0.0.1 m.myseed.tv"
           # -u because a redirected stdout is block-buffered: without it the harness log can end mid-file and a
@@ -317,9 +320,14 @@ jobs:
             $gets = ($lines | Select-String -Pattern 'GET ' -SimpleMatch).Count
             Write-Host ("harness: {0} handshakes, {1} GETs, {2} log lines" -f $tls, $gets, $lines.Count)
           } else { Write-Host 'harness: no server log' }
+          $err = Join-Path $env:GITHUB_WORKSPACE 'site-server.err'
+          if (Test-Path $err) {
+            $bad = (Get-Content $err | Select-String -Pattern 'handshake','SSL','TLS' -SimpleMatch).Count
+            Write-Host ("harness: {0} TLS-side complaints" -f $bad)
+          }
           $diag = Get-ChildItem -Path (Join-Path $env:GITHUB_WORKSPACE 'shots\design') -Filter *.log -ErrorAction SilentlyContinue
           foreach ($file in $diag) {
-            Get-Content $file.FullName | Select-String -Pattern '^shots: (home feed rows|chips|ctrlK)' | ForEach-Object { Write-Host $_.Line }
+            Get-Content $file.FullName | Select-String -Pattern '^shots: (home feed|chips|ctrlK)' | ForEach-Object { Write-Host $_.Line }
           }
 
       - name: The caption says what those two frames are
