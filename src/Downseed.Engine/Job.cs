@@ -333,6 +333,13 @@ internal sealed class Job
     /// <summary>Set by the loop once a row's first bytes have been written down, so the flag above is asked for
     /// exactly once per row and not on every block that lands.</summary>
     [JsonIgnore] public bool FirstBytesSaved;
+
+    /// <summary>
+    /// True while the attempt in flight is the one-request probe turn. A probe is not a measurement of what a count
+    /// does: it runs on one connection by design, and counting it as a window made the policy step down to one
+    /// before the transfer started, so a person who chose eight saw one.
+    /// </summary>
+    [JsonIgnore] public bool MeasuringIsProbe;
     [JsonIgnore] public object Sync { get; } = new();
     [JsonIgnore] public DateTimeOffset RunStartedAt { get; set; }
     [JsonIgnore] public long RunBytes0 { get; set; }

@@ -1852,6 +1852,20 @@ public sealed class DownloadManager : IDownloadEngine
                 // a probe is one request: it must not spend a wave of connections finding out the same thing
                 job.Connections = 1;
                 job.ProbeTurn = false;
+                job.MeasuringIsProbe = true;   // and it is not a window: one connection is what a probe is
+            }
+            else
+            {
+                job.MeasuringIsProbe = false;
+            }
+            // Each attempt starts from the number the person set, not from whatever the last attempt's windows left
+            // behind: a probe is one request and a bad window on it must not decide that the whole download runs on
+            // one connection. Refusals are remembered by the host cap, which survives this.
+            if (_connectionsSetting > 0)
+            {
+                int perAttempt = Math.Max(1, Math.Min(_connectionsSetting, Math.Min(PerHostConnections, _hosts.Cap(HostOf(job.Url)))));
+                if (job.Policy.Target != perAttempt) job.Policy = new ConnPolicy(perAttempt, perAttempt);
+                if (!job.ProbeTurn) job.Connections = perAttempt;
             }
             job.LastByteAt = Now();
             job.LastProgressAt = Now();
@@ -2247,6 +2261,9 @@ public sealed class DownloadManager : IDownloadEngine
             int free = Math.Max(0, GlobalConnectionCap - (GlobalConnectionCap - _globalConnections.CurrentCount));
             wanted = Math.Max(1, Math.Min(wanted, Math.Max(1, free)));
 
+            Diag(job, "plan", "target " + job.Policy.Target + ", ceiling " + ceiling + ", wanted " + wanted
+                             + ", pending " + pending.Count + ", setting " + _connectionsSetting
+                             + ", hostCap " + _hosts.Cap(host) + ", jobConnections " + job.Connections);
             var hostSlot = _hostSlots.GetOrAdd(host, _ => new SemaphoreSlim(PerHostConnections));
             var queue = new ConcurrentQueue<Chunk>(pending);
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -2295,7 +2312,7 @@ public sealed class DownloadManager : IDownloadEngine
             // One measured window: the count is decided by what the wire did, not by a setting.
             var now = Now();
             double span = (now - lastObserve).TotalSeconds;
-            if (span >= ConnPolicy.Window)
+            if (!job.MeasuringIsProbe && span >= ConnPolicy.Window)
             {
                 long bytes = job.Recount();
                 double rate = Math.Max(0, (bytes - lastObserveBytes) / span);

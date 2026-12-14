@@ -170,6 +170,10 @@ public sealed class SettingsTests
             await manager.StartAsync();
             manager.ApplySettings(asked, 2);
 
+            manager.Diagnostic += (_, d) =>
+            {
+                if (d.Event == "plan") Console.WriteLine($"[settings] plan at {asked}: {d.Detail}");
+            };
             var clock = System.Diagnostics.Stopwatch.StartNew();
             var row = await manager.AddAsync(new DownloadRequest { Url = server.UrlFor("film.bin"), Title = "film.bin", Folder = folder });
             int peakRowConnections = 0;
@@ -191,6 +195,11 @@ public sealed class SettingsTests
                 + $" = {size / clock.Elapsed.TotalSeconds / (1024 * 1024):0.0} MiB/s, peak connections {server.PeakActive},"
                 + $" requests {server.Requests}, bytes served {Interlocked.Read(ref server.BodyBytesServed)},"
                 + $" row active connections peak {peakRowConnections}");
+            // The number the person chose has to reach the wire. The row's own count is the one to read: a server can
+            // see fewer if the ranges finish before the next opens.
+            if (asked == 8) Assert.True(peakRowConnections >= 4,
+                $"eight connections were chosen and the row never ran more than {peakRowConnections}");
+            else Assert.Equal(1, peakRowConnections);
             try { File.Delete(done.FinalPath); } catch (IOException) { }
         }
     }

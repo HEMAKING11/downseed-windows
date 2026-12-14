@@ -80,9 +80,12 @@ public sealed class ConnectionsOverrideTests
     [Fact]
     public async Task A_setting_above_the_clamp_is_clamped_not_obeyed()
     {
+        // The ceiling is eight now, not four: the person may ask for anything up to eight, and nine is asked for as
+        // eight rather than obeyed or ignored.
         var (state, peak) = await Download(9);
         Assert.Equal(DownloadState.Done, state);
-        Assert.True(peak <= 4, "a setting of 9 was obeyed: " + peak + " connections");
+        Assert.True(peak <= 8, "a setting of 9 was obeyed: " + peak + " connections");
+        Assert.True(peak > 1, "a setting of 9 was ignored instead of being held at the ceiling: " + peak);
     }
 
     [Fact]
