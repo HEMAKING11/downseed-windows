@@ -76,13 +76,17 @@ public sealed class LinkAnswersTests
         var ended = await Run((int)status);
 
         Assert.Equal(DownloadState.Failed, ended.State);
-        Assert.Contains(((int)status).ToString(), ended.ReasonArabic);   // the number the person can act on
+        // The approved sentences name the quality to change, not the status number: what the person acts on is "try
+        // another quality", and the number lives in the log. What must hold is a whole sentence with no brace in it.
+        Assert.False(string.IsNullOrEmpty(ended.ReasonArabic));
+        Assert.DoesNotContain("{", ended.ReasonArabic);
 
         if (status is HttpStatusCode.NotFound or HttpStatusCode.Gone)
         {
             // The file is not there: the code the window reads to offer the other qualities, and nothing generic.
             Assert.Equal("file_gone_" + (int)status, ended.ReasonCode);
             Assert.Equal((int)status, ended.HttpStatus);
+            Assert.Contains("جودة", ended.ReasonArabic);   // the approved sentences point at another quality
         }
         else
         {

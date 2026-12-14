@@ -45,12 +45,30 @@ public sealed class IntegrityVerdictTests
         manager.BeforeReadback = job =>
         {
             if (job.PartPath.Length == 0 || !File.Exists(job.PartPath)) return;
-            using var fs = new FileStream(job.PartPath, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite);
-            if (fs.Length < 1024) return;
-            fs.Seek(512, SeekOrigin.Begin);
-            int was = fs.ReadByte();
-            fs.Seek(512, SeekOrigin.Begin);
-            fs.WriteByte((byte)(was ^ 0xFF));
+            // The engine may still be letting go of its own handle on a slow runner, and a sharing violation here would
+            // turn this into a dropped connection instead of a bad readback - which is a different test. So: wait for
+            // the handle, and if it never comes, say nothing and let the test's own timeout report it.
+            for (int attempt = 0; attempt < 40; attempt++)
+            {
+                try
+                {
+                    using var fs = new FileStream(job.PartPath, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete);
+                    if (fs.Length < 1024) return;
+                    fs.Seek(512, SeekOrigin.Begin);
+                    int was = fs.ReadByte();
+                    fs.Seek(512, SeekOrigin.Begin);
+                    fs.WriteByte((byte)(was ^ 0xFF));
+                    return;
+                }
+                catch (IOException)
+                {
+                    Thread.Sleep(50);
+                }
+                catch (UnauthorizedAccessException)
+                {
+                    Thread.Sleep(50);
+                }
+            }
         };
         await manager.StartAsync();
 

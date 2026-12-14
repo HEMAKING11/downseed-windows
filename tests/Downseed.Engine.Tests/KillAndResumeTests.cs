@@ -212,7 +212,9 @@ public sealed class KillAndResumeTests
             .Where(l => l.TrimStart().StartsWith("{\"id\"", StringComparison.Ordinal))
             .Select(l => JsonDocument.Parse(l)).Last().RootElement;
         Assert.Equal("done", last.GetProperty("state").GetString());
-        Assert.Equal("not_checked", last.GetProperty("integrity").GetString());
+        // The container is unknown, but every chunk's hash was compared on the readback, so the row reports the
+        // evidence it actually has. The owner's decision: checksum_ok is a value of its own, not "not checked".
+        Assert.Equal("checksum_ok", last.GetProperty("integrity").GetString());
         Assert.Equal(body.Length, new FileInfo(last.GetProperty("finalPath").GetString()!).Length);
     }
 }
