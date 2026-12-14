@@ -17,6 +17,9 @@ on:
       size:
         description: 'window size for a capture run, WxH - 1024x768 photographs the narrow layout'
         default: ''
+      test:
+        description: 'the filter a repeat run repeats, e.g. FullyQualifiedName~SettingsTests'
+        default: 'FullyQualifiedName~DurableRecordTests.A_record_that_was_flushed'
 
 concurrency:
   group: windows-${{ github.ref }}
@@ -1218,6 +1221,49 @@ jobs:
           path: dist-installer/DownseedSetup-*.exe
           if-no-files-found: error
 
+  repeat:
+    # One named test, ten times, alone, on the machine where it failed. The engine gate is one run of 285 tests in
+    # parallel, and a failure there says "something failed", not "this is broken": a test that is clean ten times in
+    # isolation on this runner is a test that fails under load, and one that fails here is a defect. The count is
+    # printed either way and nothing is filtered out of it.
+    needs: gates
+    if: ${{ inputs.mode == 'repeat' }}
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Build the engine suite
+        run: dotnet build tests/Downseed.Engine.Tests --nologo -v q
+
+      - name: The same test ten times, alone
+        shell: pwsh
+        run: |
+          $filter = "${{ inputs.test }}"
+          if ([string]::IsNullOrWhiteSpace($filter)) { throw 'a repeat run needs a filter' }
+          Write-Host ("repeating: " + $filter)
+          $pass = 0; $fail = 0; $lines = @()
+          for ($i = 1; $i -le 10; $i++) {
+            $out = & dotnet test tests/Downseed.Engine.Tests --nologo --no-build --filter $filter 2>&1
+            $text = ($out | Out-String)
+            if ($LASTEXITCODE -eq 0) {
+              $pass++
+              Write-Host ("run {0}: PASS" -f $i)
+            } else {
+              $fail++
+              $why = ($text -split "`n" | Where-Object { $_ -match 'the resume fetched|the count started|Assert|Error Message' } | Select-Object -First 2) -join ' | '
+              Write-Host ("run {0}: FAIL {1}" -f $i, $why)
+              $lines += ("run {0}: {1}" -f $i, $why)
+            }
+          }
+          Write-Host ("repeat: {0} passed, {1} failed of 10, filter {2}" -f $pass, $fail, $filter)
+          @('| what | value |', '| --- | --- |', "| filter | $filter |", "| passed | $pass of 10 |", "| failed | $fail of 10 |") | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          if ($fail -gt 0) { throw ("the test failed {0} times of 10 alone: that is a defect, not a load problem: {1}" -f $fail, ($lines -join ' ; ')) }
+
   report:
     # Every job's own result, in one place, with the skipped ones named. A run that says "green" while half its jobs
     # never started is the same lie as a gate that cannot fail: the engine suite was conditioned on a mode, so a full
@@ -1237,7 +1283,7 @@ jobs:
             echo ""
             echo "| job | result |"
             echo "| --- | --- |"
-            for name in gates engine-tests engine-timing soak-tests shots package announce retry-tone perf chain pages build; do
+            for name in gates engine-tests engine-timing soak-tests shots package announce retry-tone perf chain pages build repeat; do
               key=$(echo "$name" | tr '-' '_')
               value=""
               case "$name" in
@@ -1264,7 +1310,7 @@ jobs:
           # And out loud in the log, because a summary is easy to not open.
           echo "jobs skipped by condition, not run:" 
           skipped=0
-          for name in gates engine-tests engine-timing soak-tests shots package announce retry-tone perf chain pages build; do
+          for name in gates engine-tests engine-timing soak-tests shots package announce retry-tone perf chain pages build repeat; do
             case "$name" in
               gates) value="${{ needs.gates.result }}" ;;
               engine-tests) value="${{ needs.engine-tests.result }}" ;;
