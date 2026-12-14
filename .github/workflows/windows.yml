@@ -804,6 +804,27 @@ jobs:
       # One episode, pasted and pressed, watched until a file is on disk. The batch film ends seconds after the
       # press, so it cannot say whether a row that stops moving is stuck or slow; this one waits and logs the
       # row's state and bytes every thirty seconds.
+      - name: Encode the films into a video
+        # The app writes frames, not a video: one PNG per captured moment. A person watching the app needs the
+        # video, so the frames are encoded here. ffmpeg missing is a loud line, not a silent empty artifact.
+        shell: pwsh
+        run: |
+          $ff = Get-Command ffmpeg -ErrorAction SilentlyContinue
+          if (-not $ff) { throw 'ffmpeg is not on this runner, so the frames cannot become a video' }
+          $dirs = Get-ChildItem shots -Directory | Where-Object { $_.Name -like '*film*' }
+          if (-not $dirs) { Write-Host 'no film frames to encode'; exit 0 }
+          foreach ($d in $dirs) {
+            $count = (Get-ChildItem $d.FullName -Filter *.png).Count
+            if ($count -lt 2) { Write-Host ("{0}: {1} frames, nothing to encode" -f $d.Name, $count); continue }
+            $out = Join-Path 'shots' ($d.Name + '.mp4')
+            & ffmpeg -y -loglevel error -framerate 12 -pattern_type glob -i (Join-Path $d.FullName '*.png') -pix_fmt yuv420p -movflags +faststart $out
+            if (Test-Path $out) {
+              Write-Host ("{0}: {1} frames -> {2} bytes" -f $d.Name, $count, (Get-Item $out).Length)
+            } else {
+              throw ("{0}: ffmpeg produced no video from {1} frames" -f $d.Name, $count)
+            }
+          }
+
       - name: Prove the archive runs
         shell: pwsh
         run: |
