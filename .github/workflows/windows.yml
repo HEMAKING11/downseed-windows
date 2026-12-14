@@ -667,43 +667,6 @@ jobs:
           $log = Join-Path $env:TEMP 'downseed-shot.log'
           if (Test-Path $log) { Copy-Item $log (Join-Path $dir 'shot.log'); Get-Content $log | Write-Host }
 
-      - name: The stills are 1366x768 and the window was too
-        # The gate the name needs: the PNG headers must say 1366x768, and the app's own log line must agree, so a
-        # still rendered at a smaller window cannot pass as a 1366 review.
-        shell: pwsh
-        run: |
-          function Get-PngSize([string]$path) {
-            $b = [System.IO.File]::ReadAllBytes($path)
-            # [int] first: PowerShell shifts a [byte] inside eight bits, so 3 -shl 8 came out as 0 and a 1008-wide
-            # still read as 240. The cast is the whole bug.
-            $w = ([int]$b[16] -shl 24) -bor ([int]$b[17] -shl 16) -bor ([int]$b[18] -shl 8) -bor [int]$b[19]
-            $h = ([int]$b[20] -shl 24) -bor ([int]$b[21] -shl 16) -bor ([int]$b[22] -shl 8) -bor [int]$b[23]
-            return @($w, $h)
-          }
-
-          $wide = @('01-downloads-states', '02-row-hover', '03-row-focus', '04-empty', '05-settings',
-                    '05b-files', '05c-files-empty', '05d-settings-advanced', '06-downloads-en', '08-twenty-1366')
-          $bad = @()
-          foreach ($name in $wide) {
-            $path = Join-Path 'shots' "$name.png"
-            if (-not (Test-Path $path)) { $bad += "$name missing"; continue }
-            $size = Get-PngSize $path
-            Write-Host ("{0}: {1}x{2}" -f $name, $size[0], $size[1])
-            if ($size[0] -ne 1366 -or $size[1] -ne 768) { $bad += ("{0} is {1}x{2}" -f $name, $size[0], $size[1]) }
-          }
-          if ($bad.Count -gt 0) { throw ("the stills are not 1366x768: " + ($bad -join '; ')) }
-
-          $log = Join-Path $env:TEMP 'downseed-shot.log'
-          if (Test-Path $log) {
-            $line = Get-Content $log | Where-Object { $_ -match 'window client \d+x\d+' } | Select-Object -Last 1
-            if ($line -match 'window client (?<w>\d+)x(?<h>\d+)') {
-              $cw = [int]$Matches['w']
-              $ch = [int]$Matches['h']
-              Write-Host ("the app said its window client was {0}x{1}" -f $cw, $ch)
-              if ($cw -lt 1366) { throw ("the app window client was {0} wide, so the stills were not taken at 1366" -f $cw) }
-            }
-          }
-
       - name: The version line names the commit this build came from
         shell: pwsh
         run: |
@@ -804,6 +767,43 @@ jobs:
       # One episode, pasted and pressed, watched until a file is on disk. The batch film ends seconds after the
       # press, so it cannot say whether a row that stops moving is stuck or slow; this one waits and logs the
       # row's state and bytes every thirty seconds.
+      - name: The stills are 1366x768 and the window was too
+        # The gate the name needs: the PNG headers must say 1366x768, and the app's own log line must agree, so a
+        # still rendered at a smaller window cannot pass as a 1366 review.
+        shell: pwsh
+        run: |
+          function Get-PngSize([string]$path) {
+            $b = [System.IO.File]::ReadAllBytes($path)
+            # [int] first: PowerShell shifts a [byte] inside eight bits, so 3 -shl 8 came out as 0 and a 1008-wide
+            # still read as 240. The cast is the whole bug.
+            $w = ([int]$b[16] -shl 24) -bor ([int]$b[17] -shl 16) -bor ([int]$b[18] -shl 8) -bor [int]$b[19]
+            $h = ([int]$b[20] -shl 24) -bor ([int]$b[21] -shl 16) -bor ([int]$b[22] -shl 8) -bor [int]$b[23]
+            return @($w, $h)
+          }
+
+          $wide = @('01-downloads-states', '02-row-hover', '03-row-focus', '04-empty', '05-settings',
+                    '05b-files', '05c-files-empty', '05d-settings-advanced', '06-downloads-en', '08-twenty-1366')
+          $bad = @()
+          foreach ($name in $wide) {
+            $path = Join-Path 'shots' "$name.png"
+            if (-not (Test-Path $path)) { $bad += "$name missing"; continue }
+            $size = Get-PngSize $path
+            Write-Host ("{0}: {1}x{2}" -f $name, $size[0], $size[1])
+            if ($size[0] -ne 1366 -or $size[1] -ne 768) { $bad += ("{0} is {1}x{2}" -f $name, $size[0], $size[1]) }
+          }
+          if ($bad.Count -gt 0) { throw ("the stills are not 1366x768: " + ($bad -join '; ')) }
+
+          $log = Join-Path $env:TEMP 'downseed-shot.log'
+          if (Test-Path $log) {
+            $line = Get-Content $log | Where-Object { $_ -match 'window client \d+x\d+' } | Select-Object -Last 1
+            if ($line -match 'window client (?<w>\d+)x(?<h>\d+)') {
+              $cw = [int]$Matches['w']
+              $ch = [int]$Matches['h']
+              Write-Host ("the app said its window client was {0}x{1}" -f $cw, $ch)
+              if ($cw -lt 1366) { throw ("the app window client was {0} wide, so the stills were not taken at 1366" -f $cw) }
+            }
+          }
+
       - name: Encode the films into a video
         # The app writes frames, not a video: one PNG per captured moment. A person watching the app needs the
         # video, so the frames are encoded here. ffmpeg missing is a loud line, not a silent empty artifact - and
