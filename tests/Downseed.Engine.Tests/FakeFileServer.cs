@@ -126,7 +126,31 @@ public sealed class FakeFileServer : IAsyncDisposable
         }
     }
 
+    private int _active;
+    private int _peakActive;
+    /// <summary>Requests this server is handling right now.</summary>
+    public int Active => Volatile.Read(ref _active);
+    /// <summary>The most it has handled at once since the last <see cref="ResetPeak"/>: the connection count, seen from the wire.</summary>
+    public int PeakActive => Volatile.Read(ref _peakActive);
+    public void ResetPeak() => Interlocked.Exchange(ref _peakActive, 0);
+
     private async Task HandleAsync(HttpListenerContext ctx, CancellationToken ct)
+    {
+        int active = Interlocked.Increment(ref _active);
+        int peak;
+        while (active > (peak = Volatile.Read(ref _peakActive))
+               && Interlocked.CompareExchange(ref _peakActive, active, peak) != peak) { }
+        try
+        {
+            await HandleCoreAsync(ctx, ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            Interlocked.Decrement(ref _active);
+        }
+    }
+
+    private async Task HandleCoreAsync(HttpListenerContext ctx, CancellationToken ct)
     {
         var req = ctx.Request;
         var res = ctx.Response;
