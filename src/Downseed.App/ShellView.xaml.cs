@@ -80,6 +80,13 @@ public sealed partial class ShellView : UserControl
     private StackPanel? _librarySwitch;
     private bool _libraryShowing;
 
+    /// <summary>
+    /// The search entry point: the same field, a different answer. The state is <see cref="SearchPane"/>, which
+    /// the site layer feeds; this only hosts its view over the downloads list.
+    /// </summary>
+    private SearchPane? _search;
+    private SearchPaneView? _searchView;
+
     public ShellView()
     {
         InitializeComponent();
@@ -98,6 +105,13 @@ public sealed partial class ShellView : UserControl
         };
         _engine = new DownloadManager(_settings);
         _engine.Diagnostic += Engine_OnDiagnostic;
+        LinkBox.TextChanged += (_, _) => UpdateSearchMode();
+        // Esc reaches the pane wherever focus is in the page, the way it reaches a dialog.
+        Root.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler(Root_KeyDown), true);
+
+        // The one place in this window that knows how the site layer is built. If the workflow's own constructor
+        // changes, this is the only line that changes with it.
+        _search = new SearchPane(new Downseed.Site.SiteWorkflow());
 
         RowsList.ItemsSource = _rows;
         RowsList.ContainerContentChanging += RowsList_ContainerContentChanging;
@@ -544,6 +558,13 @@ public sealed partial class ShellView : UserControl
 
     private void RefreshEmptyState()
     {
+        // While the search pane is up it owns this cell; a row arriving must not uncover the list under it.
+        if (_searchView is { Visibility: Visibility.Visible })
+        {
+            RowsList.Visibility = Visibility.Collapsed;
+            EmptyState.Visibility = Visibility.Collapsed;
+            return;
+        }
         // The library owns this cell while it is up, and it takes the engine's records again here so a
         // download that lands while the tab is open is in the list without a second press.
         if (_libraryShowing)
@@ -585,7 +606,8 @@ public sealed partial class ShellView : UserControl
         ToolTipService.SetToolTip(BulkResumeAll, _text["bulk.resumeAll"]);
         ToolTipService.SetToolTip(BulkClearFinished, _text["bulk.clearFinished"]);
         LinkBox.PlaceholderText = _text["paste.placeholder"];
-        ScanButton.Content = _scanning ? _text["paste.scanning"] : _text["paste.scan"];
+        UpdateSearchMode();
+        _searchView?.SetText(_text);
 
         EmptyTitle.Text = _text["downloads.empty.title"];
         EmptyBody.Text = _text["downloads.empty.body"];
@@ -662,6 +684,72 @@ public sealed partial class ShellView : UserControl
         ReportSave(SettingsStore.Save(_saved));
         _text = new Text(language);
         ApplyLanguage();
+    }
+
+    // ---- search: the same field, a different answer --------------------------------------------------
+
+    private static bool LooksLikeLink(string text)
+        => Uri.TryCreate(text.Trim(), UriKind.Absolute, out var uri) && (uri.Scheme == "http" || uri.Scheme == "https");
+
+    /// <summary>The button states what the press will do. A scan already waiting for its one press keeps its own label.</summary>
+    private void UpdateSearchMode()
+    {
+        if (_pendingScan is not null) return;
+        var isLink = LooksLikeLink(LinkBox.Text);
+        var label = _scanning ? _text["paste.scanning"] : isLink ? _text["paste.scan"] : _text["searchui.title"];
+        ScanButton.Content = label;
+        AutomationProperties.SetName(ScanButton, label);
+    }
+
+    private async Task RunSearchAsync(string word)
+    {
+        if (_search is null) return;
+        ShowSearchPane();
+        await _search.SearchAsync(word);
+        _searchView?.FocusFirst();
+    }
+
+    /// <summary>The pane sits where the list sits, in the same grid cell, so nothing moves when it opens.</summary>
+    private void ShowSearchPane()
+    {
+        if (_search is null) return;
+        // A search is a list too, and two lists in one cell means the newer one hides the other.
+        if (_libraryShowing) ShowLibrary(false);
+        if (_searchView is null)
+        {
+            _searchView = new SearchPaneView(_search, _text)
+            {
+                Margin = new Thickness(0, 16, 0, 0),
+                Visibility = Visibility.Collapsed,
+            };
+            _searchView.ResultOpened += async (_, url) => await OnSearchResultOpenedAsync(url);
+            _searchView.Closed += (_, _) => HideSearchPane();
+            Grid.SetRow(_searchView, 2);
+            DownloadsPage.Children.Add(_searchView);
+        }
+        _searchView.SetText(_text);
+        _searchView.Visibility = Visibility.Visible;
+        RowsList.Visibility = Visibility.Collapsed;
+        EmptyState.Visibility = Visibility.Collapsed;
+    }
+
+    private void HideSearchPane()
+    {
+        _searchView?.Leave();
+        if (_searchView is not null) _searchView.Visibility = Visibility.Collapsed;
+        RefreshEmptyState();
+        UpdateSearchMode();
+        LinkBox.Focus(FocusState.Programmatic);
+    }
+
+    /// <summary>A result opens the way a pasted link does: the address goes in the field and the ordinary scan runs.</summary>
+    private async Task OnSearchResultOpenedAsync(string url)
+    {
+        SetLink(url);
+        HideSearchPane();
+        UpdateSearchMode();
+        ScanButton_Click(ScanButton, new RoutedEventArgs());
+        await Task.CompletedTask;
     }
 
     // ---- the library: what was saved, beside what is downloading ----------------------------------------
@@ -934,6 +1022,15 @@ public sealed partial class ShellView : UserControl
         if (e.Key == Windows.System.VirtualKey.Enter) ScanButton_Click(sender, e);
     }
 
+    /// <summary>Esc closes the pane the way the back button does, and only when the pane is the thing showing.</summary>
+    private void Root_KeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
+    {
+        if (e.Key != Windows.System.VirtualKey.Escape) return;
+        if (_searchView is not { Visibility: Visibility.Visible }) return;
+        e.Handled = true;
+        HideSearchPane();
+    }
+
     /// <summary>The link exactly as it was pasted, kept so a readable field never changes what we request.</summary>
     private string? _pastedUrl;
 
@@ -963,9 +1060,16 @@ public sealed partial class ShellView : UserControl
     {
         var url = LinkValue();
         if (url.Length == 0 || _scanning) return;
-        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || (uri.Scheme != "http" && uri.Scheme != "https"))
+        // One field, two jobs, and the address test decides which: a link is scanned exactly as before,
+        // anything else is a title and goes to search. A wrong scheme is still the old sentence.
+        if (!LooksLikeLink(url))
         {
-            await ShowMessageAsync(_text["paste.invalid"]);
+            if (url.Contains("://", StringComparison.Ordinal))
+            {
+                await ShowMessageAsync(_text["paste.invalid"]);
+                return;
+            }
+            await RunSearchAsync(url);
             return;
         }
 
