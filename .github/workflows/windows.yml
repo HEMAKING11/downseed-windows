@@ -392,7 +392,10 @@ jobs:
           New-Item -ItemType Directory -Force -Path $dir | Out-Null
           $exe = (Resolve-Path publish\Downseed.exe).Path
           $saved = Join-Path $env:GITHUB_WORKSPACE 'tests/Downseed.Site.Tests/Fixtures'
-          $p = Start-Process -FilePath $exe -ArgumentList @('--film-browse', $dir, '--lang', 'ar', '--saved-answers', $saved) -PassThru
+          # 1024x768, not 1366: the pointer walk needs the whole window inside the session's screen, because
+          # SetCursorPos clamps at the screen edge and a 1366-wide window on a 1024 screen puts the cards out of the
+          # pointer's reach - which is exactly how the first hover film showed no hover at all.
+          $p = Start-Process -FilePath $exe -ArgumentList @('--film-browse', $dir, '--lang', 'ar', '--size', '1024x768', '--saved-answers', $saved) -PassThru
           if (-not $p.WaitForExit(180000)) { $p.Kill(); Write-Host 'the walk was killed at 180s' }
           $frames = (Get-ChildItem $dir -Filter 'f*.png').Count
           Write-Host ("walk frames: {0}" -f $frames)
