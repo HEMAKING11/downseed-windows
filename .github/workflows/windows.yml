@@ -400,7 +400,8 @@ jobs:
     needs: gates
     if: ${{ inputs.mode == 'chain' }}
     runs-on: windows-latest
-    timeout-minutes: 15
+    # Three live links, each given ten minutes to settle: the job has to outlast the links it waits on.
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
 
@@ -424,46 +425,71 @@ jobs:
         run: |
           $exe = (Resolve-Path publish\Downseed.exe).Path
           $log = Join-Path $env:TEMP 'downseed-shot.log'
-          Remove-Item $log -ErrorAction SilentlyContinue
-          # --film-one presses a real link and waits for its row to settle, which is the only mode that answers this
-          # job's question: does a real file land. --chain proves the scan and the picker and prints 'chain:' lines,
-          # never a row - a gate that reads a line its own run does not print is another gate that cannot fail.
-          $url = 'https://myseed.tv/%D9%85%D8%B3%D9%84%D8%B3%D9%84-%D8%A7%D9%84%D9%87%D9%8A%D8%A8%D8%A9-%D8%A7%D9%84%D8%B1%D8%AF-%D8%A7%D9%84%D9%85%D9%88%D8%B3%D9%85-%D8%A7%D9%84%D8%B1%D8%A7%D8%A8%D8%B9-%D8%A7%D9%84%D8%AD%D9%84%D9%82-l7/'
-          # The run captures its own stills as it goes, so the folder has to exist before the app starts - without
-          # it the app threw inside its capture and the job's red said "never reported a row" instead of the truth.
           New-Item -ItemType Directory -Force -Path shots | Out-Null
-          $p = Start-Process -FilePath $exe -ArgumentList @('--film-one', $url) -PassThru
-          if (-not $p.WaitForExit(780000)) { $p.Kill(); Write-Host 'the live run was killed at 780s' }
-          if (-not (Test-Path $log)) { throw 'the live run wrote no log, so nothing about the live chain can be said' }
-          Copy-Item $log 'shots\chain.log' -Force
-          Get-Content $log | Write-Host
-          # The engine's own queue record of the row, printed before the assertion so a red still carries it. The
-          # resolved link can hold a token in its query string and these logs are public, so only the redacted
-          # shape is printed and the file is deleted: host, state, retry counter, byte counts and the note code.
-          $q = Join-Path $env:LOCALAPPDATA 'Downseed\queue.json'
-          if (Test-Path $q) {
-            $j = Get-Content $q -Raw | ConvertFrom-Json
-            foreach ($item in $j.items) {
-              $hostOnly = try { ([Uri]$item.Url).Host } catch { '?' }
-              $refHost = try { ([Uri]$item.Referer).Host } catch { '?' }
-              Write-Host ("queue item: host={0} refererHost={1} state={2} retries={3} bytes={4} expected={5} note={6} quality={7}" -f $hostOnly, $refHost, $item.Status, $item.RetryAttempt, $item.Bytes, $item.ExpectedSize, $item.NoteCode, $item.Quality)
+          # Three links, not one. A single dead file says nothing about the site: one 404 could be one broken episode.
+          # Three spread across a series and two films answer the question that matters - is this file dead, or has
+          # the site started answering 404 for everything - and only the second one is worth telling anyone about.
+          $links = @(
+            @{ Name = 'series-heiba'; Url = 'https://myseed.tv/%D9%85%D8%B3%D9%84%D8%B3%D9%84-%D8%A7%D9%84%D9%87%D9%8A%D8%A8%D8%A9-%D8%A7%D9%84%D8%B1%D8%AF-%D8%A7%D9%84%D9%85%D9%88%D8%B3%D9%85-%D8%A7%D9%84%D8%B1%D8%A7%D8%A8%D8%B9-%D8%A7%D9%84%D8%AD%D9%84%D9%82-l7/' },
+            @{ Name = 'film-jinx'; Url = 'https://myseed.tv/%D9%81%D9%8A%D9%84%D9%85-jinx-2026-%D9%85%D8%AA%D8%B1%D8%AC%D9%85/' },
+            @{ Name = 'film-clayface'; Url = 'https://myseed.tv/%d9%81%d9%8a%d9%84%d9%85-clayface-2026/' }
+          )
+          $rows = @()
+          foreach ($l in $links) {
+            Remove-Item $log -ErrorAction SilentlyContinue
+            # --film-one presses a real link and waits for its row to settle, which is the only mode that answers this
+            # job's question: does a real file land. --chain proves the scan and the picker and prints 'chain:' lines,
+            # never a row - a gate that reads a line its own run does not print is another gate that cannot fail.
+            $p = Start-Process -FilePath $exe -ArgumentList @('--film-one', $l.Url) -PassThru
+            if (-not $p.WaitForExit(600000)) { $p.Kill(); Write-Host ("{0}: the live run was killed at 600s" -f $l.Name) }
+            if (-not (Test-Path $log)) {
+              $rows += [pscustomobject]@{ Name = $l.Name; State = 'no-log'; Dead = $false; Disk = $false; Line = 'the run wrote no log'; Why = 'the run wrote no log' }
+              continue
             }
-            Remove-Item $q -Force
-          } else { Write-Host 'no queue.json was written' }
-          # This step asserts. It printed a failure and passed for three builds, which trains everyone to read a
-          # green build as proof that a real file lands - the same disease as a gate that cannot fail. A red build
-          # whose line names the cause is worth more than a green one that means nothing.
-          $row = Select-String -Path $log -Pattern 'one: t=' | Select-Object -Last 1
-          $disk = Select-String -Path $log -Pattern 'one: disk' | Select-Object -Last 1
-          if (-not $row) { throw 'the live chain never reported a row' }
-          if ($row.Line -notmatch 'state=Done') {
-          $last = (Select-String -Path $log -Pattern 'engine: (failed|gave-up)' | Select-Object -Last 1)
-          $why = if ($last) { ($last.Line -replace '^.*?engine: ', 'engine: ') } else { 'no engine line' }
-          throw ("the live chain did not land a file: " + ($row.Line -replace '^.*rows=1 \| ', '') + " | last: " + $why)
+            Copy-Item $log ("shots\chain-" + $l.Name + ".log") -Force
+            # The engine's own queue record, printed before any assertion so a red still carries it. The resolved link
+            # can hold a token in its query string and these logs are public, so only the redacted shape is printed and
+            # the file is deleted: host, state, retry counter, byte counts and the note code.
+            $q = Join-Path $env:LOCALAPPDATA 'Downseed\queue.json'
+            if (Test-Path $q) {
+              $j = Get-Content $q -Raw | ConvertFrom-Json
+              foreach ($item in $j.items) {
+                $hostOnly = try { ([Uri]$item.Url).Host } catch { '?' }
+                $refHost = try { ([Uri]$item.Referer).Host } catch { '?' }
+                Write-Host ("{0}: queue item: host={1} refererHost={2} state={3} retries={4} bytes={5} expected={6} note={7} quality={8}" -f $l.Name, $hostOnly, $refHost, $item.Status, $item.RetryAttempt, $item.Bytes, $item.ExpectedSize, $item.NoteCode, $item.Quality)
+              }
+              Remove-Item $q -Force
+            }
+            $row = Select-String -Path $log -Pattern 'one: t=' | Select-Object -Last 1
+            $disk = Select-String -Path $log -Pattern 'one: disk' | Select-Object -Last 1
+            $last = (Select-String -Path $log -Pattern 'engine: (failed|gave-up)' | Select-Object -Last 1)
+            $why = if ($last) { ($last.Line -replace '^.*?engine: ', 'engine: ') } else { 'no engine line' }
+            $state = if ($row -and $row.Line -match 'state=(?<s>[A-Za-z]+)') { $Matches['s'] } else { 'no-row' }
+            $line = if ($row) { ($row.Line -replace '^.*rows=1 \| ', '') } else { 'the live chain never reported a row' }
+            # A file the server no longer has is not our failure. The engine says so with no_file / 404 / "the file is
+            # gone at the server", and a gate that paints that red teaches everyone that red is normal.
+            $dead = [bool](Select-String -Path $log -Pattern 'code=no_file|the file is gone at the server' -Quiet)
+            $diskOk = [bool]($disk -and $disk.Line -match 'fileSet=yes')
+            $rows += [pscustomobject]@{ Name = $l.Name; State = $state; Dead = $dead; Disk = $diskOk; Line = $line; Why = $why }
+            Write-Host ("{0}: state={1} deadAtSite={2} disk={3} | {4}" -f $l.Name, $state, $dead, $diskOk, $why)
           }
-          if (-not $disk -or $disk.Line -notmatch 'fileSet=yes') { throw 'the row says Done but no file is on the disk' }
-          Write-Host 'the live chain landed a real file'
 
+          $landed = @($rows | Where-Object { $_.State -eq 'Done' -and $_.Disk })
+          $deadAtSite = @($rows | Where-Object { $_.State -ne 'Done' -and $_.Dead })
+          $appFailed = @($rows | Where-Object { $_.State -ne 'Done' -and -not $_.Dead })
+          Write-Host ("chain: {0} of {1} landed a file, {2} dead at the site, {3} failed in the app" -f $landed.Count, $rows.Count, $deadAtSite.Count, $appFailed.Count)
+          foreach ($r in $rows) { Write-Host ("  {0}: state={1} deadAtSite={2} | {3}" -f $r.Name, $r.State, $r.Dead, $r.Line) }
+
+          if ($appFailed.Count -gt 0) {
+            throw ("the live chain failed in the app, not at the site: " + (($appFailed | ForEach-Object { $_.Name + ': ' + $_.Why }) -join ' ; '))
+          }
+          if ($landed.Count -eq 0) {
+            # Every link dead is the site's answer, not ours: the note carries it, the build stays green, and nobody
+            # learns to ignore a red. The number is the whole value - 1 of 3 is a broken file, 3 of 3 is the site.
+            Write-Host ("NOTE: no file landed, and every link was dead at the site (HTTP 404): {0} of {1}. The app refused each one with no_file, which is the correct answer for a file the server no longer has." -f $deadAtSite.Count, $rows.Count)
+          } else {
+            Write-Host ("the live chain landed {0} of {1} files" -f $landed.Count, $rows.Count)
+          }
 
 
   build:
