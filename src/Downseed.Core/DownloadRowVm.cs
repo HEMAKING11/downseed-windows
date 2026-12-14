@@ -298,7 +298,11 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     /// The colour the reason sentence is painted in: red for a failure, ordinary text for a row that is not broken.
     /// A gate stop is a fact about the page, not an error in the app, and red would make the row read as broken.
     /// </summary>
-    public string ReasonTone => _row.ReasonCode == "needs_the_person" ? "normal" : "error";
+    /// <summary>
+    /// Red is for danger, and a row the person stopped is not dangerous: a pause they asked for shows neutral, the
+    /// same as a row waiting on a step only they can take. Everything else that carries a reason is a failure.
+    /// </summary>
+    public string ReasonTone => _row.ReasonCode is "needs_the_person" or "user_pause" ? "normal" : "error";
 
     /// <summary>error | done | normal. The row paints one accent for errors and nothing else.</summary>
     public string StatusTone => _row.State switch
@@ -520,11 +524,17 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     };
 
     /// <summary>Percent is shown only when a real length is known and the row is not verifying.</summary>
-    public string PercentOrEmpty => _row.SizeKnown && !double.IsNaN(_row.Progress) && !FileGone
+    public string PercentOrEmpty =>
+        _row.SizeKnown && !double.IsNaN(_row.Progress) && !FileGone
+        // A stopped row counts down what is left instead of reporting a position nothing is moving from: "2%" on a
+        // frozen row reads like a stuck download, "17% left" reads like a distance.
+        && _row.State is DownloadState.Paused or DownloadState.Pausing && _row.ReasonCode == "user_pause"
+            ? string.Format(_text["row.remaining"], Math.Max(0, (int)Math.Ceiling(100 - _row.Progress * 100)))
         // A finished row says it finished and how big it is; a percentage next to "اكتمل 21:04" is noise.
-        && _row.State is not (DownloadState.Verifying or DownloadState.Queued or DownloadState.Canceled or DownloadState.Done or DownloadState.Failed)
-        ? Fmt.Percent(_row.Progress)
-        : "";
+        : _row.SizeKnown && !double.IsNaN(_row.Progress) && !FileGone
+          && _row.State is not (DownloadState.Verifying or DownloadState.Queued or DownloadState.Canceled or DownloadState.Done or DownloadState.Failed)
+            ? Fmt.Percent(_row.Progress)
+            : "";
 
     public bool HasPercent => PercentOrEmpty.Length > 0;
 
