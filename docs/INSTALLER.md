@@ -3,9 +3,12 @@
 Downseed ships as one `.exe` a person double-clicks. That is the whole install: no folder to unpack, no runtime
 to add first, no administrator prompt, no certificate to trust.
 
-`installer/downseed.iss` is the Inno Setup script. `.github/workflows/windows.yml` compiles it on the Windows
-runner from the self-contained `publish` folder the same job produces, then installs the result silently, runs
-the installed copy, closes it and uninstalls it, and fails the job on anything the uninstall left behind.
+`installer/downseed.iss` is the Inno Setup script; `installer/build-installer.ps1` compiles it and
+`installer/verify-install.ps1` tests the result. Both Windows jobs that publish the app call them: `build` (the
+full verification run) and `package` (the build a person is handed), so either dispatch gives a
+`DownseedSetup-<version>.exe` artifact next to the zip. The test installs it silently, starts the installed
+copy, closes it, uninstalls it, and fails the job on anything the uninstall left behind; the size, the times
+and the installer's SHA-256 go into the job summary.
 
 ## Why Inno Setup and not MSIX
 
@@ -57,22 +60,26 @@ keeps the settings and queue. Do not change `AppId`: a new value would install a
 
 ## Measured in CI
 
-From the `windows` job on 2026-12-14, Windows Server runner, app version 0.2.0:
+App version 0.2.0, Windows runner, 2026-12-14. Two dispatches build an installer, and they are not the same
+file: `build` (the full verification run) installs the whole published app, and `package` (the build a person
+is handed) leaves out the machine-learning runtimes the app never loads.
 
-| | |
-| --- | --- |
-| Installer | `DownseedSetup-0.2.0.exe`, 62.3 MB |
-| Compiling it (Inno Setup, LZMA2) | 45 s |
-| Silent install, `/VERYSILENT` | 7.9 s |
-| Installed size | 527 files, 235.4 MB in `%LOCALAPPDATA%\Programs\Downseed` |
-| Start Menu shortcut icon | `%LOCALAPPDATA%\Programs\Downseed\downseed.ico`, read back from the shortcut |
-| Installed copy starting and closing (`--shot`) | 1.9 s, exit code 0, wrote its frame |
-| Silent uninstall | 1.1 s |
-| Left behind | nothing: no files in the install folder, no Start Menu folder, no uninstall entry, no settings folder |
+| | `build` | `package` |
+| --- | --- | --- |
+| Installer | `DownseedSetup-0.2.0.exe`, 62.3 MB | `DownseedSetup-0.2.0.exe`, 49.5 MB |
+| Compiling it (Inno Setup, LZMA2) | 45 s | 44 s |
+| Silent install, `/VERYSILENT` | 7.9 s | 8.1 s |
+| Installed size | 527 files, 235.4 MB | 525 files, 195.1 MB |
+| Silent uninstall | 1.1 s | 1.2 s |
+| Left behind | nothing | nothing |
 
-The 235 MB is the price of self-contained: .NET 8, the Windows App SDK, DirectML and the ONNX runtime all ship
-inside. A framework-dependent build would be 29 MB installed but would need the .NET and Windows App SDK
-runtimes installed first, which is the prerequisite step this installer exists to avoid.
+Both runs also read the Start Menu shortcut's icon back (`%LOCALAPPDATA%\Programs\Downseed\downseed.ico`) and
+start the installed copy, which draws one frame and exits. The installer's SHA-256 goes into the job summary
+of whichever job built it, for the download page.
+
+The 195–235 MB is the price of self-contained: .NET 8, the Windows App SDK and the rest ship inside, so the
+install never asks for a runtime first. A framework-dependent build would be 29 MB installed but needs the
+.NET and Windows App SDK runtimes present, which is the prerequisite step this installer exists to avoid.
 
 ## What a first-time Windows user sees
 
