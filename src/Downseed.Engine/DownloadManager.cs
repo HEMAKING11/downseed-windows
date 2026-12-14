@@ -25,7 +25,10 @@ public sealed class DownloadManager : IDownloadEngine
     private const int GlobalConnectionCap = 16;
     private const int PerHostConnections = 8;
     /// <summary>The most connections one file may be asked for, whatever the setting says.</summary>
-    private const int MaxConnectionsPerFile = 4;
+    /// <summary>The most connections the person may ask for one file. The policy still steps down on a refusal.</summary>
+    private const int MaxConnectionsPerFile = 8;
+    /// <summary>The most files that may run at once, whatever the setting says.</summary>
+    private const int MaxFilesAtOnce = 5;
 
     /// <summary>
     /// Below this many bytes a served body is not the file a page was pointing at, whatever the page claimed. Fixed,
@@ -55,6 +58,14 @@ public sealed class DownloadManager : IDownloadEngine
     private readonly Dictionary<string, CompletedFile> _completed = new(StringComparer.OrdinalIgnoreCase);
 
     private EngineSettings _settings;
+
+    /// <summary>
+    /// The person's settings, kept here rather than read from the settings object on every tick, because they can be
+    /// changed while rows run. 0 connections means the policy chooses alone - what an untouched install does - and the
+    /// window shows that as 4, the count the policy starts at.
+    /// </summary>
+    private int _connectionsSetting;
+    private int _filesAtOnce = 2;
     private ILinkResolver? _resolver;
     private IMirrorSource? _mirrors;
     private CancellationTokenSource? _loopCts;
@@ -77,6 +88,8 @@ public sealed class DownloadManager : IDownloadEngine
         _store = new QueueStore(path);
         _hosts = hosts ?? new HostProfiles(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(path) ?? ".", "hosts.json"));
         _limiter.SetLimit(_settings.SpeedLimitBytesPerSecond);
+        _connectionsSetting = Math.Clamp(_settings.ConnectionsPerFile, 0, MaxConnectionsPerFile);
+        _filesAtOnce = Math.Clamp(_settings.FilesAtOnce, 1, MaxFilesAtOnce);
     }
 
     public event EventHandler<DownloadRow>? RowChanged;
@@ -86,6 +99,26 @@ public sealed class DownloadManager : IDownloadEngine
     public event EventHandler<CompletedFile>? FileCompleted;
 
     public EngineSettings Settings => _settings;
+
+    /// <summary>The connections one file may use. 0 means the policy chooses alone, which the window shows as 4.</summary>
+    public int ConnectionsPerFile => _connectionsSetting;
+
+    /// <summary>How many files may run at once.</summary>
+    public int FilesAtOnce => _filesAtOnce;
+
+    /// <summary>
+    /// Change the two numbers the person can set, while rows run. A row already transferring keeps its connections
+    /// and its folder: the new connection count reaches a row at its next plan, and a lower file count stops new
+    /// rows from starting rather than stopping a row that is already moving. The values are written to the queue
+    /// file at once, through the same temp-write, flush and rename as every other save, so a settings file is never
+    /// half written.
+    /// </summary>
+    public void ApplySettings(int connectionsPerFile, int filesAtOnce)
+    {
+        _connectionsSetting = Math.Clamp(connectionsPerFile, 0, MaxConnectionsPerFile);
+        _filesAtOnce = Math.Clamp(filesAtOnce, 1, MaxFilesAtOnce);
+        SaveNow(flush: true);
+    }
     public string QueueFile => _store.Path;
 
     /// <summary>
@@ -423,6 +456,13 @@ public sealed class DownloadManager : IDownloadEngine
     public Task StartAsync(CancellationToken cancellationToken = default)
     {
         var result = _store.Load();
+        // The person's numbers come back with the rows. A queue from an older build carries none, and then the
+        // values the app was started with stand - not zero.
+        if (result.Settings is { } storedSettings)
+        {
+            _connectionsSetting = Math.Clamp(storedSettings.ConnectionsPerFile, 0, MaxConnectionsPerFile);
+            _filesAtOnce = Math.Clamp(storedSettings.FilesAtOnce, 1, MaxFilesAtOnce);
+        }
         if (result.Outcome == QueueStore.LoadOutcome.NewerVersion)
         {
             // Left exactly where it is, and this session will not save over it. That has to be visible: the
@@ -786,13 +826,17 @@ public sealed class DownloadManager : IDownloadEngine
             // The setting is a ceiling on what this file may ask for, clamped to 1..4; 0 means the policy
             // chooses alone, exactly as it did before the setting existed. The policy keeps the last word on the
             // way down: a refusal still lowers the count for the host and for this file.
-            int asked = _settings.ConnectionsPerFile <= 0
+            int asked = _connectionsSetting <= 0
                 ? ConnPolicy.Start
                 : Math.Clamp(_settings.ConnectionsPerFile, 1, MaxConnectionsPerFile);
             var startConnections = Math.Max(1, Math.Min(Math.Min(asked, ConnPolicy.Start), Math.Min(hostCap, _hosts.PreferredConnections(host, hostCap))));
             var job = new Job(request, folder);
             job.Policy = new ConnPolicy(startConnections,
-                _settings.ConnectionsPerFile <= 0 ? hostCap : Math.Min(hostCap, asked));
+                _connectionsSetting <= 0 ? hostCap : Math.Min(hostCap, asked));
+            // The plan this row is about to make uses this number, and it used to be the policy's start whatever the
+            // setting said: a person who asked for one connection still got four ranges. The setting is the count the
+            // plan is cut with, and the policy only moves it afterwards.
+            job.Connections = startConnections;
             if (folderProblem is not null)
             {
                 job.PartPath = "";
@@ -1423,7 +1467,7 @@ public sealed class DownloadManager : IDownloadEngine
             if (job.State != DownloadState.Queued) continue;
             if (_running.ContainsKey(job.Id)) continue;
             if (HoldForNotBefore(job, now)) continue;
-            if (_running.Count >= Math.Clamp(_settings.FilesAtOnce, 1, 5)) break;
+            if (_running.Count >= _filesAtOnce) break;
             _running[job.Id] = 1;
             job.Cts?.Dispose();
             job.Cts = new CancellationTokenSource();
@@ -1569,7 +1613,11 @@ public sealed class DownloadManager : IDownloadEngine
         foreach (var kv in _notBefore)
             if (kv.Value > nowSave && kv.Key.Length > 0)
                 asked[kv.Key] = Math.Min(kv.Value.ToUnixTimeSeconds(), 253402300799L);
-        QueueError = _store.Save(jobs, asked);
+        QueueError = _store.Save(jobs, asked, new QueueStore.Settings
+        {
+            ConnectionsPerFile = _connectionsSetting,
+            FilesAtOnce = _filesAtOnce,
+        });
         _lastSave = Now();
     }
 

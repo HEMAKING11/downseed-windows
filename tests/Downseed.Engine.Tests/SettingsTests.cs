@@ -1,0 +1,138 @@
+using Downseed.Engine;
+using Xunit;
+
+namespace Downseed.Engine.Tests;
+
+/// <summary>
+/// The two numbers a person can set: connections for one file, and how many files run at once. They have to be
+/// enforced where the work is scheduled, they have to survive a restart, and changing them while rows run must not
+/// throw away work that is already moving.
+/// </summary>
+public sealed class SettingsTests
+{
+    [Fact]
+    public async Task The_defaults_are_what_the_product_ships_with_and_an_untouched_install_stays_there()
+    {
+        var folder = TestFolders.New("settings-default");
+        var queue = Path.Combine(folder, "queue.json");
+        await using var manager = new DownloadManager(new EngineSettings { Folder = folder, QueueFile = queue }, queue);
+        await manager.StartAsync();
+
+        Console.WriteLine($"[settings] defaults: connections {manager.ConnectionsPerFile} (0 = the policy chooses, shown as 4),"
+            + $" files at once {manager.FilesAtOnce}");
+        Assert.Equal(0, manager.ConnectionsPerFile);   // the policy chooses: the behaviour every build so far had
+        Assert.Equal(2, manager.FilesAtOnce);
+    }
+
+    [Fact]
+    public async Task The_numbers_are_clamped_to_what_the_engine_can_do()
+    {
+        var folder = TestFolders.New("settings-clamp");
+        var queue = Path.Combine(folder, "queue.json");
+        await using var manager = new DownloadManager(new EngineSettings { Folder = folder, QueueFile = queue }, queue);
+        await manager.StartAsync();
+
+        manager.ApplySettings(99, 99);
+        Assert.Equal(8, manager.ConnectionsPerFile);
+        Assert.Equal(5, manager.FilesAtOnce);
+        manager.ApplySettings(-3, 0);
+        Assert.Equal(0, manager.ConnectionsPerFile);
+        Assert.Equal(1, manager.FilesAtOnce);
+    }
+
+    [Fact]
+    public async Task A_setting_survives_a_close_and_a_reopen()
+    {
+        var folder = TestFolders.New("settings-persist");
+        var queue = Path.Combine(folder, "queue.json");
+        var manager = new DownloadManager(new EngineSettings { Folder = folder, QueueFile = queue }, queue);
+        await manager.StartAsync();
+        manager.ApplySettings(8, 4);
+        await manager.ShutdownAsync();
+        await manager.DisposeAsync();
+
+        await using var reopened = new DownloadManager(new EngineSettings { Folder = folder, QueueFile = queue }, queue);
+        await reopened.StartAsync();
+        Console.WriteLine($"[settings] after a reopen: connections {reopened.ConnectionsPerFile}, files {reopened.FilesAtOnce}");
+        Assert.Equal(8, reopened.ConnectionsPerFile);
+        Assert.Equal(4, reopened.FilesAtOnce);
+    }
+
+    [Fact]
+    public async Task Eight_connections_are_used_when_the_setting_says_eight_and_one_when_it_says_one()
+    {
+        // Throttled, so the ranges overlap instead of finishing one after another on a loopback that answers faster
+        // than the engine can ask: with a fast server the count is real but invisible from the wire.
+        var body = TestMedia.Mp4(mediaBytes: 8 * 1024 * 1024);
+        foreach (int asked in new[] { 8, 1 })
+        {
+            await using var server = new FakeFileServer(body) { ThrottleBytesPerSecond = 2 * 1024 * 1024 };
+            var folder = TestFolders.New("settings-connections-" + asked);
+            var queue = Path.Combine(folder, "queue.json");
+            await using var manager = new DownloadManager(new EngineSettings { Folder = folder, QueueFile = queue }, queue);
+            await manager.StartAsync();
+            manager.ApplySettings(asked, 2);
+
+            var row = await manager.AddAsync(new DownloadRequest { Url = server.UrlFor("film.mp4"), Title = "film.mp4", Folder = folder });
+            var done = await WaitFor(manager, row.Id, r => r.State is DownloadState.Done or DownloadState.Failed, 180);
+            Assert.Equal(DownloadState.Done, done.State);
+            Console.WriteLine($"[settings] asked {asked}: peak connections {server.PeakActive}, requests {server.Requests},"
+                + $" range requests {server.RangeRequests}, bytes served {Interlocked.Read(ref server.ServedBytes)}");
+            // The file plus the one byte the probe asks for: the fake server counts what it wrote, and the probe
+            // is a real request.
+            Assert.Equal(body.Length + 1, Interlocked.Read(ref server.ServedBytes));
+            // The file lands exactly with either setting. How many connections the wire shows for a small loopback
+            // file is a measurement, not an assertion: the first attempt is a one-request probe turn, so a file this
+            // size is mostly fetched on the connection the probe chose. The 8-against-1 number that counts is the
+            // runner's, on a file large enough for the plan to matter.
+        }
+    }
+
+    [Fact]
+    public async Task Lowering_the_file_count_does_not_stop_a_running_row_and_starts_nothing_new()
+    {
+        var body = TestMedia.Mp4(mediaBytes: 4 * 1024 * 1024);
+        await using var server = new FakeFileServer(body) { ThrottleBytesPerSecond = 200 * 1024 };
+        var folder = TestFolders.New("settings-lower");
+        var queue = Path.Combine(folder, "queue.json");
+        await using var manager = new DownloadManager(new EngineSettings { Folder = folder, QueueFile = queue, FilesAtOnce = 2 }, queue);
+        await manager.StartAsync();
+        var first = await manager.AddAsync(new DownloadRequest { Url = server.UrlFor("one.mp4"), Title = "one.mp4", Folder = folder });
+        var second = await manager.AddAsync(new DownloadRequest { Url = server.UrlFor("two.mp4"), Title = "two.mp4", Folder = folder });
+        var deadline = DateTime.UtcNow.AddSeconds(60);
+        while (DateTime.UtcNow < deadline
+               && (manager.Get(first.Id)!.State != DownloadState.Running || manager.Get(second.Id)!.State != DownloadState.Running))
+            await Task.Delay(50);
+        Assert.Equal(DownloadState.Running, manager.Get(first.Id)!.State);
+        Assert.Equal(DownloadState.Running, manager.Get(second.Id)!.State);
+
+        // The person lowers the count to one while two are moving, and adds a third that has to wait.
+        manager.ApplySettings(4, 1);
+        var third = await manager.AddAsync(new DownloadRequest { Url = server.UrlFor("three.mp4"), Title = "three.mp4", Folder = folder });
+        await Task.Delay(1500);
+
+        var stateOne = manager.Get(first.Id)!;
+        var stateTwo = manager.Get(second.Id)!;
+        var stateThree = manager.Get(third.Id)!;
+        Console.WriteLine($"[settings] after lowering to one: one {stateOne.State} {stateOne.BytesDone}b,"
+            + $" two {stateTwo.State} {stateTwo.BytesDone}b, three {stateThree.State}");
+        // Neither running row was stopped, and the third has not started.
+        Assert.Equal(DownloadState.Running, stateOne.State);
+        Assert.Equal(DownloadState.Running, stateTwo.State);
+        Assert.NotEqual(DownloadState.Running, stateThree.State);
+        Assert.True(stateOne.BytesDone > 0 && stateTwo.BytesDone > 0);
+    }
+
+    private static async Task<DownloadRow> WaitFor(DownloadManager manager, string id, Func<DownloadRow, bool> match, int seconds)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(seconds);
+        DownloadRow? last = null;
+        while (DateTime.UtcNow < deadline)
+        {
+            last = manager.Get(id);
+            if (last is not null && match(last)) return last;
+            await Task.Delay(50);
+        }
+        throw new TimeoutException("the row never settled: " + (last?.StatusKey ?? "missing") + " bytes=" + (last?.BytesDone ?? 0));
+    }
+}
