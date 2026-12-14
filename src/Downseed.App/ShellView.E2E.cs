@@ -1,3 +1,4 @@
+using Downseed.Core;
 using Downseed.Engine;
 using Microsoft.UI.Xaml;
 
@@ -45,7 +46,7 @@ public sealed partial class ShellView
         {
             await Task.Delay(700);
             await CaptureAsync(Path.Combine(dir, "e2e-02-picker.png"));
-            var pressed = ClickByNamePrefix(_text["series.downloadNeutral"]) || ClickByName(_text["series.download"]);
+            var pressed = ClickByNamePrefix(_text["series.downloadNeutral"]);
             Say("picker shown, press=" + pressed);
         }
         else
