@@ -166,10 +166,10 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     /// so it says «ملف», one word, because the column is 56px and «ملف مباشر» would ellipsis into nonsense. The full
     /// meaning lives where there is no width limit: the tooltip and the accessible name.
     /// </summary>
-    public string Quality => _row.Quality.Length > 0 ? _row.Quality : _text["row.directFile"];
+    public string Quality => _row.Quality.Length > 0 ? _row.Quality : _text.Keys.Row.DirectFile;
 
     /// <summary>What the quality cell means, in full, for the tooltip and the reader.</summary>
-    public string QualityName => _row.Quality.Length > 0 ? _row.Quality : _text["row.directFileFull"];
+    public string QualityName => _row.Quality.Length > 0 ? _row.Quality : _text.Keys.Row.DirectFileFull;
 
     /// <summary>
     /// The size the person already chose in the dialog is a real fact about this download, so the row shows it
@@ -179,7 +179,7 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         ? Fmt.Size(_row.TotalBytes, _text.Language)
         : _row.ExpectedSize > 0
             ? Fmt.Size(_row.ExpectedSize, _text.Language)
-            : _text["row.unknownSize"];
+            : _text.Keys.Row.UnknownSize;
 
     public double ProgressValue => double.IsNaN(_row.Progress) ? 0 : Math.Clamp(_row.Progress, 0, 1) * 100;
 
@@ -189,7 +189,7 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     public string PercentText => double.IsNaN(_row.Progress) ? "" : Fmt.Percent(_row.Progress);
 
     public string SpeedText => _row.State == DownloadState.Running && _row.BytesPerSecond >= 1
-        ? string.Format(_text["speed.perSecond"], Fmt.Speed(_row.BytesPerSecond, _text.Language))
+        ? string.Format(_text.Keys.Speed.PerSecond, Fmt.Speed(_row.BytesPerSecond, _text.Language))
         : "";
 
     public string EtaText => _row.State == DownloadState.Running ? Fmt.Eta(_row.TimeRemaining, _text.Language) : "";
@@ -205,6 +205,9 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     /// </summary>
     public string ReasonText => _row.ReasonArabic.Length > 0
         ? _text.Reason(_row.ReasonCode, _row.NoteValues, _row.ReasonArabic)
+        // These three stay string lookups on purpose: the key is chosen at run time (a note the shell set, or the
+        // engine's status key), so there is no member to name at compile time. Everything with a literal key goes
+        // through Text.Keys, where a key that does not exist is a compile error.
         : (_shellNoteKey.Length > 0 ? _text[_shellNoteKey] : "");
 
     private bool HasReasonRaw => _row.ReasonArabic.Length > 0 || _shellNoteKey.Length > 0;
@@ -233,7 +236,7 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     public bool HasReason => HasReasonRaw && (!DoneWithReason || DoneNote);
 
     public string StatusText => FileGone
-        ? _text["status.fileGone"]
+        ? _text.Keys.Status.FileGone
         : DoneWithReason && !DoneNote
         ? ReasonText
         // The retry sentence is built here rather than taken from the engine's line when the engine published the
@@ -329,7 +332,7 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     public bool IsActive => _row.State is DownloadState.Running or DownloadState.Retrying or DownloadState.Verifying;
 
     public string AttemptText => _row.Attempt > 1 && _row.MaxAttempts > 0
-        ? string.Format(_text["row.attempt"], _row.Attempt, _row.MaxAttempts)
+        ? string.Format(_text.Keys.Row.Attempt, _row.Attempt, _row.MaxAttempts)
         : "";
 
     public bool HasAttempt => AttemptText.Length > 0;
@@ -458,16 +461,16 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     public void RaiseTone() => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(PrimaryGlyphTone)));
 
     /// <summary>The primary button's accessible name, from the same catalogue as its tooltip.</summary>
-    public string PrimaryActionName => _text[PrimaryAction switch
+    public string PrimaryActionName => PrimaryAction switch
     {
-        "pause" => "row.pause",
-        "resume" => "row.resume",
-        "retry" => "row.retry",
-        "redownload" => "row.redownload",
-        "cancel" => "row.cancel",
-        "openfile" => "row.openFile",
-        _ => "row.openFolder",
-    }];
+        "pause" => _text.Keys.Row.Pause,
+        "resume" => _text.Keys.Row.Resume,
+        "retry" => _text.Keys.Row.Retry,
+        "redownload" => _text.Keys.Row.Redownload,
+        "cancel" => _text.Keys.Row.Cancel,
+        "openfile" => _text.Keys.Row.OpenFile,
+        _ => _text.Keys.Row.OpenFolder,
+    };
 
     public string ProgressAutomationName => (_text.IsArabic ? "تقدم التحميل " : "Download progress ") + PercentText;
 
@@ -529,7 +532,7 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     public bool ShowVerifyingBar => _row.State == DownloadState.Verifying;
 
     /// <summary>Where the numbers would be, so a two-minute check does not look like a frozen app.</summary>
-    public string VerifyingText => ShowVerifyingBar ? _text["row.verifying"] : "";
+    public string VerifyingText => ShowVerifyingBar ? _text.Keys.Row.Verifying : "";
 
     public bool HasVerifyingText => VerifyingText.Length > 0;
 
@@ -548,20 +551,20 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         // A row waiting on its next try says how long, and which try it is: "in a moment" is not something a person
         // can plan around, and the engine published the number.
         : RetryText.Length > 0 ? RetryText
-        : IsStalled ? _text["row.stalled"]
+        : IsStalled ? _text.Keys.Row.Stalled
         // A reason of any kind is the sentence, so the state word stays out of its way.
         : _row.State is DownloadState.Paused or DownloadState.Pausing && _row.ReasonCode.Length > 0 ? ""
-        : _row.WaitingOnClock ? _text["row.comingBack"]
+        : _row.WaitingOnClock ? _text.Keys.Row.ComingBack
         : _row.State switch
     {
         // With a reason, the reason is the sentence: a generic "paused" beside it would be the only thing seen.
         DownloadState.Paused or DownloadState.Pausing when _row.ReasonCode.Length > 0 => "",
-        DownloadState.Paused or DownloadState.Pausing => _text["row.pausedNote"],
+        DownloadState.Paused or DownloadState.Pausing => _text.Keys.Row.PausedNote,
         // A queued row used to say nothing at all: a title, a size and an empty track. Waiting is a state and
         // it has a word.
-        DownloadState.Queued => _text["status.queued"],
+        DownloadState.Queued => _text.Keys.Status.Queued,
         // Started but nothing on disk yet: an empty state column beside a moving row says nothing happened.
-        DownloadState.Running or DownloadState.Retrying when _row.BytesDone <= 0 => _text["status.starting"],
+        DownloadState.Running or DownloadState.Retrying when _row.BytesDone <= 0 => _text.Keys.Status.Starting,
         // The engine moved this row to another server: the column is empty while bytes arrive, so the walk mark goes
         // there. It is the page's own name for the server, never one worked back out of an address.
         _ => ServerMark,
@@ -631,7 +634,7 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
             // "paused" to a screen reader while the screen shows a blocked folder is two different apps.
             if (HasReason && ReasonText.Length > 0 && !parts.Contains(ReasonText)) parts.Add(ReasonText);
             if (MetaLine.Length > 0) parts.Add(MetaLine);
-            return string.Join(_text["list.separator"], parts);
+            return string.Join(_text.Keys.List.Separator, parts);
         }
     }
 
