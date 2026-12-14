@@ -29,6 +29,23 @@ internal static class Native
 
     [DllImport("user32.dll")] private static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct POINT { public int X, Y; }
+
+    [DllImport("user32.dll")] private static extern bool ClientToScreen(IntPtr hWnd, ref POINT point);
+    [DllImport("user32.dll")] private static extern bool SetCursorPos(int x, int y);
+
+    /// <summary>
+    /// Puts the pointer over a point given in the window's own client coordinates. The film needs a real pointer
+    /// because a hover is a response to an arrival, and a hover drawn by setting a flag is a picture of a card.
+    /// </summary>
+    public static bool MovePointer(IntPtr hWnd, double clientX, double clientY)
+    {
+        var point = new POINT { X = (int)clientX, Y = (int)clientY };
+        if (!ClientToScreen(hWnd, ref point)) return false;
+        return SetCursorPos(point.X, point.Y);
+    }
+
     private const byte VK_CONTROL = 0x11;
     private const byte VK_V = 0x56;
     private const byte VK_RETURN = 0x0D;
@@ -46,6 +63,13 @@ internal static class Native
         keybd_event(VK_CONTROL, 0, 0, UIntPtr.Zero);
         Tap(VK_V);
         keybd_event(VK_CONTROL, 0, KEYUP, UIntPtr.Zero);
+        return true;
+    }
+
+    /// <summary>Tab: the key that moves the focus, sent as a keystroke so the film shows the app's own order.</summary>
+    public static bool SendTab()
+    {
+        Tap(0x09);
         return true;
     }
 
