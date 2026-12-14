@@ -7,10 +7,10 @@ on:
     inputs:
       mode:
         description: 'empty for the full build; engine-tests, shots, package, announce'
-        size:
+        default: ''
+      size:
         description: 'window size for a capture run, WxH - 1024x768 photographs the narrow layout'
         default: ''
-      default: ''
 
 concurrency:
   group: windows-${{ github.ref }}
