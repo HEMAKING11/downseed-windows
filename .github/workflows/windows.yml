@@ -1120,8 +1120,12 @@ jobs:
               Copy-Item $f.FullName (Join-Path $seq ("s{0:0000}.png" -f $n)) -Force
               $n++
             }
+            # A download film is captured about once a second, so encoding it at 12 fps turns a 17-second download
+            # into a two-second flash that nobody can watch. The download films play at their own capture pace; the
+            # walkthroughs keep the faster beat they were filmed at.
+            $rate = if ($d.Name -in @('localfilm', 'directfilm', 'bigfilm')) { 2 } else { 12 }
             try {
-              & ffmpeg -y -loglevel error -framerate 12 -start_number 1 -i (Join-Path $seq 's%04d.png') -pix_fmt yuv420p -movflags +faststart $out
+              & ffmpeg -y -loglevel error -framerate $rate -start_number 1 -i (Join-Path $seq 's%04d.png') -pix_fmt yuv420p -movflags +faststart $out
               if (Test-Path $out) {
                 Write-Host ("{0}: {1} frames -> {2} bytes" -f $d.Name, $count, (Get-Item $out).Length)
               } else {
