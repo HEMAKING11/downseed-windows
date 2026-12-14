@@ -61,11 +61,12 @@ From the `windows` job on 2026-12-14, Windows Server runner, app version 0.2.0:
 
 | | |
 | --- | --- |
-| Installer | `DownseedSetup-0.2.0.exe`, 62.1 MB |
-| Compiling it (Inno Setup, LZMA2) | 36 s |
-| Silent install, `/VERYSILENT` | 6.6 s |
-| Installed size | 524 files, 235 MB in `%LOCALAPPDATA%\Programs\Downseed` |
-| Installed copy starting and closing (`--shot`) | 1.8 s, exit code 0, wrote its frame |
+| Installer | `DownseedSetup-0.2.0.exe`, 62.3 MB |
+| Compiling it (Inno Setup, LZMA2) | 45 s |
+| Silent install, `/VERYSILENT` | 7.9 s |
+| Installed size | 527 files, 235.4 MB in `%LOCALAPPDATA%\Programs\Downseed` |
+| Start Menu shortcut icon | `%LOCALAPPDATA%\Programs\Downseed\downseed.ico`, read back from the shortcut |
+| Installed copy starting and closing (`--shot`) | 1.9 s, exit code 0, wrote its frame |
 | Silent uninstall | 1.1 s |
 | Left behind | nothing: no files in the install folder, no Start Menu folder, no uninstall entry, no settings folder |
 
