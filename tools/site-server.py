@@ -20,6 +20,7 @@ import os
 import ssl
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import unquote
 
 # The site's own address -> the file its answer was saved in. The AJAX endpoints keep the site's names,
 # misspelling included: «episoeds__slider» is what the site calls it.
@@ -43,6 +44,13 @@ POSTS = {
     "/filter__posts/": "ajax-movies-2026-12-14.json",
     "/episoeds__slider/": "ajax-episodes-2026-12-14.json",
     "/series__filter/": "ajax-series-2026-12-14.json",
+}
+
+# A row's answer depends on which choice was pressed, so the films endpoint has one saved answer per choice. Keyed by
+# the choice's own data-key, which is what the site's script sends in the form: pressing «الاعلي تقييما IMDb» and
+# pressing the default must not draw the same films, or the frame cannot show that a press did anything.
+POSTS_BY_KEY = {
+    ("/filter__posts/", "rating__imdb"): "filter__posts-films-rating__imdb-2026-12-14.json",
 }
 
 FIXTURES = ""
@@ -101,8 +109,24 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         length = int(self.headers.get("Content-Length") or 0)
-        if length:
-            self.rfile.read(length)
+        body = self.rfile.read(length).decode("utf-8", "replace") if length else ""
+        path = self.path.split("?")[0]
+        if not path.endswith("/") and (path + "/") in POSTS:
+            path += "/"
+        # The form's own key decides which saved answer this is, when this endpoint has more than one.
+        fields = {}
+        for pair in body.split("&"):
+            if "=" in pair:
+                name, value = pair.split("=", 1)
+                fields[unquote(name)] = unquote(value)
+        for (endpoint, key), name in POSTS_BY_KEY.items():
+            if endpoint == path and fields.get("key") == key:
+                payload = read(name)
+                if payload is None:
+                    self._send(404, b"saved answer missing on disk", "text/plain; charset=utf-8")
+                    return
+                self._send(200, payload, "application/json; charset=utf-8")
+                return
         self._answer(POSTS, "application/json; charset=utf-8")
 
 

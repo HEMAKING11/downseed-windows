@@ -7,7 +7,12 @@ using AngleSharp.Html.Parser;
 namespace Downseed.Site;
 
 /// <summary>One of the homepage's late rows: which part of the page it is, and what the page says to ask for.</summary>
-public sealed record FeedRowRequest(string Endpoint, string Term, string Exc, string Type = "", int PerPage = 0);
+/// <summary>
+/// One row's request, with the names the site's own script sends. <paramref name="Key"/> is the choice's own
+/// <c>data-key</c> («rating__imdb» and the like): the site's request carries it beside <c>cat</c>, and without it the
+/// server answers its default list - or its unauthorized body - instead of the choice that was pressed.
+/// </summary>
+public sealed record FeedRowRequest(string Endpoint, string Term, string Exc, string Type = "", int PerPage = 0, string Key = "");
 
 /// <summary>
 /// What the row's answer was worth. <see cref="Html"/> is the cards the site sent, empty when it sent none;
@@ -40,6 +45,7 @@ public static class FeedRows
     {
         var pairs = new List<string>();
         if (row.Term.Length > 0) pairs.Add("cat=" + Uri.EscapeDataString(row.Term));
+        if (row.Key.Length > 0) pairs.Add("key=" + Uri.EscapeDataString(row.Key));
         if (row.Exc.Length > 0) pairs.Add("exc=" + Uri.EscapeDataString(row.Exc));
         if (row.Type.Length > 0) pairs.Add("type=" + Uri.EscapeDataString(row.Type));
         if (row.PerPage > 0) pairs.Add("per_page=" + row.PerPage.ToString(CultureInfo.InvariantCulture));
@@ -157,7 +163,7 @@ public sealed record FeedFilterList(string RowTitle, string Kind, string Endpoin
     IReadOnlyList<FeedFilterItem> Items)
 {
     /// <summary>The request that asks this row for one of its own choices.</summary>
-    public FeedRowRequest Request(FeedFilterItem item) => new(Endpoint, item.Term, Exc, Type, PerPage);
+    public FeedRowRequest Request(FeedFilterItem item) => new(Endpoint, item.Term, Exc, Type, PerPage, item.Key);
 }
 
 /// <summary>

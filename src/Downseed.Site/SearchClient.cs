@@ -64,7 +64,11 @@ public sealed class SearchClient : ISearchClient, IDisposable
         var fetched = await PageFetching.FetchAsync(http, pageUrl.Trim(), ct).ConfigureAwait(false);
         if (!fetched.Ok)
             throw new SiteHttpException(fetched.Failure!.Message, fetched.Failure.Kind, pageUrl);
-        var answer = await FeedRows.FetchAsync(http, _siteUrl, fetched.PageUrl, fetched.Response!.Body, row, ct).ConfigureAwait(false);
+        // The page's own origin, not the client's idea of the site: the site's script posts to the host it was served
+        // from, and a POST to a different host is a different request to a server that checks.
+        var origin = UrlUtils.BaseUrl(fetched.PageUrl);
+        var answer = await FeedRows.FetchAsync(http, origin.Length > 0 ? origin : _siteUrl, fetched.PageUrl,
+            fetched.Response!.Body, row, ct).ConfigureAwait(false);
         if (!answer.Ok)
             throw new SiteHttpException(answer.Note.Length > 0 ? answer.Note : "the row did not answer", SiteFailureKind.Unclassified, pageUrl);
         return answer.Html;

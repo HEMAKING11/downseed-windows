@@ -4720,14 +4720,15 @@ public sealed partial class ShellView : UserControl
 
 #if DOWNSEED_SHOTS
     /// <summary>
-    /// Presses a row's chip and keeps the pair of frames only when the row's cards actually changed. With one saved
-    /// answer per row, the first row tried can come back with the same list it already had - a chip changing colour
-    /// over cards standing still is exactly what a frame must not be used to claim. Every attempt is written down,
-    /// the ones that did not change included.
+    /// Presses a chip on every row that has a list, and keeps the pair of frames from the press that changed the most
+    /// cards. With one saved answer per row a press can come back with nearly the same list, and a chip changing
+    /// colour over cards standing still is exactly what a frame must not be used to claim. Every attempt is written
+    /// down, the ones that changed nothing included, so the notes say what was tried and what it was worth.
     /// </summary>
     private async Task ChipPressAsync(BrowsePane pane, BrowseScreenView view, string dir)
     {
         var notes = new List<string>();
+        var best = -1;
         foreach (var row in pane.Rows.Where(r => r.Choices.Count > 1).ToList())
         {
             var chosen = row.Choices.FirstOrDefault(c => row.ChosenLabel.Length > 0 ? c.Label == row.ChosenLabel : c.Selected)
@@ -4741,21 +4742,22 @@ public sealed partial class ShellView : UserControl
             await Task.Delay(900);
             var after = pane.Rows.FirstOrDefault(r => r.Title == row.Title);
             var afterTitles = after?.Rows.Select(c => c.Title).ToList() ?? new List<string>();
-            var changed = !before.SequenceEqual(afterTitles);
+            var changed = afterTitles.Count(t => !before.Contains(t)) + before.Count(t => !afterTitles.Contains(t));
             notes.Add("chips row=" + row.Title + " choice=" + pick.Label + " press=" + how
                       + " before cards=" + before.Count + " after cards=" + afterTitles.Count + " changed=" + changed);
-            if (!changed)
+            if (changed > best)
+            {
+                best = changed;
+                File.Move(tryFile, Path.Combine(dir, "14b-chips-before.png"), true);
+                await CaptureAsync(Path.Combine(dir, "14c-chips-after.png"));
+                notes.Add("chips kept row=" + row.Title + " choice=" + pick.Label + " changed=" + changed
+                          + " first before=" + (before.Count > 0 ? before[0] : "")
+                          + " first after=" + (afterTitles.Count > 0 ? afterTitles[0] : ""));
+            }
+            else
             {
                 try { File.Delete(tryFile); } catch { }
-                continue;
             }
-            File.Move(tryFile, Path.Combine(dir, "14b-chips-before.png"), true);
-            await CaptureAsync(Path.Combine(dir, "14c-chips-after.png"));
-            notes.Add("chips used row=" + row.Title
-                      + " first before=" + (before.Count > 0 ? before[0] : "")
-                      + " first after=" + (afterTitles.Count > 0 ? afterTitles[0] : "")
-                      + " chosen=" + (after?.ChosenLabel ?? ""));
-            break;
         }
         File.AppendAllText(Path.Combine(dir, "shots-notes.txt"), string.Join(Environment.NewLine, notes) + Environment.NewLine);
     }
