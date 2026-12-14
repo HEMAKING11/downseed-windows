@@ -354,7 +354,7 @@
           </Grid>
         </Grid>
         <Grid x:Name="SettingsPage" Padding="24,16,24,16" Visibility="Collapsed">
-          <StackPanel Spacing="16" MaxWidth="620" HorizontalAlignment="Left">
+          <StackPanel Spacing="16" MaxWidth="720" HorizontalAlignment="Center">
             <TextBlock x:Name="SettingsTitle" FontSize="20" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
 
             <Border Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="8" Padding="16">
