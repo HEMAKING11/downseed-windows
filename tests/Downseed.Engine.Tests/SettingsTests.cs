@@ -64,7 +64,7 @@ public sealed class SettingsTests
         // Throttled, so the ranges overlap instead of finishing one after another on a loopback that answers faster
         // than the engine can ask: with a fast server the count is real but invisible from the wire.
         var body = TestMedia.Mp4(mediaBytes: 8 * 1024 * 1024);
-        foreach (int asked in new[] { 8, 1 })
+        foreach (int asked in new[] { 8, 4, 1 })
         {
             await using var server = new FakeFileServer(body) { ThrottleBytesPerSecond = 2 * 1024 * 1024 };
             var folder = TestFolders.New("settings-connections-" + asked);
@@ -242,33 +242,44 @@ public sealed class SettingsTests
     }
 
     [Fact]
-    public async Task Eight_connections_win_when_every_request_costs_a_round_trip()
+    public async Task More_connections_win_when_every_request_costs_a_round_trip()
     {
         // A loopback has no round trip, so extra connections buy nothing there. A real link has one, and the point of
-        // the setting is to cover it: the same file with 60 ms before every response, at eight and at one.
+        // the setting is to cover it: the same file with 60 ms before every response. Eight against one says the
+        // feature has a point; four against one is the number that decides the default, because four is what a person
+        // gets without touching anything. Each count is run twice and the better time is kept: this box's own swing
+        // between two runs of the same setting was larger than the difference being measured.
         long size = 256L * 1024 * 1024;
-        var times = new Dictionary<int, double>();
-        foreach (int asked in new[] { 8, 1 })
+        var best = new Dictionary<int, double>();
+        foreach (int asked in new[] { 8, 4, 1 })
         {
-            await using var server = new RangeStreamingServer(size) { LatencyMs = 60 };
-            var folder = TestFolders.New("settings-latency-" + asked);
-            var queue = Path.Combine(folder, "queue.json");
-            await using var manager = new DownloadManager(new EngineSettings { Folder = folder, QueueFile = queue }, queue);
-            await manager.StartAsync();
-            manager.ApplySettings(asked, 2);
-            var clock = System.Diagnostics.Stopwatch.StartNew();
-            var row = await manager.AddAsync(new DownloadRequest { Url = server.UrlFor("film.bin"), Title = "film.bin", Folder = folder });
-            var done = await WaitFor(manager, row.Id, r => r.State is DownloadState.Done or DownloadState.Failed, 600);
-            clock.Stop();
-            Assert.Equal(DownloadState.Done, done.State);
-            Assert.Equal(size, new FileInfo(done.FinalPath).Length);
-            try { File.Delete(done.FinalPath); } catch (IOException) { }
-            times[asked] = clock.Elapsed.TotalSeconds;
-            Console.WriteLine($"[settings] 256 MiB with 60 ms per response at {asked} connections:"
-                + $" {times[asked]:0.00}s = {size / times[asked] / (1024 * 1024):0.0} MiB/s, peak {server.PeakActive}");
+            double fastest = double.MaxValue;
+            for (int run = 0; run < 2; run++)
+            {
+                await using var server = new RangeStreamingServer(size) { LatencyMs = 60 };
+                var folder = TestFolders.New($"settings-latency-{asked}-{run}");
+                var queue = Path.Combine(folder, "queue.json");
+                await using var manager = new DownloadManager(new EngineSettings { Folder = folder, QueueFile = queue }, queue);
+                await manager.StartAsync();
+                manager.ApplySettings(asked, 2);
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                var row = await manager.AddAsync(new DownloadRequest { Url = server.UrlFor("film.bin"), Title = "film.bin", Folder = folder });
+                var done = await WaitFor(manager, row.Id, r => r.State is DownloadState.Done or DownloadState.Failed, 600);
+                clock.Stop();
+                Assert.Equal(DownloadState.Done, done.State);
+                Assert.Equal(size, new FileInfo(done.FinalPath).Length);
+                try { File.Delete(done.FinalPath); } catch (IOException) { }
+                fastest = Math.Min(fastest, clock.Elapsed.TotalSeconds);
+                Console.WriteLine($"[settings] 256 MiB, 60 ms per response, {asked} connections, run {run + 1}:"
+                    + $" {clock.Elapsed.TotalSeconds:0.00}s = {size / clock.Elapsed.TotalSeconds / (1024 * 1024):0.0} MiB/s,"
+                    + $" peak {server.PeakActive}");
+            }
+            best[asked] = fastest;
         }
-        Assert.True(times[8] < times[1],
-            $"eight connections were not faster than one with a round trip on every request: {times[8]:0.00}s against {times[1]:0.00}s");
+        Console.WriteLine($"[settings] best of two: eight {best[8]:0.00}s, four {best[4]:0.00}s, one {best[1]:0.00}s;"
+            + $" four is {best[1] / best[4]:0.00}x one");
+        Assert.True(best[4] < best[1],
+            $"four connections were not faster than one with a round trip on every request: {best[4]:0.00}s against {best[1]:0.00}s");
     }
 
     /// <summary>A clock the test can run faster than the wall, so a ladder window costs milliseconds.</summary>
