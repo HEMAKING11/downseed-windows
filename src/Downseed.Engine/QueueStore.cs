@@ -116,6 +116,8 @@ internal sealed class QueueStore
         /// install does and what the window shows as 4.</summary>
         public int ConnectionsPerFile { get; set; }
         public int FilesAtOnce { get; set; }
+        /// <summary>The folder new rows land in. Absent in an older queue, and then the app's own folder stands.</summary>
+        public string? DefaultFolder { get; set; }
     }
 
     private sealed class FileShape

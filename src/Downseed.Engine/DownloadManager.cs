@@ -66,6 +66,9 @@ public sealed class DownloadManager : IDownloadEngine
     /// </summary>
     private int _connectionsSetting;
     private int _filesAtOnce = 2;
+
+    /// <summary>The folder a row lands in when it does not name one. Changeable while rows run.</summary>
+    private string _defaultFolder = "";
     private ILinkResolver? _resolver;
     private IMirrorSource? _mirrors;
     private CancellationTokenSource? _loopCts;
@@ -90,6 +93,7 @@ public sealed class DownloadManager : IDownloadEngine
         _limiter.SetLimit(_settings.SpeedLimitBytesPerSecond);
         _connectionsSetting = Math.Clamp(_settings.ConnectionsPerFile, 0, MaxConnectionsPerFile);
         _filesAtOnce = Math.Clamp(_settings.FilesAtOnce, 1, MaxFilesAtOnce);
+        _defaultFolder = _settings.Folder ?? "";
     }
 
     public event EventHandler<DownloadRow>? RowChanged;
@@ -100,8 +104,29 @@ public sealed class DownloadManager : IDownloadEngine
 
     public EngineSettings Settings => _settings;
 
-    /// <summary>The connections one file may use. 0 means the policy chooses alone, which the window shows as 4.</summary>
+    /// <summary>The connections one file may use. 0 means the policy chooses alone, which is an internal value only.</summary>
     public int ConnectionsPerFile => _connectionsSetting;
+
+    /// <summary>
+    /// What the window shows in the connections field: never 0. An untouched install is the policy choosing, which
+    /// starts at four, so the field opens at four - there is no "automatic" option in front of the person.
+    /// </summary>
+    public int ConnectionsPerFileForDisplay => _connectionsSetting <= 0 ? ConnPolicy.Start : _connectionsSetting;
+
+    /// <summary>The folder new rows land in when they do not name one of their own.</summary>
+    public string DownloadFolder => _defaultFolder;
+
+    /// <summary>
+    /// Change the folder new rows land in. Rows already running keep the folder they started in - nothing is moved
+    /// under a transfer that is writing into it - and the value is written to the queue file like the other
+    /// settings, so a reopen keeps it.
+    /// </summary>
+    public void SetDownloadFolder(string folder)
+    {
+        if (string.IsNullOrWhiteSpace(folder)) return;
+        _defaultFolder = folder;
+        SaveNow(flush: true);
+    }
 
     /// <summary>How many files may run at once.</summary>
     public int FilesAtOnce => _filesAtOnce;
@@ -462,6 +487,7 @@ public sealed class DownloadManager : IDownloadEngine
         {
             _connectionsSetting = Math.Clamp(storedSettings.ConnectionsPerFile, 0, MaxConnectionsPerFile);
             _filesAtOnce = Math.Clamp(storedSettings.FilesAtOnce, 1, MaxFilesAtOnce);
+            if (!string.IsNullOrWhiteSpace(storedSettings.DefaultFolder)) _defaultFolder = storedSettings.DefaultFolder;
         }
         if (result.Outcome == QueueStore.LoadOutcome.NewerVersion)
         {
@@ -802,7 +828,9 @@ public sealed class DownloadManager : IDownloadEngine
                 return Task.FromResult(existing.Snapshot(Now()));
             }
 
-            var folder = string.IsNullOrWhiteSpace(request.Folder) ? _settings.Folder : request.Folder;
+            var folder = string.IsNullOrWhiteSpace(request.Folder)
+                ? (_defaultFolder.Length > 0 ? _defaultFolder : _settings.Folder)
+                : request.Folder;
             if (string.IsNullOrWhiteSpace(folder)) folder = DefaultFolder();
             // The mobile app's shape, which he expects on the desktop too: a series saves into a folder named
             // after the series, one folder for the whole show and no season subfolders.
@@ -1617,6 +1645,7 @@ public sealed class DownloadManager : IDownloadEngine
         {
             ConnectionsPerFile = _connectionsSetting,
             FilesAtOnce = _filesAtOnce,
+            DefaultFolder = _defaultFolder,
         });
         _lastSave = Now();
     }

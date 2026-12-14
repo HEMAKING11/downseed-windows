@@ -123,6 +123,66 @@ public sealed class SettingsTests
         Assert.True(stateOne.BytesDone > 0 && stateTwo.BytesDone > 0);
     }
 
+    [Fact]
+    public async Task A_new_folder_applies_to_new_rows_and_leaves_the_running_one_where_it_started()
+    {
+        var body = TestMedia.Mp4(mediaBytes: 4 * 1024 * 1024);
+        await using var server = new FakeFileServer(body) { ThrottleBytesPerSecond = 300 * 1024 };
+        var folder = TestFolders.New("settings-folder");
+        var second = Path.Combine(folder, "later");
+        Directory.CreateDirectory(second);
+        var queue = Path.Combine(folder, "queue.json");
+        await using var manager = new DownloadManager(new EngineSettings { Folder = folder, QueueFile = queue }, queue);
+        await manager.StartAsync();
+
+        var running = await manager.AddAsync(new DownloadRequest { Url = server.UrlFor("one.mp4"), Title = "one.mp4" });
+        var deadline = DateTime.UtcNow.AddSeconds(60);
+        while (DateTime.UtcNow < deadline && manager.Get(running.Id)!.State != DownloadState.Running) await Task.Delay(25);
+        Assert.Equal(DownloadState.Running, manager.Get(running.Id)!.State);
+        long before = manager.Get(running.Id)!.BytesDone;
+        string itsFolder = manager.Get(running.Id)!.Folder;
+
+        // The person changes the folder while that row is moving.
+        manager.SetDownloadFolder(second);
+        var later = await manager.AddAsync(new DownloadRequest { Url = server.UrlFor("two.mp4"), Title = "two.mp4" });
+        await Task.Delay(1000);
+
+        var stillRunning = manager.Get(running.Id)!;
+        Console.WriteLine($"[settings] folder: the running row is in {itsFolder} at {stillRunning.BytesDone}b,"
+            + $" the new row is in {manager.Get(later.Id)!.Folder}");
+        Assert.Equal(itsFolder, stillRunning.Folder);          // not moved under the transfer
+        Assert.Equal(second, manager.Get(later.Id)!.Folder);   // the new one follows the setting
+        Assert.True(stillRunning.BytesDone > before, "the running row stopped when the folder changed");
+        Assert.Equal(DownloadState.Running, stillRunning.State);
+    }
+
+    [Fact]
+    public async Task One_gigabyte_at_eight_connections_and_at_one_is_measured()
+    {
+        // The measurement the report needs: a file large enough for the plan to matter, at both ends of the setting.
+        long size = 1024L * 1024 * 1024;
+        foreach (int asked in new[] { 8, 1 })
+        {
+            await using var server = new RangeStreamingServer(size);
+            var folder = TestFolders.New("settings-speed-" + asked);
+            var queue = Path.Combine(folder, "queue.json");
+            await using var manager = new DownloadManager(new EngineSettings { Folder = folder, QueueFile = queue }, queue);
+            await manager.StartAsync();
+            manager.ApplySettings(asked, 2);
+
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var row = await manager.AddAsync(new DownloadRequest { Url = server.UrlFor("film.bin"), Title = "film.bin", Folder = folder });
+            var done = await WaitFor(manager, row.Id, r => r.State is DownloadState.Done or DownloadState.Failed, 600);
+            clock.Stop();
+            Assert.Equal(DownloadState.Done, done.State);
+            Assert.Equal(size, new FileInfo(done.FinalPath).Length);
+            Console.WriteLine($"[settings] 1 GiB at {asked}: {clock.Elapsed.TotalSeconds:0.00}s"
+                + $" = {size / clock.Elapsed.TotalSeconds / (1024 * 1024):0.0} MiB/s, peak connections {server.PeakActive},"
+                + $" requests {server.Requests}, bytes served {Interlocked.Read(ref server.BodyBytesServed)}");
+            try { File.Delete(done.FinalPath); } catch (IOException) { }
+        }
+    }
+
     private static async Task<DownloadRow> WaitFor(DownloadManager manager, string id, Func<DownloadRow, bool> match, int seconds)
     {
         var deadline = DateTime.UtcNow.AddSeconds(seconds);
