@@ -183,8 +183,10 @@ def check_copy(root):
 
     vm = read(os.path.join(root, "src/Downseed.Core/DownloadRowVm.cs"))
     # The expression spans several lines now that it passes the engine's values through, so the check reads the
-    # whole property rather than its first line.
-    reason = re.search(r"public string ReasonText\s*=>(.*?);\n", vm, re.S)
+    # whole property rather than its first line. Both shapes are read: an expression body, and a block body, which
+    # the expression-only pattern used to skip in silence.
+    reason = re.search(r"public string ReasonText\s*=>(.*?);\n", vm, re.S) \
+        or re.search(r"public string ReasonText\s*\{(.*?)\n    \}", vm, re.S)
     if reason and "_text.Reason(" not in reason.group(1):
         fail("C3 reason", "src/Downseed.Core/DownloadRowVm.cs",
              "ReasonText does not go through the catalogue: English rows get the Arabic sentence")
@@ -811,6 +813,8 @@ FIXTURES = [
      r'\2'),
     ("reason sentence removed", "C6 reason sentence", CATALOGUE,
      r'^\s*"reason\.save_path_blocked"\s*=>.*\n', ""),
+    ("note value dropped", "C7 note values", "src/Downseed.Engine/DownloadManager.cs",
+     r'\("why", e\.Message\), \("folder", job\.DestDir\)', '"why", e.Message'),
 ]
 
 
@@ -835,6 +839,7 @@ def run_checks(root):
     check_row_container_name(root)
     check_raise_when_visible(root)
     check_reason_sentences(root)
+    check_note_call_sites(root)
     return list(FAIL)
 
 
@@ -925,6 +930,36 @@ def check_reason_sentences(root):
             fail("C6 reason sentence", CATALOGUE,
                  "reason.%s asks for %s, which the engine never supplies for that code"
                  % (m.group(1), ", ".join("{%s}" % n for n in sorted(missing))))
+
+
+def check_note_call_sites(root):
+    """C7 - a call site has to pass every value the sentence it selects carries.
+
+    Arabic.Say fills only the pairs it is handed and leaves the rest as a brace, and NoteValues carries
+    only what was passed. So a missing pair is a brace on screen in Arabic, and in English it sends the
+    row back to that same Arabic sentence. C6 reads the catalogue and cannot see this; the call sites are
+    where it happens.
+    """
+    engine = os.path.join(root, "src/Downseed.Engine/Arabic.cs")
+    if not os.path.exists(engine):
+        return
+    need = {c: set(re.findall(r"\{([a-z_]+)\}", s))
+            for c, s in re.findall(r'\["([a-z0-9_]+)"\]\s*=\s*"([^"]*)"', read(engine))}
+    for path in sorted(glob.glob(os.path.join(root, "src/Downseed.Engine/*.cs"))):
+        if path.endswith("Arabic.cs"):
+            continue
+        src = read(path)
+        for m in re.finditer(r'Say\(\s*"([a-z0-9_]+)"((?:\s*,\s*\S+\s*)*)\)', src):
+            code, rest = m.group(1), m.group(2)
+            passed = set(re.findall(r'\(\s*"([a-z_]+)"\s*,', rest))
+            missing = need.get(code, set()) - passed
+            if not missing:
+                continue
+            line = src[: m.start()].count("\n") + 1
+            fail("C7 note values", "%s:%d" % (os.path.relpath(path, root), line),
+                 "Say(%r) passes %s and the sentence for it carries %s: the missing pair prints as a "
+                 "brace in Arabic and sends the English row back to the Arabic sentence"
+                 % (code, sorted(passed) or "nothing", ", ".join("{%s}" % n for n in sorted(missing))))
 
 
 def main():
