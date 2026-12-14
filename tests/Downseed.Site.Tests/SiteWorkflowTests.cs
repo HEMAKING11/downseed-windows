@@ -351,5 +351,18 @@ public class SiteWorkflowTests
             lock (_gate) _calls++;
             return Task.FromResult(SearchOutcome.Success(Page(1, 1)));
         }
+
+        /// <summary>What a browse read gets back. Null means "answer with the films fixture", which is what the
+        /// browse tests want; a test that cares sets it.</summary>
+        public Func<PageFetch>? BrowseAnswer { get; set; }
+
+        public Task<PageFetch> FetchAsync(string url, TimeSpan[]? retryDelays = null, CancellationToken ct = default)
+        {
+            lock (_gate) _calls++;
+            if (BrowseAnswer is { } make) return Task.FromResult(make());
+            var body = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "movies-2026-12-14.html"));
+            return Task.FromResult(new PageFetch(
+                new SiteResponse(200, new Dictionary<string, string> { ["content-type"] = "text/html" }, url, body), url, null));
+        }
     }
 }

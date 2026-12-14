@@ -1,0 +1,116 @@
+using Downseed.Site;
+using Xunit;
+
+namespace Downseed.Site.Tests;
+
+/// <summary>
+/// The line the fetch draws: a fault is retried, an answer is not. A dropped connection, a timeout and a 5xx are the
+/// site having a bad minute and the same request a moment later can work; a challenge, a 404, a refusal and a page
+/// that moved are answers, and repeating them spends the person's time and the site's patience on a reply that will
+/// not change.
+///
+/// The delays are zero here, so the policy is exercised and the waiting is not.
+/// </summary>
+public class PageFetchRetryTests
+{
+    private static readonly TimeSpan[] NoWait = { TimeSpan.Zero, TimeSpan.Zero };
+    private const string Url = "https://myseed.tv/movies/";
+
+    /// <summary>Answers in a scripted order, one per request, and counts what it was asked.</summary>
+    private sealed class ScriptedHttp : ISiteHttp
+    {
+        private readonly Queue<Func<SiteResponse>> _answers;
+        public ScriptedHttp(params Func<SiteResponse>[] answers) => _answers = new Queue<Func<SiteResponse>>(answers);
+        public int Calls { get; private set; }
+
+        public Task<SiteResponse> GetAsync(string url, CancellationToken ct = default)
+        {
+            Calls++;
+            var next = _answers.Count > 0 ? _answers.Dequeue() : () => Html(url);
+            return Task.FromResult(next());
+        }
+
+        public void SetReferer(string referer) { }
+
+        public static SiteResponse Html(string url) =>
+            new(200, new Dictionary<string, string> { ["content-type"] = "text/html" }, url, "<html><body><h1>الأفلام</h1></body></html>");
+
+        public static Func<SiteResponse> Status(int status, string url = Url) =>
+            () => new SiteResponse(status, new Dictionary<string, string>(), url, "");
+
+        public static Func<SiteResponse> Challenge(string url = Url) =>
+            // The header Cloudflare sets on a mitigated request, which is the strongest marker the rule has.
+            () => new SiteResponse(403, new Dictionary<string, string>
+                {
+                    ["content-type"] = "text/html", ["cf-mitigated"] = "challenge", ["server"] = "cloudflare",
+                }, url, "<html><head><title>Just a moment...</title></head><body></body></html>");
+    }
+
+    [Fact]
+    public async Task A_5xx_is_a_bad_minute_and_the_request_is_made_again()
+    {
+        var http = new ScriptedHttp(ScriptedHttp.Status(503), () => ScriptedHttp.Html(Url));
+
+        var fetched = await PageFetching.FetchAsync(http, Url, CancellationToken.None, NoWait);
+
+        Assert.True(fetched.Ok);
+        Assert.Equal(2, http.Calls);
+        Assert.Equal(2, fetched.Attempts);
+        Assert.Contains("status 503", fetched.RetriesOrEmpty);
+    }
+
+    [Fact]
+    public async Task A_404_is_an_answer_and_is_asked_once()
+    {
+        var http = new ScriptedHttp(ScriptedHttp.Status(404), () => ScriptedHttp.Html(Url));
+
+        var fetched = await PageFetching.FetchAsync(http, Url, CancellationToken.None, NoWait);
+
+        Assert.False(fetched.Ok);
+        Assert.Equal(1, http.Calls);
+        Assert.Equal(SiteFailureKind.NotFound, fetched.Failure!.Kind);
+    }
+
+    [Fact]
+    public async Task A_challenge_is_an_answer_and_is_asked_once()
+    {
+        var http = new ScriptedHttp(ScriptedHttp.Challenge(), () => ScriptedHttp.Html(Url));
+
+        var fetched = await PageFetching.FetchAsync(http, Url, CancellationToken.None, NoWait);
+
+        Assert.False(fetched.Ok);
+        Assert.Equal(1, http.Calls);
+        Assert.Equal(SiteFailureKind.Refused, fetched.Failure!.Kind);
+    }
+
+    [Fact]
+    public async Task A_dropped_connection_is_retried_until_the_delays_run_out()
+    {
+        var http = new ScriptedHttp(
+            () => throw new SiteHttpException("connection reset", SiteFailureKind.NoConnection),
+            () => throw new SiteHttpException("timed out", SiteFailureKind.Timeout),
+            () => throw new SiteHttpException("timed out again", SiteFailureKind.Timeout));
+
+        var fetched = await PageFetching.FetchAsync(http, Url, CancellationToken.None, NoWait);
+
+        Assert.False(fetched.Ok);
+        // One try plus two retries: the number of delays is the number of extra attempts.
+        Assert.Equal(3, http.Calls);
+        Assert.True(fetched.Failure!.Transient);
+        Assert.Equal(2, fetched.RetriesOrEmpty.Count);
+    }
+
+    [Fact]
+    public async Task The_search_reader_uses_the_same_fetch_and_still_says_which_page_it_wanted()
+    {
+        var http = new ScriptedHttp(ScriptedHttp.Status(503), () => ScriptedHttp.Html("https://myseed.tv/find/?word=x"));
+
+        var outcome = await SearchPage.ReadAsync(http, "https://myseed.tv/find/?word=x", CancellationToken.None, NoWait);
+
+        // The retry happened here too: the search path is not a second, quieter copy of the rules.
+        Assert.Equal(2, http.Calls);
+        Assert.False(outcome.Ok);
+        // And the message is the search reader's own, not the fetch's.
+        Assert.Contains("not a search page", outcome.Message);
+    }
+}

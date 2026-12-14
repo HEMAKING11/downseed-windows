@@ -11,6 +11,13 @@ public interface ISearchClient
 
     /// <summary>A search address read as it stands (a link the user pasted, a tab's own href).</summary>
     Task<SearchOutcome> ReadAsync(string url, CancellationToken ct = default);
+
+    /// <summary>
+    /// One page fetched under the site's own rules - the same user agent, the same referer, the same six checks and
+    /// the same retry on a fault - for a reader that is not the search reader. It exists so a browse page cannot grow
+    /// a second, quieter copy of the fetch.
+    /// </summary>
+    Task<PageFetch> FetchAsync(string url, TimeSpan[]? retryDelays = null, CancellationToken ct = default);
 }
 
 /// <summary>
@@ -42,6 +49,14 @@ public sealed class SearchClient : ISearchClient, IDisposable
     {
         if (page is null) return Task.FromResult(SearchOutcome.Fail("no page to continue", SiteFailureKind.Unclassified));
         return SearchAsync(page.Query, page.ActiveType, page.Page + 1, ct);
+    }
+
+    public async Task<PageFetch> FetchAsync(string url, TimeSpan[]? retryDelays = null, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(url)) return PageFetch.Fail("empty address", SiteFailureKind.Unclassified, false, 0, Array.Empty<string>());
+        using var http = new SiteHttp(string.IsNullOrEmpty(_userAgent) ? DefaultUserAgent : _userAgent);
+        http.SetReferer(UrlUtils.BaseUrl(_siteUrl) + "/");
+        return await PageFetching.FetchAsync(http, url.Trim(), ct, retryDelays).ConfigureAwait(false);
     }
 
     public async Task<SearchOutcome> ReadAsync(string url, CancellationToken ct = default)

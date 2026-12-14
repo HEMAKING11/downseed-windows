@@ -125,6 +125,7 @@ public class TypedCatalogueTests
         "reason.range_lost_spent",
         "reason.range_no_header",
         "reason.range_start",
+        "reason.refused_after_refresh",
         "reason.refused_pasted",
         "reason.remove_while_running",
         "reason.restart_not_allowed",

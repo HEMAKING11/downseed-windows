@@ -39,6 +39,25 @@ internal sealed class FakeSiteWorkflow : ISiteWorkflow
         return OnNext(current, ct);
     }
 
+    /// <summary>What a browse read answers. The default is one row of one card, so a pane test that does not care
+    /// about rows still gets a page instead of an exception.</summary>
+    public Func<string, CancellationToken, Task<BrowsePage>> OnBrowse { get; set; } = (url, _) =>
+        Task.FromResult(new BrowsePage(url, BrowseKind.Category, "قسم", 1, "",
+            new[]
+            {
+                new BrowseRow("قسم", "",
+                    new[] { new SearchHit("فيلم", url + "film/", "", SearchKind.Movie, "قسم", "WEB-DL") }),
+            }, PagingKind.None));
+
+    public int BrowseCalls { get; private set; }
+
+    public Task<BrowsePage> ReadBrowseAsync(string url, CancellationToken ct = default)
+    {
+        BrowseCalls++;
+        LastToken = ct;
+        return OnBrowse(url, ct);
+    }
+
     public Task<SearchOutcome> ReadSearchAsync(string url, CancellationToken ct = default)
     {
         ReadCalls++;

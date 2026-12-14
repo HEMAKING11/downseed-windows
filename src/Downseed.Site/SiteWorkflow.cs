@@ -63,6 +63,17 @@ public interface ISiteWorkflow
     Task<SearchOutcome> ReadSearchAsync(string url, CancellationToken ct = default);
 
     /// <summary>
+    /// A listing or feed page - films, series, a category, a category's later page - read into rows.
+    /// <para>
+    /// A page that answered comes back as a <see cref="BrowsePage"/>, empty rows included: a category with nothing on
+    /// it is an answer, not a failure. A refusal, a challenge, a 404 or a page that is not a browse page at all is
+    /// thrown as a <see cref="SiteHttpException"/> with the kind that says which, so the screen can tell "the site
+    /// said no" from "there is nothing here".
+    /// </para>
+    /// </summary>
+    Task<BrowsePage> ReadBrowseAsync(string url, CancellationToken ct = default);
+
+    /// <summary>
     /// A series page, with every season it names and its episodes filled from the season request when the page itself
     /// shows none. Both widenings are improvements, never requirements: a page in hand is still the answer.
     /// </summary>
@@ -131,6 +142,19 @@ public sealed class SiteWorkflow : ISiteWorkflow
     }
 
     public Task<SearchOutcome> ReadSearchAsync(string url, CancellationToken ct = default) => _search.ReadAsync(url, ct);
+
+    public async Task<BrowsePage> ReadBrowseAsync(string url, CancellationToken ct = default)
+    {
+        var fetched = await _search.FetchAsync(url, _retryDelays, ct).ConfigureAwait(false);
+        if (!fetched.Ok)
+            throw new SiteHttpException(fetched.Failure!.Message, fetched.Failure.Kind, url);
+        var page = BrowseReader.Parse(fetched.Response!.Body, fetched.PageUrl);
+        // A 200 with neither a heading nor a card is some other page - a maintenance page, a redirect home. An empty
+        // listing still states its heading, and that one is a legitimate empty page.
+        if (page.Rows.Count == 0 && page.Title.Length == 0)
+            throw new SiteHttpException("the answer is not a browse page", SiteFailureKind.MarkupChanged, url);
+        return page;
+    }
 
     public async Task<SeriesLoad> LoadSeriesAsync(string url, CancellationToken ct = default)
     {

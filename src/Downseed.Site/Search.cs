@@ -11,6 +11,10 @@ public enum SearchKind
     Unknown,
     Movie,
     Episode,
+
+    /// <summary>A series card. The series listing is a different component from the film card, and calling its
+    /// cards films would be a wrong answer a screen cannot correct.</summary>
+    Series,
 }
 
 /// <summary>One result card: the title the card states, its page, its poster and the tags under it.</summary>
@@ -166,17 +170,44 @@ public static class SearchPage
 
     // ---- cards ----------------------------------------------------------------------------
 
-    private static List<SearchHit> ReadHits(IDocument doc, string pageUrl)
+    private static List<SearchHit> ReadHits(IDocument doc, string pageUrl) => ReadCards(doc, pageUrl);
+
+    /// <summary>
+    /// The cards inside one part of a page, read by the page's own rules. A browse row is a part of a page, so
+    /// the row reader asks here instead of holding a second copy of the selectors.
+    /// </summary>
+    public static List<SearchHit> ReadCards(AngleSharp.Dom.IParentNode scope, string pageUrl)
     {
         var hits = new List<SearchHit>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var card in doc.QuerySelectorAll("div.item__contents"))
+        // Two card components, in the page's own order. Measured 2026-12-14: search, the films page and every
+        // category page use div.item__contents with a.movie__block; the series listing uses div.innov-series-card
+        // with a plain anchor, h3 and .badge-quality. One reader, because a caller holding a card should not have to
+        // know which of the two the page chose.
+        foreach (var card in scope.QuerySelectorAll("div.item__contents, div.innov-series-card"))
         {
+            if (card.ClassList.Contains("innov-series-card"))
+            {
+                var seriesAnchor = card.QuerySelector("a[href]");
+                if (seriesAnchor is null) continue;
+                var seriesUrl = UrlUtils.Resolve(pageUrl, seriesAnchor.GetAttribute("href") ?? "");
+                if (!UrlUtils.IsHttp(seriesUrl) || !seen.Add(seriesUrl)) continue;
+                var seriesTitle = Html.Collapse(card.QuerySelector("h3")?.TextContent);
+                if (seriesTitle.Length == 0) seriesTitle = Html.Collapse(card.QuerySelector("img")?.GetAttribute("alt"));
+                if (seriesTitle.Length == 0) seriesTitle = UrlUtils.TitleFromUrl(seriesUrl);
+                hits.Add(new SearchHit(
+                    seriesTitle,
+                    seriesUrl,
+                    PosterOf(card, pageUrl),
+                    SearchKind.Series,
+                    Html.Collapse(card.QuerySelector(".post__category")?.TextContent),
+                    Html.Collapse(card.QuerySelector(".badge-quality, .__quality")?.TextContent)));
+                continue;
+            }
             var anchor = card.QuerySelector("a.movie__block[href]") ?? card.QuerySelector("a[href]");
             if (anchor is null) continue;
             var url = UrlUtils.Resolve(pageUrl, anchor.GetAttribute("href") ?? "");
             if (!UrlUtils.IsHttp(url) || !seen.Add(url)) continue;
-
             var title = Html.Collapse(anchor.GetAttribute("title"));
             if (title.Length == 0) title = Html.Collapse(card.QuerySelector("h3")?.TextContent);
             if (title.Length == 0) title = Html.Collapse(anchor.QuerySelector("img")?.GetAttribute("alt"));
@@ -219,38 +250,17 @@ public static class SearchPage
     // ---- fetching -------------------------------------------------------------------------
 
     /// <summary>One GET, then <see cref="Parse(IDocument, string)"/>, with the episode scan's failure vocabulary.</summary>
-    public static async Task<SearchOutcome> ReadAsync(ISiteHttp http, string url, CancellationToken ct)
+    public static async Task<SearchOutcome> ReadAsync(ISiteHttp http, string url, CancellationToken ct, TimeSpan[]? retryDelays = null)
     {
+        var fetched = await PageFetching.FetchAsync(http, url, ct, retryDelays).ConfigureAwait(false);
+        // The fetch says "a file, not a page"; this reader says which page it wanted, which is what a person reads.
+        if (!fetched.Ok)
+            return fetched.WasAFile
+                ? SearchOutcome.Fail("the address is a file, not a search page", SiteFailureKind.Unclassified)
+                : fetched.Failure!;
         try
         {
-            var fetch = new Fetcher(http);
-            SiteResponse response;
-            try
-            {
-                response = await fetch.BoundedGetAsync(url, true, ct).ConfigureAwait(false);
-            }
-            catch (SiteHttpException ex) when (ex.Kind is SiteFailureKind.Timeout or SiteFailureKind.NoConnection)
-            {
-                return SearchOutcome.Fail("connection error", ex.Kind, transient: true);
-            }
-
-            if (response.Truncated) return SearchOutcome.Fail("the page did not arrive whole", SiteFailureKind.MarkupChanged);
-            if (Fetcher.LooksLikeChallenge(response))
-                return SearchOutcome.Fail("blocked by the site's anti-bot challenge", SiteFailureKind.Refused);
-            if (response.Status == 404) return SearchOutcome.Fail("page not found (404)", SiteFailureKind.NotFound);
-            if (response.Status != 200)
-                return SearchOutcome.Fail("server returned status " + response.Status, KindOf(response.Status));
-
-            var pageUrl = response.Url.Length > 0 ? response.Url : url;
-            // The site moved domains on 2026-12-12 and every old path 301s to its twin on the new host. That is a
-            // moved page, not a dead link; only a landing on the site root means the page itself is gone.
-            if (Scraper.MovedToHome(url, pageUrl))
-                return SearchOutcome.Fail("the page moved: " + UrlUtils.Host(url) + " answered with its home page instead of the search page", SiteFailureKind.Moved);
-            if (Fetcher.ReadAsPage(response) is { } notPage)
-                return SearchOutcome.Fail(notPage.File.Length > 0
-                    ? "the address is a file, not a search page"
-                    : notPage.Why, SiteFailureKind.Unclassified);
-            var result = Parse(Html.Parse(response.Body), pageUrl);
+            var result = Parse(Html.Parse(fetched.Response!.Body), fetched.PageUrl);
             // A search page always states its heading and its tabs. A 200 without them is some other page
             // (a maintenance page, a redirect home), and calling that "no results" would be a wrong sentence.
             if (result.Heading.Length == 0 && result.Tabs.Count == 0)
