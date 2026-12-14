@@ -40,6 +40,9 @@ public partial class App : Application
 
     /// <summary>One episode, pasted and pressed, then watched until a file is on disk.</summary>
     public static bool FilmOne { get; private set; }
+    public static string E2EDir { get; private set; } = "";
+    public static string E2EUrl { get; private set; } = "";
+    public static bool E2ERestore { get; private set; }
     public static string FilmOneUrl { get; private set; } = "";
     /// <summary>Set from the command line: --probe &lt;url&gt; reads one link as a series and as a page and logs every
     /// step, then exits. It exists so a link that works in a browser and not in the app can be answered in one run
@@ -67,6 +70,16 @@ public partial class App : Application
             {
                 FilmSeries = true;
                 FilmDir = commandLine[i + 1];
+            }
+            if (commandLine[i] == "--e2e" && i + 1 < commandLine.Length)
+            {
+                E2EDir = commandLine[i + 1];
+                E2EUrl = i + 2 < commandLine.Length ? commandLine[i + 2] : "";
+            }
+            if (commandLine[i] == "--e2e-restore" && i + 1 < commandLine.Length)
+            {
+                E2ERestore = true;
+                E2EDir = commandLine[i + 1];
             }
             if (commandLine[i] == "--film-one" && i + 1 < commandLine.Length)
             {
