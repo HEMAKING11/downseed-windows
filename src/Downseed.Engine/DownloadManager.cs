@@ -2933,7 +2933,7 @@ public sealed class DownloadManager : IDownloadEngine
                 {
                     job.State = DownloadState.Failed;
                     job.NoteWhy = why;
-                    job.SetNote("refused_expired", Arabic.Say("refused_expired", ("code", refusedSpent.Status.ToString())));
+                    job.SetNote("refused_after_refresh", Arabic.Say("refused_after_refresh"));
                     job.UserPaused = false;
                     job.AutoAt = default;
                     job.RetryAt = default;

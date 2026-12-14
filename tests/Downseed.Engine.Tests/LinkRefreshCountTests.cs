@@ -106,8 +106,8 @@ public sealed class LinkRefreshCountTests
         Assert.Equal(4, resolver.Calls);
         Assert.Equal(5, server.Requests);
         Assert.Equal(DownloadState.Failed, end.State);
-        Assert.Equal("refused_expired", end.ReasonCode);
-        Assert.Contains("403", end.ReasonArabic);
+        Assert.Equal("refused_after_refresh", end.ReasonCode);
+        Assert.Equal("السيرفر فضل يرفض الطلب حتى بعد تجديد الرابط. جرّب تاني بعد شوية.", end.ReasonArabic);
     }
 
     /// <summary>
