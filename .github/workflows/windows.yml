@@ -624,6 +624,14 @@ jobs:
               $all += ("{0}x{1}" -f $dm.dmPelsWidth, $dm.dmPelsHeight)
             }
             $offered = ($all | Sort-Object -Unique) -join ', '
+            # A runner whose session exposes no display modes at all cannot be resized by anyone: the desktop stays
+            # 1024x768 and saying so once is the honest answer. The stills are not lost with it - the app renders the
+            # tree at 1366x768 whatever the desktop is, and the step after the screens reads the PNG headers to prove
+            # it. A driver that does offer modes and refuses the one asked for is a different matter and still throws.
+            if ([string]::IsNullOrWhiteSpace($offered)) {
+              Write-Host 'the session exposes no display modes, so the desktop stays 1024x768; the stills are rendered at 1366x768 by the app and the next gate reads their headers'
+              exit 0
+            }
             throw ("the display driver offers no mode at or above 1366x768; it offers: {0}" -f $offered)
           }
 
