@@ -175,6 +175,14 @@ public sealed class Gateway
 
     public bool IsGateway(string url, string site) => url.Length > 0 && IsSite(url, site) && Discovery.GatewayRe.IsMatch(url);
 
+    /// <summary>The site's own front page: the address a wrapper sends us to when it has nothing to hand over.</summary>
+    private bool IsSiteHome(string url, string site)
+    {
+        if (url.Length == 0 || !IsSite(url, site)) return false;
+        var path = UrlUtils.Path(url);
+        return (path.Length == 0 || path == "/") && !url.Contains('?');
+    }
+
     private static string Abs(string baseUrl, IElement a) => UrlUtils.Resolve(baseUrl, a.GetAttribute("href") ?? "");
 
     private static bool Htmlish(SiteResponse r)
@@ -301,6 +309,25 @@ public sealed class Gateway
                         var candidate = Abs(baseUrl, a);
                         if (IsGateway(candidate, site)) return (candidate, trail);
                     }
+                }
+                // No page and no redirect: the answer is the whole story, and it has to be named here. A wrapper
+                // that answers 200 with a body this small carried nothing to follow, and calling that "no gateway"
+                // blames the server tile that pointed at it. Measured 2026-12-14 11:43 EET: every /l/<base64> link
+                // on three different pages answered HTTP 200 with a single newline, while the gateway itself still
+                // answered 200 when asked with its own ?r= id and cookie.
+                if (!response.BodyUnread && response.Body.Trim().Length == 0)
+                {
+                    LastFailureUrl = response.Url.Length > 0 ? response.Url : url;
+                    LastFailure = "the site's link wrapper answered with "
+                        + (response.Body.Length == 0 ? "an empty body" : "a " + response.Body.Length + "-byte body")
+                        + " and no redirect (HTTP " + response.Status + "), so the gateway could not be reached";
+                    LastFailureKind = SiteFailureKind.Refused;
+                }
+                else if (fromWrapper && IsSiteHome(response.Url.Length > 0 ? response.Url : url, site))
+                {
+                    LastFailureUrl = response.Url.Length > 0 ? response.Url : url;
+                    LastFailure = "the site's link wrapper sent us to the site's home page instead of a gateway";
+                    LastFailureKind = SiteFailureKind.Moved;
                 }
                 return (null, trail);
             }
@@ -746,6 +773,10 @@ public sealed class Gateway
             var name = Name(mirror);
             LastFailurePage = "";
             LastFailureUrl = "";
+            // Each server's walk starts from nothing said, so a sentence about the last one cannot be printed as
+            // this one's answer.
+            LastFailure = "";
+            LastFailureKind = SiteFailureKind.None;
 
             // One place decides that a server is the person's to finish, whether the walk stopped at the hop or at
             // the page. A gate is never a download attempt and never a "no file here".
@@ -779,8 +810,9 @@ public sealed class Gateway
                     // working until it stalled.
                     failed.Add(budget.IsSpent && !ct.IsCancellationRequested
                         ? name + ": stopped answering for " + (serverBudgetMs / 1000) + "s"
-                        : name + ": no gateway");
-                    if (kind == SiteFailureKind.None) kind = SiteFailureKind.MarkupChanged;
+                        : LastFailure.Length > 0 ? name + ": " + LastFailure : name + ": no gateway");
+                    if (kind == SiteFailureKind.None)
+                        kind = LastFailureKind != SiteFailureKind.None ? LastFailureKind : SiteFailureKind.MarkupChanged;
                     continue;
                 }
                 var key = KeyFor(mirror.WrapperHref, gateway);
