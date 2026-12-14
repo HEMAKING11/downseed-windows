@@ -1,4 +1,4 @@
-using Downseed.Core;
+﻿using Downseed.Core;
 using Xunit;
 
 namespace Downseed.Core.Tests;
@@ -48,6 +48,17 @@ public class ChipNavTests
         Assert.Equal(2, ChipNav.Move(0, 3, ChipKey.Previous));
         Assert.Equal(0, ChipNav.Move(0, 3, ChipKey.First));
         Assert.Equal(2, ChipNav.Move(0, 3, ChipKey.Last));
+    }
+
+    [Fact]
+    public void UpAndDownAreNotConsumedInsideTheRow()
+    {
+        // Measured 2026-12-15: Down on a chip moved to the next chip, and Down on the last chip wrapped to the first,
+        // so a keyboard user could not leave a row of chips by pressing Down. Only left, right, Home and End belong
+        // to the row; up and down are the way out of it.
+        Assert.Equal(ChipKey.None, ChipNav.KeyOf(left: false, right: false, home: false, end: false));
+        Assert.Equal(ChipKey.Previous, ChipNav.KeyOf(left: true, right: false, home: false, end: false));
+        Assert.Equal(ChipKey.Next, ChipNav.KeyOf(left: false, right: true, home: false, end: false));
     }
 
     [Fact]

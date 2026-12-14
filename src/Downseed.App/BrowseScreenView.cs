@@ -181,9 +181,15 @@ public sealed class BrowseScreenView : UserControl
     {
         if (row.Choices.Count == 0) return null;
         var strip = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        var chosenFlags = row.Choices
+            .Select(c => row.ChosenLabel.Length > 0 ? c.Label == row.ChosenLabel : c.Selected)
+            .ToList();
+        // One stop per row even when the row has nothing chosen. A row whose chips were all marked "not chosen" had
+        // no stop at all, so a keyboard user could not reach it and could not choose anything in it.
+        var stop = ChipNav.TabStop(chosenFlags, -1);
         foreach (var choice in row.Choices)
         {
-            var chosen = row.ChosenLabel.Length > 0 ? choice.Label == row.ChosenLabel : choice.Selected;
+            var chosen = chosenFlags[row.Choices.ToList().IndexOf(choice)];
             var chip = new Button
             {
                 Content = new TextBlock { Text = choice.Label, FontSize = 12 },
@@ -200,7 +206,7 @@ public sealed class BrowseScreenView : UserControl
             // Roving tab stop: exactly one chip of this row is in the tab order, and the arrows move inside it. Before
             // this, a row of thirteen chips was thirteen tab stops and a keyboard user walked every chip of every row
             // before reaching a card.
-            chip.IsTabStop = chosen;
+            chip.IsTabStop = row.Choices.ToList().IndexOf(choice) == stop;
             var chips = row.Choices;
             var at = chips.ToList().IndexOf(choice);
             chip.KeyDown += (_, e) =>
@@ -208,8 +214,6 @@ public sealed class BrowseScreenView : UserControl
                 var key = ChipNav.KeyOf(
                     left: e.Key == Windows.System.VirtualKey.Left,
                     right: e.Key == Windows.System.VirtualKey.Right,
-                    up: e.Key == Windows.System.VirtualKey.Up,
-                    down: e.Key == Windows.System.VirtualKey.Down,
                     home: e.Key == Windows.System.VirtualKey.Home,
                     end: e.Key == Windows.System.VirtualKey.End);
                 if (key == ChipKey.None) return;
@@ -224,12 +228,19 @@ public sealed class BrowseScreenView : UserControl
                 next.Focus(FocusState.Keyboard);
             };
             if (!chosen) Look.Pressable(chip, keepBorder: true);
-            if (!chosen)
+            var title = row.Title;
+            var item = choice;
+            chip.Click += async (_, _) =>
             {
-                var title = row.Title;
-                var item = choice;
-                chip.Click += async (_, _) => await _pane.ApplyFilterAsync(title, item);
-            }
+                // Every chip answers its press, the chosen one included. It used to be wired only when it was not the
+                // chosen chip, so pressing the chip that was already chosen did nothing at all - the quietest kind of
+                // dead control, because it looks alive.
+                var hadFocus = chip.FocusState != FocusState.Unfocused;
+                await _pane.ApplyFilterAsync(title, item);
+                // The press rebuilds the row, which throws the keyboard out of it. The stop and the focus come back to
+                // the chip that was pressed, so a keyboard user stays where they were instead of at the top of the page.
+                if (hadFocus) FocusChip(title, item.Label);
+            };
             strip.Children.Add(chip);
         }
         var sideways = new ScrollViewer

@@ -1,4 +1,4 @@
-namespace Downseed.Core;
+﻿namespace Downseed.Core;
 
 /// <summary>Which way a key moves inside a row of chips.</summary>
 public enum ChipKey
@@ -48,13 +48,20 @@ public static class ChipNav
         };
     }
 
-    /// <summary>The key a press means inside a row, in a right-to-left row read the way it looks.</summary>
-    public static ChipKey KeyOf(bool left, bool right, bool up, bool down, bool home, bool end)
+    /// <summary>
+    /// The key a press means inside a row, in a right-to-left row read the way it looks.
+    ///
+    /// Up and down are deliberately not here. They used to move sideways inside the row, which swallowed them: a
+    /// keyboard user pressing Down on a chip expected to leave the row and got the next chip instead, and Down on the
+    /// last chip of the row wrapped back to the first. Leaving the row is what up and down do, and it is what the
+    /// framework already does when the row does not consume the key.
+    /// </summary>
+    public static ChipKey KeyOf(bool left, bool right, bool home, bool end)
     {
         if (home) return ChipKey.First;
         if (end) return ChipKey.Last;
-        if (left || up) return ChipKey.Previous;
-        if (right || down) return ChipKey.Next;
+        if (left) return ChipKey.Previous;
+        if (right) return ChipKey.Next;
         return ChipKey.None;
     }
 }
