@@ -162,7 +162,7 @@
                   <Border x:Name="RowBorder" Background="Transparent" BorderThickness="0" CornerRadius="4"
                           PointerEntered="Card_PointerEntered" PointerExited="Card_PointerExited"
                           DoubleTapped="Card_DoubleTapped" RightTapped="Card_RightTapped">
-                  <Grid x:Name="RowGrid" Padding="8,3" ColumnSpacing="12" Background="Transparent">
+                  <Grid x:Name="RowGrid" Height="48" Padding="8,4" ColumnSpacing="12" Background="Transparent">
                     <!-- Two lines, not ten columns on one: the title gets room to breathe, and the sentence that
                          says what the row is doing sits under it with the numbers. A one-line row had to cut
                          "متوقف مؤقتًا" to "متوقف مؤ…", and English is longer still. -->
