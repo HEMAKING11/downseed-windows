@@ -3680,12 +3680,15 @@ public sealed partial class ShellView : UserControl
         ShowPage("downloads");
         await Task.Delay(2500);
 
-        RowTone.Suppressed = true;
-        foreach (var r in _rows) r.RaiseTone();
-        await Task.Delay(400);
-        await CaptureAsync(Path.Combine(dir, "retry-tone-before.png"));
+        // The tone is held away only while the first frame is taken, and the scope gives it back even if the capture
+        // throws, so a failed run cannot leave the app drawing a colourless retry glyph.
+        using (RowTone.Hold())
+        {
+            foreach (var r in _rows) r.RaiseTone();
+            await Task.Delay(400);
+            await CaptureAsync(Path.Combine(dir, "retry-tone-before.png"));
+        }
 
-        RowTone.Suppressed = false;
         foreach (var r in _rows) r.RaiseTone();
         await Task.Delay(400);
         await CaptureAsync(Path.Combine(dir, "retry-tone-after.png"));
