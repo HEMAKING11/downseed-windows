@@ -204,6 +204,101 @@ public sealed class SettingsTests
         }
     }
 
+    [Fact]
+    public async Task The_policy_steps_down_from_the_ceiling_when_extra_connections_bring_nothing()
+    {
+        // Starting at eight is only safe if the count also comes down: a server that gains nothing from them must not
+        // be paying for eight for the whole file. The plan line carries the count each window settled on.
+        long size = 1024L * 1024 * 1024;
+        await using var server = new RangeStreamingServer(size);
+        var folder = TestFolders.New("settings-stepdown");
+        var queue = Path.Combine(folder, "queue.json");
+        await using var manager = new DownloadManager(new EngineSettings { Folder = folder, QueueFile = queue }, queue);
+        var targets = new List<int>();
+        manager.Diagnostic += (_, d) =>
+        {
+            if (d.Event != "plan") return;
+            var m = System.Text.RegularExpressions.Regex.Match(d.Detail, @"target (\d+)");
+            if (m.Success) lock (targets) targets.Add(int.Parse(m.Groups[1].Value));
+        };
+        // Windows every 1.5 s of engine time, in a fraction of that in real time: the step-down needs more than one
+        // window to show, and the transfer is not the thing being measured here.
+        using var warp = new Warp(manager, secondsPerStep: 1.0);
+        await manager.StartAsync();
+        manager.ApplySettings(8, 2);
+
+        var row = await manager.AddAsync(new DownloadRequest { Url = server.UrlFor("film.bin"), Title = "film.bin", Folder = folder });
+        var done = await WaitFor(manager, row.Id, r => r.State is DownloadState.Done or DownloadState.Failed, 600);
+        Assert.Equal(DownloadState.Done, done.State);
+        Assert.Equal(size, new FileInfo(done.FinalPath).Length);
+        try { File.Delete(done.FinalPath); } catch (IOException) { }
+
+        List<int> seen;
+        lock (targets) seen = targets.ToList();
+        Console.WriteLine("[settings] the count each window settled on: " + string.Join(" -> ", seen));
+        Assert.True(seen.Count >= 2, "only one window was measured, so the step-down was never given a chance");
+        Assert.Equal(8, seen[0]);
+        Assert.True(seen.Any(t => t < 8), "the count started at eight and never came down: " + string.Join(" -> ", seen));
+    }
+
+    [Fact]
+    public async Task Eight_connections_win_when_every_request_costs_a_round_trip()
+    {
+        // A loopback has no round trip, so extra connections buy nothing there. A real link has one, and the point of
+        // the setting is to cover it: the same file with 60 ms before every response, at eight and at one.
+        long size = 256L * 1024 * 1024;
+        var times = new Dictionary<int, double>();
+        foreach (int asked in new[] { 8, 1 })
+        {
+            await using var server = new RangeStreamingServer(size) { LatencyMs = 60 };
+            var folder = TestFolders.New("settings-latency-" + asked);
+            var queue = Path.Combine(folder, "queue.json");
+            await using var manager = new DownloadManager(new EngineSettings { Folder = folder, QueueFile = queue }, queue);
+            await manager.StartAsync();
+            manager.ApplySettings(asked, 2);
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var row = await manager.AddAsync(new DownloadRequest { Url = server.UrlFor("film.bin"), Title = "film.bin", Folder = folder });
+            var done = await WaitFor(manager, row.Id, r => r.State is DownloadState.Done or DownloadState.Failed, 600);
+            clock.Stop();
+            Assert.Equal(DownloadState.Done, done.State);
+            Assert.Equal(size, new FileInfo(done.FinalPath).Length);
+            try { File.Delete(done.FinalPath); } catch (IOException) { }
+            times[asked] = clock.Elapsed.TotalSeconds;
+            Console.WriteLine($"[settings] 256 MiB with 60 ms per response at {asked} connections:"
+                + $" {times[asked]:0.00}s = {size / times[asked] / (1024 * 1024):0.0} MiB/s, peak {server.PeakActive}");
+        }
+        Assert.True(times[8] < times[1],
+            $"eight connections were not faster than one with a round trip on every request: {times[8]:0.00}s against {times[1]:0.00}s");
+    }
+
+    /// <summary>A clock the test can run faster than the wall, so a ladder window costs milliseconds.</summary>
+    private sealed class Warp : IDisposable
+    {
+        private readonly CancellationTokenSource _cts = new();
+        private readonly Task _task;
+        private long _milli;
+        private readonly DateTimeOffset _start = DateTimeOffset.Now;
+
+        public Warp(DownloadManager manager, double secondsPerStep, int stepMs = 10)
+        {
+            manager.Clock = () => _start.AddMilliseconds(Interlocked.Read(ref _milli));
+            _task = Task.Run(async () =>
+            {
+                while (!_cts.IsCancellationRequested)
+                {
+                    await Task.Delay(stepMs).ConfigureAwait(false);
+                    Interlocked.Add(ref _milli, (long)(secondsPerStep * 1000.0 * stepMs / 10.0));
+                }
+            });
+        }
+
+        public void Dispose()
+        {
+            _cts.Cancel();
+            try { _task.Wait(2000); } catch (AggregateException) { }
+        }
+    }
+
     private static async Task<DownloadRow> WaitFor(DownloadManager manager, string id, Func<DownloadRow, bool> match, int seconds)
     {
         var deadline = DateTime.UtcNow.AddSeconds(seconds);

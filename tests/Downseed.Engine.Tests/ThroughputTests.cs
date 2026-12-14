@@ -204,6 +204,12 @@ internal sealed class RangeStreamingServer : IAsyncDisposable
     public string Prefix { get; }
     public string UrlFor(string name) => Prefix + name;
     public long BodyBytesServed;
+    /// <summary>
+    /// Milliseconds to wait before each response's body, the way a real link's round trip does. A loopback has none,
+    /// which is why extra connections buy nothing there and a person's setting looks pointless; with latency they
+    /// cover it, and that is what a real download has.
+    /// </summary>
+    public int LatencyMs;
     public int Requests;
     /// <summary>Every range this server was asked for, in the order it answered them: what the engine's plan asked
     /// the wire for, so a test can say which offsets were requested rather than infer them from the result.</summary>
@@ -299,6 +305,7 @@ internal sealed class RangeStreamingServer : IAsyncDisposable
             {
                 response.StatusCode = 200;
             }
+            if (LatencyMs > 0) await Task.Delay(LatencyMs).ConfigureAwait(false);
             response.ContentLength64 = end - start + 1;
             response.AddHeader("Accept-Ranges", "bytes");
             response.AddHeader("ETag", "\"stream-1\"");

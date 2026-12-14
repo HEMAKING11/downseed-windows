@@ -2265,7 +2265,10 @@ public sealed class DownloadManager : IDownloadEngine
                              + ", pending " + pending.Count + ", setting " + _connectionsSetting
                              + ", hostCap " + _hosts.Cap(host) + ", jobConnections " + job.Connections);
             var hostSlot = _hostSlots.GetOrAdd(host, _ => new SemaphoreSlim(PerHostConnections));
-            var queue = new ConcurrentQueue<Chunk>(pending);
+            // One wave is at most one chunk per worker, not the whole file: the count is decided by what a wave
+            // measured, and handing every chunk to the first wave left the policy with nothing to measure until the
+            // download was over - so a count that gained nothing could never come down.
+            var queue = new ConcurrentQueue<Chunk>(pending.Take(wanted));
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct);
             var workers = new List<Task>();
             for (int i = 0; i < wanted; i++)
