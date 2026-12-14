@@ -2871,9 +2871,12 @@ public sealed class DownloadManager : IDownloadEngine
         {
             job.ZeroByteAttempts++;
             Diag(job, "no-byte", "attempt " + job.ZeroByteAttempts + " produced nothing");
-            // 404 and 410 say the object is not there. A pasted link has nothing to refresh from, and a page link has
-            // had its one fresh address: asking a third time changes nothing, so the row names it now. Other
-            // statuses (403, 429, 5xx, drops) can be a bad minute and keep their bounded retries.
+            // 404 and 410 say the object is not there: the file is missing at this quality, not late. One fresh
+            // address is still worth asking the page for - it may have re-signed the link - and after that the answer
+            // is the answer: the check below (LastGoneUrl) stops a second round on the same file, which is what made
+            // the runner ask three times and wait 25 seconds on a file that was never going to appear. A pasted link
+            // has nothing to refresh from at all. 403, 429, 5xx and drops are the other story: those can be a bad
+            // minute, so they keep MaxRefreshes (3) at 0s, 5s and 20s.
             // 404 and 410 say the object is not there, and the status is read from this failure as well as from the
             // record: a first 404 that arrives with the refresh already spent left LastGoneStatus at zero, the page
             // test below then said no, and a file that really is gone ended as the generic "three attempts, no byte"
@@ -3161,7 +3164,8 @@ public sealed class DownloadManager : IDownloadEngine
             if (!string.IsNullOrEmpty(job.PageUrl) && _resolver is not null && job.Refreshes < RetryLadder.MaxRefreshes)
             {
                 // A fresh link, once per pass: the address in hand is signed and has expired, and retrying it
-                // can only fail again.
+                // can only fail again. For a 404/410 this is also the last one - LastGoneUrl is recorded here, and
+                // canStillRefresh refuses a second round on the same file.
                 job.Refreshes++;
                 job.State = DownloadState.Retrying;
                 job.WaitingOn = Ladder.Link;
