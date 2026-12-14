@@ -833,7 +833,9 @@ jobs:
           foreach ($d in $dirs) {
             $count = (Get-ChildItem $d.FullName -Filter *.png).Count
             if ($count -lt 2) { Write-Host ("{0}: {1} frames, nothing to encode" -f $d.Name, $count); continue }
-            $out = Join-Path 'shots' ($d.Name + '.mp4')
+            # Two kinds of film, two names: a walkthrough moves through the states, and only the local server
+            # film shows a download that starts and finishes. The name says which one a person is watching.
+            $out = Join-Path 'shots' $(if ($d.Name -eq 'localfilm') { 'download-completes.mp4' } else { 'walkthrough-' + $d.Name + '.mp4' })
             # -pattern_type glob is a Unix-only ffmpeg feature; the frames are a numbered sequence, so image2 reads
             # them from their own first number.
             $first = [int]([regex]::Match((Get-ChildItem $d.FullName -Filter *.png | Sort-Object Name | Select-Object -First 1).BaseName, '(\d+)$').Value)
@@ -859,7 +861,7 @@ jobs:
             if ($frames.Count -lt 2) { $problems += ("{0}: {1} frames" -f $d.Name, $frames.Count); continue }
             $first = $frames | Sort-Object Name | Select-Object -First 1
             if ($first.Length -le 0) { $problems += ("{0}: first frame is empty" -f $d.Name) }
-            $mp4 = Join-Path 'shots' ($d.Name + '.mp4')
+            $mp4 = Join-Path 'shots' $(if ($d.Name -eq 'localfilm') { 'download-completes.mp4' } else { 'walkthrough-' + $d.Name + '.mp4' })
             if (-not (Test-Path $mp4)) { $problems += ("{0}: no video" -f $d.Name); continue }
             $size = (Get-Item $mp4).Length
             Write-Host ("{0}: {1} frames, video {2} bytes" -f $d.Name, $frames.Count, $size)
