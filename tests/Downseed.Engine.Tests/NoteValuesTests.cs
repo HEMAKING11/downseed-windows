@@ -61,13 +61,10 @@ public sealed class NoteValuesTests
         var stopped = await WaitFor(manager, row.Id, r => r.State is DownloadState.Paused or DownloadState.Failed, 60);
 
         Assert.Equal("bad_copy_kept", stopped.ReasonCode);
-        // This tree's catalogue still carries {why} and {folder} in bad_copy_kept, so both values have to be on the row
-        // or the sentence renders with braces in it. When the catalogue's new text lands - the one that names neither -
-        // the values go unused, and this assertion goes with them.
-        Assert.True(stopped.NoteValues.ContainsKey("folder"), "no folder value: " + string.Join(",", stopped.NoteValues.Keys));
-        Assert.Equal(folder, stopped.NoteValues["folder"]);
-        Assert.True(stopped.NoteValues.ContainsKey("why") && stopped.NoteValues["why"].Length > 0, "no cause value");
-        Assert.Contains(stopped.NoteValues["why"], stopped.ReasonArabic);
+        // The approved sentence for this state names neither the cause nor the folder, so the row publishes neither:
+        // the cause stays on the job for the log. And the sentence a person reads must have no brace left in it.
+        Assert.Empty(stopped.NoteValues);
+        Assert.False(string.IsNullOrEmpty(stopped.ReasonArabic));
         Assert.DoesNotContain("{", stopped.ReasonArabic);
     }
 

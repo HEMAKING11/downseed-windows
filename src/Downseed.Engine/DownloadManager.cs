@@ -2926,12 +2926,11 @@ public sealed class DownloadManager : IDownloadEngine
                 return;
             }
             job.State = DownloadState.Paused;
-            // The cause and the folder go with the sentence, and they have to: this tree's catalogue still carries
-            // {why} and {folder} in bad_copy_kept, so a row that passed no values rendered the braces literally. When
-            // the catalogue's new text lands - the one that names neither - these two values simply go unused, which
-            // is harmless; leaving them out before then is not.
+            // The approved text for this state names neither the cause nor the folder, so the row publishes no values
+            // for it: a value the sentence has no place for is a value a window cannot use. The cause stays on the job
+            // for the log, where it belongs.
             job.NoteWhy = e.Why;
-            job.SetNote("bad_copy_kept", Arabic.Say("bad_copy_kept", ("why", e.Why), ("folder", job.DestDir)));
+            job.SetNote("bad_copy_kept");
             job.AutoAt = default;
             job.UserPaused = false;
             Notify(job);

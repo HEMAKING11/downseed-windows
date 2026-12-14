@@ -134,11 +134,16 @@ public sealed class KillAndResumeTests
         Assert.Equal("paused", last.GetProperty("state").GetString());
         Assert.Equal("paused", last.GetProperty("statusKey").GetString());
 
-        // It says what is wrong, in Arabic, naming the cause rather than "the download failed".
+        // It says what is wrong, in Arabic, in the approved words for this state: the copy is not sound and the bytes
+        // are kept, with the press as the way forward - not "the download failed". The cause itself moved out of the
+        // sentence when the copy was approved (the cause is not what the person acts on here), so what is asserted is
+        // the state and that the sentence is whole, not the words it used to carry.
         Assert.Equal("bad_copy_kept", last.GetProperty("reasonCode").GetString());
         var arabic = last.GetProperty("reasonArabic").GetString();
         Assert.False(string.IsNullOrWhiteSpace(arabic));
-        Assert.Contains("صفحة ويب", arabic);
+        Assert.Contains("الملف اللي نزل مش سليم", arabic);
+        Assert.Contains("محفوظة", arabic);
+        Assert.DoesNotContain("{", arabic);
 
         // The bytes it had are still on the disk, at the length the server promised.
         var parts = Directory.GetFiles(outDir, "*.part");
@@ -182,7 +187,8 @@ public sealed class KillAndResumeTests
 
         Assert.Equal("paused", last.GetProperty("state").GetString());
         Assert.Equal("bad_copy_kept", last.GetProperty("reasonCode").GetString());
-        Assert.Contains("ناقص", last.GetProperty("reasonArabic").GetString());
+        Assert.Contains("الملف اللي نزل مش سليم", last.GetProperty("reasonArabic").GetString());
+        Assert.DoesNotContain("{", last.GetProperty("reasonArabic").GetString());
         Assert.Equal(body.Length, last.GetProperty("bytes").GetInt64());
 
         var part = Directory.GetFiles(outDir, "*.part").Single();

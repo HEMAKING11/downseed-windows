@@ -68,9 +68,11 @@ public sealed class IntegrityVerdictTests
         // anybody pressing anything - which is what proves the automatic restart happened.
         var third = await WaitFor(manager, row.Id, r => r.ReasonCode == "readback_failed_thrice", 120);
         Assert.Equal(DownloadState.Paused, third.State);
-        // The row names the new code. Its Arabic sentence is the UX team's to write and the shell's to add to the
-        // catalogue; until then Arabic.Sentence returns the code itself, which is the engine's documented behaviour for
-        // a code with no sentence yet, so the assertion here is the code and the ending, not words nobody has written.
+        // The approved sentence tells the person to choose another folder; it names no path, so the row publishes no
+        // values for it and the sentence must have no brace left in it.
+        Assert.Contains("فولدر تاني", third.ReasonArabic);
+        Assert.Empty(third.NoteValues);
+        Assert.DoesNotContain("{", third.ReasonArabic);
     }
 
     private static async Task<DownloadRow> WaitFor(DownloadManager manager, string id, Func<DownloadRow, bool> match, int seconds)
