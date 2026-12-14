@@ -95,6 +95,10 @@ public sealed partial class Text
     {
         "app.name" => "Downseed",
         "nav.downloads" => "التحميلات",
+        "browse.title" => "أفلام",
+        "browse.back" => "رجوع للتحميلات",
+        "browse.more" => "المزيد",
+        "browse.morePages" => "هات صفحات أكتر",
         "nav.files" => "الملفات",
         "nav.settings" => "الإعدادات",
         "downloads.title" => "التحميلات",
@@ -377,6 +381,10 @@ public sealed partial class Text
     {
         "app.name" => "Downseed",
         "nav.downloads" => "Downloads",
+        "browse.title" => "Films",
+        "browse.back" => "Back to downloads",
+        "browse.more" => "More",
+        "browse.morePages" => "Load more pages",
         "nav.files" => "Files",
         "nav.settings" => "Settings",
         "downloads.title" => "Downloads",

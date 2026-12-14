@@ -1,0 +1,262 @@
+using Downseed.Core;
+using Downseed.Site;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
+
+namespace Downseed.App;
+
+/// <summary>
+/// One browse page: the site's rows, each with its own heading and its own "more", and the page's own "more"
+/// under them when the page says there is a next one.
+///
+/// It owns no reading and no paging rules: <see cref="BrowsePane"/> answers with rows, and this paints them. The
+/// one decision it makes is layout - a row scrolls sideways and the page scrolls down - because that is the shape
+/// the site itself uses (nine rows of twenty cards) and a flat grid of a hundred and sixty cards is not.
+///
+/// Built in code rather than XAML, like the search and library views: the downloads page is being rewritten on
+/// other branches and a new XAML file would collide with it.
+/// </summary>
+public sealed class BrowseScreenView : UserControl
+{
+    private readonly BrowsePane _pane;
+    private readonly TextBlock _title = new() { FontSize = 20, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold };
+    private readonly TextBlock _line = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
+    private readonly StackPanel _rows = new() { Spacing = 18 };
+    private readonly ScrollViewer _scroll = new();
+    private readonly Button _more = new() { Visibility = Visibility.Collapsed };
+    private readonly Button _back = new();
+
+    private Text _text;
+
+    /// <summary>Raised when a card is opened: the shell loads the title's own page the way a pasted link does.</summary>
+    public event EventHandler<string>? CardOpened;
+
+    /// <summary>Raised when the person asks for a row's category, or for the next page.</summary>
+    public event EventHandler<string>? AddressOpened;
+
+    /// <summary>Raised when the person leaves the screen (back button or Esc).</summary>
+    public event EventHandler? Closed;
+
+    public BrowseScreenView(BrowsePane pane, Text text)
+    {
+        _pane = pane;
+        _text = text;
+        _pane.PropertyChanged += (_, _) => Render();
+
+        Background = (Brush)Application.Current.Resources["AppBackground"];
+        Padding = new Thickness(0);
+        Content = Build();
+        Render();
+        SetText(text);
+    }
+
+    private Grid Build()
+    {
+        var root = new Grid { RowSpacing = 10 };
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+
+        var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center };
+        _back.Style = (Style)Application.Current.Resources["QuietButton"];
+        _back.Click += (_, _) => Closed?.Invoke(this, EventArgs.Empty);
+        _title.Foreground = (Brush)Application.Current.Resources["TextPrimary"];
+        head.Children.Add(_back);
+        head.Children.Add(_title);
+        Grid.SetRow(head, 0);
+        root.Children.Add(head);
+
+        _line.Foreground = (Brush)Application.Current.Resources["TextSecondary"];
+        Grid.SetRow(_line, 1);
+        root.Children.Add(_line);
+
+        var body = new StackPanel { Spacing = 14 };
+        body.Children.Add(_rows);
+        _more.Style = (Style)Application.Current.Resources["QuietButton"];
+        _more.HorizontalAlignment = HorizontalAlignment.Center;
+        _more.Click += async (_, _) => await _pane.MoreAsync();
+        body.Children.Add(_more);
+        _scroll.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
+        _scroll.Content = body;
+        Grid.SetRow(_scroll, 2);
+        root.Children.Add(_scroll);
+
+        return root;
+    }
+
+    /// <summary>Paints the pane. One function, so a state cannot be half drawn.</summary>
+    private void Render()
+    {
+        _title.Text = _pane.Title.Length > 0 ? _pane.Title : _text["browse.title"];
+        _line.Text = _pane.Message;
+        _line.Visibility = _pane.Message.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        _more.Visibility = _pane.HasMore ? Visibility.Visible : Visibility.Collapsed;
+
+        _rows.Children.Clear();
+        foreach (var row in _pane.Rows) _rows.Children.Add(Row(row));
+    }
+
+    /// <summary>
+    /// One row: its heading, the link to its category, and its cards sideways. A row with no cards is not drawn
+    /// at all - the site layer never sends one, and an empty heading is a question with nothing under it.
+    /// </summary>
+    private UIElement Row(BrowseRow row)
+    {
+        var block = new StackPanel { Spacing = 8 };
+
+        var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
+        head.Children.Add(new TextBlock
+        {
+            Text = row.Title,
+            FontSize = 15,
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            Foreground = (Brush)Application.Current.Resources["TextPrimary"],
+        });
+        if (row.MoreUrl.Length > 0)
+        {
+            var more = new Button
+            {
+                Content = _text["browse.more"],
+                Height = 26,
+                MinWidth = 56,
+                CornerRadius = new CornerRadius(6),
+                Style = (Style)Application.Current.Resources["QuietButton"],
+            };
+            AutomationProperties.SetName(more, _text["browse.more"] + " · " + row.Title);
+            var target = row.MoreUrl;
+            more.Click += (_, _) => AddressOpened?.Invoke(this, target);
+            head.Children.Add(more);
+        }
+        block.Children.Add(head);
+
+        var track = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
+        foreach (var card in row.Cards) track.Children.Add(Card(card));
+        var sideways = new ScrollViewer
+        {
+            Content = track,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            HorizontalScrollMode = ScrollMode.Auto,
+            VerticalScrollMode = ScrollMode.Disabled,
+        };
+        block.Children.Add(sideways);
+        return block;
+    }
+
+    /// <summary>One card: poster, name, and the two words the site gave about it. The press opens the title.</summary>
+    private Button Card(SearchHit card)
+    {
+        var box = new StackPanel { Spacing = 4, Width = 132 };
+        var poster = new Border
+        {
+            Width = 132,
+            Height = 198,
+            CornerRadius = new CornerRadius(6),
+            Background = (Brush)Application.Current.Resources["SurfaceHover"],
+            Child = new Image { Stretch = Stretch.UniformToFill },
+        };
+        box.Children.Add(poster);
+        if (card.Poster.Length > 0) _ = LoadPosterAsync(poster, card.Poster);
+
+        box.Children.Add(new TextBlock
+        {
+            Text = card.Title,
+            FontSize = 12,
+            MaxLines = 2,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            TextWrapping = TextWrapping.Wrap,
+            Foreground = (Brush)Application.Current.Resources["TextPrimary"],
+        });
+
+        var note = Note(card);
+        if (note.Length > 0)
+        {
+            box.Children.Add(new TextBlock
+            {
+                Text = note,
+                FontSize = 11,
+                MaxLines = 1,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                Foreground = (Brush)Application.Current.Resources["TextSecondary"],
+            });
+        }
+
+        var button = new Button
+        {
+            Content = box,
+            Padding = new Thickness(0),
+            Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+            BorderThickness = new Thickness(0),
+            CornerRadius = new CornerRadius(6),
+        };
+        AutomationProperties.SetName(button, note.Length > 0 ? card.Title + " · " + note : card.Title);
+        ToolTipService.SetToolTip(button, card.Title);
+        var url = card.Url;
+        button.Click += (_, _) => CardOpened?.Invoke(this, url);
+        return button;
+    }
+
+    /// <summary>The card's own words: the category and the quality, as the site wrote them. Never translated here.</summary>
+    private static string Note(SearchHit card)
+    {
+        var parts = new List<string>(2);
+        if (card.Category.Length > 0) parts.Add(card.Category);
+        if (card.Quality.Length > 0) parts.Add(card.Quality);
+        return string.Join(" · ", parts);
+    }
+
+    private async Task LoadPosterAsync(Border holder, string url)
+    {
+        try
+        {
+            var png = await PosterLoader.LoadPngAsync(url);
+            if (png is null) return;
+            var bitmap = new BitmapImage();
+            using var stream = new MemoryStream(png);
+            await bitmap.SetSourceAsync(stream.AsRandomAccessStream());
+            holder.Child = new Image { Source = bitmap, Stretch = Stretch.UniformToFill };
+        }
+        catch (Exception ex)
+        {
+            // A poster that will not load is a card with no picture, not a card that fails.
+            Diag.Log("browse poster: " + ex.GetType().Name);
+        }
+    }
+
+    public void SetText(Text text)
+    {
+        _text = text;
+        _back.Content = text["browse.back"];
+        AutomationProperties.SetName(_back, text["browse.back"]);
+        _more.Content = text["browse.morePages"];
+        AutomationProperties.SetName(_more, text["browse.morePages"]);
+        AutomationProperties.SetName(this, text["browse.title"]);
+        Render();
+    }
+
+    /// <summary>Focus lands on the first card, so the keyboard works without a click.</summary>
+    public void FocusFirst()
+    {
+        foreach (var node in Walk(this))
+            if (node is Button button && button.Visibility == Visibility.Visible && button != _back && button != _more)
+            {
+                button.Focus(FocusState.Programmatic);
+                return;
+            }
+        _back.Focus(FocusState.Programmatic);
+    }
+
+    private static IEnumerable<DependencyObject> Walk(DependencyObject root)
+    {
+        yield return root;
+        var count = VisualTreeHelper.GetChildrenCount(root);
+        for (var i = 0; i < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            foreach (var node in Walk(child)) yield return node;
+        }
+    }
+}

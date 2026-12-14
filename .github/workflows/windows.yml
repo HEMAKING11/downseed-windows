@@ -567,6 +567,79 @@ jobs:
             $files | Sort-Object Length -Descending | Select-Object -First 6 Name, @{n='MB';e={[math]::Round($_.Length/1MB,1)}} | Format-Table | Out-String | Write-Host
           }
 
+      - name: Make the virtual display 1366x768
+        # The runner's desktop is 1024x768, so the window the app opens is 1028x780 whatever it asks for, and a step
+        # named 1366 that quietly produces 1028 is worse than no step: it makes a log look reviewed. This changes the
+        # real display mode and fails out loud when the driver will not give it, listing what it does offer.
+        shell: pwsh
+        run: |
+          Add-Type -TypeDefinition @'
+          using System;
+          using System.Runtime.InteropServices;
+          public class Disp {
+            [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Ansi)]
+            public struct DEVMODE {
+              [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmDeviceName;
+              public short dmSpecVersion, dmDriverVersion, dmSize, dmDriverExtra;
+              public int dmFields;
+              public int dmPositionX, dmPositionY, dmDisplayOrientation, dmDisplayFixedOutput;
+              public short dmColor, dmDuplex, dmYResolution, dmTTOption, dmCollate;
+              [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmFormName;
+              public short dmLogPixels;
+              public int dmBitsPerPel, dmPelsWidth, dmPelsHeight, dmDisplayFlags, dmDisplayFrequency;
+              public int dmICMMethod, dmICMIntent, dmMediaType, dmDitherType, dmReserved1, dmReserved2, dmPanningWidth, dmPanningHeight;
+            }
+            [DllImport("user32.dll")] public static extern bool EnumDisplaySettings(string device, int mode, ref DEVMODE devMode);
+            [DllImport("user32.dll")] public static extern int ChangeDisplaySettingsEx(string device, ref DEVMODE devMode, IntPtr hwnd, int flags, IntPtr param);
+            [DllImport("user32.dll")] public static extern int GetSystemMetrics(int index);
+          }
+          '@
+          $w = [Disp]::GetSystemMetrics(0)
+          $h = [Disp]::GetSystemMetrics(1)
+          Write-Host ("display before: {0}x{1}" -f $w, $h)
+          if ($w -ge 1366 -and $h -ge 768) { Write-Host 'already wide enough'; exit 0 }
+
+          $modes = New-Object System.Collections.Generic.List[object]
+          for ($i = 0; $i -lt 512; $i++) {
+            $dm = New-Object Disp+DEVMODE
+            $dm.dmSize = [System.Runtime.InteropServices.Marshal]::SizeOf($dm)
+            if (-not [Disp]::EnumDisplaySettings($null, $i, [ref]$dm)) { break }
+            if ($dm.dmBitsPerPel -ne 32) { continue }
+            if ($dm.dmPelsWidth -lt 1366 -or $dm.dmPelsHeight -lt 768) { continue }
+            if ($modes | Where-Object { $_.w -eq $dm.dmPelsWidth -and $_.h -eq $dm.dmPelsHeight }) { continue }
+            $modes.Add([pscustomobject]@{ w = $dm.dmPelsWidth; h = $dm.dmPelsHeight })
+          }
+
+          $want = $modes | Sort-Object @{e={ $_.w * $_.h }} | Select-Object -First 1
+          if (-not $want) {
+            $all = @()
+            for ($i = 0; $i -lt 512; $i++) {
+              $dm = New-Object Disp+DEVMODE
+              $dm.dmSize = [System.Runtime.InteropServices.Marshal]::SizeOf($dm)
+              if (-not [Disp]::EnumDisplaySettings($null, $i, [ref]$dm)) { break }
+              $all += ("{0}x{1}" -f $dm.dmPelsWidth, $dm.dmPelsHeight)
+            }
+            $offered = ($all | Sort-Object -Unique) -join ', '
+            throw ("the display driver offers no mode at or above 1366x768; it offers: {0}" -f $offered)
+          }
+
+          $target = New-Object Disp+DEVMODE
+          $target.dmSize = [System.Runtime.InteropServices.Marshal]::SizeOf($target)
+          for ($i = 0; $i -lt 512; $i++) {
+            $dm = New-Object Disp+DEVMODE
+            $dm.dmSize = [System.Runtime.InteropServices.Marshal]::SizeOf($dm)
+            if (-not [Disp]::EnumDisplaySettings($null, $i, [ref]$dm)) { break }
+            if ($dm.dmPelsWidth -eq $want.w -and $dm.dmPelsHeight -eq $want.h -and $dm.dmBitsPerPel -eq 32) { $target = $dm; break }
+          }
+
+          $rc = [Disp]::ChangeDisplaySettingsEx($null, [ref]$target, [IntPtr]::Zero, 1, [IntPtr]::Zero)
+          $w = [Disp]::GetSystemMetrics(0)
+          $h = [Disp]::GetSystemMetrics(1)
+          Write-Host ("asked for {0}x{1}, ChangeDisplaySettingsEx returned {2}, display now {3}x{4}" -f $want.w, $want.h, $rc, $w, $h)
+          if ($rc -ne 0) { throw ("the display refused the change (code {0}); it is still {1}x{2}" -f $rc, $w, $h) }
+          if ($w -lt 1366 -or $h -lt 768) { throw ("the display still reports {0}x{1} after the change" -f $w, $h) }
+          Write-Host 'display is wide enough for the stills'
+
       - name: Screens 1366x768 Arabic
         continue-on-error: true
         shell: pwsh
@@ -581,6 +654,41 @@ jobs:
           Get-ChildItem $dir -Filter *.png | ForEach-Object { Write-Host ("{0}: {1} bytes" -f $_.Name, $_.Length) }
           $log = Join-Path $env:TEMP 'downseed-shot.log'
           if (Test-Path $log) { Copy-Item $log (Join-Path $dir 'shot.log'); Get-Content $log | Write-Host }
+
+      - name: The stills are 1366x768 and the window was too
+        # The gate the name needs: the PNG headers must say 1366x768, and the app's own log line must agree, so a
+        # still rendered at a smaller window cannot pass as a 1366 review.
+        shell: pwsh
+        run: |
+          function Get-PngSize([string]$path) {
+            $b = [System.IO.File]::ReadAllBytes($path)
+            $w = ($b[16] -shl 24) -bor ($b[17] -shl 16) -bor ($b[18] -shl 8) -bor $b[19]
+            $h = ($b[20] -shl 24) -bor ($b[21] -shl 16) -bor ($b[22] -shl 8) -bor $b[23]
+            return @($w, $h)
+          }
+
+          $wide = @('01-downloads-states', '02-row-hover', '03-row-focus', '04-empty', '05-settings',
+                    '05b-files', '05c-files-empty', '05d-settings-advanced', '06-downloads-en', '08-twenty-1366')
+          $bad = @()
+          foreach ($name in $wide) {
+            $path = Join-Path 'shots' "$name.png"
+            if (-not (Test-Path $path)) { $bad += "$name missing"; continue }
+            $size = Get-PngSize $path
+            Write-Host ("{0}: {1}x{2}" -f $name, $size[0], $size[1])
+            if ($size[0] -ne 1366 -or $size[1] -ne 768) { $bad += ("{0} is {1}x{2}" -f $name, $size[0], $size[1]) }
+          }
+          if ($bad.Count -gt 0) { throw ("the stills are not 1366x768: " + ($bad -join '; ')) }
+
+          $log = Join-Path $env:TEMP 'downseed-shot.log'
+          if (Test-Path $log) {
+            $line = Get-Content $log | Where-Object { $_ -match 'window client \d+x\d+' } | Select-Object -Last 1
+            if ($line -match 'window client (?<w>\d+)x(?<h>\d+)') {
+              $cw = [int]$Matches['w']
+              $ch = [int]$Matches['h']
+              Write-Host ("the app said its window client was {0}x{1}" -f $cw, $ch)
+              if ($cw -lt 1366) { throw ("the app window client was {0} wide, so the stills were not taken at 1366" -f $cw) }
+            }
+          }
 
       - name: The version line names the commit this build came from
         shell: pwsh

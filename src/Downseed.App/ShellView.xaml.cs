@@ -69,6 +69,13 @@ public sealed partial class ShellView : UserControl
     private EngineSettings _settings;
     private bool _scanning;
 
+    /// <summary>
+    /// The browse screen: the site's rows, drawn over the page the way the search pane is. The state is
+    /// <see cref="BrowsePane"/> (site layer); this hosts its view and the nav entry.
+    /// </summary>
+    private BrowsePane? _browse;
+    private BrowseScreenView? _browseView;
+
     public ShellView()
     {
         InitializeComponent();
@@ -86,6 +93,11 @@ public sealed partial class ShellView : UserControl
         };
         _engine = new DownloadManager(_settings);
         _engine.Diagnostic += Engine_OnDiagnostic;
+
+        // The one place in this window that knows how the browse pane is built. If the workflow's own
+        // constructor differs, this is the only line that changes with it.
+        _browse = new BrowsePane(new Downseed.Site.SiteWorkflow(_site, _series, new Downseed.Site.SearchClient()));
+        Root.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler(Root_KeyDown), true);
 
         RowsList.ItemsSource = _rows;
         RowsList.ContainerContentChanging += RowsList_ContainerContentChanging;
@@ -535,6 +547,9 @@ public sealed partial class ShellView : UserControl
         UpdateSidebarStats();
 
         NavDownloadsText.Text = _text["nav.downloads"];
+        NavFilmsText.Text = _text["browse.title"];
+        AutomationProperties.SetName(NavFilms, _text["browse.title"]);
+        _browseView?.SetText(_text);
         NavFilesText.Text = _text["nav.files"];
         NavSettingsText.Text = _text["nav.settings"];
 
@@ -631,30 +646,88 @@ public sealed partial class ShellView : UserControl
     {
         var downloads = page == "downloads";
         var files = page == "files";
+        var films = page == "films";
         DownloadsPage.Visibility = downloads ? Visibility.Visible : Visibility.Collapsed;
         FilesPage.Visibility = files ? Visibility.Visible : Visibility.Collapsed;
-        SettingsPage.Visibility = downloads || files ? Visibility.Collapsed : Visibility.Visible;
+        FilmsPage.Visibility = films ? Visibility.Visible : Visibility.Collapsed;
+        SettingsPage.Visibility = downloads || files || films ? Visibility.Collapsed : Visibility.Visible;
         if (files) RefreshFiles();
+        if (films) ShowFilms();
 
         var accent = (Brush)Application.Current.Resources["AccentSoft"];
         var clear = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         var marker = (Brush)Application.Current.Resources["Accent"];
         NavDownloads.Background = downloads ? accent : clear;
         NavFiles.Background = files ? accent : clear;
-        NavSettings.Background = downloads || files ? clear : accent;
+        NavFilms.Background = films ? accent : clear;
+        NavSettings.Background = downloads || files || films ? clear : accent;
         // The selection marker the system asks for: a 2px accent edge on the selected item, so the state is
         // not carried by a fill that measures 1.01:1 against the sidebar.
         NavDownloads.BorderBrush = downloads ? marker : clear;
         NavFiles.BorderBrush = files ? marker : clear;
-        NavSettings.BorderBrush = downloads || files ? clear : marker;
+        NavFilms.BorderBrush = films ? marker : clear;
+        NavSettings.BorderBrush = downloads || files || films ? clear : marker;
         NavDownloads.BorderThickness = new Thickness(downloads ? 2 : 0, 0, 0, 0);
         NavFiles.BorderThickness = new Thickness(files ? 2 : 0, 0, 0, 0);
-        NavSettings.BorderThickness = new Thickness(downloads || files ? 0 : 2, 0, 0, 0);
+        NavFilms.BorderThickness = new Thickness(films ? 2 : 0, 0, 0, 0);
+        NavSettings.BorderThickness = new Thickness(downloads || files || films ? 0 : 2, 0, 0, 0);
     }
 
     private void NavDownloads_Click(object sender, RoutedEventArgs e) => ShowPage("downloads");
 
     private void NavFiles_Click(object sender, RoutedEventArgs e) => ShowPage("files");
+
+    private void NavFilms_Click(object sender, RoutedEventArgs e) => ShowPage("films");
+
+    /// <summary>The site's films page. One constant, so the address is not written twice.</summary>
+    private const string BrowseHome = "https://myseed.tv/movies/";
+
+    /// <summary>
+    /// The films screen, built once and loaded once per visit. The pane reads the address; the view draws
+    /// whatever came back, including the sentence when nothing did.
+    /// </summary>
+    private void ShowFilms()
+    {
+        if (_browse is null) return;
+        if (_browseView is null)
+        {
+            _browseView = new BrowseScreenView(_browse, _text);
+            _browseView.CardOpened += async (_, url) => await OpenBrowseCardAsync(url);
+            _browseView.AddressOpened += async (_, url) => await OpenBrowseAsync(url);
+            _browseView.Closed += (_, _) => ShowPage("downloads");
+            FilmsPage.Children.Clear();
+            FilmsPage.Children.Add(_browseView);
+        }
+        _browseView.SetText(_text);
+        if (_browse.Url.Length == 0) _ = OpenBrowseAsync(BrowseHome);
+    }
+
+    /// <summary>Loads one browse address. A row's own "more" and the page's "more" both land here.</summary>
+    private async Task OpenBrowseAsync(string url)
+    {
+        if (_browse is null) return;
+        ShowPage("films");
+        await _browse.LoadAsync(url);
+        _browseView?.FocusFirst();
+    }
+
+    /// <summary>A card opens the way a pasted link does: the address goes in the field and the ordinary scan runs.</summary>
+    private async Task OpenBrowseCardAsync(string url)
+    {
+        SetLink(url);
+        ShowPage("downloads");
+        ScanButton_Click(ScanButton, new RoutedEventArgs());
+        await Task.CompletedTask;
+    }
+
+    /// <summary>Esc leaves the browse screen the way the back button does, and only when it is the page showing.</summary>
+    private void Root_KeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
+    {
+        if (e.Key != Windows.System.VirtualKey.Escape) return;
+        if (FilmsPage.Visibility != Visibility.Visible) return;
+        e.Handled = true;
+        ShowPage("downloads");
+    }
 
     private void NavSettings_Click(object sender, RoutedEventArgs e) => ShowPage("settings");
 
