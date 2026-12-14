@@ -1287,7 +1287,21 @@ public sealed partial class ShellView : UserControl
     }
 
     /// <summary>Stops a row's clock for good. A cancelled row that keeps counting is the same defect in a costume.</summary>
-    private void StopClock(DownloadRowVm vm) => _clocks.RemoveAll(c => ReferenceEquals(c.Vm, vm));
+    /// <summary>
+    /// The clock stops and the words it was writing go with it. They used to stay: a row that settled kept the last
+    /// sentence the ticker wrote («بيبدأ… 15 ثانية») for the rest of its life, because StateWord reads the resolving
+    /// text first and nothing ever emptied it. So a finished row said it was starting, beside the clock that only a
+    /// finished row has.
+    /// </summary>
+    private void StopClock(DownloadRowVm vm)
+    {
+        _clocks.RemoveAll(c => ReferenceEquals(c.Vm, vm));
+        if (vm.ResolvingText.Length > 0)
+        {
+            vm.SetResolving("");
+            QueuePaint();
+        }
+    }
 
     /// <summary>
     /// One second at a time, for every row that is waiting. A row leaves the clock when it has bytes to show - the bar
