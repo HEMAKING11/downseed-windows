@@ -347,6 +347,12 @@ public sealed class Fetcher
     public async Task<SiteResponse> GetAsync(string url, bool follow = true, CancellationToken ct = default)
     {
         var r = await BoundedGetAsync(url, follow, ct).ConfigureAwait(false);
+        // The body is read by now, so this line can carry the two things the header-only line cannot: how long the
+        // answer was, and whether this app judged it a challenge. A refusal with no HTTP status anywhere in the trace
+        // is either the site's bot protection or this detector misfiring, and only these two numbers tell them apart.
+        if (Uri.TryCreate(r.Url, UriKind.Absolute, out var seen))
+            Downseed.Engine.WireTrace.Line("wire page-read host=" + seen.Host + " status=" + r.Status
+                + " len=" + r.Body.Length + " challenge=" + (LooksLikeChallenge(r) ? "yes" : "no"));
         if (LooksLikeChallenge(r)) throw new SiteHttpException("anti-bot challenge", SiteFailureKind.Refused, challenged: true);
         if (r.Truncated) throw new SiteHttpException("page over the body cap", SiteFailureKind.MarkupChanged);
         var unreadable = UnreadableAnswer(r);
