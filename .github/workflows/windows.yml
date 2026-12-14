@@ -855,6 +855,10 @@ jobs:
           $dir = (Resolve-Path shots).Path
           $film = Join-Path $dir 'localfilm'
           New-Item -ItemType Directory -Force -Path $film | Out-Null
+          # A queue left by an earlier film in this same job would put a row on screen that this run never pressed
+          # for, and the film would be about the wrong download. Start from an empty queue, and say so in the log.
+          $queueFile = Join-Path $env:LOCALAPPDATA 'Downseed\queue.json'
+          if (Test-Path $queueFile) { Remove-Item $queueFile -Force; Write-Host 'cleared the queue left by the previous film' } else { Write-Host 'no queue from a previous film' }
           $exe = (Resolve-Path publish\Downseed.exe).Path
           $log = Join-Path $env:TEMP 'downseed-shot.log'
           Remove-Item $log -ErrorAction SilentlyContinue
@@ -988,6 +992,13 @@ jobs:
             $size = (Get-Item $mp4).Length
             Write-Host ("{0}: {1} frames, video {2} bytes" -f $d.Name, $frames.Count, $size)
             if ($size -le 0) { $problems += ("{0}: video is empty" -f $d.Name) }
+            # A file that exists is not a film: count the frames inside the video, because an mp4 built from zero
+            # PNGs still has a header and a size and would pass a gate that only asks whether it exists.
+            $probe = & ffprobe -v error -count_frames -select_streams v:0 -show_entries stream=nb_read_frames -of csv=p=0 $mp4 2>$null
+            $inVideo = 0
+            if (-not [int]::TryParse(($probe | Select-Object -First 1), [ref]$inVideo)) { $inVideo = 0 }
+            Write-Host ("{0}: {1} frames inside the video" -f $d.Name, $inVideo)
+            if ($inVideo -le 0) { $problems += ("{0}: the video has no frames in it" -f $d.Name) }
           }
           # The local film's proof is the file itself: a row that says 100% over an empty folder is exactly the
           # failure this film exists to catch, so the gate asks the disk, not the picture.
