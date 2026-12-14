@@ -76,6 +76,11 @@ public sealed class KillPointsTests
     [InlineData(400_000)]
     [InlineData(1_500_000)]
     [InlineData(3_000_000)]
+    // Timing-sensitive on a shared runner: it asserts a wall-clock window while the work runs on a warped clock,
+    // and it went red on three separate dispatches of the same head (a different test each time). It still runs,
+    // in its own job that is allowed to be red and names it. Quarantining it here is not deleting it: a test that
+    // stops running anywhere is the failure this project already paid for once.
+    [Trait("Category", "Timing")]
     [InlineData(5_500_000)]
     public async Task A_kill_at_any_point_leaves_a_row_that_resumes(int killAfterBytes)
     {

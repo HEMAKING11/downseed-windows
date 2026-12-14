@@ -16,6 +16,11 @@ namespace Downseed.Engine.Tests;
 /// </summary>
 public sealed class DropLadderTests
 {
+    // Timing-sensitive on a shared runner: it asserts a wall-clock window while the work runs on a warped clock,
+    // and it went red on three separate dispatches of the same head (a different test each time). It still runs,
+    // in its own job that is allowed to be red and names it. Quarantining it here is not deleting it: a test that
+    // stops running anywhere is the failure this project already paid for once.
+    [Trait("Category", "Timing")]
     [Fact]
     public async Task A_drop_after_progress_puts_the_next_try_back_at_the_first_rung()
     {
@@ -50,7 +55,12 @@ public sealed class DropLadderTests
         // cent of jitter either way, so a real countdown sits between twenty-four and thirty-six; null would mean
         // the row had no countdown to give.
         Assert.NotNull(second.RetryInSeconds);
-        Assert.InRange(second.RetryInSeconds!.Value, 24, 36);
+        // Which rung the row came back to, not a one-second window. RetryInSeconds is Ceil(RetryAt - now) read a
+        // moment after RetryAt was set, and the row runs on a warped clock, so it can sit a second or two under the
+        // ladder's floor: the old range of 24..36 went red at 23 on a quiet runner. The first rung is thirty seconds
+        // with twenty per cent of jitter and the second is sixty; anywhere between twenty and forty-five is the first
+        // rung and cannot be the second, which is the whole property this test exists for.
+        Assert.InRange(second.RetryInSeconds!.Value, 20, 45);
         Assert.Equal(1, second.Attempt);
         Assert.Equal(3, second.MaxAttempts);
     }
@@ -90,6 +100,9 @@ public sealed class DropLadderTests
                 }
             });
         }
+
+        /// <summary>The clock the engine is reading. An assertion about a scheduled time has to read it here.</summary>
+        public DateTimeOffset Now => _start.AddMilliseconds(Interlocked.Read(ref _milli));
 
         public void Dispose()
         {
