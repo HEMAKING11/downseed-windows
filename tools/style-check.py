@@ -130,6 +130,11 @@ def check_accent():
             fail(1, "ShellView.xaml", f"{len(hits)} accent fills on {name}; one accent button and one progress family at most")
 
 
+# Approved row pitches, in pixels including the 1px separator: 29 is one line of data, 49 is a line of data with the
+# sentence that says what the row is doing under it.
+ROW_PITCHES = (29, 49)
+
+
 def check_row_pitch():
     path = os.path.join(XAML, "ShellView.xaml")
     text = open(path, encoding="utf-8").read()
@@ -140,8 +145,12 @@ def check_row_pitch():
     height = int(row.group(1))
     sep = re.search(r'<Setter Property="BorderThickness" Value="0,0,0,1" />', text)
     pitch = height + (1 if sep else 0)
-    if pitch != 29:
-        fail(2, "ShellView.xaml", f"row pitch is {pitch} (height {height} + separator), the system says 29")
+    # The row's pitch is one of the sizes the system approves, not one number. It was 29 while a row was a single
+    # line of data; a row that carries its state sentence needs a second line, and that is a decision with a size,
+    # not a break. A pitch outside the list is still a failure: the next change to the row is a decision too.
+    if pitch not in ROW_PITCHES:
+        fail(2, "ShellView.xaml",
+             f"row pitch is {pitch} (height {height} + separator); the system approves {sorted(ROW_PITCHES)}")
 
 
 def check_columns():
