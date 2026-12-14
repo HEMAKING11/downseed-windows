@@ -53,7 +53,9 @@ public sealed partial class Text
         var parts = new List<string>();
         if (t.Active > 0 || t.Waiting > 0)
         {
-            var active = t.Active > 0 ? ActiveWords(t.Active) : "";
+            // Both halves of this line are numbers now: the running count used to be words («اتنين شغالين») beside a
+            // waiting count in digits («2 في الانتظار»), so the same line was written two ways.
+            var active = t.Active > 0 ? QueueCount(t.Active) : "";
             var waiting = t.Waiting > 0 ? t.Waiting.ToString(CultureInfo.InvariantCulture) + (IsArabic ? " في الانتظار" : " waiting") : "";
             parts.Add(active.Length > 0 && waiting.Length > 0 ? active + " · " + waiting : active + waiting);
         }
@@ -79,6 +81,11 @@ public sealed partial class Text
     /// «شغالين», not «شغال» - and the queue line used to weld the singular to any count, so a line reading
     /// «2 شغال» sat at the top of the screen. Both the line and the count ask here now, and neither can disagree.
     /// </summary>
+    /// <summary>The running count on the queue line, in digits like the waiting count beside it.</summary>
+    private string QueueCount(int count) => IsArabic
+        ? count.ToString(CultureInfo.InvariantCulture) + (count == 1 ? " شغال" : count <= 10 ? " شغالين" : " شغال")
+        : count.ToString(CultureInfo.InvariantCulture) + " running";
+
     public string ActiveWords(int count) => IsArabic
         ? count switch
         {

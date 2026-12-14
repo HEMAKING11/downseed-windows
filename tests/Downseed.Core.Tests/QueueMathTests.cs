@@ -82,8 +82,8 @@ public class QueueMathTests
     }
 
     [Theory]
-    [InlineData(1, "واحد شغال")]
-    [InlineData(2, "اتنين شغالين")]
+    [InlineData(1, "1 شغال")]
+    [InlineData(2, "2 شغالين")]
     [InlineData(3, "3 شغالين")]
     [InlineData(10, "10 شغالين")]
     [InlineData(11, "11 شغال")]
@@ -93,8 +93,8 @@ public class QueueMathTests
         var totals = new QueueTotals(RemainingBytes: 0, SpeedBytesPerSecond: 0, TimeLeft: null, Percent: 0,
             Active: active, Waiting: 0, Done: 0);
         var line = text.QueueLine(totals);
-        // The words come first and they agree: two are «شغالين», eleven take the singular, and no count is ever
-        // welded to the singular form that belongs to one.
+        // Digits on both halves of the line, and the adjective still agrees: two are «شغالين», eleven take the
+        // singular, and no count is ever welded to the singular form that belongs to one.
         Assert.StartsWith(words, line);
     }
 }

@@ -322,11 +322,6 @@
                                Visibility="{x:Bind HasEta, Mode=OneWay, Converter={StaticResource BoolToVis}}"
                                Foreground="{StaticResource TextMuted}" />
 
-                    <TextBlock Grid.Row="2" Grid.Column="4" Text="{x:Bind MetaText, Mode=OneWay}" FontSize="12" LineHeight="16"
-                               HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                               Visibility="{x:Bind HasMeta, Mode=OneWay, Converter={StaticResource BoolToVis}}"
-                               Foreground="{StaticResource TextMuted}" />
-
                     <TextBlock Grid.Row="2" Grid.Column="5" Text="{x:Bind VerifyingText, Mode=OneWay}" FontSize="12" LineHeight="16"
                                HorizontalAlignment="Right" VerticalAlignment="Center"
                                Visibility="{x:Bind HasVerifyingText, Mode=OneWay, Converter={StaticResource BoolToVis}}"

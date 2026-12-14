@@ -631,17 +631,16 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     public bool HasStateWord => StateWord.Length > 0;
 
     /// <summary>Size and completion time for a finished row; empty otherwise.</summary>
-    public string MetaText => FileGone
-        ? ""
-        : _row.State switch
-    {
-        DownloadState.Done => _row.CompletedAt is { } when
-            ? (_text.IsArabic ? "اكتمل " + when.ToLocalTime().ToString("HH:mm") : "finished " + when.ToLocalTime().ToString("HH:mm"))
-            : "",
-        _ => "",
-    };
+    /// <summary>
+    /// When a finished row finished, as a bare clock. It used to be a labelled sentence parked in the numbers zone,
+    /// where every other row shows a speed, so «05:47» sat in the speed column and read as a rate. The row now says
+    /// it beside the words that say what happened: «اكتمل التحميل · 05:47».
+    /// </summary>
+    public string DoneClock => !FileGone && _row.State == DownloadState.Done && _row.CompletedAt is { } when
+        ? when.ToLocalTime().ToString("HH:mm")
+        : "";
 
-    public bool HasMeta => MetaText.Length > 0;
+    public bool HasDoneClock => DoneClock.Length > 0;
 
     /// <summary>The numbers under the bar: percentage, speed, time left while running; the percentage alone when stopped.</summary>
     public string MetaLine
@@ -695,7 +694,7 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         nameof(ShowPause), nameof(ShowResume), nameof(ShowRetry), nameof(ShowCancel), nameof(ShowOpenFolder),
         nameof(ShowProgressBar), nameof(ShowEmptyTrack), nameof(HasReasonRegion), nameof(StateWord), nameof(HasStateWord), nameof(BarFraction), nameof(IsActive), nameof(AttemptText), nameof(HasAttempt), nameof(ReasonText), nameof(HasReason),
         nameof(ReasonTone), nameof(PosterUrl), nameof(HasPoster), nameof(PosterLetter), nameof(EpisodeLabel), nameof(HasEpisodeLabel), nameof(Folder),
-        nameof(PrimaryAction), nameof(HasPrimaryAction), nameof(CanPickAnotherQuality), nameof(IsPauseAction), nameof(IsRetryAction), nameof(PrimaryGlyphTone), nameof(PrimaryGlyph), nameof(StateGlyph), nameof(HasStateGlyph), nameof(ShowPausedBars), nameof(StateGlyphTone), nameof(PercentOrEmpty), nameof(HasPercent), nameof(HasMeta), nameof(PrimaryActionName), nameof(ProgressAutomationName), nameof(ShowVerifyingBar), nameof(VerifyingText), nameof(FileGone), nameof(HasVerifyingText), nameof(MetaText), nameof(MetaLine), nameof(RowAccessibleName), nameof(ServerMark), nameof(HasServerMark), nameof(RetryText), nameof(HasRetryCountdown), nameof(RetrySecondsLeft),
+        nameof(PrimaryAction), nameof(HasPrimaryAction), nameof(CanPickAnotherQuality), nameof(IsPauseAction), nameof(IsRetryAction), nameof(PrimaryGlyphTone), nameof(PrimaryGlyph), nameof(StateGlyph), nameof(HasStateGlyph), nameof(ShowPausedBars), nameof(StateGlyphTone), nameof(PercentOrEmpty), nameof(HasPercent), nameof(PrimaryActionName), nameof(ProgressAutomationName), nameof(ShowVerifyingBar), nameof(VerifyingText), nameof(FileGone), nameof(HasVerifyingText), nameof(DoneClock), nameof(HasDoneClock), nameof(MetaLine), nameof(RowAccessibleName), nameof(ServerMark), nameof(HasServerMark), nameof(RetryText), nameof(HasRetryCountdown), nameof(RetrySecondsLeft),
     };
 
     private void Raise([CallerMemberName] string? name = null)

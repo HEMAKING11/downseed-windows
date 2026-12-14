@@ -433,7 +433,10 @@ public sealed partial class ShellView : UserControl
             // Which sentence wins when a row is both paused and already on disk: the paused one. It is about
             // this row and it is the thing he can act on; that a copy exists is secondary, and the file opens
             // from the row's menu.
-            text.Text = vm.StateWord.Length > 0 ? vm.StateWord : have is not null ? _text["series.have"] : "";
+            // A finished row carries its clock here, beside the words that say what happened, instead of in the
+            // numbers zone where a bare time reads as a speed.
+            var stateWords = vm.StateWord.Length > 0 ? vm.StateWord : have is not null ? _text["series.have"] : "";
+            text.Text = vm.HasDoneClock && stateWords.Length > 0 ? stateWords + " · " + vm.DoneClock : stateWords;
             text.Tag = paused ? null : have?.Path;
             text.Visibility = text.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             AutomationProperties.SetName(text, have is not null ? _text["series.have"] + " · " + have.Title : vm.StateWord);
@@ -1743,7 +1746,7 @@ public sealed partial class ShellView : UserControl
     private async Task<List<EpisodePick>?> PickEpisodesAsync(SeriesResult series)
     {
         var panel = new StackPanel { Spacing = 2 };
-        var rows = new List<(EpisodeInfo Episode, CheckBox Box, TextBlock Number, TextBlock Note, Button? Escape)>();
+        var rows = new List<(EpisodeInfo Episode, CheckBox Box, TextBlock Note, Button? Escape)>();
         // The name each box carries when nothing is wrong with its row, so a note can be folded in and taken
         // out again without the name drifting.
         var baseNames = new Dictionary<CheckBox, string>();
@@ -2099,21 +2102,11 @@ public sealed partial class ShellView : UserControl
             {
                 // The season is already on the line above, so the row says the episode and nothing else.
                 var grid = new Grid { MinHeight = 28, ColumnSpacing = 12 };
-                grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(40) });
+                // Two columns: the words, then the escape. The number lives in the words («حلقة 2») — a bare
+                // index beside it made the reader read the same number twice in one line.
                 grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
                 grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-                var number = new TextBlock
-                {
-                    Text = episode.Numbered ? episode.Number.ToString() : "",
-                    FontSize = 13,
-                    MinWidth = 24,
-                    TextAlignment = TextAlignment.Right,
-                    VerticalAlignment = VerticalAlignment.Center,
-                    Foreground = (Brush)Application.Current.Resources["TextSecondary"],
-                };
-                // The name carries the number already; a bare «4» in scan mode is a stop with nothing to say.
-                AutomationProperties.SetAccessibilityView(number, AccessibilityView.Raw);
                 var label = episode.Numbered ? _text["series.episode"] + " " + episode.Number : episode.Title;
                 if (episode.Title.Length > 0 && episode.Numbered) label += " · " + episode.Title;
                 // The number and the words live inside the box, so the whole row is the hit target: a person
@@ -2139,7 +2132,7 @@ public sealed partial class ShellView : UserControl
                 AutomationProperties.SetName(box, boxName);
                 baseNames[box] = boxName;
                 var note = new TextBlock { FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Foreground = (Brush)Application.Current.Resources["ErrorText"] };
-                Grid.SetColumn(note, 2);
+                Grid.SetColumn(note, 1);
                 Button? escape = null;
 
                 var have = OnDisk(episode.Url, episode.Number);
@@ -2154,7 +2147,7 @@ public sealed partial class ShellView : UserControl
                     escape = new Button { Content = _text["series.again"], FontSize = 12, MinHeight = 28 };
                     AutomationProperties.SetName(escape, label + " · " + _text["series.again"]);
                     AutomationProperties.SetHelpText(escape, _text["series.haveHint"]);
-                    Grid.SetColumn(escape, 2);
+                    Grid.SetColumn(escape, 1);
                     escape.Click += (_, _) =>
                     {
                         box.IsEnabled = true;
@@ -2167,8 +2160,7 @@ public sealed partial class ShellView : UserControl
                 }
 
                 box.Click += (_, _) => OnTick(episode, box);
-                Grid.SetColumn(box, 1);
-                grid.Children.Add(number);
+                Grid.SetColumn(box, 0);
                 grid.Children.Add(box);
                 grid.Children.Add(escape is not null ? escape : note);
                 if (escape is not null)
@@ -2176,13 +2168,13 @@ public sealed partial class ShellView : UserControl
                     var holder = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
                     holder.Children.Add(note);
                     holder.Children.Add(escape);
-                    Grid.SetColumn(holder, 2);
+                    Grid.SetColumn(holder, 1);
                     grid.Children.Remove(escape);
                     grid.Children.Remove(note);
                     grid.Children.Add(holder);
                 }
                 panel.Children.Add(grid);
-                rows.Add((episode, box, number, note, escape));
+                rows.Add((episode, box, note, escape));
             }
             Refresh();
             // A batch opens with what is not already on disk already chosen: thirty ticks is not a batch.

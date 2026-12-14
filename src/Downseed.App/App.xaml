@@ -26,6 +26,54 @@
       <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPointerOver" Color="#D2454A" />
       <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPressed" Color="#B03338" />
       <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundChecked" Color="#FFFFFF" />
+
+      <!-- The same brushes again, inside theme dictionaries. A control asks for these keys in its own theme scope,
+           and the copy inside XamlControlsResources wins over a plain app-level key - which is why eleven boxes
+           stayed Windows blue beside a red button. These are the copies that actually answer. -->
+      <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Default">
+          <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillChecked" Color="#C93A3F" />
+          <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPointerOver" Color="#D2454A" />
+          <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPressed" Color="#B03338" />
+          <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeChecked" Color="#C93A3F" />
+          <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeCheckedPointerOver" Color="#D2454A" />
+          <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundChecked" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="RadioButtonOuterEllipseCheckedFill" Color="#C93A3F" />
+          <SolidColorBrush x:Key="RadioButtonOuterEllipseCheckedStroke" Color="#C93A3F" />
+          <SolidColorBrush x:Key="ToggleSwitchFillOn" Color="#C93A3F" />
+          <SolidColorBrush x:Key="ToggleSwitchFillOnPointerOver" Color="#D2454A" />
+          <SolidColorBrush x:Key="ToggleSwitchFillOnPressed" Color="#B03338" />
+          <SolidColorBrush x:Key="ToggleSwitchStrokeOn" Color="#C93A3F" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Dark">
+          <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillChecked" Color="#C93A3F" />
+          <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPointerOver" Color="#D2454A" />
+          <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPressed" Color="#B03338" />
+          <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeChecked" Color="#C93A3F" />
+          <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeCheckedPointerOver" Color="#D2454A" />
+          <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundChecked" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="RadioButtonOuterEllipseCheckedFill" Color="#C93A3F" />
+          <SolidColorBrush x:Key="RadioButtonOuterEllipseCheckedStroke" Color="#C93A3F" />
+          <SolidColorBrush x:Key="ToggleSwitchFillOn" Color="#C93A3F" />
+          <SolidColorBrush x:Key="ToggleSwitchFillOnPointerOver" Color="#D2454A" />
+          <SolidColorBrush x:Key="ToggleSwitchFillOnPressed" Color="#B03338" />
+          <SolidColorBrush x:Key="ToggleSwitchStrokeOn" Color="#C93A3F" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Light">
+          <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillChecked" Color="#C93A3F" />
+          <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPointerOver" Color="#D2454A" />
+          <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPressed" Color="#B03338" />
+          <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeChecked" Color="#C93A3F" />
+          <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeCheckedPointerOver" Color="#D2454A" />
+          <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundChecked" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="RadioButtonOuterEllipseCheckedFill" Color="#C93A3F" />
+          <SolidColorBrush x:Key="RadioButtonOuterEllipseCheckedStroke" Color="#C93A3F" />
+          <SolidColorBrush x:Key="ToggleSwitchFillOn" Color="#C93A3F" />
+          <SolidColorBrush x:Key="ToggleSwitchFillOnPointerOver" Color="#D2454A" />
+          <SolidColorBrush x:Key="ToggleSwitchFillOnPressed" Color="#B03338" />
+          <SolidColorBrush x:Key="ToggleSwitchStrokeOn" Color="#C93A3F" />
+        </ResourceDictionary>
+      </ResourceDictionary.ThemeDictionaries>
       <SolidColorBrush x:Key="AccentSoft" Color="#1E0F11" />
       <SolidColorBrush x:Key="AccentText" Color="#F0666A" />
       <SolidColorBrush x:Key="ErrorSoft" Color="#1E1113" />
