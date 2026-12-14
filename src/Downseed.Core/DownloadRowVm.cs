@@ -6,12 +6,45 @@ using Downseed.Copy;
 namespace Downseed.Core;
 
 /// <summary>
-/// A switch that exists for one thing: a before/after still pair from the same run. With it set, the row draws
-/// the retry glyph in the colour it had before the change, so the two frames differ in nothing else.
+/// Holds the retry glyph's tone away for one thing: a before/after still pair from the same run. With it held, every
+/// row draws the glyph in the colour it had before the tone was added, so the two frames differ in nothing else and a
+/// comparison of them can only be reading that colour.
+///
+/// It is a scope and not a switch. As a settable flag it was global mutable state inside the model, and a capture that
+/// threw between setting it and clearing it left the whole app drawing a retry glyph with no colour - the one thing
+/// that glyph exists to say. There is no setter now: the only way to hold the tone away is to hold the scope, and the
+/// scope gives it back when it ends, including when the frame it was holding throws.
 /// </summary>
 public static class RowTone
 {
-    public static bool Suppressed { get; set; }
+    private static int _held;
+
+    /// <summary>True while a still pair is being captured, and every row must draw without the tone.</summary>
+    public static bool Suppressed => _held > 0;
+
+    /// <summary>
+    /// Holds the tone away until the returned scope is disposed. Nests safely: the tone comes back when the outermost
+    /// scope ends, not when an inner one does.
+    /// </summary>
+    public static IDisposable Hold()
+    {
+        _held++;
+        return new HeldTone();
+    }
+
+    private sealed class HeldTone : IDisposable
+    {
+        private bool _ended;
+
+        public void Dispose()
+        {
+            // A scope ended twice must not release a hold it does not own, or an outer frame would get its tone back
+            // in the middle of a capture.
+            if (_ended) return;
+            _ended = true;
+            if (_held > 0) _held--;
+        }
+    }
 }
 
 /// <summary>
@@ -454,8 +487,8 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     public string PrimaryGlyphTone => IsRetryAction && !RowTone.Suppressed ? "primary" : "";
 
     /// <summary>
-    /// Re-raise the tone binding. <see cref="RowTone.Suppressed"/> is a static the row cannot observe, so a still
-    /// pair that flips it has to tell each row to read it again - without this the after frame was drawn with the
+    /// Re-raise the tone binding. <see cref="RowTone.Suppressed"/> is a scope the row cannot observe, so a still pair
+    /// that opens or ends it has to tell each row to read it again - without this the after frame was drawn with the
     /// same brush as the before frame and the pair was identical to the pixel.
     /// </summary>
     public void RaiseTone() => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(PrimaryGlyphTone)));
