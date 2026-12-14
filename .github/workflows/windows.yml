@@ -7,7 +7,10 @@ on:
     inputs:
       mode:
         description: 'empty for the full build; engine-tests, shots, package, announce'
+        size:
+        description: 'window size for a capture run, WxH - 1024x768 photographs the narrow layout'
         default: ''
+      default: ''
 
 concurrency:
   group: windows-${{ github.ref }}
@@ -144,7 +147,8 @@ jobs:
           New-Item -ItemType Directory -Force -Path $dir | Out-Null
           $env:DOWNSEED_DIAG = $dir
           $exe = (Resolve-Path publish\Downseed.exe).Path
-          $p = Start-Process -FilePath $exe -ArgumentList @('--shots', $dir, '--lang', 'ar') -PassThru
+          $size = if ('${{ inputs.size }}') { '${{ inputs.size }}' } else { '1366x768' }
+          $p = Start-Process -FilePath $exe -ArgumentList @('--shots', $dir, '--lang', 'ar', '--size', $size) -PassThru
           if (-not $p.WaitForExit(300000)) { $p.Kill(); Write-Host 'the shot run was killed at 300s' }
           Write-Host ("exit code: {0}" -f $p.ExitCode)
           Write-Host ("stills written: {0}" -f (Get-ChildItem $dir -Filter *.png).Count)
