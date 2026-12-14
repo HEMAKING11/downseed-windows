@@ -155,8 +155,16 @@ jobs:
         run: |
           & 'tests\Downseed.Scenarios\live-servers.ps1' -OutDir 'scenario-out' -EpisodeUrl '${{ inputs.episode }}'
 
+      - name: The window, step by step
+        # The app itself, a real download, photographed at each step: open, paste, qualities, downloading,
+        # paused, resumed, finished.
+        if: ${{ inputs.only == 'ui-tour' }}
+        shell: pwsh
+        run: |
+          & 'tests\Downseed.Scenarios\live-ui-tour.ps1' -PublishDir 'publish' -OutDir 'scenario-out'
+
       - name: Every scenario, in order, one list
-        if: ${{ inputs.only != 'servers' }}
+        if: ${{ inputs.only != 'servers' && inputs.only != 'ui-tour' }}
         shell: powershell
         run: |
           $exe = (Resolve-Path 'tests\Downseed.Scenarios\bin\Release\net8.0\Downseed.Scenarios.exe').Path
