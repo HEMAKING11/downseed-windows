@@ -1058,6 +1058,113 @@ jobs:
           Remove-Job $server -Force -ErrorAction SilentlyContinue
           Write-Host ("frames: " + (Get-ChildItem $film -Filter *.png).Count)
 
+      - name: Film an external link, a pasted file address, paused and resumed
+        # The external download is a link from outside the site: the address is already the file, so there is no page
+        # to read and no quality to choose. This server serves nothing but that one file, so a film that ends with the
+        # file on disk is the app downloading an address it was handed, not one it found. It presses pause and resume
+        # on the row itself, which is the pair of presses a person makes and the pair no log can stand in for.
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $dir = (Resolve-Path shots).Path
+          $film = Join-Path $dir 'directfilm'
+          New-Item -ItemType Directory -Force -Path $film | Out-Null
+          # The queue and the folder from the film before this one would put a finished row on screen and a file in
+          # the folder that this film never downloaded. Both are cleared, and both are said in the log.
+          $queueFile = Join-Path $env:LOCALAPPDATA 'Downseed\queue.json'
+          if (Test-Path $queueFile) { Remove-Item $queueFile -Force; Write-Host 'cleared the queue left by the previous film' } else { Write-Host 'no queue from a previous film' }
+          $exe = (Resolve-Path publish\Downseed.exe).Path
+          $log = Join-Path $env:TEMP 'downseed-shot.log'
+          Remove-Item $log -ErrorAction SilentlyContinue
+
+          $port = 8098
+          $bytes = New-Object byte[] (8MB)
+          (New-Object Random 11).NextBytes($bytes)
+
+          $server = Start-Job -ArgumentList $port, $bytes -ScriptBlock {
+            param($port, $bytes)
+            $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, $port)
+            $listener.Start()
+            $deadline = (Get-Date).AddMinutes(9)
+            while ((Get-Date) -lt $deadline) {
+              if (-not $listener.Pending()) { Start-Sleep -Milliseconds 50; continue }
+              $client = $listener.AcceptTcpClient()
+              try {
+                $stream = $client.GetStream()
+                $reader = [System.IO.StreamReader]::new($stream, [System.Text.Encoding]::ASCII, $false, 1024, $true)
+                $requestLine = $reader.ReadLine()
+                $headers = @{}
+                while ($true) {
+                  $line = $reader.ReadLine()
+                  if ([string]::IsNullOrEmpty($line)) { break }
+                  $i = $line.IndexOf(':')
+                  if ($i -gt 0) { $headers[$line.Substring(0, $i).Trim().ToLower()] = $line.Substring($i + 1).Trim() }
+                }
+                $path = '/'
+                if ($requestLine -match '^GET\s+(\S+)') { $path = $Matches[1] }
+                # Only the file exists. Every other address is a 404, so nothing here can be mistaken for a page.
+                if ($path -like '/files/external-check.mp4*') {
+                  $type = 'video/mp4'
+                  $extra = "Accept-Ranges: bytes`r`nETag: `"external-check-1`"`r`n"
+                  $start = 0; $end = $bytes.Length - 1
+                  $status = '200 OK'
+                  if ($headers.ContainsKey('range') -and $headers['range'] -match 'bytes=(\d+)-(\d*)') {
+                    $start = [int]$Matches[1]
+                    if ($Matches[2] -ne '') { $end = [int]$Matches[2] }
+                    $status = '206 Partial Content'
+                    $extra += ("Content-Range: bytes {0}-{1}/{2}`r`n" -f $start, $end, $bytes.Length)
+                  }
+                  $body = $bytes[$start..$end]
+                  $head = "HTTP/1.1 $status`r`nContent-Type: $type`r`nContent-Length: $($body.Length)`r`nConnection: close`r`n$extra`r`n"
+                  $headBytes = [System.Text.Encoding]::ASCII.GetBytes($head)
+                  $stream.Write($headBytes, 0, $headBytes.Length)
+                  # Paced, like the other film: eight megabytes off localhost finishes before a camera can see it.
+                  $chunk = 65536
+                  $sent = 0
+                  while ($sent -lt $body.Length) {
+                    $size = [Math]::Min($chunk, $body.Length - $sent)
+                    $stream.Write($body, $sent, $size)
+                    $stream.Flush()
+                    $sent += $size
+                    Start-Sleep -Milliseconds 200
+                  }
+                } else {
+                  $body = [System.Text.Encoding]::ASCII.GetBytes('no')
+                  $head = "HTTP/1.1 404 Not Found`r`nContent-Type: text/plain`r`nContent-Length: $($body.Length)`r`nConnection: close`r`n`r`n"
+                  $headBytes = [System.Text.Encoding]::ASCII.GetBytes($head)
+                  $stream.Write($headBytes, 0, $headBytes.Length)
+                  $stream.Write($body, 0, $body.Length)
+                  $stream.Flush()
+                }
+              } catch { }
+              finally { $client.Close() }
+            }
+            $listener.Stop()
+          }
+
+          Start-Sleep -Seconds 2
+          $p = Start-Process -FilePath $exe -ArgumentList @('--film-one', "http://127.0.0.1:$port/files/external-check.mp4", '--film', $film, '--film-pause', '--lang', 'ar') -PassThru
+          if (-not $p.WaitForExit(300000)) { $p.Kill(); Write-Host 'the external link film was killed at 300s' }
+          if (Test-Path $log) { Copy-Item $log (Join-Path $film 'film.log') -Force; Get-Content $log | Write-Host }
+
+          $folder = $null
+          if (Test-Path $log) {
+            $line = Get-Content $log | Where-Object { $_ -match 'one: folder=' } | Select-Object -Last 1
+            if ($line -match 'one: folder=(?<f>.+?) files=') { $folder = $Matches['f'] }
+          }
+          if ($folder -and (Test-Path $folder)) {
+            Get-ChildItem $folder -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -like 'external-check*' } | ForEach-Object {
+              $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash
+              Write-Host ("downloaded: {0} {1} bytes {2}" -f $_.Name, $_.Length, $hash)
+              Copy-Item $_.FullName (Join-Path $film $_.Name) -Force
+            }
+          } else {
+            Write-Host 'no download folder in the log: nothing to copy'
+          }
+          Stop-Job $server -ErrorAction SilentlyContinue
+          Remove-Job $server -Force -ErrorAction SilentlyContinue
+          Write-Host ("frames: " + (Get-ChildItem $film -Filter *.png).Count)
+
       - name: Encode the films into a video
         # The app writes frames, not a video: one PNG per captured moment. A person watching the app needs the
         # video, so the frames are encoded here. ffmpeg missing is a loud line, not a silent empty artifact - and
@@ -1074,7 +1181,7 @@ jobs:
             if ($count -lt 2) { Write-Host ("{0}: {1} frames, nothing to encode" -f $d.Name, $count); continue }
             # Two kinds of film, two names: a walkthrough moves through the states, and only the local server
             # film shows a download that starts and finishes. The name says which one a person is watching.
-            $out = Join-Path 'shots' $(if ($d.Name -eq 'localfilm') { 'download-completes.mp4' } else { 'walkthrough-' + $d.Name + '.mp4' })
+            $out = Join-Path 'shots' $(if ($d.Name -eq 'localfilm') { 'download-completes.mp4' } elseif ($d.Name -eq 'directfilm') { 'external-download.mp4' } else { 'walkthrough-' + $d.Name + '.mp4' })
             # -pattern_type glob is a Unix-only ffmpeg feature, and the frames do not all share a naming scheme: the
             # older films write frame-0651.png and the local film writes 0000.png. So the frames are copied into a
             # sequence with one name first, and image2 reads that: one pattern, every film, whatever the capture
@@ -1115,7 +1222,7 @@ jobs:
             if ($frames.Count -lt 2) { $problems += ("{0}: {1} frames" -f $d.Name, $frames.Count); continue }
             $first = $frames | Sort-Object Name | Select-Object -First 1
             if ($first.Length -le 0) { $problems += ("{0}: first frame is empty" -f $d.Name) }
-            $mp4 = Join-Path 'shots' $(if ($d.Name -eq 'localfilm') { 'download-completes.mp4' } else { 'walkthrough-' + $d.Name + '.mp4' })
+            $mp4 = Join-Path 'shots' $(if ($d.Name -eq 'localfilm') { 'download-completes.mp4' } elseif ($d.Name -eq 'directfilm') { 'external-download.mp4' } else { 'walkthrough-' + $d.Name + '.mp4' })
             if (-not (Test-Path $mp4)) { $problems += ("{0}: no video" -f $d.Name); continue }
             $size = (Get-Item $mp4).Length
             Write-Host ("{0}: {1} frames, video {2} bytes" -f $d.Name, $frames.Count, $size)
@@ -1139,6 +1246,22 @@ jobs:
               if (-not (Select-String -Path $filmLog -Pattern 'one: settled' -Quiet)) { $problems += 'the local film never settled' }
               if (-not (Select-String -Path $filmLog -Pattern 'one: disk fileSet=yes' -Quiet)) { $problems += 'the local film left no file on disk' }
             } else { $problems += 'the local film wrote no log' }
+          }
+          # The external link film proves a different thing: an address handed to the app, no page behind it, and a
+          # file that arrives. Its own file, its own name, and the two presses in its own log.
+          if (Test-Path 'shots\directfilm') {
+            $got = Get-ChildItem 'shots\directfilm' -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -like 'external-check*' -and $_.Length -gt 1MB }
+            if (-not $got) { $problems += 'the external link film downloaded no file of its own' }
+            else { foreach ($f in $got) { Write-Host ("external link file: {0} {1} bytes" -f $f.Name, $f.Length) } }
+            $filmLog = 'shots\directfilm\film.log'
+            if (Test-Path $filmLog) {
+              if (-not (Select-String -Path $filmLog -Pattern 'direct: staged' -Quiet)) { $problems += 'the external link was never staged as a file' }
+              if (-not (Select-String -Path $filmLog -Pattern 'one: pause pressed=True' -Quiet)) { $problems += 'the external link film never pressed pause' }
+              if (-not (Select-String -Path $filmLog -Pattern 'state=Paused' -Quiet)) { $problems += 'the external link film never held a paused row' }
+              if (-not (Select-String -Path $filmLog -Pattern 'resume pressed=True' -Quiet)) { $problems += 'the external link film never pressed resume' }
+              if (-not (Select-String -Path $filmLog -Pattern 'one: settled' -Quiet)) { $problems += 'the external link film never settled' }
+              if (-not (Select-String -Path $filmLog -Pattern 'one: disk fileSet=yes' -Quiet)) { $problems += 'the external link film left no file on disk' }
+            } else { $problems += 'the external link film wrote no log' }
           }
           if ($problems.Count -gt 0) { throw ("the films did not happen: " + ($problems -join '; ')) }
 

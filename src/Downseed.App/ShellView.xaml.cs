@@ -604,7 +604,7 @@ public sealed partial class ShellView : UserControl
         ToolTipService.SetToolTip(BulkResumeAll, _text["bulk.resumeAll"]);
         ToolTipService.SetToolTip(BulkClearFinished, _text["bulk.clearFinished"]);
         LinkBox.PlaceholderText = _text["paste.placeholder"];
-        ScanButton.Content = _scanning ? _text["paste.scanning"] : _text["paste.scan"];
+        SetScanButton(_scanning ? _text["paste.scanning"] : _text["paste.scan"]);
 
         EmptyTitle.Text = _text["downloads.empty.title"];
         EmptyBody.Text = _text["downloads.empty.body"];
@@ -1148,9 +1148,10 @@ public sealed partial class ShellView : UserControl
             return;
         }
 
-        if (App.FastFlow && _pendingScan is { } waiting)
+        if (_pendingScan is { } waiting)
         {
-            // The press carries the quality: nothing downloads until this press, and this press downloads.
+            // The press carries the quality: nothing downloads until this press, and this press downloads. A staged
+            // result is the same press in both flows - the list was read, and this is the press that starts it.
             var chosen = waiting.Links.FirstOrDefault();
             if (chosen is not null) await StartQualityAsync(waiting, chosen);
             return;
@@ -1166,7 +1167,10 @@ public sealed partial class ShellView : UserControl
             _pendingMark = Resolving.ServerMark(_text.IsArabic, server.Index, server.Count, server.Label));
         try
         {
-            if (await TrySeriesAsync(url)) { EndResolving(); return; }
+            // A file address is not a series and not a page. Walking it as a series fetched the file's own body and
+            // threw it away, which on a six megabyte link is most of a minute spent to learn nothing.
+            var isFileAddress = Gateway.IsFileAddress(url);
+            if (!isFileAddress && await TrySeriesAsync(url)) { EndResolving(); return; }
 
             // The first press lists the qualities and their sizes and stops: the walk belongs to the row that downloads,
             // not to the press, so the person gets the list in two requests instead of nine to fifteen.
@@ -1180,6 +1184,20 @@ public sealed partial class ShellView : UserControl
                 var (title, body) = ScanProblem(outcome);
                 // Only the blocked page offers the press: the other causes have nothing useful to open.
                 await ShowMessageAsync(body, title, outcome.Kind == SiteFailureKind.Refused ? url : null);
+                return;
+            }
+
+            // A pasted address that was already the file has no page to walk and no quality to choose, so there is
+            // no list to show: the row is staged with the address itself in hand, and the next press starts it.
+            // This is the external download - a link from outside the site, downloaded by our own engine.
+            if (IsDirectFile(outcome.Result))
+            {
+                EndResolving();
+                _pendingScan = outcome.Result;
+                ShowPending();
+                Diag.Log("direct: staged tag=" + PageTag(outcome.Result.Links[0].DirectUrl)
+                         + " size=" + outcome.Result.Links[0].SizeBytes
+                         + " button='" + (ScanButton.Content as string ?? "") + "'");
                 return;
             }
 
@@ -1201,19 +1219,7 @@ public sealed partial class ShellView : UserControl
             if (picked is null) { EndResolving(); return; }
             ResumeClock(pending, Resolving.Phase.Extracting);
 
-            // No Url: the row resolves its own link from the page, which is where the walk and its clock live now.
-            // The direct address that was just read is signed and dies, and the engine keeps it out of the queue file.
-            await EnqueueAsync(new DownloadRequest
-            {
-                Url = "",
-                PageUrl = outcome.Result.PageUrl,
-                Title = outcome.Result.Title,
-                Quality = picked.Quality,
-                Referer = picked.Referer,
-                ExpectedSize = picked.SizeBytes,
-                Folder = _settings.Folder,
-                PosterUrl = outcome.Result.Poster,
-            });
+            await EnqueueAsync(RequestFor(outcome.Result, picked));
             LinkBox.Text = "";
             _pastedUrl = null;
         }
@@ -1387,7 +1393,7 @@ public sealed partial class ShellView : UserControl
         _scanning = scanning;
         ScanButton.IsEnabled = !scanning;
         LinkBox.IsEnabled = !scanning;
-        ScanButton.Content = scanning ? _text["paste.scanning"] : _text["paste.scan"];
+        SetScanButton(scanning ? _text["paste.scanning"] : _text["paste.scan"]);
         if (!scanning && _pendingScan is not null) ShowPending();
     }
 
@@ -2504,27 +2510,42 @@ public sealed partial class ShellView : UserControl
         }
     }
 
+    /// <summary>
+    /// A scan result that came back as the file itself: no page was read, so there is nothing to walk and nothing
+    /// to choose. The engine takes a row like this - a direct address and no page - and it is how a link from
+    /// outside the site downloads.
+    /// </summary>
+    private static bool IsDirectFile(ScanResult result) =>
+        result.PageUrl.Length == 0 && result.Links.Count > 0 && result.Links[0].DirectUrl.Length > 0;
+
+    /// <summary>
+    /// The row a scan result asks for, built in one place so the three presses cannot disagree. A page link is
+    /// carried as the page and the row resolves its own file address from it, which is where the walk and its clock
+    /// live; the address that was just read is signed and dies, and the engine keeps it out of the queue file. A
+    /// direct file has no page, so the row carries the address the person handed us and the queue keeps it.
+    /// </summary>
+    private DownloadRequest RequestFor(ScanResult result, QualityLink link) => new()
+    {
+        Url = IsDirectFile(result) ? link.DirectUrl : "",
+        PageUrl = IsDirectFile(result) ? null : result.PageUrl,
+        Title = result.Title,
+        Quality = link.Quality,
+        Referer = link.Referer,
+        ExpectedSize = link.SizeBytes,
+        Folder = _settings.Folder,
+        PosterUrl = result.Poster,
+    };
+
     /// <summary>The press that carries the quality: one button, the recommended quality named on it.</summary>
     private async Task StartQualityAsync(ScanResult result, QualityLink link)
     {
         // The one-press flow is still a press: it goes through the same helper as every other enqueue, so a
         // dedupe onto a restored row is handled the same way instead of being swallowed.
-        Diag.Log("press: fast flow enqueue quality=" + link.Quality);
-        await EnqueueAsync(new DownloadRequest
-        {
-            // The row resolves its own link from the page: the walk happens there, with the clock, not in the press.
-            Url = "",
-            PageUrl = result.PageUrl,
-            Title = result.Title,
-            Quality = link.Quality,
-            Referer = link.Referer,
-            ExpectedSize = link.SizeBytes,
-            Folder = _settings.Folder,
-            PosterUrl = result.Poster,
-        });
+        Diag.Log("press: fast flow enqueue quality=" + link.Quality + " direct=" + IsDirectFile(result));
+        await EnqueueAsync(RequestFor(result, link));
         Diag.Log("fast: started " + link.Quality);
         _pendingScan = null;
-        ScanButton.Content = _text["paste.scan"];
+        SetScanButton(_text["paste.scan"]);
         QualityBox.Visibility = Visibility.Collapsed;
         LinkBox.Text = "";
         _pastedUrl = null;
@@ -2541,7 +2562,10 @@ public sealed partial class ShellView : UserControl
             ? result.Links.FirstOrDefault(l => string.Equals(l.Quality, pick.Chosen, StringComparison.OrdinalIgnoreCase)) ?? result.Links[0]
             : result.Links[0];
         Diag.Log("quality: mode=" + SavedQualityMode + " offered=" + result.Links.Count + " picked=" + (pick.Chosen.Length > 0 ? pick.Chosen : "site-first"));
-        ScanButton.Content = string.Format(_text["fast.download"], best.Quality, Fmt.Size(best.SizeBytes, _text.Language));
+        // A direct file has no quality: the page never named one. The button names the file's own kind instead of
+        // leaving the slot empty and printing a gap between two dots.
+        var label = best.Quality.Length > 0 ? best.Quality : FileKind(best.DirectUrl, result.Title);
+        SetScanButton(string.Format(_text["fast.download"], label, Fmt.Size(best.SizeBytes, _text.Language)));
         QualityBox.Visibility = result.Links.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
         // The list is filled but nothing is chosen on the person's behalf: the primary already carries the
         // first quality, and a pick here is what starts a different one.
@@ -2554,6 +2578,16 @@ public sealed partial class ShellView : UserControl
             QualityBox.SelectedIndex = -1;
         }
         finally { _fillingQualities = false; }
+    }
+
+    /// <summary>
+    /// The button's words and its spoken name are the same words. A name that says «افحص الرابط» over a press that
+    /// downloads is a name that lies to a screen reader, and the name is set once at language load otherwise.
+    /// </summary>
+    private void SetScanButton(string content)
+    {
+        ScanButton.Content = content;
+        AutomationProperties.SetName(ScanButton, content);
     }
 
     /// <summary>Filling the list is not a choice: only a selection the person made starts a download.</summary>
@@ -4476,7 +4510,9 @@ public sealed partial class ShellView : UserControl
         await Task.Delay(400);
         ScanButton_Click(this, new RoutedEventArgs());
 
-        for (var i = 0; i < 120 && !_dialogOpen; i++) await Task.Delay(500);
+        // A picker that will never open must not cost a minute of film: a pasted file address stages its row
+        // instead, and that is a finished scan too.
+        for (var i = 0; i < 120 && !_dialogOpen && _pendingScan is null; i++) await Task.Delay(500);
         if (_dialogOpen)
         {
             // Two pickers, two primary buttons: a series page says «نزّل» and a film's quality picker says
@@ -4484,6 +4520,14 @@ public sealed partial class ShellView : UserControl
             // with nothing pressed, which is exactly what the local film caught.
             var pressed = ClickByNamePrefix(_text["series.downloadNeutral"]) || ClickByNamePrefix(_text["quality.download"]);
             Diag.Log("one: picker press=" + pressed);
+        }
+        else if (_pendingScan is { } staged)
+        {
+            // A file address has nothing to choose, so no picker opens: the button carries the press, and the film
+            // presses the button the way the person would rather than calling the handler behind it.
+            var label = ScanButton.Content as string ?? "";
+            var pressed = ClickElementByName(label);
+            Diag.Log("one: no picker; staged press='" + label + "'=" + pressed + " links=" + staged.Links.Count);
         }
         else
         {
@@ -4505,6 +4549,7 @@ public sealed partial class ShellView : UserControl
             await Task.Delay(500);
             try { await CaptureAsync(Path.Combine(dir, (frame++).ToString("0000") + ".png"), settleMs: 0); }
             catch (Exception ex) { Diag.Log("one: capture failed " + ex.GetType().Name); }
+            if (App.FilmPause) await MaybePauseAndResumeAsync();
             var elapsed = (int)(DateTime.UtcNow - started).TotalSeconds;
             if (tick % 60 != 59 && _rows.Count > 0 && _rows.All(r => r.Row.State is not (DownloadState.Done or DownloadState.Failed or DownloadState.Canceled)))
                 continue;
@@ -4528,6 +4573,46 @@ public sealed partial class ShellView : UserControl
             Diag.Log("one: disk fileSet=" + (string.IsNullOrEmpty(vm.Row.FinalPath) ? "no" : "yes") + " length=" + DiskLength(vm.Row.FinalPath));
         Diag.Log("one: folder=" + _settings.Folder + " files=" + FolderFileCount(_settings.Folder));
         Application.Current.Exit();
+    }
+
+    private bool _filmPaused;
+
+    /// <summary>
+    /// One pause and one resume, pressed on the row's own button so the film shows the two presses a person makes
+    /// rather than a call into the engine behind them. The row's state and bytes either side of it are logged: a
+    /// pause that the picture shows and the numbers do not would be a pause that did not happen.
+    /// </summary>
+    private async Task MaybePauseAndResumeAsync()
+    {
+        if (_filmPaused) return;
+        var vm = _rows.FirstOrDefault(r => r.Row.State == DownloadState.Running && r.Row.BytesDone > 0);
+        if (vm is null) return;
+        _filmPaused = true;
+        var before = vm.Row.BytesDone;
+        var paused = ClickElementByName(_text["row.pause"]);
+        await Task.Delay(2500);
+        var heldAt = vm.Row.BytesDone;
+        var state = vm.Row.State;
+        var resumed = ClickElementByName(_text["row.resume"]);
+        Diag.Log("one: pause pressed=" + paused + " bytes=" + before + " -> state=" + state + " held=" + heldAt
+                 + " resume pressed=" + resumed);
+    }
+
+    /// <summary>
+    /// What to call a file that has no quality: the kind its own address ends with, or its name when the address
+    /// ends with nothing useful. Nothing is invented here - this is the address the person handed us, read back.
+    /// </summary>
+    private static string FileKind(string url, string title)
+    {
+        var path = url.Split('?')[0].Split('#')[0].TrimEnd('/');
+        var dot = path.LastIndexOf('.');
+        var slash = path.LastIndexOf('/');
+        if (dot > slash + 1 && dot < path.Length - 1)
+        {
+            var ext = path[(dot + 1)..];
+            if (ext.Length <= 5 && ext.All(char.IsLetterOrDigit)) return ext.ToUpperInvariant();
+        }
+        return title;
     }
 
     /// <summary>Eight hex characters of the row's page address: enough to tell two subjects apart, not an address.</summary>

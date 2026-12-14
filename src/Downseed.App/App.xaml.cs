@@ -39,6 +39,9 @@ public partial class App : Application
     public static string ShotLanguage { get; private set; } = "ar";
     public static bool PickerDiag { get; private set; }
     public static bool FilmSeries { get; private set; }
+    /// <summary>--film-pause: the film presses pause and then resume on the row once, so the two presses are in the
+    /// picture and not only in the log.</summary>
+    public static bool FilmPause { get; private set; }
 
     /// <summary>One episode, pasted and pressed, then watched until a file is on disk.</summary>
     public static bool FilmOne { get; private set; }
@@ -67,6 +70,7 @@ public partial class App : Application
             if (commandLine[i] == "--probe" && i + 1 < commandLine.Length) ProbeUrl = commandLine[i + 1];
             if (commandLine[i] == "--fast-flow") FastFlow = true;
             if (commandLine[i] == "--picker-diag") PickerDiag = true;
+            if (commandLine[i] == "--film-pause") FilmPause = true;
             if (commandLine[i] == "--film-series" && i + 1 < commandLine.Length)
             {
                 FilmSeries = true;
