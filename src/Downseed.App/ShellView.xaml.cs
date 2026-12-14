@@ -4724,44 +4724,24 @@ public sealed partial class ShellView : UserControl
         await Task.Delay(900);
         await Shot("Ctrl+K, held");
 
-        // The pointer, walked across one row's cards and settled on one: a hover is a response to an arrival, so the
-        // film drives the real pointer rather than setting a flag. The row's own bounds decide where it walks, which
-        // is why this needs no number that was true at another size.
-        var hoverRow = pane.Rows.FirstOrDefault(r => r.Rows.Count > 3);
-        if (hoverRow is not null)
-        {
-            var bounds = view.RowBounds(hoverRow.Title);
-            if (bounds.Width > 0 && bounds.Height > 0)
-            {
-                var hoverHwnd = WinRT.Interop.WindowNative.GetWindowHandle(Host);
-                Native.Foreground(hoverHwnd);
-                await Task.Delay(300);
-                // Right to left, the way the row reads: three cards, then a stop on the fourth.
-                for (var step = 0; step < 4; step++)
-                {
-                    var x = bounds.X + bounds.Width * (0.88 - 0.16 * step);
-                    var y = bounds.Y + bounds.Height * 0.78;
-                    var moved = Native.MovePointer(hoverHwnd, x, y);
-                    await Task.Delay(450);
-                    await Shot("pointer on card " + (step + 1) + " of " + hoverRow.Title + (moved ? "" : " (the move was refused)"));
-                }
-            }
-            else
-            {
-                await Shot("pointer walk skipped: the row has no measured place");
-            }
-        }
+        // No pointer walk in the film: measured twice on this runner (2026-12-15, 1366 and 1024 wide), the pointer
+        // calls succeed and no card lifts in any frame - the pointer never reaches the window on this session, while
+        // the keys do. A hover drawn by setting a flag is a picture of a card, so the hover stays unproven rather
+        // than being filmed as if it worked.
 
         // The keyboard, from the search field onto the chips: Tab is sent as a key, and the frames say where the
         // focus actually landed rather than where it was meant to go.
-        Native.SendTab();
-        await Task.Delay(350);
-        await Shot("Tab once from the search field");
-        Native.SendTab();
-        await Task.Delay(350);
-        await Shot("Tab twice");
-        File.AppendAllText(notes, "focus after two tabs=" + (Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(Root.XamlRoot) is FrameworkElement f
-            ? AutomationProperties.GetName(f) + "|" + f.GetType().Name : "nothing") + Environment.NewLine);
+        // Four Tabs, because the order the chips now live in is search, feed tabs, the row's heading, the row's
+        // chips as one stop. Two presses only reach the tabs, so two would never show the change.
+        for (var tab = 1; tab <= 4; tab++)
+        {
+            Native.SendTab();
+            await Task.Delay(350);
+            await Shot("Tab " + tab + " from the search field");
+            File.AppendAllText(notes, "focus after " + tab + " tab(s)="
+                + (Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(Root.XamlRoot) is FrameworkElement focused
+                    ? AutomationProperties.GetName(focused) + "|" + focused.GetType().Name : "nothing") + Environment.NewLine);
+        }
 
         // A chip press, with the row's cards changing under it. The helper keeps the pair only when the cards really
         // change, so the film never shows a press that did nothing.

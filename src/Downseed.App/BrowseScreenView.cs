@@ -258,26 +258,6 @@ public sealed class BrowseScreenView : UserControl
     /// Brings one row into view. A frame captured at the top of a long feed shows the rows above the one that was
     /// pressed, which is how a pair of frames can show a press and none of its cards.
     /// </summary>
-    /// <summary>
-    /// Where one row sits, in the coordinates of the window's content. The film walks the pointer across a row's
-    /// cards, and it needs the row's real place on screen rather than a number that was true at another size.
-    /// </summary>
-    public Windows.Foundation.Rect RowBounds(string rowTitle)
-    {
-        if (!_rowBlocks.TryGetValue(rowTitle, out var block)) return new Windows.Foundation.Rect(0, 0, 0, 0);
-        try
-        {
-            var at = block.TransformToVisual(null).TransformPoint(new Windows.Foundation.Point(0, 0));
-            var width = block is FrameworkElement sized ? sized.ActualWidth : 0;
-            var height = block is FrameworkElement sized2 ? sized2.ActualHeight : 0;
-            return new Windows.Foundation.Rect((float)at.X, (float)at.Y, (float)width, (float)height);
-        }
-        catch (Exception)
-        {
-            return new Windows.Foundation.Rect(0, 0, 0, 0);
-        }
-    }
-
     public void BringRowIntoView(string rowTitle)
     {
         if (!_rowBlocks.TryGetValue(rowTitle, out var block)) return;
