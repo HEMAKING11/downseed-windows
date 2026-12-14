@@ -81,6 +81,33 @@ The 195–235 MB is the price of self-contained: .NET 8, the Windows App SDK and
 install never asks for a runtime first. A framework-dependent build would be 29 MB installed but needs the
 .NET and Windows App SDK runtimes present, which is the prerequisite step this installer exists to avoid.
 
+## The machine-learning runtimes the package build leaves out
+
+Windows App SDK 2.7.2 pulls `Microsoft.Windows.AI.MachineLearning`, and that package brings `onnxruntime.dll`
+and `DirectML.dll`: 40.3 MB of native inference engines. Nothing in Downseed uses them.
+
+- No match for `onnx`, `directml`, `Windows.AI`, `MachineLearning` or `SemanticSearch` anywhere in `src/`,
+  `tests/` or `tools/`.
+- The only `PackageReference`s are `Microsoft.WindowsAppSDK`, `Microsoft.Windows.SDK.BuildTools` and
+  `SixLabors.ImageSharp` (`src/Downseed.App/Downseed.App.csproj:24-26`) and `AngleSharp`
+  (`src/Downseed.Site/Downseed.Site.csproj:8`).
+- Every P/Invoke in the app is `user32.dll` (`src/Downseed.App/Native.cs:16-30`).
+- The repo carries no model files: no `*.onnx`, no `*.ort`.
+
+They arrive because the Windows App SDK ships them, and the app's embedded manifest registers their WinRT
+activatable classes. A registration loads a DLL only when something activates that class, and nothing in
+Downseed does. So the `package` job deletes the two DLLs from the published folder before zipping; that is
+where the 40.3 MB between the two builds comes from, and the install sizes agree (235.4 MB against 195.1 MB).
+
+What stays: 5.2 MB of the Windows App SDK's own AI plumbing, 24 files including `Microsoft.ML.OnnxRuntime.dll`
+and the `Microsoft.Windows.AI.*` DLLs, in both builds. Removing those one by one would risk the SDK's
+activation manifest for a few megabytes, so they stay.
+
+**The warning that goes with it:** a future feature that uses Windows App SDK AI, OCR through
+`Microsoft.Windows.AI.Imaging.TextRecognizer` for instance, would work in the `build` output and fail in the
+`package` output. If that happens, that feature's job is to bring `onnxruntime.dll` and `DirectML.dll` back
+into the distribution build, not to keep quiet about it.
+
 ## What a first-time Windows user sees
 
 The file is unsigned, so Windows has no publisher to show.
