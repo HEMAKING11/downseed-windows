@@ -490,12 +490,11 @@ public sealed partial class ShellView : UserControl
         // The whole queue in one line: what is left, how fast, how long, and how far along - the question a queue
         // exists to answer. With nothing moving it falls back to the count, which is all there is to say.
         var totals = QueueMath.Of(_rows.Select(r => r.Row));
-        PageSummary.Text = totals.HasWork
-            ? _text.QueueLine(totals)
-            : _text.DownloadCount(total);
-        AutomationProperties.SetName(PageSummary, PageSummary.Text);
+        PaintQueueLine(totals.HasWork
+            ? _text.QueuePieces(totals)
+            : new[] { new QueuePiece(_text.DownloadCount(total)) });
 
-        SidebarStats.Text = FreeSpaceText();
+        PaintFreeSpace();
         UpdateBulkActions();
 
         // The queue's two facts on the sidebar: how many rows are waiting, and whether one is moving now.
@@ -540,7 +539,75 @@ public sealed partial class ShellView : UserControl
         }
     }
 
-    private string FreeSpaceText()
+    /// <summary>
+    /// The queue line, drawn as the pieces it is made of. A size is a number and a Latin unit, and an Arabic
+    /// paragraph pushes a Latin run past everything before it when the whole line is one string: the unit ended up
+    /// at the far end of the line, away from its number. Each piece is its own element, the numeric ones are pinned
+    /// left to right, and the sentence a screen reader reads is built from the same pieces.
+    /// </summary>
+    private void PaintQueueLine(IReadOnlyList<QueuePiece> pieces)
+    {
+        PageSummaryRow.Children.Clear();
+        for (var i = 0; i < pieces.Count; i++)
+        {
+            var piece = pieces[i];
+            if (i > 0 && !piece.Glue) PageSummaryRow.Children.Add(new TextBlock
+            {
+                Text = "·",
+                FontSize = 12,
+                Foreground = (Brush)Application.Current.Resources["TextMuted"],
+                Margin = new Thickness(6, 0, 6, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+            });
+            PageSummaryRow.Children.Add(new TextBlock
+            {
+                Text = piece.Text,
+                FontSize = 12,
+                Foreground = (Brush)Application.Current.Resources["TextSecondary"],
+                VerticalAlignment = VerticalAlignment.Center,
+                FlowDirection = piece.Pinned ? FlowDirection.LeftToRight : FlowDirection.RightToLeft,
+                Margin = piece.Glue ? new Thickness(4, 0, 0, 0) : new Thickness(0),
+            });
+        }
+        var line = string.Join(" · ", pieces.Select(p => p.Text));
+        AutomationProperties.SetName(PageSummaryRow, line);
+    }
+
+    /// <summary>
+    /// The free space, drawn as the two things it is: the catalogue's words and the number with its unit. The value
+    /// is its own element pinned left to right, because in one Arabic string the paragraph put the unit on the far
+    /// side of the number and the sidebar read «GB 24.7». The catalogue still owns the sentence; this only decides
+    /// where the value sits inside it, which is before the word in English and after it in Arabic.
+    /// </summary>
+    private void PaintFreeSpace()
+    {
+        var free = FreeSpaceValue();
+        var template = _text["sidebar.free"];
+        var words = template.Replace("{0}", "").Trim();
+        SidebarStatsRow.Children.Clear();
+        var word = new TextBlock { Text = words, FontSize = 11, Foreground = (Brush)Application.Current.Resources["TextMuted"] };
+        var value = new TextBlock
+        {
+            Text = free,
+            FontSize = 11,
+            Foreground = (Brush)Application.Current.Resources["TextMuted"],
+            FlowDirection = FlowDirection.LeftToRight,
+        };
+        if (_text.IsArabic)
+        {
+            SidebarStatsRow.Children.Add(word);
+            SidebarStatsRow.Children.Add(value);
+        }
+        else
+        {
+            SidebarStatsRow.Children.Add(value);
+            SidebarStatsRow.Children.Add(word);
+        }
+        SidebarStatsRow.Visibility = free.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        AutomationProperties.SetName(SidebarStatsRow, free.Length > 0 ? template.Replace("{0}", free) : "");
+    }
+
+    private string FreeSpaceValue()
     {
         try
         {
@@ -548,8 +615,7 @@ public sealed partial class ShellView : UserControl
             if (string.IsNullOrEmpty(root)) return "";
             var drive = new DriveInfo(root);
             if (!drive.IsReady) return "";
-            var free = Fmt.Size(drive.AvailableFreeSpace, _text.Language);
-            return string.Format(_text["sidebar.free"], free);
+            return Fmt.Size(drive.AvailableFreeSpace, _text.Language);
         }
         catch
         {
@@ -3782,7 +3848,7 @@ public sealed partial class ShellView : UserControl
         var words = compact ? Visibility.Collapsed : Visibility.Visible;
         SidebarBrand.Visibility = words;
         SidebarTagline.Visibility = words;
-        SidebarStats.Visibility = words;
+        SidebarStatsRow.Visibility = words;
         SidebarFooter.Visibility = words;
         foreach (var label in new[] { NavHomeText, NavFilmsText, NavSeriesText, NavCategoriesText,
                                       NavDownloadsText, NavLibraryText, NavSettingsText })
@@ -4309,7 +4375,7 @@ public sealed partial class ShellView : UserControl
         _rows.Clear();
         SeedStates();
         await Task.Delay(900);
-        await CaptureAsync(Path.Combine(dir, "07-downloads-en-states.png"));
+        await CaptureAsync(Path.Combine(dir, "06b-downloads-en-states.png"));
         _rows.Clear();
         RefreshEmptyState();
 

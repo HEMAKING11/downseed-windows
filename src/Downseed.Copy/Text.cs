@@ -10,6 +10,12 @@ public enum UiLanguage
     English,
 }
 
+/// <summary>
+/// One piece of a composed line. <see cref="Pinned"/> says the piece is a number with a Latin unit and must be drawn
+/// left to right whatever the paragraph is doing; <see cref="Glue"/> says it belongs to the piece before it.
+/// </summary>
+public readonly record struct QueuePiece(string Text, bool Pinned = false, bool Glue = false);
+
 /// <summary>All shell copy. Arabic is the default; English is a full second set, never a machine translation of a status line.</summary>
 public sealed partial class Text
 {
@@ -48,27 +54,36 @@ public sealed partial class Text
     /// of the known total is behind it. Each piece is left out when it is not true - a line that says "0 bytes left"
     /// beside a running download is worse than a shorter line.
     /// </summary>
-    public string QueueLine(QueueTotals t)
+    /// <summary>
+    /// The queue line as the elements it is drawn from. Each piece is one text run, and a piece that is a number
+    /// with a Latin unit is pinned left to right, because an Arabic sentence reorders a Latin run that stands on
+    /// its own: the size came out as «GB 24.9» and its unit was pushed to the far end of the line. A bidi mark does
+    /// not fix it here - this renderer does not honour LRI/PDI, measured on a still from a build that carried them -
+    /// so the number and its unit are one element that the paragraph cannot reorder.
+    /// <see cref="Glue"/> means the piece belongs to the one before it and takes no separator.
+    /// </summary>
+    public IReadOnlyList<QueuePiece> QueuePieces(QueueTotals t)
     {
-        var parts = new List<string>();
-        if (t.Active > 0 || t.Waiting > 0)
-        {
-            // Both halves of this line are numbers now: the running count used to be words («اتنين شغالين») beside a
-            // waiting count in digits («2 في الانتظار»), so the same line was written two ways.
-            var active = t.Active > 0 ? QueueCount(t.Active) : "";
-            var waiting = t.Waiting > 0 ? t.Waiting.ToString(CultureInfo.InvariantCulture) + (IsArabic ? " في الانتظار" : " waiting") : "";
-            parts.Add(active.Length > 0 && waiting.Length > 0 ? active + " · " + waiting : active + waiting);
-        }
+        var parts = new List<QueuePiece>();
+        // Both halves of this line are numbers: the running count used to be words («اتنين شغالين») beside a waiting
+        // count in digits («2 في الانتظار»), so the same line was written two ways.
+        if (t.Active > 0) parts.Add(new QueuePiece(QueueCount(t.Active)));
+        if (t.Waiting > 0) parts.Add(new QueuePiece(t.Waiting.ToString(CultureInfo.InvariantCulture) + (IsArabic ? " في الانتظار" : " waiting")));
         // Five pieces, and each one earns its place: what is moving, what is waiting, what is left, how fast, how
-        // long. The percent is not one of them - every row already carries its own, and six pieces on the busiest
-        // line on the screen is one too many. The size says «الباقي» and the clock says nothing, so the word is
-        // said once.
+        // long. The percent is not one of them - every row already carries its own. The size says «الباقي» and the
+        // clock says nothing, so the word is said once.
         if (t.RemainingBytes > 0)
-            parts.Add((IsArabic ? "الباقي " : "") + Fmt.Size(t.RemainingBytes, Language) + (IsArabic ? "" : " left"));
-        if (t.SpeedBytesPerSecond > 0) parts.Add(Fmt.Speed(t.SpeedBytesPerSecond, Language));
-        if (t.TimeLeft is { } left && left.TotalSeconds >= 1) parts.Add(Fmt.Clock(left));
-        return string.Join(" · ", parts);
+        {
+            if (IsArabic) parts.Add(new QueuePiece("الباقي"));
+            parts.Add(new QueuePiece(Fmt.Size(t.RemainingBytes, Language) + (IsArabic ? "" : " left"), Pinned: true, Glue: IsArabic));
+        }
+        if (t.SpeedBytesPerSecond > 0) parts.Add(new QueuePiece(Fmt.Speed(t.SpeedBytesPerSecond, Language), Pinned: true));
+        if (t.TimeLeft is { } left && left.TotalSeconds >= 1) parts.Add(new QueuePiece(Fmt.Clock(left), Pinned: true));
+        return parts;
     }
+
+    /// <summary>The same line as one string: the name a screen reader reads, built from the pieces it draws.</summary>
+    public string QueueLine(QueueTotals t) => string.Join(" · ", QueuePieces(t).Select(p => p.Text));
 
     public string ActiveCount(int count, long bytesPerSecond)
     {
@@ -776,14 +791,14 @@ public static class Fmt
     public static string Size(long bytes, UiLanguage lang)
     {
         if (bytes <= 0) return "—";
-        return Token(Split(bytes), lang);
+        return Split(bytes);
     }
 
     /// <summary>The rate, unit and slash together: «12.0 MB/s».</summary>
     public static string Speed(double bytesPerSecond, UiLanguage lang)
     {
         if (bytesPerSecond < 1) return "";
-        return Token(Split((long)bytesPerSecond) + "/s", lang);
+        return Split((long)bytesPerSecond) + "/s";
     }
 
     /// <summary>
@@ -802,16 +817,9 @@ public static class Fmt
         return num + " " + unit;
     }
 
-    /// <summary>
-    /// In an Arabic line the whole token is isolated (LRI … PDI), number and unit together. Isolating the number
-    /// alone is what let the two come apart: the unit sat outside the isolate as its own left-to-right run, so an
-    /// RTL line placed it on the far side of the number and then further left than the pieces after it. On the
-    /// queue line the size read «… الباقي 2.1 · 2:55 … · GB» with its GB stranded at the far end of the line, and
-    /// the free-space line read «GB 24.9». One isolate around «2.1 GB» keeps the pair reading as one size. A
-    /// left-to-right line has no such reordering and gets no marks.
-    /// </summary>
-    private static string Token(string body, UiLanguage lang)
-        => lang == UiLanguage.Arabic ? "\u2066" + body + "\u2069" : body;
+    // This renderer does not honour bidi isolates: a build carrying LRI/PDI around the size drew the same pixels
+    // as one carrying none, so the mark was dead weight. A size is kept together by being its own element pinned
+    // left to right (QueuePiece.Pinned, and the row cells that already read correctly), never by a mark.
 
     public static string Eta(TimeSpan? remaining, UiLanguage lang)
     {
@@ -834,13 +842,10 @@ public static class Fmt
     }
 
     /// <summary>
-    /// A percentage, Western digits in both languages. In an Arabic line the whole token is isolated (LRI … PDI):
-    /// a bare "83%" after an Arabic word let the sign jump to the far side of the digits, so one row read «%83»
-    /// while a row that held nothing but the number read «62%». The same marks <see cref="Size"/> already carries.
+    /// A percentage, Western digits in both languages. A bare "83%" after an Arabic word let the sign jump to the
+    /// far side of the digits, so one row read «%83» while a row that held nothing but the number read «62%»; the
+    /// fix is that the number is its own element pinned left to right, not a mark inside the string.
     /// </summary>
-    public static string Percent(double progress01, bool isolate = false)
-    {
-        var text = ((int)Math.Round(Math.Clamp(progress01, 0, 1) * 100, MidpointRounding.AwayFromZero)).ToString(Inv) + "%";
-        return isolate ? "\u2066" + text + "\u2069" : text;
-    }
+    public static string Percent(double progress01)
+        => ((int)Math.Round(Math.Clamp(progress01, 0, 1) * 100, MidpointRounding.AwayFromZero)).ToString(Inv) + "%";
 }

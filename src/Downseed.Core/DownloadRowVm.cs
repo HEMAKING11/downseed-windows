@@ -198,7 +198,7 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     /// <summary>The bar's own fraction, 0..1, with no NaN and no rounding.</summary>
     public double BarFraction => double.IsNaN(_row.Progress) ? 0 : Math.Clamp(_row.Progress, 0, 1);
 
-    public string PercentText => double.IsNaN(_row.Progress) ? "" : Fmt.Percent(_row.Progress, _text.IsArabic);
+    public string PercentText => double.IsNaN(_row.Progress) ? "" : Fmt.Percent(_row.Progress);
 
     public string SpeedText => _row.State == DownloadState.Running && _row.BytesPerSecond >= 1
         ? string.Format(_text["speed.perSecond"], Fmt.Speed(_row.BytesPerSecond, _text.Language))
@@ -562,16 +562,16 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         _row.SizeKnown && !double.IsNaN(_row.Progress) && !FileGone
         // A stopped row counts down what is left instead of reporting a position nothing is moving from: "2%" on a
         // frozen row reads like a stuck download, "17% left" reads like a distance. The number and its sign are one
-        // token (Fmt.Percent isolates them) and the word is a separate element: in one string the Arabic word let the
+        // element pinned left to right and the word is a separate element: in one string the Arabic word let the
         // sign jump to the far side of the digits and the row read «%83» while the next row read «62%».
         && _row.State is DownloadState.Paused or DownloadState.Pausing && _row.ReasonCode == "user_pause"
             ? _text.IsArabic
-                ? Fmt.Percent(Math.Max(0, 100 - _row.Progress * 100) / 100.0, true)
+                ? Fmt.Percent(Math.Max(0, 100 - _row.Progress * 100) / 100.0)
                 : Fmt.Percent(Math.Max(0, 100 - _row.Progress * 100) / 100.0) + " " + RemainingWordAfter
         // A finished row says it finished and how big it is; a percentage next to "اكتمل 21:04" is noise.
         : _row.SizeKnown && !double.IsNaN(_row.Progress) && !FileGone
           && _row.State is not (DownloadState.Verifying or DownloadState.Queued or DownloadState.Canceled or DownloadState.Done or DownloadState.Failed)
-            ? Fmt.Percent(_row.Progress, _text.IsArabic)
+            ? Fmt.Percent(_row.Progress)
             : "";
 
     /// <summary>The word that says the number is a distance left, drawn in its own element beside the number.</summary>
@@ -689,7 +689,7 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
             if (_row.State == DownloadState.Verifying) return "";
             if (_row.State == DownloadState.Done) return Fmt.Size(_row.TotalBytes, _text.Language);
             var parts = new List<string>();
-            if (_row.SizeKnown && !double.IsNaN(_row.Progress)) parts.Add(Fmt.Percent(_row.Progress, _text.IsArabic));
+            if (_row.SizeKnown && !double.IsNaN(_row.Progress)) parts.Add(Fmt.Percent(_row.Progress));
             var speed = SpeedText;
             if (speed.Length > 0) parts.Add(speed);
             var eta = EtaText;

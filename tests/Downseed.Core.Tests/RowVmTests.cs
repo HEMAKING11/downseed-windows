@@ -24,18 +24,28 @@ public class FormatTests
         => Assert.Equal("450 MB", Fmt.Size(471859200L, UiLanguage.English));
 
     [Fact]
-    public void AnArabicSizeKeepsItsUnitWithItsNumber()
+    public void AnArabicSizeIsOneElementPinnedLeftToRight()
     {
         // HIS INSTRUCTION, 30 Nov 2026 (Latin units) decides what the unit says; this decides where it sits.
-        // The isolate used to cover the number alone, so the unit became its own left-to-right run and an RTL
-        // line put it on the far side of the number - «GB 24.9» in the sidebar, and on the queue line a size
-        // reading «… الباقي 2.1 · 2:55 … · GB» with its GB stranded at the far end. One isolate over both keeps
-        // the pair together, so this asserts the whole token and not just the unit inside it.
-        Assert.Equal("\u2066" + "450 MB" + "\u2069", Fmt.Size(471859200L, UiLanguage.Arabic));
-        Assert.Equal("\u2066" + "12.0 MB/s" + "\u2069", Fmt.Speed(12_600_000, UiLanguage.Arabic));
-        // A left-to-right line has no reordering to guard against, so it gets no marks.
-        Assert.Equal("450 MB", Fmt.Size(471859200L, UiLanguage.English));
-        Assert.Equal("12.0 MB/s", Fmt.Speed(12_600_000, UiLanguage.English));
+        // A bidi mark does not do it here: a build carrying LRI/PDI around the size drew exactly the pixels of a
+        // build carrying none, and the Arabic queue line still read «… الباقي 2.1 · 2:55 · GB» with its unit at the
+        // far end. So the number and its unit are one element the paragraph cannot reorder, and this asserts that
+        // structure rather than a string nobody renders.
+        var text = new Text(UiLanguage.Arabic);
+        var totals = new QueueTotals(RemainingBytes: 2_254_857_830, SpeedBytesPerSecond: 12_600_000,
+            TimeLeft: TimeSpan.FromSeconds(175), Percent: 0.62, Active: 2, Waiting: 2, Done: 0);
+        var pieces = text.QueuePieces(totals);
+
+        var size = Assert.Single(pieces, p => p.Text.Contains("GB"));
+        Assert.Equal("2.1 GB", size.Text);   // the number and its unit, nothing between them
+        Assert.True(size.Pinned);            // drawn left to right whatever the paragraph is doing
+        Assert.True(size.Glue);              // and attached to the word, which is its own element
+        Assert.Contains(pieces, p => p.Text == "الباقي" && !p.Pinned);
+        Assert.Equal("2.1 GB", Fmt.Size(2_254_857_830, UiLanguage.Arabic));
+        Assert.Equal("12.0 MB/s", Fmt.Speed(12_600_000, UiLanguage.Arabic));
+        // No mark is left anywhere in the line to look like it is holding the pair together: the renderer ignores
+        // bidi isolates, so a mark here would be dead weight that reads as a fix.
+        Assert.All(pieces, p => Assert.False(p.Text.Contains('\u2066') || p.Text.Contains('\u2069'), p.Text));
     }
 
     [Fact]
@@ -121,9 +131,11 @@ public class RowVmTests
     {
         var row = Row(DownloadState.Paused, progress: 0.174) with { ReasonCode = "user_pause", StatusKey = "paused" };
         var vm = new DownloadRowVm(row, new Text(UiLanguage.Arabic));
-        // «باقي» then the token: the token is isolated so the sign cannot jump to the far side of the digits in an
-        // RTL line, which is what made one row read «%83» and the next «62%».
-        Assert.Equal("\u206683%\u2069", vm.PercentOrEmpty);
+        // «باقي» then the number with its sign: the number is its own element pinned left to right, so the sign
+        // cannot jump to the far side of the digits in an RTL line - which is what made one row read «%83» and the
+        // next «62%». The mark this used to assert is gone: the renderer ignores bidi isolates, so the element is
+        // what holds the pair together now.
+        Assert.Equal("83%", vm.PercentOrEmpty);
         Assert.Equal("باقي", vm.PercentWord);
         var en = new DownloadRowVm(row, new Text(UiLanguage.English));
         Assert.Equal("83% left", en.PercentOrEmpty);

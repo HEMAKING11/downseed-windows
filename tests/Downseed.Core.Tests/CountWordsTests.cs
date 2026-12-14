@@ -54,9 +54,8 @@ public class CountWordsTests
     {
         // HIS INSTRUCTION, 30 Nov 2026: units stay Latin in Arabic screens too (MB, GB, MB/s).
         Assert.Contains("MB", Ar.ActiveCount(1, 12_600_000));
-        // The same instruction covers the rate: "/s", never "/ث". In Arabic the whole token sits inside one
-        // isolate so the unit cannot come away from its number, so the line ends with the mark that closes it.
-        Assert.EndsWith("/s\u2069", Ar.ActiveCount(1, 12_600_000));
+        // The same instruction covers the rate: "/s", never "/ث".
+        Assert.EndsWith("/s", Ar.ActiveCount(1, 12_600_000));
         Assert.EndsWith("/s", En.ActiveCount(2, 12_600_000));
     }
 }

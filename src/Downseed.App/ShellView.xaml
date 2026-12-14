@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <UserControl
     x:Class="Downseed.App.ShellView"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -97,7 +97,12 @@
               </StackPanel>
             </Button>
             <Border Height="1" Background="{StaticResource Line}" Margin="0,6,0,6" />
-            <TextBlock x:Name="SidebarStats" FontSize="11" Foreground="{StaticResource TextMuted}" />
+            <!-- The free space is a word and a value, and the value is its own element pinned left to right: in
+                 one string an Arabic paragraph put the unit on the far side of the number («GB 24.7»). -->
+            <StackPanel x:Name="SidebarStatsRow" Orientation="Horizontal" Spacing="4">
+              <TextBlock x:Name="SidebarStatsWord" FontSize="11" Foreground="{StaticResource TextMuted}" />
+              <TextBlock x:Name="SidebarStatsValue" FontSize="11" Foreground="{StaticResource TextMuted}" FlowDirection="LeftToRight" />
+            </StackPanel>
             <TextBlock x:Name="SidebarFooter" FontSize="11" Foreground="{StaticResource TextMuted}" />
           </StackPanel>
         </Grid>
@@ -131,7 +136,9 @@
               </Grid.ColumnDefinitions>
               <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
                 <TextBlock x:Name="DownloadsTitle" FontSize="20" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center" />
-                <TextBlock x:Name="PageSummary" FontSize="12" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" />
+                <!-- The queue line is drawn as pieces, not as one string: a size is a number and a Latin unit, and
+                     in one Arabic string the paragraph pushes the unit past the number. See QueuePieces. -->
+                <StackPanel x:Name="PageSummaryRow" Orientation="Horizontal" VerticalAlignment="Center" />
               </StackPanel>
               <!-- The whole queue's three commands, quiet text beside the title: they are about every row at once,
                    so they belong to the list rather than to any one row's menu. -->
