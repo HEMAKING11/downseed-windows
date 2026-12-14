@@ -31,6 +31,45 @@ public sealed class IntegrityVerdictTests
     }
 
     [Fact]
+    public async Task A_readback_that_keeps_disagreeing_counts_up_and_then_stops_at_the_folder()
+    {
+        // Three endings, each with its own evidence: the first failure pauses and waits for the person, the second
+        // starts the file again by itself, the third stops the row and points at the folder. The comparison's answer
+        // comes from the seam in memory, because what is proved is the decision and not that a disk can corrupt a file.
+        // The whole test is on a 30-second budget, so a wrong ending fails with the row's own state instead of hanging.
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+        var body = TestMedia.Mp4(mediaBytes: 512 * 1024);
+        await using var server = new FakeFileServer(body);
+        var folder = TestFolders.New("integrity-readback");
+        var queue = Path.Combine(folder, "queue.json");
+        await using var manager = new DownloadManager(new EngineSettings { Folder = folder, QueueFile = queue }, queue);
+        int calls = 0;
+        manager.BeforeReadbackSeam = job => { calls++; return false; };   // the comparison's answer: not a match
+        await manager.StartAsync();
+
+        var row = await manager.AddAsync(new DownloadRequest { Url = server.UrlFor("film.mp4"), Title = "film.mp4", Folder = folder });
+
+        // Ending one: counted, paused, waiting for the person.
+        var first = await WaitFor(manager, row.Id, r => r.ReasonCode == "readback_mismatch", deadline);
+        Assert.Equal(DownloadState.Paused, first.State);
+        Assert.Equal(1, calls);
+
+        // Ending two: the second failure does not ask, it starts the file again from zero by itself.
+        await manager.ResumeAsync(row.Id);
+        var second = await WaitFor(manager, row.Id, r => r.ReasonCode == "readback_failed_twice", deadline);
+        Assert.Equal(DownloadState.Paused, second.State);
+
+        // Ending three: nobody pressed anything, and the row stopped and named the folder to change.
+        var third = await WaitFor(manager, row.Id, r => r.ReasonCode == "readback_failed_thrice", deadline);
+        Assert.Equal(DownloadState.Paused, third.State);
+        Assert.Contains("فولدر تاني", third.ReasonArabic);
+        Assert.Empty(third.NoteValues);
+        Assert.DoesNotContain("{", third.ReasonArabic);
+        Assert.True(calls >= 3, "the readback was not reached once per ending: " + calls);
+        manager.BeforeReadbackSeam = null;
+    }
+
+    [Fact]
     public async Task The_readback_seam_is_actually_reached()
     {
         var body = TestMedia.Mp4(mediaBytes: 512 * 1024);
