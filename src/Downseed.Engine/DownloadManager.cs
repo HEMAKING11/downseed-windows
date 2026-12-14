@@ -966,10 +966,11 @@ public sealed class DownloadManager : IDownloadEngine
             {
                 // The bytes are still there, so say that the file could not be removed rather than pretending it
                 // was: the next run overwrites it from the start anyway.
-                job.SetNote("part_delete_failed", Arabic.Say("part_delete_failed", ("why", e.Message)));
+                job.SetNote("part_delete_failed", Arabic.Say("part_delete_failed", ("why", e.Message), ("folder", job.DestDir)));
                 job.NoteWhy = e.Message;
                 Notify(job);
-                return new RestartResult(false, "part_delete_failed", Arabic.Sentence("part_delete_failed"), false, e.GetType().Name);
+                return new RestartResult(false, "part_delete_failed",
+                    Arabic.Sentence("part_delete_failed", ("why", e.Message), ("folder", job.DestDir)), false, e.GetType().Name);
             }
             Diag(job, "retarget", "restart: started over, the bytes on the disk were removed");
             Notify(job);
@@ -1230,7 +1231,7 @@ public sealed class DownloadManager : IDownloadEngine
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             // Surfaced, not swallowed: the person can delete it, but only if he is told it is there.
-                job.SetNote("part_delete_failed", Arabic.Say("part_delete_failed", ("why", e.Message)));
+                job.SetNote("part_delete_failed", Arabic.Say("part_delete_failed", ("why", e.Message), ("folder", job.DestDir)));
                 job.NoteWhy = e.Message;
             Notify(job);
         }
@@ -2490,10 +2491,18 @@ public sealed class DownloadManager : IDownloadEngine
     }
 
     /// <summary>Read the assembled file once and compare each chunk with the hash kept while it was written.</summary>
-    private static async Task<bool?> ReadbackAsync(Job job, CancellationToken ct)
+    /// <summary>
+    /// A test hook for the readback. A disk that writes bytes back differently from what it took cannot be arranged on
+    /// a CI machine, and the row's ending for it - one failure, two, then a stop that points at the folder - is the
+    /// thing being proved: this runs where the readback runs.
+    /// </summary>
+    internal Action<Job>? BeforeReadback { get; set; }
+
+    private async Task<bool?> ReadbackAsync(Job job, CancellationToken ct)
     {
         List<Chunk> chunks;
         lock (job.Sync) chunks = job.Chunks.ToList();
+        BeforeReadback?.Invoke(job);
         await using var fs = new FileStream(job.PartPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 1 << 20, FileOptions.Asynchronous);
         var buffer = new byte[1 << 20];
         foreach (var chunk in chunks)
@@ -2855,6 +2864,38 @@ public sealed class DownloadManager : IDownloadEngine
         if (e is BadCopyException bad)
         {
             job.GateFails++;
+            // A readback that disagrees with what was written is not a copy the site sent wrong: it is the bytes as they
+            // landed, and the same press that fixes a bad download cannot fix a disk that writes them back differently.
+            // So it is counted. One is a bad write; the second says so and starts the file again without waiting for a
+            // press; the third stops the row and points at the folder, because that is the thing left to change.
+            if (bad.Code == "readback_mismatch")
+            {
+                job.ReadbackFails++;
+                if (job.ReadbackFails >= 3)
+                {
+                    job.State = DownloadState.Paused;
+                    job.FolderBlocked = true;
+                    job.UserPaused = false;
+                    job.AutoAt = default;
+                    job.RetryAt = default;
+                    job.SetNote("readback_failed_thrice", Arabic.Say("readback_failed_thrice", ("folder", job.DestDir)));
+                    job.NoteWhy = e.Why;
+                    Diag(job, "gave-up", "the readback disagreed with the bytes written three times; the folder is the suspect");
+                    Notify(job);
+                    SaveNow(flush: true);
+                    return;
+                }
+                var readbackCode = job.ReadbackFails == 1 ? "readback_mismatch" : "readback_failed_twice";
+                job.State = DownloadState.Paused;
+                job.NoteWhy = e.Why;
+                job.SetNote(readbackCode);
+                job.AutoAt = default;
+                job.UserPaused = false;
+                Diag(job, "gate", "readback disagreed with the bytes written, " + job.ReadbackFails + " time(s)");
+                Notify(job);
+                SaveNow(flush: true);
+                return;
+            }
             job.State = DownloadState.Paused;
             // The cause and the folder stay on the job for the log; the sentence no longer carries them, so the row
             // publishes no values for it. A value the sentence has no place for is a value a window cannot use.

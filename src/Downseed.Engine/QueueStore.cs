@@ -71,6 +71,8 @@ internal sealed class QueueStore
         public int LinkPasses { get; set; }
         public int RangeLostStops { get; set; }
         public int GateFails { get; set; }
+        /// <summary>Readbacks that came back wrong. Absent in a queue written by an older build, and absent reads as zero.</summary>
+        public int ReadbackFails { get; set; }
         public int BusyAttempt { get; set; }
         public int BusyStops { get; set; }
         public int ZeroByteAttempts { get; set; }
@@ -217,6 +219,7 @@ internal sealed class QueueStore
                     LinkPasses = j.LinkPasses,
                     RangeLostStops = j.RangeLostStops,
                     GateFails = j.GateFails,
+                    ReadbackFails = j.ReadbackFails,
                     BusyAttempt = j.BusyAttempt,
                     BusyStops = j.BusyStops,
                     ZeroByteAttempts = j.ZeroByteAttempts,

@@ -209,6 +209,11 @@ internal sealed class Job
     /// <summary>How far the server's length was from the page's listing, when it was outside the tolerance.</summary>
     public long SizeGap { get; set; }
     public int GateFails { get; set; }
+    /// <summary>
+    /// Readbacks of this row that came back different from what was written. One is a bad write; two in a row is a
+    /// place the app should stop writing to and say so, instead of offering the person the same press again.
+    /// </summary>
+    public int ReadbackFails { get; set; }
 
     public string PartPath { get; set; } = "";
     public string FinalPath { get; set; } = "";
