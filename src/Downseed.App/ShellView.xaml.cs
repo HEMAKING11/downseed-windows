@@ -603,6 +603,7 @@ public sealed partial class ShellView : UserControl
         SettingsQualityLabel.Text = _text["settings.qualityMode"];
         SettingsConnectionsLabel.Text = _text["settings.connections"];
         SettingsAppliesNote.Text = _text["settings.appliesNext"];
+        SettingsConnectionsNote.Text = _text["settings.connectionsNote"];
         FillQualityModeBox();
         AutomationProperties.SetName(QualityModeBox, _text["settings.qualityMode"]);
         AutomationProperties.SetName(ConnectionsBox, _text["settings.connections"]);

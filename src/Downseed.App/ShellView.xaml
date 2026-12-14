@@ -485,6 +485,9 @@
                 <StackPanel Spacing="4">
                   <TextBlock x:Name="SettingsConnectionsLabel" FontSize="12" Foreground="{StaticResource TextSecondary}" />
                   <NumberBox x:Name="ConnectionsBox" AutomationProperties.Name="عدد الاتصالات للملف الواحد" FontFamily="Segoe UI Variable Text, Segoe UI" Minimum="1" Maximum="4" SpinButtonPlacementMode="Compact" Width="140" HorizontalAlignment="Left" ValueChanged="AdvancedSetting_Changed" />
+                  <!-- What the number actually does: it is a starting point the engine raises and lowers, and a person
+                       who chose four and sees eight running reads that as a bug unless the line says so. -->
+                  <TextBlock x:Name="SettingsConnectionsNote" FontSize="11" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" />
                   <TextBlock x:Name="SettingsAppliesNote" FontSize="11" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" />
                 </StackPanel>
                 <TextBlock x:Name="SavedNote" FontSize="12" Foreground="{StaticResource TextSecondary}" Visibility="Collapsed" TextWrapping="Wrap" />
