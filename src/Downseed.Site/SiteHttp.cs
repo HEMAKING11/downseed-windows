@@ -183,7 +183,8 @@ public sealed class SiteHttp : ISiteHttp, IDisposable
             throw new SiteHttpException(ex.Message, SiteFailureKind.NoConnection);
         }
         Downseed.Engine.WireTrace.Line("wire req=page scheme=" + (trace?.Scheme ?? "") + " host=" + (trace?.Host ?? "")
-            + " tls=ok status=" + (int)response.StatusCode + " referer=" + (refererLength > 0 ? "yes" : "no") + " range=no ttfb="
+            + " tls=ok status=" + (int)response.StatusCode + " http=" + response.Version.ToString()
+            + " referer=" + (refererLength > 0 ? "yes" : "no") + " range=no ttfb="
             + (long)System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds + "ms");
 
         using (response)

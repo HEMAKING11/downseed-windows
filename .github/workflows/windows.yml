@@ -691,6 +691,18 @@ jobs:
             @{ Name = 'film-clayface'; Url = 'https://myseed.tv/%d9%81%d9%8a%d9%84%d9%85-clayface-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/' }
           )
           $rows = @()
+          # The same address over each protocol, because that is the one difference left that the app and this
+          # control can differ by: every page the app reads comes back 200 with a one byte body, while PowerShell on
+          # the same box at the same moment gets the whole page. One byte is an answer, not a silence, so something
+          # about the request decides it - and the protocol version is the first thing to rule out.
+          try {
+            $h11 = Invoke-WebRequest -Uri 'https://myseed.tv/' -UseBasicParsing -TimeoutSec 30 -HttpVersion 1.1
+            Write-Host ("control: http/1.1 answered status={0} bytes={1}" -f $h11.StatusCode, $h11.RawContentLength)
+          } catch { Write-Host ("control: http/1.1 failed {0}" -f $_.Exception.GetType().Name) }
+          try {
+            $h2 = Invoke-WebRequest -Uri 'https://myseed.tv/' -UseBasicParsing -TimeoutSec 30 -HttpVersion 2.0
+            Write-Host ("control: http/2.0 answered status={0} bytes={1}" -f $h2.StatusCode, $h2.RawContentLength)
+          } catch { Write-Host ("control: http/2.0 failed {0}" -f $_.Exception.GetType().Name) }
           # And the same control one hop in, on the page the app must read to find a file: the same fields the app
           # prints for its own page requests - status and body length - so the two lines can be compared directly.
           try {
