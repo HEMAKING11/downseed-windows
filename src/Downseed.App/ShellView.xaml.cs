@@ -3258,13 +3258,24 @@ public sealed partial class ShellView : UserControl
                 double scale = Root.XamlRoot?.RasterizationScale ?? 1.0;
                 int wantWidth = (int)Math.Min(1366 * scale, work.Width);
                 int wantHeight = (int)Math.Min(768 * scale, work.Height);
+                // A capture run can ask for a size: the same screens on a 1024 panel and on a 1366 one is how the
+                // narrow layout gets looked at instead of argued about.
+                if (App.SizeOverride.Length > 0)
+                {
+                    var parts = App.SizeOverride.Split('x');
+                    if (parts.Length == 2 && int.TryParse(parts[0], out int sw) && int.TryParse(parts[1], out int sh))
+                    {
+                        wantWidth = (int)Math.Min(sw * scale, work.Width);
+                        wantHeight = (int)Math.Min(sh * scale, work.Height);
+                    }
+                }
                 int atX = work.X, atY = work.Y;
 
                 // The size the person left it at, if this display can still hold it whole. The check is the whole
                 // rectangle, not the width alone: a window that opens with its title bar above the screen is a
                 // window that cannot be dragged back.
                 bool captureRun = App.ShotsDir is { Length: > 0 } || App.FilmDir is { Length: > 0 };
-                if (!captureRun && _saved.WindowWidth > 0 && _saved.WindowHeight > 0
+                if (!captureRun && App.SizeOverride.Length == 0 && _saved.WindowWidth > 0 && _saved.WindowHeight > 0
                     && _saved.WindowWidth <= work.Width && _saved.WindowHeight <= work.Height
                     && _saved.WindowWidth >= MinClientWidth * scale && _saved.WindowHeight >= 480 * scale)
                 {
