@@ -20,6 +20,9 @@ on:
       test:
         description: 'the filter a repeat run repeats, e.g. FullyQualifiedName~SettingsTests'
         default: 'FullyQualifiedName~DurableRecordTests.A_record_that_was_flushed'
+      wire:
+        description: 'temporary experiment switch for a chain run: no-cookies, or fresh-connection; empty for none'
+        default: ''
 
 concurrency:
   group: windows-${{ github.ref }}
@@ -667,6 +670,12 @@ jobs:
         shell: pwsh
         run: |
           $exe = (Resolve-Path publish\Downseed.exe).Path
+          # A temporary switch, for one run only: the site answers this client with a single newline where PowerShell
+          # gets the whole page, and these two experiments are how that gets narrowed. Empty means the client as it
+          # ships; nothing here changes what a normal run does.
+          $wire = '${{ inputs.wire }}'
+          if ($wire -eq 'no-cookies') { $env:DOWNSEED_NO_COOKIES = '1'; Write-Host 'experiment: the cookie jar is off for this run' }
+          if ($wire -eq 'fresh-connection') { $env:DOWNSEED_FRESH_CONNECTION = '1'; Write-Host 'experiment: every page request opens its own connection' }
           $log = Join-Path $env:TEMP 'downseed-shot.log'
           New-Item -ItemType Directory -Force -Path shots | Out-Null
           # The addresses come from the site's own markup (the saved fixtures), not typed from memory: the first

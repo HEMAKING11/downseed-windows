@@ -101,10 +101,14 @@ public sealed class SiteHttp : ISiteHttp, IDisposable
     {
         _userAgent = userAgent;
         _cookies = new CookieContainer();
+        // Two temporary experiment switches, set only by a chain run that is narrowing one question: does this client
+        // get a single newline instead of the page because of a cookie it carries across the redirect, or because it
+        // reuses a connection. Empty environment means the client as it ships.
+        var noCookies = Environment.GetEnvironmentVariable("DOWNSEED_NO_COOKIES") == "1";
         var handler = new HttpClientHandler
         {
             AllowAutoRedirect = false,
-            UseCookies = true,
+            UseCookies = !noCookies,
             CookieContainer = _cookies,
             AutomaticDecompression = DecompressionMethods.All,
         };
@@ -157,6 +161,7 @@ public sealed class SiteHttp : ISiteHttp, IDisposable
     private async Task<SiteResponse> SendAsync(HttpRequestMessage request, CancellationToken ct)
     {
         if (!string.IsNullOrEmpty(_referer)) request.Headers.Referrer = new Uri(_referer);
+        if (Environment.GetEnvironmentVariable("DOWNSEED_FRESH_CONNECTION") == "1") request.Headers.ConnectionClose = true;
         // The page side of the wire trace: the same fields the downloader prints for a file request, so the two can be
         // put side by side in one run on one box. Shapes only - scheme, host, status, length, first byte - and whether
         // a referer was sent, as a length.
