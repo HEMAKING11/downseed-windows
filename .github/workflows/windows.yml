@@ -927,7 +927,7 @@ jobs:
                   $stream.Write($body, $sent, $size)
                   $stream.Flush()
                   $sent += $size
-                  Start-Sleep -Milliseconds 300
+                  Start-Sleep -Milliseconds 200
                 }
               } catch { }
               finally { $client.Close() }
