@@ -181,35 +181,58 @@ jobs:
       - name: Publish app
         run: dotnet publish src/Downseed.App/Downseed.App.csproj -c Release -r win-x64 -p:Platform=x64 -o publish --nologo
 
-      - name: The press, the file, the pause, the resume
+      - name: Which pages still serve a file
         shell: pwsh
         run: |
           $dir = Join-Path $env:GITHUB_WORKSPACE 'shots\e2e'
           New-Item -ItemType Directory -Force -Path $dir | Out-Null
           $env:DOWNSEED_DIAG = $dir
           $exe = (Resolve-Path publish\Downseed.exe).Path
-          $url = 'https://myseed.tv/%D9%85%D8%B3%D9%84%D8%B3%D9%84-%D8%A7%D9%84%D9%87%D9%8A%D8%A8%D8%A9-%D8%A7%D9%84%D8%B1%D8%AF-%D8%A7%D9%84%D9%85%D9%88%D8%B3%D9%85-%D8%A7%D9%84%D8%B1%D8%A7%D8%A8%D8%B9-%D8%A7%D9%84%D8%AD%D9%84%D9%82-l7/'
-          $log = Join-Path $env:TEMP 'downseed-e2e.log'
-          Remove-Item $log -ErrorAction SilentlyContinue
+          $urls = @(
+            'https://myseed.tv/%d9%85%d8%B3%d9%84%d8%B3%d9%84-%d9%81%d9%8a-%d8%a7%d9%84%d8%b3%d8%a7%d8%a8%d8%b9%d8%a9-%d8%b9%d8%b4%d8%b1-s1-eps29/',
+            'https://myseed.tv/%d9%81%d9%8a%d9%84%d9%85-vitoria-2025-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/',
+            'https://myseed.tv/%d9%81%d9%8a%d9%84%d9%85-victims-of-the-day-2025-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/'
+          )
+          $p = Start-Process -FilePath $exe -ArgumentList (@('--e2e-probe', $dir) + $urls) -PassThru
+          if (-not $p.WaitForExit(1500000)) { $p.Kill(); throw 'the probe was killed at 1500s' }
+          $report = Join-Path $dir 'e2e-report-probe.txt'
+          if (Test-Path $report) { Get-Content $report | Write-Host } else { throw 'no probe report was written' }
+          if ($p.ExitCode -ne 0) { throw "no page produced a finished file (exit $($p.ExitCode))" }
+
+      - name: The press, the file, the pause, the resume
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:GITHUB_WORKSPACE 'shots\e2e'
+          $env:DOWNSEED_DIAG = $dir
+          $exe = (Resolve-Path publish\Downseed.exe).Path
+          $urls = @(
+            'https://myseed.tv/%d9%85%d8%b3%d9%84%d8%b3%d9%84-%d9%81%d9%8a-%d8%a7%d9%84%d8%b3%d8%a7%d8%a8%d8%b9%d8%a9-%d8%b9%d8%b4%d8%b1-s1-eps29/',
+            'https://myseed.tv/%d9%81%d9%8a%d9%84%d9%85-vitoria-2025-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/',
+            'https://myseed.tv/%d9%81%d9%8a%d9%84%d9%85-victims-of-the-day-2025-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/'
+          )
+          $probe = Get-Content (Join-Path $dir 'e2e-report-probe.txt')
+          $hit = ($probe | Select-String -Pattern '^probe: i=(\d+) .*state=Done').Matches | Select-Object -First 1
+          if (-not $hit) { throw 'no page finished, so there is nothing to continue' }
+          $index = [int]$hit.Groups[1].Value
+          $url = $urls[$index - 1]
+          Write-Host "the file that finished was page $index"
           $p = Start-Process -FilePath $exe -ArgumentList @('--e2e', $dir, $url) -PassThru
           if (-not $p.WaitForExit(1500000)) { $p.Kill(); throw 'the e2e run was killed at 1500s' }
-          Copy-Item $log (Join-Path $dir 'e2e-run1.log') -ErrorAction SilentlyContinue
-          $report = Join-Path $dir 'e2e-report.txt'
-          if (Test-Path $report) { Get-Content $report | Write-Host } else { throw 'no e2e-report.txt was written' }
+          $report = Join-Path $dir 'e2e-report-run.txt'
+          if (Test-Path $report) { Get-Content $report | Write-Host } else { throw 'no run report was written' }
+          if ($p.ExitCode -ne 0) { throw "the run ended red (exit $($p.ExitCode))" }
 
       - name: The same queue, a fresh window
         shell: pwsh
         run: |
           $dir = Join-Path $env:GITHUB_WORKSPACE 'shots\e2e'
           $exe = (Resolve-Path publish\Downseed.exe).Path
-          $log = Join-Path $env:TEMP 'downseed-e2e-restore.log'
-          Remove-Item $log -ErrorAction SilentlyContinue
           $p = Start-Process -FilePath $exe -ArgumentList @('--e2e-restore', $dir) -PassThru
           if (-not $p.WaitForExit(300000)) { $p.Kill(); throw 'the restore run was killed at 300s' }
-          Copy-Item $log (Join-Path $dir 'e2e-run2.log') -ErrorAction SilentlyContinue
-          $report = Join-Path $dir 'e2e-report.txt'
-          Get-Content $report | Write-Host
+          $report = Join-Path $dir 'e2e-report-restore.txt'
+          if (Test-Path $report) { Get-Content $report | Write-Host } else { throw 'no restore report was written' }
           Get-ChildItem $dir | Sort-Object Name | ForEach-Object { "{0}`t{1}" -f $_.Length, $_.Name } | Write-Host
+          if ($p.ExitCode -ne 0) { throw "the reopened window did not bring the row back (exit $($p.ExitCode))" }
 
       - uses: actions/upload-artifact@v4
         if: always()

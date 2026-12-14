@@ -41,6 +41,8 @@ public partial class App : Application
     /// <summary>One episode, pasted and pressed, then watched until a file is on disk.</summary>
     public static bool FilmOne { get; private set; }
     public static string E2EDir { get; private set; } = "";
+    public static bool E2EProbe { get; private set; }
+    public static List<string> E2EUrls { get; } = new();
     public static string E2EUrl { get; private set; } = "";
     public static bool E2ERestore { get; private set; }
     public static string FilmOneUrl { get; private set; } = "";
@@ -74,7 +76,16 @@ public partial class App : Application
             if (commandLine[i] == "--e2e" && i + 1 < commandLine.Length)
             {
                 E2EDir = commandLine[i + 1];
-                E2EUrl = i + 2 < commandLine.Length ? commandLine[i + 2] : "";
+                for (int k = i + 2; k < commandLine.Length && !commandLine[k].StartsWith("--", StringComparison.Ordinal); k++)
+                    E2EUrls.Add(commandLine[k]);
+                E2EUrl = E2EUrls.Count > 0 ? E2EUrls[0] : "";
+            }
+            if (commandLine[i] == "--e2e-probe" && i + 1 < commandLine.Length)
+            {
+                E2EProbe = true;
+                E2EDir = commandLine[i + 1];
+                for (int k = i + 2; k < commandLine.Length && !commandLine[k].StartsWith("--", StringComparison.Ordinal); k++)
+                    E2EUrls.Add(commandLine[k]);
             }
             if (commandLine[i] == "--e2e-restore" && i + 1 < commandLine.Length)
             {

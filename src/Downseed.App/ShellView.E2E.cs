@@ -60,9 +60,9 @@ public sealed partial class ShellView
         while (DateTimeOffset.UtcNow < rowDeadline && row is null)
         {
             await Task.Delay(250);
-            row = _rows.FirstOrDefault(r => !r.IsResolving && r.Row.PageUrl.Length > 0);
+            row = _rows.FirstOrDefault(r => !r.IsResolving);
         }
-        if (row is null) { Say("FAIL no row appeared"); await FinishAsync(dir, "no row"); return; }
+        if (row is null) { Say("FAIL no row appeared"); await FinishAsync(dir, "no row", "run"); return; }
         Say("row up after " + Seconds(started) + "s quality=" + row.Row.Quality + " expected=" + row.Row.TotalBytes);
         await CaptureAsync(Path.Combine(dir, "e2e-03-row.png"));
 
@@ -97,11 +97,11 @@ public sealed partial class ShellView
         }
         var ended = _engine.Get(row.Id);
         await CaptureAsync(Path.Combine(dir, "e2e-07-done.png"));
-        if (ended is null) { Say("FAIL the row left the list"); await FinishAsync(dir, "row gone"); return; }
+        if (ended is null) { Say("FAIL the row left the list"); await FinishAsync(dir, "row gone", "run"); return; }
 
         Say("ended state=" + ended.State + " reason=" + ended.ReasonCode + " bytes=" + ended.BytesDone + " total=" + ended.TotalBytes
             + " elapsed=" + Seconds(started) + "s");
-        if (ended.State != DownloadState.Done) { Say("FAIL the download did not finish"); await FinishAsync(dir, "not done"); return; }
+        if (ended.State != DownloadState.Done) { Say("FAIL the download did not finish"); await FinishAsync(dir, "not done", "run"); return; }
 
         var path = ended.FinalPath;
         var exists = !string.IsNullOrEmpty(path) && File.Exists(path);
@@ -110,7 +110,7 @@ public sealed partial class ShellView
         Say("file name=" + Path.GetFileName(path) + " bytes=" + length + " expected=" + ended.TotalBytes
             + (length == ended.TotalBytes ? " (matches)" : " (MISMATCH)"));
         Say("file sha256=" + hash);
-        await FinishAsync(dir, length == ended.TotalBytes ? "ok" : "size mismatch");
+        await FinishAsync(dir, length == ended.TotalBytes ? "ok" : "size mismatch", "run");
     }
 
     /// <summary>
@@ -141,17 +141,81 @@ public sealed partial class ShellView
                 + " fileOnDisk=" + (exists ? new FileInfo(path).Length.ToString() : "missing")
                 + " action=" + vm.PrimaryAction);
         }
-        await FinishAsync(dir, _rows.Count > 0 ? "ok" : "nothing restored");
+        await FinishAsync(dir, _rows.Count > 0 ? "ok" : "nothing restored", "restore");
+    }
+
+
+    /// <summary>
+    /// One press per page and nothing else: paste, scan, pick, and wait for the row to end. The point is the source,
+    /// not the app - a dead link and a working one look identical until the bytes arrive - so each page gets one
+    /// line with what the row ended at, and the run is red only when no page produced a finished file.
+    /// </summary>
+    private async Task E2EProbeAsync(string dir)
+    {
+        Directory.CreateDirectory(dir);
+        SizeWindow();
+        Root.Width = double.NaN;
+        Root.Height = double.NaN;
+        Root.HorizontalAlignment = HorizontalAlignment.Stretch;
+        Root.VerticalAlignment = VerticalAlignment.Stretch;
+        ShowPage("downloads");
+        await Task.Delay(600);
+
+        int index = 0, finished = 0;
+        foreach (var url in App.E2EUrls)
+        {
+            index++;
+            var before = _rows.Count;
+            LinkBox.Text = url;
+            _pastedUrl = url;
+            await Task.Delay(300);
+            ScanButton_Click(this, new RoutedEventArgs());
+
+            for (var i = 0; i < 240 && !_dialogOpen && _rows.Count == before; i++) await Task.Delay(500);
+            if (_dialogOpen)
+            {
+                await Task.Delay(600);
+                var pressed = ClickByNamePrefix(_text["series.downloadNeutral"]);
+                Say("probe: i=" + index + " picker press=" + pressed);
+            }
+
+            DownloadRowVm? row = null;
+            var deadline = DateTimeOffset.UtcNow.AddSeconds(240);
+            while (DateTimeOffset.UtcNow < deadline)
+            {
+                await Task.Delay(500);
+                row = _rows.Skip(before).FirstOrDefault(r => !r.IsResolving) ?? row;
+                if (row is null) continue;
+                if (row.Row.State is DownloadState.Done or DownloadState.Failed or DownloadState.Canceled) break;
+            }
+            if (row is null)
+            {
+                Say("probe: i=" + index + " host=" + HostOf(url) + " state=none reason=no row");
+                continue;
+            }
+            if (row.Row.State == DownloadState.Done) finished++;
+            Say("probe: i=" + index + " host=" + HostOf(url) + " state=" + row.Row.State
+                + " bytes=" + row.Row.BytesDone + " total=" + row.Row.TotalBytes + " reason=" + row.Row.ReasonCode);
+            await CaptureAsync(Path.Combine(dir, "e2e-probe-" + index + ".png"));
+        }
+
+        await FinishAsync(dir, finished > 0 ? "ok" : "no page finished", "probe");
     }
 
     private int Seconds(DateTimeOffset since) => (int)(DateTimeOffset.UtcNow - since).TotalSeconds;
 
     private static string HostOf(string url) => Uri.TryCreate(url, UriKind.Absolute, out var uri) ? uri.Host : "?";
 
-    private async Task FinishAsync(string dir, string verdict)
+    /// <summary>
+    /// End the run. The report carries the run's own name - two processes writing one file is how the first run's
+    /// numbers were lost - and a run that did not reach its verdict leaves a non-zero exit code, because a job that
+    /// goes green while the run it wrapped was red is worse than no job at all.
+    /// </summary>
+    private async Task FinishAsync(string dir, string verdict, string tag)
     {
         Say("verdict=" + verdict);
-        await File.WriteAllLinesAsync(Path.Combine(dir, "e2e-report.txt"), _e2e);
+        await File.WriteAllLinesAsync(Path.Combine(dir, "e2e-report-" + tag + ".txt"), _e2e);
+        Environment.ExitCode = verdict == "ok" ? 0 : 1;
         Application.Current.Exit();
     }
 }

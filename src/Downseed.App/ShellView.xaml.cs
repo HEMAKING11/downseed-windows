@@ -202,7 +202,8 @@ public sealed partial class ShellView : UserControl
         {
             try
             {
-                if (App.E2ERestore) await E2ERestoreAsync(e2eDir);
+                if (App.E2EProbe) await E2EProbeAsync(e2eDir);
+                else if (App.E2ERestore) await E2ERestoreAsync(e2eDir);
                 else await E2EAsync(e2eDir);
             }
             catch (Exception ex)
