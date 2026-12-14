@@ -249,6 +249,10 @@ internal sealed class Job
     public double Speed { get; set; }
     public double LastSpeed { get; set; }
     public long LastBytes { get; set; }
+
+    /// <summary>The bytes the row has already been told about. The tick compares against it so a running row is
+    /// announced once per tick while its bytes move, not once per write and not once per chunk.</summary>
+    public long LastNotifiedBytes { get; set; }
     public DateTimeOffset LastByteAt { get; set; }
     public DateTimeOffset LastProgressAt { get; set; }
     /// <summary>This attempt has delivered nothing yet: the row says "connecting", not "downloading".</summary>

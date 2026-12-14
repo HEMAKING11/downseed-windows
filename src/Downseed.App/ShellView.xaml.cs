@@ -4560,6 +4560,7 @@ public sealed partial class ShellView : UserControl
             try { await CaptureAsync(Path.Combine(dir, (frame++).ToString("0000") + ".png"), settleMs: 0); }
             catch (Exception ex) { Diag.Log("one: capture failed " + ex.GetType().Name); }
             if (App.FilmPause) await MaybePauseAndResumeAsync();
+            LogProgressIfItMoved();
             var elapsed = (int)(DateTime.UtcNow - started).TotalSeconds;
             if (tick % 60 != 59 && _rows.Count > 0 && _rows.All(r => r.Row.State is not (DownloadState.Done or DownloadState.Failed or DownloadState.Canceled)))
                 continue;
@@ -4587,6 +4588,22 @@ public sealed partial class ShellView : UserControl
 
     private bool _filmPaused;
     private DateTimeOffset _filmStarted = DateTimeOffset.UtcNow;
+    private int _filmLastPercent = -1;
+
+    /// <summary>
+    /// Every time the row's percentage moves by five points or more, one line. The film is the picture, but a gate
+    /// cannot look at a picture: these lines are how the run itself knows the bar moved instead of sitting at zero
+    /// and jumping to done, which is what it used to do when progress was counted per chunk.
+    /// </summary>
+    private void LogProgressIfItMoved()
+    {
+        var vm = _rows.FirstOrDefault(r => r.Row.State == DownloadState.Running && r.Row.TotalBytes > 0);
+        if (vm is null) return;
+        var percent = (int)(100.0 * vm.Row.BytesDone / vm.Row.TotalBytes);
+        if (percent < _filmLastPercent + 5) return;
+        _filmLastPercent = percent;
+        Diag.Log("one: progress pct=" + percent + " bytes=" + vm.Row.BytesDone + " total=" + vm.Row.TotalBytes);
+    }
 
     /// <summary>
     /// One pause and one resume, pressed on the row's own button so the film shows the two presses a person makes

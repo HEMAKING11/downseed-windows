@@ -1466,6 +1466,15 @@ public sealed class DownloadManager : IDownloadEngine
         {
             UpdateSpeed(job, now);
             WatchStall(job, now);
+            // THE BAR FOLLOWS THE DISK. Bytes are written to the part file continuously, but a row used to hear about
+            // them only when a chunk finished - and the smallest chunk is 4 MB, so an 8 MB file is two chunks and the
+            // row read 0% and then 100%. This announces a running row whose bytes moved, once per tick: the event is
+            // throttled, the write path is not touched, and nothing about flushing or durability changes.
+            if (job.State == DownloadState.Running && job.BytesDone != job.LastNotifiedBytes)
+            {
+                job.LastNotifiedBytes = job.BytesDone;
+                Notify(job);
+            }
         }
 
         // Fire the waits that are due, then start whatever fits in the slots.
