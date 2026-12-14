@@ -104,7 +104,7 @@ public sealed class BrowseScreenView : UserControl
     /// One row: its heading, the link to its category, and its cards sideways. A row with no cards is not drawn
     /// at all - the site layer never sends one, and an empty heading is a question with nothing under it.
     /// </summary>
-    private UIElement Row(BrowseRow row)
+    private UIElement Row(Downseed.Core.BrowseRowRow row)
     {
         var block = new StackPanel { Spacing = 8 };
 
@@ -134,7 +134,7 @@ public sealed class BrowseScreenView : UserControl
         block.Children.Add(head);
 
         var track = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
-        foreach (var card in row.Cards) track.Children.Add(Card(card));
+        foreach (var card in row.Rows) track.Children.Add(Card(card));
         var sideways = new ScrollViewer
         {
             Content = track,
@@ -148,7 +148,7 @@ public sealed class BrowseScreenView : UserControl
     }
 
     /// <summary>One card: poster, name, and the two words the site gave about it. The press opens the title.</summary>
-    private Button Card(SearchHit card)
+    private Button Card(SearchHitRow card)
     {
         var box = new StackPanel { Spacing = 4, Width = 132 };
         var poster = new Border
@@ -201,7 +201,7 @@ public sealed class BrowseScreenView : UserControl
     }
 
     /// <summary>The card's own words: the category and the quality, as the site wrote them. Never translated here.</summary>
-    private static string Note(SearchHit card)
+    private static string Note(SearchHitRow card)
     {
         var parts = new List<string>(2);
         if (card.Category.Length > 0) parts.Add(card.Category);
