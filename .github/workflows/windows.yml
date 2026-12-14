@@ -252,7 +252,8 @@ jobs:
         run: |
           $openssl = 'C:\Program Files\Git\usr\bin\openssl.exe'
           & $openssl req -x509 -newkey rsa:2048 -nodes -keyout site-key.pem -out site-cert.pem -days 2 `
-              -subj '/CN=myseed.tv' -addext 'subjectAltName=DNS:myseed.tv,DNS:m.myseed.tv' 2>$null
+              -subj '/CN=myseed.tv' -addext 'subjectAltName=DNS:myseed.tv,DNS:m.myseed.tv' `
+              -addext 'extendedKeyUsage=serverAuth' -addext 'basicConstraints=critical,CA:FALSE' 2>$null
           if (-not (Test-Path site-cert.pem)) { throw 'no certificate was made' }
           Import-Certificate -FilePath site-cert.pem -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
           $hosts = Join-Path $env:SystemRoot 'System32\drivers\etc\hosts'
@@ -324,7 +325,14 @@ jobs:
           $hosts = Join-Path $env:SystemRoot 'System32\drivers\etc\hosts'
           $kept = Get-Content $hosts | Where-Object { $_ -notmatch 'myseed\.tv' }
           Set-Content -Path $hosts -Value $kept
-          if (Test-Path site-server.log) { Get-Content site-server.log | Select-Object -First 40 }
+          # Both streams and the app's own log: a TLS handshake that never reached a handler leaves its reason on
+          # stderr only, and the app's diag says which address it asked for and what it got.
+          if (Test-Path site-server.log) { Write-Host '--- site-server out ---'; Get-Content site-server.log | Select-Object -First 40 }
+          if (Test-Path site-server.err) { Write-Host '--- site-server err ---'; Get-Content site-server.err | Select-Object -First 40 }
+          $design = Join-Path $env:GITHUB_WORKSPACE 'shots\design'
+          Get-ChildItem $design -Filter *.log -ErrorAction SilentlyContinue | ForEach-Object {
+            Write-Host ("--- app log " + $_.Name + " ---"); Get-Content $_.FullName -Tail 30
+          }
 
   package:
     # A build to try and nothing else: no live site, no screens, no registry, no release. The zip is what a person
