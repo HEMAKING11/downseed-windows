@@ -105,7 +105,9 @@ jobs:
         if: ${{ inputs.only == 'pages' }}
         shell: bash
         run: |
-          set -uo pipefail
+          # GitHub runs this with -e, and every probe here is allowed to come back empty: a grep that finds no
+          # gate sign exits 1, and that is a fact to record, not a reason to lose the two pages after it.
+          set +e -o pipefail
           mkdir -p pages
           ua='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
           : > pages/summary.txt
@@ -115,9 +117,12 @@ jobs:
             code=$(curl -sS -L --max-time 60 -A "$ua" -H 'Accept: text/html,application/xhtml+xml' \
               -o "pages/$name" -w '%{http_code}' "https://$host/$path/" 2>/dev/null || echo 000)
             bytes=$(wc -c < "pages/$name" 2>/dev/null || echo 0)
-            hrefs=$(grep -o 'href=' "pages/$name" 2>/dev/null | wc -l || echo 0)
-            title=$(grep -o '<title>[^<]*' "pages/$name" 2>/dev/null | head -1 | sed 's/<title>//' | cut -c1-80)
+            if [ -z "$bytes" ]; then bytes=0; fi
+            hrefs=$(grep -o 'href=' "pages/$name" 2>/dev/null | wc -l)
+            case "$hrefs" in ''|*[!0-9]*) hrefs=0 ;; esac
+            title=$(grep -o '<title>[^<]*' "pages/$name" 2>/dev/null | head -1 | sed 's/<title>//' | cut -c1-80 || true)
             gate=$(grep -oiE 'cf-challenge|just a moment\.\.\.|turnstile|hcaptcha|g-recaptcha' "pages/$name" 2>/dev/null | wc -l)
+            case "$gate" in ''|*[!0-9]*) gate=0 ;; esac
             if [ "$code" != "200" ]; then verdict="not served (http $code)"
             elif [ "$bytes" -lt 20000 ] && [ "$gate" -gt 0 ]; then verdict="a challenge, not the page"
             elif [ "$hrefs" -lt 20 ]; then verdict="served, but it is not a listing"
@@ -137,7 +142,7 @@ jobs:
           done
           echo ""
           echo "== what arrived, first 160 characters of each:"
-          for f in pages/*.html; do printf '%s: ' "$f"; head -c 400 "$f" | tr -d '\n' | cut -c1-160; echo; done
+          for f in pages/*.html; do printf '%s: ' "$f"; head -c 400 "$f" | tr -d '\n' | cut -c1-160 || true; echo; done
           if grep -q 'a challenge, not the page' pages/summary.txt; then
             echo "::warning::at least one page came back as a challenge from this runner, not as the listing"
           fi

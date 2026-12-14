@@ -1831,7 +1831,14 @@ public static class Scenarios
 
         public ScriptedResolver(Func<string, string, Task<string?>> resolve) => _resolve = resolve;
 
-        public Task<string?> FreshLinkAsync(string pageUrl, string quality, CancellationToken cancellationToken) =>
-            _resolve(pageUrl, quality);
+        // The engine's contract says which of three things happened, because "the page has no link" and "the page
+        // could not be read" used to share one value and told the row the file was gone when nobody had looked.
+        public async Task<LinkLookup> FreshLinkAsync(string pageUrl, string quality, CancellationToken cancellationToken)
+        {
+            var url = await _resolve(pageUrl, quality).ConfigureAwait(false);
+            return string.IsNullOrEmpty(url)
+                ? LinkLookup.NoLink("the script has no link for this quality")
+                : LinkLookup.Found(url!);
+        }
     }
 }
