@@ -324,6 +324,13 @@ internal sealed class Job
     [JsonIgnore] public bool PartDurable;
 
     /// <summary>
+    /// The byte count the part was last flushed to the disk at. The periodic save flushes only when this has moved:
+    /// a row waiting on a slow server writes nothing, and opening a handle on its part twice a second to flush
+    /// nothing is work with no promise behind it. Any byte written is still flushed within the same half second.
+    /// </summary>
+    [JsonIgnore] public long LastFlushedBytes;
+
+    /// <summary>
     /// Set by a worker when a row's first bytes land, and cleared by the loop when it has saved them. A kill inside
     /// the first save interval used to leave a record with no bytes at all, so the person lost everything the first
     /// second had fetched; the first bytes are now written down as soon as they are on the disk.

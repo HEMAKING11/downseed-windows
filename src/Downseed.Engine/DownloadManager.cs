@@ -1625,7 +1625,13 @@ public sealed class DownloadManager : IDownloadEngine
                 // forced on a handle that four workers are writing at the same time surfaced inside the write as an
                 // I/O error, which the engine reads - correctly, from where it stands - as a dropped connection, and
                 // the row asked for the same range twice. FlushFileBuffers on a second handle flushes the file.
-                FlushPartToDisk(job.PartPath);
+                // Nothing written since the last flush means the record's offsets are already on the disk: the
+                // flush would open a handle to write nothing. A terminal save (flush: true) still always flushes.
+                if (flush || job.BytesDone != job.LastFlushedBytes)
+                {
+                    FlushPartToDisk(job.PartPath);
+                    job.LastFlushedBytes = job.BytesDone;
+                }
                 job.PartDurable = true;   // the bytes just named are on the disk; the record follows the flush
             }
             catch (IOException)
@@ -1897,6 +1903,7 @@ public sealed class DownloadManager : IDownloadEngine
             // watermark, and the commit closes it before the rename. Without this the flush is a no-op and the
             // queue records offsets that were never forced to the disk.
             job.Part = part;
+            job.LastFlushedBytes = 0;   // a new part: nothing of it is on the disk yet
             // The row is durable the moment it has a part file: a kill in the first second must still leave a
             // record to continue, not just bytes on the disk that nothing points at.
             SaveNow();
