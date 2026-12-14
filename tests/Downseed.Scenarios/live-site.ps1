@@ -10,6 +10,8 @@ param(
     [Parameter(Mandatory = $true)][string]$OutDir,
     [string]$FilmUrl = 'https://m.myseed.tv/%d9%81%d9%8a%d9%84%d9%85-clayface-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/',
     [string]$EpisodeUrl = '',
+    # One scenario by name, for a run whose whole point is that one result. Empty runs all of them.
+    [string]$Only = '',
     [int]$MaxWaitSeconds = 900
 )
 
@@ -39,9 +41,24 @@ function New-Result([string]$name) {
 function Write-Log($result, [string]$line) {
     Add-Content -Path $result.LogFile -Value ((Get-Date -Format 'HH:mm:ss.fff') + ' ' + $line) -Encoding UTF8
 }
+function Save-AppLog($result) {
+    # The app's own trail, in the artifact, per scenario. The verdict is one line; the log is what says why, and
+    # the run that found the «no link» contradiction was solved by these lines, not by the word fail.
+    try {
+        if (-not (Test-Path $appLog)) { $result.Metrics['appLogFile'] = 'the app wrote no log'; return }
+        $dst = Join-Path $LogDir ($result.Name + '.app.log')
+        Copy-Item -Path $appLog -Destination $dst -Force
+        $result.Metrics['appLogFile'] = $dst
+        $result.Metrics['appLogLines'] = (Get-Content $appLog -ErrorAction SilentlyContinue | Measure-Object -Line).Lines
+    } catch {
+        $result.Metrics['appLogFile'] = 'could not copy the app log: ' + $_.Exception.Message
+    }
+}
+
 function Finish($result, [string]$status, [string]$detail) {
     $result.Status = $status
     $result.Detail = $detail
+    Save-AppLog $result
     return $result
 }
 function Wait-Until([scriptblock]$condition, [int]$seconds, [int]$pollMs = 500) {
@@ -127,6 +144,24 @@ function Select-Element($element) {
     try { $element.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select(); return $true } catch { return $false }
 }
 
+function Find-LinkBox($window) {
+    # The app opens on the home feed now, and the link box lives on the downloads page behind a nav press.
+    # So the box is looked for first, and the nav press only happens when it is not on screen.
+    $box = Find-ByName $window 'رابط الحلقة أو الفيلم' ([System.Windows.Automation.ControlType]::Edit)
+    if ($null -ne $box) { return $box }
+    foreach ($label in @('التحميلات', 'Downloads')) {
+        $nav = Find-ByName $window $label ([System.Windows.Automation.ControlType]::Button)
+        if ($null -eq $nav) { continue }
+        [void](Invoke-Element $nav)
+        for ($i = 0; $i -lt 20; $i++) {
+            Start-Sleep -Milliseconds 400
+            $box = Find-ByName $window 'رابط الحلقة أو الفيلم' ([System.Windows.Automation.ControlType]::Edit)
+            if ($null -ne $box) { return $box }
+        }
+    }
+    return (Find-ByName $window 'رابط الحلقة أو الفيلم' ([System.Windows.Automation.ControlType]::Edit))
+}
+
 function Get-QueueFacts {
     if (-not (Test-Path $appQueue)) { return $null }
     try { $doc = Get-Content $appQueue -Raw | ConvertFrom-Json } catch { return $null }
@@ -175,8 +210,8 @@ function Run-Live([string]$name, [string]$url) {
         if ($null -eq $window) { return (Finish $result 'blocked' 'UI Automation could not attach to the app window') }
         Start-Sleep -Seconds 3
 
-        $box = Find-ByName $window 'رابط الحلقة أو الفيلم' ([System.Windows.Automation.ControlType]::Edit)
-        if ($null -eq $box) { return (Finish $result 'fail' 'the link box was not found in the window') }
+        $box = Find-LinkBox $window
+        if ($null -eq $box) { return (Finish $result 'fail' 'the link box was not found in the window, on any page') }
         Set-Text $box $url
         Write-Log $result "pasted into the link box"
 
@@ -459,6 +494,13 @@ function Run-Probe {
 }
 
 # ---- a redirect that lands somewhere else is not a dead link -----------------------------------
+#
+# This scenario FLIPS, and that is why it stays. Measured on 2026-12-14: the same code (819364b) passed at
+# 05:11 with 514,894,554 bytes from cdnfdcp2505 and the link shape /d/sha8-960c09b0/, and failed at 05:39 with
+# five NoLinkException code=no_link and no request at all. The site changes underneath it, so a single pass
+# proves nothing and must never be read as "fixed". What it catches is the contradiction: the picker lists
+# 480p - 491 MB and the row then says «الرابط مش شغال» from no_link, which means "the page was read and has no
+# link for this quality". Keep it in the suite. Keep it failing honestly when it fails.
 
 function Test-DeadLinkSentence([object]$result) {
     # A sentence a person acts on. If the app said one of these about a link that redirects and then works,
@@ -502,8 +544,8 @@ function Run-DeadPage([string]$url) {
         $window = Get-AppWindow $app.Id
         if ($null -eq $window) { return (Finish $result 'blocked' 'UI Automation could not attach to the app window') }
         Start-Sleep -Seconds 3
-        $box = Find-ByName $window 'رابط الحلقة أو الفيلم' ([System.Windows.Automation.ControlType]::Edit)
-        if ($null -eq $box) { return (Finish $result 'fail' 'the link box was not found in the window') }
+        $box = Find-LinkBox $window
+        if ($null -eq $box) { return (Finish $result 'fail' 'the link box was not found in the window, on any page') }
         Set-Text $box $url
         $scan = $null
         foreach ($label in @('فحص الرابط', 'هات الجودات', 'جيب الجودات', 'Get qualities', 'Scan')) {
@@ -554,26 +596,34 @@ Write-Host ('--- site-reachable: ' + $probe.Status + ' ' + $probe.Detail)
 [void]$results.Add($probe)
 
 Write-Host '=== live-film'
+if ($Only -eq '' -or $Only -eq 'live-film') {
 $film = Run-Live 'live-film' $FilmUrl
 Write-Host ('--- live-film: ' + $film.Status + ' ' + $film.Detail)
 [void]$results.Add($film)
+}
 
+if ($Only -eq '' -or $Only -eq 'moved-old-link') {
 Write-Host '=== moved-old-link'
 $moved = Run-Moved $FilmUrl
 Write-Host ('--- moved-old-link: ' + $moved.Status + ' ' + $moved.Detail)
 [void]$results.Add($moved)
+}
 
+if ($Only -eq '' -or $Only -eq 'dead-page-sentence') {
 Write-Host '=== dead-page-sentence'
 $dead = Run-DeadPage 'https://m.myseed.tv/%d9%81%d9%8a%d9%84%d9%85-%d9%85%d8%b4-%d9%85%d9%88%d8%ac%d9%88%d8%af-404/'
 Write-Host ('--- dead-page-sentence: ' + $dead.Status + ' ' + $dead.Detail)
 [void]$results.Add($dead)
+}
 
+if ($Only -eq '' -or $Only -eq 'live-episode') {
 if ($EpisodeUrl -eq '') { $EpisodeUrl = Find-EpisodeUrl }
 if ($EpisodeUrl -ne '') {
     Write-Host ('=== live-episode ' + $EpisodeUrl)
     $episode = Run-Live 'live-episode' $EpisodeUrl
     Write-Host ('--- live-episode: ' + $episode.Status + ' ' + $episode.Detail)
     [void]$results.Add($episode)
+}
 }
 
 $report = @{ startedAt = (Get-Date).ToString('o'); machine = $env:COMPUTERNAME; scenarios = @($results) }
