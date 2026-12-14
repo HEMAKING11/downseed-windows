@@ -806,7 +806,9 @@ jobs:
       # row's state and bytes every thirty seconds.
       - name: Encode the films into a video
         # The app writes frames, not a video: one PNG per captured moment. A person watching the app needs the
-        # video, so the frames are encoded here. ffmpeg missing is a loud line, not a silent empty artifact.
+        # video, so the frames are encoded here. ffmpeg missing is a loud line, not a silent empty artifact - and
+        # not a red run either: the video is how the app is shown, not the app itself.
+        continue-on-error: true
         shell: pwsh
         run: |
           $ff = Get-Command ffmpeg -ErrorAction SilentlyContinue
