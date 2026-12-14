@@ -412,10 +412,10 @@ public sealed partial class ShellView : UserControl
             // Which sentence wins when a row is both paused and already on disk: the paused one. It is about
             // this row and it is the thing he can act on; that a copy exists is secondary, and the file opens
             // from the row's menu.
-            text.Text = vm.StateWord.Length > 0 ? vm.StateWord : have is not null ? _text["series.have"] : "";
+            text.Text = vm.StateWord.Length > 0 ? vm.StateWord : have is not null ? _text.Keys.Series.Have : "";
             text.Tag = paused ? null : have?.Path;
             text.Visibility = text.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-            AutomationProperties.SetName(text, have is not null ? _text["series.have"] + " · " + have.Title : vm.StateWord);
+            AutomationProperties.SetName(text, have is not null ? _text.Keys.Series.Have + " · " + have.Title : vm.StateWord);
             ToolTipService.SetToolTip(text, have is not null ? have.Path : vm.StateWord);
         }
     }
@@ -507,7 +507,7 @@ public sealed partial class ShellView : UserControl
             var drive = new DriveInfo(root);
             if (!drive.IsReady) return "";
             var free = Fmt.Size(drive.AvailableFreeSpace, _text.Language);
-            return string.Format(_text["sidebar.free"], free);
+            return string.Format(_text.Keys.Sidebar.Free, free);
         }
         catch
         {
@@ -529,74 +529,74 @@ public sealed partial class ShellView : UserControl
         var arabic = _text.IsArabic;
         Root.FlowDirection = arabic ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
 
-        SidebarTagline.Text = _text["sidebar.tagline"];
+        SidebarTagline.Text = _text.Keys.Sidebar.Tagline;
         var version = typeof(ShellView).Assembly.GetName().Version;
         SidebarFooter.Text = (version is null ? "0.2.0" : version.ToString(3)) + " · Windows";
         UpdateSidebarStats();
 
-        NavDownloadsText.Text = _text["nav.downloads"];
-        NavFilesText.Text = _text["nav.files"];
-        NavSettingsText.Text = _text["nav.settings"];
+        NavDownloadsText.Text = _text.Keys.Nav.Downloads;
+        NavFilesText.Text = _text.Keys.Nav.Files;
+        NavSettingsText.Text = _text.Keys.Nav.Settings;
 
-        DownloadsTitle.Text = _text["downloads.title"];
-        BulkPauseAll.Content = _text["bulk.pauseAll"];
-        BulkResumeAll.Content = _text["bulk.resumeAll"];
-        BulkClearFinished.Content = _text["bulk.clearFinished"];
-        AutomationProperties.SetName(BulkPauseAll, _text["bulk.pauseAll"]);
-        AutomationProperties.SetName(BulkResumeAll, _text["bulk.resumeAll"]);
-        AutomationProperties.SetName(BulkClearFinished, _text["bulk.clearFinished"]);
-        ToolTipService.SetToolTip(BulkPauseAll, _text["bulk.pauseAll"]);
-        ToolTipService.SetToolTip(BulkResumeAll, _text["bulk.resumeAll"]);
-        ToolTipService.SetToolTip(BulkClearFinished, _text["bulk.clearFinished"]);
-        LinkBox.PlaceholderText = _text["paste.placeholder"];
-        ScanButton.Content = _scanning ? _text["paste.scanning"] : _text["paste.scan"];
+        DownloadsTitle.Text = _text.Keys.Downloads.Title;
+        BulkPauseAll.Content = _text.Keys.Bulk.PauseAll;
+        BulkResumeAll.Content = _text.Keys.Bulk.ResumeAll;
+        BulkClearFinished.Content = _text.Keys.Bulk.ClearFinished;
+        AutomationProperties.SetName(BulkPauseAll, _text.Keys.Bulk.PauseAll);
+        AutomationProperties.SetName(BulkResumeAll, _text.Keys.Bulk.ResumeAll);
+        AutomationProperties.SetName(BulkClearFinished, _text.Keys.Bulk.ClearFinished);
+        ToolTipService.SetToolTip(BulkPauseAll, _text.Keys.Bulk.PauseAll);
+        ToolTipService.SetToolTip(BulkResumeAll, _text.Keys.Bulk.ResumeAll);
+        ToolTipService.SetToolTip(BulkClearFinished, _text.Keys.Bulk.ClearFinished);
+        LinkBox.PlaceholderText = _text.Keys.Paste.Placeholder;
+        ScanButton.Content = _scanning ? _text.Keys.Paste.Scanning : _text.Keys.Paste.Scan;
 
-        EmptyTitle.Text = _text["downloads.empty.title"];
-        EmptyBody.Text = _text["downloads.empty.body"];
+        EmptyTitle.Text = _text.Keys.Downloads.EmptyTitle;
+        EmptyBody.Text = _text.Keys.Downloads.EmptyBody;
 
-        SettingsTitle.Text = _text["settings.title"];
-        SettingsFolderLabel.Text = _text["settings.folder"];
-        SettingsLanguageLabel.Text = _text["settings.language"];
-        SettingsFilesLabel.Text = _text["settings.filesAtOnce"];
-        SettingsQualityLabel.Text = _text["settings.qualityMode"];
-        SettingsConnectionsLabel.Text = _text["settings.connections"];
-        SettingsAppliesNote.Text = _text["settings.appliesNext"];
+        SettingsTitle.Text = _text.Keys.Settings.Title;
+        SettingsFolderLabel.Text = _text.Keys.Settings.Folder;
+        SettingsLanguageLabel.Text = _text.Keys.Settings.Language;
+        SettingsFilesLabel.Text = _text.Keys.Settings.FilesAtOnce;
+        SettingsQualityLabel.Text = _text.Keys.Settings.QualityMode;
+        SettingsConnectionsLabel.Text = _text.Keys.Settings.Connections;
+        SettingsAppliesNote.Text = _text.Keys.Settings.AppliesNext;
         FillQualityModeBox();
-        AutomationProperties.SetName(QualityModeBox, _text["settings.qualityMode"]);
-        AutomationProperties.SetName(ConnectionsBox, _text["settings.connections"]);
-        ToolTipService.SetToolTip(QualityModeBox, _text["settings.qualityMode"]);
-        ToolTipService.SetToolTip(ConnectionsBox, _text["settings.connections"]);
-        FolderButton.Content = _text["settings.folder.change"];
-        AutomationProperties.SetName(NavDownloads, _text["nav.downloads"]);
-        AutomationProperties.SetName(NavFiles, _text["nav.files"]);
-        AutomationProperties.SetName(NavSettings, _text["nav.settings"]);
-        AutomationProperties.SetName(LinkBox, _text["paste.field"]);
-        AutomationProperties.SetName(ScanButton, _text["paste.scan"]);
+        AutomationProperties.SetName(QualityModeBox, _text.Keys.Settings.QualityMode);
+        AutomationProperties.SetName(ConnectionsBox, _text.Keys.Settings.Connections);
+        ToolTipService.SetToolTip(QualityModeBox, _text.Keys.Settings.QualityMode);
+        ToolTipService.SetToolTip(ConnectionsBox, _text.Keys.Settings.Connections);
+        FolderButton.Content = _text.Keys.Settings.FolderChange;
+        AutomationProperties.SetName(NavDownloads, _text.Keys.Nav.Downloads);
+        AutomationProperties.SetName(NavFiles, _text.Keys.Nav.Files);
+        AutomationProperties.SetName(NavSettings, _text.Keys.Nav.Settings);
+        AutomationProperties.SetName(LinkBox, _text.Keys.Paste.Field);
+        AutomationProperties.SetName(ScanButton, _text.Keys.Paste.Scan);
         // The one press keeps naming the quality it will carry, across a language pass and a refresh.
         if (_pendingScan is not null) ShowPending();
-        AutomationProperties.SetName(PasteButton, _text["paste.paste"]);
-        AutomationProperties.SetName(RowsList, _text["downloads.title"]);
-        AutomationProperties.SetName(FolderLine, _text["folder.open"]);
-        AutomationProperties.SetName(QualityBox, _text["quality.more"]);
-        AutomationProperties.SetName(FilesBox, _text["settings.filesAtOnce"]);
-        AutomationProperties.SetName(FolderButton, _text["settings.folder.change"]);
+        AutomationProperties.SetName(PasteButton, _text.Keys.Paste.Paste);
+        AutomationProperties.SetName(RowsList, _text.Keys.Downloads.Title);
+        AutomationProperties.SetName(FolderLine, _text.Keys.Folder.Open);
+        AutomationProperties.SetName(QualityBox, _text.Keys.Quality.More);
+        AutomationProperties.SetName(FilesBox, _text.Keys.Settings.FilesAtOnce);
+        AutomationProperties.SetName(FolderButton, _text.Keys.Settings.FolderChange);
         // The hover text is the same words as the name; both come from the catalogue, or an English
         // window shows Arabic on hover.
-        AutomationProperties.SetName(ArabicButton, _text["a11y.lang.ar"]);
-        AutomationProperties.SetName(EnglishButton, _text["a11y.lang.en"]);
-        ToolTipService.SetToolTip(NavDownloads, _text["nav.downloads"]);
-        ToolTipService.SetToolTip(NavFiles, _text["nav.files"]);
-        ToolTipService.SetToolTip(NavSettings, _text["nav.settings"]);
-        ToolTipService.SetToolTip(FolderLine, _text["folder.open"]);
-        ToolTipService.SetToolTip(PasteButton, _text["paste.paste"]);
-        ToolTipService.SetToolTip(QualityBox, _text["quality.more"]);
+        AutomationProperties.SetName(ArabicButton, _text.Keys.A11y.LangAr);
+        AutomationProperties.SetName(EnglishButton, _text.Keys.A11y.LangEn);
+        ToolTipService.SetToolTip(NavDownloads, _text.Keys.Nav.Downloads);
+        ToolTipService.SetToolTip(NavFiles, _text.Keys.Nav.Files);
+        ToolTipService.SetToolTip(NavSettings, _text.Keys.Nav.Settings);
+        ToolTipService.SetToolTip(FolderLine, _text.Keys.Folder.Open);
+        ToolTipService.SetToolTip(PasteButton, _text.Keys.Paste.Paste);
+        ToolTipService.SetToolTip(QualityBox, _text.Keys.Quality.More);
         UpdateFolderLine();
         AboutLine.Text = VersionLine();
         // The same line into the log, so a job can compare it with the commit it checked out instead of trusting
         // a picture of the settings page.
         Diag.Log("about: " + AboutLine.Text);
-        AdvancedHeader.Text = _text["settings.advanced"];
-        AdvancedWarning.Text = _text["settings.advancedWarning"];
+        AdvancedHeader.Text = _text.Keys.Settings.Advanced;
+        AdvancedWarning.Text = _text.Keys.Settings.AdvancedWarning;
         FolderText.Text = _settings.Folder;
         UpdateFolderLine();
         FilesBox.Value = _settings.FilesAtOnce;
@@ -673,10 +673,10 @@ public sealed partial class ShellView : UserControl
         var empty = Completed.Count == 0;
         FilesEmpty.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
         FilesList.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
-        FilesTitle.Text = _text["files.title"];
-        FilesEmptyTitle.Text = _text["files.empty.title"];
-        FilesEmptyBody.Text = _text["files.empty.body"];
-        AutomationProperties.SetName(FilesList, _text["files.title"]);
+        FilesTitle.Text = _text.Keys.Files.Title;
+        FilesEmptyTitle.Text = _text.Keys.Files.EmptyTitle;
+        FilesEmptyBody.Text = _text.Keys.Files.EmptyBody;
+        AutomationProperties.SetName(FilesList, _text.Keys.Files.Title);
     }
 
     private void FilesList_ItemClick(object sender, ItemClickEventArgs e)
@@ -754,13 +754,13 @@ public sealed partial class ShellView : UserControl
             item.Click += (_, _) => action();
             menu.Items.Add(item);
         }
-        Add(_text["files.open"], () => OpenCompleted(row));
-        Add(_text["files.openFolder"], () =>
+        Add(_text.Keys.Files.Open, () => OpenCompleted(row));
+        Add(_text.Keys.Files.OpenFolder, () =>
         {
             var folder = System.IO.Path.GetDirectoryName(row.Path) ?? "";
             OpenFolderPath(folder);
         });
-        Add(_text["files.copyPath"], () =>
+        Add(_text.Keys.Files.CopyPath, () =>
         {
             var package = new DataPackage();
             package.SetText(row.Path);
@@ -808,7 +808,7 @@ public sealed partial class ShellView : UserControl
         if (url.Length == 0 || _scanning) return;
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || (uri.Scheme != "http" && uri.Scheme != "https"))
         {
-            await ShowMessageAsync(_text["paste.invalid"]);
+            await ShowMessageAsync(_text.Keys.Paste.Invalid);
             return;
         }
 
@@ -1037,7 +1037,7 @@ public sealed partial class ShellView : UserControl
         _scanning = scanning;
         ScanButton.IsEnabled = !scanning;
         LinkBox.IsEnabled = !scanning;
-        ScanButton.Content = scanning ? _text["paste.scanning"] : _text["paste.scan"];
+        ScanButton.Content = scanning ? _text.Keys.Paste.Scanning : _text.Keys.Paste.Scan;
         if (!scanning && _pendingScan is not null) ShowPending();
     }
 
@@ -1045,7 +1045,7 @@ public sealed partial class ShellView : UserControl
     {
         if (result.Links.Count == 0)
         {
-            await ShowMessageAsync(_text["quality.none"]);
+            await ShowMessageAsync(_text.Keys.Quality.None);
             return null;
         }
 
@@ -1067,7 +1067,7 @@ public sealed partial class ShellView : UserControl
         {
             XamlRoot = Root.XamlRoot,
             FlowDirection = Root.FlowDirection,
-            Title = _text["quality.title"],
+            Title = _text.Keys.Quality.Title,
             Content = new StackPanel
             {
                 Spacing = 10,
@@ -1077,8 +1077,8 @@ public sealed partial class ShellView : UserControl
                     new ScrollViewer { Content = panel, MaxHeight = 280, VerticalScrollBarVisibility = ScrollBarVisibility.Auto },
                 },
             },
-            PrimaryButtonText = _text["quality.download"],
-            CloseButtonText = _text["quality.cancel"],
+            PrimaryButtonText = _text.Keys.Quality.Download,
+            CloseButtonText = _text.Keys.Quality.Cancel,
             DefaultButton = ContentDialogButton.Primary,
         };
 
@@ -1129,7 +1129,7 @@ public sealed partial class ShellView : UserControl
         // The last batch's note is about the last batch: it goes when the next one starts.
         BatchNote.Text = "";
         BatchNote.Visibility = Visibility.Collapsed;
-        ScanStatus.Text = string.Format(_text["series.fetching"], _scanSeconds);
+        ScanStatus.Text = string.Format(_text.Keys.Series.Fetching, _scanSeconds);
         ScanStatus.Visibility = Visibility.Visible;
         _scanTicker ??= new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         _scanTicker.Tick -= ScanTick;
@@ -1140,7 +1140,7 @@ public sealed partial class ShellView : UserControl
     private void ScanTick(object? sender, object e)
     {
         _scanSeconds++;
-        ScanStatus.Text = string.Format(_text["series.fetching"], _scanSeconds);
+        ScanStatus.Text = string.Format(_text.Keys.Series.Fetching, _scanSeconds);
     }
 
     private void EndScanWait()
@@ -1315,9 +1315,9 @@ public sealed partial class ShellView : UserControl
         if (skipped.Count > 0 || dropped.Count > 0 || notQueued.Count > 0)
         {
             var sentences = new List<string>();
-            if (skipped.Count > 0) sentences.Add(string.Format(_text["series.skipped"], string.Join(_text["list.separator"], skipped)));
-            if (dropped.Count > 0) sentences.Add(string.Format(_text["series.dropped"], string.Join(_text["list.separator"], dropped)));
-            if (notQueued.Count > 0) sentences.Add(string.Format(_text["series.notQueued"], string.Join(_text["list.separator"], notQueued)));
+            if (skipped.Count > 0) sentences.Add(string.Format(_text.Keys.Series.Skipped, string.Join(_text.Keys.List.Separator, skipped)));
+            if (dropped.Count > 0) sentences.Add(string.Format(_text.Keys.Series.Dropped, string.Join(_text.Keys.List.Separator, dropped)));
+            if (notQueued.Count > 0) sentences.Add(string.Format(_text.Keys.Series.NotQueued, string.Join(_text.Keys.List.Separator, notQueued)));
             var sentence = string.Join(" ", sentences);
             BatchNote.Text = sentence;
             BatchNote.Visibility = Visibility.Visible;
@@ -1441,7 +1441,7 @@ public sealed partial class ShellView : UserControl
         // press carries the same sentence as its name for anyone tabbing to it, but marking the button too
         // would speak every count twice, and the gate fails an element that is marked and never raised.
         AutomationProperties.SetLiveSetting(footer, AutomationLiveSetting.Polite);
-        AutomationProperties.SetName(footerButton, _text["series.pickAll"] + " · " + footer.Text);
+        AutomationProperties.SetName(footerButton, _text.Keys.Series.PickAll + " · " + footer.Text);
         // A list whose items are in the dialog's own tree: a flyout is a separate popup root, so a screen
         // reader announces a button with no list behind it and anything walking the tree cannot reach the
         // choices at all. The combo is one control, keyboard first, and its items are the dialog's items.
@@ -1451,13 +1451,13 @@ public sealed partial class ShellView : UserControl
             MinHeight = 32,
             MinWidth = 200,
             HorizontalAlignment = HorizontalAlignment.Stretch,
-            PlaceholderText = _text["series.chooseQuality"],
+            PlaceholderText = _text.Keys.Series.ChooseQuality,
         };
         // The control is called «الجودة» and the value is the value: a control named by its current value
         // stops telling a reader what it is. Set again once it is in the tree, because a ComboBox whose peer
         // is created at load can answer with its selected item instead.
-        AutomationProperties.SetName(qualityBox, _text["series.quality"]);
-        qualityBox.Loaded += (_, _) => AutomationProperties.SetName(qualityBox, _text["series.quality"]);
+        AutomationProperties.SetName(qualityBox, _text.Keys.Series.Quality);
+        qualityBox.Loaded += (_, _) => AutomationProperties.SetName(qualityBox, _text.Keys.Series.Quality);
         var qualityItems = new List<string>();
         var settingQuality = false;
         var chosenQuality = "";
@@ -1640,27 +1640,27 @@ public sealed partial class ShellView : UserControl
             // A count of unknown sizes is only worth saying when it is one or two, because that is the only
             // number a person can act on; beyond that the whole season is simply still being priced.
             var second = chosenQuality.Length == 0
-                ? _text["series.needQuality"]
+                ? _text.Keys.Series.NeedQuality
                 : sizeKnown
                     ? Fmt.Size(plan.TotalBytes, _text.Language)
                     : unknown <= 2
-                        ? string.Format(_text["series.unknownSize"], unknown)
-                        : _text["series.calculating"];
+                        ? string.Format(_text.Keys.Series.UnknownSize, unknown)
+                        : _text.Keys.Series.Calculating;
             // «series.picked» carries three values: how many are chosen, how many the season has, and the one
             // fact under it. Handing it two threw a FormatException inside the tick handler, which took the
             // whole process down on the second tick - the crash the bisect was chasing, in one line.
             footer.Text = chosen == 0
-                ? string.Format(_text["series.count"], all.Count) + " · " + _text["series.pickNothing"]
+                ? string.Format(_text.Keys.Series.Count, all.Count) + " · " + _text.Keys.Series.PickNothing
                 : allTicked
-                    ? string.Format(_text["series.seasonAll"], all.Count) + " · " + second
-                    : string.Format(_text["series.picked"], chosen, all.Count, second);
+                    ? string.Format(_text.Keys.Series.SeasonAll, all.Count) + " · " + second
+                    : string.Format(_text.Keys.Series.Picked, chosen, all.Count, second);
             // One name write, and only when it changes. The old shape wrote the button's name twice in a
             // single refresh - once the plain line, once with the toggle's words - and every write is an
             // automation property change raised while the tree is being updated. The line is a button, so its
             // own text is not its name: the name carries what the press does and the count it shows. The toggle
             // says what it will do to the selection, not what it takes away.
             // The name is built from the line the button carries: what the press does, then what the line says.
-            var footerName = (allTicked ? _text["series.pickSome"] : _text["series.pickAll"]) + " · " + footer.Text;
+            var footerName = (allTicked ? _text.Keys.Series.PickSome : _text.Keys.Series.PickAll) + " · " + footer.Text;
             if (footerName != _footerName)
             {
                 _footerName = footerName;
@@ -1679,7 +1679,7 @@ public sealed partial class ShellView : UserControl
                 var links = linksOf.TryGetValue(row.Episode.Url, out var l) ? l : null;
                 if (links is null) { row.Note.Text = ""; NameWithNote(row.Box, ""); continue; }
                 var has = links.Any(x => string.Equals(x.Quality, chosenQuality, StringComparison.OrdinalIgnoreCase));
-                row.Note.Text = has ? "" : _text["series.noQuality"];
+                row.Note.Text = has ? "" : _text.Keys.Series.NoQuality;
                 // The note is painted beside the box, so the box's name has to carry it: a reader told only the
                 // episode number never hears why that row will not download at this quality.
                 NameWithNote(row.Box, row.Note.Text);
@@ -1688,8 +1688,8 @@ public sealed partial class ShellView : UserControl
             {
                 var enabled = chosen > 0 && chosenQuality.Length > 0;
                 var primaryText = chosen == 0
-                    ? _text["series.downloadNeutral"]
-                    : string.Format(_text["series.downloadCount"], chosen);
+                    ? _text.Keys.Series.DownloadNeutral
+                    : string.Format(_text.Keys.Series.DownloadCount, chosen);
                 if (dialog.IsPrimaryButtonEnabled != enabled) dialog.IsPrimaryButtonEnabled = enabled;
                 if (dialog.PrimaryButtonText != primaryText) dialog.PrimaryButtonText = primaryText;
             }
@@ -1768,6 +1768,7 @@ public sealed partial class ShellView : UserControl
             all = episodes.ToList();
             if (episodes.Count == 0)
             {
+                // emptyKey is chosen at run time by which pane came back empty, so this one lookup stays string-keyed.
                 panel.Children.Add(new TextBlock { Text = _text[emptyKey], FontSize = 12, TextWrapping = TextWrapping.Wrap });
                 Refresh();
                 return;
@@ -1791,7 +1792,7 @@ public sealed partial class ShellView : UserControl
                 };
                 // The name carries the number already; a bare «4» in scan mode is a stop with nothing to say.
                 AutomationProperties.SetAccessibilityView(number, AccessibilityView.Raw);
-                var label = episode.Numbered ? _text["series.episode"] + " " + episode.Number : episode.Title;
+                var label = episode.Numbered ? _text.Keys.Series.Episode + " " + episode.Number : episode.Title;
                 if (episode.Title.Length > 0 && episode.Numbered) label += " · " + episode.Title;
                 // The number and the words live inside the box, so the whole row is the hit target: a person
                 // clicking «حلقة 1» expects the box to tick, and a 20px square is a target to miss.
@@ -1809,10 +1810,10 @@ public sealed partial class ShellView : UserControl
                 // tabbing through them nothing, because the number is painted in a column the reader never
                 // hears. The visible words stay as they are; the name is what distinguishes one from another.
                 var seasonName = series.Seasons.FirstOrDefault(x => x.Index == episode.SeasonIndex)?.Name ?? series.SeasonName;
-                if (seasonName.Length == 0) seasonName = _text["series.season"];
+                if (seasonName.Length == 0) seasonName = _text.Keys.Series.Season;
                 var boxName = episode.Numbered
-                    ? string.Format(_text["series.episodeName"], episode.Number, seasonName)
-                    : string.Format(_text["series.episodeName"], label, seasonName);
+                    ? string.Format(_text.Keys.Series.EpisodeName, episode.Number, seasonName)
+                    : string.Format(_text.Keys.Series.EpisodeName, label, seasonName);
                 AutomationProperties.SetName(box, boxName);
                 baseNames[box] = boxName;
                 var note = new TextBlock { FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Foreground = (Brush)Application.Current.Resources["ErrorText"] };
@@ -1826,11 +1827,11 @@ public sealed partial class ShellView : UserControl
                     // disabled control cannot take focus, so the row's Tab stop is the button beside it,
                     // and both carry the episode's name so the row is never skipped in silence.
                     box.IsEnabled = false;
-                    box.Content = label + "  ·  " + _text["series.have"];
-                    AutomationProperties.SetName(box, boxName + " · " + _text["series.have"]);
-                    escape = new Button { Content = _text["series.again"], FontSize = 12, MinHeight = 28 };
-                    AutomationProperties.SetName(escape, label + " · " + _text["series.again"]);
-                    AutomationProperties.SetHelpText(escape, _text["series.haveHint"]);
+                    box.Content = label + "  ·  " + _text.Keys.Series.Have;
+                    AutomationProperties.SetName(box, boxName + " · " + _text.Keys.Series.Have);
+                    escape = new Button { Content = _text.Keys.Series.Again, FontSize = 12, MinHeight = 28 };
+                    AutomationProperties.SetName(escape, label + " · " + _text.Keys.Series.Again);
+                    AutomationProperties.SetHelpText(escape, _text.Keys.Series.HaveHint);
                     Grid.SetColumn(escape, 2);
                     escape.Click += (_, _) =>
                     {
@@ -1883,8 +1884,8 @@ public sealed partial class ShellView : UserControl
         if (series.Seasons.Count > 1)
         {
             var seasons = new ComboBox { FontSize = 13, MinWidth = 240, HorizontalAlignment = HorizontalAlignment.Left };
-            AutomationProperties.SetName(seasons, _text["series.season"]);
-            foreach (var season in series.Seasons) seasons.Items.Add(season.Name.Length > 0 ? season.Name : _text["series.season"] + " " + season.Number);
+            AutomationProperties.SetName(seasons, _text.Keys.Series.Season);
+            foreach (var season in series.Seasons) seasons.Items.Add(season.Name.Length > 0 ? season.Name : _text.Keys.Series.Season + " " + season.Number);
             var current = series.Seasons.FirstOrDefault(x => x.Selected) ?? series.Seasons[0];
             seasons.SelectedIndex = Math.Max(0, series.Seasons.ToList().IndexOf(current));
             seasons.SelectionChanged += async (_, _) =>
@@ -1903,7 +1904,7 @@ public sealed partial class ShellView : UserControl
                 // nowhere to type.
                 SetRowsEnabled(false);
                 panel.Opacity = 0.4;
-                loading.Text = _text["series.loadingSeason"];
+                loading.Text = _text.Keys.Series.LoadingSeason;
                 Say(loading);
                 var loaded = await _series.LoadSeasonAsync(series, series.Seasons[index]);
                 Diag.Log("series: season " + index + " ok=" + loaded.Ok + " load=" + loaded.Load + " episodes=" + loaded.Episodes.Count);
@@ -1932,7 +1933,7 @@ public sealed partial class ShellView : UserControl
         }
         else if (series.SeasonSource == SeasonListSource.Named && series.SeriesUrl.Length > 0)
         {
-            var open = new Button { Content = _text["series.openSeries"], FontSize = 12, MinHeight = 28 };
+            var open = new Button { Content = _text.Keys.Series.OpenSeries, FontSize = 12, MinHeight = 28 };
             open.Click += (_, _) =>
             {
                 LinkBox.Text = series.SeriesUrl;
@@ -1940,7 +1941,7 @@ public sealed partial class ShellView : UserControl
                 dialog?.Hide();
             };
             seasonRow.Children.Add(open);
-            content.Children.Add(new TextBlock { Text = _text["series.namedOnly"], FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = (Brush)Application.Current.Resources["TextSecondary"] });
+            content.Children.Add(new TextBlock { Text = _text.Keys.Series.NamedOnly, FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = (Brush)Application.Current.Resources["TextSecondary"] });
         }
         content.Children.Add(seasonRow);
         content.Children.Add(qualityBox);
@@ -1951,10 +1952,10 @@ public sealed partial class ShellView : UserControl
         {
             XamlRoot = Root.XamlRoot,
             FlowDirection = Root.FlowDirection,
-            Title = _text["series.title"],
+            Title = _text.Keys.Series.Title,
             Content = content,
-            PrimaryButtonText = _text["series.downloadNeutral"],
-            CloseButtonText = _text["quality.cancel"],
+            PrimaryButtonText = _text.Keys.Series.DownloadNeutral,
+            CloseButtonText = _text.Keys.Quality.Cancel,
             DefaultButton = ContentDialogButton.None,
             IsPrimaryButtonEnabled = false,
         };
@@ -1988,8 +1989,8 @@ public sealed partial class ShellView : UserControl
         // until somebody closes it, which is a batch that never starts. It is said once, after the rows are in.
         // Named, not numbered: a bare "2" beside a sentence about unreadable pages reads as a count of two,
         // and sends him looking for an episode that was never missing.
-        _batchSkipped = final.Skips.Select(x => string.Format(_text["series.episodeShort"], x.Episode)).ToList();
-        if (_batchSkipped.Count > 0) Diag.Log("series: skipped " + string.Join(_text["list.separator"], _batchSkipped));
+        _batchSkipped = final.Skips.Select(x => string.Format(_text.Keys.Series.EpisodeShort, x.Episode)).ToList();
+        if (_batchSkipped.Count > 0) Diag.Log("series: skipped " + string.Join(_text.Keys.List.Separator, _batchSkipped));
         var picks = new List<EpisodePick>();
         foreach (var pick in final.Picks)
         {
@@ -2006,14 +2007,14 @@ public sealed partial class ShellView : UserControl
     /// <summary>One Arabic sentence per way a season load can end, and never "this season has no episodes".</summary>
     private string SeasonSentence(SeasonLoad load) => load switch
     {
-        SeasonLoad.NoToken => _text["season.noToken"],
-        SeasonLoad.Unauthorized => _text["season.unauthorized"],
-        SeasonLoad.Changed => _text["season.changed"],
-        SeasonLoad.Refused => _text["season.refused"],
-        SeasonLoad.Network => _text["season.network"],
-        SeasonLoad.NoSeason => _text["season.noSeason"],
-        SeasonLoad.Empty => _text["series.noEpisodes"],
-        _ => _text["season.network"],
+        SeasonLoad.NoToken => _text.Keys.Season.NoToken,
+        SeasonLoad.Unauthorized => _text.Keys.Season.Unauthorized,
+        SeasonLoad.Changed => _text.Keys.Season.Changed,
+        SeasonLoad.Refused => _text.Keys.Season.Refused,
+        SeasonLoad.Network => _text.Keys.Season.Network,
+        SeasonLoad.NoSeason => _text.Keys.Season.NoSeason,
+        SeasonLoad.Empty => _text.Keys.Series.NoEpisodes,
+        _ => _text.Keys.Season.Network,
     };
 
     /// <summary>One visual language for every dialog: the app's surface, its accent, its quiet second button.</summary>
@@ -2062,17 +2063,17 @@ public sealed partial class ShellView : UserControl
     private (string Title, string Body) ScanProblem(ScanOutcome outcome)
     {
         if (outcome.Kind == SiteFailureKind.MarkupChanged && outcome.Message.Contains("did not arrive", StringComparison.OrdinalIgnoreCase))
-            return (_text["scan.incomplete.title"], _text["scan.incomplete.body"]);
+            return (_text.Keys.Scan.IncompleteTitle, _text.Keys.Scan.IncompleteBody);
         return outcome.Kind switch
         {
-            SiteFailureKind.Refused => (_text["scan.blocked.title"], _text["scan.blocked.body"]),
-            SiteFailureKind.Timeout or SiteFailureKind.NoConnection => (_text["scan.incomplete.title"], _text["scan.incomplete.body"]),
+            SiteFailureKind.Refused => (_text.Keys.Scan.BlockedTitle, _text.Keys.Scan.BlockedBody),
+            SiteFailureKind.Timeout or SiteFailureKind.NoConnection => (_text.Keys.Scan.IncompleteTitle, _text.Keys.Scan.IncompleteBody),
             // A page that moved is not a dead link: the site answered with its own home page, so the sentence
             // says the page moved and never that the link is broken.
-            SiteFailureKind.Moved => (_text["scan.moved.title"], _text["scan.moved.body"]),
-            SiteFailureKind.NotFound => (_text["scan.notFound.title"], _text["scan.notFound.body"]),
-            SiteFailureKind.MarkupChanged => (_text["scan.noPage.title"], _text["scan.noPage.body"]),
-            _ => (_text["scan.unknown.title"], _text["scan.unknown.body"]),
+            SiteFailureKind.Moved => (_text.Keys.Scan.MovedTitle, _text.Keys.Scan.MovedBody),
+            SiteFailureKind.NotFound => (_text.Keys.Scan.NotFoundTitle, _text.Keys.Scan.NotFoundBody),
+            SiteFailureKind.MarkupChanged => (_text.Keys.Scan.NoPageTitle, _text.Keys.Scan.NoPageBody),
+            _ => (_text.Keys.Scan.UnknownTitle, _text.Keys.Scan.UnknownBody),
         };
     }
 
@@ -2083,13 +2084,13 @@ public sealed partial class ShellView : UserControl
         {
             XamlRoot = Root.XamlRoot,
             FlowDirection = Root.FlowDirection,
-            Title = title ?? _text["app.name"],
+            Title = title ?? _text.Keys.App.Name,
             Content = new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, FontSize = 13 },
             // The blocked-page sentence tells the person to open the link in a browser. Saying that and giving him
             // nothing to press is the dialog telling him to do the work it could have done for him.
-            PrimaryButtonText = openUrl is { Length: > 0 } ? _text["scan.blocked.open"] : null,
+            PrimaryButtonText = openUrl is { Length: > 0 } ? _text.Keys.Scan.BlockedOpen : null,
             DefaultButton = openUrl is { Length: > 0 } ? ContentDialogButton.Primary : ContentDialogButton.Close,
-            CloseButtonText = _text["common.close"],
+            CloseButtonText = _text.Keys.Common.Close,
         };
         StyleDialog(dialog);
         _dialogOpen = true;
@@ -2181,7 +2182,7 @@ public sealed partial class ShellView : UserControl
         });
         Diag.Log("fast: started " + link.Quality);
         _pendingScan = null;
-        ScanButton.Content = _text["paste.scan"];
+        ScanButton.Content = _text.Keys.Paste.Scan;
         QualityBox.Visibility = Visibility.Collapsed;
         LinkBox.Text = "";
         _pastedUrl = null;
@@ -2198,7 +2199,7 @@ public sealed partial class ShellView : UserControl
             ? result.Links.FirstOrDefault(l => string.Equals(l.Quality, pick.Chosen, StringComparison.OrdinalIgnoreCase)) ?? result.Links[0]
             : result.Links[0];
         Diag.Log("quality: mode=" + SavedQualityMode + " offered=" + result.Links.Count + " picked=" + (pick.Chosen.Length > 0 ? pick.Chosen : "site-first"));
-        ScanButton.Content = string.Format(_text["fast.download"], best.Quality, Fmt.Size(best.SizeBytes, _text.Language));
+        ScanButton.Content = string.Format(_text.Keys.Fast.Download, best.Quality, Fmt.Size(best.SizeBytes, _text.Language));
         QualityBox.Visibility = result.Links.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
         // The list is filled but nothing is chosen on the person's behalf: the primary already carries the
         // first quality, and a pick here is what starts a different one.
@@ -2314,6 +2315,7 @@ public sealed partial class ShellView : UserControl
         foreach (var entry in vm.MenuActions())
         {
             if (entry.SeparatorBefore) menu.Items.Add(new MenuFlyoutSeparator());
+            // The row model carries the key name, because the list is built in Core where the sentences are not.
             Add(_text[entry.TextKey], entry.Action, entry.Enabled);
         }
 
@@ -2630,7 +2632,7 @@ public sealed partial class ShellView : UserControl
         if (request.ExpectedSize > 0 && FreeBytes(wanted) is { } free && free < request.ExpectedSize)
         {
             Diag.Log("press: not enough space, need=" + request.ExpectedSize + " free=" + free);
-            BatchNote.Text = string.Format(_text["press.noSpace"],
+            BatchNote.Text = string.Format(_text.Keys.Press.NoSpace,
                 Fmt.Size(request.ExpectedSize, _text.Language), Fmt.Size(free, _text.Language));
             BatchNote.Visibility = Visibility.Visible;
             Say(BatchNote);
@@ -2650,7 +2652,7 @@ public sealed partial class ShellView : UserControl
                          + " canResume=" + existing.CanResume + " canRetry=" + existing.CanRetry + " -> " + early);
                 if (early == PressOutcome.PausedByPerson)
                 {
-                    BatchNote.Text = _text["press.alreadyPaused"];
+                    BatchNote.Text = _text.Keys.Press.AlreadyPaused;
                     BatchNote.Visibility = Visibility.Visible;
                     Say(BatchNote);
                     BringIntoViewSoon(existing.Id);
@@ -2659,7 +2661,7 @@ public sealed partial class ShellView : UserControl
                 if (early == PressOutcome.Retarget)
                 {
                     Diag.Log("press: retarget wanted, engine has no retarget call in this build; row left untouched");
-                    BatchNote.Text = _text["press.retargetUnavailable"];
+                    BatchNote.Text = _text.Keys.Press.RetargetUnavailable;
                     BatchNote.Visibility = Visibility.Visible;
                     Say(BatchNote);
                     return existing;
@@ -2667,7 +2669,7 @@ public sealed partial class ShellView : UserControl
                 if (early == PressOutcome.KeepOldFolder)
                 {
                     Diag.Log("press: bytes exist in the row's own folder; keeping it. bytes=" + existing.BytesDone);
-                    BatchNote.Text = _text["press.oldFolder"];
+                    BatchNote.Text = _text.Keys.Press.OldFolder;
                     BatchNote.Visibility = Visibility.Visible;
                     Say(BatchNote);
                     // And then it continues. Saying it continues and returning leaves the person with a promise and
@@ -2710,7 +2712,7 @@ public sealed partial class ShellView : UserControl
         if (outcome == PressOutcome.PausedByPerson)
         {
             Diag.Log("press: existing row is paused by the person; left paused");
-            BatchNote.Text = _text["press.alreadyPaused"];
+            BatchNote.Text = _text.Keys.Press.AlreadyPaused;
             BatchNote.Visibility = Visibility.Visible;
             Say(BatchNote);
             return row;
@@ -2720,7 +2722,7 @@ public sealed partial class ShellView : UserControl
             // Its bytes are where they are. Moving them is not this press's business and redirecting the row
             // would strand them, so it continues where its data is and the window says which folder that is.
             Diag.Log("press: bytes exist in the row's own folder; keeping it. bytes=" + row.BytesDone);
-            BatchNote.Text = _text["press.oldFolder"];
+            BatchNote.Text = _text.Keys.Press.OldFolder;
             BatchNote.Visibility = Visibility.Visible;
             Say(BatchNote);
         }
@@ -2730,7 +2732,7 @@ public sealed partial class ShellView : UserControl
             // retrying in the old one would be doing something other than what was asked: the row is left exactly
             // as it is and the line says why nothing happened.
             Diag.Log("press: retarget wanted, engine has no retarget call in this build; row left untouched");
-            BatchNote.Text = _text["press.retargetUnavailable"];
+            BatchNote.Text = _text.Keys.Press.RetargetUnavailable;
             BatchNote.Visibility = Visibility.Visible;
             Say(BatchNote);
             return row;
@@ -2773,7 +2775,7 @@ public sealed partial class ShellView : UserControl
         var others = links.Where(l => !string.Equals(l.Quality, row.Quality, StringComparison.OrdinalIgnoreCase)).ToList();
         if (others.Count == 0)
         {
-            BatchNote.Text = _text["quality.noneForRow"];
+            BatchNote.Text = _text.Keys.Quality.NoneForRow;
             BatchNote.Visibility = Visibility.Visible;
             Say(BatchNote);
             Diag.Log("quality: none offered for the episode, links=" + links.Count);
@@ -2782,7 +2784,7 @@ public sealed partial class ShellView : UserControl
         // A ComboBox in the dialog's own tree, not a flyout: a popup root is outside the tree a keyboard and a
         // reader walk, which is the same reason the episode picker's quality is a combo.
         var box = new ComboBox { FontSize = 13, MinWidth = 220, HorizontalAlignment = HorizontalAlignment.Stretch };
-        AutomationProperties.SetName(box, _text["quality.other"]);
+        AutomationProperties.SetName(box, _text.Keys.Quality.Other);
         foreach (var link in others)
             box.Items.Add(link.Quality + " · " + (link.SizeBytes > 0 ? Fmt.Size(link.SizeBytes, _text.Language) : link.SizeText));
         box.SelectedIndex = 0;
@@ -2790,10 +2792,10 @@ public sealed partial class ShellView : UserControl
         {
             XamlRoot = Root.XamlRoot,
             FlowDirection = Root.FlowDirection,
-            Title = _text["quality.other"],
+            Title = _text.Keys.Quality.Other,
             Content = box,
-            PrimaryButtonText = _text["series.downloadNeutral"],
-            CloseButtonText = _text["quality.cancel"],
+            PrimaryButtonText = _text.Keys.Series.DownloadNeutral,
+            CloseButtonText = _text.Keys.Quality.Cancel,
             DefaultButton = ContentDialogButton.Primary,
         };
         StyleDialog(dialog);
@@ -2829,14 +2831,14 @@ public sealed partial class ShellView : UserControl
             Diag.Log("quality: queued at " + link.Quality + " state=" + queued.State);
             // The dialog closes and a row appears in a list that is not a live region: without this the
             // person hears the close and nothing else, while a download they asked for starts.
-            BatchNote.Text = string.Format(_text["quality.queued"], link.Quality);
+            BatchNote.Text = string.Format(_text.Keys.Quality.Queued, link.Quality);
             BatchNote.Visibility = Visibility.Visible;
             Say(BatchNote);
         }
         catch (Exception ex)
         {
             Diag.Log("quality: queue failed type=" + ex.GetType().Name);
-            BatchNote.Text = _text["quality.noneForRow"];
+            BatchNote.Text = _text.Keys.Quality.NoneForRow;
             BatchNote.Visibility = Visibility.Visible;
             Say(BatchNote);
         }
@@ -2848,7 +2850,7 @@ public sealed partial class ShellView : UserControl
         var row = vm.Row;
         if (row.PageUrl.Length == 0)
         {
-            await ShowMessageAsync(_text["redownload.noLink"]);
+            await ShowMessageAsync(_text.Keys.Redownload.NoLink);
             return;
         }
         try
@@ -2857,7 +2859,7 @@ public sealed partial class ShellView : UserControl
             var links = outcome.Ok && outcome.Result is not null ? outcome.Result.Links : Array.Empty<QualityLink>();
             if (links.Count == 0)
             {
-                await ShowMessageAsync(_text["redownload.noLink"]);
+                await ShowMessageAsync(_text.Keys.Redownload.NoLink);
                 return;
             }
             // The row says it is 720p, so this must fetch 720p. A page that no longer offers it is a fact for the
@@ -2890,7 +2892,7 @@ public sealed partial class ShellView : UserControl
         catch (Exception ex)
         {
             Diag.Log("redownload failed " + ex.GetType().Name + " " + ex.Message);
-            await ShowMessageAsync(_text["redownload.failed"]);
+            await ShowMessageAsync(_text.Keys.Redownload.Failed);
         }
     }
 
@@ -2997,17 +2999,19 @@ public sealed partial class ShellView : UserControl
         var result = await _engine.ClearFinishedAsync();
         Diag.Log("bulk: clear affected=" + result.Affected + " partsKept=" + result.PartsKept);
         var sentence = result.Affected == 0
-            ? _text["bulk.nothing"]
+            ? _text.Keys.Bulk.Nothing
             : result.PartsKept > 0
-                ? string.Format(_text["bulk.clearedParts"], result.Affected, result.PartsKept)
-                : string.Format(_text["bulk.cleared"], result.Affected);
+                ? string.Format(_text.Keys.Bulk.ClearedParts, result.Affected, result.PartsKept)
+                : string.Format(_text.Keys.Bulk.Cleared, result.Affected);
         SayLine(sentence);
     }
 
     private void ReportBulk(BulkResult result, string plainKey, string skippedKey)
     {
         string sentence;
-        if (result.Affected == 0 && result.Skipped == 0) sentence = _text["bulk.nothing"];
+        // The two keys below arrive as parameters, picked by the caller from the pair of sentences it wants,
+        // so they stay string-keyed while every fixed sentence around them is typed.
+        if (result.Affected == 0 && result.Skipped == 0) sentence = _text.Keys.Bulk.Nothing;
         else if (result.Skipped > 0)
             sentence = string.Format(_text[skippedKey], result.Affected, TitleOf(result.FirstSkippedId));
         else sentence = string.Format(_text[plainKey], result.Affected);
@@ -3042,21 +3046,21 @@ public sealed partial class ShellView : UserControl
         // can be continued. When they cannot, there is one honest answer and the sentence names what it costs
         // before it asks - a person can accept a re-download, and cannot accept being told their bytes are safe.
         var canKeep = vm.CanKeepBytes;
-        var bytes = row.BytesDone > 0 ? Fmt.Size(row.BytesDone, _text.Language) : _text["row.unknownSize"];
+        var bytes = row.BytesDone > 0 ? Fmt.Size(row.BytesDone, _text.Language) : _text.Keys.Row.UnknownSize;
         var dialog = new ContentDialog
         {
             XamlRoot = Root.XamlRoot,
             FlowDirection = Root.FlowDirection,
-            Title = _text["restart.title"],
+            Title = _text.Keys.Restart.Title,
             Content = new TextBlock
             {
-                Text = canKeep ? string.Format(_text["restart.body"], bytes) : _text["restart.noResume"],
+                Text = canKeep ? string.Format(_text.Keys.Restart.Body, bytes) : _text.Keys.Restart.NoResume,
                 TextWrapping = TextWrapping.Wrap,
                 FontSize = 13,
             },
-            PrimaryButtonText = canKeep ? _text["restart.keep"] : _text["restart.over"],
-            SecondaryButtonText = canKeep ? _text["restart.over"] : null,
-            CloseButtonText = _text["restart.cancel"],
+            PrimaryButtonText = canKeep ? _text.Keys.Restart.Keep : _text.Keys.Restart.Over,
+            SecondaryButtonText = canKeep ? _text.Keys.Restart.Over : null,
+            CloseButtonText = _text.Keys.Restart.Cancel,
             DefaultButton = ContentDialogButton.Primary,
         };
         StyleDialog(dialog);
@@ -3068,7 +3072,7 @@ public sealed partial class ShellView : UserControl
         Diag.Log("restart: ok=" + result.Ok + " code=" + result.Code + " kept=" + result.Kept);
         // A failure goes through the catalogue like every other sentence: result.ReasonArabic is the engine's Arabic
         // line, and printing it straight put an Arabic sentence in front of an English reader.
-        var sentence = result.Ok ? _text[keep ? "restart.kept" : "restart.startedOver"] : _text.Reason(result.Code, result.ReasonArabic);
+        var sentence = result.Ok ? keep ? _text.Keys.Restart.Kept : _text.Keys.Restart.StartedOver : _text.Reason(result.Code, result.ReasonArabic);
         if (sentence.Length > 0) SayLine(sentence);
     }
 
@@ -3115,11 +3119,11 @@ public sealed partial class ShellView : UserControl
                 Title = vm.Title,
                 Content = new TextBlock
                 {
-                    Text = _text["row.deleteAsk"],
+                    Text = _text.Keys.Row.DeleteAsk,
                     TextWrapping = TextWrapping.Wrap,
                 },
-                PrimaryButtonText = _text["row.delete"],
-                CloseButtonText = _text["common.close"],
+                PrimaryButtonText = _text.Keys.Row.Delete,
+                CloseButtonText = _text.Keys.Common.Close,
                 DefaultButton = ContentDialogButton.Close,
             };
             var answer = await dialog.ShowAsync();
@@ -3188,8 +3192,8 @@ public sealed partial class ShellView : UserControl
         try
         {
             QualityModeBox.Items.Clear();
-            QualityModeBox.Items.Add(_text["settings.quality.highest"]);
-            QualityModeBox.Items.Add(_text["settings.quality.lowest"]);
+            QualityModeBox.Items.Add(_text.Keys.Settings.QualityHighest);
+            QualityModeBox.Items.Add(_text.Keys.Settings.QualityLowest);
             QualityModeBox.SelectedIndex = _saved.QualityMode == "lowest" ? 1 : 0;
         }
         finally { _fillingQualityMode = false; }
@@ -3210,7 +3214,7 @@ public sealed partial class ShellView : UserControl
 
     private void ReportSave(bool saved)
     {
-        SavedNote.Text = saved ? _text["settings.saved"] : _text["settings.saveFailed"];
+        SavedNote.Text = saved ? _text.Keys.Settings.Saved : _text.Keys.Settings.SaveFailed;
         SavedNote.Foreground = saved
             ? (Brush)Application.Current.Resources["TextSecondary"]
             : (Brush)Application.Current.Resources["ErrorText"];
@@ -3308,7 +3312,7 @@ public sealed partial class ShellView : UserControl
 
         // 1. The sentence a finished picker leaves: text set, region marked, event raised.
         var quality = "1080p";
-        BatchNote.Text = string.Format(_text["quality.queued"], quality);
+        BatchNote.Text = string.Format(_text.Keys.Quality.Queued, quality);
         BatchNote.Visibility = Visibility.Visible;
         Diag.Log("announce: raising once, text=" + BatchNote.Text.Length + " chars");
         Say(BatchNote);
@@ -3317,11 +3321,11 @@ public sealed partial class ShellView : UserControl
         // 2. A refresh that leaves the same sentence in place: the text does not change, so nothing is raised.
         Diag.Log("announce: refreshing without a change");
         RefreshEmptyState();
-        BatchNote.Text = string.Format(_text["quality.queued"], quality);
+        BatchNote.Text = string.Format(_text.Keys.Quality.Queued, quality);
         await Task.Delay(2500);
 
         // 3. A second real change, so the count says two for two changes rather than one for one.
-        BatchNote.Text = string.Format(_text["quality.queued"], "720p");
+        BatchNote.Text = string.Format(_text.Keys.Quality.Queued, "720p");
         BatchNote.Visibility = Visibility.Visible;
         Diag.Log("announce: raising the second change");
         Say(BatchNote);
@@ -3506,7 +3510,7 @@ public sealed partial class ShellView : UserControl
             var inFlightWord = inFlight is null ? "missing" : WordsOf(inFlight);
             var finishedWord = finished is null ? "missing" : WordsOf(finished);
             Diag.Log("chain: have word in-flight='" + inFlightWord + "' finished='" + finishedWord + "'");
-            Diag.Log("chain: have rule ok=" + (inFlightWord.Length == 0 && finishedWord == _text["series.have"]));
+            Diag.Log("chain: have rule ok=" + (inFlightWord.Length == 0 && finishedWord == _text.Keys.Series.Have));
             await CaptureAsync(Path.Combine("shots", "chain-have.png"));
             Diag.Log("chain: have frame written");
 
@@ -3536,7 +3540,7 @@ public sealed partial class ShellView : UserControl
         if (vm.Row.State is DownloadState.Running or DownloadState.Queued or DownloadState.Retrying or DownloadState.Verifying) return "";
         var have = OnDisk(vm.Row.PageUrl, vm.Row.Episode);
         if (have is null) return "";
-        return _text["series.have"];
+        return _text.Keys.Series.Have;
     }
 
     /// <summary>Twenty rows, the number the row has to make visible at once.</summary>
@@ -3651,9 +3655,9 @@ public sealed partial class ShellView : UserControl
             Size = 320_000_000,
             CompletedAt = now.AddDays(-1),
         }, _text));
-        FilesTitle.Text = _text["files.title"];
-        FilesEmptyTitle.Text = _text["files.empty.title"];
-        FilesEmptyBody.Text = _text["files.empty.body"];
+        FilesTitle.Text = _text.Keys.Files.Title;
+        FilesEmptyTitle.Text = _text.Keys.Files.EmptyTitle;
+        FilesEmptyBody.Text = _text.Keys.Files.EmptyBody;
         FilesEmpty.Visibility = Visibility.Collapsed;
         FilesList.Visibility = Visibility.Visible;
     }
@@ -3807,11 +3811,11 @@ public sealed partial class ShellView : UserControl
         _pastedUrl = null;
         LinkBox.Text = "https://m.myseed.tv/selary/%d9%85%d8%b3%d9%84%d8%b3%d9%84-%d8%a7%d9%84%d9%87%d9%8a%d8%a8%d8%a9/";
         ScanButton_Click(ScanButton, new RoutedEventArgs());
-        var listed = await WaitForButtonAsync(_text["series.download"], 60000);
+        var listed = await WaitForButtonAsync(_text.Keys.Series.Download, 60000);
         Diag.Log("shots: series dialog shown=" + listed);
         await Task.Delay(900);
         await CaptureAsync(Path.Combine(dir, "11-series-episodes.png"));
-        ClickByName(_text["quality.cancel"]);
+        ClickByName(_text.Keys.Quality.Cancel);
         await Task.Delay(600);
 
         // Prove the second half without downloading a whole episode: the first listed episode resolves through
@@ -3837,7 +3841,7 @@ public sealed partial class ShellView : UserControl
         _pastedUrl = null;
         LinkBox.Text = "https://m.myseed.tv/this-page-is-not-there-404/";
         ScanButton_Click(ScanButton, new RoutedEventArgs());
-        var shown = await WaitForButtonAsync(_text["common.close"], 40000);
+        var shown = await WaitForButtonAsync(_text.Keys.Common.Close, 40000);
         Diag.Log("shots: scan failure dialog shown=" + shown);
         await Task.Delay(500);
         await CaptureAsync(Path.Combine(dir, "07-scan-failed.png"));
@@ -3899,11 +3903,11 @@ public sealed partial class ShellView : UserControl
         await Task.Delay(600);
 
         ScanButton_Click(ScanButton, new RoutedEventArgs());
-        var offered = await WaitForButtonAsync(_text["quality.download"], 30000);
+        var offered = await WaitForButtonAsync(_text.Keys.Quality.Download, 30000);
         Diag.Log("film: qualities offered=" + offered + " at " + clock.ElapsedMilliseconds + "ms");
         // Let the dialog sit on screen long enough to be seen, then take the download button.
         await Task.Delay(2200);
-        var picked = ClickByName(_text["quality.download"]);
+        var picked = ClickByName(_text.Keys.Quality.Download);
         Diag.Log("film: quality picked=" + picked + " at " + clock.ElapsedMilliseconds + "ms");
 
         var running = await WaitForRunningAsync(25000);
@@ -3958,7 +3962,7 @@ public sealed partial class ShellView : UserControl
         if (_dialogOpen)
         {
             // A season page opens the picker: its primary button is the press, exactly as a person's would be.
-            var pressed = ClickByNamePrefix(_text["series.downloadNeutral"]);
+            var pressed = ClickByNamePrefix(_text.Keys.Series.DownloadNeutral);
             Diag.Log("one: picker press=" + pressed);
         }
         else
@@ -4057,13 +4061,13 @@ public sealed partial class ShellView : UserControl
 
         // The season opens with everything not already on disk already ticked; the film shows the toggle
         // clearing it, then three episodes chosen by hand.
-        var cleared = ClickByNamePrefix(_text["series.pickSome"]) || ClickByNamePrefix(_text["series.pickAll"]);
+        var cleared = ClickByNamePrefix(_text.Keys.Series.PickSome) || ClickByNamePrefix(_text.Keys.Series.PickAll);
         Diag.Log("series film: clear all=" + cleared + " at " + clock.ElapsedMilliseconds + "ms");
         await Task.Delay(1200);
 
         for (var n = 1; n <= 3; n++)
         {
-            var label = _text["series.episode"] + " " + n;
+            var label = _text.Keys.Series.Episode + " " + n;
             var wanted = FindEpisodeLabel(n);
             var ticked = ClickElementByName(wanted);
             Diag.Log("series film: looking for '" + wanted + "'");
@@ -4072,7 +4076,7 @@ public sealed partial class ShellView : UserControl
         }
         await Task.Delay(1600);
 
-        var qualityOpen = ClickElementByName(_text["series.quality"]);
+        var qualityOpen = ClickElementByName(_text.Keys.Series.Quality);
         Diag.Log("series film: quality open=" + qualityOpen + " at " + clock.ElapsedMilliseconds + "ms");
         await Task.Delay(900);
         var qualityPicked = ClickElementByName(FindQualityItemName());
@@ -4084,7 +4088,7 @@ public sealed partial class ShellView : UserControl
         Diag.Log("series film: quality picked=" + qualityPicked + " at " + clock.ElapsedMilliseconds + "ms");
         await Task.Delay(1600);
 
-        var pressed = ClickByNamePrefix(_text["series.downloadNeutral"]) || ClickByName(_text["series.download"]);
+        var pressed = ClickByNamePrefix(_text.Keys.Series.DownloadNeutral) || ClickByName(_text.Keys.Series.Download);
         Diag.Log("series film: press=" + pressed + " at " + clock.ElapsedMilliseconds + "ms");
         var running = await WaitForRunningAsync(40000);
         Diag.Log("series film: running=" + running + " rows=" + _rows.Count + " at " + clock.ElapsedMilliseconds + "ms");
@@ -4106,7 +4110,7 @@ public sealed partial class ShellView : UserControl
             {
                 if (node is not CheckBox box || box.Content is not string text) continue;
                 if (number == 0) return text;
-                if (text.Contains(_text["series.episode"] + " " + number, StringComparison.Ordinal)) return text;
+                if (text.Contains(_text.Keys.Series.Episode + " " + number, StringComparison.Ordinal)) return text;
             }
         }
         return "";
@@ -4125,7 +4129,7 @@ public sealed partial class ShellView : UserControl
                 }
             }
         }
-        return _text["series.quality"];
+        return _text.Keys.Series.Quality;
     }
 
     private string FindQualityItemName()
