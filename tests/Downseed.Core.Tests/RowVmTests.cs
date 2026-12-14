@@ -13,7 +13,9 @@ public class FormatTests
     public void SizeUsesTheRightUnitWord(long bytes, UiLanguage language, string _)
     {
         var text = Fmt.Size(bytes, language);
-        // Latin in both languages: his rule, and the units were once translated and put back by him.
+        // HIS INSTRUCTION, 30 Nov 2026: "Units (MB, GB, MB/s) stay Latin everywhere — even in Arabic mode".
+        // He said it after the units had been translated to «م.ب» and he had them reverted, so this is a rule being
+        // restored, not an expectation being adjusted to whatever the code now prints.
         Assert.Contains("MB", text);
     }
 

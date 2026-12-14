@@ -43,6 +43,7 @@ public class CountWordsTests
     public void ARateOfZeroIsNotPrinted()
     {
         Assert.Equal("واحد شغال", Ar.ActiveCount(1, 0));
+        // HIS INSTRUCTION, 30 Nov 2026: the rate suffix is Latin in both languages.
         Assert.DoesNotContain("/s", Ar.ActiveCount(1, 0));
         Assert.Equal("1 active", En.ActiveCount(1, 0));
         Assert.DoesNotContain("/s", En.ActiveCount(1, 0));
@@ -51,7 +52,9 @@ public class CountWordsTests
     [Fact]
     public void ALiveRateIsPrintedAfterTheWords()
     {
+        // HIS INSTRUCTION, 30 Nov 2026: units stay Latin in Arabic screens too (MB, GB, MB/s).
         Assert.Contains("MB", Ar.ActiveCount(1, 12_600_000));
+        // The same instruction covers the rate: "/s", never "/ث".
         Assert.EndsWith("/s", Ar.ActiveCount(1, 12_600_000));
         Assert.EndsWith("/s", En.ActiveCount(2, 12_600_000));
     }
