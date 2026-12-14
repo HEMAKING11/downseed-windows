@@ -4467,9 +4467,16 @@ public sealed partial class ShellView : UserControl
         }
 
         var started = DateTime.UtcNow;
+        // Frames, not just a log: this mode is filmed. Without a capture in this loop the run produced a log full of
+        // state lines and a folder with zero PNGs, so the film that was supposed to prove a download finished could
+        // not have existed at all. One frame every tick, numbered, so the video is the download moving.
+        var frame = 0;
+        await CaptureAsync(Path.Combine(dir, (frame++).ToString("0000") + ".png"), settleMs: 0);
         for (var tick = 0; tick < 24; tick++)
         {
             await Task.Delay(30_000);
+            try { await CaptureAsync(Path.Combine(dir, (frame++).ToString("0000") + ".png"), settleMs: 0); }
+            catch (Exception ex) { Diag.Log("one: capture failed " + ex.GetType().Name); }
             var elapsed = (int)(DateTime.UtcNow - started).TotalSeconds;
             var line = "one: t=" + elapsed + "s rows=" + _rows.Count;
             foreach (var vm in _rows)
