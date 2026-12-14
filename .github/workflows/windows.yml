@@ -916,8 +916,19 @@ jobs:
                 $head = "HTTP/1.1 $status`r`nContent-Type: $type`r`nContent-Length: $($body.Length)`r`nConnection: close`r`n$extra`r`n"
                 $headBytes = [System.Text.Encoding]::ASCII.GetBytes($head)
                 $stream.Write($headBytes, 0, $headBytes.Length)
-                $stream.Write($body, 0, $body.Length)
-                $stream.Flush()
+                # A six megabyte file on localhost arrives in a blink, and a download that finishes in six seconds
+                # films four frames. The body is written in chunks with a pause between them, so the download takes
+                # about half a minute and the film has something to show. The bytes are the same bytes: only the
+                # pace changes.
+                $chunk = 65536
+                $sent = 0
+                while ($sent -lt $body.Length) {
+                  $size = [Math]::Min($chunk, $body.Length - $sent)
+                  $stream.Write($body, $sent, $size)
+                  $stream.Flush()
+                  $sent += $size
+                  Start-Sleep -Milliseconds 300
+                }
               } catch { }
               finally { $client.Close() }
             }
