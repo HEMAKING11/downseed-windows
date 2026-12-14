@@ -957,6 +957,9 @@ jobs:
                 # films four frames. The body is written in chunks with a pause between them, so the download takes
                 # about half a minute and the film has something to show. The bytes are the same bytes: only the
                 # pace changes.
+                # Only the file is paced. Pacing the pages too made the reader's own scan see a half-written page,
+                # and the run that used to press the picker started pressing nothing at all.
+                $pace = $type -like 'video/*'
                 $chunk = 65536
                 $sent = 0
                 while ($sent -lt $body.Length) {
@@ -964,7 +967,7 @@ jobs:
                   $stream.Write($body, $sent, $size)
                   $stream.Flush()
                   $sent += $size
-                  Start-Sleep -Milliseconds 200
+                  if ($pace) { Start-Sleep -Milliseconds 200 }
                 }
               } catch { }
               finally { $client.Close() }
