@@ -2763,7 +2763,12 @@ public sealed class DownloadManager : IDownloadEngine
             bool gone = e is RefusedException
                         && (goneStatus != 0 || job.LastGoneStatus != 0)
                         && (!pageRowWithResolver || job.Refreshes >= RetryLadder.MaxRefreshes || job.LastGoneStatus != 0);
-            if (gone || job.ZeroByteAttempts >= 3)
+            // A refusal with a fresh link still available is not the end of the row: the zero-byte count used to end it
+            // here, before the refusal branch below could spend its next refresh, so a row that would have been given a
+            // third address died as "three attempts, no byte" and never reached the address that said 404.
+            bool canStillRefresh = pageRowWithResolver && job.Refreshes < RetryLadder.MaxRefreshes
+                                   && (e is RefusedException || e is NoLinkException);
+            if (!canStillRefresh && (gone || job.ZeroByteAttempts >= 3))
             {
                 // The sentence names what the server actually said, not the engine's own vocabulary: "HTTP 403"
                 // is something a person can act on, "refused_expired" is not.
