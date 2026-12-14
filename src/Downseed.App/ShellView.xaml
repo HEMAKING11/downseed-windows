@@ -294,7 +294,9 @@
                                Foreground="{x:Bind ReasonTone, Mode=OneWay, Converter={StaticResource ToneToBrush}}" />
 
                     <!-- The word and the number are two elements: the word reads right-to-left, the number and its
-                         sign are pinned left-to-right, so «باقي 83%» cannot come out as «%83». -->
+                         sign are pinned left-to-right, so «باقي 83%» cannot come out as «%83». The standard is not
+                         "looks Arabic": it is "looks like the row beside it", because two rows of the same table
+                         showing one number in two shapes is what a person actually notices. -->
                     <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right"
                                 VerticalAlignment="Center">
                       <TextBlock Text="{x:Bind PercentWord, Mode=OneWay}" FontSize="12" LineHeight="16" TextWrapping="NoWrap"
