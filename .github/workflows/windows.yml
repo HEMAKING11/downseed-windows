@@ -744,6 +744,14 @@ jobs:
           $entry = Get-ItemProperty $uninstallKey
           Write-Host ("uninstall entry: '{0}' {1} -> {2}" -f $entry.DisplayName, $entry.DisplayVersion, $entry.UninstallString)
 
+          # The icon is a file the install puts beside the app, so the shortcut can be checked rather than assumed.
+          $icoPath = Join-Path $appDir 'downseed.ico'
+          if (-not (Test-Path $icoPath)) { Write-Host "no icon at $icoPath"; exit 1 }
+          $lnkIcon = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut).IconLocation
+          Write-Host ("shortcut icon: {0}" -f $lnkIcon)
+          if ($lnkIcon -notlike '*downseed.ico*') { Write-Host "the shortcut does not point at the icon: $lnkIcon"; exit 1 }
+          $report.Add("| shortcut icon | ``$lnkIcon`` |")
+
           # --shot renders one frame and exits: that is the app starting and closing with nothing clicked.
           $shot = Join-Path $env:TEMP 'installed-downseed.png'
           Remove-Item $shot -ErrorAction SilentlyContinue

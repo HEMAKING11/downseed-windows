@@ -39,6 +39,7 @@ MSIX asks the user for more than an unsigned `.exe` does, so the `.exe` wins.
 | Desktop icon | Optional, unchecked by default |
 | Uninstall entry | `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\Downseed_is1` |
 | Settings and queue | `%LOCALAPPDATA%\Downseed\settings.json`, `queue.json` |
+| Icon | `downseed.ico` beside the app, used by the shortcuts, the uninstall entry and the setup `.exe` itself |
 | Downloads | Wherever the user picked in Settings. The installer and the uninstaller never touch them. |
 
 Nothing else is written: no services, no drivers, no file associations, no scheduled tasks, no HKLM keys.

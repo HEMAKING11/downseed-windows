@@ -17,6 +17,10 @@
 #define AppExe "Downseed.exe"
 #define AppPublisher "Ibrahem Mohsen"
 
+; One file, the one the app project embeds as its own icon: the installer, the shortcuts and the app must not
+; each carry a different picture of it. Paths here are relative to this script.
+#define IconFile "..\src\Downseed.App\Assets\downseed.ico"
+
 [Setup]
 ; Fixed for the life of the app. A different value here would install beside the old copy instead of over it.
 AppId=Downseed
@@ -27,6 +31,9 @@ AppPublisher={#AppPublisher}
 VersionInfoVersion={#AppVersion}
 VersionInfoCompany={#AppPublisher}
 VersionInfoDescription={#AppName} installer
+
+; The setup .exe's own icon, and the icon Add or Remove Programs shows.
+SetupIconFile={#IconFile}
 
 ; Per user, no admin prompt: the app is a download manager, not a service. %LOCALAPPDATA% is writable by the
 ; user, and the uninstall entry goes under HKCU, so an install never asks for elevation.
@@ -48,7 +55,7 @@ SolidCompression=yes
 WizardStyle=modern
 
 UninstallDisplayName={#AppName}
-UninstallDisplayIcon={app}\{#AppExe}
+UninstallDisplayIcon={app}\downseed.ico
 
 ; The app is a running process holding its own files: let Windows close it before overwriting.
 CloseApplications=yes
@@ -64,10 +71,12 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 ; The whole publish folder. The app is self-contained, so there is no .NET or Windows App SDK runtime to
 ; install beside it, and no prerequisite step for the user.
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+; The shortcut icon is a real file beside the app, so the shortcut is right even before the .exe carries it.
+Source: "{#IconFile}"; DestDir: "{app}"; DestName: "downseed.ico"; Flags: ignoreversion
 
 [Icons]
-Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExe}"
-Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopicon
+Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExe}"; IconFilename: "{app}\downseed.ico"
+Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; IconFilename: "{app}\downseed.ico"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
