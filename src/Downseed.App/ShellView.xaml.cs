@@ -4470,14 +4470,19 @@ public sealed partial class ShellView : UserControl
         // Frames, not just a log: this mode is filmed. Without a capture in this loop the run produced a log full of
         // state lines and a folder with zero PNGs, so the film that was supposed to prove a download finished could
         // not have existed at all. One frame every tick, numbered, so the video is the download moving.
+        // A frame every two seconds, not one every thirty: the local download settled in thirty seconds, so a
+        // thirty-second cadence filmed it twice and two frames are not a video. The state line stays on its thirty
+        // second beat - that is the log's job - but the picture is the film's job and needs the seconds in between.
         var frame = 0;
         await CaptureAsync(Path.Combine(dir, (frame++).ToString("0000") + ".png"), settleMs: 0);
-        for (var tick = 0; tick < 24; tick++)
+        for (var tick = 0; tick < 150; tick++)
         {
-            await Task.Delay(30_000);
+            await Task.Delay(2_000);
             try { await CaptureAsync(Path.Combine(dir, (frame++).ToString("0000") + ".png"), settleMs: 0); }
             catch (Exception ex) { Diag.Log("one: capture failed " + ex.GetType().Name); }
             var elapsed = (int)(DateTime.UtcNow - started).TotalSeconds;
+            if (tick % 15 != 14 && _rows.Count > 0 && _rows.All(r => r.Row.State is not (DownloadState.Done or DownloadState.Failed or DownloadState.Canceled)))
+                continue;
             var line = "one: t=" + elapsed + "s rows=" + _rows.Count;
             foreach (var vm in _rows)
             {
