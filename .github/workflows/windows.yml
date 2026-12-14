@@ -709,6 +709,11 @@ jobs:
             # --film-one presses a real link and waits for its row to settle, which is the only mode that answers this
             # job's question: does a real file land. --chain proves the scan and the picker and prints 'chain:' lines,
             # never a row - a gate that reads a line its own run does not print is another gate that cannot fail.
+            # The file-side control: the engine writes the address it is about to fetch to this file, this step asks
+            # that same address for one byte from PowerShell, and the file is deleted before anything is uploaded.
+            $wireFile = Join-Path $env:TEMP 'downseed-wire-url.txt'
+            Remove-Item $wireFile -ErrorAction SilentlyContinue
+            $env:DOWNSEED_WIRE_URL_FILE = $wireFile
             $p = Start-Process -FilePath $exe -ArgumentList @('--film-one', $l.Url) -PassThru
             if (-not $p.WaitForExit(600000)) { $p.Kill(); Write-Host ("{0}: the live run was killed at 600s" -f $l.Name) }
             if (-not (Test-Path $log)) {
@@ -716,6 +721,19 @@ jobs:
               continue
             }
             Copy-Item $log ("shots\chain-" + $l.Name + ".log") -Force
+            if (Test-Path $wireFile) {
+              $fileUrl = (Get-Content $wireFile -Raw).Trim()
+              try {
+                $one = Invoke-WebRequest -Uri $fileUrl -UseBasicParsing -TimeoutSec 30 -Headers @{ Range = 'bytes=0-0' }
+                Write-Host ("control: the file answered PowerShell status={0} bytes={1}" -f $one.StatusCode, $one.RawContentLength)
+              } catch {
+                $st = if ($_.Exception.Response) { [int]$_.Exception.Response.StatusCode } else { 0 }
+                Write-Host ("control: the file did not answer PowerShell status={0} {1}" -f $st, $_.Exception.GetType().Name)
+              }
+              Remove-Item $wireFile -Force -ErrorAction SilentlyContinue
+            } else {
+              Write-Host 'control: the app never resolved a file address, so there was nothing to fetch'
+            }
             # The engine's own queue record, printed before any assertion so a red still carries it. The resolved link
             # can hold a token in its query string and these logs are public, so only the redacted shape is printed and
             # the file is deleted: host, state, retry counter, byte counts and the note code.
@@ -750,6 +768,13 @@ jobs:
           $landed = @($rows | Where-Object { $_.State -eq 'Done' -and $_.Disk })
           $deadAtSite = @($rows | Where-Object { $_.State -ne 'Done' -and $_.Dead })
           $appFailed = @($rows | Where-Object { $_.State -ne 'Done' -and -not $_.Dead })
+          # A resolved address that outlived the run is a leak, and a leaked address is worse than a missing control.
+          $wireLeft = Join-Path $env:TEMP 'downseed-wire-url.txt'
+          if (Test-Path $wireLeft) {
+            Remove-Item $wireLeft -Force -ErrorAction SilentlyContinue
+            if (Test-Path $wireLeft) { throw 'the resolved address file could not be deleted - it must not survive into an artifact' }
+            Write-Host 'the resolved address file was still there at the end and has been removed'
+          }
           Write-Host ("chain: {0} of {1} landed a file, {2} dead at the site, {3} failed in the app" -f $landed.Count, $rows.Count, $deadAtSite.Count, $appFailed.Count)
           foreach ($r in $rows) { Write-Host ("  {0}: state={1} deadAtSite={2} | {3}" -f $r.Name, $r.State, $r.Dead, $r.Line) }
 

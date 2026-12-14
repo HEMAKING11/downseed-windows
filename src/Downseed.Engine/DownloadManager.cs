@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+﻿using System.Collections.Concurrent;
 using System.Security.Cryptography;
 
 namespace Downseed.Engine;
@@ -3814,6 +3814,16 @@ public sealed class DownloadManager : IDownloadEngine
         if (job.LastGoneStatus != 0 && string.Equals(url, job.LastGoneUrl, StringComparison.Ordinal))
             throw new RefusedException(job.LastGoneStatus, pasted: false);
         job.Url = url;
+        // Harness only: when the environment names a file, the address the engine is about to fetch is written there,
+        // so a control request can be made to the very same address from outside the app. Nothing about the request
+        // changes - this is the address it was already going to use - and the harness deletes the file before any
+        // artifact is uploaded, because a resolved link can carry a token.
+        var wirePath = Environment.GetEnvironmentVariable("DOWNSEED_WIRE_URL_FILE");
+        if (!string.IsNullOrEmpty(wirePath))
+        {
+            try { File.WriteAllText(wirePath, url); }
+            catch { /* a harness file that cannot be written must not fail a download */ }
+        }
         return url;
     }
 }
