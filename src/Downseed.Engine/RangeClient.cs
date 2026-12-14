@@ -21,10 +21,19 @@ internal sealed class RangeClient : IDisposable
 {
     private readonly HttpClient _http;
 
+    /// <summary>
+    /// The jar this client sends from. Held explicitly rather than left to the handler, because a diagnosis has to be
+    /// able to say which cookies went out by name: "the app sent no cookie and the browser sent one" is the answer to
+    /// a 404 that no amount of retrying finds.
+    /// </summary>
+    private readonly CookieContainer _cookies = new();
+
     public RangeClient()
     {
         var handler = new SocketsHttpHandler
         {
+            CookieContainer = _cookies,
+            UseCookies = true,
             AutomaticDecompression = DecompressionMethods.None,   // a compressed part is a range answer we cannot use
             ConnectTimeout = TimeSpan.FromSeconds(20),
             PooledConnectionLifetime = TimeSpan.FromMinutes(5),
@@ -70,7 +79,8 @@ internal sealed class RangeClient : IDisposable
     ///
     /// A timeout is not this: it means the server was reached and did not answer, and it goes to the caller.
     /// </summary>
-    public async Task<HttpResponseMessage> SendAsync(Func<HttpRequestMessage> makeRequest, TimeSpan readTimeout, CancellationToken ct)
+    public async Task<HttpResponseMessage> SendAsync(Func<HttpRequestMessage> makeRequest, TimeSpan readTimeout, CancellationToken ct,
+        Action<Exchange>? trace = null)
     {
         for (int attempt = 0; ; attempt++)
         {
@@ -86,12 +96,93 @@ internal sealed class RangeClient : IDisposable
             try
             {
                 if (DeadSocketFault?.Invoke(attempt) is { } dead) throw dead;
-                return await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cts.Token).ConfigureAwait(false);
+                var sent = DescribeRequest(req);
+                var response = await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cts.Token).ConfigureAwait(false);
+                trace?.Invoke(new Exchange(sent, DescribeResponse(response)));
+                return response;
             }
             catch (Exception e) when (!last && IsDeadPooledSocket(e) && !ct.IsCancellationRequested)
             {
                 Interlocked.Increment(ref FreshConnectionsUsed);
             }
+            catch (Exception e) when (trace is not null)
+            {
+                // No response at all is a fact worth recording too: it says whether the request even left.
+                trace(new Exchange(DescribeRequest(req), "no response: " + e.GetType().Name));
+                throw;
+            }
+        }
+    }
+
+    /// <summary>One request as it went out and what came back, for a diagnosis that has to be compared with a
+    /// browser's own request for the same address.</summary>
+    public sealed record Exchange(string Request, string Response);
+
+    /// <summary>
+    /// What was sent: the method, the literal address, every header **name** (never a value, except the two that are
+    /// the comparison itself - Referer and User-Agent), and the names of the cookies the jar attached. Header and
+    /// cookie values are what a person's session is made of, so they never reach a log.
+    /// </summary>
+    public string DescribeRequest(HttpRequestMessage req)
+    {
+        var url = req.RequestUri?.ToString() ?? "";
+        var names = new List<string>();
+        if (req.Headers.Range is not null) names.Add("range");
+        if (req.Headers.IfRange is not null) names.Add("if-range");
+        foreach (var header in req.Headers) names.Add(header.Key.ToLowerInvariant());
+        // The client's own defaults travel with every request and are not on the message: the user agent is one, and
+        // it is half of what a browser comparison is about.
+        foreach (var header in _http.DefaultRequestHeaders) names.Add(header.Key.ToLowerInvariant());
+        var cookies = CookieNames(req.RequestUri);
+        var referer = req.Headers.TryGetValues("Referer", out var r) ? string.Join(", ", r) : "";
+        var agent = req.Headers.TryGetValues("User-Agent", out var u) ? string.Join(", ", u) : UserAgent;
+        return req.Method.Method + " " + url
+               + " | headers: " + (names.Count > 0 ? string.Join(",", names.Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(n => n, StringComparer.Ordinal)) : "none")
+               + " | cookies: " + (cookies.Count > 0 ? string.Join(",", cookies) : "none")
+               + " | referer: " + (referer.Length > 0 ? referer : "none")
+               + " | ua: " + agent
+               + TokenTag(url);
+    }
+
+    /// <summary>
+    /// The first eight hex of the address's last path segment, hashed. Two runs that were handed the same signed
+    /// address can be lined up by this without either of them writing the token down; a different token gives a
+    /// different tag, which is what says "the refresh really did hand over a new address".
+    /// </summary>
+    private static string TokenTag(string url)
+    {
+        if (url.Length == 0) return "";
+        var path = Uri.TryCreate(url, UriKind.Absolute, out var uri) ? uri.AbsolutePath : url;
+        var last = path.TrimEnd('/').Split('/').LastOrDefault() ?? "";
+        if (last.Length < 8 || last.Contains('.')) return "";
+        var hash = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(last));
+        return " | token-sha8: " + Convert.ToHexString(hash)[..8].ToLowerInvariant();
+    }
+
+    /// <summary>What came back: the status, the content type, where it pointed, and whether the body is a page.</summary>
+    public static string DescribeResponse(HttpResponseMessage resp)
+    {
+        var type = resp.Content.Headers.ContentType?.ToString() ?? "";
+        var location = resp.Headers.Location?.ToString() ?? "";
+        var html = type.Contains("html", StringComparison.OrdinalIgnoreCase) ? "yes" : "no";
+        return "status " + (int)resp.StatusCode
+               + " | content-type: " + (type.Length > 0 ? type : "none")
+               + " | location: " + (location.Length > 0 ? location : "none")
+               + " | html: " + html
+               + " | content-length: " + (resp.Content.Headers.ContentLength?.ToString() ?? "none");
+    }
+
+    /// <summary>The names of the cookies this client would send to an address. Names only: a value is a session.</summary>
+    public IReadOnlyList<string> CookieNames(Uri? uri)
+    {
+        if (uri is null) return Array.Empty<string>();
+        try
+        {
+            return _cookies.GetCookies(uri).Select(c => c.Name).OrderBy(n => n, StringComparer.Ordinal).ToList();
+        }
+        catch (CookieException)
+        {
+            return Array.Empty<string>();
         }
     }
 
@@ -140,12 +231,12 @@ internal sealed class RangeClient : IDisposable
     /// Ask the server what it can do with this file. A cold CDN object answers the first probe with a plain
     /// 200 and the next with 206, so a plain 200 is asked again twice before the file is called single.
     /// </summary>
-    public async Task<Probe> ProbeAsync(string url, string referer, CancellationToken ct)
+    public async Task<Probe> ProbeAsync(string url, string referer, CancellationToken ct, Action<Exchange>? trace = null)
     {
         Probe? last = null;
         for (int attempt = 0; attempt <= 2; attempt++)
         {
-            using var resp = await SendAsync(() => ProbeRequest(url, referer), TimeSpan.FromSeconds(30), ct).ConfigureAwait(false);
+            using var resp = await SendAsync(() => ProbeRequest(url, referer), TimeSpan.FromSeconds(30), ct, trace).ConfigureAwait(false);
             int status = (int)resp.StatusCode;
             if (IsChallenge(resp)) throw new ChallengeException(status);
             string etag = resp.Headers.ETag?.ToString() ?? "";
