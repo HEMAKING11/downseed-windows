@@ -639,6 +639,30 @@ jobs:
         shell: pwsh
         run: dotnet publish src/Downseed.App/Downseed.App.csproj -c Release -r win-x64 --self-contained false -o publish
 
+      - name: Whether this box has a proxy, and the site asked for directly
+        # The open question of the day: the same link answers a Linux probe with bytes and this app with nothing.
+        # Both of the app's HTTP stacks - the page reader and the downloader - set no proxy explicitly, so both use
+        # the default, and the default on Windows is the machine's own setting. A request that leaves for a proxy
+        # which is not there, or is refused by it, looks exactly like a site that does not answer: no bytes, no
+        # connection to the site, nothing in a log. So this records what the machine had, clears it, and asks for
+        # the site directly; the next step's control line says whether this box can reach the site at all.
+        shell: pwsh
+        run: |
+          Write-Host ("env: HTTP_PROXY set={0} HTTPS_PROXY set={1} ALL_PROXY set={2}" -f `
+            [bool]$env:HTTP_PROXY, [bool]$env:HTTPS_PROXY, [bool]$env:ALL_PROXY)
+          $winhttp = (netsh winhttp show proxy) -join ' '
+          Write-Host ("winhttp: proxy configured={0}" -f ($winhttp -notmatch 'Direct access'))
+          $inet = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings' -ErrorAction SilentlyContinue
+          Write-Host ("wininet: ProxyEnable={0} ProxyServer set={1}" -f $inet.ProxyEnable, [bool]$inet.ProxyServer)
+          foreach ($n in @('HTTP_PROXY','HTTPS_PROXY','ALL_PROXY','http_proxy','https_proxy','all_proxy')) {
+            Remove-Item "env:$n" -ErrorAction SilentlyContinue
+          }
+          Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings' -Name ProxyEnable -Value 0 -ErrorAction SilentlyContinue
+          netsh winhttp reset proxy | Out-Null
+          "NO_PROXY=myseed.tv,m.myseed.tv" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "no_proxy=myseed.tv,m.myseed.tv" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host 'from here the site is asked for directly, by name, with no proxy in the way'
+
       - name: The live chain lands a real file, or says why not
         shell: pwsh
         run: |
@@ -652,6 +676,16 @@ jobs:
           # Three links, not one. A single dead file says nothing about the site: one 404 could be one broken episode.
           # Three spread across a series and two films answer the question that matters - is this file dead, or has
           # the site started answering 404 for everything - and only the second one is worth telling anyone about.
+          # A control from the same box, before the app: if PowerShell reaches the site and the app does not, the
+          # difference is the app's stack and not the network, and every "the site does not answer" line from today
+          # gets read again. Only the byte count is printed.
+          try {
+            $probe = Invoke-WebRequest -Uri 'https://myseed.tv/' -UseBasicParsing -TimeoutSec 30
+            Write-Host ("control: the site answered PowerShell with {0} bytes" -f $probe.RawContentLength)
+          } catch {
+            Write-Host ("control: PowerShell could not reach the site either: {0}" -f $_.Exception.GetType().Name)
+          }
+
           $links = @(
             @{ Name = 'series-heiba'; Url = 'https://myseed.tv/%D9%85%D8%B3%D9%84%D8%B3%D9%84-%D8%A7%D9%84%D9%87%D9%8A%D8%A8%D8%A9-%D8%A7%D9%84%D8%B1%D8%AF-%D8%A7%D9%84%D9%85%D9%88%D8%B3%D9%85-%D8%A7%D9%84%D8%B1%D8%A7%D8%A8%D8%B9-%D8%A7%D9%84%D8%AD%D9%84%D9%82-l7/' },
             @{ Name = 'film-jinx'; Url = 'https://myseed.tv/%D9%81%D9%8A%D9%84%D9%85-jinx-2026-%D9%85%D8%AA%D8%B1%D8%AC%D9%85/' },
