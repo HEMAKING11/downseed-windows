@@ -192,7 +192,9 @@ public static class SearchPage
         // page and the three feeds use div.item__contents with a.movie__block; the series listing uses
         // div.innov-series-card with a plain anchor, h3 and .badge-quality. One reader, because a caller holding a
         // card should not have to know which of the two the page chose.
-        foreach (var card in scope.QuerySelectorAll("div.item__contents, div.innov-series-card"))
+        // Four card components, one reader: the two the pages carry in their own HTML and the two the homepage rows
+        // bring in a late answer - a.episode__item for the episodes row and div.series__box for the series row.
+        foreach (var card in scope.QuerySelectorAll("div.item__contents, div.innov-series-card, div.series__box, a.episode__item"))
         {
             var hit = ReadCard(card, pageUrl);
             if (hit is null || !seen.Add(hit.Url)) continue;
@@ -205,7 +207,27 @@ public static class SearchPage
     /// page in document order and hands over one element at a time, so it cannot ask for a whole scope.</summary>
     public static SearchHit? ReadCard(AngleSharp.Dom.IElement card, string pageUrl)
     {
-        if (card.ClassList.Contains("innov-series-card"))
+        // The episodes row's card is the anchor itself, not a box around it, so it is read before the anchor search.
+        if (card.LocalName == "a" && card.ClassList.Contains("episode__item"))
+        {
+            var episodeUrl = UrlUtils.Resolve(pageUrl, card.GetAttribute("href") ?? "");
+            if (!UrlUtils.IsHttp(episodeUrl)) return null;
+            var episodeTitle = Html.Collapse(card.GetAttribute("title"));
+            if (episodeTitle.Length == 0) episodeTitle = Html.Collapse(card.QuerySelector("img")?.GetAttribute("alt"));
+            if (episodeTitle.Length == 0) episodeTitle = UrlUtils.TitleFromUrl(episodeUrl);
+            return new SearchHit(
+                episodeTitle,
+                episodeUrl,
+                PosterOf(card, pageUrl),
+                SearchKind.Episode,
+                Html.Collapse(card.QuerySelector(".post__category")?.TextContent),
+                Html.Collapse(card.QuerySelector(".__quality")?.TextContent))
+            {
+                Genre = Html.Collapse(card.QuerySelector(".__genre")?.TextContent),
+            };
+        }
+
+        if (card.ClassList.Contains("innov-series-card") || card.ClassList.Contains("series__box"))
         {
             var seriesAnchor = card.QuerySelector("a[href]");
             if (seriesAnchor is null) return null;

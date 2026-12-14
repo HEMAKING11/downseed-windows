@@ -5,13 +5,22 @@ namespace Downseed.Site;
 
 public sealed class SiteHttpException : Exception
 {
-    public SiteHttpException(string message, SiteFailureKind kind, string url = "") : base(message)
+    public SiteHttpException(string message, SiteFailureKind kind, string url = "", bool challenged = false) : base(message)
     {
         Kind = kind;
         Url = url;
+        Challenged = challenged;
     }
 
     public SiteFailureKind Kind { get; }
+
+    /// <summary>
+    /// True when the answer was the site's own access check (a challenge meant for a browser and a person), not a
+    /// plain refusal. A 403 that is a geo-block and a 403 that is a Cloudflare check are the same refusal to the rest
+    /// of the app; only the screen that talks to the person needs to tell them apart. Set where the check is
+    /// recognised, so nothing downstream reads a message to find out.
+    /// </summary>
+    public bool Challenged { get; }
 
     /// <summary>The address the answer came from, after redirects, when the failure is about an answer rather than a
     /// connection. Empty when nothing was answered. It is what lets a caller tell "this address is the file" from
@@ -323,7 +332,7 @@ public sealed class Fetcher
     public async Task<SiteResponse> GetAsync(string url, bool follow = true, CancellationToken ct = default)
     {
         var r = await BoundedGetAsync(url, follow, ct).ConfigureAwait(false);
-        if (LooksLikeChallenge(r)) throw new SiteHttpException("anti-bot challenge", SiteFailureKind.Refused);
+        if (LooksLikeChallenge(r)) throw new SiteHttpException("anti-bot challenge", SiteFailureKind.Refused, challenged: true);
         if (r.Truncated) throw new SiteHttpException("page over the body cap", SiteFailureKind.MarkupChanged);
         var unreadable = UnreadableAnswer(r);
         if (unreadable is not null)

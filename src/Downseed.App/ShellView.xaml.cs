@@ -2386,9 +2386,13 @@ public sealed partial class ShellView : UserControl
     {
         if (outcome.Kind == SiteFailureKind.MarkupChanged && outcome.Message.Contains("did not arrive", StringComparison.OrdinalIgnoreCase))
             return (_text["scan.incomplete.title"], _text["scan.incomplete.body"]);
+        // A challenge and a plain refusal are both "the site said no" to the rest of the app, and they are different
+        // news for the person: a challenge can be cleared in a browser, a geo-block or a sign-in wall cannot. The
+        // outcome carries which one it was; the sentence never depends on how a message happens to be worded.
+        if (outcome.Challenged) return (_text["scan.blocked.title"], _text["scan.blocked.body"]);
         return outcome.Kind switch
         {
-            SiteFailureKind.Refused => (_text["scan.blocked.title"], _text["scan.blocked.body"]),
+            SiteFailureKind.Refused => (_text["scan.refused.title"], _text["scan.refused.body"]),
             SiteFailureKind.Timeout or SiteFailureKind.NoConnection => (_text["scan.incomplete.title"], _text["scan.incomplete.body"]),
             // A page that moved is not a dead link: the site answered with its own home page, so the sentence
             // says the page moved and never that the link is broken.

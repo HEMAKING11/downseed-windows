@@ -277,6 +277,9 @@ public sealed class CeilingTests
 
         var stopped = await WaitFor(manager, row.Id, r => r.State == DownloadState.Paused && !r.WaitingOnClock, 30);
         Assert.Equal("ceiling_spent", stopped.ReasonCode);
+        // The socket died; nothing was refused. The sentence used to say the link was still refusing, which is a
+        // cause this row never saw - and a person reading it would go looking for a new link instead of a network.
+        Assert.DoesNotContain("رفض", stopped.ReasonArabic);
         Assert.Equal(RetryLadder.MaxDropsPerJob, IntOf(job, "Drops"));
         Assert.True(stopped.BytesDone > 0);
 

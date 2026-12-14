@@ -47,7 +47,9 @@ public sealed class DiagnosticsTests
         var ended = await WaitFor(manager, row.Id, r => r.State is DownloadState.Failed or DownloadState.Paused, 40);
 
         Assert.Equal(DownloadState.Failed, ended.State);
-        Assert.Equal("no_bytes", ended.ReasonCode);
+        // A pasted link the site refuses is the site's answer, not a dead link: the row names the refusal and the
+        // status instead of "the link is not working" over an address that is fine.
+        Assert.Equal("refused_pasted", ended.ReasonCode);
         Assert.Contains("403", ended.ReasonArabic);      // the sentence carries the real cause, not "it failed"
         Assert.Equal(0, ended.BytesDone);
         Assert.True(ended.CanRetry);
@@ -112,7 +114,7 @@ public sealed class DiagnosticsTests
     }
 
     [Fact]
-    public async Task A_404_on_a_pasted_link_fails_at_once_and_names_the_status()
+    public async Task A_404_on_a_pasted_link_fails_at_once_and_says_the_file_is_not_there()
     {
         var body = TestMedia.Mp4(mediaBytes: 256 * 1024);
         await using var server = new FakeFileServer(body) { RefuseWithStatus = 404, RefuseCount = int.MaxValue };
@@ -127,7 +129,11 @@ public sealed class DiagnosticsTests
         var ended = await WaitFor(manager, row.Id, r => r.State is DownloadState.Failed or DownloadState.Paused, 10);
 
         Assert.Equal(DownloadState.Failed, ended.State);
-        Assert.Contains("404", ended.ReasonArabic);
+        // The sentence used to be "the link is not working: 3 attempts, no bytes (HTTP 404)", which described a link
+        // with a bad minute when the site had said the file is not there. The row now says that, once. The status
+        // stays on the job for the log - it is a diagnostic, and the sentence's job is what the person should do.
+        Assert.Equal("no_file", ended.ReasonCode);
+        Assert.Contains("ملف", ended.ReasonArabic);
         lock (lines) Assert.Equal(1, lines.Count(d => d.Event == "attempt"));   // one request, not three
     }
 
@@ -332,7 +338,7 @@ public sealed class DiagnosticsTests
         await manager.StartAsync();
         var row = await manager.AddAsync(new DownloadRequest { Url = server.UrlFor("c.mp4"), Title = "c", Folder = folder });
         var ended = await WaitFor(manager, row.Id, r => r.State is DownloadState.Failed or DownloadState.Paused, 60);
-        Assert.Equal("no_bytes", ended.ReasonCode);   // not access_challenge
+        Assert.Equal("refused_pasted", ended.ReasonCode);   // the site refused it; not access_challenge, not a dead link
         Assert.True(server.Requests >= 3);
     }
 
@@ -413,7 +419,7 @@ public sealed class DiagnosticsTests
     public async Task Gone_code_is_never_emitted_for_a_pasted_link()
     {
         var ended = await RunGone(404, _ => null, page: false);
-        Assert.Equal("no_bytes", ended.ReasonCode);
+        Assert.Equal("no_file", ended.ReasonCode);   // the site said the file is not there, which is its own sentence
         Assert.Equal(0, ended.HttpStatus);
     }
 
@@ -421,7 +427,7 @@ public sealed class DiagnosticsTests
     public async Task Gone_code_is_never_emitted_for_an_ordinary_403_on_an_episode_row()
     {
         var ended = await RunGone(403, s => new ScriptedResolver(s.UrlFor("a.mp4"), s.UrlFor("b.mp4"), s.UrlFor("c.mp4")), page: true);
-        Assert.Equal("no_bytes", ended.ReasonCode);
+        Assert.Equal("refused_fresh", ended.ReasonCode);   // a refusal on a page row, named as a refusal
         Assert.Equal(0, ended.HttpStatus);
     }
 
