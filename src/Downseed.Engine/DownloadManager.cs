@@ -2235,12 +2235,11 @@ public sealed class DownloadManager : IDownloadEngine
             // Linux, where sharing is advisory, passed all of them.
             var stream = new FileStream(job.PartPath, FileMode.OpenOrCreate, FileAccess.ReadWrite,
                 FileShare.ReadWrite | FileShare.Delete,
-                // MEASURE, not a fix: the part was opened with FileOptions.Asynchronous, so every 64 KB write
-                // became an overlapped operation with an IOCP completion. The runner's plain synchronous path writes
-                // the same gigabyte in 5.04 s while the engine's write phase takes 35 s with almost no flushes in it.
-                // This run answers whether the flag is that cost - and the read phase is printed beside it, because
-                // the flag may be earning its keep there.
-                64 * 1024, FileOptions.RandomAccess);
+                // Asynchronous stays, and the number that keeps it: with the flag the runner wrote one gigabyte in
+                // 46.15 s of write time and read it in 0.36 s; without it, 115.72 s and 3.55 s. A handle without
+                // FILE_FLAG_OVERLAPPED makes RandomAccess.WriteAsync fall back to blocking writes on the thread pool,
+                // which serialises the workers. The flag was not the cost - it is what keeps the cost down.
+                64 * 1024, FileOptions.Asynchronous | FileOptions.RandomAccess);
             long want = truncate ? Math.Max(0, length) : -1;
             if (want >= 0 && stream.Length != want) stream.SetLength(want);
             return stream;
