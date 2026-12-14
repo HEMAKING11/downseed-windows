@@ -305,6 +305,22 @@ public sealed class DownloadManager : IDownloadEngine
     }
 
     /// <summary>Turn a finished row into the record the shell reads, and keep it keyed by its path.</summary>
+    /// <summary>
+    /// A verdict read back from the queue is a claim about a file, and the file may have changed since. The record
+    /// carries the length and the moment it was finished; if either disagrees with what is on the disk now, the claim
+    /// goes - a row that says "checksum ok" about bytes nobody checked is worse than a row that says nothing.
+    /// </summary>
+    private static string VerifiedOnDisk(string integrity, string path, long? total, long bytes, DateTimeOffset? completedAt)
+    {
+        if (integrity.Length == 0) return integrity;
+        if (path.Length == 0 || !File.Exists(path)) return "";
+        var info = new FileInfo(path);
+        long recorded = total is > 0 ? total.Value : bytes;
+        if (recorded > 0 && info.Length != recorded) return "";
+        if (completedAt is { } when && info.LastWriteTimeUtc > when.UtcDateTime.AddSeconds(2)) return "";
+        return integrity;
+    }
+
     private void RecordCompleted(Job job)
     {
         if (job.FinalPath.Length == 0) return;
@@ -415,7 +431,7 @@ public sealed class DownloadManager : IDownloadEngine
         job.EpisodeLabel = r.EpisodeLabel ?? "";
         job.Season = r.Season ?? job.Season;
         job.Episode = r.Episode;
-        job.Integrity = r.Integrity ?? "";
+        job.Integrity = VerifiedOnDisk(r.Integrity ?? "", r.FinalPath ?? "", r.Total, r.Bytes, r.CompletedAt);
         job.RestoreNote(r.NoteCode ?? "", r.NoteWhy ?? "", r.NoteSentence ?? "", r.NoteValues);
         job.Attempt = r.RetryAttempt;
         job.ChangesSeen = r.ChangesSeen;
@@ -583,7 +599,7 @@ public sealed class DownloadManager : IDownloadEngine
         job.Total = r.Total;
         job.BytesDone = r.Bytes > 0 ? r.Bytes : (r.Total ?? 0);
         job.SizeKnown = r.SizeKnown;
-        job.Integrity = r.Integrity ?? "";
+        job.Integrity = VerifiedOnDisk(r.Integrity ?? "", r.FinalPath ?? "", r.Total, r.Bytes, r.CompletedAt);
         job.CompletedAt = r.CompletedAt;
         job.State = string.Equals(r.Status, "canceled", StringComparison.OrdinalIgnoreCase)
             ? DownloadState.Canceled
@@ -2491,10 +2507,17 @@ public sealed class DownloadManager : IDownloadEngine
     }
 
     /// <summary>Read the assembled file once and compare each chunk with the hash kept while it was written.</summary>
+    internal Func<Job, bool?>? BeforeReadbackSeam { get; set; }
+
     private async Task<bool?> ReadbackAsync(Job job, CancellationToken ct)
     {
         List<Chunk> chunks;
         lock (job.Sync) chunks = job.Chunks.ToList();
+        if (BeforeReadbackSeam is { } seam) return seam(job);
+        // No plan means nothing was compared. The loop below would not run once and the method would answer "true" - a
+        // gate saying the bytes were checked when it looked at none of them. That is the worst thing this file can do,
+        // so an empty plan is "not checked" and the row says so.
+        if (chunks.Count == 0) return null;
         await using var fs = new FileStream(job.PartPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 1 << 20, FileOptions.Asynchronous);
         var buffer = new byte[1 << 20];
         foreach (var chunk in chunks)
