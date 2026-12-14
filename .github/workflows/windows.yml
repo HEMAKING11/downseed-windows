@@ -674,8 +674,10 @@ jobs:
         run: |
           function Get-PngSize([string]$path) {
             $b = [System.IO.File]::ReadAllBytes($path)
-            $w = ($b[16] -shl 24) -bor ($b[17] -shl 16) -bor ($b[18] -shl 8) -bor $b[19]
-            $h = ($b[20] -shl 24) -bor ($b[21] -shl 16) -bor ($b[22] -shl 8) -bor $b[23]
+            # [int] first: PowerShell shifts a [byte] inside eight bits, so 3 -shl 8 came out as 0 and a 1008-wide
+            # still read as 240. The cast is the whole bug.
+            $w = ([int]$b[16] -shl 24) -bor ([int]$b[17] -shl 16) -bor ([int]$b[18] -shl 8) -bor [int]$b[19]
+            $h = ([int]$b[20] -shl 24) -bor ([int]$b[21] -shl 16) -bor ([int]$b[22] -shl 8) -bor [int]$b[23]
             return @($w, $h)
           }
 

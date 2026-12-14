@@ -4185,7 +4185,15 @@ public sealed partial class ShellView : UserControl
     private async Task ShotsAsync(string dir)
     {
         Directory.CreateDirectory(dir);
+        // The stills are the design width whatever desktop the runner has: this is the size the layout is judged at,
+        // and a review image that is 1008 wide because the session is small is not the same picture. The window
+        // itself stays what SizeWindow made it; the page inside is set to 1366x768 for the captures that are about
+        // the design, and the two small-window shots set their own size below.
         SizeWindow();
+        Root.Width = 1366;
+        Root.Height = 768;
+        ApplyRowLayout();
+        await Task.Delay(400);
 
         SeedStates();
         ShowPage("downloads");
