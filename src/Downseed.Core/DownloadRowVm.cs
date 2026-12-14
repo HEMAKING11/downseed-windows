@@ -298,7 +298,11 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     /// The colour the reason sentence is painted in: red for a failure, ordinary text for a row that is not broken.
     /// A gate stop is a fact about the page, not an error in the app, and red would make the row read as broken.
     /// </summary>
-    public string ReasonTone => _row.ReasonCode == "needs_the_person" ? "normal" : "error";
+    /// <summary>
+    /// Red is for danger, and a row the person stopped is not dangerous: a pause they asked for shows neutral, the
+    /// same as a row waiting on a step only they can take. Everything else that carries a reason is a failure.
+    /// </summary>
+    public string ReasonTone => _row.ReasonCode is "needs_the_person" or "user_pause" ? "normal" : "error";
 
     /// <summary>error | done | normal. The row paints one accent for errors and nothing else.</summary>
     public string StatusTone => _row.State switch
@@ -341,10 +345,13 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     /// <summary>The one action the row offers outside the menu: pause, resume or retry.</summary>
     public string PrimaryAction => _isPending ? "cancel" : _row.State switch
     {
-        DownloadState.Done when FileGone => "redownload",
-        // A finished row opens the file. It used to open on a single click and so carried no button; that click now
-        // selects, and a row whose whole point is a file on the disk has to say, visibly, that pressing it opens it.
+        // A finished row is a finished row: one glyph for all of them, whether the file is on the disk or has gone.
+        // A file that has gone is fetched again from the row's menu, where the word can say what that costs, instead
+        // of wearing a second arrow in a list of twenty.
         DownloadState.Done => "openfile",
+        // A page that answered with a web page instead of the file will answer the same way again: retrying is not a
+        // press that can work. When the engine read an address, the press that opens it is the one the row offers.
+        DownloadState.Failed when _row.ReasonCode == "not_a_file" && _row.ManualUrl.Length > 0 => "openlink",
         DownloadState.Failed => "retry",
         // Interrupted is not a wall the person has to get around: the machine stopped the row, and the press it
         // waits for is the same Continue a pause waits for.
@@ -352,7 +359,9 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         // A row waiting on a person is not waiting on a press: the only press that helps is on the site's own page,
         // which this build does not offer. A retry here would walk back into the same gate and print the same
         // sentence, so the row offers nothing rather than something that cannot work.
-        DownloadState.Paused when _row.ReasonCode == "needs_the_person" => "",
+        // A row whose only way forward is a step on the site's own page carries the address the engine read, and this
+        // is the press that opens it. Without it the row says "open the link" and there is nothing to press.
+        DownloadState.Paused when _row.ReasonCode == "needs_the_person" => "openlink",
         // A paused row that carries a reason was stopped by something the person has to fix - a blocked save
         // path, a name with no room. Resume would walk back into the same wall; the honest action is a retry.
         // A row the person stopped is waiting for the person, not for a fault to clear. Its press says Resume:
@@ -469,7 +478,11 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         "redownload" => "row.redownload",
         "cancel" => "row.cancel",
         "openfile" => "row.openFile",
-        _ => "row.openFolder",
+        "openFolder" => "row.openFolder",
+        "openlink" => "row.openLink",
+        // No fallback: an action nobody named used to borrow "open the folder" and drew a button with an empty glyph
+        // and a name that was not true. An unnamed action now draws no name at all, and the A4 gate fails the build.
+        _ => "",
     }];
 
     public string ProgressAutomationName => (_text.IsArabic ? "تقدم التحميل " : "Download progress ") + PercentText;
@@ -495,10 +508,11 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
 
     /// <summary>
     /// Paused is two solid bars drawn in the row, not the icon font's thin ones. Not for a row waiting on a person:
-    /// nothing was stopped and nothing can be resumed, and two pause bars beside the title say otherwise.
+    /// nothing was stopped and nothing can be resumed, and two pause bars beside the title say otherwise. The action
+    /// button says it once now - a resume glyph on a stopped row - and a second pause mark beside the title read as a
+    /// row that was still holding something. Kept as a member because the row's code sets its visibility from it.
     /// </summary>
-    public bool ShowPausedBars => _row.State is DownloadState.Paused or DownloadState.Pausing
-                                  && _row.ReasonCode != "needs_the_person";
+    public bool ShowPausedBars => false;
 
     /// <summary>error | muted | normal. Only a failure gets a colour; the rest are quiet.</summary>
     public string StateGlyphTone => _row.State switch
@@ -514,17 +528,24 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         "resume" => "\uE768",
         "retry" => "\uE72C",
         "openfile" => "\uE8E5",
+        "openlink" => "\uE8A7",
         "redownload" => "\uE896",
         "cancel" => "\uE711",
         _ => "",
     };
 
     /// <summary>Percent is shown only when a real length is known and the row is not verifying.</summary>
-    public string PercentOrEmpty => _row.SizeKnown && !double.IsNaN(_row.Progress) && !FileGone
+    public string PercentOrEmpty =>
+        _row.SizeKnown && !double.IsNaN(_row.Progress) && !FileGone
+        // A stopped row counts down what is left instead of reporting a position nothing is moving from: "2%" on a
+        // frozen row reads like a stuck download, "17% left" reads like a distance.
+        && _row.State is DownloadState.Paused or DownloadState.Pausing && _row.ReasonCode == "user_pause"
+            ? string.Format(_text["row.remaining"], Math.Max(0, (int)Math.Ceiling(100 - _row.Progress * 100)))
         // A finished row says it finished and how big it is; a percentage next to "اكتمل 21:04" is noise.
-        && _row.State is not (DownloadState.Verifying or DownloadState.Queued or DownloadState.Canceled or DownloadState.Done or DownloadState.Failed)
-        ? Fmt.Percent(_row.Progress)
-        : "";
+        : _row.SizeKnown && !double.IsNaN(_row.Progress) && !FileGone
+          && _row.State is not (DownloadState.Verifying or DownloadState.Queued or DownloadState.Canceled or DownloadState.Done or DownloadState.Failed)
+            ? Fmt.Percent(_row.Progress)
+            : "";
 
     public bool HasPercent => PercentOrEmpty.Length > 0;
 
@@ -565,6 +586,9 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         DownloadState.Queued => _text["status.queued"],
         // Started but nothing on disk yet: an empty state column beside a moving row says nothing happened.
         DownloadState.Running or DownloadState.Retrying when _row.BytesDone <= 0 => _text["status.starting"],
+        // A finished row says it finished. It used to fall through to the server mark, which is empty for a row that
+        // never walked, so a completed row with a note of its own showed a size and no state at all.
+        DownloadState.Done => _text["status.done"],
         // The engine moved this row to another server: the column is empty while bytes arrive, so the walk mark goes
         // there. It is the page's own name for the server, never one worked back out of an address.
         _ => ServerMark,

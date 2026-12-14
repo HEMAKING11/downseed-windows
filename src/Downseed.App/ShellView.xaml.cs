@@ -98,6 +98,13 @@ public sealed partial class ShellView : UserControl
         // constructor differs, this is the only line that changes with it.
         _browse = new BrowsePane(new Downseed.Site.SiteWorkflow(_site, _series, new Downseed.Site.SearchClient()));
         Root.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler(Root_KeyDown), true);
+        // The page follows the window: below CompactUnder the sidebar keeps its icons and drops its words, so a
+        // narrow window is narrow rather than cut off.
+        Root.SizeChanged += (_, e) => ApplySidebarWidth(e.NewSize.Width);
+        HookWindowMinimum();
+        // Every launch opens on a size that fits the screen it is on, not on a number written into the code.
+        Root.Loaded += (_, _) => SizeWindow();
+        RememberWindowSize();
 
         RowsList.ItemsSource = _rows;
         RowsList.ContainerContentChanging += RowsList_ContainerContentChanging;
@@ -2984,6 +2991,20 @@ public sealed partial class ShellView : UserControl
             case "retry":
                 await _engine.RetryAsync(vm.Id);
                 break;
+            case "openlink":
+                // The row's only way forward is a step on the site's own page. The engine read the address; this
+                // hands it to the browser and changes nothing about the row.
+                if (vm.Row.ManualUrl.Length > 0)
+                {
+                    Diag.Log("openlink: handed to the browser");
+                    try { Process.Start(new ProcessStartInfo(vm.Row.ManualUrl) { UseShellExecute = true }); }
+                    catch (Exception ex) { Diag.Log("openlink failed " + ex.GetType().Name); }
+                }
+                else
+                {
+                    Diag.Log("openlink: the row carries no address");
+                }
+                break;
             case "restart":
                 await RestartPromptAsync(vm);
                 break;
@@ -3296,22 +3317,177 @@ public sealed partial class ShellView : UserControl
     /// The design size is the window's, not the page's. Forcing the page wider than the window made every
     /// frame a measurement of something the app never shows, and pushed popups off centre.
     /// </summary>
+    /// <summary>
+    /// The smallest client width the layout is drawn for. Below it the sidebar is icons and the page still reads;
+    /// the window itself is not allowed under it, so a small screen gets a window that fits rather than a shell
+    /// cut off at the edge.
+    /// </summary>
+    private const int MinClientWidth = 900;
+
+    /// <summary>Under this width the sidebar drops its words and keeps its icons.</summary>
+    private const double CompactUnder = 1100;
+
+    private bool _sidebarCompact;
+
     private void SizeWindow()
     {
         try
         {
-            Host?.AppWindow.ResizeClient(new Windows.Graphics.SizeInt32(1366, 768));
-            var client = Host?.AppWindow.ClientSize;
-            Diag.Log("window client " + client?.Width + "x" + client?.Height);
+            var appWindow = Host?.AppWindow;
+            if (appWindow is not null)
+            {
+                // The display decides, not a number in the code: a 1366x768 request on a 1024x768 screen used to put
+                // 44 pixels of the window off the edge, and the sidebar's own labels went with them.
+                var area = Microsoft.UI.Windowing.DisplayArea.GetFromWindowId(
+                    appWindow.Id, Microsoft.UI.Windowing.DisplayAreaFallback.Primary);
+                var work = area.WorkArea;
+                double scale = Root.XamlRoot?.RasterizationScale ?? 1.0;
+                int wantWidth = (int)Math.Min(1366 * scale, work.Width);
+                int wantHeight = (int)Math.Min(768 * scale, work.Height);
+                // A capture run can ask for a size: the same screens on a 1024 panel and on a 1366 one is how the
+                // narrow layout gets looked at instead of argued about.
+                if (App.SizeOverride.Length > 0)
+                {
+                    var parts = App.SizeOverride.Split('x');
+                    if (parts.Length == 2 && int.TryParse(parts[0], out int sw) && int.TryParse(parts[1], out int sh))
+                    {
+                        wantWidth = (int)Math.Min(sw * scale, work.Width);
+                        wantHeight = (int)Math.Min(sh * scale, work.Height);
+                    }
+                }
+                int atX = work.X, atY = work.Y;
+
+                // The size the person left it at, if this display can still hold it whole. The check is the whole
+                // rectangle, not the width alone: a window that opens with its title bar above the screen is a
+                // window that cannot be dragged back.
+                bool captureRun = App.ShotsDir is { Length: > 0 } || App.FilmDir is { Length: > 0 };
+                if (!captureRun && App.SizeOverride.Length == 0 && _saved.WindowWidth > 0 && _saved.WindowHeight > 0
+                    && _saved.WindowWidth <= work.Width && _saved.WindowHeight <= work.Height
+                    && _saved.WindowWidth >= MinClientWidth * scale && _saved.WindowHeight >= 480 * scale)
+                {
+                    wantWidth = _saved.WindowWidth;
+                    wantHeight = _saved.WindowHeight;
+                    if (_saved.WindowX >= work.X && _saved.WindowY >= work.Y
+                        && _saved.WindowX + wantWidth <= work.X + work.Width
+                        && _saved.WindowY + wantHeight <= work.Y + work.Height)
+                    {
+                        atX = _saved.WindowX;
+                        atY = _saved.WindowY;
+                    }
+                }
+                appWindow.MoveAndResize(new Windows.Graphics.RectInt32(atX, atY, wantWidth, wantHeight));
+                var client = appWindow.ClientSize;
+                Diag.Log("window client " + client.Width + "x" + client.Height
+                         + " display " + work.Width + "x" + work.Height + " at " + scale.ToString("0.##"));
+                Root.Width = client.Width / scale;
+                Root.Height = client.Height / scale;
+            }
         }
         catch (Exception ex)
         {
             Diag.Log("window resize failed " + ex.GetType().Name);
         }
-        Root.Width = 1366;
-        Root.Height = 768;
         Root.HorizontalAlignment = HorizontalAlignment.Left;
         Root.VerticalAlignment = VerticalAlignment.Top;
+        ApplySidebarWidth(Root.Width > 0 ? Root.Width : 1366);
+    }
+
+    private bool _clamping;
+
+    /// <summary>
+    /// Puts the window's place and size in the settings when it closes, so the next launch opens where the person
+    /// left it. Nothing is written while it is being dragged: one write at the end, and a failed write changes
+    /// nothing about the window.
+    /// </summary>
+    private void RememberWindowSize()
+    {
+        try
+        {
+            var appWindow = Host?.AppWindow;
+            if (appWindow is null) return;
+            Host!.Closed += (_, _) =>
+            {
+                try
+                {
+                    var client = appWindow.ClientSize;
+                    var position = appWindow.Position;
+                    _saved = _saved with
+                    {
+                        WindowWidth = client.Width,
+                        WindowHeight = client.Height,
+                        WindowX = position.X,
+                        WindowY = position.Y,
+                    };
+                    SettingsStore.Save(_saved);
+                }
+                catch (Exception ex)
+                {
+                    Diag.Log("window size not remembered " + ex.GetType().Name);
+                }
+            };
+        }
+        catch (Exception ex)
+        {
+            Diag.Log("window size not remembered " + ex.GetType().Name);
+        }
+    }
+
+    /// <summary>
+    /// Keeps the window at or above the width the layout is drawn for. The presenter on this build carries no
+    /// minimum, so the window is put back when a drag takes it under: a shell narrower than its own minimum is a
+    /// shell with its edge off the screen.
+    /// </summary>
+    private void HookWindowMinimum()
+    {
+        try
+        {
+            var appWindow = Host?.AppWindow;
+            if (appWindow is null) return;
+            appWindow.Changed += (_, args) =>
+            {
+                if (!args.DidSizeChange || _clamping) return;
+                double scale = Root.XamlRoot?.RasterizationScale ?? 1.0;
+                var client = appWindow.ClientSize;
+                int min = (int)Math.Ceiling(MinClientWidth * scale);
+                if (client.Width >= min) return;
+                _clamping = true;
+                try
+                {
+                    appWindow.ResizeClient(new Windows.Graphics.SizeInt32(min, Math.Max(client.Height, 480)));
+                    Diag.Log("window held at the minimum width: " + min);
+                }
+                finally { _clamping = false; }
+            };
+        }
+        catch (Exception ex)
+        {
+            Diag.Log("window minimum not applied " + ex.GetType().Name);
+        }
+    }
+
+    /// <summary>
+    /// The sidebar's own two shapes. Below <see cref="CompactUnder"/> the words go and the icons stay: a cut-off
+    /// sidebar is worse than a narrow one, because the cut half is the half that says where you are.
+    /// </summary>
+    private void ApplySidebarWidth(double width)
+    {
+        bool compact = width < CompactUnder;
+        if (compact == _sidebarCompact && SidebarColumn.Width.Value > 0) return;
+        _sidebarCompact = compact;
+        SidebarColumn.Width = new GridLength(compact ? 64 : 228);
+        SidebarInner.Padding = compact ? new Thickness(8, 8, 8, 12) : new Thickness(16, 8, 16, 12);
+        var words = compact ? Visibility.Collapsed : Visibility.Visible;
+        SidebarBrand.Visibility = words;
+        SidebarTagline.Visibility = words;
+        SidebarStats.Visibility = words;
+        SidebarFooter.Visibility = words;
+        NavDownloadsText.Visibility = words;
+        NavFilesText.Visibility = words;
+        NavSettingsText.Visibility = words;
+        var align = compact ? HorizontalAlignment.Center : HorizontalAlignment.Left;
+        NavDownloads.HorizontalContentAlignment = align;
+        NavFiles.HorizontalContentAlignment = align;
+        NavSettings.HorizontalContentAlignment = align;
     }
 
     /// <summary>
@@ -4306,7 +4482,7 @@ public sealed partial class ShellView : UserControl
 
         _rows.Add(new DownloadRowVm(Make("f1", "مسلسل The Reckoning الموسم الثاني الحلقة 7", "480p", DownloadState.Failed,
             524_288_000, 209_715_200, "failed", "فشل التحميل",
-            "متوقف: أعاد الخادم صفحة ويب لا ملفًا؛ البايتات محفوظة في التحميلات", "not_a_file"), _text));
+            "الخادم رجع صفحة ويب بدل الملف", "not_a_file") with { ManualUrl = "https://gate.example/landing/7" }, _text));
         _rows.Add(new DownloadRowVm(Make("f2", "مسلسل Good Daughter الموسم الأول الحلقة 4", "720p", DownloadState.Queued,
             734_003_200, 0, "queued", "في الانتظار"), _text));
         RefreshEmptyState();
@@ -4751,10 +4927,12 @@ public sealed partial class ShellView : UserControl
 
         _rows.Add(new DownloadRowVm(P("s1", "فيلم Clayface 2026 مترجم", "1080p", DownloadState.Running, 2_254_857_830, 1_395_586_611, 12_600_000, "downloading", "جارٍ التحميل", poster), _text));
         _rows.Add(new DownloadRowVm(P("s2", "مسلسل Good Daughter الموسم الأول الحلقة 4", "720p", DownloadState.Queued, 734_003_200, 0, 0, "queued", "في الانتظار", ""), _text));
-        _rows.Add(new DownloadRowVm(P("s3", "مسلسل Good Daughter الموسم الأول الحلقة 5", "720p", DownloadState.Paused, 741_294_080, 128_849_018, 0, "paused", "متوقف مؤقتًا", ""), _text));
+        // Stopped by the person, with the code that says so: without it the row reads as a stop nobody asked for and
+        // the numbers stay a position instead of counting down what is left.
+        _rows.Add(new DownloadRowVm(P("s3", "مسلسل Good Daughter الموسم الأول الحلقة 5", "720p", DownloadState.Paused, 741_294_080, 128_849_018, 0, "paused", "متوقف بأمرك", "", "متوقف بأمرك", "user_pause"), _text));
         _rows.Add(new DownloadRowVm(P("s4", "فيلم 6 ساعات 2026 مترجم", "1080p", DownloadState.Verifying, 3_221_225_472, 3_221_225_472, 0, "verifying", "جارٍ التحقق من الملف", poster), _text));
         _rows.Add(new DownloadRowVm(P("s5", "مسلسل The Reckoning الموسم الثاني الحلقة 7", "480p", DownloadState.Failed, 524_288_000, 209_715_200, 0, "failed", "فشل التحميل", "",
-            "متوقف: أعاد الخادم صفحة ويب لا ملفًا؛ البايتات محفوظة في التحميلات", "not_a_file"), _text));
+            "الخادم رجع صفحة ويب بدل الملف", "not_a_file") with { ManualUrl = "https://gate.example/landing/7" }, _text));
         _rows.Add(new DownloadRowVm(P("s6", "فيلم The Social Reckoning 2026 مترجم", "2160p", DownloadState.Done, 6_871_947_674, 6_871_947_674, 0, "done", "اكتمل التحميل", ""), _text));
         _rows.Add(new DownloadRowVm(P("s7", "مسلسل Clayface الموسم الأول الحلقة 2", "720p", DownloadState.Done, 812_646_400, 812_646_400, 0, "done", "اكتمل التحميل", "",
             "الملف نفسه مش موجود على الجهاز", "file_gone"), _text));

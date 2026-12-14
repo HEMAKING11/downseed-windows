@@ -167,7 +167,9 @@ public class RowTitleTests
     public void APausedRowIsMarkedByDrawnBarsRatherThanAGlyph()
     {
         var vm = new DownloadRowVm(Episodic("مسلسل الهيبة S04E01", "S04E01", DownloadState.Paused), new Text(UiLanguage.Arabic));
-        Assert.True(vm.ShowPausedBars);
+        // The bars beside the title are gone: the resume arrow on the action button is the one mark a stopped row
+        // carries, and a second one beside the title read as a row still holding something.
+        Assert.False(vm.ShowPausedBars);
         Assert.Equal("", vm.StateGlyph);
     }
 }
@@ -527,14 +529,16 @@ public class RowThreeStatesTests
         Assert.True(done.HasPrimaryAction);
         Assert.Equal(text["row.openFile"], done.PrimaryActionName);
 
-        // A finished row whose file is gone asks for it back instead - that is the only useful press there.
+        // A finished row whose file is gone wears the same glyph as every other finished row, and the press that
+        // fetches it again lives in the row's menu, where the word can say what it costs.
         var gone = new DownloadRowVm(new DownloadRow
         {
             Id = "y", Title = "t", Quality = "720p", State = DownloadState.Done, SizeKnown = true,
             TotalBytes = 1000, BytesDone = 1000, Progress = 1, StatusKey = "done", FinalPath = "/tmp/y.mp4",
             ReasonCode = "file_gone", ReasonArabic = "الملف مش موجود",
         }, text);
-        Assert.Equal("redownload", gone.PrimaryAction);
+        Assert.Equal("openfile", gone.PrimaryAction);
+        Assert.Contains(gone.MenuActions(), e => e.Action == "redownload");
     }
 }
 
@@ -677,14 +681,17 @@ public class ManualGateRowWordsTests
     }
 
     [Fact]
-    public void The_row_offers_no_press_because_the_press_it_needs_is_not_in_this_build()
+    public void The_row_offers_the_one_press_that_can_work_and_names_it()
     {
         var vm = Vm(UiLanguage.Arabic);
         Assert.False(vm.ShowResume);
         Assert.False(vm.ShowRetry);
-        // No button at all: a retry here would walk back into the same gate and print the same sentence.
-        Assert.Equal("", vm.PrimaryAction);
-        Assert.False(vm.HasPrimaryAction);
+        // The press this row needs is on the site's own page, and the row carries the address: the button opens it.
+        // It used to offer nothing, which left the sentence "open the link" with nothing to press.
+        Assert.Equal("openlink", vm.PrimaryAction);
+        Assert.True(vm.HasPrimaryAction);
+        Assert.Equal("افتح اللينك", vm.PrimaryActionName);
+        Assert.NotEqual("", vm.PrimaryGlyph);
         // The menu drops the two entries that promise a walk this row cannot do, and keeps the ones that work on any
         // row. A greyed item that can never enable is an invitation to the press the row just argued against.
         Assert.DoesNotContain(vm.MenuActions(), e => e.Action is "retry" or "resume" or "restart" or "redownload");

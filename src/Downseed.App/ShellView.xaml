@@ -22,12 +22,12 @@
 
     <Grid Grid.Row="1">
       <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="228" />
+        <ColumnDefinition x:Name="SidebarColumn" Width="228" />
         <ColumnDefinition Width="*" />
       </Grid.ColumnDefinitions>
 
       <Border Grid.Column="0" Background="{StaticResource SidebarBackground}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0">
-        <Grid Padding="16,8,16,12">
+        <Grid x:Name="SidebarInner" Padding="16,8,16,12">
           <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -36,7 +36,7 @@
           </Grid.RowDefinitions>
 
           <StackPanel Spacing="2" Margin="4,0,4,16">
-            <TextBlock Text="Downseed" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
+            <TextBlock x:Name="SidebarBrand" Text="Downseed" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
             <TextBlock x:Name="SidebarTagline" FontSize="11" Foreground="{StaticResource TextMuted}" />
           </StackPanel>
 
@@ -156,7 +156,7 @@
                   <Setter Property="Padding" Value="0" />
                   <Setter Property="MinHeight" Value="0" />
                   <Setter Property="Margin" Value="0" />
-                  <Setter Property="BorderBrush" Value="{StaticResource Line}" />
+                  <Setter Property="BorderBrush" Value="{StaticResource RowLine}" />
                   <Setter Property="BorderThickness" Value="0,0,0,1" />
                   <Setter Property="Background" Value="Transparent" />
                   <Setter Property="AutomationProperties.Name" Value="{Binding RowAccessibleName}" />
@@ -168,47 +168,55 @@
                   <Border x:Name="RowBorder" Background="Transparent" BorderThickness="0" CornerRadius="4"
                           PointerEntered="Card_PointerEntered" PointerExited="Card_PointerExited"
                           DoubleTapped="Card_DoubleTapped" RightTapped="Card_RightTapped">
-                  <Grid x:Name="RowGrid" Height="28" Padding="8,0" ColumnSpacing="12" Background="Transparent">
+                  <Grid x:Name="RowGrid" Height="48" Padding="8,6" ColumnSpacing="12" Background="Transparent">
+                    <!-- Two lines, not ten columns on one: the title gets room to breathe, and the sentence that
+                         says what the row is doing sits under it with the numbers. A one-line row had to cut
+                         "متوقف مؤقتًا" to "متوقف مؤ…", and English is longer still. -->
+                    <Grid.RowDefinitions>
+                      <RowDefinition Height="18" />
+                      <RowDefinition Height="2" />
+                      <RowDefinition Height="16" />
+                    </Grid.RowDefinitions>
                     <Grid.ColumnDefinitions>
                       <ColumnDefinition Width="16" />
                       <ColumnDefinition Width="*" MinWidth="240" />
                       <ColumnDefinition Width="56" />
                       <ColumnDefinition Width="72" />
-                      <ColumnDefinition x:Name="BarColumn" Width="140" />
+                      <ColumnDefinition x:Name="BarColumn" Width="*" MinWidth="120" />
                       <ColumnDefinition Width="44" />
                       <ColumnDefinition x:Name="SpeedColumn" Width="72" />
                       <ColumnDefinition x:Name="EtaColumn" Width="64" />
-                      <ColumnDefinition x:Name="StateColumn" Width="88" />
+                      <ColumnDefinition x:Name="StateColumn" Width="120" />
                       <ColumnDefinition Width="56" />
                     </Grid.ColumnDefinitions>
 
-                    <Border x:Name="SelectBar" Grid.Column="0" Width="2" HorizontalAlignment="Left" CornerRadius="2"
+                    <Border Grid.RowSpan="2" x:Name="SelectBar" Grid.Column="0" Width="2" HorizontalAlignment="Left" CornerRadius="2"
                             Background="{StaticResource Accent}" Visibility="Collapsed" />
 
                     <!-- One glyph at the head of the row says failed, paused or waiting before a word is read.
                          Set in code with the row's words, for the same reason: it must not miss an update. -->
-                    <FontIcon x:Name="StateGlyphIcon" Grid.Column="0" FontSize="16" HorizontalAlignment="Center"
+                    <FontIcon Grid.RowSpan="2" x:Name="StateGlyphIcon" Grid.Column="0" FontSize="16" HorizontalAlignment="Center"
                               VerticalAlignment="Center" Visibility="Collapsed" />
                     <!-- Paused is drawn, like the pause action: the font's pause is two thin bars that read as
                          «00» at the head of the row. -->
-                    <StackPanel x:Name="PausedBars" Grid.Column="0" Orientation="Horizontal" Spacing="2"
+                    <StackPanel Grid.RowSpan="2" x:Name="PausedBars" Grid.Column="0" Orientation="Horizontal" Spacing="2"
                                 HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed">
                       <Border Width="3" Height="12" CornerRadius="2" Background="{StaticResource TextSecondary}" />
                       <Border Width="3" Height="12" CornerRadius="2" Background="{StaticResource TextSecondary}" />
                     </StackPanel>
 
-                    <TextBlock Grid.Column="1" Text="{x:Bind RowTitle, Mode=OneWay}" FontSize="14" LineHeight="22" FontWeight="SemiBold"
+                    <TextBlock Grid.Column="1" Text="{x:Bind RowTitle, Mode=OneWay}" FontSize="13" LineHeight="18" FontWeight="SemiBold"
                                MaxLines="1" TextTrimming="WordEllipsis" VerticalAlignment="Center"
                                ToolTipService.ToolTip="{x:Bind Title, Mode=OneWay}"
                                Foreground="{StaticResource TextPrimary}" />
 
-                    <TextBlock Grid.Column="2" Text="{x:Bind Quality, Mode=OneWay}" FontSize="12" LineHeight="18"
+                    <TextBlock Grid.Column="2" Text="{x:Bind Quality, Mode=OneWay}" FontSize="11" LineHeight="18" FontWeight="Medium" Margin="0,0,8,0" Foreground="{StaticResource TextQuality}"
                                ToolTipService.ToolTip="{x:Bind QualityName, Mode=OneWay}"
                                AutomationProperties.Name="{x:Bind QualityName, Mode=OneWay}"
-                               HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="{StaticResource TextSecondary}" />
+                               HorizontalAlignment="Right" VerticalAlignment="Center" />
 
-                    <TextBlock Grid.Column="3" Text="{x:Bind SizeText, Mode=OneWay}" FontSize="12" LineHeight="18"
-                               HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                    <TextBlock Grid.Row="2" Grid.Column="3" Text="{x:Bind SizeText, Mode=OneWay}" FontSize="12" LineHeight="16"
+                               TextWrapping="NoWrap" HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                Foreground="{StaticResource TextSecondary}" />
 
                     <Grid Grid.Column="4" Height="6" VerticalAlignment="Center"
@@ -238,39 +246,39 @@
                     </Grid>
 
                     <!-- A failed row has no position, so the reason takes the numbers' width, one line, full sentence in the tooltip. -->
-                    <TextBlock Grid.Column="4" Grid.ColumnSpan="4" Text="{x:Bind ReasonText, Mode=OneWay}" FontSize="12" LineHeight="18"
-                               MaxLines="1" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                    <TextBlock Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" Text="{x:Bind ReasonText, Mode=OneWay}" FontSize="12" LineHeight="16"
+                               MaxLines="1" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
                                ToolTipService.ToolTip="{x:Bind ReasonText, Mode=OneWay}"
                                Visibility="{x:Bind HasReasonRegion, Mode=OneWay, Converter={StaticResource BoolToVis}}"
                                Foreground="{x:Bind ReasonTone, Mode=OneWay, Converter={StaticResource ToneToBrush}}" />
 
-                    <TextBlock Grid.Column="5" Text="{x:Bind PercentOrEmpty, Mode=OneWay}" FontSize="12" LineHeight="18"
-                               HorizontalAlignment="Right" VerticalAlignment="Center"
+                    <TextBlock Grid.Column="5" Text="{x:Bind PercentOrEmpty, Mode=OneWay}" FontSize="12" LineHeight="16"
+                               TextWrapping="NoWrap" HorizontalAlignment="Right" VerticalAlignment="Center"
                                Visibility="{x:Bind HasPercent, Mode=OneWay, Converter={StaticResource BoolToVis}}"
                                Foreground="{StaticResource TextPrimary}" />
 
-                    <TextBlock Grid.Column="6" Text="{x:Bind SpeedText, Mode=OneWay}" FontSize="12" LineHeight="18"
-                               HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                    <TextBlock Grid.Row="2" Grid.Column="6" Text="{x:Bind SpeedText, Mode=OneWay}" FontSize="12" LineHeight="16"
+                               TextWrapping="NoWrap" HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                Visibility="{x:Bind HasSpeed, Mode=OneWay, Converter={StaticResource BoolToVis}}"
                                Foreground="{StaticResource TextSecondary}" />
 
                     <!-- Set in code, not bound: the words that say a row is paused have to appear the moment it
                          pauses, and a binding that missed its update left the row wordless in the films. -->
-                    <TextBlock x:Name="StateWordText" Grid.Column="9" FontSize="12" LineHeight="18"
+                    <TextBlock Grid.Row="2" x:Name="StateWordText" Grid.Column="1" Grid.ColumnSpan="2" FontSize="12" LineHeight="16" TextWrapping="NoWrap"
                                HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                Visibility="Collapsed" Foreground="{StaticResource TextSecondary}" />
 
-                    <TextBlock Grid.Column="7" Text="{x:Bind EtaText, Mode=OneWay}" FontSize="12" LineHeight="18"
-                               HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                    <TextBlock Grid.Row="2" Grid.Column="7" Text="{x:Bind EtaText, Mode=OneWay}" FontSize="12" LineHeight="16"
+                               TextWrapping="NoWrap" HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                Visibility="{x:Bind HasEta, Mode=OneWay, Converter={StaticResource BoolToVis}}"
                                Foreground="{StaticResource TextMuted}" />
 
-                    <TextBlock Grid.Column="4" Text="{x:Bind MetaText, Mode=OneWay}" FontSize="12" LineHeight="18"
+                    <TextBlock Grid.Row="2" Grid.Column="4" Text="{x:Bind MetaText, Mode=OneWay}" FontSize="12" LineHeight="16"
                                HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                Visibility="{x:Bind HasMeta, Mode=OneWay, Converter={StaticResource BoolToVis}}"
                                Foreground="{StaticResource TextMuted}" />
 
-                    <TextBlock Grid.Column="5" Text="{x:Bind VerifyingText, Mode=OneWay}" FontSize="12" LineHeight="18"
+                    <TextBlock Grid.Row="2" Grid.Column="5" Text="{x:Bind VerifyingText, Mode=OneWay}" FontSize="12" LineHeight="16"
                                HorizontalAlignment="Right" VerticalAlignment="Center"
                                Visibility="{x:Bind HasVerifyingText, Mode=OneWay, Converter={StaticResource BoolToVis}}"
                                Foreground="{StaticResource TextPrimary}" />
@@ -362,7 +370,7 @@
         <Grid x:Name="FilmsPage" Padding="24,16,24,16" Visibility="Collapsed" />
 
         <Grid x:Name="SettingsPage" Padding="24,16,24,16" Visibility="Collapsed">
-          <StackPanel Spacing="16" MaxWidth="620" HorizontalAlignment="Left">
+          <StackPanel Spacing="16" MaxWidth="720" HorizontalAlignment="Center">
             <TextBlock x:Name="SettingsTitle" FontSize="20" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
 
             <Border Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="8" Padding="16">

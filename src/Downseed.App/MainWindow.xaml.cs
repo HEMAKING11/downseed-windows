@@ -22,6 +22,19 @@ public sealed partial class MainWindow : Window
         Title = "Downseed";
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(Shell.TitleBarHost);
+        // The icon the shortcut wears and the icon the taskbar shows are two different registrations: the build
+        // stamps the first into the exe, and this is the second. Missing it leaves a running window with a default
+        // glyph while its shortcut looks right, which reads as two different programs.
+        try
+        {
+            var icon = System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "downseed.ico");
+            if (System.IO.File.Exists(icon)) AppWindow.SetIcon(icon);
+            else Diag.Log("window icon missing beside the exe");
+        }
+        catch (Exception ex)
+        {
+            Diag.Log("window icon failed " + ex.GetType().Name);
+        }
         AppWindow.Resize(new SizeInt32(1160, 726));
 
         // Keep the custom title bar out from under the caption buttons, in either flow direction.
