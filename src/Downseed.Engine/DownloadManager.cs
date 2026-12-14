@@ -1609,23 +1609,6 @@ public sealed class DownloadManager : IDownloadEngine
         job.Cts?.Cancel();
     }
 
-    private int _saveRequested;
-
-    /// <summary>
-    /// One save, now, from whichever thread noticed something worth writing down. A save already in flight is not
-    /// doubled: the next one would write the same numbers a moment later anyway.
-    /// </summary>
-    private void RequestSaveNow()
-    {
-        if (Interlocked.Exchange(ref _saveRequested, 1) == 1) return;
-        _ = Task.Run(() =>
-        {
-            try { SaveNow(); }
-            catch { /* the next tick saves again; a failed save is not the transfer's problem */ }
-            finally { Volatile.Write(ref _saveRequested, 0); }
-        });
-    }
-
     private void SaveNow(bool flush = false)
     {
         if (_stateFromNewerVersion is not null) return;
@@ -2545,15 +2528,7 @@ public sealed class DownloadManager : IDownloadEngine
                 MarkHealed(job);
                 job.LastByteAt = Now();
                 job.WaitingFirstByte = false;
-                if (!job.FirstBytesSaved)
-                {
-                    job.FirstBytesPending = true;
-                    // AND THE RECORD IS WRITTEN NOW, not at the next tick. The tick is a quarter of a second away, and a
-                    // kill inside that quarter of a second left the record exactly as it was written at start - zero
-                    // bytes - so a transfer that had already fetched half a megabyte came back at zero. One save per
-                    // download, on the first bytes, is not a cost; the write path itself is untouched.
-                    RequestSaveNow();
-                }
+                if (!job.FirstBytesSaved) job.FirstBytesPending = true;
                 if (job.Stalled)
                 {
                     job.Stalled = false;
