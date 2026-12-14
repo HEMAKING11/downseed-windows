@@ -102,27 +102,10 @@ public sealed class SearchScreenView : UserControl
         _line.Visibility = message.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         AutomationProperties.SetName(_line, message);
 
-        _tabs.Children.Clear();
-        foreach (var tab in _pane.Tabs)
-        {
-            var label = new TextBlock
-            {
-                Text = tab.Label,
-                FontSize = 12,
-                VerticalAlignment = VerticalAlignment.Center,
-                Foreground = (Brush)Application.Current.Resources[tab.Active ? "TextPrimary" : "TextMuted"],
-            };
-            var box = new Border
-            {
-                Padding = new Thickness(8, 4, 8, 4),
-                CornerRadius = new CornerRadius(6),
-                BorderThickness = new Thickness(0, 0, 0, tab.Active ? 2 : 0),
-                BorderBrush = tab.Active ? (Brush)Application.Current.Resources["Accent"] : null,
-                Child = label,
-            };
-            _tabs.Children.Add(box);
-        }
-        _tabs.Visibility = _pane.Tabs.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        // The site sends tabs with its results, and the pane has no way to switch them: a tab that cannot be pressed
+        // is worse than no tab, because the person presses it, nothing happens, and the program looks broken. They
+        // stay off the screen until the pane can change them.
+        _tabs.Visibility = Visibility.Collapsed;
 
         _cards.Children.Clear();
         _cards.ColumnDefinitions.Clear();
