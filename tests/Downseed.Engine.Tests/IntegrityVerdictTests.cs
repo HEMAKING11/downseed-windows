@@ -58,12 +58,15 @@ public sealed class IntegrityVerdictTests
         var first = await WaitFor(manager, row.Id, r => r.State is DownloadState.Paused or DownloadState.Failed, 90);
         Assert.Equal("readback_mismatch", first.ReasonCode);
 
+        // The first failure waits for the person, as every rejected copy does: one press is what says "try that part
+        // again". It is the second failure that stops asking.
         await manager.ResumeAsync(row.Id);
         var second = await WaitFor(manager, row.Id, r => r.ReasonCode == "readback_failed_twice", 90);
         Assert.Equal(DownloadState.Paused, second.State);
 
-        await manager.ResumeAsync(row.Id);
-        var third = await WaitFor(manager, row.Id, r => r.ReasonCode == "readback_failed_thrice", 90);
+        // And because the disk keeps writing the byte back differently, the row reaches the third failure without
+        // anybody pressing anything - which is what proves the automatic restart happened.
+        var third = await WaitFor(manager, row.Id, r => r.ReasonCode == "readback_failed_thrice", 120);
         Assert.Equal(DownloadState.Paused, third.State);
         // The row names the new code. Its Arabic sentence is the UX team's to write and the shell's to add to the
         // catalogue; until then Arabic.Sentence returns the code itself, which is the engine's documented behaviour for

@@ -2885,10 +2885,37 @@ public sealed class DownloadManager : IDownloadEngine
                     SaveNow(flush: true);
                     return;
                 }
-                var readbackCode = job.ReadbackFails == 1 ? "readback_mismatch" : "readback_failed_twice";
+                if (job.ReadbackFails == 2)
+                {
+                    // The second time, a press would fetch the same bytes onto the same disk and read back the same
+                    // disagreement. So the file is fetched again from zero, by itself: the part and the plan go, and the
+                    // queue's own timer starts the row. This is the one ending that does not wait for a press, because a
+                    // press cannot change what the disk did.
+                    DiscardChunks(job);
+                    job.Total = null;
+                    job.SizeKnown = false;
+                    job.Etag = "";
+                    try
+                    {
+                        if (job.PartPath.Length > 0 && File.Exists(job.PartPath)) File.Delete(job.PartPath);
+                    }
+                    catch (Exception deleteFailed) when (deleteFailed is IOException or UnauthorizedAccessException)
+                    {
+                        Diag(job, "gate", "the part a failed readback left behind would not go; the restart overwrites it");
+                    }
+                    job.State = DownloadState.Paused;
+                    job.NoteWhy = e.Why;
+                    job.SetNote("readback_failed_twice", Arabic.Say("readback_failed_twice", ("folder", job.DestDir)));
+                    job.AutoAt = Now() + TimeSpan.FromSeconds(1);
+                    job.UserPaused = false;
+                    Diag(job, "gate", "readback disagreed twice; fetching the file again from zero without waiting for a press");
+                    Notify(job);
+                    SaveNow(flush: true);
+                    return;
+                }
                 job.State = DownloadState.Paused;
                 job.NoteWhy = e.Why;
-                job.SetNote(readbackCode);
+                job.SetNote("readback_mismatch");
                 job.AutoAt = default;
                 job.UserPaused = false;
                 Diag(job, "gate", "readback disagreed with the bytes written, " + job.ReadbackFails + " time(s)");
