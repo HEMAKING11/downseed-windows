@@ -345,9 +345,9 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     /// <summary>The one action the row offers outside the menu: pause, resume or retry.</summary>
     public string PrimaryAction => _isPending ? "cancel" : _row.State switch
     {
-        DownloadState.Done when FileGone => "redownload",
-        // A finished row opens the file. It used to open on a single click and so carried no button; that click now
-        // selects, and a row whose whole point is a file on the disk has to say, visibly, that pressing it opens it.
+        // A finished row is a finished row: one glyph for all of them, whether the file is on the disk or has gone.
+        // A file that has gone is fetched again from the row's menu, where the word can say what that costs, instead
+        // of wearing a second arrow in a list of twenty.
         DownloadState.Done => "openfile",
         DownloadState.Failed => "retry",
         // Interrupted is not a wall the person has to get around: the machine stopped the row, and the press it
@@ -505,10 +505,11 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
 
     /// <summary>
     /// Paused is two solid bars drawn in the row, not the icon font's thin ones. Not for a row waiting on a person:
-    /// nothing was stopped and nothing can be resumed, and two pause bars beside the title say otherwise.
+    /// nothing was stopped and nothing can be resumed, and two pause bars beside the title say otherwise. The action
+    /// button says it once now - a resume glyph on a stopped row - and a second pause mark beside the title read as a
+    /// row that was still holding something. Kept as a member because the row's code sets its visibility from it.
     /// </summary>
-    public bool ShowPausedBars => _row.State is DownloadState.Paused or DownloadState.Pausing
-                                  && _row.ReasonCode != "needs_the_person";
+    public bool ShowPausedBars => false;
 
     /// <summary>error | muted | normal. Only a failure gets a colour; the rest are quiet.</summary>
     public string StateGlyphTone => _row.State switch

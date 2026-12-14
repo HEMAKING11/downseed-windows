@@ -167,7 +167,9 @@ public class RowTitleTests
     public void APausedRowIsMarkedByDrawnBarsRatherThanAGlyph()
     {
         var vm = new DownloadRowVm(Episodic("مسلسل الهيبة S04E01", "S04E01", DownloadState.Paused), new Text(UiLanguage.Arabic));
-        Assert.True(vm.ShowPausedBars);
+        // The bars beside the title are gone: the resume arrow on the action button is the one mark a stopped row
+        // carries, and a second one beside the title read as a row still holding something.
+        Assert.False(vm.ShowPausedBars);
         Assert.Equal("", vm.StateGlyph);
     }
 }
@@ -527,14 +529,16 @@ public class RowThreeStatesTests
         Assert.True(done.HasPrimaryAction);
         Assert.Equal(text["row.openFile"], done.PrimaryActionName);
 
-        // A finished row whose file is gone asks for it back instead - that is the only useful press there.
+        // A finished row whose file is gone wears the same glyph as every other finished row, and the press that
+        // fetches it again lives in the row's menu, where the word can say what it costs.
         var gone = new DownloadRowVm(new DownloadRow
         {
             Id = "y", Title = "t", Quality = "720p", State = DownloadState.Done, SizeKnown = true,
             TotalBytes = 1000, BytesDone = 1000, Progress = 1, StatusKey = "done", FinalPath = "/tmp/y.mp4",
             ReasonCode = "file_gone", ReasonArabic = "الملف مش موجود",
         }, text);
-        Assert.Equal("redownload", gone.PrimaryAction);
+        Assert.Equal("openfile", gone.PrimaryAction);
+        Assert.Contains(gone.MenuActions(), e => e.Action == "redownload");
     }
 }
 

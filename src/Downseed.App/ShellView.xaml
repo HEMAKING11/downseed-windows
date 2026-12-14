@@ -172,7 +172,7 @@
                       <ColumnDefinition Width="44" />
                       <ColumnDefinition x:Name="SpeedColumn" Width="72" />
                       <ColumnDefinition x:Name="EtaColumn" Width="64" />
-                      <ColumnDefinition x:Name="StateColumn" Width="88" />
+                      <ColumnDefinition x:Name="StateColumn" Width="120" />
                       <ColumnDefinition Width="56" />
                     </Grid.ColumnDefinitions>
 

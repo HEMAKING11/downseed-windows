@@ -35,10 +35,11 @@ public class StateGlyphTests
     [Fact]
     public void APausedRowIsDrawnNotAGlyph()
     {
-        // The icon font's pause is two thin bars that read as «00» at the head of a row; paused is two solid
-        // bars in the row itself, so the glyph slot stays empty.
+        // The icon font's pause is two thin bars that read as «00» at the head of a row, so the glyph slot stays
+        // empty. The bars beside the title went too: the action button already carries the resume arrow, and a second
+        // pause mark next to the title read as a row that was still holding something.
         Assert.Equal("", Vm(DownloadState.Paused).StateGlyph);
-        Assert.True(Vm(DownloadState.Paused).ShowPausedBars);
+        Assert.False(Vm(DownloadState.Paused).ShowPausedBars);
         Assert.False(Vm(DownloadState.Running).ShowPausedBars);
     }
 
