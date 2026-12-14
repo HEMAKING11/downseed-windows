@@ -1,0 +1,51 @@
+[
+  {
+    "path": "C:\\Downloads\\Downseed\\hayba-s04e07.mp4",
+    "title": "الحلقة السابعة",
+    "quality": "1080p",
+    "group": "الهيبة",
+    "season": 4,
+    "episode": 7,
+    "label": "S04E07",
+    "ageHours": 2,
+    "size": 734003200,
+    "verified": "size"
+  },
+  {
+    "path": "C:\\Downloads\\Downseed\\hayba-s04e06.mp4",
+    "title": "الحلقة السادسة",
+    "quality": "1080p",
+    "group": "الهيبة",
+    "season": 4,
+    "episode": 6,
+    "label": "S04E06",
+    "ageHours": 5,
+    "size": 701000000,
+    "verified": "size"
+  },
+  {
+    "path": "C:\\Downloads\\Downseed\\clayface.mp4",
+    "title": "Clayface",
+    "quality": "720p",
+    "ageHours": 24,
+    "size": 1181116006,
+    "verified": "structure"
+  },
+  {
+    "path": "C:\\Downloads\\Downseed\\the-batman.mp4",
+    "title": "The Batman",
+    "quality": "1080p",
+    "ageHours": 72,
+    "size": 4294967296,
+    "verified": "size"
+  },
+  {
+    "path": "C:\\Downloads\\Downseed\\gone.mp4",
+    "title": "فيلم اتمسح",
+    "quality": "480p",
+    "ageHours": 144,
+    "size": 220200960,
+    "verified": "size",
+    "missing": true
+  }
+]

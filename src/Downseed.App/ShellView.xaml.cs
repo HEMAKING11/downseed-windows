@@ -69,11 +69,23 @@ public sealed partial class ShellView : UserControl
     private EngineSettings _settings;
     private bool _scanning;
 
+    /// <summary>
+    /// The saved files, on the same page as the queue. The rules live in <see cref="LibraryPane"/> (tested on
+    /// Linux); this hosts its view and the switch between the two lists.
+    /// </summary>
+    private LibraryPane? _library;
+    private LibraryView? _libraryView;
+    private Button? _tabQueue;
+    private Button? _tabLibrary;
+    private StackPanel? _librarySwitch;
+    private bool _libraryShowing;
+
     public ShellView()
     {
         InitializeComponent();
 
         _text = new Text(App.ShotLanguage == "en" || _saved.Language == "en" ? UiLanguage.English : UiLanguage.Arabic);
+        _library = new LibraryPane(_text);
         _settings = new EngineSettings
         {
             Folder = string.IsNullOrWhiteSpace(_saved.Folder)
@@ -123,6 +135,21 @@ public sealed partial class ShellView : UserControl
     private async Task InitializeAsync()
     {
         Diag.Log("view init start");
+        if (App.LibraryMockDir is { Length: > 0 } libraryDir)
+        {
+            // The harness draws and captures, and nothing else: no folder is made, no queue is read and the
+            // engine is never started, so the stills cannot depend on what this machine happens to have saved.
+            try
+            {
+                await LibraryMockAsync(libraryDir);
+            }
+            catch (Exception ex)
+            {
+                Diag.Log("LIBRARY MOCK FAILED: " + ex);
+                Application.Current.Exit();
+            }
+            return;
+        }
         try
         {
             Directory.CreateDirectory(_settings.Folder);
@@ -517,6 +544,15 @@ public sealed partial class ShellView : UserControl
 
     private void RefreshEmptyState()
     {
+        // The library owns this cell while it is up, and it takes the engine's records again here so a
+        // download that lands while the tab is open is in the list without a second press.
+        if (_libraryShowing)
+        {
+            RowsList.Visibility = Visibility.Collapsed;
+            EmptyState.Visibility = Visibility.Collapsed;
+            RefreshLibrary();
+            return;
+        }
         var empty = _rows.Count == 0;
         EmptyState.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
         RowsList.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
@@ -613,6 +649,9 @@ public sealed partial class ShellView : UserControl
         EnglishButton.Foreground = arabic ? (Brush)Application.Current.Resources["TextPrimary"] : new SolidColorBrush(Microsoft.UI.Colors.White);
 
         foreach (var row in _rows) row.SetText(_text);
+        EnsureLibrarySwitch();
+        PaintLibrarySwitch();
+        _libraryView?.SetText(_text);
     }
 
     private void LanguageChoice_Click(object sender, RoutedEventArgs e)
@@ -623,6 +662,124 @@ public sealed partial class ShellView : UserControl
         ReportSave(SettingsStore.Save(_saved));
         _text = new Text(language);
         ApplyLanguage();
+    }
+
+    // ---- the library: what was saved, beside what is downloading ----------------------------------------
+
+    /// <summary>
+    /// The switch between the queue and the saved files. Built here rather than in XAML because the downloads
+    /// page is being rewritten on another branch, and a new XAML file would collide with it.
+    /// </summary>
+    private void EnsureLibrarySwitch()
+    {
+        if (_librarySwitch is not null) return;
+        // The title sits in a row of its own inside the page header; the switch goes under that row.
+        if (DownloadsTitle.Parent is not StackPanel row) return;
+        var header = row.Parent as StackPanel ?? row;
+        _librarySwitch = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 6,
+            Margin = new Thickness(0, 8, 0, 0),
+        };
+        _tabQueue = TabButton(() => ShowLibrary(false));
+        _tabLibrary = TabButton(() => ShowLibrary(true));
+        _librarySwitch.Children.Add(_tabQueue);
+        _librarySwitch.Children.Add(_tabLibrary);
+        header.Children.Add(_librarySwitch);
+    }
+
+    private static Button TabButton(Action press)
+    {
+        var button = new Button
+        {
+            Height = 30,
+            MinWidth = 84,
+            CornerRadius = new CornerRadius(6),
+            Style = (Style)Application.Current.Resources["QuietButton"],
+        };
+        button.Click += (_, _) => press();
+        return button;
+    }
+
+    /// <summary>Names and marks the two tabs, so the one that is showing is the one that reads as chosen.</summary>
+    private void PaintLibrarySwitch()
+    {
+        if (_tabQueue is null || _tabLibrary is null) return;
+        _tabQueue.Content = _text["downloads.title"];
+        _tabLibrary.Content = _text["library.title"];
+        AutomationProperties.SetName(_tabQueue, _text["downloads.title"]);
+        AutomationProperties.SetName(_tabLibrary, _text["library.title"]);
+        var accent = (Brush)Application.Current.Resources["AccentSoft"];
+        var clear = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        _tabQueue.Background = _libraryShowing ? clear : accent;
+        _tabLibrary.Background = _libraryShowing ? accent : clear;
+    }
+
+    /// <summary>
+    /// Shows the saved files in the cell the queue uses. The link bar stays: pasting a link while reading the
+    /// library is the same press it was a moment ago.
+    /// </summary>
+    private void ShowLibrary(bool show)
+    {
+        EnsureLibrarySwitch();
+        _libraryShowing = show;
+        PaintLibrarySwitch();
+
+        if (show)
+        {
+            if (_library is null) return;
+            if (_libraryView is null)
+            {
+                _libraryView = new LibraryView(_library, _text)
+                {
+                    Margin = new Thickness(0, 16, 0, 0),
+                    Visibility = Visibility.Collapsed,
+                };
+                _libraryView.OpenFileRequested += (_, path) => OpenPath(path);
+                _libraryView.OpenFolderRequested += (_, path) => RevealSavedPath(path);
+                Grid.SetRow(_libraryView, 2);
+                DownloadsPage.Children.Add(_libraryView);
+            }
+            RefreshLibrary();
+            _libraryView.SetText(_text);
+            _libraryView.Visibility = Visibility.Visible;
+        }
+        else if (_libraryView is not null)
+        {
+            _libraryView.Visibility = Visibility.Collapsed;
+        }
+        RefreshEmptyState();
+    }
+
+    /// <summary>
+    /// Hands the model the engine's records and the disk check this page already trusts, so the list says the
+    /// same thing the rows do about what is on disk.
+    /// </summary>
+    private void RefreshLibrary()
+    {
+        if (_library is null) return;
+        _library.SetFiles(_engine.CompletedFiles, File.Exists);
+    }
+
+    /// <summary>Selects a saved file in Explorer, or opens its folder when the file itself has gone.</summary>
+    private void RevealSavedPath(string path)
+    {
+        try
+        {
+            if (path.Length > 0 && File.Exists(path))
+            {
+                Process.Start(new ProcessStartInfo("explorer.exe", "/select,\"" + path + "\"") { UseShellExecute = true });
+                return;
+            }
+            var folder = path.Length > 0 ? Path.GetDirectoryName(path) ?? "" : "";
+            if (folder.Length > 0 && Directory.Exists(folder))
+                Process.Start(new ProcessStartInfo("explorer.exe", "\"" + folder + "\"") { UseShellExecute = true });
+        }
+        catch
+        {
+            // Explorer refusing to open is not worth a dialog over the row.
+        }
     }
 
     // ---- navigation ---------------------------------------------------------------------------------
@@ -4566,6 +4723,101 @@ public sealed partial class ShellView : UserControl
             await Task.Delay(120);
         }
         return false;
+    }
+
+    // ---- the library harness: records written here, stills out, no engine and no file --------------------
+
+    /// <summary>
+    /// Draws the library from records in a fixture file and writes its stills, then exits. Reached only by
+    /// --library-mock: no engine is started, no folder is created and nothing is read from disk except the
+    /// check that says one record's file is gone. That missing record is the point of the last still.
+    /// </summary>
+    private async Task LibraryMockAsync(string outDir)
+    {
+        Directory.CreateDirectory(outDir);
+        if (_library is null) return;
+        Diag.Log("library-mock: engineStarted=no folder=unset");
+        SizeWindow();
+        ShowPage("downloads");
+
+        // The records are a fixture on disk, not words written here: an Arabic title in this file would be UI
+        // copy outside the catalogue, and the a11y gate is right to refuse it.
+        var file = App.LibraryFixturesFile is { Length: > 0 } given ? given : LibraryRecordsPath(outDir);
+        if (!File.Exists(file))
+        {
+            Diag.Log("library-mock: no records file at the fixtures path");
+            Application.Current.Exit();
+            return;
+        }
+        var records = System.Text.Json.JsonSerializer.Deserialize<List<MockRecord>>(File.ReadAllText(file)) ?? new();
+        var now = DateTimeOffset.Now;
+        var saved = records.Select(r => new CompletedFile
+        {
+            Path = r.Path,
+            Title = r.Title,
+            Quality = r.Quality,
+            GroupKey = r.Group,
+            Season = r.Season,
+            Episode = r.Episode,
+            EpisodeLabel = r.Label,
+            CompletedAt = now.AddHours(-r.AgeHours),
+            Size = r.Size,
+            Verified = r.Verified,
+        }).ToList();
+        var gone = records.Where(r => r.Missing).Select(r => r.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        _library.SetFiles(saved, path => !gone.Contains(path));
+
+        ShowLibrary(true);
+        await Task.Delay(500);
+        await CaptureAsync(Path.Combine(outDir, "50-library.png"));
+        Diag.Log("library-mock: rows=" + _library.Rows.Count + " missing=" + _library.MissingCount
+            + " header=" + _library.HeaderText + " queue=" + RowsList.Visibility
+            + " library=" + (_libraryView?.Visibility.ToString() ?? "none"));
+
+        // The filter word is the first series in the fixture, so the harness carries no sample text of its own.
+        var series = records.FirstOrDefault(r => r.Group.Length > 0)?.Group ?? "";
+        _library.SetFilter(series);
+        await Task.Delay(350);
+        await CaptureAsync(Path.Combine(outDir, "51-library-filter.png"));
+        Diag.Log("library-mock: filtered rows=" + _library.Rows.Count + " header=" + _library.HeaderText);
+
+        _library.SetFilter("zzzqqq");
+        await Task.Delay(350);
+        await CaptureAsync(Path.Combine(outDir, "52-library-empty.png"));
+        Diag.Log("library-mock: empty rows=" + _library.Rows.Count + " line=" + _library.EmptyText);
+
+        // Back to the queue: the switch has to give the list back, not leave a hole where it was.
+        ShowLibrary(false);
+        await Task.Delay(350);
+        await CaptureAsync(Path.Combine(outDir, "53-library-back.png"));
+        Diag.Log("library-mock: back queue=" + RowsList.Visibility
+            + " library=" + (_libraryView?.Visibility.ToString() ?? "none"));
+
+        Application.Current.Exit();
+    }
+
+    /// <summary>The records file, found the way a runner will have it: beside the stills, or in the repo.</summary>
+    private static string LibraryRecordsPath(string outDir)
+    {
+        var beside = Path.Combine(outDir, "library-records.json");
+        if (File.Exists(beside)) return beside;
+        return Path.Combine(Environment.CurrentDirectory, "tests", "Downseed.Site.Tests", "Fixtures", "library-records.json");
+    }
+
+    /// <summary>One record in the harness's own file. Only the fields the stills need.</summary>
+    private sealed record MockRecord
+    {
+        public string Path { get; init; } = "";
+        public string Title { get; init; } = "";
+        public string Quality { get; init; } = "";
+        public string Group { get; init; } = "";
+        public int Season { get; init; }
+        public int Episode { get; init; }
+        public string Label { get; init; } = "";
+        public int AgeHours { get; init; }
+        public long Size { get; init; }
+        public string Verified { get; init; } = "";
+        public bool Missing { get; init; }
     }
 
     private async Task CaptureAsync(string path, int settleMs = 250)

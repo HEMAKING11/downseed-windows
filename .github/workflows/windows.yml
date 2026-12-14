@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'empty for the full build; engine-tests, shots, package, announce'
+        description: 'empty for the full build; engine-tests, shots, package, announce, library'
         default: ''
 
 concurrency:
@@ -465,6 +465,83 @@ jobs:
           Write-Host 'the live chain landed a real file'
 
 
+
+  library:
+    # The saved-files list drawn from records written by the harness: no engine, no download, no file read
+    # except the disk check that says one record's file is gone. Same reason as the search job for living here.
+    if: ${{ inputs.mode == 'library' }}
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Cache NuGet
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Restore
+        run: dotnet restore src/Downseed.App/Downseed.App.csproj -p:Platform=x64
+
+      - name: The app compiles
+        run: dotnet build src/Downseed.App/Downseed.App.csproj -c Release -p:Platform=x64 --nologo
+
+      - name: Publish the app
+        run: dotnet publish src/Downseed.App/Downseed.App.csproj -c Release -r win-x64 -p:Platform=x64 -o publish --nologo
+
+      - name: The records are where the harness looks
+        shell: pwsh
+        run: |
+          $fx = Join-Path $env:GITHUB_WORKSPACE 'tests\Downseed.Site.Tests\Fixtures\library-records.json'
+          if (-not (Test-Path $fx)) { throw "missing fixture: $fx" }
+          Write-Host ("fixture: {0}" -f $fx)
+
+      - name: Draw the library from written records
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:GITHUB_WORKSPACE 'shots\library'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $env:DOWNSEED_DIAG = $dir
+          $exe = (Resolve-Path publish\Downseed.exe).Path
+          $fx = Join-Path $env:GITHUB_WORKSPACE 'tests\Downseed.Site.Tests\Fixtures\library-records.json'
+          $p = Start-Process -FilePath $exe -ArgumentList @('--library-mock', $dir, '--library-fixtures', $fx, '--lang', 'ar') -PassThru
+          if (-not $p.WaitForExit(180000)) { $p.Kill(); Write-Host 'the library mock was killed at 180s' }
+          Write-Host ("exit code: {0}" -f $p.ExitCode)
+          Get-ChildItem $dir -File | ForEach-Object { Write-Host ("{0}: {1} bytes" -f $_.Name, $_.Length) }
+          $log = Join-Path $dir 'downseed-shot.log'
+          if (Test-Path $log) { Get-Content $log | Write-Host } else { Write-Host 'no log written' }
+
+      - name: The run left what it promised
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:GITHUB_WORKSPACE 'shots\library'
+          $stills = @('50-library.png', '51-library-filter.png', '52-library-empty.png', '53-library-back.png')
+          $missing = @($stills | Where-Object { -not (Test-Path (Join-Path $dir $_)) })
+          if ($missing.Count -gt 0) { throw ("missing stills: " + ($missing -join ', ')) }
+          $log = Get-Content (Join-Path $dir 'downseed-shot.log') -Raw
+          foreach ($needle in @(
+            'library-mock: rows=5 missing=1',
+            'library-mock: filtered rows=2',
+            'library-mock: empty rows=0',
+            'library-mock: back queue=Collapsed library=Collapsed',
+            'engineStarted=no')) {
+            if ($log -notmatch [regex]::Escape($needle)) { throw "the log never said: $needle" }
+          }
+          if ($log -match 'myseed\.tv') { Write-Warning 'a live site address appears in the log' }
+          Write-Host 'four stills, four log lines, a missing file still listed, and the engine never started'
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: library-mock-stills
+          path: shots/library
+          if-no-files-found: error
 
   build:
     # A shots or engine-tests dispatch must not also buy the full build: one dispatch, one job.
