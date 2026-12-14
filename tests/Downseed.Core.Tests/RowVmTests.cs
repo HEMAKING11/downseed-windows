@@ -99,6 +99,19 @@ public class RowVmTests
     }
 
     [Fact]
+    public void APausedRowSaysHowMuchIsLeftWithTheSignOnTheDigits()
+    {
+        var row = Row(DownloadState.Paused, progress: 0.174) with { ReasonCode = "user_pause", StatusKey = "paused" };
+        var vm = new DownloadRowVm(row, new Text(UiLanguage.Arabic));
+        // «باقي» then the token: the token is isolated so the sign cannot jump to the far side of the digits in an
+        // RTL line, which is what made one row read «%83» and the next «62%».
+        Assert.Equal("\u206683%\u2069", vm.PercentOrEmpty);
+        Assert.Equal("باقي", vm.PercentWord);
+        var en = new DownloadRowVm(row, new Text(UiLanguage.English));
+        Assert.Equal("83% left", en.PercentOrEmpty);
+    }
+
+    [Fact]
     public void TheLiveCountIsShortAndSaysNow()
     {
         var row = Row(DownloadState.Running) with { ActiveConnections = 4 };

@@ -224,7 +224,7 @@
                       <ColumnDefinition Width="56" />
                       <ColumnDefinition Width="72" />
                       <ColumnDefinition x:Name="BarColumn" Width="*" MinWidth="120" />
-                      <ColumnDefinition Width="44" />
+                      <ColumnDefinition Width="72" />
                       <ColumnDefinition x:Name="SpeedColumn" Width="104" />
                       <ColumnDefinition x:Name="EtaColumn" Width="64" />
                       <ColumnDefinition x:Name="StateColumn" Width="140" />
@@ -293,10 +293,20 @@
                                Visibility="{x:Bind HasReasonRegion, Mode=OneWay, Converter={StaticResource BoolToVis}}"
                                Foreground="{x:Bind ReasonTone, Mode=OneWay, Converter={StaticResource ToneToBrush}}" />
 
-                    <TextBlock Grid.Column="5" Text="{x:Bind PercentOrEmpty, Mode=OneWay}" FontSize="12" LineHeight="16"
-                               TextWrapping="NoWrap" HorizontalAlignment="Right" VerticalAlignment="Center"
-                               Visibility="{x:Bind HasPercent, Mode=OneWay, Converter={StaticResource BoolToVis}}"
-                               Foreground="{StaticResource TextPrimary}" />
+                    <!-- The word and the number are two elements: the word reads right-to-left, the number and its
+                         sign are pinned left-to-right, so «باقي 83%» cannot come out as «%83». The standard is not
+                         "looks Arabic": it is "looks like the row beside it", because two rows of the same table
+                         showing one number in two shapes is what a person actually notices. -->
+                    <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right"
+                                VerticalAlignment="Center">
+                      <TextBlock Text="{x:Bind PercentWord, Mode=OneWay}" FontSize="12" LineHeight="16" TextWrapping="NoWrap"
+                                 HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="{StaticResource TextSecondary}"
+                                 Visibility="{x:Bind HasPercentWord, Mode=OneWay, Converter={StaticResource BoolToVis}}" />
+                      <TextBlock Text="{x:Bind PercentOrEmpty, Mode=OneWay}" FontSize="12" LineHeight="16"
+                                 TextWrapping="NoWrap" FlowDirection="LeftToRight" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                 Visibility="{x:Bind HasPercent, Mode=OneWay, Converter={StaticResource BoolToVis}}"
+                                 Foreground="{StaticResource TextPrimary}" />
+                    </StackPanel>
 
                     <!-- The live count beside the speed: a policy the person can see working, not a sentence about it. -->
                     <!-- Row 0, not row 1: row 1 is the two-pixel rule between the two lines, so the count was being
