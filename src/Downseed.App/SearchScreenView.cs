@@ -129,68 +129,10 @@ public sealed class SearchScreenView : UserControl
     }
 
     /// <summary>One card: poster, name, and the words the site gave about it. The press opens the title.</summary>
-    private Button Card(SearchHitRow hit)
-    {
-        var box = new StackPanel { Spacing = 4, Width = CardWidth };
-        var poster = new Border
-        {
-            Width = CardWidth,
-            Height = 198,
-            CornerRadius = new CornerRadius(6),
-            Background = (Brush)Application.Current.Resources["SurfaceHover"],
-            Child = new Image { Stretch = Stretch.UniformToFill },
-        };
-        box.Children.Add(poster);
-        if (hit.HasPoster) _ = LoadPosterAsync(poster, hit.Poster);
+    /// <summary>The one card, drawn by the one place that draws cards, so this screen cannot drift from the feed.</summary>
+    private Button Card(SearchHitRow hit) => Look.Card(hit, url => CardOpened?.Invoke(this, url), LoadPoster);
 
-        box.Children.Add(new TextBlock
-        {
-            Text = hit.Title,
-            FontSize = 12,
-            MaxLines = 2,
-            TextTrimming = TextTrimming.CharacterEllipsis,
-            TextWrapping = TextWrapping.Wrap,
-            Foreground = (Brush)Application.Current.Resources["TextPrimary"],
-        });
-
-        var note = Note(hit);
-        if (note.Length > 0)
-        {
-            box.Children.Add(new TextBlock
-            {
-                Text = note,
-                FontSize = 11,
-                MaxLines = 1,
-                TextTrimming = TextTrimming.CharacterEllipsis,
-                Foreground = (Brush)Application.Current.Resources["TextSecondary"],
-            });
-        }
-
-        var button = new Button
-        {
-            Content = box,
-            Padding = new Thickness(0),
-            Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
-            BorderThickness = new Thickness(0),
-            CornerRadius = new CornerRadius(6),
-        };
-        AutomationProperties.SetName(button, note.Length > 0 ? hit.Title + " · " + note : hit.Title);
-        ToolTipService.SetToolTip(button, hit.Title);
-        var url = hit.Url;
-        button.Click += (_, _) => CardOpened?.Invoke(this, url);
-        return button;
-    }
-
-    /// <summary>The two words the site gave: what it is, and the genre it belongs to when it has one.</summary>
-    private string Note(SearchHitRow hit)
-    {
-        var parts = new List<string>(3);
-        if (hit.Category.Length > 0) parts.Add(hit.Category);
-        else if (hit.Kind.Length > 0) parts.Add(hit.Kind);
-        if (hit.HasGenre) parts.Add(hit.Genre);
-        if (hit.Quality.Length > 0) parts.Add(hit.Quality);
-        return string.Join(" · ", parts);
-    }
+    private void LoadPoster(Border host, string url) => _ = LoadPosterAsync(host, url);
 
     private static async Task LoadPosterAsync(Border host, string url)
     {

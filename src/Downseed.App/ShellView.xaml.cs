@@ -189,6 +189,20 @@ public sealed partial class ShellView : UserControl
         }
 
 #if DOWNSEED_SHOTS
+        if (App.FilmChips && App.FilmDir is { Length: > 0 } chipsDir)
+        {
+            try
+            {
+                await FilmChipsAsync(chipsDir);
+            }
+            catch (Exception ex)
+            {
+                File.AppendAllText(Path.Combine(chipsDir, "film-notes.txt"), "chips film failed " + ex.GetType().Name + Environment.NewLine);
+                Application.Current.Exit();
+            }
+            return;
+        }
+
         if (App.FilmBrowse && App.FilmDir is { Length: > 0 } walkDir)
         {
             try
@@ -4644,6 +4658,77 @@ public sealed partial class ShellView : UserControl
 
 #if DOWNSEED_SHOTS
     /// <summary>
+    /// The chips film: one row, cropped to itself, held before the press and held after it for as long as it was held
+    /// before. The press is the keyboard's - the pointer never reaches the window on this runner - and the frames are
+    /// the drawn row, so the titles are big enough to read on a phone and the change happens while the film runs.
+    /// </summary>
+    private async Task FilmChipsAsync(string dir)
+    {
+        Directory.CreateDirectory(dir);
+        var notes = Path.Combine(dir, "film-notes.txt");
+        var frame = 0;
+        async Task Frame(string what)
+        {
+            var element = _chipFilmRow?.RowElement(_chipFilmTitle) ?? Root;
+            await CaptureElementAsync(element, Path.Combine(dir, "f" + (++frame).ToString("000") + ".png"));
+            File.AppendAllText(notes, frame.ToString("000") + " " + what + Environment.NewLine);
+        }
+
+        SizeWindow();
+        await Task.Delay(700);
+
+        var savedDir = App.SavedAnswers ?? "";
+        if (savedDir.Length == 0 || !Directory.Exists(savedDir))
+        {
+            File.AppendAllText(notes, "no saved answers on disk, so there is nothing to film" + Environment.NewLine);
+            Application.Current.Exit();
+            return;
+        }
+        var pane = new BrowsePane(new SavedAnswerWorkflow(
+            new Downseed.Site.SiteWorkflow(_site, _series, new Downseed.Site.SearchClient()), savedDir));
+        var view = new BrowseScreenView(pane, _text);
+        BrowseHost.Children.Clear();
+        BrowseHost.Children.Add(view);
+        ShowPage("browse");
+        await pane.LoadAsync(UrlOf("home"));
+        await Task.Delay(1500);
+
+        var row = pane.Rows.FirstOrDefault(r => r.Choices.Count > 1 && r.Rows.Count > 3);
+        if (row is null)
+        {
+            File.AppendAllText(notes, "no row with a list and cards to film" + Environment.NewLine);
+            Application.Current.Exit();
+            return;
+        }
+        _chipFilmRow = view;
+        _chipFilmTitle = row.Title;
+        var chosen = row.Choices.FirstOrDefault(c => row.ChosenLabel.Length > 0 ? c.Label == row.ChosenLabel : c.Selected)
+                     ?? row.Choices[0];
+        var pick = row.Choices.FirstOrDefault(c => c.Label != chosen.Label) ?? chosen;
+        File.AppendAllText(notes, "row=" + row.Title + " from=" + chosen.Label + " to=" + pick.Label
+                                  + " cards=" + row.Rows.Count + Environment.NewLine);
+
+        for (var i = 0; i < 5; i++) { await Frame("before the press " + (i + 1)); await Task.Delay(200); }
+
+        var focused = view.FocusChip(row.Title, pick.Label);
+        File.AppendAllText(notes, "keyboard on the chip=" + focused + Environment.NewLine);
+        await Task.Delay(250);
+        Native.SendEnter();
+        for (var wait = 0; wait < 30 && pane.Busy; wait++) await Task.Delay(200);
+        await Task.Delay(700);
+        var after = pane.Rows.FirstOrDefault(r => r.Title == row.Title);
+        File.AppendAllText(notes, "after cards=" + (after?.Rows.Count ?? -1)
+                                  + " first=" + (after is { Rows.Count: > 0 } ? after.Rows[0].Title : "") + Environment.NewLine);
+
+        for (var i = 0; i < 6; i++) { await Frame("after the press " + (i + 1)); await Task.Delay(200); }
+
+        Application.Current.Exit();
+    }
+
+    private BrowseScreenView? _chipFilmRow;
+    private string _chipFilmTitle = "";
+
+    /// <summary>
     /// The walk a person judges the app by, as frames: the downloads screen so the seven nav items are seen as a
     /// sidebar and not as a list, the feed drawing its rows, a Ctrl+K press with the field taking the caret, and a
     /// chip press with the row's cards changing underneath it. No narration, no seeding: the presses are real
@@ -5675,6 +5760,30 @@ public sealed partial class ShellView : UserControl
         dataReader.ReadBytes(png);
         await File.WriteAllBytesAsync(path, png);
         Diag.Log("shot written " + png.Length + " bytes to " + path);
+    }
+
+    /// <summary>
+    /// One element as its own frame. The chips film is a crop of the films row: the row's titles have to be readable
+    /// on a phone, and a frame of the whole page puts them at eleven pixels. The crop is the drawn row, not a smaller
+    /// window and not a page with rows removed, so nothing in it is invented.
+    /// </summary>
+    private async Task CaptureElementAsync(UIElement element, string path)
+    {
+        element.UpdateLayout();
+        await Task.Delay(120);
+        var (pixels, width, height) = await RenderAsync(element);
+        using var stream = new Windows.Storage.Streams.InMemoryRandomAccessStream();
+        var encoder = await Windows.Graphics.Imaging.BitmapEncoder.CreateAsync(Windows.Graphics.Imaging.BitmapEncoder.PngEncoderId, stream);
+        encoder.SetPixelData(Windows.Graphics.Imaging.BitmapPixelFormat.Bgra8, Windows.Graphics.Imaging.BitmapAlphaMode.Premultiplied,
+            (uint)width, (uint)height, 96, 96, pixels);
+        await encoder.FlushAsync();
+        var size = (int)stream.Size;
+        using var input = stream.GetInputStreamAt(0);
+        using var reader = new Windows.Storage.Streams.DataReader(input);
+        await reader.LoadAsync((uint)size);
+        var png = new byte[size];
+        reader.ReadBytes(png);
+        await File.WriteAllBytesAsync(path, png);
     }
 
     private static async Task<(byte[] Pixels, int Width, int Height)> RenderAsync(UIElement element)

@@ -214,7 +214,7 @@ public sealed class BrowseScreenView : UserControl
                 next.IsTabStop = true;
                 next.Focus(FocusState.Keyboard);
             };
-            if (!chosen) MakePressable(chip, keepBorder: true);
+            if (!chosen) Look.Pressable(chip, keepBorder: true);
             if (!chosen)
             {
                 var title = row.Title;
@@ -234,25 +234,6 @@ public sealed class BrowseScreenView : UserControl
         return sideways;
     }
 
-    /// <summary>
-    /// Hover and focus feedback for the two things a person presses here: a card and a chip. Done with handlers
-    /// rather than a template, because a Button's own pointer-over fill is the theme's grey and reads as a light
-    /// rectangle on this surface. A card lifts to the surface's hover tone and takes the accent edge when it has the
-    /// keyboard, so the thing the keyboard is on is never invisible.
-    /// </summary>
-    private void MakePressable(Button button, bool keepBorder)
-    {
-        var hover = (Brush)Application.Current.Resources["SurfaceHover"];
-        var clear = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        var accent = (Brush)Application.Current.Resources["Accent"];
-        var line = (Brush)Application.Current.Resources["Line"];
-        var resting = keepBorder ? line : clear;
-        button.Background = clear;
-        button.PointerEntered += (_, _) => button.Background = hover;
-        button.PointerExited += (_, _) => button.Background = clear;
-        button.GotFocus += (_, _) => button.BorderBrush = accent;
-        button.LostFocus += (_, _) => button.BorderBrush = resting;
-    }
 
     /// <summary>
     /// Brings one row into view. A frame captured at the top of a long feed shows the rows above the one that was
@@ -274,6 +255,22 @@ public sealed class BrowseScreenView : UserControl
         {
             Diag.Log("browse: bringing a row into view failed " + ex.GetType().Name);
         }
+    }
+
+    /// <summary>The drawn row itself, so a frame can be taken of that row alone instead of the whole page.</summary>
+    public UIElement? RowElement(string rowTitle) =>
+        _rowBlocks.TryGetValue(rowTitle, out var block) ? block : null;
+
+    /// <summary>
+    /// Puts the keyboard on one chip of one row. The row's stop moves with it, so the press that follows is a press
+    /// on a chip the keyboard is actually on, and not a call into the pane wearing a keyboard's clothes.
+    /// </summary>
+    public bool FocusChip(string rowTitle, string label)
+    {
+        var chip = FindChip(_rows, label + " · " + rowTitle);
+        if (chip is null) return false;
+        chip.IsTabStop = true;
+        return chip.Focus(FocusState.Keyboard);
     }
 
     /// <summary>
@@ -310,83 +307,10 @@ public sealed class BrowseScreenView : UserControl
         return null;
     }
 
-    /// <summary>One card: poster, name, and the two words the site gave about it. The press opens the title.</summary>
-    private Button Card(SearchHitRow card)
-    {
-        var box = new StackPanel { Spacing = 4, Width = 132 };
-        // The poster box carries a quiet mark of its own underneath the picture, so a card whose artwork has not
-        // arrived - or cannot arrive, on a host this box cannot reach - reads as a card waiting for its picture
-        // rather than as a hole in the row. The image sits on top and hides it as soon as it loads.
-        var plate = new Grid();
-        plate.Children.Add(new TextBlock
-        {
-            Text = "\uE714",
-            FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"),
-            FontSize = 22,
-            Opacity = 0.35,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-            Foreground = (Brush)Application.Current.Resources["TextSecondary"],
-        });
-        plate.Children.Add(new Image { Stretch = Stretch.UniformToFill });
-        var poster = new Border
-        {
-            Width = 132,
-            Height = 198,
-            CornerRadius = new CornerRadius(6),
-            Background = (Brush)Application.Current.Resources["SurfaceHover"],
-            Child = plate,
-        };
-        box.Children.Add(poster);
-        if (card.Poster.Length > 0) _ = LoadPosterAsync(poster, card.Poster);
+    /// <summary>The one card, drawn by the one place that draws cards.</summary>
+    private Button Card(SearchHitRow card) => Look.Card(card, url => CardOpened?.Invoke(this, url), LoadPoster);
 
-        box.Children.Add(new TextBlock
-        {
-            Text = card.Title,
-            FontSize = 12,
-            MaxLines = 2,
-            TextTrimming = TextTrimming.CharacterEllipsis,
-            TextWrapping = TextWrapping.Wrap,
-            Foreground = (Brush)Application.Current.Resources["TextPrimary"],
-        });
-
-        var note = Note(card);
-        if (note.Length > 0)
-        {
-            box.Children.Add(new TextBlock
-            {
-                Text = note,
-                FontSize = 11,
-                MaxLines = 1,
-                TextTrimming = TextTrimming.CharacterEllipsis,
-                Foreground = (Brush)Application.Current.Resources["TextSecondary"],
-            });
-        }
-
-        var button = new Button
-        {
-            Content = box,
-            Padding = new Thickness(0),
-            Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
-            BorderThickness = new Thickness(0),
-            CornerRadius = new CornerRadius(6),
-        };
-        MakePressable(button, keepBorder: false);
-        AutomationProperties.SetName(button, note.Length > 0 ? card.Title + " · " + note : card.Title);
-        ToolTipService.SetToolTip(button, card.Title);
-        var url = card.Url;
-        button.Click += (_, _) => CardOpened?.Invoke(this, url);
-        return button;
-    }
-
-    /// <summary>The card's own words: the category and the quality, as the site wrote them. Never translated here.</summary>
-    private static string Note(SearchHitRow card)
-    {
-        var parts = new List<string>(2);
-        if (card.Category.Length > 0) parts.Add(card.Category);
-        if (card.Quality.Length > 0) parts.Add(card.Quality);
-        return string.Join(" · ", parts);
-    }
+    private void LoadPoster(Border holder, string url) => _ = LoadPosterAsync(holder, url);
 
     private async Task LoadPosterAsync(Border holder, string url)
     {
