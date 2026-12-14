@@ -166,8 +166,10 @@ public sealed class ThroughputTests
         // connections it actually used is a measurement, not an assertion: on a warm loopback one connection can
         // saturate the link, and the policy is allowed to say so.
         Assert.True(server.Requests > 1, "the file was fetched on one connection: the plan did not segment it");
-        Assert.True(server.PeakActive >= 1 && server.PeakActive <= 6,
-            $"the engine had {server.PeakActive} connections open at once, outside 1..6");
+        // The ceiling is the engine's own maximum, not a number that was true before the policy could climb: with the
+        // setting at 0 the policy chooses, and it is allowed to reach MaxConnectionsPerFile.
+        Assert.True(server.PeakActive >= 1 && server.PeakActive <= 8,
+            $"the engine had {server.PeakActive} connections open at once, outside 1..8");
         Assert.Equal(size, Interlocked.Read(ref server.BodyBytesServed));
 
         // What hashing the file costs this machine, measured on the finished file in one pass. The engine hashes every
