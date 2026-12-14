@@ -827,6 +827,28 @@ jobs:
             }
           }
 
+      - name: The films produced frames, and the frames became a video
+        # The steps that film are allowed to fail: one bad run should not stop the build. This one is not. It asks
+        # whether the work exists at all - frames with bytes in them, and an mp4 for every frame directory - so a
+        # green run cannot mean "the film step exited zero" while nothing was filmed.
+        shell: pwsh
+        run: |
+          $dirs = Get-ChildItem shots -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -like '*film*' }
+          if (-not $dirs) { throw 'no film directories at all: nothing was filmed' }
+          $problems = @()
+          foreach ($d in $dirs) {
+            $frames = Get-ChildItem $d.FullName -Filter *.png -ErrorAction SilentlyContinue
+            if ($frames.Count -lt 2) { $problems += ("{0}: {1} frames" -f $d.Name, $frames.Count); continue }
+            $first = $frames | Sort-Object Name | Select-Object -First 1
+            if ($first.Length -le 0) { $problems += ("{0}: first frame is empty" -f $d.Name) }
+            $mp4 = Join-Path 'shots' ($d.Name + '.mp4')
+            if (-not (Test-Path $mp4)) { $problems += ("{0}: no video" -f $d.Name); continue }
+            $size = (Get-Item $mp4).Length
+            Write-Host ("{0}: {1} frames, video {2} bytes" -f $d.Name, $frames.Count, $size)
+            if ($size -le 0) { $problems += ("{0}: video is empty" -f $d.Name) }
+          }
+          if ($problems.Count -gt 0) { throw ("the films did not happen: " + ($problems -join '; ')) }
+
       - name: Prove the archive runs
         shell: pwsh
         run: |
