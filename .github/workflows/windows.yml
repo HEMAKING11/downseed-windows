@@ -81,7 +81,11 @@ jobs:
     needs: gates
     # The engine suite on the platform it ships to. It spawns processes and binds loopback, so Windows is where
     # the answer counts; a local Linux run of the same suite stalls in the later classes.
-    if: ${{ inputs.mode == 'engine-tests' }}
+    #
+    # It runs on a full build too, and it does not wait on the build job: a film that fails to encode is a missing
+    # picture, and the engine suite is the evidence that a download keeps going. A presentation gate that stops the
+    # evidence from running is the same disease as a gate that cannot fail.
+    if: ${{ inputs.mode == 'engine-tests' || inputs.mode == '' }}
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
