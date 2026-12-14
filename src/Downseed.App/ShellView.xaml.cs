@@ -353,6 +353,22 @@ public sealed partial class ShellView : UserControl
         foreach (var vm in targets) await RunActionAsync(vm, vm.PrimaryAction);
     }
 
+    /// <summary>Room left on the drive the downloads go to, or 0 when it cannot be read.</summary>
+    private static long FreeBytesOf(string folder)
+    {
+        try
+        {
+            var root = Path.GetPathRoot(folder);
+            if (string.IsNullOrEmpty(root)) return 0;
+            var drive = new DriveInfo(root);
+            return drive.IsReady ? drive.AvailableFreeSpace : 0;
+        }
+        catch
+        {
+            return 0;
+        }
+    }
+
     private string FreeSpaceText()
     {
         try
@@ -394,6 +410,7 @@ public sealed partial class ShellView : UserControl
 
         DownloadsTitle.Text = _text["downloads.title"];
         LinkBox.PlaceholderText = _text["paste.placeholder"];
+        LinkBox.ItemsSource = _saved.RecentLinks;
         ScanButton.Content = _scanning ? _text["paste.scanning"] : _text["paste.scan"];
 
         EmptyTitle.Text = _text["downloads.empty.title"];
@@ -410,7 +427,7 @@ public sealed partial class ShellView : UserControl
         AutomationProperties.SetName(ScanButton, _text["paste.scan"]);
         // The one press keeps naming the quality it will carry, across a language pass and a refresh.
         if (_pendingScan is not null) ShowPending();
-        AutomationProperties.SetName(PasteButton, _text["paste.paste"]);
+
         AutomationProperties.SetName(RowsList, _text["downloads.title"]);
         AutomationProperties.SetName(FolderLine, _text["folder.open"]);
         AutomationProperties.SetName(QualityBox, _text["quality.more"]);
@@ -423,7 +440,7 @@ public sealed partial class ShellView : UserControl
         ToolTipService.SetToolTip(NavDownloads, _text["nav.downloads"]);
         ToolTipService.SetToolTip(NavSettings, _text["nav.settings"]);
         ToolTipService.SetToolTip(FolderLine, _text["folder.open"]);
-        ToolTipService.SetToolTip(PasteButton, _text["paste.paste"]);
+
         ToolTipService.SetToolTip(QualityBox, _text["quality.more"]);
         UpdateFolderLine();
         AdvancedHeader.Text = _text["settings.advanced"];
@@ -479,9 +496,14 @@ public sealed partial class ShellView : UserControl
 
     // ---- paste and scan -----------------------------------------------------------------------------
 
-    private void LinkBox_KeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
+    /// <summary>
+    /// Enter in the field, or picking one of the last links: the suggestion is the address itself, so it fills
+    /// the field and then takes the same path a typed link takes.
+    /// </summary>
+    private void LinkBox_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
     {
-        if (e.Key == Windows.System.VirtualKey.Enter) ScanButton_Click(sender, e);
+        if (args.ChosenSuggestion is string link && link.Length > 0) SetLink(link);
+        ScanButton_Click(sender, new RoutedEventArgs());
     }
 
     /// <summary>The link exactly as it was pasted, kept so a readable field never changes what we request.</summary>
@@ -518,6 +540,7 @@ public sealed partial class ShellView : UserControl
             await ShowMessageAsync(_text["paste.invalid"]);
             return;
         }
+        RememberLink(url);
 
         if (App.FastFlow && _pendingScan is { } waiting)
         {
@@ -1175,13 +1198,18 @@ public sealed partial class ShellView : UserControl
             // Two facts at most: how much is chosen, and one of the size or the reason the press is blocked.
             // A count of unknown sizes is only worth saying when it is one or two, because that is the only
             // number a person can act on; beyond that the whole season is simply still being priced.
+            // Room is asked before the press, not discovered thirty times after it: a season that does not fit
+            // the drive fails one episode at a time, and every one of those failures reads like the site's fault.
+            var room = DiskRoom.Of(sizeKnown ? plan.TotalBytes : 0, FreeBytesOf(_settings.Folder));
             var second = chosenQuality.Length == 0
                 ? _text["series.needQuality"]
-                : sizeKnown
-                    ? Fmt.Size(plan.TotalBytes, _text.Language)
-                    : unknown <= 2
-                        ? string.Format(_text["series.unknownSize"], unknown)
-                        : _text["series.calculating"];
+                : room.Verdict == DiskRoomVerdict.Short
+                    ? _text.NoRoom(room.Needed, room.Free)
+                    : sizeKnown
+                        ? Fmt.Size(plan.TotalBytes, _text.Language)
+                        : unknown <= 2
+                            ? string.Format(_text["series.unknownSize"], unknown)
+                            : _text["series.calculating"];
             // «series.picked» carries three values: how many are chosen, how many the season has, and the one
             // fact under it. Handing it two threw a FormatException inside the tick handler, which took the
             // whole process down on the second tick - the crash the bisect was chasing, in one line.
@@ -1222,7 +1250,7 @@ public sealed partial class ShellView : UserControl
             }
             if (dialog is not null)
             {
-                var enabled = chosen > 0 && chosenQuality.Length > 0;
+                var enabled = chosen > 0 && chosenQuality.Length > 0 && room.Verdict != DiskRoomVerdict.Short;
                 var primaryText = chosen == 0
                     ? _text["series.downloadNeutral"]
                     : string.Format(_text["series.downloadCount"], chosen);
@@ -1787,21 +1815,15 @@ public sealed partial class ShellView : UserControl
         Diag.Log("folder line: " + FolderLine.Visibility + " " + _settings.Folder);
     }
 
-    private async void PasteButton_Click(object sender, RoutedEventArgs e)
+    /// <summary>The link he just used, kept so the next time is a pick from a list instead of a trip to the site.</summary>
+    private void RememberLink(string url)
     {
-        try
-        {
-            var view = Clipboard.GetContent();
-            if (view.Contains(StandardDataFormats.Text))
-            {
-                SetLink(await view.GetTextAsync());
-                LinkBox.Focus(FocusState.Programmatic);
-            }
-        }
-        catch
-        {
-            // An empty or locked clipboard is not an error worth a dialog.
-        }
+        var next = RecentLinks.Add(_saved.RecentLinks, url);
+        if (next.Count == _saved.RecentLinks.Count && next.Count > 0
+            && string.Equals(next[0], _saved.RecentLinks[0], StringComparison.Ordinal)) return;
+        _saved = _saved with { RecentLinks = next.ToList() };
+        SettingsStore.Save(_saved);
+        LinkBox.ItemsSource = _saved.RecentLinks;
     }
 
     private void OverflowButton_Click(object sender, RoutedEventArgs e)
@@ -1835,6 +1857,7 @@ public sealed partial class ShellView : UserControl
         Add(_text["row.openFile"], "openfile", vm.Row.State == DownloadState.Done);
         Add(_text["row.openFolder"], "folder");
         Add(_text["row.copyLink"], "copylink");
+        Add(_text["row.copyPath"], "copypath", vm.Row.FinalPath.Length > 0);
         // The site's own list for this episode, when the file the row was given is gone: the row explains what
         // happened, and this is the way out of it that does not mean pasting the season link again.
         Add(_text["row.chooseQuality"], "quality", vm.CanPickAnotherQuality);
@@ -1977,6 +2000,27 @@ public sealed partial class ShellView : UserControl
     /// from an element event that may fire before the row's DataContext is attached.
     /// </summary>
     /// <summary>One click on a finished row opens the file. A running row only selects.</summary>
+    /// <summary>
+    /// The row he is looking at, from the keyboard: Space does what the row's own button would do, and Enter
+    /// opens a finished file. A queued row has no such button, so Space leaves the selection alone.
+    /// </summary>
+    private async void RowsList_KeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
+    {
+        if (RowsList.SelectedItem is not DownloadRowVm vm) return;
+        if (e.Key == Windows.System.VirtualKey.Space)
+        {
+            if (vm.PrimaryAction is not ("pause" or "resume")) return;
+            e.Handled = true;
+            await RunActionAsync(vm, vm.PrimaryAction);
+        }
+        else if (e.Key == Windows.System.VirtualKey.Enter)
+        {
+            if (vm.Row.State != DownloadState.Done || vm.FileGone) return;
+            e.Handled = true;
+            OpenFile(vm);
+        }
+    }
+
     private void RowsList_ItemClick(object sender, ItemClickEventArgs e)
     {
         if (e.ClickedItem is DownloadRowVm vm && vm.Row.State == DownloadState.Done && !vm.FileGone) OpenFile(vm);
@@ -2369,6 +2413,19 @@ public sealed partial class ShellView : UserControl
                 {
                     var package = new DataPackage();
                     package.SetText(vm.Row.PageUrl.Length > 0 ? vm.Row.PageUrl : vm.Row.FinalPath);
+                    Clipboard.SetContent(package);
+                }
+                catch
+                {
+                    // Clipboard can be busy; nothing to report on the row.
+                }
+                break;
+            case "copypath":
+                try
+                {
+                    if (vm.Row.FinalPath.Length == 0) break;
+                    var package = new DataPackage();
+                    package.SetText(vm.Row.FinalPath);
                     Clipboard.SetContent(package);
                 }
                 catch

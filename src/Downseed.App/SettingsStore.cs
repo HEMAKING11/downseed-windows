@@ -9,6 +9,9 @@ public sealed record AppSettings
     public string Language { get; init; } = "ar";
     public int Connections { get; init; } = 4;
     public int FilesAtOnce { get; init; } = 2;
+
+    /// <summary>The last few links he pasted, most recent first. A history that dies with the window is not one.</summary>
+    public List<string> RecentLinks { get; init; } = new();
 }
 
 public static class SettingsStore

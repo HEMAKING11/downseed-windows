@@ -131,6 +131,13 @@ public sealed class Text
         }
         : count == 1 ? "done" : count.ToString(CultureInfo.InvariantCulture) + " done";
 
+    /// <summary>
+    /// The batch does not fit, said once and with both numbers: the size it needs and the room it has.
+    /// </summary>
+    public string NoRoom(long needed, long free) => IsArabic
+        ? "محتاج " + Fmt.Size(needed, Language) + " وفاضل " + Fmt.Size(free, Language)
+        : "needs " + Fmt.Size(needed, Language) + ", " + Fmt.Size(free, Language) + " free";
+
     public string ProgressCount(int done, int total) => IsArabic
         ? done.ToString(CultureInfo.InvariantCulture) + " من " + total.ToString(CultureInfo.InvariantCulture)
         : done.ToString(CultureInfo.InvariantCulture) + " of " + total.ToString(CultureInfo.InvariantCulture);
@@ -193,7 +200,6 @@ public sealed class Text
         "paste.scan" => "هات الجودات",
         "paste.scanning" => "بيفحص الرابط...",
         "paste.field" => "رابط الحلقة أو الفيلم",
-        "paste.paste" => "لصق من الحافظة",
         "paste.invalid" => "الرابط مش من الموقع. الصق رابط صفحة الحلقة أو الفيلم.",
         "series.title" => "اختار الحلقة",
         "series.download" => "نزّل الحلقة",
@@ -237,6 +243,7 @@ public sealed class Text
         "quality.queued" => "اتضاف تحميل جديد بجودة {0}.",
         "quality.noneForRow" => "مفيش جودة تانية متاحة للحلقة دي دلوقتي. جرّب تاني بعد شوية.",
         "row.copyLink" => "انسخ الرابط",
+        "row.copyPath" => "انسخ مسار الملف",
         "row.delete" => "مسح",
         "status.fileGone" => "الملف مش موجود",
         "redownload.noLink" => "مش لاقي لينك جديد للملف ده.",
@@ -370,7 +377,6 @@ public sealed class Text
         "paste.scan" => "Get qualities",
         "paste.scanning" => "Checking the link...",
         "paste.field" => "Episode or movie link",
-        "paste.paste" => "Paste from clipboard",
         "paste.invalid" => "That is not a link from the site. Paste the episode or movie page link.",
         "quality.title" => "Pick a quality",
         "quality.subtitle" => "Qualities found on the page:",
@@ -404,6 +410,7 @@ public sealed class Text
         "quality.queued" => "A new download was added at {0}.",
         "quality.noneForRow" => "No other quality is available for this episode right now. Try again in a moment.",
         "row.copyLink" => "Copy link",
+        "row.copyPath" => "Copy file path",
         "row.delete" => "Delete",
         "status.fileGone" => "File is missing",
         "redownload.noLink" => "No fresh link for this file.",
