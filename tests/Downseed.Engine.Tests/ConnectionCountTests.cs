@@ -40,6 +40,39 @@ public sealed class ConnectionCountTests
     }
 
     [Fact]
+    public void A_window_that_gains_climbs_and_two_that_do_not_give_the_connection_back()
+    {
+        // The rule in both directions, on the numbers alone: no server, no timing, just what the policy does with
+        // what it measured. One direction alone would pass on a policy that only ever climbs.
+        var policy = new ConnPolicy();
+        Assert.Equal(ConnPolicy.Start, policy.Target);
+        policy.Observe(10_000_000);                       // the window there is nothing to compare against
+        Assert.Equal(ConnPolicy.Start, policy.Target);
+        policy.Observe(13_000_000);                       // 30% better than the last, over the 25% bar
+        Assert.Equal(ConnPolicy.Start + 1, policy.Target);
+        Assert.Equal(1, policy.Added);
+        policy.Observe(13_000_000);                       // one flat window is not two
+        Assert.Equal(ConnPolicy.Start + 1, policy.Target);
+        policy.Observe(13_000_000);                       // the second flat window gives it back
+        Assert.Equal(ConnPolicy.Start, policy.Target);
+        Assert.Equal(0, policy.Added);
+    }
+
+    [Fact]
+    public void The_count_never_climbs_past_the_ceiling_and_never_falls_below_one()
+    {
+        var climbing = new ConnPolicy();
+        climbing.Observe(1_000_000);
+        for (int i = 0; i < 20; i++) climbing.Observe(1_000_000 * Math.Pow(2, i + 1));
+        Assert.Equal(ConnPolicy.Max, climbing.Target);
+
+        var falling = new ConnPolicy(start: 2, maximum: 8);
+        falling.Observe(5_000_000);
+        for (int i = 0; i < 20; i++) falling.Observe(5_000_000);
+        Assert.Equal(1, falling.Target);                  // a download must always be able to make progress
+    }
+
+    [Fact]
     public void A_refusing_host_is_asked_for_fewer_and_never_below_one()
     {
         var policy = new ConnPolicy();
