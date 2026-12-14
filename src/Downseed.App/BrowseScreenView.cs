@@ -238,13 +238,28 @@ public sealed class BrowseScreenView : UserControl
     private Button Card(SearchHitRow card)
     {
         var box = new StackPanel { Spacing = 4, Width = 132 };
+        // The poster box carries a quiet mark of its own underneath the picture, so a card whose artwork has not
+        // arrived - or cannot arrive, on a host this box cannot reach - reads as a card waiting for its picture
+        // rather than as a hole in the row. The image sits on top and hides it as soon as it loads.
+        var plate = new Grid();
+        plate.Children.Add(new TextBlock
+        {
+            Text = "\uE714",
+            FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"),
+            FontSize = 22,
+            Opacity = 0.35,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            Foreground = (Brush)Application.Current.Resources["TextSecondary"],
+        });
+        plate.Children.Add(new Image { Stretch = Stretch.UniformToFill });
         var poster = new Border
         {
             Width = 132,
             Height = 198,
             CornerRadius = new CornerRadius(6),
             Background = (Brush)Application.Current.Resources["SurfaceHover"],
-            Child = new Image { Stretch = Stretch.UniformToFill },
+            Child = plate,
         };
         box.Children.Add(poster);
         if (card.Poster.Length > 0) _ = LoadPosterAsync(poster, card.Poster);
