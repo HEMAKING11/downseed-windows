@@ -117,8 +117,12 @@
         <!-- The field is in the content header, not in the sidebar: it is about the page, not about navigation.
              Ctrl+K reaches it from anywhere, and Enter runs the search. -->
         <Grid Padding="24,16,24,4">
+          <!-- An Arabic field is right-to-left and its text is right-aligned, and the caret has to follow: with the
+               flow left-to-right the first character a person types lands at the left edge of the box, which is the
+               first thing anyone does on this screen. Measured 2026-12-15 on the design frames. -->
           <TextBox x:Name="SearchBox" Width="400" Height="34" FontSize="13" CornerRadius="6"
                    HorizontalAlignment="Left" VerticalAlignment="Center"
+                   FlowDirection="RightToLeft" TextAlignment="Right"
                    KeyDown="SearchBox_KeyDown" AutomationProperties.Name="البحث" />
         </Grid>
         <Grid x:Name="DownloadsPage" Grid.Row="1" Padding="24,16,24,16">

@@ -1,4 +1,4 @@
-using Downseed.Core;
+﻿using Downseed.Core;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -82,7 +82,9 @@ internal static class Look
         box.Children.Add(new TextBlock
         {
             Text = hit.Title,
-            FontSize = 12,
+            // A title and a metadata line at the same size and colour read as one block of text: the title is the
+            // bigger, brighter one and the note is the quieter one under it.
+            FontSize = 13,
             MaxLines = 2,
             TextTrimming = TextTrimming.CharacterEllipsis,
             TextWrapping = TextWrapping.Wrap,
@@ -97,6 +99,7 @@ internal static class Look
                 Text = note,
                 FontSize = 11,
                 MaxLines = 1,
+                Opacity = 0.85,
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 Foreground = (Brush)Application.Current.Resources["TextSecondary"],
             });
