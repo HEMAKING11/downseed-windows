@@ -138,7 +138,7 @@ public static class Arabic
         // The ending after every fresh link has been refused. No number in it on purpose: a count would be wrong the
         // first time the budget changes, and the person does not need the count - they need to know that everything
         // was tried and the site is still refusing.
-        ["refused_after_refresh"] = "السيرفر فضل يرفض الطلب حتى بعد تجديد الرابط. جرّب تاني بعد شوية.",
+        ["refused_after_refresh"] = "السيرفر رفض الطلب حتى بعد تجديد الرابط. ممكن اللينك يكون قديم، أو الملف اتشال، أو الموقع بيمنع التحميل من مكانك.",
         ["refused"] = "رفض الموقع الطلب؛ غالبًا انتهت صلاحية الرابط",
         ["refused_pasted"] = "رفض الموقع الرابط",
         ["link_passes_spent"] = "رفض الخادم الرابط 5 مرات؛ لم يتم تحميل أي شيء",

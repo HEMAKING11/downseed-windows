@@ -340,6 +340,15 @@ internal sealed class Job
     /// before the transfer started, so a person who chose eight saw one.
     /// </summary>
     [JsonIgnore] public bool MeasuringIsProbe;
+
+    /// <summary>
+    /// Where a transfer's time actually goes, in Stopwatch ticks: reading the socket, writing the disk, hashing the
+    /// chunk. Printed once when the last chunk lands. Measured rather than guessed - the first question about a slow
+    /// download is which of the three is the cost, and the answer is not the same on a hosted runner as on a laptop.
+    /// </summary>
+    [JsonIgnore] public long ReadTicks;
+    [JsonIgnore] public long WriteTicks;
+    [JsonIgnore] public long HashTicks;
     [JsonIgnore] public object Sync { get; } = new();
     [JsonIgnore] public DateTimeOffset RunStartedAt { get; set; }
     [JsonIgnore] public long RunBytes0 { get; set; }

@@ -82,7 +82,8 @@ public sealed class LinkRefreshCountTests
     public async Task A_host_that_answers_403_every_time_spends_the_refresh_budget_and_then_says_it_refused()
     {
         // The other ladder: a refusal is not a missing file. It gets the mirror walk first (there is no other
-        // server here, so that ends at once) and then four fresh links, and only then does the row stop.
+        // server here, so that ends at once) and then two fresh links - fewer than a 429 gets, because the site
+        // answers 403 for an item it no longer holds - and only then does the row stop.
         var body = TestMedia.Mp4(mediaBytes: 1024 * 1024);
         await using var server = new FakeFileServer(body) { RefuseWithStatus = 403, RefuseCount = int.MaxValue };
         var folder = TestFolders.New("refresh-403");
@@ -103,11 +104,11 @@ public sealed class LinkRefreshCountTests
 
         Console.WriteLine($"[count] 403 every time: resolver calls {resolver.Calls}, network requests {server.Requests},"
             + $" end {end.State}/{end.ReasonCode}, status {end.HttpStatus}, sentence {end.ReasonArabic}");
-        Assert.Equal(4, resolver.Calls);
-        Assert.Equal(5, server.Requests);
+        Assert.Equal(2, resolver.Calls);
+        Assert.Equal(3, server.Requests);
         Assert.Equal(DownloadState.Failed, end.State);
         Assert.Equal("refused_after_refresh", end.ReasonCode);
-        Assert.Equal("السيرفر فضل يرفض الطلب حتى بعد تجديد الرابط. جرّب تاني بعد شوية.", end.ReasonArabic);
+        Assert.Equal("السيرفر رفض الطلب حتى بعد تجديد الرابط. ممكن اللينك يكون قديم، أو الملف اتشال، أو الموقع بيمنع التحميل من مكانك.", end.ReasonArabic);
     }
 
     /// <summary>

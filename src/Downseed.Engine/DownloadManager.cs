@@ -2312,6 +2312,14 @@ public sealed class DownloadManager : IDownloadEngine
                 throw;
             }
 
+            if (job.Chunks.All(c => c.Done))
+            {
+                double per = (double)System.Diagnostics.Stopwatch.Frequency;
+                Diag(job, "phases", "read " + (job.ReadTicks / per).ToString("0.00") + "s,"
+                                  + " write " + (job.WriteTicks / per).ToString("0.00") + "s,"
+                                  + " hash " + (job.HashTicks / per).ToString("0.00") + "s");
+            }
+
             // One measured window: the count is decided by what the wire did, not by a setting.
             var now = Now();
             double span = (now - lastObserve).TotalSeconds;
@@ -2432,7 +2440,9 @@ public sealed class DownloadManager : IDownloadEngine
                 int n;
                 try
                 {
+                    long readAt = System.Diagnostics.Stopwatch.GetTimestamp();
                     n = await ReadWithTimeoutAsync(body, buffer.AsMemory(0, buffer.Length), ct).ConfigureAwait(false);
+                    Interlocked.Add(ref job.ReadTicks, System.Diagnostics.Stopwatch.GetTimestamp() - readAt);
                 }
                 catch (IOException e)
                 {
@@ -2458,6 +2468,7 @@ public sealed class DownloadManager : IDownloadEngine
                 int usable = (int)Math.Min(n, chunk.Remaining);
                 var fault = WriteFault?.Invoke(job);
                 if (fault is not null) throw Classify(fault, job);
+                long writeAt = System.Diagnostics.Stopwatch.GetTimestamp();
                 try
                 {
                     await RandomAccess.WriteAsync(part.SafeFileHandle, buffer.AsMemory(0, usable), chunk.Pos, ct).ConfigureAwait(false);
@@ -2469,6 +2480,8 @@ public sealed class DownloadManager : IDownloadEngine
                     // and the folder instead of being handed to the network ladder.
                     throw Classify(e, job);
                 }
+                Interlocked.Add(ref job.WriteTicks, System.Diagnostics.Stopwatch.GetTimestamp() - writeAt);
+                long hashAt = System.Diagnostics.Stopwatch.GetTimestamp();
                 lock (job.Sync)
                 {
                     if (!job.ChunkHashes.TryGetValue(chunk.Start, out var hash))
@@ -2478,6 +2491,7 @@ public sealed class DownloadManager : IDownloadEngine
                     }
                     hash.AppendData(buffer, 0, usable);
                 }
+                Interlocked.Add(ref job.HashTicks, System.Diagnostics.Stopwatch.GetTimestamp() - hashAt);
                 chunk.Pos += usable;
                 MarkHealed(job);
                 job.LastByteAt = Now();
@@ -3047,12 +3061,16 @@ public sealed class DownloadManager : IDownloadEngine
             // is the answer: the check below (LastGoneUrl) stops a second round on the same file, which is what made
             // the runner ask three times and wait 25 seconds on a file that was never going to appear. A pasted link
             // has nothing to refresh from at all. 403, 429, 5xx and drops are the other story: those can be a bad
-            // minute, so they keep MaxRefreshes (3) at 0s, 5s and 20s.
+            // minute, so they keep MaxRefreshes at 0s, 5s and 20s - and a 403 gets two of them.
             // 404 and 410 say the object is not there, and the status is read from this failure as well as from the
             // record: a first 404 that arrives with the refresh already spent left LastGoneStatus at zero, the page
             // test below then said no, and a file that really is gone ended as the generic "three attempts, no byte"
             // - which is also why the window never offered the other qualities.
             int goneStatus = e is RefusedException { Status: 404 or 410 } goneNow ? goneNow.Status : 0;
+            // How many fresh links this answer is worth. A 403 is a refusal: the site answers it for an item it no
+            // longer holds as well as for a request it dislikes, so two fresh links is what tells the two apart. A
+            // 429 or a 503 is a busy edge and does pass, so it keeps the full budget.
+            int refreshBudget = e is RefusedException { Status: 403 } ? RetryLadder.MaxRefreshesOnRefusal : RetryLadder.MaxRefreshes;
             bool pageRowWithResolver = !string.IsNullOrEmpty(job.PageUrl) && _resolver is not null;
             // Only a refusal can say the file is gone. A page that offers no link is no-link, not a gone file, even
             // when the address that got it there was a 404: the two are different answers and the window treats them
@@ -3067,7 +3085,7 @@ public sealed class DownloadManager : IDownloadEngine
             // spend its next refresh - but only while the page has not already handed back the address that failed. A
             // fresh link that is the same address must not be asked again, and letting the refresh happen before that
             // check turned "asked once" into "asked three times" on the runner.
-            bool canStillRefresh = pageRowWithResolver && job.Refreshes < RetryLadder.MaxRefreshes
+            bool canStillRefresh = pageRowWithResolver && job.Refreshes < refreshBudget
                                    && (e is RefusedException || e is NoLinkException)
                                    && job.LastGoneUrl.Length == 0;
             if (!canStillRefresh && (gone || job.ZeroByteAttempts >= 3))
@@ -3103,7 +3121,7 @@ public sealed class DownloadManager : IDownloadEngine
                 // server is refusing this client, and the sentence has to say that rather than "no byte arrived".
                 // It ends here only once the refresh budget is spent, so four fresh addresses were tried first.
                 if (e is RefusedException refusedSpent && pageRowWithResolver
-                    && job.Refreshes >= RetryLadder.MaxRefreshes)
+                    && job.Refreshes >= refreshBudget)
                 {
                     job.State = DownloadState.Failed;
                     job.NoteWhy = why;
