@@ -44,6 +44,27 @@ if [ -z "$syntax" ]; then
   echo "api-check: the App build printed nothing, so the window's sources were not compiled" >&2
   exit 1
 fi
+# CS0103 ("the name X does not exist") is the noise this pass has to swallow on Linux: the XAML generator makes the
+# window's fields and methods, and without Windows there is nothing to make them. But a name that is not a generated
+# member at all - a control that was renamed in XAML and left behind in the code - arrives as exactly the same error,
+# and reached the runner as a red Windows build. The discriminator is the XAML itself: if the name is not declared
+# there as an x:Name and is not a known generated member, nothing on Windows would declare it either.
+xaml_glob="../../src/Downseed.App"
+missing=$(printf '%s\n' "$syntax" | grep -oE "error CS0103: The name '[A-Za-z_][A-Za-z0-9_]*'" || true)
+if [ -n "$missing" ]; then
+  names=$(printf '%s\n' "$missing" | sed -E "s/.*The name '([^']*)'/\1/" | sort -u)
+  generated=" InitializeComponent Root DispatcherQueue Host "
+  unknown=""
+  for name in $names; do
+    case "$generated" in *" $name "*) continue;; esac
+    if ! grep -qrE "x:Name=\"$name\"" "$xaml_glob"/*.xaml; then unknown="$unknown $name"; fi
+  done
+  if [ -n "$unknown" ]; then
+    echo "api-check: the window's code names things the XAML does not declare:$unknown" >&2
+    exit 1
+  fi
+fi
+
 real=$(printf '%s' "$syntax" | grep -E "error CS(0234|0246|1[0-9]{3})" || true)
 if [ -n "$real" ]; then
   printf '%s\n' "$real" | head -10

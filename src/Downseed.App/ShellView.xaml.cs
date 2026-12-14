@@ -610,7 +610,7 @@ public sealed partial class ShellView : UserControl
         ToolTipService.SetToolTip(ConnectionsBox, _text["settings.connections"]);
         FolderButton.Content = _text["settings.folder.change"];
         AutomationProperties.SetName(NavDownloads, _text["nav.downloads"]);
-        AutomationProperties.SetName(NavFiles, _text["nav.files"]);
+        AutomationProperties.SetName(NavLibrary, _text["nav.files"]);
         AutomationProperties.SetName(NavSettings, _text["nav.settings"]);
         AutomationProperties.SetName(LinkBox, _text["paste.field"]);
         AutomationProperties.SetName(ScanButton, _text["paste.scan"]);
@@ -627,7 +627,7 @@ public sealed partial class ShellView : UserControl
         AutomationProperties.SetName(ArabicButton, _text["a11y.lang.ar"]);
         AutomationProperties.SetName(EnglishButton, _text["a11y.lang.en"]);
         ToolTipService.SetToolTip(NavDownloads, _text["nav.downloads"]);
-        ToolTipService.SetToolTip(NavFiles, _text["nav.files"]);
+        ToolTipService.SetToolTip(NavLibrary, _text["nav.files"]);
         ToolTipService.SetToolTip(NavSettings, _text["nav.settings"]);
         ToolTipService.SetToolTip(FolderLine, _text["folder.open"]);
         ToolTipService.SetToolTip(PasteButton, _text["paste.paste"]);
@@ -3716,20 +3716,19 @@ public sealed partial class ShellView : UserControl
         bool compact = width < CompactUnder;
         if (compact == _sidebarCompact && SidebarColumn.Width.Value > 0) return;
         _sidebarCompact = compact;
-        SidebarColumn.Width = new GridLength(compact ? 64 : 228);
+        SidebarColumn.Width = new GridLength(compact ? 64 : 212);
         SidebarInner.Padding = compact ? new Thickness(8, 8, 8, 12) : new Thickness(16, 8, 16, 12);
         var words = compact ? Visibility.Collapsed : Visibility.Visible;
         SidebarBrand.Visibility = words;
         SidebarTagline.Visibility = words;
         SidebarStats.Visibility = words;
         SidebarFooter.Visibility = words;
-        NavDownloadsText.Visibility = words;
-        NavFilesText.Visibility = words;
-        NavSettingsText.Visibility = words;
+        foreach (var label in new[] { NavHomeText, NavFilmsText, NavSeriesText, NavCategoriesText,
+                                      NavDownloadsText, NavLibraryText, NavSettingsText })
+            label.Visibility = words;
         var align = compact ? HorizontalAlignment.Center : HorizontalAlignment.Left;
-        NavDownloads.HorizontalContentAlignment = align;
-        NavFiles.HorizontalContentAlignment = align;
-        NavSettings.HorizontalContentAlignment = align;
+        foreach (var item in new[] { NavHome, NavFilms, NavSeries, NavCategories, NavDownloads, NavLibrary, NavSettings })
+            item.HorizontalContentAlignment = align;
     }
 
     /// <summary>
