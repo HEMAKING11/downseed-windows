@@ -106,6 +106,30 @@ class Handler(BaseHTTPRequestHandler):
         self._answer(POSTS, "application/json; charset=utf-8")
 
 
+class TlsServer(ThreadingHTTPServer):
+    """Accepts each connection and does the handshake itself, so one bad handshake is a line in the log and not a
+    dead server. The first version wrapped the listening socket, which put the handshake in accept() - a client
+    that refused the certificate stopped the server, and its reason died in an unflushed stderr buffer."""
+
+    context = None
+
+    def get_request(self):
+        sock, addr = self.socket.accept()
+        try:
+            wrapped = self.context.wrap_socket(sock, server_side=True)
+            sys.stdout.write("TLS ok from %s: %s %s\n" % (addr[0], wrapped.version(), wrapped.cipher()[0]))
+            sys.stdout.flush()
+            return wrapped, addr
+        except Exception as exc:
+            sys.stdout.write("TLS handshake failed from %s: %s %s\n" % (addr[0], type(exc).__name__, exc))
+            sys.stdout.flush()
+            try:
+                sock.close()
+            except OSError:
+                pass
+            raise OSError("handshake refused")
+
+
 def main():
     global FIXTURES
     parser = argparse.ArgumentParser()
@@ -116,12 +140,16 @@ def main():
     args = parser.parse_args()
     FIXTURES = args.fixtures
 
-    server = ThreadingHTTPServer(("0.0.0.0", args.port), Handler)
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.load_cert_chain(args.cert, args.key)
-    server.socket = context.wrap_socket(server.socket, server_side=True)
+    server = TlsServer(("0.0.0.0", args.port), Handler)
+    server.context = context
     print("serving the site's saved answers on port %d from %s" % (args.port, args.fixtures), flush=True)
-    server.serve_forever()
+    try:
+        server.serve_forever()
+    except Exception as exc:
+        sys.stdout.write("server stopped: %s %s\n" % (type(exc).__name__, exc))
+        sys.stdout.flush()
 
 
 if __name__ == "__main__":
