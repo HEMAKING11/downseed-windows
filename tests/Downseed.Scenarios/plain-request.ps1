@@ -167,9 +167,16 @@ function Ask-Curl([string]$u, [string]$ref) {
     $cargs += $u
     $hop = [ordered]@{ url = $u; status = 0; location = ''; bytes = 0; bodyFirst200 = ''; headers = @{}; sentHeaders = @{}; error = '' }
     try {
-        $raw = (& $cmd.Source @cargs 2>&1) -join ' '
-        $parts = ($raw.Trim() -split '\s+')
-        if ($parts.Count -ge 2) { $hop.status = [int]$parts[0]; $hop.bytes = [int64]$parts[1] }
+        $raw = (& $cmd.Source @cargs 2>&1 | Out-String).Trim()
+        $exit = $LASTEXITCODE
+        $parts = ($raw -split '\s+')
+        if ($parts.Count -ge 2 -and $parts[0] -match '^[0-9]{3}$') {
+            $hop.status = [int]$parts[0]
+            $hop.bytes = [int64]$parts[1]
+        } else {
+            # A status of 0 with no bytes is not an answer: it is curl failing, and its own words are the record.
+            $hop.error = 'curl exited ' + $exit + ' and said: ' + $raw
+        }
         if (Test-Path $hf) {
             $h = @{}
             $first = $true
@@ -202,7 +209,10 @@ function Ask-Curl([string]$u, [string]$ref) {
 function Save-Pass([string]$name, [string]$why, $hops, [string]$note) {
     $last = $null
     if ($hops.Count -gt 0) { $last = $hops[$hops.Count - 1] }
+    $failed = ''
+    foreach ($h in $hops) { if ($h.error) { $failed = $h.error; break } }
     return [pscustomobject]@{
+        failed      = $failed
         pass        = $name
         what        = $why
         startUrl    = $Url
@@ -274,7 +284,7 @@ foreach ($p in $passes) {
         }
     }
     $safePasses += [pscustomobject]@{
-        pass = $p.pass; what = $p.what; startUrl = (Protect-Url $p.startUrl); referer = (Protect-Url $p.referer)
+        failed = $p.failed; pass = $p.pass; what = $p.what; startUrl = (Protect-Url $p.startUrl); referer = (Protect-Url $p.referer)
         finalStatus = $p.finalStatus; finalUrl = (Protect-Url $p.finalUrl); finalBytes = $p.finalBytes
         bodyFirst200 = $p.bodyFirst200; note = (Protect-Url $p.note); hops = $safeHops
     }
@@ -293,12 +303,22 @@ $out | ConvertTo-Json -Depth 8 | Set-Content -Path $path -Encoding utf8
 
 # One line per pass, so the log says the answer without opening the json.
 foreach ($p in $passes) {
+    if ($p.failed) {
+        # A client that never got an answer has no status. Printing 0 beside a real 200 is how a failure gets
+        # read as an answer, so this line says it did not answer and stops there.
+        Write-Host ("PLAIN-REQUEST [{0}] {1} -> DID NOT ANSWER: {2}" -f $p.pass, $p.what, $p.failed)
+        continue
+    }
     Write-Host ("PLAIN-REQUEST [{0}] {1} -> status {2}, {3} bytes, url {4}" -f $p.pass, $p.what, $p.finalStatus, $p.finalBytes, $p.finalUrl)
     if ($p.bodyFirst200) { Write-Host ("    body: " + $p.bodyFirst200) }
 }
 $appPass = $passes | Where-Object { $_.pass -eq 'the app, asked again' } | Select-Object -First 1
 foreach ($other in ($passes | Where-Object { $_.pass -in @('plain, cold', 'plain, curl') })) {
     if ($null -eq $appPass) { break }
+    if ($other.failed) {
+        Write-Host ("PLAIN-REQUEST compare: {0} did not answer ({1}), so it is not part of the comparison" -f $other.pass, $other.failed)
+        continue
+    }
     $same = ($appPass.finalStatus -eq $other.finalStatus)
     Write-Host ("PLAIN-REQUEST compare: app-style {0} vs {1} {2} -> {3}" -f $appPass.finalStatus, $other.pass, $other.finalStatus, $(if ($same) { 'the same answer, so the status is the server speaking to both' } else { 'different answers, so what was asked changed the answer' }))
 }

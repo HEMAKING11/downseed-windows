@@ -129,6 +129,24 @@ function Select-Element($element) {
     try { $element.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select(); return $true } catch { return $false }
 }
 
+function Find-LinkBox($window) {
+    # The app opens on the home feed now, and the link box lives on the downloads page behind a nav press.
+    # So the box is looked for first, and the nav press only happens when it is not on screen.
+    $box = Find-ByName $window 'رابط الحلقة أو الفيلم' ([System.Windows.Automation.ControlType]::Edit)
+    if ($null -ne $box) { return $box }
+    foreach ($label in @('التحميلات', 'Downloads')) {
+        $nav = Find-ByName $window $label ([System.Windows.Automation.ControlType]::Button)
+        if ($null -eq $nav) { continue }
+        [void](Invoke-Element $nav)
+        for ($i = 0; $i -lt 20; $i++) {
+            Start-Sleep -Milliseconds 400
+            $box = Find-ByName $window 'رابط الحلقة أو الفيلم' ([System.Windows.Automation.ControlType]::Edit)
+            if ($null -ne $box) { return $box }
+        }
+    }
+    return (Find-ByName $window 'رابط الحلقة أو الفيلم' ([System.Windows.Automation.ControlType]::Edit))
+}
+
 function Get-QueueFacts {
     if (-not (Test-Path $appQueue)) { return $null }
     try { $doc = Get-Content $appQueue -Raw | ConvertFrom-Json } catch { return $null }
@@ -177,8 +195,8 @@ function Run-Live([string]$name, [string]$url) {
         if ($null -eq $window) { return (Finish $result 'blocked' 'UI Automation could not attach to the app window') }
         Start-Sleep -Seconds 3
 
-        $box = Find-ByName $window 'رابط الحلقة أو الفيلم' ([System.Windows.Automation.ControlType]::Edit)
-        if ($null -eq $box) { return (Finish $result 'fail' 'the link box was not found in the window') }
+        $box = Find-LinkBox $window
+        if ($null -eq $box) { return (Finish $result 'fail' 'the link box was not found in the window, on any page') }
         Set-Text $box $url
         Write-Log $result "pasted into the link box"
 
@@ -504,8 +522,8 @@ function Run-DeadPage([string]$url) {
         $window = Get-AppWindow $app.Id
         if ($null -eq $window) { return (Finish $result 'blocked' 'UI Automation could not attach to the app window') }
         Start-Sleep -Seconds 3
-        $box = Find-ByName $window 'رابط الحلقة أو الفيلم' ([System.Windows.Automation.ControlType]::Edit)
-        if ($null -eq $box) { return (Finish $result 'fail' 'the link box was not found in the window') }
+        $box = Find-LinkBox $window
+        if ($null -eq $box) { return (Finish $result 'fail' 'the link box was not found in the window, on any page') }
         Set-Text $box $url
         $scan = $null
         foreach ($label in @('فحص الرابط', 'هات الجودات', 'جيب الجودات', 'Get qualities', 'Scan')) {
