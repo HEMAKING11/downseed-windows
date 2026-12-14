@@ -2491,18 +2491,10 @@ public sealed class DownloadManager : IDownloadEngine
     }
 
     /// <summary>Read the assembled file once and compare each chunk with the hash kept while it was written.</summary>
-    /// <summary>
-    /// A test hook for the readback. A disk that writes bytes back differently from what it took cannot be arranged on
-    /// a CI machine, and the row's ending for it - one failure, two, then a stop that points at the folder - is the
-    /// thing being proved: this runs where the readback runs.
-    /// </summary>
-    internal Action<Job>? BeforeReadback { get; set; }
-
     private async Task<bool?> ReadbackAsync(Job job, CancellationToken ct)
     {
         List<Chunk> chunks;
         lock (job.Sync) chunks = job.Chunks.ToList();
-        BeforeReadback?.Invoke(job);
         await using var fs = new FileStream(job.PartPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 1 << 20, FileOptions.Asynchronous);
         var buffer = new byte[1 << 20];
         foreach (var chunk in chunks)
