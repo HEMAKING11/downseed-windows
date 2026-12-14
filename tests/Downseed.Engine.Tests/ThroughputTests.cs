@@ -156,7 +156,8 @@ public sealed class ThroughputTests
             + $" = {total / transferSeconds / (1024 * 1024):0.0} MiB/s, ramp: first 10% took {t10:0.00}s"
             + $" (cost {rampCost:0.00}s over a transfer already at speed), row settled at {seconds:0.00}s"
             + $" (verify+commit {seconds - transferSeconds:0.00}s), {server.Requests} requests,"
-            + $" peak connections {server.PeakActive}, body bytes served {Interlocked.Read(ref server.BodyBytesServed)}");
+            + $" peak connections {server.PeakActive}, body bytes served {Interlocked.Read(ref server.BodyBytesServed)}"
+            + $", integrity {done.Integrity}");
 
         // The invariants, whatever the machine's speed: it was segmented, the server sent the file and not more, and
         // the connections it used were more than one.

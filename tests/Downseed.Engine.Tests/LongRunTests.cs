@@ -80,9 +80,18 @@ public sealed class LongRunTests
         // part to the disk every millisecond of real time, which is not a fact about a long download.
         manager.SaveIntervalSeconds = 120;
 
+        // What the engine said while the hour passed, so a red on the runner names the cause instead of the symptom:
+        // an attempt that was spent here is a fact about the ladder or the server, and the line says which.
+        var said = new List<string>();
+        manager.Diagnostic += (_, d) => { lock (said) said.Add(d.Event + ": " + d.Detail); };
+
         await manager.StartAsync();
         var row = await manager.AddAsync(new DownloadRequest { Url = server.UrlFor("film.mp4"), Title = "film", Folder = folder });
         var done = await WaitFor(manager, row.Id, r => r.State is DownloadState.Done or DownloadState.Failed, 90);
+
+        lock (said)
+            Console.WriteLine($"[long] attempt {done.Attempt}, reason '{done.ReasonCode}', engine time {warp.Seconds:0}s,"
+                + $" {said.Count} diagnostic lines: {string.Join(" | ", said.Take(12))}");
 
         Assert.True(warp.Seconds >= 3600, "only " + warp.Seconds + " s of engine time passed");
         Assert.Equal(DownloadState.Done, done.State);
