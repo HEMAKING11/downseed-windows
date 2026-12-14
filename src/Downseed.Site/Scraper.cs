@@ -317,7 +317,9 @@ public sealed class Scraper
 
         var tried = MirrorCount(page, quality);
         return LastFailureKind is SiteFailureKind.Refused or SiteFailureKind.Timeout or SiteFailureKind.NoConnection
-            ? MirrorResult.Unreadable(LastFailure.Length > 0 ? LastFailure : "the site refused the mirror walk")
+            ? _gateway.SiteAnsweredNothing
+                ? MirrorResult.Silent(LastFailure.Length > 0 ? LastFailure : "the site answered the walk with nothing")
+                : MirrorResult.Unreadable(LastFailure.Length > 0 ? LastFailure : "the site refused the mirror walk")
             : MirrorResult.Exhausted(LastFailure.Length > 0 ? LastFailure : "every mirror was tried") with { Tried = tried };
     }
 
@@ -351,7 +353,7 @@ public sealed class Scraper
             // A gate is neither a missing link nor an unreadable page: it is the answer, and it carries the address a
             // person would open. Reporting it as unreadable would send the row round the retry ladder for nothing.
             MirrorOutcome.NeedsThePerson => LinkLookup.Manual(walked.ManualUrl, walked.ManualLabel, walked.Message),
-            _ => LinkLookup.Unreadable(walked.Message),
+            _ => LinkLookup.Unreadable(walked.Message) with { SiteSilent = walked.SiteSilent },
         };
     }
 

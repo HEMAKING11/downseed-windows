@@ -138,7 +138,8 @@ internal sealed class NeedsThePersonException : EngineException
 
 internal sealed class PageUnreadableException : EngineException
 {
-    public PageUnreadableException(string why) : base("page unreadable: " + why, "page_unreadable", why) { }
+    public PageUnreadableException(string why, string code = "page_unreadable")
+        : base("page unreadable: " + why, code, why) { }
 }
 
 /// <summary>

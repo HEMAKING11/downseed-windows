@@ -175,6 +175,12 @@ public sealed class Gateway
 
     public bool IsGateway(string url, string site) => url.Length > 0 && IsSite(url, site) && Discovery.GatewayRe.IsMatch(url);
 
+    /// <summary>
+    /// The site answered the walk's entry point with nothing to read (an empty body and no redirect). True only for
+    /// the walk that saw it, and reset when a walk starts: a host that answered nothing a minute ago may answer now.
+    /// </summary>
+    public bool SiteAnsweredNothing { get; private set; }
+
     /// <summary>The site's own front page: the address a wrapper sends us to when it has nothing to hand over.</summary>
     private bool IsSiteHome(string url, string site)
     {
@@ -317,6 +323,7 @@ public sealed class Gateway
                 // answered 200 when asked with its own ?r= id and cookie.
                 if (!response.BodyUnread && response.Body.Trim().Length == 0)
                 {
+                    SiteAnsweredNothing = true;
                     LastFailureUrl = response.Url.Length > 0 ? response.Url : url;
                     LastFailure = "the site's link wrapper answered with "
                         + (response.Body.Length == 0 ? "an empty body" : "a " + response.Body.Length + "-byte body")
@@ -777,6 +784,7 @@ public sealed class Gateway
             // this one's answer.
             LastFailure = "";
             LastFailureKind = SiteFailureKind.None;
+            SiteAnsweredNothing = false;
 
             // One place decides that a server is the person's to finish, whether the walk stopped at the hop or at
             // the page. A gate is never a download attempt and never a "no file here".

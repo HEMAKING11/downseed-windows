@@ -1,3 +1,4 @@
+using Downseed.Engine;
 using Downseed.Site;
 using Xunit;
 
@@ -94,5 +95,23 @@ public class WrapperAnswerTests
 
         Assert.NotNull(info);
         Assert.EndsWith("file.mp4", info!.DirectLink, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_silent_site_reaches_the_row_as_the_site_and_not_as_a_mirror_that_failed()
+    {
+        var page = new ScanResult("t", "", QualityPage, Array.Empty<QualityLink>(), Array.Empty<string>())
+        {
+            Mirrors = OneMirror(),
+        };
+
+        var silent = Scraper.LinkFrom(MirrorResult.Silent("the site answered the walk with nothing"), page, "1080p");
+        Assert.Equal(LinkOutcome.PageUnreadable, silent.Outcome);
+        Assert.True(silent.SiteSilent);
+
+        // A page that really could not be read keeps its own answer: the two must not share a sentence.
+        var unreadable = Scraper.LinkFrom(MirrorResult.Unreadable("the page could not be read"), page, "1080p");
+        Assert.Equal(LinkOutcome.PageUnreadable, unreadable.Outcome);
+        Assert.False(unreadable.SiteSilent);
     }
 }

@@ -342,6 +342,13 @@ public sealed record LinkLookup(LinkOutcome Outcome, string Url, string Message)
     public static LinkLookup Unreadable(string message) => new(LinkOutcome.PageUnreadable, "", message);
 
     /// <summary>
+    /// The site answered with nothing at all, so no server was reached. It shares <see cref="LinkOutcome.PageUnreadable"/>
+    /// - the answer is a refusal and is worth asking again - and says so, because the row's sentence for a page it
+    /// could not read would name a page that was never served.
+    /// </summary>
+    public bool SiteSilent { get; init; }
+
+    /// <summary>
     /// No link the app can fetch, and one that only a person can finish. <see cref="ManualUrl"/> is the address that
     /// lands on that page - the address itself, not the wrapper in front of it - and <see cref="ManualLabel"/> is the
     /// page's own name for the server, which is the only name we are allowed to print.

@@ -84,6 +84,17 @@ public sealed record MirrorResult(MirrorOutcome Outcome, MirrorOffer? Offer, str
     public static MirrorResult Exhausted(string message) => new(MirrorOutcome.Exhausted, null, message);
     public static MirrorResult Unreadable(string message) => new(MirrorOutcome.PageUnreadable, null, message);
 
+    /// <summary>
+    /// The site's own entry point answered with nothing: no page, no redirect, nothing to read. No server was
+    /// reached, so the row must not count servers or say any of them failed - the answer is the site's, and it is
+    /// the kind that is worth asking again.
+    /// </summary>
+    public static MirrorResult Silent(string message) =>
+        new(MirrorOutcome.PageUnreadable, null, message) { SiteSilent = true };
+
+    /// <summary>True when <see cref="Silent"/> built this answer.</summary>
+    public bool SiteSilent { get; init; }
+
     /// <summary>A server the person has to finish themselves. <see cref="ManualUrl"/> is the address that lands on
     /// its page, which is what a row hands over; <see cref="ManualLabel"/> is the page's own name for it.</summary>
     public static MirrorResult Manual(string url, string label, string message) =>

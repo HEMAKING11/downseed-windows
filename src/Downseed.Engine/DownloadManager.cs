@@ -3446,7 +3446,9 @@ public sealed class DownloadManager : IDownloadEngine
         // its one refresh, then its link passes, and end saying the file is gone while the site never answered.
         if (e is PageUnreadableException)
         {
-            CountFailedAttempt(job, "page_unreadable", e.Why, now);
+            // The code the exception carries, not a fixed one: "the site answered nothing" and "the page could not be
+            // read" are two answers, and the row has a sentence for each.
+            CountFailedAttempt(job, e.Code, e.Why, now);
             return;
         }
 
@@ -3775,7 +3777,9 @@ public sealed class DownloadManager : IDownloadEngine
         // and then end saying the file is gone. It takes the drop ladder instead, which retries and then stops with
         // the reason the site gave.
         if (fresh.Outcome == LinkOutcome.PageUnreadable)
-            throw new PageUnreadableException(fresh.Message.Length > 0 ? fresh.Message : "the page could not be read");
+            throw new PageUnreadableException(
+                fresh.Message.Length > 0 ? fresh.Message : "the page could not be read",
+                fresh.SiteSilent ? "site_silent" : "page_unreadable");
         // The page was read and said something specific about this quality. Each answer carries its own code, so the
         // row can say it; the site's own words stay on the job for the log.
         if (fresh.Outcome == LinkOutcome.QualityGone)

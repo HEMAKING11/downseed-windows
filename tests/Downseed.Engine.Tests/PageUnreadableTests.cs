@@ -69,4 +69,65 @@ public class PageUnreadableTests
         Assert.True(!seen.Contains("no_link") && !seen.Contains("link_passes_spent"),
             "the row went down the link ladder: " + string.Join(" -> ", seen));
     }
+
+    private sealed class SilentResolver : ILinkResolver
+    {
+        public int Calls;
+        public Task<LinkLookup> FreshLinkAsync(string pageUrl, string quality, CancellationToken cancellationToken)
+        {
+            Interlocked.Increment(ref Calls);
+            return Task.FromResult(LinkLookup.Unreadable(
+                "the site's link wrapper answered with a 1-byte body and no redirect (HTTP 200), so the gateway could not be reached")
+                with { SiteSilent = true });
+        }
+    }
+
+    [Fact]
+    public void The_silent_site_has_a_sentence_of_its_own()
+    {
+        Assert.True(Arabic.Has("site_silent"));
+        Assert.NotEqual("site_silent", Arabic.Sentence("site_silent"));
+        Assert.DoesNotContain("{", Arabic.Sentence("site_silent"));
+        // The sentence the user sees names the site and the retry, and does not blame servers that were never reached.
+        Assert.Contains("مردّش", Arabic.Sentence("site_silent"));
+    }
+
+    [Fact]
+    public async Task A_site_that_answered_nothing_does_not_read_as_servers_that_failed()
+    {
+        var body = TestMedia.Mp4(mediaBytes: 64 * 1024);
+        await using var server = new FakeFileServer(body) { RefuseWithStatus = 403, RefuseCount = int.MaxValue };
+        var folder = TestFolders.New("site-silent");
+        Directory.CreateDirectory(folder);
+        var queue = Path.Combine(folder, "queue.json");
+        await using var manager = new DownloadManager(new EngineSettings { Folder = folder, QueueFile = queue }, queue);
+        var resolver = new SilentResolver();
+        manager.SetLinkResolver(resolver);
+        await manager.StartAsync();
+
+        var row = await manager.AddAsync(new DownloadRequest
+        {
+            Url = server.UrlFor("q.mp4"),
+            PageUrl = server.UrlFor("page/ep"),
+            Title = "q",
+            Folder = folder,
+            Quality = "720p",
+        });
+
+        var seen = new List<string>();
+        var deadline = DateTime.UtcNow.AddSeconds(20);
+        while (DateTime.UtcNow < deadline)
+        {
+            var now = manager.Get(row.Id);
+            if (now is not null && now.ReasonCode.Length > 0 && (seen.Count == 0 || seen[^1] != now.ReasonCode))
+                seen.Add(now.ReasonCode);
+            if (seen.Contains("site_silent")) break;
+            await Task.Delay(20);
+        }
+
+        Assert.Contains("site_silent", seen);
+        // The defect this fixes: a site that answered nothing was reported as every server having failed.
+        Assert.DoesNotContain("all_mirrors_tried", seen);
+        Assert.DoesNotContain("page_unreadable", seen);
+    }
 }
