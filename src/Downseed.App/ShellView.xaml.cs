@@ -3796,9 +3796,9 @@ public sealed partial class ShellView : UserControl
         var now = DateTimeOffset.Now;
         string[] titles =
         {
-            "فيلم Clayface 2026 مترجم", "مسلسل Good Daughter الموسم الأول الحلقة 4", "مسلسل The Reckoning الموسم الثاني الحلقة 7",
-            "فيلم 6 ساعات 2026 مترجم", "مسلسل Clayface الموسم الأول الحلقة 2", "فيلم The Social Reckoning 2026 مترجم",
-            "مسلسل Good Daughter الموسم الأول الحلقة 5", "مسلسل The Reckoning الموسم الثاني الحلقة 8",
+            "فيلم Clayface 2026 مترجم", "مسلسل Good Daughter", "مسلسل The Reckoning",
+            "فيلم 6 ساعات 2026 مترجم", "مسلسل Clayface", "فيلم The Social Reckoning 2026 مترجم",
+            "مسلسل Good Daughter", "مسلسل The Reckoning",
         };
         for (var i = 0; i < 20; i++)
         {
@@ -4480,10 +4480,10 @@ public sealed partial class ShellView : UserControl
                 Folder = folder, FinalPath = Path.Combine(folder, title + ".mp4"), Attempt = 3, MaxAttempts = 5,
             };
 
-        _rows.Add(new DownloadRowVm(Make("f1", "مسلسل The Reckoning الموسم الثاني الحلقة 7", "480p", DownloadState.Failed,
+        _rows.Add(new DownloadRowVm(Make("f1", "مسلسل The Reckoning", "480p", DownloadState.Failed,
             524_288_000, 209_715_200, "failed", "فشل التحميل",
             "الخادم رجع صفحة ويب بدل الملف", "not_a_file") with { ManualUrl = "https://gate.example/landing/7" }, _text));
-        _rows.Add(new DownloadRowVm(Make("f2", "مسلسل Good Daughter الموسم الأول الحلقة 4", "720p", DownloadState.Queued,
+        _rows.Add(new DownloadRowVm(Make("f2", "مسلسل Good Daughter", "720p", DownloadState.Queued,
             734_003_200, 0, "queued", "في الانتظار"), _text));
         RefreshEmptyState();
         UpdateSidebarStats();
@@ -4926,15 +4926,15 @@ public sealed partial class ShellView : UserControl
         const string poster = "https://m.myseed.tv/wp-content/uploads/2026/11/wXTaGcqX3jvdXSKCJAkl5jZyrKp-scaled-622x350.webp";
 
         _rows.Add(new DownloadRowVm(P("s1", "فيلم Clayface 2026 مترجم", "1080p", DownloadState.Running, 2_254_857_830, 1_395_586_611, 12_600_000, "downloading", "جارٍ التحميل", poster), _text));
-        _rows.Add(new DownloadRowVm(P("s2", "مسلسل Good Daughter الموسم الأول الحلقة 4", "720p", DownloadState.Queued, 734_003_200, 0, 0, "queued", "في الانتظار", ""), _text));
+        _rows.Add(new DownloadRowVm(P("s2", "مسلسل Good Daughter", "720p", DownloadState.Queued, 734_003_200, 0, 0, "queued", "في الانتظار", ""), _text));
         // Stopped by the person, with the code that says so: without it the row reads as a stop nobody asked for and
         // the numbers stay a position instead of counting down what is left.
-        _rows.Add(new DownloadRowVm(P("s3", "مسلسل Good Daughter الموسم الأول الحلقة 5", "720p", DownloadState.Paused, 741_294_080, 128_849_018, 0, "paused", "متوقف بأمرك", "", "متوقف بأمرك", "user_pause"), _text));
+        _rows.Add(new DownloadRowVm(P("s3", "مسلسل Good Daughter", "720p", DownloadState.Paused, 741_294_080, 128_849_018, 0, "paused", "متوقف بأمرك", "", "متوقف بأمرك", "user_pause"), _text));
         _rows.Add(new DownloadRowVm(P("s4", "فيلم 6 ساعات 2026 مترجم", "1080p", DownloadState.Verifying, 3_221_225_472, 3_221_225_472, 0, "verifying", "جارٍ التحقق من الملف", poster), _text));
-        _rows.Add(new DownloadRowVm(P("s5", "مسلسل The Reckoning الموسم الثاني الحلقة 7", "480p", DownloadState.Failed, 524_288_000, 209_715_200, 0, "failed", "فشل التحميل", "",
+        _rows.Add(new DownloadRowVm(P("s5", "مسلسل The Reckoning", "480p", DownloadState.Failed, 524_288_000, 209_715_200, 0, "failed", "فشل التحميل", "",
             "الخادم رجع صفحة ويب بدل الملف", "not_a_file") with { ManualUrl = "https://gate.example/landing/7" }, _text));
         _rows.Add(new DownloadRowVm(P("s6", "فيلم The Social Reckoning 2026 مترجم", "2160p", DownloadState.Done, 6_871_947_674, 6_871_947_674, 0, "done", "اكتمل التحميل", ""), _text));
-        _rows.Add(new DownloadRowVm(P("s7", "مسلسل Clayface الموسم الأول الحلقة 2", "720p", DownloadState.Done, 812_646_400, 812_646_400, 0, "done", "اكتمل التحميل", "",
+        _rows.Add(new DownloadRowVm(P("s7", "مسلسل Clayface", "720p", DownloadState.Done, 812_646_400, 812_646_400, 0, "done", "اكتمل التحميل", "",
             "الملف نفسه مش موجود على الجهاز", "file_gone"), _text));
 
         RefreshEmptyState();
@@ -4956,7 +4956,7 @@ public sealed partial class ShellView : UserControl
 
         _rows.Add(new DownloadRowVm(new DownloadRow
         {
-            Id = "e5f6a7b8", Title = "مسلسل Good Daughter الموسم الأول الحلقة 4", Quality = "720p", State = DownloadState.Paused,
+            Id = "e5f6a7b8", Title = "مسلسل Good Daughter", Quality = "720p", State = DownloadState.Paused,
             TotalBytes = 734_003_200, BytesDone = 128_849_018, SizeKnown = true, BytesPerSecond = 0,
             TimeRemaining = null, Progress = 0.1755, StatusLine = "متوقف", StatusKey = "paused",
             CanResume = true, CanCancel = true, Folder = folder, FinalPath = Path.Combine(folder, "Good Daughter S01E04.mp4"),
