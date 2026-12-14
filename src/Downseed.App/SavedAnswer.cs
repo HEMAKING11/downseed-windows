@@ -57,11 +57,15 @@ internal sealed class SavedAnswerWorkflow : ISiteWorkflow
         // The row's own answer, saved from the site's own POST: the JSON it returned for that list. The choice's own
         // key decides which answer, exactly as it decides on the live site - pressing «الاعلي تقييما IMDb» and
         // pressing the default must not draw the same films, or a frame cannot show that the press did anything.
-        var name = (row.Key, row.Type) switch
+        // The key alone is not enough to name the answer: the episodes row carries a «rating__imdb» choice too, and
+        // answering it with the films list would put films in an episodes row - a frame that looks like a bug and is
+        // only a harness shortcut. The endpoint decides which row is being asked, then the key decides which answer.
+        var filmsRow = row.Endpoint == Downseed.Site.FeedRows.FilmsEndpoint;
+        var name = (filmsRow, row.Key, row.Type) switch
         {
-            ("rating__imdb", _) => "filter__posts-films-rating__imdb-2026-12-14.json",
-            (_, "episodes") => "ajax-episodes-2026-12-14.json",
-            (_, "series") => "ajax-series-2026-12-14.json",
+            (true, "rating__imdb", _) => "filter__posts-films-rating__imdb-2026-12-14.json",
+            (_, _, "episodes") => "ajax-episodes-2026-12-14.json",
+            (_, _, "series") => "ajax-series-2026-12-14.json",
             _ => "filter__posts-films-default-2026-12-14.json",
         };
         var file = Path.Combine(_dir, name);
