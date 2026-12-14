@@ -71,4 +71,7 @@ if [ -n "$real" ]; then
   exit 1
 fi
 
-echo "api-check: the WinUI surface compiles"
+# The line says what it proved and what it did not. A green line that reads "the app builds" is a gate promising
+# more than it checks: this one compiles the C# against the WinUI surface and never runs the XAML compiler, so a
+# XAML error (a theme dictionary declared after the keys, a renamed x:Name) reaches the runner as a red build.
+echo "api-check: the C# compiles against the WinUI surface. XAML compile is proven on the runner only."
