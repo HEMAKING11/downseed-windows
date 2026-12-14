@@ -2820,11 +2820,13 @@ public sealed class DownloadManager : IDownloadEngine
             bool gone = (e is RefusedException || e is NoLinkException)
                         && (goneStatus != 0 || job.LastGoneStatus is 404 or 410)
                         && (!pageRowWithResolver || job.Refreshes >= RetryLadder.MaxRefreshes || job.LastGoneStatus != 0);
-            // A refusal with a fresh link still available is not the end of the row: the zero-byte count used to end it
-            // here, before the refusal branch below could spend its next refresh, so a row that would have been given a
-            // third address died as "three attempts, no byte" and never reached the address that said 404.
+            // A refusal with a fresh link still available does not end the row here, so the refusal branch below can
+            // spend its next refresh - but only while the page has not already handed back the address that failed. A
+            // fresh link that is the same address must not be asked again, and letting the refresh happen before that
+            // check turned "asked once" into "asked three times" on the runner.
             bool canStillRefresh = pageRowWithResolver && job.Refreshes < RetryLadder.MaxRefreshes
-                                   && (e is RefusedException || e is NoLinkException);
+                                   && (e is RefusedException || e is NoLinkException)
+                                   && job.LastGoneUrl.Length == 0;
             if (!canStillRefresh && (gone || job.ZeroByteAttempts >= 3))
             {
                 // The sentence names what the server actually said, not the engine's own vocabulary: "HTTP 403"
@@ -2924,10 +2926,12 @@ public sealed class DownloadManager : IDownloadEngine
                 return;
             }
             job.State = DownloadState.Paused;
-            // The cause and the folder stay on the job for the log; the sentence no longer carries them, so the row
-            // publishes no values for it. A value the sentence has no place for is a value a window cannot use.
+            // The cause and the folder go with the sentence, and they have to: this tree's catalogue still carries
+            // {why} and {folder} in bad_copy_kept, so a row that passed no values rendered the braces literally. When
+            // the catalogue's new text lands - the one that names neither - these two values simply go unused, which
+            // is harmless; leaving them out before then is not.
             job.NoteWhy = e.Why;
-            job.SetNote("bad_copy_kept");
+            job.SetNote("bad_copy_kept", Arabic.Say("bad_copy_kept", ("why", e.Why), ("folder", job.DestDir)));
             job.AutoAt = default;
             job.UserPaused = false;
             Notify(job);
