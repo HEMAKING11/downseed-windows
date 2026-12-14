@@ -73,8 +73,10 @@ public sealed partial class ShellView : UserControl
     /// The browse screen: the site's rows, drawn over the page the way the search pane is. The state is
     /// <see cref="BrowsePane"/> (site layer); this hosts its view and the nav entry.
     /// </summary>
-    private BrowsePane? _browse;
-    private BrowseScreenView? _browseView;
+    /// <summary>One screen per destination, built on first visit through one path, so no destination has its own copy.</summary>
+    private readonly Dictionary<string, (BrowsePane Pane, BrowseScreenView View)> _browseScreens = new(StringComparer.Ordinal);
+    private string _dest = "home";
+    private bool _categoriesWired;
 
     public ShellView()
     {
@@ -94,9 +96,6 @@ public sealed partial class ShellView : UserControl
         _engine = new DownloadManager(_settings);
         _engine.Diagnostic += Engine_OnDiagnostic;
 
-        // The one place in this window that knows how the browse pane is built. If the workflow's own
-        // constructor differs, this is the only line that changes with it.
-        _browse = new BrowsePane(new Downseed.Site.SiteWorkflow(_site, _series, new Downseed.Site.SearchClient()));
         Root.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler(Root_KeyDown), true);
         // The page follows the window: below CompactUnder the sidebar keeps its icons and drops its words, so a
         // narrow window is narrow rather than cut off.
@@ -157,6 +156,7 @@ public sealed partial class ShellView : UserControl
 
         foreach (var row in _engine.Rows) AddRow(row);
         RefreshEmptyState();
+        ShowStartPage();
 
         Diag.Log("engine started, rows=" + _rows.Count);
         if (!string.IsNullOrWhiteSpace(App.ProbeUrl))
@@ -482,6 +482,14 @@ public sealed partial class ShellView : UserControl
 
         SidebarStats.Text = FreeSpaceText();
         UpdateBulkActions();
+
+        // The queue's two facts on the sidebar: how many rows are waiting, and whether one is moving now.
+        var waiting = _rows.Count;
+        NavDownloadsCount.Text = waiting.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        NavDownloadsCount.Visibility = waiting > 0 ? Visibility.Visible : Visibility.Collapsed;
+        NavDownloadsDot.Visibility = _rows.Any(r => r.Row.State == DownloadState.Running)
+            ? Visibility.Visible
+            : Visibility.Collapsed;
     }
 
     /// <summary>
@@ -554,11 +562,19 @@ public sealed partial class ShellView : UserControl
         UpdateSidebarStats();
 
         NavDownloadsText.Text = _text["nav.downloads"];
-        NavFilmsText.Text = _text["browse.title"];
-        AutomationProperties.SetName(NavFilms, _text["browse.title"]);
-        _browseView?.SetText(_text);
-        NavFilesText.Text = _text["nav.files"];
+        NavHomeText.Text = _text["nav.home"];
+        NavFilmsText.Text = _text["nav.films"];
+        NavSeriesText.Text = _text["nav.series"];
+        NavCategoriesText.Text = _text["nav.categories"];
+        NavLibraryText.Text = _text["nav.files"];
         NavSettingsText.Text = _text["nav.settings"];
+        AutomationProperties.SetName(NavHome, _text["nav.home"]);
+        AutomationProperties.SetName(NavFilms, _text["nav.films"]);
+        AutomationProperties.SetName(NavSeries, _text["nav.series"]);
+        AutomationProperties.SetName(NavCategories, _text["nav.categories"]);
+        AutomationProperties.SetName(NavLibrary, _text["nav.files"]);
+        foreach (var made in _browseScreens.Values) made.View.SetText(_text);
+        PaintTabs(_dest is "home" or "trend" or "recently");
 
         DownloadsTitle.Text = _text["downloads.title"];
         BulkPauseAll.Content = _text["bulk.pauseAll"];
@@ -653,69 +669,165 @@ public sealed partial class ShellView : UserControl
     {
         var downloads = page == "downloads";
         var files = page == "files";
-        var films = page == "films";
+        var browse = page == "browse";
+        var categories = page == "categories";
+        var settings = !downloads && !files && !browse && !categories;
         DownloadsPage.Visibility = downloads ? Visibility.Visible : Visibility.Collapsed;
         FilesPage.Visibility = files ? Visibility.Visible : Visibility.Collapsed;
-        FilmsPage.Visibility = films ? Visibility.Visible : Visibility.Collapsed;
-        SettingsPage.Visibility = downloads || files || films ? Visibility.Collapsed : Visibility.Visible;
+        FilmsPage.Visibility = browse ? Visibility.Visible : Visibility.Collapsed;
+        CategoriesPage.Visibility = categories ? Visibility.Visible : Visibility.Collapsed;
+        SettingsPage.Visibility = settings ? Visibility.Visible : Visibility.Collapsed;
         if (files) RefreshFiles();
-        if (films) ShowFilms();
+        if (categories) RefreshCategories();
 
         var accent = (Brush)Application.Current.Resources["AccentSoft"];
         var clear = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         var marker = (Brush)Application.Current.Resources["Accent"];
-        NavDownloads.Background = downloads ? accent : clear;
-        NavFiles.Background = files ? accent : clear;
-        NavFilms.Background = films ? accent : clear;
-        NavSettings.Background = downloads || files || films ? clear : accent;
+        var feed = browse && _dest is "home" or "trend" or "recently";
         // The selection marker the system asks for: a 2px accent edge on the selected item, so the state is
         // not carried by a fill that measures 1.01:1 against the sidebar.
+        NavHome.Background = feed ? accent : clear;
+        NavFilms.Background = browse && _dest == "films" ? accent : clear;
+        NavSeries.Background = browse && _dest == "series" ? accent : clear;
+        NavCategories.Background = categories ? accent : clear;
+        NavDownloads.Background = downloads ? accent : clear;
+        NavLibrary.Background = files ? accent : clear;
+        NavSettings.Background = settings ? accent : clear;
+        NavHome.BorderBrush = feed ? marker : clear;
+        NavFilms.BorderBrush = browse && _dest == "films" ? marker : clear;
+        NavSeries.BorderBrush = browse && _dest == "series" ? marker : clear;
+        NavCategories.BorderBrush = categories ? marker : clear;
         NavDownloads.BorderBrush = downloads ? marker : clear;
-        NavFiles.BorderBrush = files ? marker : clear;
-        NavFilms.BorderBrush = films ? marker : clear;
-        NavSettings.BorderBrush = downloads || files || films ? clear : marker;
+        NavLibrary.BorderBrush = files ? marker : clear;
+        NavSettings.BorderBrush = settings ? marker : clear;
+        NavHome.BorderThickness = new Thickness(feed ? 2 : 0, 0, 0, 0);
+        NavFilms.BorderThickness = new Thickness(browse && _dest == "films" ? 2 : 0, 0, 0, 0);
+        NavSeries.BorderThickness = new Thickness(browse && _dest == "series" ? 2 : 0, 0, 0, 0);
+        NavCategories.BorderThickness = new Thickness(categories ? 2 : 0, 0, 0, 0);
         NavDownloads.BorderThickness = new Thickness(downloads ? 2 : 0, 0, 0, 0);
-        NavFiles.BorderThickness = new Thickness(files ? 2 : 0, 0, 0, 0);
-        NavFilms.BorderThickness = new Thickness(films ? 2 : 0, 0, 0, 0);
-        NavSettings.BorderThickness = new Thickness(downloads || files || films ? 0 : 2, 0, 0, 0);
+        NavLibrary.BorderThickness = new Thickness(files ? 2 : 0, 0, 0, 0);
+        NavSettings.BorderThickness = new Thickness(settings ? 2 : 0, 0, 0, 0);
     }
 
     private void NavDownloads_Click(object sender, RoutedEventArgs e) => ShowPage("downloads");
 
-    private void NavFiles_Click(object sender, RoutedEventArgs e) => ShowPage("files");
-
-    private void NavFilms_Click(object sender, RoutedEventArgs e) => ShowPage("films");
-
-    /// <summary>The site's films page. One constant, so the address is not written twice.</summary>
-    private const string BrowseHome = "https://myseed.tv/movies/";
-
     /// <summary>
-    /// The films screen, built once and loaded once per visit. The pane reads the address; the view draws
-    /// whatever came back, including the sentence when nothing did.
+    /// Where a launch lands, by one rule: work in the queue opens the queue, an empty queue opens the home feed.
+    /// A window that always opens on the queue makes a person who came to browse close it every time, and a window
+    /// that always opens on the feed hides a download that is running.
     /// </summary>
-    private void ShowFilms()
+    private void ShowStartPage()
     {
-        if (_browse is null) return;
-        if (_browseView is null)
-        {
-            _browseView = new BrowseScreenView(_browse, _text);
-            _browseView.CardOpened += async (_, url) => await OpenBrowseCardAsync(url);
-            _browseView.AddressOpened += async (_, url) => await OpenBrowseAsync(url);
-            _browseView.Closed += (_, _) => ShowPage("downloads");
-            FilmsPage.Children.Clear();
-            FilmsPage.Children.Add(_browseView);
-        }
-        _browseView.SetText(_text);
-        if (_browse.Url.Length == 0) _ = OpenBrowseAsync(BrowseHome);
+        var busy = _rows.Any(r => r.Row.State is DownloadState.Running or DownloadState.Queued
+                                     or DownloadState.Retrying or DownloadState.Verifying);
+        Diag.Log("start page: " + (busy ? "downloads" : "home") + " rows=" + _rows.Count);
+        if (busy) ShowPage("downloads");
+        else ShowBrowse("home");
     }
 
-    /// <summary>Loads one browse address. A row's own "more" and the page's "more" both land here.</summary>
+    private void NavHome_Click(object sender, RoutedEventArgs e) => ShowBrowse("home");
+
+    private void NavSeries_Click(object sender, RoutedEventArgs e) => ShowBrowse("series");
+
+    private void NavCategories_Click(object sender, RoutedEventArgs e) => ShowPage("categories");
+
+    private void TabHome_Click(object sender, RoutedEventArgs e) => ShowBrowse("home");
+
+    private void TabTrend_Click(object sender, RoutedEventArgs e) => ShowBrowse("trend");
+
+    private void TabRecently_Click(object sender, RoutedEventArgs e) => ShowBrowse("recently");
+
+    private void NavFiles_Click(object sender, RoutedEventArgs e) => ShowPage("files");
+
+    private void NavFilms_Click(object sender, RoutedEventArgs e) => ShowBrowse("films");
+
+    /// <summary>
+    /// The addresses the sidebar and the feed's tabs open. One table, so a destination cannot exist in the sidebar
+    /// without an address, and the same URL is not written in two places.
+    /// </summary>
+    private static readonly (string Dest, string Url)[] Destinations =
+    {
+        ("home", "https://myseed.tv/main/"),
+        ("trend", "https://myseed.tv/trend/"),
+        ("recently", "https://myseed.tv/recently/"),
+        ("films", "https://myseed.tv/movies/"),
+        ("series", "https://myseed.tv/series/"),
+    };
+
+    private static string UrlOf(string dest)
+    {
+        foreach (var (name, url) in Destinations)
+            if (name == dest) return url;
+        return Destinations[0].Url;
+    }
+
+    /// <summary>
+    /// The screen for one destination, built the first time it is visited. Every destination goes through this one
+    /// function: a second copy of "make a pane, make a view, wire its three events" is how four screens drift apart.
+    /// </summary>
+    private (BrowsePane Pane, BrowseScreenView View) ScreenFor(string dest)
+    {
+        if (_browseScreens.TryGetValue(dest, out var made)) return made;
+        // The one place in this window that knows how the browse pane is built. If the workflow's own constructor
+        // differs, this is the only line that changes with it.
+        var pane = new BrowsePane(new Downseed.Site.SiteWorkflow(_site, _series, new Downseed.Site.SearchClient()));
+        var view = new BrowseScreenView(pane, _text);
+        view.CardOpened += async (_, url) => await OpenBrowseCardAsync(url);
+        view.AddressOpened += async (_, url) => await OpenBrowseAsync(url);
+        view.Closed += (_, _) => ShowPage("downloads");
+        var built = (pane, view);
+        _browseScreens[dest] = built;
+        return built;
+    }
+
+    /// <summary>Shows one destination: its own pane, its own view, and the feed's tabs only where they belong.</summary>
+    private void ShowBrowse(string dest)
+    {
+        _dest = dest;
+        var (pane, view) = ScreenFor(dest);
+        BrowseHost.Children.Clear();
+        BrowseHost.Children.Add(view);
+        view.SetText(_text);
+        var feed = dest is "home" or "trend" or "recently";
+        FeedTabs.Visibility = feed ? Visibility.Visible : Visibility.Collapsed;
+        PaintTabs(feed);
+        ShowPage("browse");
+        if (pane.Url.Length == 0) _ = OpenBrowseAsync(UrlOf(dest));
+    }
+
+    /// <summary>The three feed tabs, with the selected one marked by the same 2px accent line the sidebar uses.</summary>
+    private void PaintTabs(bool feed)
+    {
+        TabHomeText.Text = _text["feed.home"];
+        TabTrendText.Text = _text["feed.trend"];
+        TabRecentlyText.Text = _text["feed.recently"];
+        AutomationProperties.SetName(TabHome, _text["feed.home"]);
+        AutomationProperties.SetName(TabTrend, _text["feed.trend"]);
+        AutomationProperties.SetName(TabRecently, _text["feed.recently"]);
+        if (!feed) return;
+        var marker = (Brush)Application.Current.Resources["Accent"];
+        var clear = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        var on = (Brush)Application.Current.Resources["TextPrimary"];
+        var off = (Brush)Application.Current.Resources["TextSecondary"];
+        foreach (var (button, text, selected) in new (Button Button, TextBlock Text, bool Selected)[]
+                 {
+                     (TabHome, TabHomeText, _dest == "home"),
+                     (TabTrend, TabTrendText, _dest == "trend"),
+                     (TabRecently, TabRecentlyText, _dest == "recently"),
+                 })
+        {
+            button.BorderBrush = selected ? marker : clear;
+            text.Foreground = selected ? on : off;
+        }
+    }
+
+    /// <summary>Loads one browse address into the destination being shown. A row's "more" and the page's land here.</summary>
     private async Task OpenBrowseAsync(string url)
     {
-        if (_browse is null) return;
-        ShowPage("films");
-        await _browse.LoadAsync(url);
-        _browseView?.FocusFirst();
+        var (pane, view) = ScreenFor(_dest);
+        ShowPage("browse");
+        await pane.LoadAsync(url);
+        view.FocusFirst();
     }
 
     /// <summary>A card opens the way a pasted link does: the address goes in the field and the ordinary scan runs.</summary>
@@ -731,12 +843,89 @@ public sealed partial class ShellView : UserControl
     private void Root_KeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
     {
         if (e.Key != Windows.System.VirtualKey.Escape) return;
-        if (FilmsPage.Visibility != Visibility.Visible) return;
+        if (FilmsPage.Visibility != Visibility.Visible && CategoriesPage.Visibility != Visibility.Visible) return;
         e.Handled = true;
         ShowPage("downloads");
     }
 
     private void NavSettings_Click(object sender, RoutedEventArgs e) => ShowPage("settings");
+
+    /// <summary>
+    /// The categories, taken from the links the pages' own row headings carry. The site has no index page for them,
+    /// so this list is what the site already says rather than a list kept here that would go stale.
+    /// </summary>
+    private void RefreshCategories()
+    {
+        CategoriesList.Children.Clear();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var dest in new[] { "home", "films", "series" })
+        {
+            if (!_browseScreens.TryGetValue(dest, out var made)) continue;
+            foreach (var row in made.Pane.Rows)
+            {
+                if (row.MoreUrl.Length == 0 || !seen.Add(row.MoreUrl)) continue;
+                CategoriesList.Children.Add(CategoryButton(row.Title, row.MoreUrl));
+            }
+        }
+
+        if (CategoriesList.Children.Count > 0) return;
+
+        var line = new TextBlock
+        {
+            Text = _text["categories.empty"],
+            FontSize = 12,
+            TextWrapping = TextWrapping.Wrap,
+            Foreground = (Brush)Application.Current.Resources["TextSecondary"],
+        };
+        CategoriesList.Children.Add(line);
+
+        // Nothing to list yet: load the pages the links come from, once, and draw again when they answer.
+        if (_categoriesWired) return;
+        _categoriesWired = true;
+        foreach (var dest in new[] { "home", "films", "series" })
+        {
+            var (pane, _) = ScreenFor(dest);
+            pane.PropertyChanged += (_, _) =>
+            {
+                if (CategoriesPage.Visibility == Visibility.Visible) RefreshCategories();
+            };
+            if (pane.Url.Length == 0) _ = pane.LoadAsync(UrlOf(dest));
+        }
+    }
+
+    private Button CategoryButton(string title, string url)
+    {
+        var button = new Button
+        {
+            Content = title,
+            Height = 40,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Right,
+            Padding = new Thickness(12, 0, 12, 0),
+            CornerRadius = new CornerRadius(6),
+            Background = (Brush)Application.Current.Resources["Surface"],
+            BorderBrush = (Brush)Application.Current.Resources["Line"],
+            BorderThickness = new Thickness(1),
+            Foreground = (Brush)Application.Current.Resources["TextPrimary"],
+            FontSize = 13,
+        };
+        AutomationProperties.SetName(button, title);
+        button.Click += async (_, _) => await OpenCategoryAsync(url);
+        return button;
+    }
+
+    /// <summary>A category opens on the browse screen: it is one grid of cards, which is the screen's job.</summary>
+    private async Task OpenCategoryAsync(string url)
+    {
+        _dest = "films";
+        var (pane, view) = ScreenFor("films");
+        BrowseHost.Children.Clear();
+        BrowseHost.Children.Add(view);
+        FeedTabs.Visibility = Visibility.Collapsed;
+        ShowPage("browse");
+        await pane.LoadAsync(url);
+        view.FocusFirst();
+    }
 
     /// <summary>
     /// The engine's own record of what finished, newest first. A file somebody deleted outside the app still
