@@ -4324,6 +4324,17 @@ public sealed partial class ShellView : UserControl
         Application.Current.Exit();
     }
 
+    /// <summary>
+    /// The size a capture is taken at. A frame is photographed at a size that fits the thing being photographed, so
+    /// nothing in it depends on a scroll position: three runs were spent tonight trying to bring a row into view
+    /// (StartBringIntoView, then ChangeView with a computed offset, then again after the redraw) and none of them
+    /// moved the view. A taller frame cannot fail that way. Measured: the home feed is 2400 high at 1366 wide.
+    /// </summary>
+    private const double CaptureWidth = 1366;
+
+    /// <summary>The height the whole home feed needs at <see cref="CaptureWidth"/>: five rows, no scrolling.</summary>
+    private const double CaptureFeedHeight = 2400;
+
     private async Task ShotsAsync(string dir)
     {
         Directory.CreateDirectory(dir);
@@ -4530,8 +4541,8 @@ public sealed partial class ShellView : UserControl
                 // A capture of the whole feed, tall enough that no scrolling is involved: the pressed row is inside
                 // the frame by construction, so no BringIntoView or render timing can move it out. The frame's own
                 // size is written to the notes, because a still is only evidence with its dimensions beside it.
-                Root.Width = 1366;
-                Root.Height = 2400;
+                Root.Width = CaptureWidth;
+                Root.Height = CaptureFeedHeight;
                 await Task.Delay(300);
                 await savedPane.LoadAsync(UrlOf("home"));
                 await Task.Delay(1500);

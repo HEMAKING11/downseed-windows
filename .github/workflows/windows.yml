@@ -296,6 +296,10 @@ jobs:
           $row = (Invoke-WebRequest -Uri 'https://myseed.tv/series/' -UseBasicParsing).RawContentLength
           Write-Host ("second page: {0} bytes" -f $row)
 
+      # A rule, because it cost three runs to learn: a frame is taken at a size that fits the thing being
+      # photographed. Nothing in a still may depend on a scroll position - bringing a row into view was tried three
+      # ways in one night and none of them moved the view, while a taller frame cannot fail that way. The home feed is
+      # 2400 high at 1366 wide, and the notes file records the size every frame came out at.
       - name: The app photographs its own pages
         shell: pwsh
         run: |

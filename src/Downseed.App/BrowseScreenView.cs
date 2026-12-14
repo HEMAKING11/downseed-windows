@@ -26,7 +26,7 @@ public sealed class BrowseScreenView : UserControl
     private readonly BrowsePane _pane;
     private readonly TextBlock _title = new() { FontSize = 20, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold };
     private readonly TextBlock _line = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
-    private readonly StackPanel _rows = new() { Spacing = 18 };
+    private readonly StackPanel _rows = new() { Spacing = 22 };
     private readonly ScrollViewer _scroll = new();
     private readonly Button _more = new() { Visibility = Visibility.Collapsed };
     private readonly Button _back = new();
@@ -116,7 +116,7 @@ public sealed class BrowseScreenView : UserControl
     /// </summary>
     private UIElement Row(Downseed.Core.BrowseRowView row)
     {
-        var block = new StackPanel { Spacing = 8 };
+        var block = new StackPanel { Spacing = 10 };
 
         var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
         head.Children.Add(new TextBlock
@@ -188,6 +188,7 @@ public sealed class BrowseScreenView : UserControl
                 Foreground = (Brush)Application.Current.Resources[chosen ? "AccentText" : "TextSecondary"],
             };
             AutomationProperties.SetName(chip, choice.Label + " · " + row.Title);
+            if (!chosen) MakePressable(chip, keepBorder: true);
             if (!chosen)
             {
                 var title = row.Title;
@@ -205,6 +206,26 @@ public sealed class BrowseScreenView : UserControl
             VerticalScrollMode = ScrollMode.Disabled,
         };
         return sideways;
+    }
+
+    /// <summary>
+    /// Hover and focus feedback for the two things a person presses here: a card and a chip. Done with handlers
+    /// rather than a template, because a Button's own pointer-over fill is the theme's grey and reads as a light
+    /// rectangle on this surface. A card lifts to the surface's hover tone and takes the accent edge when it has the
+    /// keyboard, so the thing the keyboard is on is never invisible.
+    /// </summary>
+    private void MakePressable(Button button, bool keepBorder)
+    {
+        var hover = (Brush)Application.Current.Resources["SurfaceHover"];
+        var clear = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        var accent = (Brush)Application.Current.Resources["Accent"];
+        var line = (Brush)Application.Current.Resources["Line"];
+        var resting = keepBorder ? line : clear;
+        button.Background = clear;
+        button.PointerEntered += (_, _) => button.Background = hover;
+        button.PointerExited += (_, _) => button.Background = clear;
+        button.GotFocus += (_, _) => button.BorderBrush = accent;
+        button.LostFocus += (_, _) => button.BorderBrush = resting;
     }
 
     /// <summary>
@@ -324,6 +345,7 @@ public sealed class BrowseScreenView : UserControl
             BorderThickness = new Thickness(0),
             CornerRadius = new CornerRadius(6),
         };
+        MakePressable(button, keepBorder: false);
         AutomationProperties.SetName(button, note.Length > 0 ? card.Title + " · " + note : card.Title);
         ToolTipService.SetToolTip(button, card.Title);
         var url = card.Url;
