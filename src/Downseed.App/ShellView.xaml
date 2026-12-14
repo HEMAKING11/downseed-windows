@@ -240,7 +240,7 @@
                     </Grid>
 
                     <!-- A failed row has no position, so the reason takes the numbers' width, one line, full sentence in the tooltip. -->
-                    <TextBlock Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="3" Text="{x:Bind ReasonText, Mode=OneWay}" FontSize="12" LineHeight="16"
+                    <TextBlock Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" Text="{x:Bind ReasonText, Mode=OneWay}" FontSize="12" LineHeight="16"
                                MaxLines="1" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
                                ToolTipService.ToolTip="{x:Bind ReasonText, Mode=OneWay}"
                                Visibility="{x:Bind HasReasonRegion, Mode=OneWay, Converter={StaticResource BoolToVis}}"
@@ -258,7 +258,7 @@
 
                     <!-- Set in code, not bound: the words that say a row is paused have to appear the moment it
                          pauses, and a binding that missed its update left the row wordless in the films. -->
-                    <TextBlock Grid.Row="2" x:Name="StateWordText" Grid.Column="1" Grid.ColumnSpan="3" FontSize="12" LineHeight="16" TextWrapping="NoWrap"
+                    <TextBlock Grid.Row="2" x:Name="StateWordText" Grid.Column="1" Grid.ColumnSpan="2" FontSize="12" LineHeight="16" TextWrapping="NoWrap"
                                HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                Visibility="Collapsed" Foreground="{StaticResource TextSecondary}" />
 
