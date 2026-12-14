@@ -35,6 +35,9 @@ public class QualityAnswerTests
             MirrorResult.Exhausted("every mirror tried (3 of 3): a.example: stopped answering for 30s"), Scanned("1080", "480"), "480p");
 
         Assert.Equal(LinkOutcome.MirrorsExhausted, answer.Outcome);
+        // The count the sentence prints comes from here: the page listed one server for 480p in this fixture, and the
+        // walk asked it. A row that opened none of them must still be able to say how many were asked.
+        Assert.Equal(1, answer.Tried);
     }
 
     [Fact]

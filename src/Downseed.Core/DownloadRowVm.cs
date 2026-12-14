@@ -166,10 +166,22 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     /// so it says «ملف», one word, because the column is 56px and «ملف مباشر» would ellipsis into nonsense. The full
     /// meaning lives where there is no width limit: the tooltip and the accessible name.
     /// </summary>
-    public string Quality => _row.Quality.Length > 0 ? _row.Quality : _text["row.directFile"];
+    public string Quality => _row.Quality.Length > 0 ? _row.Quality : NoQualityWord;
 
     /// <summary>What the quality cell means, in full, for the tooltip and the reader.</summary>
-    public string QualityName => _row.Quality.Length > 0 ? _row.Quality : _text["row.directFileFull"];
+    public string QualityName => _row.Quality.Length > 0 ? _row.Quality : NoQualityWordFull;
+
+    /// <summary>
+    /// "A direct file link, no qualities to choose from" is true of a pasted file address and false of everything
+    /// else. A row still resolving, or a row that came from a page, has qualities: it either has not got one yet, or
+    /// the page's own list is the thing that answered. Saying it there is the screen contradicting the picker that
+    /// just listed three qualities, so such a row says nothing until it has a quality of its own.
+    /// </summary>
+    private bool IsDirectFile => !_isPending && _row.PageUrl.Length == 0 && _row.Quality.Length == 0;
+
+    private string NoQualityWord => IsDirectFile ? _text["row.directFile"] : "";
+
+    private string NoQualityWordFull => IsDirectFile ? _text["row.directFileFull"] : "";
 
     /// <summary>
     /// The size the person already chose in the dialog is a real fact about this download, so the row shows it

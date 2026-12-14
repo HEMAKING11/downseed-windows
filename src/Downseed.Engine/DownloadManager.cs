@@ -3092,7 +3092,12 @@ public sealed class DownloadManager : IDownloadEngine
                 job.NoteWhy = spent.Why;
                 // The sentence for "every server was tried" already exists and is the same news here.
                 if (spent.Code == "mirrors_exhausted")
-                    job.SetNote("all_mirrors_tried", Arabic.Say("all_mirrors_tried", ("tried", job.TriedHosts.Count.ToString(System.Globalization.CultureInfo.InvariantCulture))));
+                {
+                    // The page's count, not the hosts this row happened to open: the walk asked every one of them on
+                    // the row's behalf, and a row that never downloaded from any still had three tried for it.
+                    int walked = spent.Tried > 0 ? spent.Tried : job.TriedHosts.Count;
+                    job.SetNote("all_mirrors_tried", Arabic.Say("all_mirrors_tried", ("tried", walked.ToString(System.Globalization.CultureInfo.InvariantCulture))));
+                }
                 else
                     job.SetNote("quality_gone");
                 job.UserPaused = false;
@@ -3598,11 +3603,12 @@ public sealed class DownloadManager : IDownloadEngine
             // has, and does not pretend this was a network problem.
             job.State = DownloadState.Failed;
             job.NoteWhy = "";
-            job.SetNote("all_mirrors_tried", Arabic.Say("all_mirrors_tried", ("tried", job.TriedHosts.Count.ToString())));
+            int walkedHere = result.Tried > 0 ? result.Tried : job.TriedHosts.Count;
+            job.SetNote("all_mirrors_tried", Arabic.Say("all_mirrors_tried", ("tried", walkedHere.ToString())));
             job.UserPaused = false;
             job.AutoAt = default;
             job.RetryAt = default;
-            Diag(job, "gave-up", "every server the page lists has been tried: " + job.TriedHosts.Count);
+            Diag(job, "gave-up", "every server the page lists has been tried: " + walkedHere);
             Notify(job);
             SaveNow(flush: true);
             return true;
@@ -3775,7 +3781,7 @@ public sealed class DownloadManager : IDownloadEngine
         if (fresh.Outcome == LinkOutcome.QualityGone)
             throw new NoLinkException("quality_gone", fresh.Message);
         if (fresh.Outcome == LinkOutcome.MirrorsExhausted)
-            throw new NoLinkException("mirrors_exhausted", fresh.Message);
+            throw new NoLinkException("mirrors_exhausted", fresh.Message, fresh.Tried);
         // No link we can fetch, and one only a person can finish. Retrying the walk cannot change that, and calling it
         // a failure would tell the row the download went wrong when the file is one hand's work away.
         if (fresh.Outcome == LinkOutcome.NeedsThePerson)

@@ -334,7 +334,11 @@ public sealed record LinkLookup(LinkOutcome Outcome, string Url, string Message)
     public static LinkLookup Found(string url) => new(LinkOutcome.Found, url, "");
     public static LinkLookup NoLink(string message) => new(LinkOutcome.NoLink, "", message);
     public static LinkLookup QualityGone(string message) => new(LinkOutcome.QualityGone, "", message);
-    public static LinkLookup MirrorsExhausted(string message) => new(LinkOutcome.MirrorsExhausted, "", message);
+    public static LinkLookup MirrorsExhausted(string message, int tried) =>
+        new(LinkOutcome.MirrorsExhausted, "", message) { Tried = tried };
+
+    /// <summary>Servers the page listed for the quality, for the sentence that counts them.</summary>
+    public int Tried { get; init; }
     public static LinkLookup Unreadable(string message) => new(LinkOutcome.PageUnreadable, "", message);
 
     /// <summary>

@@ -65,7 +65,10 @@ internal sealed class DroppedException : EngineException
 /// <summary>The page has no link to give this pass.</summary>
 internal sealed class NoLinkException : EngineException
 {
-    public NoLinkException(string code = "no_link", string why = "") : base(code, code, why) { }
+    public NoLinkException(string code = "no_link", string why = "", int tried = 0) : base(code, code, why) => Tried = tried;
+
+    /// <summary>Servers the page listed for the quality, when the answer is about the page's own list.</summary>
+    public int Tried { get; }
 }
 
 /// <summary>The copy on the disk is provably not the file that was asked for.</summary>

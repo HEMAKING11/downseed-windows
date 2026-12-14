@@ -72,6 +72,14 @@ public enum MirrorOutcome
 /// <summary>The result of asking for the next mirror.</summary>
 public sealed record MirrorResult(MirrorOutcome Outcome, MirrorOffer? Offer, string Message)
 {
+    /// <summary>
+    /// How many servers the page listed for the quality that was asked for. The row prints this number, and it has
+    /// to be the page's count rather than the hosts this row happened to open: a row that never downloaded from any
+    /// of them still had three servers tried on its behalf, and saying "(0)" while three were walked is the screen
+    /// contradicting itself. Set where the walk knows it, never counted again downstream.
+    /// </summary>
+    public int Tried { get; init; }
+
     public static MirrorResult Found(MirrorOffer offer) => new(MirrorOutcome.Found, offer, "");
     public static MirrorResult Exhausted(string message) => new(MirrorOutcome.Exhausted, null, message);
     public static MirrorResult Unreadable(string message) => new(MirrorOutcome.PageUnreadable, null, message);

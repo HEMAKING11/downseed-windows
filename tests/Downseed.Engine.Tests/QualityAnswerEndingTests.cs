@@ -70,12 +70,16 @@ public class QualityAnswerEndingTests
     [Fact]
     public async Task A_page_whose_servers_were_all_tried_says_that_and_keeps_the_count()
     {
-        var (ended, _) = await Run(LinkLookup.MirrorsExhausted("every mirror tried (3 of 3): a.example: no gateway"));
+        var (ended, _) = await Run(LinkLookup.MirrorsExhausted("every mirror tried (3 of 3): a.example: no gateway", tried: 3));
 
         Assert.Equal(DownloadState.Failed, ended.State);
         Assert.Equal("all_mirrors_tried", ended.ReasonCode);
         Assert.False(string.IsNullOrEmpty(ended.ReasonArabic));
         Assert.DoesNotContain("{", ended.ReasonArabic);
+        // The count is the page's count, not the hosts this row opened: it opened none, and the walk still asked
+        // three. "(0) servers tried" was the screen disagreeing with its own walk.
+        Assert.Contains("3", ended.ReasonArabic);
+        Assert.DoesNotContain("(0)", ended.ReasonArabic);
     }
 
     [Fact]
