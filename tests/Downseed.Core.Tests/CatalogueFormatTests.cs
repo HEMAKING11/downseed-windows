@@ -22,6 +22,14 @@ public class CatalogueFormatTests
         return dir!.FullName;
     }
 
+    private static string? SentenceByMember(Text text, string dotted)
+    {
+        var parts = dotted.Split('.');
+        var index = typeof(Text).GetProperty("Keys")!.GetValue(text)!;
+        var group = index.GetType().GetProperty(parts[0])!.GetValue(index)!;
+        return group.GetType().GetProperty(parts[1])!.GetValue(group) as string;
+    }
+
     private static int Placeholders(string template)
     {
         var max = -1;
@@ -49,14 +57,25 @@ public class CatalogueFormatTests
     {
         var source = File.ReadAllText(Path.Combine(RepoRoot(), relative));
         var text = new Text(UiLanguage.Arabic);
-        var pattern = new Regex(@"string\.Format\(_text\[\""(?<key>[a-zA-Z.]+)\""\],(?<args>(?:[^();]|\([^()]*\))*)\)");
         var checkedAny = false;
         var problems = new List<string>();
+        var patterns = new[]
+        {
+            // The typed surface, which is what the shell now uses.
+            new Regex(@"string\.Format\(_text\.Keys\.(?<group>[A-Za-z0-9]+)\.(?<member>[A-Za-z0-9]+),(?<args>(?:[^();]|\([^()]*\))*)\)"),
+            // Literal string keys, for any call site that has not been converted yet.
+            new Regex(@"string\.Format\(_text\[\""(?<key>[a-zA-Z.]+)\""\],(?<args>(?:[^();]|\([^()]*\))*)\)"),
+        };
+        foreach (var pattern in patterns)
         foreach (Match m in pattern.Matches(source))
         {
             checkedAny = true;
-            var key = m.Groups["key"].Value;
-            var wanted = Placeholders(text[key]);
+            var key = m.Groups["group"].Success
+                ? m.Groups["group"].Value + "." + m.Groups["member"].Value
+                : m.Groups["key"].Value;
+            var template = m.Groups["group"].Success ? SentenceByMember(text, key) : text[key];
+            Assert.NotNull(template);
+            var wanted = Placeholders(template!);
             var given = TopLevelArguments(m.Groups["args"].Value);
             if (given < wanted) problems.Add($"{key}: template asks for {wanted}, call gives {given}");
         }
