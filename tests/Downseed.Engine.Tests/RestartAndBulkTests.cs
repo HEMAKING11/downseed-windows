@@ -31,6 +31,17 @@ public sealed class RestartAndBulkTests
         throw new TimeoutException("the row never reached the expected state: " + (last?.StatusKey ?? "missing"));
     }
 
+    private static async Task<bool> WaitForTrue(Func<bool> until, int seconds)
+    {
+        var deadline = DateTimeOffset.UtcNow.AddSeconds(seconds);
+        while (DateTimeOffset.UtcNow < deadline)
+        {
+            if (until()) return true;
+            await Task.Delay(50);
+        }
+        return until();
+    }
+
     private static object JobOf(DownloadManager manager, string id)
     {
         var field = typeof(DownloadManager).GetField("_jobs", BindingFlags.NonPublic | BindingFlags.Instance)!;
@@ -146,14 +157,19 @@ public sealed class RestartAndBulkTests
         await using var manager = new DownloadManager(new EngineSettings { Folder = folder, QueueFile = queue }, queue);
         await manager.StartAsync();
 
+        // b comes from a server that does not honour ranges, so the engine's own probe makes it a single-connection
+        // row. Forcing the private Mode field instead raced the probe: the run set it back to Segmented a moment
+        // later, the pause found nothing to skip, and the test failed for a reason that had nothing to do with pausing.
+        await using var singleServer = new FakeFileServer(body) { ThrottleBytesPerSecond = 200 * 1024, SupportRanges = false };
         var resumable = await manager.AddAsync(new DownloadRequest { Url = server.UrlFor("a.mp4"), Title = "a", Folder = folder });
-        var single = await manager.AddAsync(new DownloadRequest { Url = server.UrlFor("b.mp4"), Title = "b", Folder = folder });
+        var single = await manager.AddAsync(new DownloadRequest { Url = singleServer.UrlFor("b.mp4"), Title = "b", Folder = folder });
         await WaitFor(manager, resumable.Id, r => r.State == DownloadState.Running, 30);
         await WaitFor(manager, single.Id, r => r.State == DownloadState.Running, 30);
 
         // b is on a server that will not continue a file: pausing it would throw its bytes away.
-        var singleJob = JobOf(manager, single.Id);
-        Set(singleJob, "Mode", JobMode.Single);
+        // The engine's own probe decides it, and this waits for that decision rather than making it.
+        var singleMode = await WaitForTrue(() => JobOf(manager, single.Id).GetType().GetProperty("Mode")!.GetValue(JobOf(manager, single.Id))!.ToString() == "Single", 30);
+        Assert.True(singleMode, "the engine never made the row single-connection");
 
         var result = await manager.PauseAllAsync();
         Assert.True(result.Skipped >= 1);

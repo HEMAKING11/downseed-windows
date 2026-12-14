@@ -30,6 +30,7 @@ public sealed class ConnPolicy
     private readonly HashSet<int> _tried = new();
     private readonly Dictionary<string, int> _hostCaps = new(StringComparer.OrdinalIgnoreCase);
     private double _lastRate;
+    private bool _havePrevious;
     private int _flat;
     private readonly object _lock = new();
 
@@ -106,7 +107,15 @@ public sealed class ConnPolicy
             Added = 0;
             double previous = _lastRate;
             _lastRate = Math.Max(0, rate);
-            if (previous <= 0) return Target;   // the first window has nothing to compare against
+            // The FIRST window has nothing to compare against, and that is a different thing from a window whose
+            // rate was zero. A zero rate used to send the policy back here for ever, so a transfer that stalled
+            // stayed at its ceiling for the whole file - the one case where the extra connections are provably
+            // buying nothing. Only the absence of a previous measurement returns early now.
+            if (!_havePrevious)
+            {
+                _havePrevious = true;
+                return Target;
+            }
             if (_lastRate > previous * (1 + _gain))
             {
                 _flat = 0;
