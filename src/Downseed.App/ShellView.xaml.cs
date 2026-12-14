@@ -4455,8 +4455,10 @@ public sealed partial class ShellView : UserControl
         for (var i = 0; i < 120 && !_dialogOpen; i++) await Task.Delay(500);
         if (_dialogOpen)
         {
-            // A season page opens the picker: its primary button is the press, exactly as a person's would be.
-            var pressed = ClickByNamePrefix(_text["series.downloadNeutral"]);
+            // Two pickers, two primary buttons: a series page says «نزّل» and a film's quality picker says
+            // «نزّل الجودة». Looking only for the series word left a film row queued at zero bytes for five minutes
+            // with nothing pressed, which is exactly what the local film caught.
+            var pressed = ClickByNamePrefix(_text["series.downloadNeutral"]) || ClickByNamePrefix(_text["quality.download"]);
             Diag.Log("one: picker press=" + pressed);
         }
         else
