@@ -105,7 +105,19 @@
       </Border>
 
       <Grid Grid.Column="1">
-        <Grid x:Name="DownloadsPage" Padding="24,16,24,16">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- The field is in the content header, not in the sidebar: it is about the page, not about navigation.
+             Ctrl+K reaches it from anywhere, and Enter runs the search. -->
+        <Grid Padding="24,16,24,4">
+          <TextBox x:Name="SearchBox" Width="400" Height="34" FontSize="13" CornerRadius="6"
+                   HorizontalAlignment="Left" VerticalAlignment="Center"
+                   KeyDown="SearchBox_KeyDown" AutomationProperties.Name="البحث" />
+        </Grid>
+        <Grid x:Name="DownloadsPage" Grid.Row="1" Padding="24,16,24,16">
           <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -344,7 +356,7 @@
         </Grid>
 
 
-        <Grid x:Name="FilesPage" Padding="24,16,24,16" Visibility="Collapsed">
+        <Grid x:Name="FilesPage" Grid.Row="1" Padding="24,16,24,16" Visibility="Collapsed">
           <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
@@ -397,7 +409,9 @@
             </ListView>
           </Grid>
         </Grid>
-        <Grid x:Name="FilmsPage" Padding="24,16,24,16" RowSpacing="12" Visibility="Collapsed">
+        <Grid x:Name="SearchPage" Grid.Row="1" Padding="24,8,24,16" Visibility="Collapsed" />
+
+        <Grid x:Name="FilmsPage" Grid.Row="1" Padding="24,16,24,16" RowSpacing="12" Visibility="Collapsed">
           <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
@@ -418,11 +432,11 @@
         </Grid>
 
         <!-- Categories are the links the pages' own row headings carry; there is no index page on the site. -->
-        <ScrollViewer x:Name="CategoriesPage" Padding="24,16,24,16" Visibility="Collapsed">
+        <ScrollViewer x:Name="CategoriesPage" Grid.Row="1" Padding="24,16,24,16" Visibility="Collapsed">
           <StackPanel x:Name="CategoriesList" Spacing="8" MaxWidth="720" HorizontalAlignment="Center" />
         </ScrollViewer>
 
-        <Grid x:Name="SettingsPage" Padding="24,16,24,16" Visibility="Collapsed">
+        <Grid x:Name="SettingsPage" Grid.Row="1" Padding="24,16,24,16" Visibility="Collapsed">
           <StackPanel Spacing="16" MaxWidth="720" HorizontalAlignment="Center">
             <TextBlock x:Name="SettingsTitle" FontSize="20" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
 

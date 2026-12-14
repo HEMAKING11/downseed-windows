@@ -76,6 +76,8 @@ public sealed partial class ShellView : UserControl
     /// <summary>One screen per destination, built on first visit through one path, so no destination has its own copy.</summary>
     private readonly Dictionary<string, (BrowsePane Pane, BrowseScreenView View)> _browseScreens = new(StringComparer.Ordinal);
     private string _dest = "home";
+    private SearchPane? _search;
+    private SearchScreenView? _searchView;
     private bool _categoriesWired;
 
     public ShellView()
@@ -561,6 +563,8 @@ public sealed partial class ShellView : UserControl
         SidebarFooter.Text = (version is null ? "0.2.0" : version.ToString(3)) + " · Windows";
         UpdateSidebarStats();
 
+        SearchBox.PlaceholderText = _text["search.placeholder"];
+        AutomationProperties.SetName(SearchBox, _text["search.title"]);
         NavDownloadsText.Text = _text["nav.downloads"];
         NavHomeText.Text = _text["nav.home"];
         NavFilmsText.Text = _text["nav.films"];
@@ -671,11 +675,13 @@ public sealed partial class ShellView : UserControl
         var files = page == "files";
         var browse = page == "browse";
         var categories = page == "categories";
-        var settings = !downloads && !files && !browse && !categories;
+        var search = page == "search";
+        var settings = !downloads && !files && !browse && !categories && !search;
         DownloadsPage.Visibility = downloads ? Visibility.Visible : Visibility.Collapsed;
         FilesPage.Visibility = files ? Visibility.Visible : Visibility.Collapsed;
         FilmsPage.Visibility = browse ? Visibility.Visible : Visibility.Collapsed;
         CategoriesPage.Visibility = categories ? Visibility.Visible : Visibility.Collapsed;
+        SearchPage.Visibility = search ? Visibility.Visible : Visibility.Collapsed;
         SettingsPage.Visibility = settings ? Visibility.Visible : Visibility.Collapsed;
         if (files) RefreshFiles();
         if (categories) RefreshCategories();
@@ -842,6 +848,8 @@ public sealed partial class ShellView : UserControl
     /// <summary>Esc leaves the browse screen the way the back button does, and only when it is the page showing.</summary>
     private void Root_KeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
     {
+        Root_KeyDown_Search(e);
+        if (e.Handled) return;
         if (e.Key != Windows.System.VirtualKey.Escape) return;
         if (FilmsPage.Visibility != Visibility.Visible && CategoriesPage.Visibility != Visibility.Visible) return;
         e.Handled = true;
@@ -849,6 +857,51 @@ public sealed partial class ShellView : UserControl
     }
 
     private void NavSettings_Click(object sender, RoutedEventArgs e) => ShowPage("settings");
+
+    /// <summary>
+    /// Ctrl+K reaches the search field from any screen, including the one the focus is already in. The field is one
+    /// control in the content header, so there is no per-screen copy to keep in step.
+    /// </summary>
+    private void Root_KeyDown_Search(Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
+    {
+        if (e.Key != Windows.System.VirtualKey.K) return;
+        var ctrl = Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(Windows.System.VirtualKey.Control);
+        if ((ctrl & Windows.UI.Core.CoreVirtualKeyStates.Down) == 0) return;
+        e.Handled = true;
+        SearchBox.Focus(FocusState.Programmatic);
+        SearchBox.SelectAll();
+    }
+
+    private void SearchBox_KeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
+    {
+        if (e.Key == Windows.System.VirtualKey.Escape)
+        {
+            e.Handled = true;
+            ShowPage("downloads");
+            return;
+        }
+        if (e.Key != Windows.System.VirtualKey.Enter) return;
+        e.Handled = true;
+        var word = SearchBox.Text;
+        if (word.Trim().Length == 0) return;
+        _ = RunSearchAsync(word);
+    }
+
+    /// <summary>Runs the query and shows what came back on the search screen, built once like every other screen.</summary>
+    private async Task RunSearchAsync(string word)
+    {
+        if (_search is null)
+        {
+            _search = new SearchPane(new Downseed.Site.SiteWorkflow(_site, _series, new Downseed.Site.SearchClient()));
+            _searchView = new SearchScreenView(_search, _text);
+            _searchView.CardOpened += async (_, url) => await OpenBrowseCardAsync(url);
+            SearchPage.Children.Clear();
+            SearchPage.Children.Add(_searchView);
+        }
+        _searchView?.SetText(_text);
+        ShowPage("search");
+        await _search.SearchAsync(word);
+    }
 
     /// <summary>
     /// The categories, taken from the links the pages' own row headings carry. The site has no index page for them,
