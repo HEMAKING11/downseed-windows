@@ -3777,9 +3777,15 @@ public sealed class DownloadManager : IDownloadEngine
         // and then end saying the file is gone. It takes the drop ladder instead, which retries and then stops with
         // the reason the site gave.
         if (fresh.Outcome == LinkOutcome.PageUnreadable)
+        {
+            // The cause, as a token, beside the code: the walk's sentence can name a host and cannot go in a public
+            // log, and "the site refused us" and "the site never answered" read the same to the person but are not
+            // the same problem to fix.
+            Diag(job, "walk", "cause=" + (fresh.Cause.Length > 0 ? fresh.Cause : "none"));
             throw new PageUnreadableException(
                 fresh.Message.Length > 0 ? fresh.Message : "the page could not be read",
                 fresh.SiteSilent ? "site_silent" : "page_unreadable");
+        }
         // The page was read and said something specific about this quality. Each answer carries its own code, so the
         // row can say it; the site's own words stay on the job for the log.
         if (fresh.Outcome == LinkOutcome.QualityGone)

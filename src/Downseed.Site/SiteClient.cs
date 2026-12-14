@@ -106,7 +106,8 @@ public sealed class SiteClient : ISiteClient, ILinkResolver, IMirrorSource, IDis
         using var http = new SiteHttp(string.IsNullOrEmpty(_userAgent) ? DefaultUserAgent : _userAgent);
         var scraper = new Scraper(http);
         var walked = await scraper.ResolveQualityAsync(page, quality, ct).ConfigureAwait(false);
-        return Scraper.LinkFrom(walked, page, quality);
+        // The cause is read here, while the walk's own failure is still the last thing that happened.
+        return Scraper.LinkFrom(walked, page, quality, scraper.CauseToken());
     }
 
     private static string Key(string pageUrl) => (pageUrl ?? "").Split('#')[0].TrimEnd('/');

@@ -349,6 +349,13 @@ public sealed record LinkLookup(LinkOutcome Outcome, string Url, string Message)
     public bool SiteSilent { get; init; }
 
     /// <summary>
+    /// Why the page could not be read, as one safe token - "refused", "timeout", "no_connection", "markup_changed".
+    /// The walk's own sentence can carry a host, so it cannot go in a public log; this can, and it is the difference
+    /// between a site that is down and a site that is refusing us.
+    /// </summary>
+    public string Cause { get; init; } = "";
+
+    /// <summary>
     /// No link the app can fetch, and one that only a person can finish. <see cref="ManualUrl"/> is the address that
     /// lands on that page - the address itself, not the wrapper in front of it - and <see cref="ManualLabel"/> is the
     /// page's own name for the server, which is the only name we are allowed to print.

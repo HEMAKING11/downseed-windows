@@ -70,6 +70,23 @@ public sealed class Scraper
 
     public string LastFailure => _gateway.LastFailure;
 
+    /// <summary>
+    /// The walk's failure as one safe token: no address, no sentence. A public log cannot print
+    /// <see cref="LastFailure"/> (it can name a host), and "refused" and "timeout" are different problems with the
+    /// same sentence in front of the person.
+    /// </summary>
+    public string CauseToken() => LastFailureKind switch
+    {
+        SiteFailureKind.Refused => "refused",
+        SiteFailureKind.Timeout => "timeout",
+        SiteFailureKind.NoConnection => "no_connection",
+        SiteFailureKind.NotFound => "not_found",
+        SiteFailureKind.Moved => "moved",
+        SiteFailureKind.MarkupChanged => "markup_changed",
+        SiteFailureKind.Unclassified => "unclassified",
+        _ => "none",
+    };
+
     /// <summary>What the last failure was, so a caller can tell "the site refused us" from "the mirrors ran out".</summary>
     public SiteFailureKind LastFailureKind => _gateway.LastFailureKind;
 
@@ -342,7 +359,7 @@ public sealed class Scraper
     /// that lists no server for the quality is not a page whose servers were all tried, and neither of them is "the
     /// page carries no download link" - the page carries links, and the row must not say otherwise.
     /// </summary>
-    public static LinkLookup LinkFrom(MirrorResult walked, ScanResult page, string quality)
+    public static LinkLookup LinkFrom(MirrorResult walked, ScanResult page, string quality, string cause = "")
     {
         if (MirrorCount(page, quality) == 0)
             return LinkLookup.QualityGone("the page lists no server for " + Label(quality));
@@ -353,7 +370,7 @@ public sealed class Scraper
             // A gate is neither a missing link nor an unreadable page: it is the answer, and it carries the address a
             // person would open. Reporting it as unreadable would send the row round the retry ladder for nothing.
             MirrorOutcome.NeedsThePerson => LinkLookup.Manual(walked.ManualUrl, walked.ManualLabel, walked.Message),
-            _ => LinkLookup.Unreadable(walked.Message) with { SiteSilent = walked.SiteSilent },
+            _ => LinkLookup.Unreadable(walked.Message) with { SiteSilent = walked.SiteSilent, Cause = cause },
         };
     }
 
