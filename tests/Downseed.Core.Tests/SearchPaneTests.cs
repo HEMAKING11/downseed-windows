@@ -190,4 +190,46 @@ public class SearchPaneTests
         Assert.Contains(SearchPhase.Searching, phases);
         Assert.Equal(SearchPhase.Results, phases[^1]);
     }
+
+    /// <summary>
+    /// Every field the row shares with the site's card must carry the card's value. The row is a hand-written copy, so
+    /// a field added to SearchHit is silently dropped until somebody remembers this mapping - which is exactly what
+    /// happened to Genre. Comparing by name means the next field is covered without anyone remembering.
+    /// </summary>
+    [Fact]
+    public void The_row_carries_every_field_it_shares_with_the_sites_card()
+    {
+        var fixture = Path.Combine(RepoRoot(), "tests", "Downseed.Site.Tests", "Fixtures", "movies-2026-12-14.html");
+        Assert.True(File.Exists(fixture), "the films fixture is missing: " + fixture);
+        var page = BrowseReader.Parse(File.ReadAllText(fixture), "https://myseed.tv/movies/");
+        var hits = page.Rows.SelectMany(r => r.Cards).ToList();
+        Assert.NotEmpty(hits);
+        // The comparison is only worth anything while the page actually states genres: a parser that stopped filling
+        // the field would leave this test green and blind, which is the failure mode it exists to prevent.
+        Assert.Contains(hits, hit => hit.Genre.Length > 0);
+
+        var hitType = typeof(SearchHit);
+        var rowType = typeof(SearchHitRow);
+        foreach (var hit in hits)
+        {
+            var row = SearchHitRow.Of(hit);
+            foreach (var property in rowType.GetProperties())
+            {
+                var source = hitType.GetProperty(property.Name);
+                if (source is null) continue;                      // Kind is the site's enum turned into a word
+                var expected = source.GetValue(hit)?.ToString() ?? "";
+                if (source.PropertyType.IsEnum) expected = expected.ToLowerInvariant();
+                Assert.Equal(expected, property.GetValue(row)?.ToString() ?? "");
+            }
+        }
+    }
+
+    private static string RepoRoot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "src", "Downseed.Site", "BrowseRows.cs")))
+            dir = dir.Parent;
+        Assert.NotNull(dir);
+        return dir!.FullName;
+    }
 }

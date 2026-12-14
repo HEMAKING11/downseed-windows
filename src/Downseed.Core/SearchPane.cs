@@ -18,13 +18,24 @@ public enum SearchPhase
     Failed,
 }
 
-/// <summary>One card or row on a search or browse screen. Kind is the site's own word for it, lowercased.</summary>
-public sealed record SearchHitRow(string Title, string Url, string Poster, string Kind, string Category, string Quality, bool IsEpisode)
+/// <summary>
+/// One card or row on a search or browse screen. Kind is the site's own word for it, lowercased.
+///
+/// Genre is carried here for the same reason as Category: the page states it on every card, and a screen that cannot
+/// see it cannot show it. The two are kept apart because they answer different questions - the category is where the
+/// card sits on the site, the genre is what the work is - and a card can have one without the other.
+/// </summary>
+public sealed record SearchHitRow(string Title, string Url, string Poster, string Kind, string Category, string Genre,
+    string Quality, bool IsEpisode)
 {
     public static SearchHitRow Of(SearchHit hit) =>
-        new(hit.Title, hit.Url, hit.Poster, hit.Kind.ToString().ToLowerInvariant(), hit.Category, hit.Quality, hit.IsEpisode);
+        new(hit.Title, hit.Url, hit.Poster, hit.Kind.ToString().ToLowerInvariant(), hit.Category, hit.Genre, hit.Quality,
+            hit.IsEpisode);
 
     public bool HasPoster => Poster.Length > 0;
+
+    /// <summary>True when the page named a genre for this card, which is the only thing that decides drawing a tag.</summary>
+    public bool HasGenre => Genre.Length > 0;
 }
 
 /// <summary>One of the site's own tabs. The active one is the tab the page came from.</summary>
