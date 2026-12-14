@@ -3585,8 +3585,12 @@ public sealed partial class ShellView : UserControl
                     appWindow.Id, Microsoft.UI.Windowing.DisplayAreaFallback.Primary);
                 var work = area.WorkArea;
                 double scale = Root.XamlRoot?.RasterizationScale ?? 1.0;
-                int wantWidth = (int)Math.Min(1366 * scale, work.Width);
-                int wantHeight = (int)Math.Min(768 * scale, work.Height);
+                // A capture run is not a person's window: the stills are the design width even when the session's
+                // desktop is smaller, because the frame is rendered from the tree and a 1008-wide review image is
+                // not the picture the layout was drawn for. The clamp stays for every window a person sees.
+                bool capture = App.ShotsDir is { Length: > 0 } || App.FilmDir is { Length: > 0 };
+                int wantWidth = capture ? (int)(1366 * scale) : (int)Math.Min(1366 * scale, work.Width);
+                int wantHeight = capture ? (int)(768 * scale) : (int)Math.Min(768 * scale, work.Height);
                 // A capture run can ask for a size: the same screens on a 1024 panel and on a 1366 one is how the
                 // narrow layout gets looked at instead of argued about.
                 if (App.SizeOverride.Length > 0)
@@ -3594,8 +3598,8 @@ public sealed partial class ShellView : UserControl
                     var parts = App.SizeOverride.Split('x');
                     if (parts.Length == 2 && int.TryParse(parts[0], out int sw) && int.TryParse(parts[1], out int sh))
                     {
-                        wantWidth = (int)Math.Min(sw * scale, work.Width);
-                        wantHeight = (int)Math.Min(sh * scale, work.Height);
+                        wantWidth = capture ? (int)(sw * scale) : (int)Math.Min(sw * scale, work.Width);
+                        wantHeight = capture ? (int)(sh * scale) : (int)Math.Min(sh * scale, work.Height);
                     }
                 }
                 int atX = work.X, atY = work.Y;
@@ -3603,8 +3607,7 @@ public sealed partial class ShellView : UserControl
                 // The size the person left it at, if this display can still hold it whole. The check is the whole
                 // rectangle, not the width alone: a window that opens with its title bar above the screen is a
                 // window that cannot be dragged back.
-                bool captureRun = App.ShotsDir is { Length: > 0 } || App.FilmDir is { Length: > 0 };
-                if (!captureRun && App.SizeOverride.Length == 0 && _saved.WindowWidth > 0 && _saved.WindowHeight > 0
+                if (!capture && App.SizeOverride.Length == 0 && _saved.WindowWidth > 0 && _saved.WindowHeight > 0
                     && _saved.WindowWidth <= work.Width && _saved.WindowHeight <= work.Height
                     && _saved.WindowWidth >= MinClientWidth * scale && _saved.WindowHeight >= 480 * scale)
                 {
@@ -4190,9 +4193,6 @@ public sealed partial class ShellView : UserControl
         // itself stays what SizeWindow made it; the page inside is set to 1366x768 for the captures that are about
         // the design, and the two small-window shots set their own size below.
         SizeWindow();
-        Root.Width = 1366;
-        Root.Height = 768;
-        ApplyRowLayout();
         await Task.Delay(400);
 
         SeedStates();
