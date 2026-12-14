@@ -35,6 +35,8 @@ public static class Program
                 return await ListAsync(options).ConfigureAwait(false);
             case "resume":
                 return await ResumeAsync(options).ConfigureAwait(false);
+            case "probe":
+                return await ProbeAsync(options).ConfigureAwait(false);
             default:
                 Console.Error.WriteLine($"unknown command {command}");
                 return 64;
@@ -68,6 +70,30 @@ public static class Program
             }
         }
         return map;
+    }
+
+    /// <summary>
+    /// One link, read the way the app reads it, and one line out: how many qualities resolved to a file address, or
+    /// what stopped them. It exists for the watch. The site's wrapper answers with an empty body for a while, and the
+    /// moment it answers with a redirect instead, a link resolves - and this line is the difference. The address it
+    /// was given is never printed, because this runs in a public log.
+    /// </summary>
+    private static async Task<int> ProbeAsync(Dictionary<string, string> options)
+    {
+        var url = Get(options, "url");
+        if (url.Length == 0)
+        {
+            Console.Error.WriteLine("probe needs a url");
+            return 64;
+        }
+        var site = new Downseed.Site.SiteClient();
+        var outcome = await site.ScanAsync(url).ConfigureAwait(false);
+        var result = outcome.Result;
+        var links = result?.Links.Count ?? 0;
+        var resolved = result is not null && result.Links.Any(l => l.DirectUrl.Length > 0);
+        Console.WriteLine("probe: ok=" + outcome.Ok + " kind=" + outcome.Kind + " links=" + links + " resolved=" + resolved);
+        if (outcome.Message.Length > 0) Console.WriteLine("probe: why=" + outcome.Message);
+        return 0;
     }
 
     private static string Get(Dictionary<string, string> o, string key, string fallback = "") =>

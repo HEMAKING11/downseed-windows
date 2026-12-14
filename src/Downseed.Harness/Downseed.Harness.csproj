@@ -12,6 +12,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Downseed.Engine\Downseed.Engine.csproj" />
+    <!-- probe reads a link the way the app reads it, which is the site library's job, not the engine's. -->
+    <ProjectReference Include="..\Downseed.Site\Downseed.Site.csproj" />
   </ItemGroup>
 
 </Project>
