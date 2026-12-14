@@ -194,8 +194,19 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
 
     public string EtaText => _row.State == DownloadState.Running ? Fmt.Eta(_row.TimeRemaining, _text.Language) : "";
 
+    /// <summary>
+    /// How many connections this file is using right now, said as a current number rather than a setting. It reads
+    /// zero for the moment between parts, so the line stays where it is and the number drops instead of the line
+    /// disappearing and coming back - a flicker reads as a fault.
+    /// </summary>
+    public string ConnectionsText => _row.State is DownloadState.Running or DownloadState.Paused or DownloadState.Retrying
+        ? string.Format(_text["row.connectionsNow"], _row.ActiveConnections)
+        : "";
+
     public bool HasSpeed => SpeedText.Length > 0;
     public bool HasEta => EtaText.Length > 0;
+
+    public bool HasConnections => ConnectionsText.Length > 0;
 
     /// <summary>The engine's own Arabic sentence for why a row stopped or lost its file. Empty when nothing went wrong.</summary>
     /// <summary>

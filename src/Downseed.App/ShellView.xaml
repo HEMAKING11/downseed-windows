@@ -299,6 +299,12 @@
                                Visibility="{x:Bind HasPercent, Mode=OneWay, Converter={StaticResource BoolToVis}}"
                                Foreground="{StaticResource TextPrimary}" />
 
+                    <!-- The live count beside the speed: a policy the person can see working, not a sentence about it. -->
+                    <TextBlock Grid.Row="1" Grid.Column="6" Text="{x:Bind ConnectionsText, Mode=OneWay}" FontSize="11" LineHeight="16"
+                               HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                               Visibility="{x:Bind HasConnections, Mode=OneWay, Converter={StaticResource BoolToVis}}"
+                               Foreground="{StaticResource TextMuted}" />
+
                     <TextBlock Grid.Row="2" Grid.Column="6" Text="{x:Bind SpeedText, Mode=OneWay}" FontSize="12" LineHeight="16"
                                TextWrapping="NoWrap" HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                Visibility="{x:Bind HasSpeed, Mode=OneWay, Converter={StaticResource BoolToVis}}"
