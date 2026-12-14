@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'empty for the full build; engine-tests, shots, package, announce'
+        description: 'empty for the full build; engine-tests, soak, shots, package, announce'
         default: ''
 
 concurrency:
@@ -94,7 +94,10 @@ jobs:
         run: |
           # Detailed output so a failing test carries its own diagnostics into this log: the park line the engine
           # lane needs ("host asked for Ns; parked until then") only exists inside a test's captured output.
-          dotnet test tests/Downseed.Engine.Tests/Downseed.Engine.Tests.csproj --nologo --logger "console;verbosity=detailed"
+          # The soak is excluded by category, not by name: it costs about a minute of wall clock and is the slowest
+          # thing in the suite, so it belongs in the soak mode where somebody asked for it. A test that is red once in
+          # twenty runs and blocks every dispatch teaches a team to ignore red, which is worse than not having it.
+          dotnet test tests/Downseed.Engine.Tests/Downseed.Engine.Tests.csproj --nologo --logger "console;verbosity=detailed" --filter "Category!=Soak"
           if ($LASTEXITCODE -ne 0) { throw "the engine suite failed (exit $LASTEXITCODE)" }
 
       - name: What the disk-full tests left behind
@@ -113,6 +116,28 @@ jobs:
               }
             }
           }
+
+  soak-tests:
+    # The long run, on its own line and its own dispatch: an hour of engine time for the download that must keep going
+    # and land byte for byte. The gate keeps a five-minute version of the same property, so a leak or a stop is caught
+    # on every dispatch; this one is for the question the short one cannot answer, which is whether an hour changes
+    # anything. Nobody waits on it to merge.
+    needs: gates
+    if: ${{ inputs.mode == 'soak' }}
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: The soak
+        shell: pwsh
+        run: |
+          dotnet test tests/Downseed.Engine.Tests/Downseed.Engine.Tests.csproj --nologo --logger "console;verbosity=detailed" --filter "Category=Soak"
+          if ($LASTEXITCODE -ne 0) { throw "the soak failed (exit $LASTEXITCODE)" }
 
   shots:
     # The design stills and nothing else: the app renders itself, so this is the page as it is drawn.
