@@ -20,6 +20,16 @@ internal sealed class QueueStore
 {
     public const int Version = 2;
 
+    /// <summary>The bytes the record's own chunk array vouches for: the same instant as the positions it writes.</summary>
+    private static long ChunkBytes(Job j)
+    {
+        if (j.Chunks.Count == 0) return j.BytesDone;
+        long sum = 0;
+        foreach (var c in j.Chunks) sum += c.Pos - c.Start;
+        return sum;
+    }
+
+
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         WriteIndented = false,
@@ -223,7 +233,12 @@ internal sealed class QueueStore
                     // The larger of where this run got to and where the record already said the download got to.
                     // A restored row cannot rebuild its watermark (no chunk plan), so writing BytesDone alone
                     // would erase the one number a restart cannot recover - and with it every future resume.
-                    Bytes = Math.Max(j.BytesDone, j.RecordedBytes),
+                    //
+                    // Counted from the chunk positions written below, not from a separate reading of BytesDone: the
+                    // record is built while the transfer runs, so the two numbers came from different instants and
+                    // the record could claim (in its chunks) bytes its byte count had never seen. A restart trusts
+                    // the chunks, so that disagreement was a resume past the bytes the record vouched for.
+                    Bytes = Math.Max(ChunkBytes(j), j.RecordedBytes),
                     ExpectedSize = j.ExpectedSize,
                     SizeKnown = j.SizeKnown,
                     TotalEstimated = j.TotalEstimated,
