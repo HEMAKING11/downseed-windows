@@ -113,6 +113,13 @@ public sealed class Gateway
         if (!string.IsNullOrWhiteSpace(url) && !_observed.Contains(url)) _observed.Add(url);
     }
 
+    /// <summary>
+    /// Test seam: how a server's idle clock is armed. Null in the app, where the clock is the machine's. A test sets
+    /// it to record every arming and to decide for itself when the window runs out, so the rule is measured without
+    /// measuring the runner's load.
+    /// </summary>
+    public Action<int, Action>? BudgetArmer { get; set; }
+
     public void ResetHostVerdicts() => _hostVerdict.Clear();
 
     /// <summary>Forget which hosts answered with a check. Called once at the start of a scan, beside
@@ -487,19 +494,28 @@ public sealed class Gateway
     {
         private readonly CancellationTokenSource _cts;
         private readonly int _idleMs;
+        private readonly Action<int, Action> _arm;
 
-        public IdleBudget(CancellationToken ct, int idleMs)
+        /// <param name="arm">
+        /// How the idle clock is started: given the window and what to do when it runs out. The real one is a timer on
+        /// the clock. It is a parameter because a test that waits on a real clock measures the machine's mood, not the
+        /// rule - the same test was green twice locally and red on a loaded runner at 512 ms.
+        /// </param>
+        public IdleBudget(CancellationToken ct, int idleMs, Action<int, Action>? arm = null)
         {
             _cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             _idleMs = idleMs;
+            _arm = arm ?? DefaultArm;
             Touch();
         }
+
+        private void DefaultArm(int window, Action cancel) => _cts.CancelAfter(window);
 
         public CancellationToken Token => _cts.Token;
         public bool IsSpent => _cts.IsCancellationRequested;
 
         /// <summary>A step landed: the server is alive, and the clock starts again.</summary>
-        public void Touch() => _cts.CancelAfter(_idleMs);
+        public void Touch() => _arm(_idleMs, () => { try { _cts.Cancel(); } catch (ObjectDisposedException) { } });
 
         public void Dispose() => _cts.Dispose();
     }
@@ -721,14 +737,19 @@ public sealed class Gateway
                 mirror.ServerLabel.Length > 0 ? mirror.ServerLabel : mirror.ServerHost));
             // One server's own idle clock. It restarts at every response, so a slow server that is working keeps its
             // place and only a stuck one is abandoned for the next.
-            using var budget = new IdleBudget(ct, serverBudgetMs);
+            using var budget = new IdleBudget(ct, serverBudgetMs, BudgetArmer);
             try
             {
                 var (gateway, _) = await FindGatewayAsync(mirror.WrapperHref, site, budget.Token, budget).ConfigureAwait(false);
                 if (gateway is null)
                 {
                     if (NeedsThePerson()) continue;
-                    failed.Add(name + ": no gateway");
+                    // A hop that was cut by this server's own idle clock is not a missing gateway: the server went
+                    // silent mid-walk. Saying "no gateway" there names the wrong cause and hides a server that was
+                    // working until it stalled.
+                    failed.Add(budget.IsSpent && !ct.IsCancellationRequested
+                        ? name + ": stopped answering for " + (serverBudgetMs / 1000) + "s"
+                        : name + ": no gateway");
                     if (kind == SiteFailureKind.None) kind = SiteFailureKind.MarkupChanged;
                     continue;
                 }

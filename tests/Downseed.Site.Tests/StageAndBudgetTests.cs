@@ -92,27 +92,64 @@ public class StageAndBudgetTests
     [Fact]
     public async Task A_slow_server_that_keeps_answering_is_not_abandoned()
     {
-        // This is the case the old total-time budget broke: two steps, each well under the budget, together longer
-        // than it. Each response resets the clock, so the walk finishes instead of moving to another server.
+        // The old total-time budget broke this: two steps, each well under the budget, together longer than it. What
+        // makes the difference is that every response starts the idle clock again - so the rule is "N responses, N+1
+        // armings, each with the full window", and that is what this counts.
+        //
+        // It counts it instead of waiting for it. The earlier version slept 300 ms per step against a 500 ms window and
+        // read the result from the wall clock: green twice locally, red on a loaded runner at 512 ms. A test that
+        // measures the runner's mood is worse than no test, because it teaches everyone to re-run until it passes.
         const string file = "https://cdn.example.test/v/film.mp4";
-        var http = new CountingHttp(async (url, ct) =>
+        var http = new CountingHttp((url, ct) =>
         {
-            await Task.Delay(300, ct);
             if (url.Contains("/l/", StringComparison.Ordinal))
-                return new SiteResponse(302, new Dictionary<string, string> { ["location"] = "https://m.myseed.tv/gateway/?x=123456" }, url);
-            return url.Contains("gateway", StringComparison.Ordinal)
+                return Task.FromResult(new SiteResponse(302, new Dictionary<string, string> { ["location"] = "https://m.myseed.tv/gateway/?x=123456" }, url));
+            return Task.FromResult(url.Contains("gateway", StringComparison.Ordinal)
                 ? new SiteResponse(200, new Dictionary<string, string> { ["content-type"] = "text/html" }, url,
                     "<html><body><a class=\"downloadbtn\" href=\"" + file + "\">x</a></body></html>")
-                : new SiteResponse(404, new Dictionary<string, string>(), url);
+                : new SiteResponse(404, new Dictionary<string, string>(), url));
         });
         var gateway = new Gateway(new Fetcher(http), http);
+        // The seam: every arming is recorded, and none of them ever runs out. If the budget were a total-time budget it
+        // would arm once; if a response stopped restarting it, the count would fall below the number of steps.
+        var arms = new List<int>();
+        gateway.BudgetArmer = (window, _) => { lock (arms) arms.Add(window); };
         var mirrors = new[] { new MirrorLink("720p", "بطيء", "slow.example.test", "https://m.myseed.tv/l/SLOW", QualityPage) };
 
         var info = await gateway.TryMirrorsAsync(mirrors, Site, CancellationToken.None,
             skipHosts: null, serverBudgetMs: 500, walkBudgetMs: 5000);
 
-        Assert.NotNull(info);                       // 600 ms on the server, 500 ms of idle budget: still not cut
+        Assert.NotNull(info);
         Assert.Equal(file, info!.DirectLink);
+        // One arming when the server's clock is created, and one more for every response that landed.
+        lock (arms)
+        {
+            Assert.Equal(3, arms.Count);
+            Assert.All(arms, window => Assert.Equal(500, window));
+        }
+    }
+
+    [Fact]
+    public async Task A_server_that_stops_answering_is_cut_when_its_idle_window_runs_out()
+    {
+        // The other half of the same rule, and the half that must bite: the seam fires the window the moment the first
+        // request is made, so the walk has to abandon that server and say so - without waiting for any clock.
+        var http = new CountingHttp((url, ct) =>
+        {
+            if (url.Contains("/l/", StringComparison.Ordinal))
+                return Task.FromResult(new SiteResponse(302, new Dictionary<string, string> { ["location"] = "https://m.myseed.tv/gateway/?x=1" }, url));
+            return Task.FromResult(new SiteResponse(200, new Dictionary<string, string> { ["content-type"] = "text/html" }, url,
+                "<html><body><a class=\"downloadbtn\" href=\"https://cdn.example.test/v/film.mp4\">x</a></body></html>"));
+        });
+        var gateway = new Gateway(new Fetcher(http), http);
+        gateway.BudgetArmer = (_, cancel) => cancel();   // the window is already over
+        var mirrors = new[] { new MirrorLink("720p", "بطيء", "slow.example.test", "https://m.myseed.tv/l/SLOW", QualityPage) };
+
+        var info = await gateway.TryMirrorsAsync(mirrors, Site, CancellationToken.None,
+            skipHosts: null, serverBudgetMs: 500, walkBudgetMs: 5000);
+
+        Assert.Null(info);
+        Assert.Contains("stopped answering", gateway.LastFailure);
     }
 
     [Fact]
