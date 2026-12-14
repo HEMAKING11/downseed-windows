@@ -93,6 +93,35 @@ public static class Program
         var resolved = result is not null && result.Links.Any(l => l.DirectUrl.Length > 0);
         Console.WriteLine("probe: ok=" + outcome.Ok + " kind=" + outcome.Kind + " links=" + links + " resolved=" + resolved);
         if (outcome.Message.Length > 0) Console.WriteLine("probe: why=" + outcome.Message);
+
+        // Resolving a link is not the site answering. A walk can end on an address that looks like a file and still
+        // hand back nothing, which is exactly the state this watch exists to see change - so the verdict is bytes,
+        // asked for the way the engine asks: one ranged read of the first link, with the page as the referer.
+        var verdict = "no-link";
+        var status = 0;
+        long bytes = 0;
+        if (resolved)
+        {
+            var link = result!.Links[0];
+            try
+            {
+                using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+                using var request = new System.Net.Http.HttpRequestMessage(System.Net.Http.HttpMethod.Get, link.DirectUrl);
+                request.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(0, 1023);
+                if (link.Referer.Length > 0) request.Headers.TryAddWithoutValidation("Referer", link.Referer);
+                using var answer = await http.SendAsync(request, System.Net.Http.HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false);
+                status = (int)answer.StatusCode;
+                using var body = await answer.Content.ReadAsStreamAsync().ConfigureAwait(false);
+                var buffer = new byte[1024];
+                bytes = await body.ReadAsync(buffer, 0, buffer.Length).ConfigureAwait(false);
+                verdict = bytes > 0 ? "answered" : "silent";
+            }
+            catch (Exception ex)
+            {
+                verdict = "unreadable:" + ex.GetType().Name;
+            }
+        }
+        Console.WriteLine("probe: download status=" + status + " bytes=" + bytes + " verdict=" + verdict);
         return 0;
     }
 

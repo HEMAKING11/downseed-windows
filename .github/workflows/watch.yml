@@ -32,14 +32,18 @@ jobs:
           if [ -z "$url" ]; then echo 'no link in tools/watch-link.txt'; exit 1; fi
           dotnet run --project src/Downseed.Harness --no-build -- probe "$url" | tee probe.log
 
-      - name: Did the wrapper answer
+      - name: Did the site serve a byte
         # The probe always exits zero: what it found is the line. This step is the verdict, and it is the only place a
-        # colour is decided - so a run cannot be green because the probe ran, only because nothing resolved.
+        # colour is decided - so a run cannot be green because the probe ran, only because the site served nothing.
+        # The verdict is bytes, not a resolved address: on 14 Dec the walk resolved three links and the download still
+        # came back with no byte, so "it resolved" would have been a green light for a site that answered nothing.
         run: |
           set -euo pipefail
-          if ! grep -q 'probe: ok=' probe.log; then echo 'the probe printed no verdict'; exit 1; fi
-          if grep -q 'resolved=True' probe.log; then
-            echo 'THE WRAPPER ANSWERED: a link resolved to a file address. The site is answering downloads again.'
+          if ! grep -q 'probe: download ' probe.log; then echo 'the probe printed no verdict'; exit 1; fi
+          if grep -q 'verdict=answered' probe.log; then
+            echo 'THE SITE ANSWERED: a ranged read of the first link came back with bytes. Downloads can start again.'
             exit 1
           fi
-          echo 'the wrapper is still silent: nothing resolved'
+          if grep -q 'verdict=silent' probe.log; then echo 'still silent: the link resolved and the server sent no byte'; exit 0; fi
+          if grep -q 'verdict=no-link' probe.log; then echo 'nothing resolved at all: the page or its quality page did not answer'; exit 0; fi
+          echo 'the site could not be read at all this time (see the verdict line above)'
