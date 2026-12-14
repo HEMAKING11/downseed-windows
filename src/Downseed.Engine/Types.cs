@@ -154,6 +154,12 @@ public sealed record DownloadRow
 
     public long TotalBytes { get; init; }
     public long BytesDone { get; init; }
+
+    /// <summary>
+    /// Body bytes this row took off the network, including any it threw away, so a person can see what a resume or a
+    /// mirror switch cost them. Higher than the bytes on the disk means bytes were fetched twice.
+    /// </summary>
+    public long BytesFromServer { get; init; }
     /// <summary>False when no length was ever given: completeness cannot be proven, and no bar is drawn.</summary>
     public bool SizeKnown { get; init; } = true;
 

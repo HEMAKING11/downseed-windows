@@ -118,6 +118,22 @@ internal sealed class Job
     /// record. It is lowered only where the bytes are really gone - the part was dropped, it was missing, or the
     /// download started its part again from zero - never merely because a row cannot be continued yet.
     /// </summary>
+    private long _bytesFromServer;
+    /// <summary>
+    /// Body bytes this row has taken off the network, including any it threw away. The number a person pays for, and
+    /// the one that makes "a resume asks only for what is left" something the row can show rather than something a
+    /// report claims: a row that restarted from zero carries a number close to the file, a continued one carries the
+    /// remainder. Counted where the bytes arrive, not where they are written.
+    /// </summary>
+    public long BytesFromServer
+    {
+        get => Interlocked.Read(ref _bytesFromServer);
+        set => Interlocked.Exchange(ref _bytesFromServer, value);
+    }
+
+    /// <summary>Called from the read loop, from several chunks at once.</summary>
+    public void CountFromServer(int bytes) => Interlocked.Add(ref _bytesFromServer, bytes);
+
     public long RecordedBytes { get; set; }
     public long ExpectedSize { get; set; }
     public long SizeTolerance { get; set; }
@@ -193,6 +209,11 @@ internal sealed class Job
     /// <summary>How far the server's length was from the page's listing, when it was outside the tolerance.</summary>
     public long SizeGap { get; set; }
     public int GateFails { get; set; }
+    /// <summary>
+    /// Readbacks of this row that came back different from what was written. One is a bad write; two in a row is a
+    /// place the app should stop writing to and say so, instead of offering the person the same press again.
+    /// </summary>
+    public int ReadbackFails { get; set; }
 
     public string PartPath { get; set; } = "";
     public string FinalPath { get; set; } = "";
@@ -449,6 +470,7 @@ internal sealed class Job
             StatusKey = StatusKey,
             TotalBytes = Total ?? 0,
             BytesDone = BytesDone,
+            BytesFromServer = BytesFromServer,
             SizeKnown = SizeKnown && Total is not null,
             BytesPerSecond = State == DownloadState.Running ? Speed : 0,
             TimeRemaining = eta,

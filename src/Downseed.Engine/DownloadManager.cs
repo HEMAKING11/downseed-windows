@@ -26,6 +26,13 @@ public sealed class DownloadManager : IDownloadEngine
     private const int PerHostConnections = 8;
     /// <summary>The most connections one file may be asked for, whatever the setting says.</summary>
     private const int MaxConnectionsPerFile = 4;
+
+    /// <summary>
+    /// Below this many bytes a served body is not the file a page was pointing at, whatever the page claimed. Fixed,
+    /// and deliberately not a fraction of the page's claim: a number taken from the claim makes the check stricter the
+    /// more the page lies.
+    /// </summary>
+    private const long AdvertisedSizeFloor = 256 * 1024;
     private const double StallVisible = 8.0;
     private const double StallTimeout = 120.0;
     /// <summary>How long an integrity read may run before it is treated as a stop rather than a check. A 4 GB file
@@ -959,10 +966,11 @@ public sealed class DownloadManager : IDownloadEngine
             {
                 // The bytes are still there, so say that the file could not be removed rather than pretending it
                 // was: the next run overwrites it from the start anyway.
-                job.SetNote("part_delete_failed", Arabic.Say("part_delete_failed", ("why", e.Message)));
+                job.SetNote("part_delete_failed", Arabic.Say("part_delete_failed", ("why", e.Message), ("folder", job.DestDir)));
                 job.NoteWhy = e.Message;
                 Notify(job);
-                return new RestartResult(false, "part_delete_failed", Arabic.Sentence("part_delete_failed"), false, e.GetType().Name);
+                return new RestartResult(false, "part_delete_failed",
+                    Arabic.Sentence("part_delete_failed", ("why", e.Message), ("folder", job.DestDir)), false, e.GetType().Name);
             }
             Diag(job, "retarget", "restart: started over, the bytes on the disk were removed");
             Notify(job);
@@ -1223,7 +1231,7 @@ public sealed class DownloadManager : IDownloadEngine
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             // Surfaced, not swallowed: the person can delete it, but only if he is told it is there.
-                job.SetNote("part_delete_failed", Arabic.Say("part_delete_failed", ("why", e.Message)));
+                job.SetNote("part_delete_failed", Arabic.Say("part_delete_failed", ("why", e.Message), ("folder", job.DestDir)));
                 job.NoteWhy = e.Message;
             Notify(job);
         }
@@ -1948,8 +1956,11 @@ public sealed class DownloadManager : IDownloadEngine
         long gap = Math.Abs(served.Value - job.ExpectedSize);
         if (gap <= job.SizeTolerance) return;
         job.SizeGap = gap;
-        long floor = Math.Min(1024 * 1024, job.ExpectedSize / 100);
-        if (served.Value < floor)
+        // The floor is absolute on purpose. It used to be derived from the page's own claim - min(1 MB, claim/100) -
+        // so the bigger the lie the higher the floor, and a page claiming 1.2 GB for a 900 KB trailer set a 12 MB
+        // floor that every real file under it failed. A page's number is a claim; this only catches a served length
+        // so small that no file could be meant, and the container check after the download has the final word.
+        if (served.Value < AdvertisedSizeFloor)
             throw new BadCopyException("wrong_file", Arabic.Sentence("wrong_file"));
     }
 
@@ -2201,6 +2212,9 @@ public sealed class DownloadManager : IDownloadEngine
                 }
                 if (n <= 0) break;
 
+                // What arrived, not what was kept: a byte that came over the wire and was thrown away was still paid
+                // for, and that is exactly the number a person wants when they ask what a restart cost them.
+                job.CountFromServer(n);
                 int usable = (int)Math.Min(n, chunk.Remaining);
                 var fault = WriteFault?.Invoke(job);
                 if (fault is not null) throw Classify(fault, job);
@@ -2426,19 +2440,69 @@ public sealed class DownloadManager : IDownloadEngine
         if (verdict.Verdict == IntegrityVerdict.Bad)
             throw new BadCopyException(verdict.ReasonCode, Sniff.ArabicCause(verdict.ReasonCode, verdict.Detail));
 
-        job.Integrity = verdict.Verdict == IntegrityVerdict.StructureOk
-            ? (hashed ? "structure_and_checksum_ok" : "structure_ok")
-            : "not_checked";
+        // An unknown container with every chunk's hash matched is not "not checked": the readback checked every byte
+        // against what was written, and a row that says otherwise hides the only evidence it has.
+        var overall = verdict.Verdict == IntegrityVerdict.StructureOk
+            ? IntegrityVerdict.StructureOk
+            : hashed ? IntegrityVerdict.ChecksumOk : IntegrityVerdict.NotChecked;
+        job.Integrity = overall switch
+        {
+            IntegrityVerdict.StructureOk => hashed ? "structure_and_checksum_ok" : "structure_ok",
+            IntegrityVerdict.ChecksumOk => "checksum_ok",
+            _ => "not_checked",
+        };
+
+        // What the file looks like from its two ends, logged and never shown to the person: the site ships mp4, mkv,
+        // avi and zip, and a signature that matches none of them is not a fault - the row stays Done and says nothing.
+        Diag(job, "signature", "head " + SignatureAt(path, fromEnd: false) + ", tail " + SignatureAt(path, fromEnd: true));
         if (verdict.Verdict == IntegrityVerdict.StructureOk) verified.Add("structure");
         if (hashed) verified.Add("readback");
         job.Verified = string.Join(",", verified);
     }
 
+    /// <summary>
+    /// The container a file's first or last bytes look like, for the log only. Four families is what the site serves;
+    /// anything else comes back as "unknown", which is an answer and not a problem.
+    /// </summary>
+    private static string SignatureAt(string path, bool fromEnd)
+    {
+        try
+        {
+            using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 16);
+            var head = new byte[16];
+            if (fromEnd)
+            {
+                if (fs.Length < head.Length) return "too_short";
+                fs.Seek(-head.Length, SeekOrigin.End);
+            }
+            int n = fs.Read(head, 0, head.Length);
+            if (n < 4) return "too_short";
+            if (head[0] == 0x1A && head[1] == 0x45 && head[2] == 0xDF && head[3] == 0xA3) return "mkv";
+            if (head[0] == 0x50 && head[1] == 0x4B && head[2] == 0x03 && head[3] == 0x04) return "zip";
+            if (head[0] == 0x52 && head[1] == 0x49 && head[2] == 0x46 && head[3] == 0x46) return "avi";
+            if (n >= 12 && head[4] == 0x66 && head[5] == 0x74 && head[6] == 0x79 && head[7] == 0x70) return "mp4";
+            if (n >= 8 && head[4] == 0x6D && head[5] == 0x6F && head[6] == 0x6F && head[7] == 0x76) return "mp4";
+            return "unknown";
+        }
+        catch (Exception)
+        {
+            return "unreadable";
+        }
+    }
+
     /// <summary>Read the assembled file once and compare each chunk with the hash kept while it was written.</summary>
-    private static async Task<bool?> ReadbackAsync(Job job, CancellationToken ct)
+    /// <summary>
+    /// A test hook for the readback. A disk that writes bytes back differently from what it took cannot be arranged on
+    /// a CI machine, and the row's ending for it - one failure, two, then a stop that points at the folder - is the
+    /// thing being proved: this runs where the readback runs.
+    /// </summary>
+    internal Action<Job>? BeforeReadback { get; set; }
+
+    private async Task<bool?> ReadbackAsync(Job job, CancellationToken ct)
     {
         List<Chunk> chunks;
         lock (job.Sync) chunks = job.Chunks.ToList();
+        BeforeReadback?.Invoke(job);
         await using var fs = new FileStream(job.PartPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 1 << 20, FileOptions.Asynchronous);
         var buffer = new byte[1 << 20];
         foreach (var chunk in chunks)
@@ -2741,9 +2805,27 @@ public sealed class DownloadManager : IDownloadEngine
             // 404 and 410 say the object is not there. A pasted link has nothing to refresh from, and a page link has
             // had its one fresh address: asking a third time changes nothing, so the row names it now. Other
             // statuses (403, 429, 5xx, drops) can be a bad minute and keep their bounded retries.
-            bool gone = e is RefusedException { Status: 404 or 410 }
-                        && (string.IsNullOrEmpty(job.PageUrl) || _resolver is null || job.LastGoneStatus != 0);
-            if (gone || job.ZeroByteAttempts >= 3)
+            // 404 and 410 say the object is not there, and the status is read from this failure as well as from the
+            // record: a first 404 that arrives with the refresh already spent left LastGoneStatus at zero, the page
+            // test below then said no, and a file that really is gone ended as the generic "three attempts, no byte"
+            // - which is also why the window never offered the other qualities.
+            int goneStatus = e is RefusedException { Status: 404 or 410 } goneNow ? goneNow.Status : 0;
+            bool pageRowWithResolver = !string.IsNullOrEmpty(job.PageUrl) && _resolver is not null;
+            // Only a refusal can say the file is gone. A page that offers no link is no-link, not a gone file, even
+            // when the address that got it there was a 404: the two are different answers and the window treats them
+            // differently.
+            // A 404/410 is the answer for this quality, whether or not the page has another link to offer: what the
+            // person needs to hear is "the file is not there at this quality, try another one", not a generic failure.
+            // A page that never had a link is a different thing and stays no-link: nothing said the file is gone.
+            bool gone = (e is RefusedException || e is NoLinkException)
+                        && (goneStatus != 0 || job.LastGoneStatus is 404 or 410)
+                        && (!pageRowWithResolver || job.Refreshes >= RetryLadder.MaxRefreshes || job.LastGoneStatus != 0);
+            // A refusal with a fresh link still available is not the end of the row: the zero-byte count used to end it
+            // here, before the refusal branch below could spend its next refresh, so a row that would have been given a
+            // third address died as "three attempts, no byte" and never reached the address that said 404.
+            bool canStillRefresh = pageRowWithResolver && job.Refreshes < RetryLadder.MaxRefreshes
+                                   && (e is RefusedException || e is NoLinkException);
+            if (!canStillRefresh && (gone || job.ZeroByteAttempts >= 3))
             {
                 // The sentence names what the server actually said, not the engine's own vocabulary: "HTTP 403"
                 // is something a person can act on, "refused_expired" is not.
@@ -2757,12 +2839,13 @@ public sealed class DownloadManager : IDownloadEngine
                 // narrow: a real 404/410 on a row that has an episode page and a resolver, after its one
                 // same-quality refresh was spent or handed back the same dead address. Pasted links, no-link,
                 // ordinary refusals, challenges and plain zero bytes never carry it.
-                bool pageRow = !string.IsNullOrEmpty(job.PageUrl) && _resolver is not null && job.LastGoneStatus != 0;
-                if (gone && pageRow && e is RefusedException goneRefusal)
+                bool pageRow = pageRowWithResolver && (goneStatus != 0 || job.LastGoneStatus != 0);
+                if (gone && pageRow)
                 {
+                    int finalStatus = goneStatus != 0 ? goneStatus : job.LastGoneStatus;
                     job.State = DownloadState.Failed;
                     job.NoteWhy = why;
-                    job.SetNote("file_gone_" + goneRefusal.Status);
+                    job.SetNote("file_gone_" + finalStatus);
                     job.UserPaused = false;
                     job.AutoAt = default;
                     job.RetryAt = default;
@@ -2781,9 +2864,43 @@ public sealed class DownloadManager : IDownloadEngine
         if (e is BadCopyException bad)
         {
             job.GateFails++;
+            // A readback that disagrees with what was written is not a copy the site sent wrong: it is the bytes as they
+            // landed, and the same press that fixes a bad download cannot fix a disk that writes them back differently.
+            // So it is counted. One is a bad write; the second says so and starts the file again without waiting for a
+            // press; the third stops the row and points at the folder, because that is the thing left to change.
+            if (bad.Code == "readback_mismatch")
+            {
+                job.ReadbackFails++;
+                if (job.ReadbackFails >= 3)
+                {
+                    job.State = DownloadState.Paused;
+                    job.FolderBlocked = true;
+                    job.UserPaused = false;
+                    job.AutoAt = default;
+                    job.RetryAt = default;
+                    job.SetNote("readback_failed_thrice", Arabic.Say("readback_failed_thrice", ("folder", job.DestDir)));
+                    job.NoteWhy = e.Why;
+                    Diag(job, "gave-up", "the readback disagreed with the bytes written three times; the folder is the suspect");
+                    Notify(job);
+                    SaveNow(flush: true);
+                    return;
+                }
+                var readbackCode = job.ReadbackFails == 1 ? "readback_mismatch" : "readback_failed_twice";
+                job.State = DownloadState.Paused;
+                job.NoteWhy = e.Why;
+                job.SetNote(readbackCode);
+                job.AutoAt = default;
+                job.UserPaused = false;
+                Diag(job, "gate", "readback disagreed with the bytes written, " + job.ReadbackFails + " time(s)");
+                Notify(job);
+                SaveNow(flush: true);
+                return;
+            }
             job.State = DownloadState.Paused;
+            // The cause and the folder stay on the job for the log; the sentence no longer carries them, so the row
+            // publishes no values for it. A value the sentence has no place for is a value a window cannot use.
             job.NoteWhy = e.Why;
-            job.SetNote("bad_copy_kept", Arabic.Say("bad_copy_kept", ("why", e.Why), ("folder", job.DestDir)));
+            job.SetNote("bad_copy_kept");
             job.AutoAt = default;
             job.UserPaused = false;
             Notify(job);
@@ -2977,8 +3094,19 @@ public sealed class DownloadManager : IDownloadEngine
                 SaveNow();
                 return;
             }
-            var pastedCode = string.IsNullOrEmpty(job.PageUrl) ? "refused_pasted" : "no_file";
-            job.SetNote(pastedCode);
+            // A page-bound row is not automatically a missing file. 403 is the site refusing the request - a block,
+            // a geo-refusal, a link that expired - and telling the person "there is no file at this link" sends them
+            // to look for the wrong thing. Only 404 and 410 mean the object is not there.
+            string finalCode;
+            if (e is RefusedException refusedLast)
+                finalCode = refusedLast.Status is 404 or 410
+                    ? "no_file"
+                    : string.IsNullOrEmpty(job.PageUrl)
+                        ? "refused_pasted"
+                        : job.LastRefusalCode > 0 ? "refused_expired" : "refused";
+            else
+                finalCode = string.IsNullOrEmpty(job.PageUrl) ? "refused_pasted" : "no_file";
+            job.SetNote(finalCode, Arabic.Say(finalCode, ("code", e.Why)));
             job.NoteWhy = e.Why;
             job.WaitingOn = Ladder.Link;
             // The long link ladder (2, 10, 30, 60 minutes) is for a file that was working. A link that has never

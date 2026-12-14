@@ -1,0 +1,316 @@
+using System.Diagnostics;
+using System.Net;
+using System.Net.Sockets;
+using System.Text.RegularExpressions;
+using Downseed.Engine;
+using Xunit;
+
+namespace Downseed.Engine.Tests;
+
+/// <summary>
+/// The two questions a person paying for bandwidth asks, answered with numbers from the wire rather than from the
+/// row's own opinion of itself:
+///
+/// 1. Does a transfer that stops and comes back ask only for what is left? The server counts the bytes it actually
+///    served, so a resume that quietly fetches the file again is visible as a total that is too big.
+/// 2. How fast is it, how long does it take to get there, and how many connections come back after a restart? The
+///    numbers are printed with a [perf] tag, because on a hosted runner a duration is a measurement and not a
+///    promise; the assertions are the invariants that must hold whatever the machine is doing.
+/// </summary>
+public sealed class ThroughputTests
+{
+    [Fact]
+    public async Task A_resumed_transfer_asks_the_server_only_for_what_is_left()
+    {
+        // 6 MB at 3 MB/s: long enough to stop in the middle, short enough to be a test rather than a download.
+        var body = TestMedia.Mp4(mediaBytes: 6 * 1024 * 1024);
+        await using var server = new FakeFileServer(body) { ThrottleBytesPerSecond = 3 * 1024 * 1024 };
+        var folder = TestFolders.New("throughput-resume");
+        var queue = Path.Combine(folder, "queue.json");
+
+        string id;
+        long held;
+        await using (var first = new DownloadManager(new EngineSettings { Folder = folder, QueueFile = queue }, queue))
+        {
+            await first.StartAsync();
+            var row = await first.AddAsync(new DownloadRequest { Url = server.UrlFor("film.mp4"), Title = "film.mp4", Folder = folder });
+            id = row.Id;
+            var running = await WaitFor(first, id, r => r.BytesDone >= 1 * 1024 * 1024 && r.State == DownloadState.Running, 90);
+            await first.PauseAsync(id);
+            var paused = await WaitFor(first, id, r => r.State == DownloadState.Paused, 30);
+            held = paused.BytesDone > 0 ? paused.BytesDone : running.BytesDone;
+            await first.ShutdownAsync();
+        }
+        Assert.True(held > 0, "nothing was downloaded before the stop, so this proves nothing");
+
+        // What the server had already sent by the time the row stopped is not the measurement; the second phase is.
+        long servedBefore = Interlocked.Read(ref server.ServedBytes);
+        server.ResetPeak();
+        int rangesBefore;
+        lock (server.RangeHeaders) rangesBefore = server.RangeHeaders.Count;
+
+        await using var second = new DownloadManager(new EngineSettings { Folder = folder, QueueFile = queue }, queue);
+        await second.StartAsync();
+        await WaitFor(second, id, r => r.State == DownloadState.Paused, 30);
+        await second.ResumeAsync(id);
+        var done = await WaitFor(second, id, r => r.State is DownloadState.Done or DownloadState.Failed, 180);
+
+        Assert.Equal(DownloadState.Done, done.State);
+        long servedSecond = Interlocked.Read(ref server.ServedBytes) - servedBefore;
+        long remaining = body.Length - held;
+
+        // The claim the person is paying for: the resumed run asks for the rest, not the file.
+        Assert.True(servedSecond < body.Length,
+            $"the resumed run served {servedSecond} bytes of a {body.Length}-byte file after {held} were already on the"
+            + " disk: that is a restart from zero, not a continuation");
+        Assert.True(servedSecond <= remaining + 512 * 1024,
+            $"the resumed run served {servedSecond} bytes for the {remaining} it was missing after {held} were held"
+            + $" (file {body.Length}); more than the remainder plus one block means bytes were fetched twice");
+
+        // The connections came back: the server saw more than one request at once in the second phase.
+        int ranges;
+        lock (server.RangeHeaders) ranges = server.RangeHeaders.Count - rangesBefore;
+        int peak = server.PeakActive;
+        Console.WriteLine($"[perf] resume: file {body.Length}, held {held}, missing {remaining}, served on resume"
+            + $" {servedSecond} ({100.0 * servedSecond / body.Length:0.0}% of the file), {ranges} range requests,"
+            + $" peak connections {peak}");
+        Assert.True(peak >= 2, $"only {peak} connection(s) were open at once after the resume: the plan did not come back");
+
+        // The same proof, on the row this time: the number the window can show the person. A continued row carries
+        // roughly what was missing; a restart from zero carries the whole file.
+        Console.WriteLine($"[perf] resume (row): bytesFromServer {done.BytesFromServer}, bytesDone {done.BytesDone},"
+            + $" file {body.Length}");
+        Assert.True(done.BytesFromServer <= remaining + 512 * 1024,
+            $"the row says it took {done.BytesFromServer} bytes off the network for a {remaining}-byte remainder");
+        Assert.True(done.BytesFromServer >= remaining - 512 * 1024,
+            $"the row says it took only {done.BytesFromServer} bytes off the network but {remaining} were missing");
+
+        var landed = await File.ReadAllBytesAsync(done.FinalPath);
+        Assert.Equal(body.Length, landed.Length);
+        Assert.Equal(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(body)),
+                     Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(landed)));
+    }
+
+    [Fact]
+    public async Task A_large_file_downloads_and_the_speed_is_measured()
+    {
+        // A gigabyte unless the machine is small: DOWNSEED_PERF_BYTES overrides it, so the same test can be run here
+        // in seconds and on the runner at full size.
+        long size = long.TryParse(Environment.GetEnvironmentVariable("DOWNSEED_PERF_BYTES"), out var asked) && asked > 0
+            ? asked
+            : 1024L * 1024 * 1024;
+        await using var server = new RangeStreamingServer(size);
+        var folder = TestFolders.New("throughput-large");
+        var queue = Path.Combine(folder, "queue.json");
+        await using var manager = new DownloadManager(new EngineSettings { Folder = folder, QueueFile = queue }, queue);
+
+        await manager.StartAsync();
+        var row = await manager.AddAsync(new DownloadRequest { Url = server.UrlFor("film.bin"), Title = "film.bin", Folder = folder });
+
+        // Sampled here on a fixed cadence rather than from the row's change events: the engine reports when it has
+        // something to say, and a rate divided by the gap between two reports is not a rate.
+        var samples = new List<(double Seconds, long Bytes)>();
+        var clock = Stopwatch.StartNew();
+        using var sampling = new CancellationTokenSource();
+        var sampler = Task.Run(async () =>
+        {
+            while (!sampling.IsCancellationRequested)
+            {
+                // The server's own count of body bytes, not the row's: the row recounts its progress in bursts, and a
+                // rate taken across a burst is a number about the recount, not about the link.
+                lock (samples) samples.Add((clock.Elapsed.TotalSeconds, Interlocked.Read(ref server.BodyBytesServed)));
+                try { await Task.Delay(100, sampling.Token).ConfigureAwait(false); } catch (OperationCanceledException) { return; }
+            }
+        });
+        var done = await WaitFor(manager, row.Id, r => r.State is DownloadState.Done or DownloadState.Failed, 600);
+        clock.Stop();
+        sampling.Cancel();
+        try { await sampler.ConfigureAwait(false); } catch (OperationCanceledException) { }
+
+        Assert.Equal(DownloadState.Done, done.State);
+        Assert.Equal(size, new FileInfo(done.FinalPath).Length);
+
+        // The ramp, measured so that it does not depend on how the samples happen to fall: the time the first tenth of
+        // the file took, against the tenth of the total time a transfer already at speed would have needed. A transfer
+        // that starts at full speed scores zero; one that spends a second climbing scores a second. A rate taken
+        // between two samples is not used for this, because the row and the server both report in bursts.
+        var curve = new List<(double Seconds, long Bytes)>();
+        lock (samples) curve = samples.ToList();
+        Assert.True(curve.Count > 2, "the transfer was too short to sample");
+        double seconds = clock.Elapsed.TotalSeconds;
+        double transferSeconds = curve[^1].Seconds;
+        long total = curve[^1].Bytes;
+        double t10 = curve.First(p => p.Bytes >= total / 10).Seconds;
+        double rampCost = t10 - transferSeconds / 10.0;
+
+        Console.WriteLine($"[perf] large file: {total / (1024.0 * 1024):0} MiB served in {transferSeconds:0.00}s"
+            + $" = {total / transferSeconds / (1024 * 1024):0.0} MiB/s, ramp: first 10% took {t10:0.00}s"
+            + $" (cost {rampCost:0.00}s over a transfer already at speed), row settled at {seconds:0.00}s"
+            + $" (verify+commit {seconds - transferSeconds:0.00}s), {server.Requests} requests,"
+            + $" peak connections {server.PeakActive}, body bytes served {Interlocked.Read(ref server.BodyBytesServed)}");
+
+        // The invariants, whatever the machine's speed: it was segmented, the server sent the file and not more, and
+        // the connections it used were more than one.
+        // What must hold: the plan segmented the file (more than one range request), the engine never opened more
+        // connections at once than the host cap allows, and the server sent the file and not a byte more. How many
+        // connections it actually used is a measurement, not an assertion: on a warm loopback one connection can
+        // saturate the link, and the policy is allowed to say so.
+        Assert.True(server.Requests > 1, "the file was fetched on one connection: the plan did not segment it");
+        Assert.True(server.PeakActive >= 1 && server.PeakActive <= 6,
+            $"the engine had {server.PeakActive} connections open at once, outside 1..6");
+        Assert.Equal(size, Interlocked.Read(ref server.BodyBytesServed));
+    }
+
+    private static async Task<DownloadRow> WaitFor(DownloadManager manager, string id, Func<DownloadRow, bool> match, int seconds)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(seconds);
+        DownloadRow? last = null;
+        while (DateTime.UtcNow < deadline)
+        {
+            last = manager.Get(id);
+            if (last is not null && match(last)) return last;
+            await Task.Delay(25);
+        }
+        throw new TimeoutException("the row never reached the expected state: " + (last?.StatusKey ?? "missing")
+                                   + " reason=" + (last?.ReasonCode ?? "-") + " bytes=" + (last?.BytesDone ?? 0));
+    }
+}
+
+/// <summary>
+/// A server that serves a file of any size without holding it in memory: every byte is generated from its own offset,
+/// so a gigabyte costs a megabyte of buffer and the number measured belongs to the transfer rather than to the test.
+/// Ranges are answered properly, because the point is to measure the engine's own connection plan, not one socket.
+/// </summary>
+internal sealed class RangeStreamingServer : IAsyncDisposable
+{
+    private readonly HttpListener _listener = new();
+    private readonly CancellationTokenSource _cts = new();
+    private readonly Task? _loop;
+    private readonly long _size;
+    private static readonly byte[] Pattern = BuildPattern();
+    private int _active;
+    private int _peakActive;
+
+    public RangeStreamingServer(long size)
+    {
+        _size = size;
+        int port = FreePort();
+        Prefix = "http://127.0.0.1:" + port + "/";
+        _listener.Prefixes.Add(Prefix);
+        _listener.Start();
+        _loop = Task.Run(() => LoopAsync(_cts.Token));
+    }
+
+    public string Prefix { get; }
+    public string UrlFor(string name) => Prefix + name;
+    public long BodyBytesServed;
+    public int Requests;
+    public int PeakActive => Volatile.Read(ref _peakActive);
+
+    private static byte[] BuildPattern()
+    {
+        var pattern = new byte[1024 * 1024];
+        for (int i = 0; i < pattern.Length; i++) pattern[i] = (byte)((i * 31 + 7) % 251);
+        return pattern;
+    }
+
+    private static int FreePort()
+    {
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        int port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        listener.Stop();
+        return port;
+    }
+
+    private async Task LoopAsync(CancellationToken ct)
+    {
+        while (!ct.IsCancellationRequested)
+        {
+            HttpListenerContext context;
+            try { context = await _listener.GetContextAsync().ConfigureAwait(false); }
+            catch (Exception) { return; }
+            _ = Task.Run(() => HandleAsync(context), CancellationToken.None);
+        }
+    }
+
+    private async Task HandleAsync(HttpListenerContext context)
+    {
+        int active = Interlocked.Increment(ref _active);
+        int peak;
+        while (active > (peak = Volatile.Read(ref _peakActive))
+               && Interlocked.CompareExchange(ref _peakActive, active, peak) != peak) { }
+        try
+        {
+            var request = context.Request;
+            var response = context.Response;
+            Interlocked.Increment(ref Requests);
+            var match = Regex.Match(request.Headers["Range"] ?? "", @"bytes=(\d+)-(\d*)");
+            long start = 0;
+            long end = _size - 1;
+            if (match.Success)
+            {
+                start = long.Parse(match.Groups[1].Value);
+                if (match.Groups[2].Value.Length > 0) end = Math.Min(long.Parse(match.Groups[2].Value), _size - 1);
+                if (start == 0 && end == 0)
+                {
+                    // The probe: one byte, answered honestly. Declaring the whole file's length and then closing
+                    // without writing it is a response that lies about its own length, and the engine is right to
+                    // read that as a dead connection - the first version of this server did exactly that and the
+                    // transfer spent two seconds waiting for a body that was never coming.
+                    response.StatusCode = 206;
+                    response.AddHeader("Content-Range", "bytes 0-0/" + _size);
+                    response.AddHeader("Accept-Ranges", "bytes");
+                    response.AddHeader("ETag", "\"stream-1\"");
+                    response.ContentLength64 = 1;
+                    response.OutputStream.WriteByte(Pattern[0]);
+                    response.Close();
+                    return;
+                }
+                response.StatusCode = 206;
+                response.AddHeader("Content-Range", "bytes " + start + "-" + end + "/" + _size);
+            }
+            else
+            {
+                response.StatusCode = 200;
+            }
+            response.ContentLength64 = end - start + 1;
+            response.AddHeader("Accept-Ranges", "bytes");
+            response.AddHeader("ETag", "\"stream-1\"");
+            response.ContentType = "application/octet-stream";
+
+            const int block = 64 * 1024;
+            long at = start;
+            while (at <= end)
+            {
+                int n = (int)Math.Min(block, end - at + 1);
+                int offset = (int)(at % Pattern.Length);
+                if (offset + n > Pattern.Length) n = Pattern.Length - offset;
+                await response.OutputStream.WriteAsync(Pattern.AsMemory(offset, n)).ConfigureAwait(false);
+                Interlocked.Add(ref BodyBytesServed, n);
+                at += n;
+            }
+            response.Close();
+        }
+        catch (Exception)
+        {
+            try { context.Response.Abort(); } catch { /* the client went away */ }
+        }
+        finally
+        {
+            Interlocked.Decrement(ref _active);
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _cts.Cancel();
+        try { _listener.Stop(); } catch { }
+        try { _listener.Close(); } catch { }
+        if (_loop is not null)
+        {
+            try { await _loop.ConfigureAwait(false); } catch { }
+        }
+        _cts.Dispose();
+    }
+}

@@ -423,10 +423,34 @@ public sealed class DiagnosticsTests
     }
 
     [Fact]
-    public async Task Gone_code_is_never_emitted_when_the_page_has_no_link()
+    public async Task Gone_code_is_emitted_when_the_link_404s_even_if_the_page_has_no_other()
     {
-        // 404, then the page offers nothing: that is no-link, not a gone file.
+        // The rule changed, and this test changed with it. The CDN answered 404 for this quality; whether the page has
+        // another address is a separate question. What the person needs is "the file is not there at this quality, try
+        // another one", and the window reads that from the gone code - so the code is written even when the page
+        // offers nothing else.
         var ended = await RunGone(404, _ => new ScriptedResolver(), page: true);
+        Assert.Equal("file_gone_404", ended.ReasonCode);
+        Assert.Equal(404, ended.HttpStatus);
+    }
+
+    [Fact]
+    public async Task Gone_code_is_never_emitted_for_a_page_that_never_had_a_link()
+    {
+        // Nothing ever said the file is gone: the page carries no link for this quality. That is no-link, and the row
+        // must not claim a 404 that no server gave.
+        var body = TestMedia.Mp4(mediaBytes: 64 * 1024);
+        await using var server = new FakeFileServer(body);
+        var folder = NewFolder();
+        var queue = Path.Combine(folder, "queue.json");
+        await using var manager = new DownloadManager(new EngineSettings { Folder = folder, QueueFile = queue }, queue);
+        manager.SetLinkResolver(new ScriptedResolver());
+        await manager.StartAsync();
+        var row = await manager.AddAsync(new DownloadRequest
+        {
+            Url = server.UrlFor("q.mp4"), PageUrl = server.UrlFor("page/ep"), Quality = "720p", Title = "q", Folder = folder,
+        });
+        var ended = await WaitFor(manager, row.Id, r => r.State is DownloadState.Failed or DownloadState.Paused or DownloadState.Done, 90);
         Assert.DoesNotContain("file_gone", ended.ReasonCode);
         Assert.Equal(0, ended.HttpStatus);
     }

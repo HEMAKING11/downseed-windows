@@ -61,10 +61,10 @@ public sealed class NoteValuesTests
         var stopped = await WaitFor(manager, row.Id, r => r.State is DownloadState.Paused or DownloadState.Failed, 60);
 
         Assert.Equal("bad_copy_kept", stopped.ReasonCode);
-        Assert.True(stopped.NoteValues.ContainsKey("folder"), "no folder value: " + string.Join(",", stopped.NoteValues.Keys));
-        Assert.Equal(folder, stopped.NoteValues["folder"]);
-        Assert.True(stopped.NoteValues.ContainsKey("why") && stopped.NoteValues["why"].Length > 0, "no cause value");
-        Assert.Contains(stopped.NoteValues["why"], stopped.ReasonArabic);
+        // This sentence carries no placeholders any more: the cause and the folder stay on the job for the log, and the
+        // row publishes nothing for it. A value the sentence has no place for is a value a window cannot use.
+        Assert.Empty(stopped.NoteValues);
+        Assert.False(string.IsNullOrEmpty(stopped.ReasonArabic));
     }
 
     [Fact]
