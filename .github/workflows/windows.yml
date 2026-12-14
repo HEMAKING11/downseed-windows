@@ -241,7 +241,10 @@ jobs:
     # A build to try and nothing else: no live site, no screens, no registry, no release. The zip is what a person
     # unzips and runs.
     needs: gates
-    if: ${{ inputs.mode == 'package' }}
+    # It runs on a full build too. A package gate that only runs when someone remembers to ask is a gate nobody
+    # has passed: it was skipped by condition on every dispatch today, and the installer was never proven on the
+    # build anyone would actually ship. It installs, runs, and uninstalls for real, and fails on anything left behind.
+    if: ${{ inputs.mode == 'package' || inputs.mode == '' }}
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
