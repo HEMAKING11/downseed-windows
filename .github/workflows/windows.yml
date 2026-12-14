@@ -326,9 +326,9 @@ jobs:
             Write-Host ("harness: {0} TLS-side complaints" -f $bad)
           }
           $diag = Get-ChildItem -Path (Join-Path $env:GITHUB_WORKSPACE 'shots\design') -Filter *.log -ErrorAction SilentlyContinue
-          foreach ($file in $diag) {
-            Get-Content $file.FullName | Select-String -Pattern '^shots: (home feed|chips|ctrlK)' | ForEach-Object { Write-Host $_.Line }
-          }
+          $notes = Join-Path $env:GITHUB_WORKSPACE 'shots\design\shots-notes.txt'
+          if (Test-Path $notes) { Get-Content $notes | ForEach-Object { Write-Host $_ } }
+          else { Write-Host 'shots: no notes file was written' }
 
       - name: The caption says what those two frames are
         # On the image, not only in a message: anyone who finds the frame later, with nothing attached, has to be
@@ -339,6 +339,12 @@ jobs:
           Add-Type -AssemblyName System.Drawing
           $dir = Join-Path $env:GITHUB_WORKSPACE 'shots\design'
           $caption = "Saved answer: the site's own page of 2026-12-14, served locally by the harness - not a live site"
+          # Only when a page actually arrived. The first version of this step stamped the caption on a frame that was
+          # showing the connection error, which is a caption telling the reader the opposite of what the picture says.
+          if (-not (Test-Path (Join-Path $dir 'page-arrived.txt'))) {
+            Write-Host 'no page arrived on this run, so no caption is stamped: the frames say what they say'
+            exit 0
+          }
           foreach ($name in @('14-home-feed.png','14b-chips-before.png','14c-chips-after.png')) {
             $path = Join-Path $dir $name
             if (-not (Test-Path $path)) { Write-Host ("no {0} to caption" -f $name); continue }

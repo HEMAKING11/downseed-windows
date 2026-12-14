@@ -4432,9 +4432,17 @@ public sealed partial class ShellView : UserControl
             await Task.Delay(7000);
             await CaptureAsync(Path.Combine(dir, "14-home-feed.png"));
             var (homePane, _) = ScreenFor("home");
-            Diag.Log("shots: home feed rows=" + homePane.Rows.Count
-                     + " cards=" + homePane.Rows.Sum(r => r.Count)
-                     + " answered=" + (homePane.Url.Length > 0));
+            // A line of its own, in its own file, because the log rotates: what the page request did is the one
+            // thing a still cannot say, and it must survive to the end of the run. And a marker file, because the
+            // caption stamped on the frame may only claim a saved answer when a page actually arrived - a caption
+            // over an error state is the frame lying about itself.
+            var answered = homePane.Rows.Count > 0;
+            var note = "home feed rows=" + homePane.Rows.Count
+                       + " cards=" + homePane.Rows.Sum(r => r.Count)
+                       + " answered=" + (homePane.Url.Length > 0)
+                       + " reason=" + homePane.ReasonCode + Environment.NewLine;
+            File.AppendAllText(Path.Combine(dir, "shots-notes.txt"), note);
+            if (answered) File.WriteAllText(Path.Combine(dir, "page-arrived.txt"), "yes");
         }
         catch (Exception ex)
         {
@@ -4460,14 +4468,16 @@ public sealed partial class ShellView : UserControl
                 var before = row.Rows.Count > 0 ? row.Rows[0].Title : "";
                 await CaptureAsync(Path.Combine(dir, "14b-chips-before.png"));
                 var how = homeView.PressChip(row.Title, pick.Label);
-                Diag.Log("shots: chips press=" + how + " choice=" + pick.Label + " cards before=" + row.Rows.Count);
+                File.AppendAllText(Path.Combine(dir, "shots-notes.txt"),
+                    "chips press=" + how + " choice=" + pick.Label + " cards before=" + row.Rows.Count + Environment.NewLine);
                 for (var wait = 0; wait < 40 && homePane.Busy; wait++) await Task.Delay(500);
                 await Task.Delay(1200);
                 var after = homePane.Rows.FirstOrDefault(r => r.Title == row.Title);
-                Diag.Log("shots: chips after cards=" + (after?.Rows.Count ?? -1)
+                File.AppendAllText(Path.Combine(dir, "shots-notes.txt"), "chips after cards=" + (after?.Rows.Count ?? -1)
                          + " chosen=" + (after?.ChosenLabel ?? "")
                          + " first=" + (after is { Rows.Count: > 0 } ? after.Rows[0].Title : "")
-                         + " changed=" + (after is not null && before.Length > 0 && (after.Rows.Count == 0 || after.Rows[0].Title != before)));
+                         + " changed=" + (after is not null && before.Length > 0 && (after.Rows.Count == 0 || after.Rows[0].Title != before))
+                         + Environment.NewLine);
                 await CaptureAsync(Path.Combine(dir, "14c-chips-after.png"));
             }
         }
@@ -4485,7 +4495,8 @@ public sealed partial class ShellView : UserControl
             await Task.Delay(300);
             Native.SendCtrlK();
             await Task.Delay(700);
-            Diag.Log("shots: ctrlK focus=" + SearchBox.FocusState + " dest=" + _dest);
+            File.AppendAllText(Path.Combine(dir, "shots-notes.txt"),
+                "ctrlK focus=" + SearchBox.FocusState + " dest=" + _dest + Environment.NewLine);
             await CaptureAsync(Path.Combine(dir, "15-search-ctrlk.png"));
         }
         catch (Exception ex)
