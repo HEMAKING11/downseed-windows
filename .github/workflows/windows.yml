@@ -703,6 +703,18 @@ jobs:
             $h2 = Invoke-WebRequest -Uri 'https://myseed.tv/' -UseBasicParsing -TimeoutSec 30 -HttpVersion 2.0
             Write-Host ("control: http/2.0 answered status={0} bytes={1}" -f $h2.StatusCode, $h2.RawContentLength)
           } catch { Write-Host ("control: http/2.0 failed {0}" -f $_.Exception.GetType().Name) }
+          # The decisive test: send the app's own header set from PowerShell, and see whether PowerShell then also
+          # gets one byte. If it does, the header set is the culprit and it is in our hands; if PowerShell still gets
+          # the page with our headers, it is the protocol or the TLS fingerprint and the headers are innocent.
+          $ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
+          try {
+            $replay = Invoke-WebRequest -Uri 'https://myseed.tv/' -UseBasicParsing -TimeoutSec 30 -UserAgent $ua -MaximumRedirection 5 `
+              -Headers @{ 'Accept' = 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8'; 'Accept-Language' = 'ar,en;q=0.8'; 'Accept-Encoding' = 'gzip, deflate, br' }
+            Write-Host ("control: the app's own headers from PowerShell answered status={0} bytes={1}" -f $replay.StatusCode, $replay.RawContentLength)
+          } catch {
+            $st = if ($_.Exception.Response) { [int]$_.Exception.Response.StatusCode } else { 0 }
+            Write-Host ("control: the app's own headers from PowerShell failed status={0} {1}" -f $st, $_.Exception.GetType().Name)
+          }
           # And the same control one hop in, on the page the app must read to find a file: the same fields the app
           # prints for its own page requests - status and body length - so the two lines can be compared directly.
           try {

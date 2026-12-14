@@ -162,6 +162,13 @@ public sealed class SiteHttp : ISiteHttp, IDisposable
         // a referer was sent, as a length.
         var trace = request.RequestUri;
         var refererLength = request.Headers.Referrer?.ToString().Length ?? 0;
+        // What we claim, as a fingerprint and never as a value: an encoding we ask for and the server will not give
+        // is an empty body with a 200 on it, and the language and user agent are how a wrapper decides who is asking.
+        static string Fingerprint(string? value) => string.IsNullOrEmpty(value) ? "none" : value.Replace(" ", "");
+        var acceptEncoding = Fingerprint(request.Headers.AcceptEncoding.ToString());
+        var acceptLanguage = Fingerprint(request.Headers.AcceptLanguage.ToString());
+        var agent = request.Headers.UserAgent.ToString();
+        var agentHead = agent.Length > 24 ? agent[..24].Replace(" ", "") : agent.Replace(" ", "");
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
         HttpResponseMessage response;
         try
@@ -184,6 +191,7 @@ public sealed class SiteHttp : ISiteHttp, IDisposable
         }
         Downseed.Engine.WireTrace.Line("wire req=page scheme=" + (trace?.Scheme ?? "") + " host=" + (trace?.Host ?? "")
             + " tls=ok status=" + (int)response.StatusCode + " http=" + response.Version.ToString()
+            + " ae=" + acceptEncoding + " al=" + acceptLanguage + " ua=" + agentHead
             + " referer=" + (refererLength > 0 ? "yes" : "no") + " range=no ttfb="
             + (long)System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds + "ms");
 
@@ -364,8 +372,17 @@ public sealed class Fetcher
         // answer was, and whether this app judged it a challenge. A refusal with no HTTP status anywhere in the trace
         // is either the site's bot protection or this detector misfiring, and only these two numbers tell them apart.
         if (Uri.TryCreate(r.Url, UriKind.Absolute, out var seen))
+        {
+            // What the body actually is when it is tiny: a newline, a space and a NUL read the same in a length and
+            // are three different answers. And the encodings the server chose, because an answer we asked for in an
+            // encoding it would not give us is an empty body with a 200 on it.
+            var firstByte = r.Body.Length is > 0 and <= 4 ? " byte=0x" + ((int)r.Body[0]).ToString("X2") : "";
+            var contentEncoding = r.Headers.TryGetValue("content-encoding", out var ce) ? ce : "none";
+            var transferEncoding = r.Headers.TryGetValue("transfer-encoding", out var te) ? te : "none";
             Downseed.Engine.WireTrace.Line("wire page-read host=" + seen.Host + " status=" + r.Status
-                + " len=" + r.Body.Length + " challenge=" + (ChallengeEvidence(r) is { Length: > 0 } why ? why : "no"));
+                + " len=" + r.Body.Length + firstByte + " ce=" + contentEncoding + " te=" + transferEncoding
+                + " challenge=" + (ChallengeEvidence(r) is { Length: > 0 } why ? why : "no"));
+        }
         if (LooksLikeChallenge(r)) throw new SiteHttpException("anti-bot challenge", SiteFailureKind.Refused, challenged: true);
         if (r.Truncated) throw new SiteHttpException("page over the body cap", SiteFailureKind.MarkupChanged);
         var unreadable = UnreadableAnswer(r);
