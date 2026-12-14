@@ -54,9 +54,11 @@ internal static class Look
     /// is what a card shows while its artwork has not arrived - or cannot arrive on a host this box cannot reach - so
     /// a missing poster reads as a picture on its way rather than as a hole in the row.
     /// </summary>
-    public static Button Card(SearchHitRow hit, Action<string> open, Action<Border, string> loadPoster)
+    public static Button Card(SearchHitRow hit, Action<string> open, Action<Border, string> loadPoster, double width = 0)
     {
-        var box = new StackPanel { Spacing = 4, Width = CardWidth };
+        var cardWidth = width > 0 ? width : CardWidth;
+        var posterHeight = Math.Round(cardWidth * PosterHeight / CardWidth);
+        var box = new StackPanel { Spacing = 4, Width = cardWidth };
         var plate = new Grid();
         plate.Children.Add(new TextBlock
         {
@@ -71,8 +73,8 @@ internal static class Look
         plate.Children.Add(new Image { Stretch = Stretch.UniformToFill });
         var poster = new Border
         {
-            Width = CardWidth,
-            Height = PosterHeight,
+            Width = cardWidth,
+            Height = posterHeight,
             CornerRadius = new CornerRadius(6),
             Background = (Brush)Application.Current.Resources["SurfaceHover"],
             Child = plate,

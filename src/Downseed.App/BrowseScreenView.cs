@@ -31,6 +31,11 @@ public sealed class BrowseScreenView : UserControl
     private readonly Button _more = new() { Visibility = Visibility.Collapsed };
     private readonly Button _back = new();
     private readonly Dictionary<string, UIElement> _rowBlocks = new(StringComparer.Ordinal);
+    // Every card drawn in a row track, with the width the row is currently fitted to. The eighth card was being cut
+    // off at 1366 because a card was a fixed 132 and eight of them plus their gaps are wider than the space the rows
+    // have: the row now takes a whole number of cards and every card takes an equal share of what is left over.
+    private readonly List<(StackPanel Box, Border Poster)> _cards = new();
+    private double _cardFit;
 
     private Text _text;
 
@@ -84,6 +89,8 @@ public sealed class BrowseScreenView : UserControl
         body.Children.Add(_more);
         _scroll.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
         _scroll.Content = body;
+        // The usable width is only known once the row area has been laid out, and it changes when the window does.
+        _scroll.SizeChanged += (_, _) => FitCards();
         Grid.SetRow(_scroll, 2);
         root.Children.Add(_scroll);
 
@@ -102,12 +109,14 @@ public sealed class BrowseScreenView : UserControl
 
         _rows.Children.Clear();
         _rowBlocks.Clear();
+        _cards.Clear();
         foreach (var row in _pane.Rows)
         {
             var block = Row(row);
             _rowBlocks[row.Title] = block;
             _rows.Children.Add(block);
         }
+        FitCards();
     }
 
     /// <summary>
@@ -308,7 +317,39 @@ public sealed class BrowseScreenView : UserControl
     }
 
     /// <summary>The one card, drawn by the one place that draws cards.</summary>
-    private Button Card(SearchHitRow card) => Look.Card(card, url => CardOpened?.Invoke(this, url), LoadPoster);
+    private Button Card(SearchHitRow card)
+    {
+        var button = Look.Card(card, url => CardOpened?.Invoke(this, url), LoadPoster, _cardFit);
+        if (button.Content is StackPanel box)
+        {
+            var poster = box.Children.OfType<Border>().FirstOrDefault();
+            if (poster is not null) _cards.Add((box, poster));
+        }
+        return button;
+    }
+
+    /// <summary>
+    /// Cards take their width from the row's usable width, not from a fixed 132. A whole number of cards fits the
+    /// viewport and each takes an equal share of the slack, so no card is ever half cut off at the right edge - which
+    /// is what the eighth card was at 1366.
+    /// </summary>
+    private void FitCards()
+    {
+        var usable = _scroll.ActualWidth;
+        if (usable <= 0 || _cards.Count == 0) return;
+        const double gap = 10;
+        var fit = Math.Max(1, (int)Math.Floor((usable + gap) / (Look.CardWidth + gap)));
+        var width = Math.Floor((usable - (fit - 1) * gap) / fit);
+        if (Math.Abs(width - _cardFit) < 0.5 && _cardFit > 0) return;
+        _cardFit = width;
+        var height = Math.Round(width * Look.PosterHeight / Look.CardWidth);
+        foreach (var (box, poster) in _cards)
+        {
+            box.Width = width;
+            poster.Width = width;
+            poster.Height = height;
+        }
+    }
 
     private void LoadPoster(Border holder, string url) => _ = LoadPosterAsync(holder, url);
 
