@@ -1,4 +1,4 @@
-using System.ComponentModel;
+﻿using System.ComponentModel;
 using Downseed.Site;
 
 namespace Downseed.Core;
@@ -84,7 +84,8 @@ public sealed class SearchPane : INotifyPropertyChanged
     public bool HasMore { get; private set; }
 
     /// <summary>The sentence for <see cref="SearchPhase.Refused"/> and <see cref="SearchPhase.Failed"/>, else "".</summary>
-    public string Message { get; private set; } = "";
+    /// <summary>The catalogue key for a failure, never a message: the words belong to the catalogue.</summary>
+    public string ReasonCode { get; private set; } = SiteReason.None;
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -99,7 +100,7 @@ public sealed class SearchPane : INotifyPropertyChanged
             _tabs.Clear();
             _page = null;
             HasMore = false;
-            Message = "";
+            ReasonCode = SiteReason.None;
             Phase = SearchPhase.Idle;
             Busy = false;
             RaiseAll();
@@ -111,7 +112,7 @@ public sealed class SearchPane : INotifyPropertyChanged
         Query = text;
         Busy = true;
         Phase = SearchPhase.Searching;
-        Message = "";
+        ReasonCode = SiteReason.None;
         HasMore = false;
         _page = null;
         _results.Clear();
@@ -133,7 +134,7 @@ public sealed class SearchPane : INotifyPropertyChanged
         {
             if (gen != _generation) return;
             Phase = SearchPhase.Failed;
-            Message = ex.GetType().Name;
+            ReasonCode = SiteReason.Network;
         }
         finally
         {
@@ -162,7 +163,7 @@ public sealed class SearchPane : INotifyPropertyChanged
         catch (Exception ex)
         {
             if (gen != _generation) return;
-            Message = ex.GetType().Name;
+            ReasonCode = SiteReason.Network;
         }
         finally
         {
@@ -209,7 +210,7 @@ public sealed class SearchPane : INotifyPropertyChanged
         if (outcome is null || !outcome.Ok || outcome.Result is null)
         {
             Phase = outcome?.Kind == SiteFailureKind.Refused ? SearchPhase.Refused : SearchPhase.Failed;
-            Message = outcome?.Message.Length > 0 == true ? outcome!.Message : "the search did not answer";
+            ReasonCode = outcome is null ? SiteReason.Network : SiteReason.For(outcome.Kind);
             if (!append)
             {
                 _results.Clear();
@@ -227,7 +228,7 @@ public sealed class SearchPane : INotifyPropertyChanged
         _tabs.AddRange(page.Tabs.Select(SearchTabRow.Of));
         ActiveType = page.ActiveType;
         HasMore = page.MayHaveMore;
-        Message = "";
+        ReasonCode = SiteReason.None;
         Phase = _results.Count == 0 ? SearchPhase.NoResults : SearchPhase.Results;
         _page = outcome;
     }
@@ -237,7 +238,7 @@ public sealed class SearchPane : INotifyPropertyChanged
         foreach (var name in new[]
                  {
                      nameof(Query), nameof(Phase), nameof(Busy), nameof(Results), nameof(Tabs),
-                     nameof(ActiveType), nameof(HasMore), nameof(Message),
+                     nameof(ActiveType), nameof(HasMore), nameof(ReasonCode),
                  })
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
     }

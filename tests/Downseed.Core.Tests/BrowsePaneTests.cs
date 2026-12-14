@@ -1,4 +1,4 @@
-using Downseed.Site;
+﻿using Downseed.Site;
 using Xunit;
 
 namespace Downseed.Core.Tests;
@@ -149,7 +149,7 @@ public class BrowsePaneTests
 
         Assert.Equal(SearchPhase.NoResults, pane.Phase);
         Assert.Empty(pane.Rows);
-        Assert.Equal("", pane.Message);
+        Assert.Equal(SiteReason.None, pane.ReasonCode);
         Assert.False(pane.HasMore);
     }
 
@@ -162,7 +162,7 @@ public class BrowsePaneTests
         await pane.LoadAsync(CategoryUrl);
 
         Assert.Equal(SearchPhase.Refused, pane.Phase);
-        Assert.Contains("placeholder", pane.Message);
+        Assert.Equal(SiteReason.Refused, pane.ReasonCode);
         Assert.Empty(pane.Rows);
     }
 

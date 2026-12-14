@@ -1,4 +1,4 @@
-using System.ComponentModel;
+﻿using System.ComponentModel;
 using Downseed.Site;
 using Xunit;
 
@@ -34,11 +34,11 @@ public class SearchPaneTests
 
         Assert.Equal(SearchPhase.NoResults, pane.Phase);
         Assert.Empty(pane.Results);
-        Assert.Equal("", pane.Message);
+        Assert.Equal(SiteReason.None, pane.ReasonCode);
     }
 
     [Fact]
-    public async Task A_refused_search_says_refused_and_keeps_the_sites_own_sentence()
+    public async Task A_refused_search_says_refused_by_key_not_by_the_sites_sentence()
     {
         var site = new FakeSiteWorkflow
         {
@@ -50,7 +50,9 @@ public class SearchPaneTests
         await pane.SearchAsync("الهيبة");
 
         Assert.Equal(SearchPhase.Refused, pane.Phase);
-        Assert.Contains("anti-bot", pane.Message);
+        // The pane hands the screen a key from a closed set, never the site's own sentence: the words are the
+        // catalogue's, so a raw reason cannot reach a text element however readable it looks.
+        Assert.Equal(SiteReason.Refused, pane.ReasonCode);
     }
 
     [Fact]
@@ -62,7 +64,7 @@ public class SearchPaneTests
         await pane.SearchAsync("الهيبة");
 
         Assert.Equal(SearchPhase.Failed, pane.Phase);
-        Assert.Contains("HttpRequestException", pane.Message);
+        Assert.Equal(SiteReason.Network, pane.ReasonCode);
         Assert.False(pane.Busy);
     }
 

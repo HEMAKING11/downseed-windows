@@ -78,6 +78,25 @@ jobs:
             esac
           done
 
+      - name: No raw exception text reaches a screen
+        # Twice today an internal string reached a user-visible line: a bare exception type name, then «connection
+        # error» in an otherwise Arabic screen. A screen renders words the catalogue owns, chosen by a key; a raw
+        # message is a defect however readable it looks, because nobody wrote it and nobody can translate it.
+        # Diagnostics may hold the text - a Diag.Log line is allowed - but no text element may.
+        shell: bash
+        run: |
+          set -euo pipefail
+          if rg -n --no-heading '\.Text\s*=\s*.*(\.Message|GetType\(\)\.Name)' src/Downseed.App; then
+            echo "::error::a text element is bound to a raw message - give the pane a key and read the catalogue"; exit 1
+          fi
+          if rg -n --no-heading 'public string Message' src/Downseed.Core src/Downseed.App; then
+            echo "::error::a pane exposes a string Message - a failure is a catalogue key (see SiteReason)"; exit 1
+          fi
+          if rg -n --no-heading '(Message|ReasonCode)\s*=\s*.*GetType\(\)\.Name' src/Downseed.App src/Downseed.Core; then
+            echo "::error::an exception type name is being used as a reason"; exit 1
+          fi
+          echo "no raw exception text on a screen: every text element reads the catalogue by key"
+
       - name: The whole solution builds, not just the files CI names
         # The solution file had been broken since cd5bba8 dropped the fake engine: it still listed two projects whose
         # files no longer exist, with nesting lines for GUIDs it no longer defines. Every job here builds a named

@@ -1,4 +1,4 @@
-using System.ComponentModel;
+﻿using System.ComponentModel;
 using Downseed.Site;
 
 namespace Downseed.Core;
@@ -68,7 +68,9 @@ public sealed class BrowsePane : INotifyPropertyChanged
     /// <summary>True only when the page itself stated a next address. The films page never does.</summary>
     public bool HasMore => _nextUrl.Length > 0;
 
-    public string Message { get; private set; } = "";
+    /// <summary>The catalogue key for a failure, never a message: the words belong to the catalogue. Empty when
+    /// nothing went wrong.</summary>
+    public string ReasonCode { get; private set; } = SiteReason.None;
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -84,7 +86,7 @@ public sealed class BrowsePane : INotifyPropertyChanged
             Paging = PagingKind.None;
             _rows.Clear();
             _nextUrl = "";
-            Message = "";
+            ReasonCode = SiteReason.None;
             Phase = SearchPhase.Idle;
             Busy = false;
             RaiseAll();
@@ -98,7 +100,7 @@ public sealed class BrowsePane : INotifyPropertyChanged
         Page = BrowseReader.PageOf(address);
         Busy = true;
         Phase = SearchPhase.Searching;
-        Message = "";
+        ReasonCode = SiteReason.None;
         _nextUrl = "";
         Title = "";
         Paging = PagingKind.None;
@@ -119,12 +121,12 @@ public sealed class BrowsePane : INotifyPropertyChanged
         catch (SiteHttpException ex)
         {
             if (gen != _generation) return;
-            Fail(ex.Kind == SiteFailureKind.Refused ? SearchPhase.Refused : SearchPhase.Failed, ex.Message, append: false);
+            Fail(ex.Kind == SiteFailureKind.Refused ? SearchPhase.Refused : SearchPhase.Failed, SiteReason.For(ex.Kind), append: false);
         }
-        catch (Exception ex)
+        catch (Exception)
         {
             if (gen != _generation) return;
-            Fail(SearchPhase.Failed, ex.GetType().Name, append: false);
+            Fail(SearchPhase.Failed, SiteReason.Network, append: false);
         }
         finally
         {
@@ -157,12 +159,12 @@ public sealed class BrowsePane : INotifyPropertyChanged
         catch (SiteHttpException ex)
         {
             if (gen != _generation) return;
-            Message = ex.Message.Length > 0 ? ex.Message : "the page did not answer";
+            ReasonCode = SiteReason.For(ex.Kind);
         }
-        catch (Exception ex)
+        catch (Exception)
         {
             if (gen != _generation) return;
-            Message = ex.GetType().Name;
+            ReasonCode = SiteReason.Network;
         }
         finally
         {
@@ -203,14 +205,14 @@ public sealed class BrowsePane : INotifyPropertyChanged
         Page = page.Page > 0 ? page.Page : Page;
         Paging = page.Paging;
         _nextUrl = page.NextUrl;
-        Message = "";
+        ReasonCode = SiteReason.None;
         Phase = _rows.Count == 0 ? SearchPhase.NoResults : SearchPhase.Results;
     }
 
-    private void Fail(SearchPhase phase, string message, bool append)
+    private void Fail(SearchPhase phase, string reasonCode, bool append)
     {
         Phase = phase;
-        Message = message.Length > 0 ? message : "the page did not answer";
+        ReasonCode = reasonCode.Length > 0 ? reasonCode : SiteReason.Network;
         if (append) return;
         _rows.Clear();
         Title = "";
@@ -223,7 +225,7 @@ public sealed class BrowsePane : INotifyPropertyChanged
         foreach (var name in new[]
                  {
                      nameof(Url), nameof(Kind), nameof(Title), nameof(Page), nameof(Paging), nameof(Phase), nameof(Busy),
-                     nameof(Rows), nameof(HasMore), nameof(Message),
+                     nameof(Rows), nameof(HasMore), nameof(ReasonCode),
                  })
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
     }

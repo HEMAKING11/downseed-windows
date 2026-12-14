@@ -1,4 +1,4 @@
-using Downseed.Copy;
+﻿using Downseed.Copy;
 using Downseed.Core;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -87,7 +87,8 @@ public sealed class SearchScreenView : UserControl
     /// <summary>Paints the pane. One function, so a state cannot be half drawn.</summary>
     private void Render()
     {
-        var message = _pane.Message;
+        // A key from the pane, turned into words here: a raw reason string must never reach this line.
+        var message = _pane.ReasonCode.Length > 0 ? _text[_pane.ReasonCode] : "";
         if (message.Length == 0)
         {
             message = _pane.Phase switch

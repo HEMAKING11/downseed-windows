@@ -1,4 +1,4 @@
-using Downseed.Copy;
+﻿using Downseed.Copy;
 using Downseed.Core;
 using Downseed.Site;
 using Microsoft.UI.Xaml;
@@ -92,8 +92,10 @@ public sealed class BrowseScreenView : UserControl
     private void Render()
     {
         _title.Text = _pane.Title.Length > 0 ? _pane.Title : _text["browse.title"];
-        _line.Text = _pane.Message;
-        _line.Visibility = _pane.Message.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        // A key from the pane, turned into words here: a raw reason string must never reach this line.
+        var reason = _pane.ReasonCode.Length > 0 ? _text[_pane.ReasonCode] : "";
+        _line.Text = reason;
+        _line.Visibility = reason.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         _more.Visibility = _pane.HasMore ? Visibility.Visible : Visibility.Collapsed;
 
         _rows.Children.Clear();
