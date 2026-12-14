@@ -112,6 +112,20 @@ public class RowVmTests
     }
 
     [Fact]
+    public void AFinishedRowSaysItFinishedAndWhen()
+    {
+        // The row said «بيبدأ» beside a finished row's clock, because the words are painted in code and the last
+        // paint ran before the row settled. The word itself was always right - this is what it has to stay.
+        var when = new DateTimeOffset(2026, 12, 14, 7, 13, 0, TimeSpan.Zero);
+        var done = Row(DownloadState.Done, progress: 1) with { CompletedAt = when };
+        var vm = new DownloadRowVm(done, new Text(UiLanguage.Arabic));
+        Assert.Equal("اكتمل التحميل", vm.StateWord);
+        // The clock is the person's own clock, so the expectation is computed the same way the row does it.
+        Assert.Equal(when.ToLocalTime().ToString("HH:mm"), vm.DoneClock);
+        Assert.True(vm.HasDoneClock);
+    }
+
+    [Fact]
     public void TheLiveCountIsShortAndSaysNow()
     {
         var row = Row(DownloadState.Running) with { ActiveConnections = 4 };

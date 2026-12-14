@@ -365,7 +365,12 @@ public sealed partial class ShellView : UserControl
             }
             else StopClock(existingVm);
         }
-        QueuePaint();
+        // A row that just settled is painted now, not on the next tick: the last progress event can arrive before the
+        // Done update, the queued paint then runs with the old row, and no further tick ever comes - so the row kept
+        // the word it had while it was starting, beside the clock that only a finished row has. «بيبدأ · 07:13» on a
+        // completed row is worse than a truncated word: it says something false.
+        if (row.State is DownloadState.Done or DownloadState.Failed or DownloadState.Canceled) PaintRowWords();
+        else QueuePaint();
         // Free space is a fact about the disk, and the disk changes as bytes land: painting it once at start
         // left «مساحة فاضية» unchanged through a whole download. Once a second while anything moves, and once
         // more the moment a row settles.
