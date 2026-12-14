@@ -9,6 +9,17 @@ namespace Downseed.Site.Tests;
 /// which of the two that is - a refusal or a flake - so the hop is asked again, with space between the asks, and
 /// every ask writes one line. What these tests hold is the number of asks and the sentence that survives them.
 /// </summary>
+[CollectionDefinition("wire-trace", DisableParallelization = true)]
+public sealed class WireTraceCollection
+{
+}
+
+/// <summary>
+/// The wire trace is one global sink, so a test that counts its lines must not run beside another test that writes
+/// them. That is exactly how this test failed on the runner and passed here: the count was right about this test's
+/// three asks and wrong about the six lines a neighbouring test had written into the same sink.
+/// </summary>
+[Collection("wire-trace")]
 public class WrapperHopRetryTests
 {
     // The wrapper's own shape: /l/<base64url of the server address>. Built here rather than written out, so the
