@@ -290,11 +290,7 @@ public sealed class Gateway
             (string? Next, SiteResponse Response) hop;
             try
             {
-                // The wrapper hop is the address the site answers strangely to, so it gets the retries. Every later
-                // step is asked once: a step that fails on markup fails the same way twice.
-                hop = fromWrapper && i == 0
-                    ? await HopWithRetriesAsync(url, ct, idle).ConfigureAwait(false)
-                    : await _fetch.HopAsync(url, ct).ConfigureAwait(false);
+                hop = await _fetch.HopAsync(url, ct).ConfigureAwait(false);
                 idle?.Touch();
             }
             catch (SiteHttpException ex) when (ex.IsFile)
@@ -604,63 +600,6 @@ public sealed class Gateway
             && long.TryParse(length, out var bytes) && bytes > 0)
             size = (bytes / (1024.0 * 1024.0)).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " MB";
         return new FileInfo(url.Replace(" ", "."), name, size);
-    }
-
-    /// <summary>
-    /// How many times the link wrapper is asked inside one resolution, and the space between the asks.
-    ///
-    /// The wrapper is the one address measured to answer 200 with a single newline to this app while the same
-    /// address from PowerShell answered 112,180 bytes, and nobody has shown that is a refusal rather than a flake.
-    /// So it is asked again, with space between the asks, and every ask writes one line with its status, its body
-    /// size and whether it carried a redirect - no address, no token. The budget is per resolution: the downloader's
-    /// own three attempts are a separate thing, and a per-attempt retry here would multiply them.
-    /// </summary>
-    public const int HopAttempts = 3;
-
-    private static readonly TimeSpan[] HopSpacing =
-    {
-        TimeSpan.FromMilliseconds(700),
-        TimeSpan.FromMilliseconds(1600),
-    };
-
-    /// <summary>
-    /// True when this answer is something a person could actually read as a page. A body of one newline is not: it
-    /// is the exact answer this retry exists for, and a predicate that only asked "is the body empty" called it
-    /// readable and stopped after one ask.
-    /// </summary>
-    private static bool IsReadableAnswer(SiteResponse r) =>
-        r.Status is >= 200 and < 300 && r.Body.Trim().Length > 0 && Fetcher.UnreadableAnswer(r) is null;
-
-    /// <summary>
-    /// The wrapper hop, asked up to <see cref="HopAttempts"/> times. An answer with a redirect to follow, or a page
-    /// with something in it, is the answer and ends the asking; a 200 with a newline in it is asked again.
-    /// </summary>
-    private async Task<(string? Next, SiteResponse Response)> HopWithRetriesAsync(string url, CancellationToken ct, IdleBudget? idle)
-    {
-        for (var attempt = 1; ; attempt++)
-        {
-            (string? Next, SiteResponse Response) hop;
-            try
-            {
-                hop = await _fetch.HopAsync(url, ct).ConfigureAwait(false);
-                idle?.Touch();
-            }
-            catch (SiteHttpException ex) when (!ex.IsFile)
-            {
-                Downseed.Engine.WireTrace.Line("hop attempt=" + attempt + " failed kind=" + ex.Kind
-                                               + " of=" + HopAttempts);
-                if (attempt >= HopAttempts) throw;
-                await Task.Delay(HopSpacing[Math.Min(attempt - 1, HopSpacing.Length - 1)], ct).ConfigureAwait(false);
-                continue;
-            }
-            var followed = hop.Next is { Length: > 0 };
-            var readable = IsReadableAnswer(hop.Response);
-            Downseed.Engine.WireTrace.Line("hop attempt=" + attempt + " status=" + hop.Response.Status
-                                           + " len=" + hop.Response.Body.Length + " redirect=" + followed
-                                           + " readable=" + readable + " of=" + HopAttempts);
-            if (followed || readable || attempt >= HopAttempts) return hop;
-            await Task.Delay(HopSpacing[Math.Min(attempt - 1, HopSpacing.Length - 1)], ct).ConfigureAwait(false);
-        }
     }
 
     /// <summary>Walk the gateway pages (bounded) until the final file link. Null plus LastFailure otherwise.</summary>
