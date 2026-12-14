@@ -84,6 +84,14 @@ def check_names(root):
             continue  # its own text is its name
         kind = "icon-only" if re.search(r"<FontIcon\b", block) else "no label"
         fail("A1 name", "%s:%d" % (path, line), "<%s> has no accessible name (%s)" % (tag, kind))
+    # A button built in code with an icon as its content has no text and no XAML to carry a name: the
+    # same finding as an icon-only button in the markup, and the row's own buttons are built this way.
+    for m in re.finditer(r"var (\w+) = new Button \{ Content = new (?:FontIcon|Image|Border|Grid|StackPanel)\b", code):
+        if m.group(1) in named_in_code:
+            continue
+        line = code[: m.start()].count("\n") + 1
+        fail("A1 name", "src/Downseed.App/ShellView.xaml.cs:%d" % line,
+             "the button %r is built with an icon as its content and no accessible name" % m.group(1))
 
     style = src.split("<ListView.ItemContainerStyle>")[1].split("</ListView.ItemContainerStyle>")[0] \
         if "<ListView.ItemContainerStyle>" in src else ""
@@ -815,6 +823,14 @@ FIXTURES = [
      r'^\s*"reason\.save_path_blocked"\s*=>.*\n', ""),
     ("note value dropped", "C7 note values", "src/Downseed.Engine/DownloadManager.cs",
      r'\("why", e\.Message\), \("folder", job\.DestDir\)', '"why", e.Message'),
+    # Anchored on the property's own signature, not on one of its arms: the arms move whenever a row state is
+    # added or reworded, and a fixture that follows them turns a product change into a gate failure.
+    ("row action without a map", "A4 action maps", "src/Downseed.Core/DownloadRowVm.cs",
+     r'(public string PrimaryAction => _isPending \? "cancel" : _row\.State switch\n\s*\{\n)',
+     '\\1        DownloadState.Canceled => "unmapped",\n'),
+    ("icon button built in code", "A1 name", "src/Downseed.App/ShellView.xaml.cs",
+     r'var footerButton = new Button \{ Content = footer,',
+     'var orphan = new Button { Content = new FontIcon { Glyph = "P" } };\n        var footerButton = new Button { Content = footer,'),
 ]
 
 
@@ -839,6 +855,7 @@ def run_checks(root):
     check_row_container_name(root)
     check_raise_when_visible(root)
     check_reason_sentences(root)
+    check_row_action_maps(root)
     check_note_call_sites(root)
     return list(FAIL)
 
@@ -930,6 +947,47 @@ def check_reason_sentences(root):
             fail("C6 reason sentence", CATALOGUE,
                  "reason.%s asks for %s, which the engine never supplies for that code"
                  % (m.group(1), ", ".join("{%s}" % n for n in sorted(missing))))
+
+
+def check_row_action_maps(root):
+    """A4 - every action the row can produce has a glyph and a name of its own.
+
+    The row's press is an icon with no text, so its whole identity is the pair of maps beside it. An
+    action missing from PrimaryGlyph is an empty square, and one missing from PrimaryActionName is
+    announced by whatever the catch-all says - which named every unknown action "open folder", a button
+    that lies about what it does. An action the row can produce and the maps do not know is a finding.
+    """
+    vm_path = os.path.join(root, "src/Downseed.Core/DownloadRowVm.cs")
+    if not os.path.exists(vm_path):
+        return
+
+    def block(name):
+        m = re.search(r"public string %s\b(.*?)(?=\n    public |\n})" % name, read(vm_path), re.S)
+        return m.group(1) if m else ""
+
+    action = block("PrimaryAction")
+    glyph = block("PrimaryGlyph")
+    named = block("PrimaryActionName")
+    if not (action and glyph and named):
+        return
+    produced = set(re.findall(r'=>\s*"([a-z_]+)"', action)) | set(re.findall(r'\?\s*"([a-z_]+)"\s*:', action))
+    produced.discard("")
+    glyphs = set(re.findall(r'"([a-z_]+)"\s*=>', glyph))
+    names = set(re.findall(r'"([a-z_]+)"\s*=>', named))
+    for token in sorted(produced):
+        if token not in glyphs:
+            fail("A4 action maps", "src/Downseed.Core/DownloadRowVm.cs",
+                 "the row can produce the action %r and PrimaryGlyph has no glyph for it: the press "
+                 "draws an empty square" % token)
+        if token not in names:
+            fail("A4 action maps", "src/Downseed.Core/DownloadRowVm.cs",
+                 "the row can produce the action %r and PrimaryActionName has no name for it: the press "
+                 "is announced with the catch-all's text, which today is nothing" % token)
+    catch_all = re.search(r'_\s*=>\s*"(row\.[a-zA-Z]+)"', named)
+    if catch_all:
+        fail("A4 action maps", "src/Downseed.Core/DownloadRowVm.cs",
+             "PrimaryActionName's catch-all names every unmapped action %r: a press that does one thing "
+             "and says another is worse than one that does not build" % catch_all.group(1))
 
 
 def check_note_call_sites(root):
