@@ -128,6 +128,11 @@ def check_names(root):
 # ------------------------------------------------------------------ C: copy
 def check_copy(root):
     for path, code in app_cs(root).items():
+        # A file that only compiles when the shot harness asks for it is not shipped copy: the release build has no
+        # line of it. Its Arabic is a label on a review frame, which belongs next to the frame and not in the
+        # catalogue a person's app reads. Anything else in the app still has to come from the catalogue.
+        if code.lstrip("\ufeff").lstrip().startswith("#if DOWNSEED_SHOTS"):
+            continue
         arabic = re.compile(r'"([^"\n]*[\u0600-\u06FF][^"\n]*)"')
         # The screenshot and chain scaffolding builds demo rows, not shipped copy: skip those methods.
         seeds = []

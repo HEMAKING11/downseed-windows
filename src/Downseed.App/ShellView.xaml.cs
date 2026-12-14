@@ -188,6 +188,22 @@ public sealed partial class ShellView : UserControl
             return;
         }
 
+#if DOWNSEED_SHOTS
+        if (App.FilmBrowse && App.FilmDir is { Length: > 0 } walkDir)
+        {
+            try
+            {
+                await FilmBrowseAsync(walkDir);
+            }
+            catch (Exception ex)
+            {
+                File.AppendAllText(Path.Combine(walkDir, "film-notes.txt"), "walk failed " + ex.GetType().Name + Environment.NewLine);
+                Application.Current.Exit();
+            }
+            return;
+        }
+#endif
+
         if (App.FilmDir is { Length: > 0 } filmDir)
         {
             try
@@ -4627,6 +4643,121 @@ public sealed partial class ShellView : UserControl
 
         Application.Current.Exit();
     }
+
+#if DOWNSEED_SHOTS
+    /// <summary>
+    /// The walk a person judges the app by, as frames: the downloads screen so the seven nav items are seen as a
+    /// sidebar and not as a list, the feed drawing its rows, a Ctrl+K press with the field taking the caret, and a
+    /// chip press with the row's cards changing underneath it. No narration, no seeding: the presses are real
+    /// keystrokes and real button presses, and the page comes from the site's saved answer, which is labelled in
+    /// Arabic inside every frame that shows it.
+    /// </summary>
+    private async Task FilmBrowseAsync(string dir)
+    {
+        Directory.CreateDirectory(dir);
+        var notes = Path.Combine(dir, "film-notes.txt");
+        var frame = 0;
+        async Task Shot(string what)
+        {
+            await CaptureAsync(Path.Combine(dir, "f" + (++frame).ToString("000") + ".png"));
+            File.AppendAllText(notes, frame.ToString("000") + " " + what + Environment.NewLine);
+        }
+
+        SizeWindow();
+        await Task.Delay(800);
+
+        SeedStates();
+        ShowPage("downloads");
+        await Task.Delay(1500);
+        await Shot("downloads, the sidebar with its seven items");
+        await Task.Delay(700);
+        await Shot("downloads, held");
+
+        // The feed: first the pane that asks the site, which on this box gets nothing, and then the saved answer,
+        // so the film shows the app's real attempt and the frame that follows says where its page came from.
+        ShowBrowse("home");
+        await Task.Delay(3500);
+        await Shot("home feed after the real request");
+
+        var savedDir = App.SavedAnswers ?? "";
+        var pane = new BrowsePane(new Downseed.Site.SiteWorkflow(_site, _series, new Downseed.Site.SearchClient()));
+        BrowseScreenView view;
+        var (netPane, netView) = ScreenFor("home");
+        if (savedDir.Length > 0 && Directory.Exists(savedDir) && netPane.Rows.Count == 0)
+        {
+            pane = new BrowsePane(new SavedAnswerWorkflow(
+                new Downseed.Site.SiteWorkflow(_site, _series, new Downseed.Site.SearchClient()), savedDir));
+            view = new BrowseScreenView(pane, _text);
+            var banner = new TextBlock
+            {
+                Text = SavedAnswerWorkflow.Label,
+                FontSize = 12,
+                Margin = new Thickness(0, 0, 0, 8),
+                Foreground = (Brush)Application.Current.Resources["AccentText"],
+            };
+            var stack = new StackPanel();
+            stack.Children.Add(banner);
+            stack.Children.Add(view);
+            BrowseHost.Children.Clear();
+            BrowseHost.Children.Add(stack);
+            await pane.LoadAsync(UrlOf("home"));
+            await Task.Delay(2000);
+            File.AppendAllText(notes, "source=disk rows=" + pane.Rows.Count + " cards=" + pane.Rows.Sum(r => r.Count) + Environment.NewLine);
+        }
+        else
+        {
+            view = netView;
+            pane = netPane;
+            File.AppendAllText(notes, "source=network rows=" + netPane.Rows.Count + Environment.NewLine);
+        }
+
+        await Shot("the feed with its rows");
+        await Task.Delay(1200);
+        await Shot("the feed, held so the rows can be read");
+
+        // Ctrl+K, a real keystroke.
+        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(Host);
+        Native.Foreground(hwnd);
+        await Task.Delay(400);
+        Native.SendCtrlK();
+        await Task.Delay(350);
+        await Shot("Ctrl+K, the caret in the search field");
+        File.AppendAllText(notes, "ctrlK focus=" + SearchBox.FocusState + Environment.NewLine);
+        await Task.Delay(900);
+        await Shot("Ctrl+K, held");
+
+        // A chip press, with the row's cards changing under it.
+        var row = pane.Rows.FirstOrDefault(r => r.Choices.Count > 1);
+        if (row is null)
+        {
+            File.AppendAllText(notes, "chips: no row carries a filter list" + Environment.NewLine);
+        }
+        else
+        {
+            var chosen = row.Choices.FirstOrDefault(c => row.ChosenLabel.Length > 0 ? c.Label == row.ChosenLabel : c.Selected)
+                         ?? row.Choices[0];
+            var pick = row.Choices.FirstOrDefault(c => c.Label != chosen.Label) ?? chosen;
+            var before = row.Rows.Count > 0 ? row.Rows[0].Title : "";
+            await Shot("the chip row before the press");
+            await Task.Delay(600);
+            var how = view.PressChip(row.Title, pick.Label);
+            await Task.Delay(500);
+            await Shot("the press");
+            for (var wait = 0; wait < 25 && pane.Busy; wait++) await Task.Delay(300);
+            await Task.Delay(1000);
+            var after = pane.Rows.FirstOrDefault(r => r.Title == row.Title);
+            File.AppendAllText(notes, "chips press=" + how + " choice=" + pick.Label
+                + " before first=" + before + " cards=" + row.Rows.Count
+                + " after first=" + (after is { Rows.Count: > 0 } ? after.Rows[0].Title : "")
+                + " cards=" + (after?.Rows.Count ?? -1) + Environment.NewLine);
+            await Shot("the row after the press");
+            await Task.Delay(1200);
+            await Shot("the row after the press, held");
+        }
+
+        Application.Current.Exit();
+    }
+#endif
 
     // ---- film mode ----------------------------------------------------------------------------------
 

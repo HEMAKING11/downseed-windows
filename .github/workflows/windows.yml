@@ -371,6 +371,47 @@ jobs:
             Write-Host ("captioned {0}" -f $name)
           }
 
+      - name: Install ffmpeg for the walk film
+        shell: pwsh
+        run: |
+          if (Get-Command ffmpeg -ErrorAction SilentlyContinue) { Write-Host 'ffmpeg already present'; exit 0 }
+          choco install ffmpeg -y --no-progress
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) { throw 'ffmpeg install did not put ffmpeg on PATH' }
+
+      - name: The walk film - sidebar, Ctrl+K, a chip press, the feed rows
+        # He reads video, not stills. This is the same walk as the stills, recorded as frames and encoded here, with
+        # no narration and no seeding: the presses are real keystrokes and real button presses.
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:GITHUB_WORKSPACE 'shots\walk'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $exe = (Resolve-Path publish\Downseed.exe).Path
+          $saved = Join-Path $env:GITHUB_WORKSPACE 'tests/Downseed.Site.Tests/Fixtures'
+          $p = Start-Process -FilePath $exe -ArgumentList @('--film-browse', $dir, '--lang', 'ar', '--saved-answers', $saved) -PassThru
+          if (-not $p.WaitForExit(180000)) { $p.Kill(); Write-Host 'the walk was killed at 180s' }
+          $frames = (Get-ChildItem $dir -Filter 'f*.png').Count
+          Write-Host ("walk frames: {0}" -f $frames)
+          $notes = Join-Path $dir 'film-notes.txt'
+          if (Test-Path $notes) { Get-Content $notes | Write-Host } else { Write-Host 'walk: no notes written' }
+          if ($frames -lt 6) { throw ("the walk wrote only {0} frames" -f $frames) }
+          $ff = Get-Command ffmpeg -ErrorAction SilentlyContinue
+          if (-not $ff) { throw 'ffmpeg is not on this runner, so the frames cannot become a film' }
+          $mp4 = Join-Path $env:GITHUB_WORKSPACE 'shots\walk.mp4'
+          & ffmpeg -y -framerate 1 -i (Join-Path $dir 'f%03d.png') -c:v libx264 -pix_fmt yuv420p -vf "scale=trunc(iw/2)*2:trunc(ih/2)*2" $mp4 2>&1 | Select-Object -Last 3 | Write-Host
+          if (-not (Test-Path $mp4)) { throw 'no film was written' }
+          $probe = & ffprobe -v error -count_frames -select_streams v:0 -show_entries stream=nb_read_frames,duration -of csv=p=0 $mp4 2>$null
+          Write-Host ("walk film: {0} bytes, {1}" -f (Get-Item $mp4).Length, $probe)
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: walk-film
+          path: |
+            shots/walk.mp4
+            shots/walk/film-notes.txt
+          if-no-files-found: warn
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:

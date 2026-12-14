@@ -51,6 +51,9 @@ public partial class App : Application
 
     /// <summary>One episode, pasted and pressed, then watched until a file is on disk.</summary>
     public static bool FilmOne { get; private set; }
+
+    /// <summary>The walk a person judges the app by: sidebar, Ctrl+K, a chip press, the feed rows. Shot harness only.</summary>
+    public static bool FilmBrowse { get; private set; }
     public static string FilmOneUrl { get; private set; } = "";
     /// <summary>Set from the command line: --probe &lt;url&gt; reads one link as a series and as a page and logs every
     /// step, then exits. It exists so a link that works in a browser and not in the app can be answered in one run
@@ -73,6 +76,11 @@ public partial class App : Application
             if (commandLine[i] == "--shots" && i + 1 < commandLine.Length) ShotsDir = commandLine[i + 1];
             if (commandLine[i] == "--chain" && i + 1 < commandLine.Length) ChainUrl = commandLine[i + 1];
             if (commandLine[i] == "--film" && i + 1 < commandLine.Length) FilmDir = commandLine[i + 1];
+            if (commandLine[i] == "--film-browse" && i + 1 < commandLine.Length)
+            {
+                FilmBrowse = true;
+                FilmDir = commandLine[i + 1];
+            }
             if (commandLine[i] == "--probe" && i + 1 < commandLine.Length) ProbeUrl = commandLine[i + 1];
             if (commandLine[i] == "--saved-answers" && i + 1 < commandLine.Length) SavedAnswers = commandLine[i + 1];
             if (commandLine[i] == "--fast-flow") FastFlow = true;
