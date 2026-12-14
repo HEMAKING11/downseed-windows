@@ -549,17 +549,44 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     public string PercentOrEmpty =>
         _row.SizeKnown && !double.IsNaN(_row.Progress) && !FileGone
         // A stopped row counts down what is left instead of reporting a position nothing is moving from: "2%" on a
-        // frozen row reads like a stuck download, "17% left" reads like a distance.
+        // frozen row reads like a stuck download, "17% left" reads like a distance. The number and its sign are one
+        // token (Fmt.Percent isolates them) and the word is a separate element: in one string the Arabic word let the
+        // sign jump to the far side of the digits and the row read «%83» while the next row read «62%».
         && _row.State is DownloadState.Paused or DownloadState.Pausing && _row.ReasonCode == "user_pause"
-            // The number and its sign are one token, and Fmt.Percent isolates them: formatted as a bare int the
-            // sign jumped to the far side of the digits in an Arabic line and the row read «%83».
-            ? string.Format(_text["row.remaining"],
-                Fmt.Percent(Math.Max(0, 100 - _row.Progress * 100) / 100.0, _text.IsArabic))
+            ? _text.IsArabic
+                ? Fmt.Percent(Math.Max(0, 100 - _row.Progress * 100) / 100.0, true)
+                : Fmt.Percent(Math.Max(0, 100 - _row.Progress * 100) / 100.0) + " " + RemainingWordAfter
         // A finished row says it finished and how big it is; a percentage next to "اكتمل 21:04" is noise.
         : _row.SizeKnown && !double.IsNaN(_row.Progress) && !FileGone
           && _row.State is not (DownloadState.Verifying or DownloadState.Queued or DownloadState.Canceled or DownloadState.Done or DownloadState.Failed)
             ? Fmt.Percent(_row.Progress, _text.IsArabic)
             : "";
+
+    /// <summary>The word that says the number is a distance left, drawn in its own element beside the number.</summary>
+    public string PercentWord =>
+        _row.SizeKnown && !double.IsNaN(_row.Progress) && !FileGone && _text.IsArabic
+        && _row.State is DownloadState.Paused or DownloadState.Pausing && _row.ReasonCode == "user_pause"
+            ? RemainingWordBefore
+            : "";
+
+    public bool HasPercentWord => PercentWord.Length > 0;
+
+    /// <summary>The word before the number in the remaining template, so a new language needs no second string.</summary>
+    private string RemainingWordBefore => BeforePlaceholder(_text["row.remaining"]);
+
+    private string RemainingWordAfter => AfterPlaceholder(_text["row.remaining"]);
+
+    private static string BeforePlaceholder(string template)
+    {
+        var at = template.IndexOf("{0}", StringComparison.Ordinal);
+        return at <= 0 ? "" : template[..at].Trim();
+    }
+
+    private static string AfterPlaceholder(string template)
+    {
+        var at = template.IndexOf("{0}", StringComparison.Ordinal);
+        return at < 0 ? template.Trim() : template[(at + 3)..].Trim();
+    }
 
     public bool HasPercent => PercentOrEmpty.Length > 0;
 
@@ -694,7 +721,7 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         nameof(ShowPause), nameof(ShowResume), nameof(ShowRetry), nameof(ShowCancel), nameof(ShowOpenFolder),
         nameof(ShowProgressBar), nameof(ShowEmptyTrack), nameof(HasReasonRegion), nameof(StateWord), nameof(HasStateWord), nameof(BarFraction), nameof(IsActive), nameof(AttemptText), nameof(HasAttempt), nameof(ReasonText), nameof(HasReason),
         nameof(ReasonTone), nameof(PosterUrl), nameof(HasPoster), nameof(PosterLetter), nameof(EpisodeLabel), nameof(HasEpisodeLabel), nameof(Folder),
-        nameof(PrimaryAction), nameof(HasPrimaryAction), nameof(CanPickAnotherQuality), nameof(IsPauseAction), nameof(IsRetryAction), nameof(PrimaryGlyphTone), nameof(PrimaryGlyph), nameof(StateGlyph), nameof(HasStateGlyph), nameof(ShowPausedBars), nameof(StateGlyphTone), nameof(PercentOrEmpty), nameof(HasPercent), nameof(PrimaryActionName), nameof(ProgressAutomationName), nameof(ShowVerifyingBar), nameof(VerifyingText), nameof(FileGone), nameof(HasVerifyingText), nameof(DoneClock), nameof(HasDoneClock), nameof(MetaLine), nameof(RowAccessibleName), nameof(ServerMark), nameof(HasServerMark), nameof(RetryText), nameof(HasRetryCountdown), nameof(RetrySecondsLeft),
+        nameof(PrimaryAction), nameof(HasPrimaryAction), nameof(CanPickAnotherQuality), nameof(IsPauseAction), nameof(IsRetryAction), nameof(PrimaryGlyphTone), nameof(PrimaryGlyph), nameof(StateGlyph), nameof(HasStateGlyph), nameof(ShowPausedBars), nameof(StateGlyphTone), nameof(PercentOrEmpty), nameof(HasPercent), nameof(PercentWord), nameof(HasPercentWord), nameof(PrimaryActionName), nameof(ProgressAutomationName), nameof(ShowVerifyingBar), nameof(VerifyingText), nameof(FileGone), nameof(HasVerifyingText), nameof(DoneClock), nameof(HasDoneClock), nameof(MetaLine), nameof(RowAccessibleName), nameof(ServerMark), nameof(HasServerMark), nameof(RetryText), nameof(HasRetryCountdown), nameof(RetrySecondsLeft),
     };
 
     private void Raise([CallerMemberName] string? name = null)
