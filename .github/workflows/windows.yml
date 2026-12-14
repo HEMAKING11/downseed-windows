@@ -943,6 +943,19 @@ jobs:
           $env:Path = $machine + ';' + $user + ';' + $env:Path
           if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) { throw 'ffmpeg install did not put ffmpeg on PATH' }
           Write-Host ('ffmpeg: ' + ((ffmpeg -version) | Select-Object -First 1))
+      - name: The film server is there before a film needs it
+        # The films run a local server that serves its own pages and its own bytes. This asks whether the thing that
+        # serves them exists at all, before two films wait on it: a missing python used to be a film that recorded
+        # nothing and a gate that said so five minutes later.
+        shell: pwsh
+        run: |
+          $v = & python --version 2>&1
+          if ($LASTEXITCODE -ne 0) { throw "no python on this runner, and both films need it: $v" }
+          Write-Host ("python: " + $v)
+          & python tools/film-server.py --help | Select-Object -First 3
+          if ($LASTEXITCODE -ne 0) { throw 'the film server does not run' }
+          Write-Host 'the film server is there'
+
       - name: Film a download that finishes, on a local server
         # The real site film can end before the file arrives, which says "it starts" and not "it downloads". This one
         # serves its own pages and its own six megabytes, so the row settles inside the time budget and the file on
@@ -963,76 +976,11 @@ jobs:
           Remove-Item $log -ErrorAction SilentlyContinue
 
           $port = 8099
-          $bytes = New-Object byte[] (6MB)
-          (New-Object Random 7).NextBytes($bytes)
 
-          $server = Start-Job -ArgumentList $port, $bytes -ScriptBlock {
-            param($port, $bytes)
-            $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, $port)
-            $listener.Start()
-            $page1 = '<html><body><div class="entry"><a class="download" href="/download/film/">تحميل</a></div></body></html>'
-            $page2 = '<html><body>' +
-              '<div data-quality="1080p"><h4>1080p — 6 MB</h4><a class="downloadbtn" href="/files/film-1080.mp4">سيرفر ١</a></div>' +
-              '<div data-quality="720p"><h4>720p — 6 MB</h4><a class="downloadbtn" href="/files/film-720.mp4">سيرفر ١</a></div>' +
-              '<p>صفحة تجريبية لفيلم محلي، الجودات فوق والملف على نفس السيرفر.</p></body></html>'
-            $deadline = (Get-Date).AddMinutes(9)
-            while ((Get-Date) -lt $deadline) {
-              if (-not $listener.Pending()) { Start-Sleep -Milliseconds 50; continue }
-              $client = $listener.AcceptTcpClient()
-              try {
-                $stream = $client.GetStream()
-                $reader = [System.IO.StreamReader]::new($stream, [System.Text.Encoding]::ASCII, $false, 1024, $true)
-                $requestLine = $reader.ReadLine()
-                $headers = @{}
-                while ($true) {
-                  $line = $reader.ReadLine()
-                  if ([string]::IsNullOrEmpty($line)) { break }
-                  $i = $line.IndexOf(':')
-                  if ($i -gt 0) { $headers[$line.Substring(0, $i).Trim().ToLower()] = $line.Substring($i + 1).Trim() }
-                }
-                $path = '/'
-                if ($requestLine -match '^GET\s+(\S+)') { $path = $Matches[1] }
-                $body = $null; $type = 'text/html; charset=utf-8'; $status = '200 OK'; $extra = ''
-                if ($path -eq '/' -or $path -eq '/index.html') { $body = [System.Text.Encoding]::UTF8.GetBytes($page1) }
-                elseif ($path -like '/download/film*') { $body = [System.Text.Encoding]::UTF8.GetBytes($page2) }
-                elseif ($path -like '/files/*.mp4') {
-                  $type = 'video/mp4'
-                  $extra = "Accept-Ranges: bytes`r`nETag: `"local-film-1`"`r`n"
-                  $start = 0; $end = $bytes.Length - 1
-                  if ($headers.ContainsKey('range') -and $headers['range'] -match 'bytes=(\d+)-(\d*)') {
-                    $start = [int]$Matches[1]
-                    if ($Matches[2] -ne '') { $end = [int]$Matches[2] }
-                    $status = '206 Partial Content'
-                    $extra += ("Content-Range: bytes {0}-{1}/{2}`r`n" -f $start, $end, $bytes.Length)
-                  }
-                  $body = $bytes[$start..$end]
-                }
-                else { $status = '404 Not Found'; $body = [System.Text.Encoding]::UTF8.GetBytes('no') }
-                $head = "HTTP/1.1 $status`r`nContent-Type: $type`r`nContent-Length: $($body.Length)`r`nConnection: close`r`n$extra`r`n"
-                $headBytes = [System.Text.Encoding]::ASCII.GetBytes($head)
-                $stream.Write($headBytes, 0, $headBytes.Length)
-                # A six megabyte file on localhost arrives in a blink, and a download that finishes in six seconds
-                # films four frames. The body is written in chunks with a pause between them, so the download takes
-                # about half a minute and the film has something to show. The bytes are the same bytes: only the
-                # pace changes.
-                # Only the file is paced. Pacing the pages too made the reader's own scan see a half-written page,
-                # and the run that used to press the picker started pressing nothing at all.
-                $pace = $type -like 'video/*'
-                $chunk = 65536
-                $sent = 0
-                while ($sent -lt $body.Length) {
-                  $size = [Math]::Min($chunk, $body.Length - $sent)
-                  $stream.Write($body, $sent, $size)
-                  $stream.Flush()
-                  $sent += $size
-                  if ($pace) { Start-Sleep -Milliseconds 200 }
-                }
-              } catch { }
-              finally { $client.Close() }
-            }
-            $listener.Stop()
-          }
-
+          # A threaded server, paced per connection: the first version was a single-threaded listener, the engine
+          # opens several range connections at once, and the ranges queued behind each other - the row sat at 1% for
+          # a minute and then took the rest in one burst, which is a film of my server, not of the app.
+          $server = Start-Process -FilePath 'python' -ArgumentList @('tools/film-server.py', '--port', $port, '--mode', 'pages', '--rate-kb', '60', '--seconds', '540') -PassThru -NoNewWindow
           Start-Sleep -Seconds 2
           $p = Start-Process -FilePath $exe -ArgumentList @('--film-one', "http://127.0.0.1:$port/", '--film', $film, '--lang', 'ar') -PassThru
           if (-not $p.WaitForExit(300000)) { $p.Kill(); Write-Host 'local film was killed at 300s' }
@@ -1054,8 +1002,7 @@ jobs:
           } else {
             Write-Host 'no download folder in the log: nothing to copy'
           }
-          Stop-Job $server -ErrorAction SilentlyContinue
-          Remove-Job $server -Force -ErrorAction SilentlyContinue
+          Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue
           Write-Host ("frames: " + (Get-ChildItem $film -Filter *.png).Count)
 
       - name: Film an external link, a pasted file address, paused and resumed
@@ -1078,70 +1025,9 @@ jobs:
           Remove-Item $log -ErrorAction SilentlyContinue
 
           $port = 8098
-          $bytes = New-Object byte[] (8MB)
-          (New-Object Random 11).NextBytes($bytes)
 
-          $server = Start-Job -ArgumentList $port, $bytes -ScriptBlock {
-            param($port, $bytes)
-            $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, $port)
-            $listener.Start()
-            $deadline = (Get-Date).AddMinutes(9)
-            while ((Get-Date) -lt $deadline) {
-              if (-not $listener.Pending()) { Start-Sleep -Milliseconds 50; continue }
-              $client = $listener.AcceptTcpClient()
-              try {
-                $stream = $client.GetStream()
-                $reader = [System.IO.StreamReader]::new($stream, [System.Text.Encoding]::ASCII, $false, 1024, $true)
-                $requestLine = $reader.ReadLine()
-                $headers = @{}
-                while ($true) {
-                  $line = $reader.ReadLine()
-                  if ([string]::IsNullOrEmpty($line)) { break }
-                  $i = $line.IndexOf(':')
-                  if ($i -gt 0) { $headers[$line.Substring(0, $i).Trim().ToLower()] = $line.Substring($i + 1).Trim() }
-                }
-                $path = '/'
-                if ($requestLine -match '^GET\s+(\S+)') { $path = $Matches[1] }
-                # Only the file exists. Every other address is a 404, so nothing here can be mistaken for a page.
-                if ($path -like '/files/external-check.mp4*') {
-                  $type = 'video/mp4'
-                  $extra = "Accept-Ranges: bytes`r`nETag: `"external-check-1`"`r`n"
-                  $start = 0; $end = $bytes.Length - 1
-                  $status = '200 OK'
-                  if ($headers.ContainsKey('range') -and $headers['range'] -match 'bytes=(\d+)-(\d*)') {
-                    $start = [int]$Matches[1]
-                    if ($Matches[2] -ne '') { $end = [int]$Matches[2] }
-                    $status = '206 Partial Content'
-                    $extra += ("Content-Range: bytes {0}-{1}/{2}`r`n" -f $start, $end, $bytes.Length)
-                  }
-                  $body = $bytes[$start..$end]
-                  $head = "HTTP/1.1 $status`r`nContent-Type: $type`r`nContent-Length: $($body.Length)`r`nConnection: close`r`n$extra`r`n"
-                  $headBytes = [System.Text.Encoding]::ASCII.GetBytes($head)
-                  $stream.Write($headBytes, 0, $headBytes.Length)
-                  # Paced, like the other film: eight megabytes off localhost finishes before a camera can see it.
-                  $chunk = 65536
-                  $sent = 0
-                  while ($sent -lt $body.Length) {
-                    $size = [Math]::Min($chunk, $body.Length - $sent)
-                    $stream.Write($body, $sent, $size)
-                    $stream.Flush()
-                    $sent += $size
-                    Start-Sleep -Milliseconds 200
-                  }
-                } else {
-                  $body = [System.Text.Encoding]::ASCII.GetBytes('no')
-                  $head = "HTTP/1.1 404 Not Found`r`nContent-Type: text/plain`r`nContent-Length: $($body.Length)`r`nConnection: close`r`n`r`n"
-                  $headBytes = [System.Text.Encoding]::ASCII.GetBytes($head)
-                  $stream.Write($headBytes, 0, $headBytes.Length)
-                  $stream.Write($body, 0, $body.Length)
-                  $stream.Flush()
-                }
-              } catch { }
-              finally { $client.Close() }
-            }
-            $listener.Stop()
-          }
-
+          # The same threaded server in its other mode: one file exists and every other address is a 404.
+          $server = Start-Process -FilePath 'python' -ArgumentList @('tools/film-server.py', '--port', $port, '--mode', 'file', '--name', 'external-check.mp4', '--size-mb', '8', '--rate-kb', '60', '--seconds', '540') -PassThru -NoNewWindow
           Start-Sleep -Seconds 2
           $p = Start-Process -FilePath $exe -ArgumentList @('--film-one', "http://127.0.0.1:$port/files/external-check.mp4", '--film', $film, '--film-pause', '--lang', 'ar') -PassThru
           if (-not $p.WaitForExit(300000)) { $p.Kill(); Write-Host 'the external link film was killed at 300s' }
@@ -1161,8 +1047,7 @@ jobs:
           } else {
             Write-Host 'no download folder in the log: nothing to copy'
           }
-          Stop-Job $server -ErrorAction SilentlyContinue
-          Remove-Job $server -Force -ErrorAction SilentlyContinue
+          Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue
           Write-Host ("frames: " + (Get-ChildItem $film -Filter *.png).Count)
 
       - name: Encode the films into a video
