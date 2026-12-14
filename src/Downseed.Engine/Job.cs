@@ -346,6 +346,14 @@ internal sealed class Job
     /// chunk. Printed once when the last chunk lands. Measured rather than guessed - the first question about a slow
     /// download is which of the three is the cost, and the answer is not the same on a hosted runner as on a laptop.
     /// </summary>
+    /// <summary>
+    /// The handle the durable save flushes the part through, opened once and kept. It cannot be the handle the
+    /// connections write through - a flush forced on that one surfaces inside a write as an I/O error, which the
+    /// engine reads as a dropped connection - but it does not have to be opened again every half second either: on
+    /// the runner, opening a handle on a gigabyte part twice a second cost more than the download.
+    /// </summary>
+    [JsonIgnore] public FileStream? FlushHandle;
+
     [JsonIgnore] public long ReadTicks;
     [JsonIgnore] public long WriteTicks;
     [JsonIgnore] public long HashTicks;

@@ -104,10 +104,6 @@ public sealed class ThroughputTests
         var queue = Path.Combine(folder, "queue.json");
         await using var manager = new DownloadManager(new EngineSettings { Folder = folder, QueueFile = queue }, queue);
 
-        // MEASURE, not a fix: the flush cadence slowed to sixty seconds, to prove or kill the suspicion that the
-        // periodic FlushFileBuffers on a growing part is what makes the write phase eighteen times the raw path's
-        // on Windows. Reverted once the number is read.
-        manager.SaveIntervalSeconds = 60;
         // The engine's own split of the transfer into reading, writing and hashing, printed rather than guessed at.
         manager.Diagnostic += (_, d) =>
         {
