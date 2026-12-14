@@ -1298,6 +1298,8 @@ jobs:
                 chain) value="${{ needs.chain.result }}" ;;
                 pages) value="${{ needs.pages.result }}" ;;
                 build) value="${{ needs.build.result }}" ;;
+              repeat) value="${{ needs.repeat.result }}" ;;
+                repeat) value="${{ needs.repeat.result }}" ;;
               esac
               if [ -z "$value" ]; then value="unknown"; fi
               if [ "$value" = "skipped" ]; then
@@ -1323,6 +1325,7 @@ jobs:
               chain) value="${{ needs.chain.result }}" ;;
               pages) value="${{ needs.pages.result }}" ;;
               build) value="${{ needs.build.result }}" ;;
+              repeat) value="${{ needs.repeat.result }}" ;;
             esac
             if [ "$value" = "skipped" ]; then echo "  - $name: skipped by condition, not run"; skipped=$((skipped+1)); fi
           done
