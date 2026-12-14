@@ -466,6 +466,40 @@ jobs:
 
 
 
+  pages:
+    # Four of the site's own pages, saved as they arrive, for the site lane to read the rows and the pagination
+    # off. Raw HTML, not a screenshot and not a converted page: the reader has to see what the server sent.
+    if: ${{ inputs.mode == 'pages' }}
+    needs: gates
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Save the four pages
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p shots/pages
+          ua='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
+          fetch() {
+            local url="$1" name="$2"
+            code=$(curl -sS -L --max-time 60 -A "$ua" -H 'Accept: text/html,application/xhtml+xml' -o "shots/pages/$name" -w '%{http_code}' "$url" || echo "000")
+            echo "$name http=$code bytes=$(wc -c < "shots/pages/$name" 2>/dev/null || echo 0)"
+          }
+          fetch 'https://myseed.tv/movies/' 'movies.html'
+          fetch 'https://myseed.tv/series/' 'series.html'
+          fetch 'https://myseed.tv/category/foreign-movies/' 'category-foreign-movies.html'
+          fetch 'https://myseed.tv/category/foreign-movies/page/2/' 'category-foreign-movies-page2.html'
+          for f in shots/pages/*.html; do head -c 200 "$f" | tr -d '\n' | cut -c1-120; echo " <- $f"; done
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pages
+          path: shots/pages/*
+          if-no-files-found: error
+
   build:
     # A shots or engine-tests dispatch must not also buy the full build: one dispatch, one job.
     needs: gates
