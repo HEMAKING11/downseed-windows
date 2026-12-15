@@ -1,4 +1,4 @@
-#if DOWNSEED_SHOTS
+﻿#if DOWNSEED_SHOTS
 using System.Diagnostics;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -64,11 +64,25 @@ internal static class ChallengeProbe
         web.CoreWebView2.Navigate(url);
         var cleared = false;
         Microsoft.Web.WebView2.Core.CoreWebView2Cookie? clearance = null;
+        var sawChallengeTitle = false;
+        var lastTitle = "";
         for (var waited = 0; waited < 90; waited++)
         {
             await Task.Delay(500);
             try
             {
+                // What the page says about itself, as three facts and not as content: whether its title is the
+                // challenge's own title, how long that title is, and how much text the body has. A page that loaded
+                // successfully is not the same as a page that arrived.
+                var raw = await web.CoreWebView2.ExecuteScriptAsync("document.title + '\u0001' + (document.body ? document.body.innerText.length : -1)");
+                var parts = raw.Trim('"').Split('\u0001');
+                lastTitle = parts.Length > 0 ? parts[0] : "";
+                var bodyLength = parts.Length > 1 && int.TryParse(parts[1], out var n) ? n : -1;
+                if (lastTitle.Contains("Just a moment", StringComparison.OrdinalIgnoreCase)) sawChallengeTitle = true;
+                if (waited % 10 == 0)
+                    Note("page at " + clock.ElapsedMilliseconds + "ms titleIsChallenge="
+                         + lastTitle.Contains("Just a moment", StringComparison.OrdinalIgnoreCase)
+                         + " titleLength=" + lastTitle.Length + " textLength=" + bodyLength);
                 var cookies = await web.CoreWebView2.CookieManager.GetCookiesAsync(url);
                 clearance = cookies.FirstOrDefault(c => string.Equals(c.Name, "cf_clearance", StringComparison.OrdinalIgnoreCase));
                 if (clearance is not null) { cleared = true; break; }
@@ -80,14 +94,31 @@ internal static class ChallengeProbe
             }
         }
 
-        Note("challenge cleared=" + cleared + " after=" + clock.ElapsedMilliseconds + "ms navigations=" + navigations.Count);
+        Note("challenge cleared=" + cleared + " after=" + clock.ElapsedMilliseconds + "ms navigations=" + navigations.Count
+             + " sawChallengeTitle=" + sawChallengeTitle);
         if (navigations.Count > 0) Note("last " + navigations[^1]);
         if (clearance is null)
         {
-            Note("no cf_clearance cookie came out of the cookie manager, so there is nothing to hand to HttpClient");
-            return;
+            Note("no cf_clearance cookie came out of the cookie manager");
         }
-        Note("cf_clearance present, value length=" + clearance.Value.Length);
+        else
+        {
+            Note("cf_clearance present, value length=" + clearance.Value.Length);
+        }
+
+        host.Children.Remove(web);
+
+        // The baseline, and it is the half that was missing: what a plain HttpClient gets on this machine with no
+        // cookie at all. Without it a run cannot tell "the site did not challenge us" from "we were challenged and the
+        // browser passed". Two requests, and the difference between them is the answer.
+        await ProbeAsync(url, ua, null, "no cookie", clock, Note);
+        if (clearance is not null) await ProbeAsync(url, ua, clearance.Value, "with cf_clearance", clock, Note);
+        return;
+    }
+
+    private static async Task ProbeAsync(string url, string ua, string? cookieValue, string label, Stopwatch clock, Action<string> note)
+    {
+        _ = clock;
 
         // One request, from this machine, with the cookie and the browser's own User-Agent. The handler keeps no
         // cookie jar of its own: what is being tested is exactly this cookie, not a session the client invented.
@@ -97,28 +128,24 @@ internal static class ChallengeProbe
             using var client = new System.Net.Http.HttpClient(handler);
             using var request = new System.Net.Http.HttpRequestMessage(System.Net.Http.HttpMethod.Get, url);
             request.Headers.TryAddWithoutValidation("User-Agent", ua);
-            request.Headers.TryAddWithoutValidation("Cookie", "cf_clearance=" + clearance.Value);
+            if (cookieValue is not null) request.Headers.TryAddWithoutValidation("Cookie", "cf_clearance=" + cookieValue);
             request.Headers.TryAddWithoutValidation("Accept", "text/html,application/xhtml+xml");
-            var started = clock.ElapsedMilliseconds;
+            var started = Stopwatch.StartNew();
             using var response = await client.SendAsync(request);
             var body = await response.Content.ReadAsByteArrayAsync();
-            Note("http status=" + (int)response.StatusCode + " bytes=" + body.Length
-                 + " took=" + (clock.ElapsedMilliseconds - started) + "ms");
+            note("http " + label + " status=" + (int)response.StatusCode + " bytes=" + body.Length
+                 + " took=" + started.ElapsedMilliseconds + "ms");
             // The first bytes tell a challenge page from a page: «<!DOCTYPE» or «<html» opens a real one, and a
             // challenge opens with the same tag, so what is checked is whether the body carries the marker the
             // challenge page carries. The marker is a constant, not content from the site.
             var head = System.Text.Encoding.UTF8.GetString(body, 0, Math.Min(body.Length, 4096));
             var looksLikeChallenge = head.Contains("Just a moment", StringComparison.OrdinalIgnoreCase)
                                      || head.Contains("cf-challenge", StringComparison.OrdinalIgnoreCase);
-            Note("body looks like a challenge page=" + looksLikeChallenge);
+            note("http " + label + " looksLikeChallenge=" + looksLikeChallenge);
         }
         catch (Exception ex)
         {
-            Note("http request failed: " + ex.GetType().Name + " " + ex.Message);
-        }
-        finally
-        {
-            host.Children.Remove(web);
+            note("http " + label + " failed: " + ex.GetType().Name + " " + ex.Message);
         }
     }
 }
