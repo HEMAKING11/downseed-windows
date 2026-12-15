@@ -55,6 +55,9 @@ public sealed class BrowseScreenView : UserControl
     private int _asked;
     private int _renders;
     private int _paints;
+    private int _nullPictures;
+    private int _failedPictures;
+    private string _firstFailure = "";
     private double _cardFit;
 
     private Text _text;
@@ -647,6 +650,7 @@ public sealed class BrowseScreenView : UserControl
         // false is not a measurement.
         return "cards=" + _cards.Count + " with a picture=" + withPicture + " still a plate=" + plates
                + " asked=" + _asked + " renders=" + _renders + " paints=" + _paints
+               + " null=" + _nullPictures + " failed=" + _failedPictures + (_firstFailure.Length > 0 ? "(" + _firstFailure + ")" : "")
                + " scrollH=" + _scroll.ActualHeight.ToString("0") + " offset=" + _scroll.VerticalOffset.ToString("0");
     }
 
@@ -668,7 +672,11 @@ public sealed class BrowseScreenView : UserControl
         try
         {
             var png = await PosterLoader.LoadPngAsync(url);
-            if (png is null) return;
+            if (png is null)
+            {
+                _nullPictures++;
+                return;
+            }
             // Decoded at the size the card draws, not at the size the site serves. A card is 174 wide and the site's
             // portrait is 467 by 700, so decoding at source cost about 1.3 MB of memory per card - and a browse screen
             // keeps every card it has ever built. Measured 2026-12-15: idle memory on main was about 450 MB, and four
@@ -683,7 +691,11 @@ public sealed class BrowseScreenView : UserControl
         }
         catch (Exception ex)
         {
-            // A poster that will not load is a card with no picture, not a card that fails.
+            // A poster that will not load is a card with no picture, not a card that fails - but it is counted and named
+            // here, because "the picture never arrived" and "the picture arrived and would not decode" look the same in
+            // a frame and only one of them is a bug in this file.
+            _failedPictures++;
+            _firstFailure = ex.GetType().Name;
             Diag.Log("browse poster: " + ex.GetType().Name);
         }
     }
