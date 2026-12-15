@@ -22,7 +22,7 @@ jobs:
       - name: Publish app (self-contained)
         run: dotnet publish src/Downseed.App/Downseed.App.csproj -c Release -r win-x64 -p:Platform=x64 -o publish --nologo
 
-      - name: A real download from the loopback server, and the Library
+      - name: Settings: every control, a change, and whether it survives a restart
         shell: pwsh
         run: |
           powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File tests\Downseed.Usability\tour9.ps1 -PublishDir publish -OutDir tour9-out

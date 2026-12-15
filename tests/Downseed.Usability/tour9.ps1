@@ -401,19 +401,24 @@ function Describe($e, [string]$tag) {
         $cls = $e.Current.ClassName
         $en = $e.Current.IsEnabled
         $extra = ''
-        foreach ($p in @('TogglePattern', 'RangeValuePattern', 'ValuePattern', 'SelectionPattern', 'ExpandCollapsePattern')) {
+        $pats = @{
+            'Toggle' = [System.Windows.Automation.TogglePattern]::Pattern
+            'RangeValue' = [System.Windows.Automation.RangeValuePattern]::Pattern
+            'Value' = [System.Windows.Automation.ValuePattern]::Pattern
+            'Selection' = [System.Windows.Automation.SelectionPattern]::Pattern
+            'ExpandCollapse' = [System.Windows.Automation.ExpandCollapsePattern]::Pattern
+        }
+        foreach ($k in $pats.Keys) {
             try {
-                $pat = $e.GetCurrentPattern([System.Windows.Automation.$p]::Pattern)
-                switch ($p) {
-                    'TogglePattern' { $extra += ' toggle=' + $pat.Current.ToggleState }
-                    'RangeValuePattern' { $extra += ' value=' + $pat.Current.Value + ' (' + $pat.Current.Minimum + '..' + $pat.Current.Maximum + ')' }
-                    'ValuePattern' { $extra += ' value="' + $pat.Current.Value + '"' }
-                    'ExpandCollapsePattern' { $extra += ' expand=' + $pat.Current.ExpandCollapseState }
-                    'SelectionPattern' {
-                        $sel = $pat.Current.GetSelection()
-                        $nm = @(); foreach ($s2 in $sel) { try { $nm += $s2.Current.Name } catch { } }
-                        $extra += ' selected="' + ($nm -join ',') + '"'
-                    }
+                $pat = $e.GetCurrentPattern($pats[$k])
+                if ($k -eq 'Toggle') { $extra += ' toggle=' + $pat.Current.ToggleState }
+                elseif ($k -eq 'RangeValue') { $extra += ' value=' + $pat.Current.Value + ' (' + $pat.Current.Minimum + '..' + $pat.Current.Maximum + ')' }
+                elseif ($k -eq 'Value') { $extra += ' value="' + $pat.Current.Value + '"' }
+                elseif ($k -eq 'ExpandCollapse') { $extra += ' expand=' + $pat.Current.ExpandCollapseState }
+                elseif ($k -eq 'Selection') {
+                    $sel = $pat.Current.GetSelection()
+                    $nm = @(); foreach ($s2 in $sel) { try { $nm += $s2.Current.Name } catch { } }
+                    $extra += ' selected="' + ($nm -join ',') + '"'
                 }
             } catch { }
         }
