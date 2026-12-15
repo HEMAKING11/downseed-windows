@@ -486,7 +486,7 @@ public sealed partial class ShellView : UserControl
     {
         for (var i = 0; i < _rows.Count; i++)
         {
-            if (RowsList.ContainerFromIndex(i) is not ListViewItem container) continue;
+            if (RowsList.ContainerFromItem(_rows[i]) is not ListViewItem container) continue;
             if (container.ContentTemplateRoot is not Border border || border.Child is not Grid grid) continue;
             if (grid.ColumnDefinitions.Count < 10) continue;
             var vm = _rows[i];
@@ -2940,7 +2940,7 @@ public sealed partial class ShellView : UserControl
     {
         for (var i = 0; i < _rows.Count; i++)
         {
-            if (RowsList.ContainerFromIndex(i) is not ListViewItem container) continue;
+            if (RowsList.ContainerFromItem(_rows[i]) is not ListViewItem container) continue;
             if (container.ContentTemplateRoot is not Border border) continue;
             var selected = container.IsSelected;
             border.BorderBrush = (Brush)Application.Current.Resources["Accent"];
@@ -2983,7 +2983,7 @@ public sealed partial class ShellView : UserControl
         var width = Root.ActualWidth;
         for (var i = 0; i < _rows.Count; i++)
         {
-            if (RowsList.ContainerFromIndex(i) is not ListViewItem container) continue;
+            if (RowsList.ContainerFromItem(_rows[i]) is not ListViewItem container) continue;
             if (container.ContentTemplateRoot is not Border border || border.Child is not Grid grid) continue;
             if (grid.ColumnDefinitions.Count < 10) continue;
             grid.ColumnDefinitions[6].Width = width < 1200 ? new GridLength(0) : new GridLength(72);
@@ -4509,7 +4509,7 @@ public sealed partial class ShellView : UserControl
         await Task.Delay(3500);
         await CaptureAsync(Path.Combine(dir, "01-downloads-states.png"));
 
-        if (RowsList.ContainerFromIndex(0) is ListViewItem first)
+        if (RowsList.ContainerFromItem(_rows[0]) is ListViewItem first)
         {
             VisualStateManager.GoToState(first, "PointerOver", false);
             await Task.Delay(300);
