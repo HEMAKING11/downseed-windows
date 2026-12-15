@@ -714,6 +714,22 @@
                     <TextBlock x:Name="SettingsAppliesNote" FontSize="16" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" MaxWidth="660" HorizontalAlignment="Left" />
                     <TextBlock x:Name="SavedNote" AutomationProperties.AccessibilityView="Raw" FontSize="16" Foreground="{StaticResource TextSecondary}" Visibility="Collapsed" TextWrapping="Wrap" />
                   </StackPanel>
+
+                  <Border Height="1" Background="{StaticResource Line}" />
+
+                  <!-- The pictures the app keeps on the disk so a second launch does not fetch them again. The size is
+                       printed beside the button: a cache a person cannot see is a cache they cannot decide about. -->
+                  <Grid ColumnSpacing="24" Padding="0,16,0,16">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Spacing="4" VerticalAlignment="Center">
+                      <TextBlock x:Name="SettingsPosterCacheLabel" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
+                      <TextBlock x:Name="PosterCacheNote" FontSize="16" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" MaxWidth="520" HorizontalAlignment="Left" />
+                    </StackPanel>
+                    <Button x:Name="PosterCacheButton" AutomationProperties.Name="امسح صور الأغلفة" Grid.Column="1" Height="32" CornerRadius="6" VerticalAlignment="Center" Click="PosterCacheButton_Click" />
+                  </Grid>
                 </StackPanel>
               </Border>
             </StackPanel>

@@ -105,7 +105,8 @@ public static class PosterLoader
                + " pngMB=" + Math.Round(Volatile.Read(ref _pngBytes) / 1048576.0, 1)
                + " windowS=" + Math.Round(window, 1)
                + " cpuMsInWindow=" + Math.Round(cpu)
-               + " cpuShare=" + (window > 0 ? Math.Round(cpu / (window * 1000.0) * 100, 1) + "%" : "-");
+               + " cpuShare=" + (window > 0 ? Math.Round(cpu / (window * 1000.0) * 100, 1) + "%" : "-")
+               + " " + PosterDiskCache.Describe();
     }
 
     private static void Mark()
@@ -145,6 +146,17 @@ public static class PosterLoader
                 Interlocked.Increment(ref _hits);
                 return cached;
             }
+
+        // Then the disk. The memory cache dies with the process, so every launch paid the whole picture cost again -
+        // the minute of work after opening that nobody could account for. A file read and no decode is what a second
+        // launch should pay for a picture it already has.
+        var fromDisk = await PosterDiskCache.TryReadAsync(url).ConfigureAwait(false);
+        if (fromDisk is not null)
+        {
+            Interlocked.Increment(ref _hits);
+            Remember(url, fromDisk);
+            return fromDisk;
+        }
 
         // One fetch per address at a time. Two cards asking for the same picture before the first answer came back both
         // missed the cache and both fetched it - measured 2026-12-15: 325 fetches for 69 distinct addresses in one
@@ -218,6 +230,7 @@ public static class PosterLoader
                 Interlocked.Add(ref _pngBytes, bytes.Length);
                 Mark();
                 Remember(url, bytes);
+                PosterDiskCache.Write(url, bytes);
                 return bytes;
             }
 
@@ -253,6 +266,7 @@ public static class PosterLoader
             Mark();
             Diag.Log("poster: decode ok png=" + png.Length + " ms=" + clock.ElapsedMilliseconds);
             Remember(url, png);
+            PosterDiskCache.Write(url, png);
             return png;
         }
         finally
