@@ -522,6 +522,10 @@ public sealed partial class Text
             ["tries"] = new((value, _) => value, "raw: a count, printed with Latin digits in both languages"),
             ["hours"] = new((value, _) => value, "raw: a count of hours, printed with Latin digits"),
             ["times"] = new((value, _) => value, "raw: a count of passes, printed with Latin digits"),
+            // The wait a retrying row counts down, said the way Arabic says a number of seconds: ثانية واحدة، ثانيتين،
+            // 3 ثوان، 11 ثانية. It carries its own «بعد», because the one case the word cannot cover is zero - there
+            // the row says «دلوقتي» and a template with a fixed «بعد» in front of it would read «بعد دلوقتي».
+            ["countdown"] = new((value, arabic) => Fmt.Countdown(value, arabic), "the sentence names the wait the way Arabic says it; zero is «دلوقتي»"),
             // The poster cache's own size, in megabytes. The sentence names the unit («ميجا»), so the number needs
             // nothing done to it - and without this line the settings row printed a brace at a person.
             ["mb"] = new((value, _) => value, "raw: the sentence names the unit, so the number is printed as it is"),
@@ -942,6 +946,23 @@ public static class Fmt
     // This renderer does not honour bidi isolates: a build carrying LRI/PDI around the size drew the same pixels
     // as one carrying none, so the mark was dead weight. A size is kept together by being its own element pinned
     // left to right (QueuePiece.Pinned, and the row cells that already read correctly), never by a mark.
+
+    /// <summary>
+    /// A wait, said the way Arabic says a number of seconds. Mirrors the engine's own <c>Arabic.Seconds</c> - the two
+    /// cannot call each other, so a test holds them together - and it carries the «بعد» that the zero case cannot.
+    /// </summary>
+    public static string Countdown(string value, bool arabic)
+    {
+        if (!long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var seconds) || seconds < 0)
+            return value;
+        if (!arabic)
+            return seconds == 0 ? "now" : seconds == 1 ? "in 1 second" : "in " + seconds + " seconds";
+        if (seconds == 0) return "دلوقتي";
+        if (seconds == 1) return "بعد ثانية واحدة";
+        if (seconds == 2) return "بعد ثانيتين";
+        if (seconds <= 10) return "بعد " + seconds + " ثوان";
+        return "بعد " + seconds + " ثانية";
+    }
 
     public static string Eta(TimeSpan? remaining, UiLanguage lang)
     {
