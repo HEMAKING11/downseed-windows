@@ -170,7 +170,10 @@ jobs:
           dotnet build src/Downseed.App/Downseed.App.csproj -c Release -p:Platform=x64 -p:WindowsAppSDKSelfContained=false --nologo
           if ($LASTEXITCODE -ne 0) { throw 'the window does not compile, so it does not open' }
 
-          $broken = $original -replace '(?m)^(\s*<UserControl\s)', '$1ThisPropertyDoesNotExist="1" ', 1
+          # [regex]::Replace with a count, not -replace: the operator takes a pattern and a replacement and nothing
+          # else, and a third argument is a PowerShell error - which is how this step first failed, on its own syntax,
+          # after the compile it exists to guard had already passed.
+          $broken = [regex]::Replace($original, '(?m)^(\s*<UserControl\s)', '$1ThisPropertyDoesNotExist="1" ', 1)
           if ($broken -eq $original) { throw 'the negative test could not put a fault into the XAML' }
           try {
             Set-Content -Path $path -Value $broken -NoNewline
