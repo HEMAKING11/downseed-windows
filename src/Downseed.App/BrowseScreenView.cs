@@ -52,6 +52,8 @@ public sealed class BrowseScreenView : UserControl
 
     /// <summary>Raised when the person leaves the screen (back button or Esc).</summary>
     public event EventHandler? Closed;
+    /// <summary>Raised by the press in a failed state: the person asking the same address again.</summary>
+    public event EventHandler? RetryAsked;
 
     public BrowseScreenView(BrowsePane pane, Text text)
     {
@@ -111,6 +113,21 @@ public sealed class BrowseScreenView : UserControl
         var reason = _pane.ReasonCode.Length > 0 ? _text[_pane.ReasonCode] : "";
         _line.Text = reason;
         _line.Visibility = reason.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        // A failure is not a sentence and nothing else. The first load of a session happens before the network is up, and
+        // a screen that only reports it leaves the person with no press: the tab is dead until the app restarts. The
+        // press asks the same address again.
+        if (reason.Length > 0 && !_pane.Busy)
+        {
+            var again = new Button
+            {
+                // His own word for trying again, from the catalogue: this press is not a new sentence to write.
+                Content = _text["series.retry"],
+                HorizontalAlignment = HorizontalAlignment.Left,
+                Margin = new Thickness(0, 8, 0, 0),
+            };
+            again.Click += (_, _) => RetryAsked?.Invoke(this, EventArgs.Empty);
+            _rows.Children.Add(again);
+        }
         _more.Visibility = _pane.HasMore ? Visibility.Visible : Visibility.Collapsed;
 
         _rows.Children.Clear();

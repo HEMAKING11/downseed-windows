@@ -1089,7 +1089,15 @@ public sealed partial class ShellView : UserControl
 
     private void NavFiles_Click(object sender, RoutedEventArgs e) => ShowPage("files");
 
-    private void NavFilms_Click(object sender, RoutedEventArgs e) => ShowBrowse("films");
+    private void NavFilms_Click(object sender, RoutedEventArgs e)
+    {
+        // The sidebar press means "this destination", so when the pane is holding something else - a category opened into
+        // it - the press takes it back to its own feed instead of doing nothing.
+        if (_browseScreens.TryGetValue("films", out var made) && made.Pane.Url.Length > 0
+            && made.Pane.Url != UrlOf("films") && !made.Pane.Busy)
+            _ = OpenBrowseAsync(UrlOf("films"));
+        ShowBrowse("films");
+    }
 
     /// <summary>
     /// The addresses the sidebar and the feed's tabs open. One table, so a destination cannot exist in the sidebar
@@ -1125,6 +1133,7 @@ public sealed partial class ShellView : UserControl
         view.CardOpened += async (_, url) => await OpenBrowseCardAsync(url);
         view.AddressOpened += async (_, url) => await OpenBrowseAsync(url);
         view.Closed += (_, _) => ShowPage("downloads");
+        view.RetryAsked += (_, _) => _ = OpenBrowseAsync(pane.Url.Length > 0 ? pane.Url : UrlOf(dest));
         var built = (pane, view);
         _browseScreens[dest] = built;
         return built;
@@ -1142,7 +1151,10 @@ public sealed partial class ShellView : UserControl
         FeedTabs.Visibility = feed ? Visibility.Visible : Visibility.Collapsed;
         PaintTabs(feed);
         ShowPage("browse");
-        if (pane.Url.Length == 0) _ = OpenBrowseAsync(UrlOf(dest));
+        // An address on the pane is not the same as the destination being shown. A load that failed left an address and
+        // no rows, so every later visit used to do nothing and the tab stayed dead for the whole session; a category
+        // opened into the films pane left the films tab showing a category with no way back to its own feed.
+        if (pane.Url.Length == 0 || (pane.Rows.Count == 0 && !pane.Busy)) _ = OpenBrowseAsync(UrlOf(dest));
     }
 
     /// <summary>The three feed tabs, with the selected one marked by the same 2px accent line the sidebar uses.</summary>
