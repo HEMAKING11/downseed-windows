@@ -3505,7 +3505,7 @@ public sealed class DownloadManager : IDownloadEngine
                     // The page's count, not the hosts this row happened to open: the walk asked every one of them on
                     // the row's behalf, and a row that never downloaded from any still had three tried for it.
                     int walked = spent.Tried > 0 ? spent.Tried : job.TriedHosts.Count;
-                    job.SetNote("all_mirrors_tried", Arabic.Say("all_mirrors_tried", ("tried", walked.ToString(System.Globalization.CultureInfo.InvariantCulture))));
+                    job.SetNote("all_mirrors_tried", Arabic.Say("all_mirrors_tried"));
                 }
                 else
                     job.SetNote("quality_gone");
@@ -4021,7 +4021,7 @@ public sealed class DownloadManager : IDownloadEngine
             job.State = DownloadState.Failed;
             job.NoteWhy = "";
             int walkedHere = result.Tried > 0 ? result.Tried : job.TriedHosts.Count;
-            job.SetNote("all_mirrors_tried", Arabic.Say("all_mirrors_tried", ("tried", walkedHere.ToString())));
+            job.SetNote("all_mirrors_tried", Arabic.Say("all_mirrors_tried"));
             job.UserPaused = false;
             job.AutoAt = default;
             job.RetryAt = default;

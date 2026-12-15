@@ -893,7 +893,7 @@ public sealed partial class Text
         "reason.bad_file_stuck" => "Delete the old file with that name in {folder} ({path}) and try again. {reason}",
         "reason.part_delete_failed" => "The download was cancelled and its bytes are still in {folder}; I could not remove them. Delete them yourself.",
         "reason.mirror_moved" => "The file moved from {from} to {to}; the bytes already downloaded are kept.",
-        "reason.all_mirrors_tried" => "Every server was tried ({tried}) and none of them served the file. Try again in a while.",
+        "reason.all_mirrors_tried" => "Stopped: every copy on the site was tried and none of them has the file.",
         "reason.host_asked_wait" => "The server asks you to wait {wait} first, then it can be downloaded. Try again after that.",
         "reason.host_asked_long" => "The server wants a wait of {wait}, longer than we will hold. Open it in a browser, or try later.",
         "reason.range_restart_cost" => "It cannot resume from where it stopped. Starting over means downloading {have} again. Try again.",

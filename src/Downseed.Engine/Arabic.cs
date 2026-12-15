@@ -113,7 +113,9 @@ public static class Arabic
         ["file_changed"] = "الملف اتغير على السيرفر، فبدأنا من الأول",
         // The page lists other servers for the same file. Drafted by the lane's owner for the copy pass.
         ["mirror_moved"] = "سيرفر {from} مش شغال (الملف مش موجود عليه). بنكمّل نفس الملف على {to}.",
-        ["all_mirrors_tried"] = "جرّبنا كل السيرفرات ({tried}) ومفيش واحد فيهم حمّل الملف. جرّب تاني بعد شوية.",
+        // No count: a raw number cannot be said in Arabic («جرّبنا 3» is wrong at three), and the person does not need
+        // the number to decide anything - the row already says the file is not there. Measured decision, 2026-12-15.
+        ["all_mirrors_tried"] = "جرّبنا كل النسخ على الموقع ومفيش واحدة فيها الملف.",
         // A gate is not a failure: the file exists, one step past a check only a person can pass. Nothing here
         // offers to open it, because that control is not decided yet.
         ["needs_the_person"] = "مش بينزل من هنا؛ افتح الرابط وحمّله بنفسك.",
