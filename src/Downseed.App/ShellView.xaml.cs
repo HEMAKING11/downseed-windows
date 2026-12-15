@@ -3741,21 +3741,40 @@ public sealed partial class ShellView : UserControl
         grid.ColumnDefinitions[4].Width = width < 1000 ? new GridLength(0) : new GridLength(140);
     }
 
+    /// <summary>
+    /// The columns the row gives up when the window is narrow, and the widths it gives them back.
+    ///
+    /// The widths are the template's, captured once from the first row: this method's job is to take a column away and
+    /// put it back, and a number copied here is a number that drifts from the XAML it copies. It had drifted - 144 for
+    /// a column the template names 96, and 140 for a bar the template makes a star - so the same row was two widths
+    /// depending on which code had run last.
+    /// </summary>
+    private GridLength[]? _rowColumnWidths;
+
     private void ApplyRowLayout()
     {
-        // The collapse is about the window a person has, not the list's own width: at a 1024 window the list
-        // is about 860, which would drop all three columns at once and take the completion time with them.
+        // The collapse is about the window a person has, not the list's own width: at a 1024 window the list is about
+        // 860, which would drop columns the row has room for.
         var width = Root.ActualWidth;
         for (var i = 0; i < _rows.Count; i++)
         {
             if (RowsList.ContainerFromItem(_rows[i]) is not ListViewItem container) continue;
             if (container.ContentTemplateRoot is not Border border || border.Child is not Grid grid) continue;
             if (grid.ColumnDefinitions.Count < 10) continue;
-            // The widths here are the ones the type scale needs, not the ones it was written against: the columns were
-            // still 72 and 64 from the smaller type, so the rate and the time left were cut mid-value on every row.
-            grid.ColumnDefinitions[6].Width = width < 1200 ? new GridLength(0) : new GridLength(144);
-            grid.ColumnDefinitions[7].Width = width < 1100 ? new GridLength(0) : new GridLength(96);
-            grid.ColumnDefinitions[4].Width = width < 1000 ? new GridLength(0) : new GridLength(140);
+            _rowColumnWidths ??= new[]
+            {
+                grid.ColumnDefinitions[0].Width, grid.ColumnDefinitions[4].Width,
+                grid.ColumnDefinitions[6].Width, grid.ColumnDefinitions[7].Width,
+            };
+            var widths = _rowColumnWidths;
+            // The countdown is the one column that still goes, and it goes last: at 1024 the row's minimum is 872
+            // against 896 of room, so the rate and the time left both fit, and they are the two numbers a person
+            // watches while something downloads. Below 1000 the room is 872 or less and the countdown is what leaves.
+            // The bar stays at every width the app allows: it is a star column with a floor, so it is the part of the
+            // row that gives way by itself.
+            grid.ColumnDefinitions[4].Width = widths[1];
+            grid.ColumnDefinitions[6].Width = widths[2];
+            grid.ColumnDefinitions[7].Width = width < 1000 ? new GridLength(0) : widths[3];
         }
     }
 
