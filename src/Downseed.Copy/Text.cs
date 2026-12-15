@@ -88,8 +88,15 @@ public sealed partial class Text
         return parts;
     }
 
-    /// <summary>The same line as one string: the name a screen reader reads, built from the pieces it draws.</summary>
-    public string QueueLine(QueueTotals t) => string.Join(" · ", QueuePieces(t).Select(p => p.Text));
+    /// <summary>
+    /// The same line as one string: the name a screen reader reads, built from the pieces it draws.
+    ///
+    /// A piece that is a number and a unit is wrapped in a left-to-right isolate. Joined into one Arabic sentence, a
+    /// bare "1.3 GB" is reordered by the bidi algorithm and comes out "GB 1.3" - measured on a frame, 2026-12-15, in a
+    /// season header - so the number and its unit travel as one direction-neutral run and keep their own order.
+    /// </summary>
+    public string QueueLine(QueueTotals t) => string.Join(" · ", QueuePieces(t)
+        .Select(p => p.Pinned ? "\u2066" + p.Text + "\u2069" : p.Text));
 
     /// <summary>
     /// The downloads screen's title is the queue's own state, not the page's name: the sidebar already says which page

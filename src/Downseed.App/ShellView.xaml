@@ -286,12 +286,21 @@
                       <StackPanel Margin="0,8,0,4" Spacing="4" Visibility="{Binding HeaderVisibility}"
                                   Loaded="GroupHeader_Loaded"
                                   AutomationProperties.Name="{Binding AccessibleName}">
-                        <Grid ColumnSpacing="12">
+                        <!-- Two rows, not three columns: the title and its control share the first, and the line of
+                             numbers takes the whole second. Measured on a frame, 2026-12-15: the control sat on top of
+                             the line - «كمّل الكل» over «1 في الانتظار · الباقي · GB 1.3» - because the middle column
+                             was squeezed between two auto columns and the text ran under the button. A header that
+                             overlaps itself is the first thing anybody sees. -->
+                        <Grid ColumnSpacing="12" RowSpacing="2">
                           <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                           </Grid.ColumnDefinitions>
+                          <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                          </Grid.RowDefinitions>
                           <!-- The fold. A season of twelve episodes puts the film he is waiting for below the fold, and
                                nothing else on the screen can bring it back. Open by default: a header that starts closed
                                would hide work that is already running. -->
@@ -301,12 +310,14 @@
                                   ToolTipService.ToolTip="{Binding CollapseName}">
                             <FontIcon Glyph="{Binding ChevronGlyph}" FontSize="{StaticResource Downseed.Size.Icon}" />
                           </Button>
-                          <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-                            <TextBlock Text="{Binding Title}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="18" FontWeight="SemiBold"
-                                       Foreground="{StaticResource TextPrimary}" TextTrimming="CharacterEllipsis" />
-                            <TextBlock Text="{Binding LineText}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="16"
-                                       Foreground="{StaticResource TextMuted}" TextTrimming="CharacterEllipsis" />
-                          </StackPanel>
+                          <TextBlock Grid.Column="1" Grid.Row="0" Text="{Binding Title}" VerticalAlignment="Center"
+                                     FontSize="{StaticResource Downseed.Size.Body}" LineHeight="18" FontWeight="SemiBold"
+                                     Foreground="{StaticResource TextPrimary}" TextTrimming="CharacterEllipsis" />
+                          <!-- The numbers get a row of their own, across the full width: a line of pieces that has to
+                               share a row with a button is a line that gets cut. -->
+                          <TextBlock Grid.Column="1" Grid.Row="1" Grid.ColumnSpan="2" Text="{Binding LineText}" LineHeight="16"
+                                     FontSize="{StaticResource Downseed.Size.Body}"
+                                     Foreground="{StaticResource TextMuted}" TextTrimming="CharacterEllipsis" />
                           <Button Grid.Column="2" Content="{Binding ControlText}" Height="28" Padding="12,0" CornerRadius="6"
                                   Style="{StaticResource QuietButton}" VerticalAlignment="Center" Click="GroupControl_Click"
                                   AutomationProperties.Name="{Binding ControlText}" />
