@@ -2276,7 +2276,11 @@ public sealed partial class ShellView : UserControl
         // walk's mirrors are a diagnostic: they go to the log, not to the line.
         ScanStatus.Text = string.Format(_text["scan.looking"], _text.SecondsWord(_scanSeconds));
         ScanStatus.Visibility = Visibility.Visible;
-        ScanCancel.Visibility = Visibility.Collapsed;
+        // Present from the first second and disabled, not absent: the line does not jump when the way out arrives, and a
+        // person reading the screen with a keyboard or a reader is told there is a way out before they need it. It was
+        // collapsed for the first three seconds, so the one control that stops a forty-second wait did not exist yet.
+        ScanCancel.Visibility = Visibility.Visible;
+        ScanCancel.IsEnabled = false;
         _scanTicker ??= new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         _scanTicker.Tick -= ScanTick;
         _scanTicker.Tick += ScanTick;
@@ -2287,10 +2291,9 @@ public sealed partial class ShellView : UserControl
     {
         _scanSeconds++;
         ScanStatus.Text = string.Format(_text["scan.looking"], _text.SecondsWord(_scanSeconds));
-        // The way out arrives with the third second: before that a scan is usually done, and a press that appears and
-        // disappears inside a second is a flicker rather than an exit.
-        if (_scanSeconds >= 3 && ScanCancel.Visibility != Visibility.Visible)
-            ScanCancel.Visibility = Visibility.Visible;
+        // The way out becomes usable with the third second: before that a scan is usually done, and a press that comes
+        // alive and dies inside a second is a flicker rather than an exit. It is already on the line and already named.
+        if (_scanSeconds >= 3 && !ScanCancel.IsEnabled) ScanCancel.IsEnabled = true;
     }
 
     /// <summary>The person's own cancel, from the scan line. It cancels the fetch that is in flight and nothing else.</summary>
@@ -2310,6 +2313,7 @@ public sealed partial class ShellView : UserControl
         ScanStatus.Text = "";
         ScanStatus.Visibility = Visibility.Collapsed;
         ScanCancel.Visibility = Visibility.Collapsed;
+        ScanCancel.IsEnabled = false;
     }
 
     private async Task<bool> TrySeriesCoreAsync(string url)
@@ -3732,6 +3736,39 @@ public sealed partial class ShellView : UserControl
     /// </summary>
     private readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, object> _menuWired = new();
 
+    /// <summary>
+    /// The row's name has to follow the row. The container was named once, when it was bound, and a row that started
+    /// running afterwards kept the name it had then: the screen said 45% and 1.5 MB/s while the reader said "paused,
+    /// 40.0 MB, 1%". A row's name is what a person with a screen reader has instead of the window, so it is read again
+    /// every time the row says it has changed - the row raises it per snapshot and on its own tick, never per frame.
+    /// One tracker per container: a recycled container drops the row it was watching before it watches the next.
+    /// </summary>
+    private void TrackRowName(DependencyObject container, DownloadRowVm vm)
+    {
+        if (_rowNames.TryGetValue(container, out var watched))
+        {
+            if (ReferenceEquals(watched.Vm, vm))
+            {
+                AutomationProperties.SetName(container, vm.RowAccessibleName);
+                return;
+            }
+            watched.Vm.PropertyChanged -= watched.Handler;
+            _rowNames.Remove(container);
+        }
+
+        void OnRowChanged(object? _, System.ComponentModel.PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName is null or nameof(DownloadRowVm.RowAccessibleName))
+                AutomationProperties.SetName(container, vm.RowAccessibleName);
+        }
+
+        vm.PropertyChanged += OnRowChanged;
+        _rowNames[container] = (vm, OnRowChanged);
+        AutomationProperties.SetName(container, vm.RowAccessibleName);
+    }
+
+    private readonly Dictionary<DependencyObject, (DownloadRowVm Vm, System.ComponentModel.PropertyChangedEventHandler Handler)> _rowNames = new();
+
     /// <summary>True the first time a container is seen, false after that. Add returns void, so the test lives here.</summary>
     private bool WireMenuOnce(object container)
     {
@@ -3763,7 +3800,7 @@ public sealed partial class ShellView : UserControl
             };
         // The row's own name. The peer tree showed every row as "Downseed.Core.DownloadRowVm", which is what a screen
         // reader read out for each of them: the container was never named, so it fell back to the data object's type.
-        AutomationProperties.SetName(container, vm.RowAccessibleName);
+        TrackRowName(container, vm);
         // The ring is the row's own, and GotFocus bubbles: a press on the row's pause or open button raised this too,
         // so the row drew its edge while the button drew the system visual, two rectangles with neither of them on the
         // control the keyboard is actually on. The row rings when the row itself has the focus.
@@ -6196,12 +6233,12 @@ public sealed partial class ShellView : UserControl
             await Task.Delay(1000);
             await Shot("one second into a pasted scan");
             File.AppendAllText(notes, "scan line +1s: status=\"" + ScanStatus.Text + "\" visible=" + ScanStatus.Visibility
-                + " cancel=" + ScanCancel.Visibility + Environment.NewLine);
+                + " cancel=" + ScanCancel.Visibility + "/" + (ScanCancel.IsEnabled ? "enabled" : "disabled") + Environment.NewLine);
             await Task.Delay(3000);
             await Shot("four seconds into the same scan");
             File.AppendAllText(notes, "scan line +4s: status=\"" + ScanStatus.Text + "\" visible=" + ScanStatus.Visibility
-                + " cancel=" + ScanCancel.Visibility + Environment.NewLine);
-            try { if (ScanCancel.Visibility == Visibility.Visible) ScanCancel_Click(ScanCancel, new RoutedEventArgs()); }
+                + " cancel=" + ScanCancel.Visibility + "/" + (ScanCancel.IsEnabled ? "enabled" : "disabled") + Environment.NewLine);
+            try { if (ScanCancel.IsEnabled) ScanCancel_Click(ScanCancel, new RoutedEventArgs()); }
             catch (Exception ex) { File.AppendAllText(notes, "scan cancel threw " + ex.GetType().Name + Environment.NewLine); }
             await Task.Delay(400);
             Native.SendEscape();

@@ -408,7 +408,11 @@
                       <Border Background="{StaticResource TrackEmpty}" CornerRadius="2" />
                     </Grid>
 
+                    <!-- The bar is what a screen reader has of a running row's progress, and its name was written and
+                         never read: ProgressAutomationName had no binding. It says the percentage the bar is drawn at,
+                         so the tree and the pixels agree. -->
                     <Grid Grid.Column="4" Height="6" VerticalAlignment="Center"
+                          AutomationProperties.Name="{x:Bind ProgressAutomationName, Mode=OneWay}"
                           Visibility="{x:Bind ShowProgressBar, Mode=OneWay, Converter={StaticResource BoolToVis}}">
                       <Border Background="{StaticResource TrackFill}" CornerRadius="2" />
                       <Grid>

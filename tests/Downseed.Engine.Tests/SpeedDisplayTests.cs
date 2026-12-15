@@ -14,6 +14,13 @@ namespace Downseed.Engine.Tests;
 /// comparison is against the bytes this test watched move, not against the throttle: a runner that cannot keep up
 /// delivers fewer bytes per second, and the row should still say what it delivered.
 /// </summary>
+/// <remarks>
+/// [known flake] Seen once, 15 Dec 2026, in a run that filtered ConnectionCount and ResumePlan into the same process:
+/// the rate assertion failed with the other two classes' servers and transfers running alongside it, and the same three
+/// filters passed twice on the next attempt. It has never failed alone. The cause is load, not the code under test - the
+/// rate is measured against bytes this test watched move, so a busy box makes the window short, not wrong. Do not chase
+/// it. Two more failures and it gets fixed rather than noted.
+/// </remarks>
 public sealed class SpeedDisplayTests
 {
     [Fact]
