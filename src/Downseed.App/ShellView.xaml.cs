@@ -4758,11 +4758,17 @@ public sealed partial class ShellView : UserControl
                        ?? candidate.Choices[0];
             var to = candidate.Choices.FirstOrDefault(c => c.Label != from.Label) ?? from;
             var before = candidate.Rows.Select(c => c.Title).ToList();
-            probeView.PressChip(candidate.Title, to.Label);
-            for (var wait = 0; wait < 25 && probe.Busy; wait++) await Task.Delay(200);
+            var how = probeView.PressChip(candidate.Title, to.Label);
+            // The press is a peer invoke into an async click handler, so the pane is not busy yet on the line after it:
+            // reading the rows straight away read them before the request had even started, which is how the films
+            // row measured "changed=0" while the same press changed forty titles in the design pass.
+            await Task.Delay(900);
+            for (var wait = 0; wait < 30 && probe.Busy; wait++) await Task.Delay(300);
+            await Task.Delay(900);
             var probeAfter = probe.Rows.FirstOrDefault(r => r.Title == candidate.Title)?.Rows.Select(c => c.Title).ToList() ?? new List<string>();
             var changed = probeAfter.Count(t => !before.Contains(t)) + before.Count(t => !probeAfter.Contains(t));
-            File.AppendAllText(notes, "probe row=" + candidate.Title + " choice=" + to.Label + " changed=" + changed + Environment.NewLine);
+            File.AppendAllText(notes, "probe row=" + candidate.Title + " choice=" + to.Label + " press=" + how
+                + " before=" + before.Count + " after=" + probeAfter.Count + " changed=" + changed + Environment.NewLine);
             if (changed > bestChange) { bestChange = changed; bestTitle = candidate.Title; bestChoice = to.Label; }
         }
 
