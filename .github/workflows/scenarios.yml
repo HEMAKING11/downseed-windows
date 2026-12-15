@@ -19,7 +19,7 @@ on:
   workflow_dispatch:
     inputs:
       only:
-        description: 'all, live, batch, screen-reader, perf, servers, ui-tour, probe404, pages, poster, baseline, picker, twice, wide, cycle, network, or one live scenario name (moved-old-link)'
+        description: 'all, live, batch, screen-reader, perf, servers, ui-tour, probe404, pages, poster, baseline, picker, twice, wide, cycle, network, refused, or one live scenario name (moved-old-link)'
         default: 'all'
       scenarios:
         description: 'comma-separated scenario names for the engine runner, empty for all of them'
@@ -245,7 +245,7 @@ jobs:
           & 'tests\Downseed.Scenarios\live-ui-tour.ps1' -PublishDir 'publish' -OutDir 'scenario-out'
 
       - name: Every scenario, in order, one list
-        if: ${{ inputs.only != 'servers' && inputs.only != 'ui-tour' && inputs.only != 'probe404' && inputs.only != 'perf' && inputs.only != 'group' && inputs.only != 'scroll-cost' && inputs.only != 'poster' && inputs.only != 'baseline' && inputs.only != 'picker' && inputs.only != 'twice' && inputs.only != 'wide' && inputs.only != 'cycle' && inputs.only != 'network' }}
+        if: ${{ inputs.only != 'servers' && inputs.only != 'ui-tour' && inputs.only != 'probe404' && inputs.only != 'perf' && inputs.only != 'group' && inputs.only != 'scroll-cost' && inputs.only != 'poster' && inputs.only != 'baseline' && inputs.only != 'picker' && inputs.only != 'twice' && inputs.only != 'wide' && inputs.only != 'cycle' && inputs.only != 'network' && inputs.only != 'refused' }}
         shell: powershell
         run: |
           $exe = (Resolve-Path 'tests\Downseed.Scenarios\bin\Release\net8.0\Downseed.Scenarios.exe').Path
@@ -300,6 +300,15 @@ jobs:
         run: |
           $exe = (Resolve-Path 'tests\Downseed.Scenarios\bin\Release\net8.0\Downseed.Scenarios.exe').Path
           & 'tests\Downseed.Scenarios\network-probe.ps1' -PublishDir 'publish' -ScenariosExe $exe -OutDir 'scenario-out'
+
+      - name: The row the site refused, and the network coming back
+        # One row, parked on a 404, and the machine's adapters off and on again: a06ce0d's WakeWaitingOnNetwork has to
+        # leave this row exactly where it is. Reads the row's sentence, its bytes and the engine's own wake lines.
+        if: ${{ inputs.only == 'refused' }}
+        shell: pwsh
+        run: |
+          $exe = (Resolve-Path 'tests\Downseed.Scenarios\bin\Release\net8.0\Downseed.Scenarios.exe').Path
+          & 'tests\Downseed.Scenarios\refused-probe.ps1' -PublishDir 'publish' -ScenariosExe $exe -OutDir 'scenario-out'
 
       - name: The second open of the app
         # Every start-up number so far has been a cold one: the harness wipes the app's data folder between launches.
@@ -395,7 +404,7 @@ jobs:
         # was produced a few steps earlier and the app's own folder is on this machine only.
         # Any run where the app actually ran gets the comparison: a single live scenario is the run most likely to
         # have a failing row in it, and leaving it out is how one of these runs reported nothing to compare.
-        if: ${{ always() && inputs.only != 'servers' && inputs.only != 'pages' && inputs.only != 'batch' && inputs.only != 'screen-reader' && inputs.only != 'perf' && inputs.only != 'group' && inputs.only != 'scroll-cost' && inputs.only != 'poster' && inputs.only != 'baseline' && inputs.only != 'picker' && inputs.only != 'twice' && inputs.only != 'wide' && inputs.only != 'cycle' && inputs.only != 'network' }}
+        if: ${{ always() && inputs.only != 'servers' && inputs.only != 'pages' && inputs.only != 'batch' && inputs.only != 'screen-reader' && inputs.only != 'perf' && inputs.only != 'group' && inputs.only != 'scroll-cost' && inputs.only != 'poster' && inputs.only != 'baseline' && inputs.only != 'picker' && inputs.only != 'twice' && inputs.only != 'wide' && inputs.only != 'cycle' && inputs.only != 'network' && inputs.only != 'refused' }}
         shell: pwsh
         run: |
           $factsArgs = @{ OutDir = 'scenario-out' }
