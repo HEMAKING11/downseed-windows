@@ -2199,6 +2199,30 @@ public sealed class DownloadManager : IDownloadEngine
         long? total = probe.Total;
         bool segmented = probe.Ranged && total is > 0 && RangeClient.IsStrongEtag(probe.Etag);
 
+        // A row that was single-connection and now faces a server that honours ranges keeps what it has written: the
+        // probe answered 200 once (a bad edge, or a server that came back) and the row switched to one connection;
+        // the next probe answers 206 and the file is segmented again. The bytes on the disk are still the file, so the
+        // plan starts at the byte the row holds. A mode change is not an occasion to forget the bytes - measured at
+        // 1.75x the file on the wire when this discarded them, for a single 64 MB download cut at 48 MB.
+        if (segmented && job.Mode != JobMode.Segmented && job.BytesDone > 0 && total is > 0
+            && string.Equals(probe.Etag, job.Etag, StringComparison.Ordinal)
+            && job.PartPath.Length > 0 && File.Exists(job.PartPath)
+            && new FileInfo(job.PartPath).Length >= job.BytesDone)
+        {
+            long have = job.BytesDone;
+            job.Mode = JobMode.Segmented;
+            job.Total = total;
+            job.SizeKnown = true;
+            job.TotalEstimated = false;
+            job.Chunks = ChunkPlan.PlanTail(total.Value, job.Connections, have);
+            job.ChunkHashes.Clear();
+            job.BytesDone = have;
+            job.RecordedBytes = have;
+            Diag(job, "range", "the server honours ranges again: continuing from " + have + " bytes already on the disk");
+            Notify(job);
+            return OpenPart(job, truncate: false);
+        }
+
         // A file whose link was resolved from a page is only the same file while its validator matches.
         if (segmented && job.Mode == JobMode.Segmented && job.Chunks.Count > 0 && job.Total is > 0)
         {
@@ -2250,6 +2274,11 @@ public sealed class DownloadManager : IDownloadEngine
             EnsureRoomForFile(job, total ?? job.ExpectedSize);
             // One connection, no pause, a dropped connection restarts from zero.
             job.Mode = JobMode.Single;
+            // The validator is recorded even on this path. A 200 answer carries an entity tag like any other, and
+            // without it the row cannot prove on the next attempt that the bytes on the disk are still this file -
+            // which is exactly what a server that answers 200 once and then honours ranges needs (1.75x on the wire
+            // before this line existed).
+            if (RangeClient.IsStrongEtag(probe.Etag)) job.Etag = probe.Etag;
             // The row says what this mode costs before it costs it: a single connection cannot be continued, so
             // a drop means the file starts again from zero. The person should read that while it is downloading,
             // not discover it afterwards when the progress jumps back.
@@ -2258,10 +2287,15 @@ public sealed class DownloadManager : IDownloadEngine
             // 206 and the part is appended to, and a file that has changed answers 200 with the whole body, which
             // the transfer takes as a fresh start in the same request. Nothing is mixed, because the server is the
             // one deciding whether the bytes on the disk are still its file.
+            // The validator does not have to be a date. If-Range takes a strong entity tag as readily, and a server
+            // that sends one but no Last-Modified could never be continued at all: a connection cut at 48 MB of a
+            // 64 MB file re-fetched the whole thing (1.75x on the wire, measured), because this gate asked for a date.
+            bool dated = probe.LastModified.Length > 0;
+            bool tagged = !dated && RangeClient.IsStrongEtag(probe.Etag);
             bool canContinue = !job.ForceSingle
                 && probe.HonoursRanges
-                && probe.LastModified.Length > 0
-                && string.Equals(job.LastModified, probe.LastModified, StringComparison.Ordinal)
+                && (dated || tagged)
+                && (!dated || string.Equals(job.LastModified, probe.LastModified, StringComparison.Ordinal))
                 && job.BytesDone > 0
                 && job.PartPath.Length > 0 && File.Exists(job.PartPath)
                 && new FileInfo(job.PartPath).Length >= job.BytesDone;
@@ -2277,6 +2311,9 @@ public sealed class DownloadManager : IDownloadEngine
                 Diag(job, "bytes-given-up", "the server does not support resuming, so the part starts from zero");
             }
             job.LastModified = probe.LastModified;
+            // The validator this row is now continuing on, recorded so a reopen can use the same one: a fix that lives
+            // only in memory passes its test and fails the person who closes the app and comes back.
+            if (canContinue && tagged) job.Etag = probe.Etag;
             Notify(job);
             job.Total = total;
             job.SizeKnown = total is > 0;
@@ -2529,9 +2566,22 @@ public sealed class DownloadManager : IDownloadEngine
                 long? offered = resp.Content.Headers.ContentLength;
                 if (offered is null or <= 0)
                     throw new DroppedException("the server answered a range with 200 and no body: the connection was cut");
+                // A 200 to a range request is the server saying it will not do ranges - but one such answer is not
+                // proof. A server that answers 200 once and then serves ranges again is a bad answer from an edge,
+                // and treating it as "this file cannot be continued" throws away every byte already written: measured
+                // at 1.75x the file on the wire for a single 64 MB download cut at 48 MB. So the first answer is
+                // retried with the bytes kept, and only a second one in a row takes the single-connection path.
+                if (job.BytesDone > 0 && RangeClient.IsStrongEtag(job.Etag) && job.WholeFileAnswers == 0)
+                {
+                    job.WholeFileAnswers++;
+                    Diag(job, "range", "answered 200 to a range request; asking again with the bytes kept ("
+                                       + job.BytesDone + ")");
+                    throw new DroppedException("the server answered the whole file to a range request");
+                }
                 throw new RangeLostException("the server answered a range request with the whole file");
             }
             if (RangeClient.IsChallenge(resp)) throw new ChallengeException(status);
+            if (status == 206) job.WholeFileAnswers = 0;
             if (status is 429 or 503)
             {
                 // A busy edge is a moment, not a measurement: it lowers this session's count and is not written
@@ -2686,10 +2736,16 @@ public sealed class DownloadManager : IDownloadEngine
             req.Headers.TryAddWithoutValidation("Referer", job.Referer);
             req.Headers.TryAddWithoutValidation("Accept", "*/*");
             req.Headers.TryAddWithoutValidation("Accept-Encoding", "identity");
-            if (have > 0 && job.LastModified.Length > 0)
+            // The validator is the date when there is one, and the entity tag when there is not: either makes the
+            // server answer a changed file with the whole body instead of a part, which is the whole safety of this
+            // request. Requiring a date here meant a server that sends only a strong ETag could never be continued.
+            string validator = job.LastModified.Length > 0
+                ? job.LastModified
+                : (RangeClient.IsStrongEtag(job.Etag) ? job.Etag : "");
+            if (have > 0 && validator.Length > 0)
             {
                 req.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(have, null);
-                req.Headers.TryAddWithoutValidation("If-Range", job.LastModified);
+                req.Headers.TryAddWithoutValidation("If-Range", validator);
             }
             return req;
         }, TimeSpan.FromSeconds(45), ct).ConfigureAwait(false);

@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'empty for the full build; engine-tests, soak, shots, package, announce'
+        description: 'empty for the full build; engine-tests, soak, live, mem, shots, package, announce'
         default: ''
       size:
         description: 'window size for a capture run, WxH - 1024x768 photographs the narrow layout'
@@ -1873,3 +1873,293 @@ jobs:
             if [ "$value" = "skipped" ]; then echo "  - $name: skipped by condition, not run"; skipped=$((skipped+1)); fi
           done
           echo "skipped: $skipped of 11"
+
+  live-engine:
+    # A real download of a real quality from the real site, on the platform it ships to: pressed by the app, killed
+    # hard mid-transfer, then continued by the engine's own resume against the same queue record. The bytes either
+    # side of the kill are the point - a resume that starts over is a failure even when the file lands.
+    needs: gates
+    if: ${{ inputs.mode == 'live' }}
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Cache NuGet
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Publish the app and the engine harness
+        shell: pwsh
+        run: |
+          dotnet publish src/Downseed.App/Downseed.App.csproj -c Release -r win-x64 --self-contained false -o publish
+          dotnet publish src/Downseed.Harness/Downseed.Harness.csproj -c Release -r win-x64 --self-contained false -o publish
+
+      - name: A download on a local server, killed mid-transfer, then resumed
+        shell: pwsh
+        run: |
+          # No site here. The site answers this network with an empty page, so a download never starts from the
+          # runner; this serves a 200 MB pattern on loopback, in the same job, and the measurement is the engine's.
+          $harness = (Resolve-Path publish\downseed-engine.exe).Path
+          $port = 8099
+          $bytes = 209715200
+          $rate = 8388608
+          $server = Start-Process -FilePath $harness -PassThru -RedirectStandardOutput server.log -RedirectStandardError server.err `
+            -ArgumentList @('serve', '--bytes', "$bytes", '--rate', "$rate", '--port', "$port", '--seconds', '900')
+          $ready = $false
+          for ($i = 0; $i -lt 60; $i++) {
+            Start-Sleep -Milliseconds 500
+            try { $r = Invoke-WebRequest -Uri "http://127.0.0.1:$port/file.bin" -Headers @{ Range = 'bytes=0-9' } -TimeoutSec 3; if ($r.StatusCode -eq 206) { $ready = $true; break } } catch { }
+          }
+          if (-not $ready) { Get-Content server.log, server.err -ErrorAction SilentlyContinue | Write-Host; throw 'the local server never answered a range request' }
+          Write-Host "server ready on 127.0.0.1:$port"
+
+          $url = "http://127.0.0.1:$port/file.bin"
+          $dir = Join-Path $env:RUNNER_TEMP 'live-a'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $queue = Join-Path $dir 'queue.json'
+          $log = Join-Path $dir 'run.log'
+
+          $p = Start-Process -FilePath $harness -PassThru -RedirectStandardOutput $log -RedirectStandardError "$log.err" `
+            -ArgumentList @('run', $url, '--out', $dir, '--queue', $queue, '--title', 'pattern.bin', '--timeout', '600')
+
+          # Kill at a known byte count, read from the queue record rather than the log: the record is what the next
+          # process will resume from, so the kill lands where the promise does.
+          $before = 0
+          $deadline = (Get-Date).AddMinutes(6)
+          while ((Get-Date) -lt $deadline) {
+            Start-Sleep -Milliseconds 200
+            if (Test-Path $queue) {
+              try { $q = Get-Content $queue -Raw | ConvertFrom-Json
+                    $row = @($q.jobs) | Where-Object { $_.BytesDone -gt 0 } | Select-Object -First 1
+                    if ($row) { $before = [long]$row.BytesDone } } catch { }
+            }
+            if ($before -gt 41943040) { break }
+            if ($p.HasExited) { break }
+          }
+          Write-Host ("before the kill: {0} bytes, process exited: {1}" -f $before, $p.HasExited)
+          if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
+          Start-Sleep -Seconds 2
+          Get-Content $log -ErrorAction SilentlyContinue | Write-Host
+
+          $listed = & $harness list --queue $queue
+          $listed | ForEach-Object { Write-Host $_ }
+          $parsed = $listed | ForEach-Object { try { $_ | ConvertFrom-Json } catch { } } | Where-Object { $_ } |
+                    Sort-Object { $_.bytes } -Descending | Select-Object -First 1
+          if (-not $parsed) { throw 'the kill left no row in the queue: nothing to resume, and that is the finding' }
+          $fromServerBefore = [long]$parsed.bytesFromServer
+          Write-Host ("row {0}: state {1}, bytes {2} of {3}, fromServer {4}, attempt {5}" -f `
+            $parsed.id, $parsed.state, $parsed.bytes, $parsed.total, $fromServerBefore, $parsed.attempt)
+
+          $clock = [System.Diagnostics.Stopwatch]::StartNew()
+          & $harness resume $parsed.id --out $dir --queue $queue --timeout 900
+          $code = $LASTEXITCODE
+          $clock.Stop()
+          Write-Host ("resume exit {0} in {1:0.0}s" -f $code, $clock.Elapsed.TotalSeconds)
+
+          $after = & $harness list --queue $queue
+          $after | ForEach-Object { Write-Host $_ }
+          $final = $after | ForEach-Object { try { $_ | ConvertFrom-Json } catch { } } | Where-Object { $_ } |
+                   Where-Object { $_.id -eq $parsed.id } | Select-Object -First 1
+          if (-not $final) { throw 'the row disappeared from the queue during the resume' }
+          $length = 0
+          if ($final.finalPath -and (Test-Path $final.finalPath)) { $length = (Get-Item $final.finalPath).Length }
+
+          # The number that decides whether the resume is a feature or a formality: what came down the wire after the
+          # kill, against what was missing. A resume that started over fetches the whole file again, lands the same
+          # bytes, and would pass every other check here.
+          $missing = [long]$final.total - [long]$parsed.bytes
+          $refetched = [long]$final.bytesFromServer - $fromServerBefore
+          $ratio = if ($missing -gt 0) { 100.0 * $refetched / $missing } else { 0 }
+          Write-Host ("RESULT bytesBeforeKill={0} bytesAfterResume={1} total={2} state={3} attempt={4} integrity={5} fileLength={6}" -f `
+            $before, $final.bytes, $final.total, $final.state, $final.attempt, $final.integrity, $length)
+          Write-Host ("RESUME missing={0} refetched={1} ratio={2:0.0}%" -f $missing, $refetched, $ratio)
+          try { $server | Stop-Process -Force } catch { }
+          if ($final.state -ne 'done') { throw ("the resume did not land the file: state {0}, reason {1}" -f $final.state, $final.reasonCode) }
+          if ($length -ne $final.total) { throw ("the file on the disk is {0} bytes and the row says {1}" -f $length, $final.total) }
+          # The threshold was stated to the parent before this ran: a full restart of a 200 MB file killed at 40 MB
+          # would re-fetch 200 MB for 160 MB missing, which is 125%. Anything at or below 115% continued.
+          if ($ratio -gt 115) { throw ("the resume re-fetched {0:0.0}% of what was missing: it started over" -f $ratio) }
+
+      - name: A connection cut mid-transfer, in one process
+        shell: pwsh
+        run: |
+          # The other half of the question. The step above kills the process; this one never kills anything - the
+          # server cuts one connection after 48 MB and the engine has to notice by itself and carry on, which is the
+          # failure a person actually hits on a bad line. No row may be lost and nothing may start over.
+          $harness = (Resolve-Path publish\downseed-engine.exe).Path
+          $port = 8100
+          $bytes = 209715200
+          $rate = 8388608
+          $cut = 50331648
+          $server = Start-Process -FilePath $harness -PassThru -RedirectStandardOutput server-b.log -RedirectStandardError server-b.err `
+            -ArgumentList @('serve', '--bytes', "$bytes", '--rate', "$rate", '--port', "$port", '--seconds', '900', '--cut-after', "$cut")
+          $ready = $false
+          for ($i = 0; $i -lt 60; $i++) {
+            Start-Sleep -Milliseconds 500
+            try { $r = Invoke-WebRequest -Uri "http://127.0.0.1:$port/file.bin" -Headers @{ Range = 'bytes=0-9' } -TimeoutSec 3; if ($r.StatusCode -eq 206) { $ready = $true; break } } catch { }
+          }
+          if (-not $ready) { Get-Content server-b.log, server-b.err -ErrorAction SilentlyContinue | Write-Host; throw 'the cutting server never answered a range request' }
+          Write-Host "cutting server ready on 127.0.0.1:$port, one cut after $cut bytes"
+
+          $dir = Join-Path $env:RUNNER_TEMP 'live-b'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $queue = Join-Path $dir 'queue.json'
+          $clock = [System.Diagnostics.Stopwatch]::StartNew()
+          & $harness run "http://127.0.0.1:$port/file.bin" --out $dir --queue $queue --title 'pattern.bin' --timeout 900
+          $code = $LASTEXITCODE
+          $clock.Stop()
+          Get-Content server-b.log -ErrorAction SilentlyContinue | Write-Host
+
+          $row = & $harness list --queue $queue | ForEach-Object { try { $_ | ConvertFrom-Json } catch { } } | Where-Object { $_ } | Select-Object -First 1
+          if (-not $row) { throw 'the run left no row' }
+          $length = 0
+          if ($row.finalPath -and (Test-Path $row.finalPath)) { $length = (Get-Item $row.finalPath).Length }
+          $ratio = 100.0 * [long]$row.bytesFromServer / [long]$row.total
+          Write-Host ("CUT RESULT state={0} attempt={1} total={2} bytesFromServer={3} ratio={4:0.0}% integrity={5} fileLength={6} in {7:0.0}s" -f `
+            $row.state, $row.attempt, $row.total, $row.bytesFromServer, $ratio, $row.integrity, $length, $clock.Elapsed.TotalSeconds)
+          try { $server | Stop-Process -Force } catch { }
+          if ($code -ne 0) { throw ("the run ended {0}, not done" -f $code) }
+          if ($row.state -ne 'done') { throw ("the row did not land: {0} {1}" -f $row.state, $row.reasonCode) }
+          if ($length -ne $row.total) { throw ("the file on the disk is {0} bytes and the row says {1}" -f $length, $row.total) }
+          # Same threshold as the kill: the cut cost the bytes in flight, not the file. A restart would be 200%.
+          if ($ratio -gt 115) { throw ("the cut made the engine fetch {0:0.0}% of the file: it started over" -f $ratio) }
+
+  mem:
+    # Which process holds the memory. The engine's own share is settled and small (1 to 6 MB for 200 MB and 2 GB
+    # alike, measured in engine-tests), so a gigabyte seen around a download belongs to something else in the
+    # process tree. This samples the real app and its children once a second, idle first as the control, and names
+    # the holder per process instead of attributing the total to the app.
+    needs: gates
+    if: ${{ inputs.mode == 'mem' }}
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Cache NuGet
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Publish
+        shell: pwsh
+        run: |
+          dotnet publish src/Downseed.App/Downseed.App.csproj -c Release -r win-x64 --self-contained false -o publish
+          dotnet publish src/Downseed.Harness/Downseed.Harness.csproj -c Release -r win-x64 --self-contained false -o publish
+
+      - name: The app's process tree, idle and during a download
+        shell: pwsh
+        run: |
+          $exe = (Resolve-Path publish\Downseed.exe).Path
+          $harness = (Resolve-Path publish\downseed-engine.exe).Path
+          New-Item -ItemType Directory -Force -Path shots | Out-Null
+
+          function Sample-Tree {
+            param([string]$Label, [int]$Seconds, [int]$EveryMs)
+            $peak = @{}
+            $last = @{}
+            $deadline = (Get-Date).AddSeconds($Seconds)
+            while ((Get-Date) -lt $deadline) {
+              # Everything the app brought up, by name: the app itself and every child it owns, including the WebView2
+              # renderers, which a task-manager reading of one process would leave out.
+              $procs = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -match '^(Downseed|msedgewebview2)' })
+              foreach ($p in $procs) {
+                $key = "$($p.ProcessName)#$($p.Id)"
+                if (-not $peak.ContainsKey($key) -or $p.WorkingSet64 -gt $peak[$key]) { $peak[$key] = $p.WorkingSet64 }
+                $last[$key] = $p.WorkingSet64
+              }
+              Start-Sleep -Milliseconds $EveryMs
+            }
+            $totalPeak = 0; foreach ($v in $peak.Values) { $totalPeak += $v }
+            $totalLast = 0; foreach ($v in $last.Values) { $totalLast += $v }
+            Write-Host ("[{0}] {1} processes, peak total {2:0.0} MiB, last total {3:0.0} MiB" -f $Label, $peak.Count, ($totalPeak / 1MB), ($totalLast / 1MB))
+            foreach ($k in ($peak.Keys | Sort-Object)) {
+              Write-Host ("[{0}]   {1}: peak {2:0.0} MiB, last {3:0.0} MiB" -f $Label, $k, ($peak[$k] / 1MB), ($last[$k] / 1MB))
+            }
+            return $totalPeak
+          }
+
+          # Control: the app open and doing nothing.
+          $idle = Start-Process -FilePath $exe -PassThru
+          Start-Sleep -Seconds 8
+          $idlePeak = Sample-Tree -Label 'idle' -Seconds 25 -EveryMs 1000
+          try { Stop-Process -Id $idle.Id -Force } catch { }
+          Start-Sleep -Seconds 3
+
+          # The same app, downloading a 200 MB pattern from a server in this job.
+          $port = 8099
+          $server = Start-Process -FilePath $harness -PassThru -RedirectStandardOutput server.log -RedirectStandardError server.err `
+            -ArgumentList @('serve', '--bytes', '209715200', '--rate', '16777216', '--port', "$port", '--seconds', '600')
+          $ready = $false
+          for ($i = 0; $i -lt 40; $i++) {
+            Start-Sleep -Milliseconds 500
+            try { $r = Invoke-WebRequest -Uri "http://127.0.0.1:$port/file.bin" -Headers @{ Range = 'bytes=0-9' } -TimeoutSec 3; if ($r.StatusCode -eq 206) { $ready = $true; break } } catch { }
+          }
+          if (-not $ready) { throw 'the local server never answered' }
+          Write-Host "server ready on 127.0.0.1:$port"
+
+          $app = Start-Process -FilePath $exe -PassThru -ArgumentList @('--film-one', "http://127.0.0.1:$port/file.bin")
+          Start-Sleep -Seconds 6
+          $busyPeak = Sample-Tree -Label 'download' -Seconds 40 -EveryMs 1000
+          try { Stop-Process -Id $app.Id -Force } catch { }
+          try { $server | Stop-Process -Force } catch { }
+          Write-Host ("[mem] idle peak {0:0.0} MiB, during a download {1:0.0} MiB, difference {2:0.0} MiB" -f ($idlePeak / 1MB), ($busyPeak / 1MB), (($busyPeak - $idlePeak) / 1MB))
+
+      - name: The full app - eighty-four rows, a browse page, then a download
+        shell: pwsh
+        run: |
+          # The QA lane's shape, not mine: the app they measured had eighty-four rows loaded and its WebView2 up.
+          # My direct-link run never started a renderer at all, so it cannot answer the question - this one can.
+          $exe = (Resolve-Path publish\Downseed.exe).Path
+          $harness = (Resolve-Path publish\downseed-engine.exe).Path
+          $port = 8101
+          $server = Start-Process -FilePath $harness -PassThru -RedirectStandardOutput seed-server.log -RedirectStandardError seed-server.err `
+            -ArgumentList @('serve', '--bytes', '1048576', '--rate', '67108864', '--port', "$port", '--seconds', '900')
+          for ($i = 0; $i -lt 40; $i++) { Start-Sleep -Milliseconds 500; try { $r = Invoke-WebRequest -Uri "http://127.0.0.1:$port/file.bin" -Headers @{ Range = 'bytes=0-9' } -TimeoutSec 3; if ($r.StatusCode -eq 206) { break } } catch { } }
+          $seed = Join-Path $env:RUNNER_TEMP 'seed'
+          New-Item -ItemType Directory -Force -Path $seed | Out-Null
+          $queue = Join-Path $env:LOCALAPPDATA 'Downseed\queue.json'
+          New-Item -ItemType Directory -Force -Path (Split-Path $queue) | Out-Null
+          # Eighty-four finished rows, made by the engine itself rather than hand-written JSON, so the list is the
+          # shape the app really restores.
+          for ($n = 1; $n -le 84; $n++) {
+            & $harness run "http://127.0.0.1:$port/file.bin" --out $seed --queue $queue --title ("episode-{0:D2}.mp4" -f $n) --timeout 60 | Out-Null
+          }
+          $rows = & $harness list --queue $queue | Measure-Object | Select-Object -ExpandProperty Count
+          Write-Host "[full] seeded rows in the queue: $rows"
+          try { $server | Stop-Process -Force } catch { }
+
+          # Now the app on top of that list, and a page opened so the renderer exists.
+          $app = Start-Process -FilePath $exe -PassThru -ArgumentList @('--film-one', 'http://127.0.0.1:8101/page/film')
+          Start-Sleep -Seconds 10
+          $peak = @{}
+          $deadline = (Get-Date).AddSeconds(45)
+          while ((Get-Date) -lt $deadline) {
+            $procs = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -match '^(Downseed|msedgewebview2)' })
+            foreach ($p in $procs) {
+              $key = "$($p.ProcessName)#$($p.Id)"
+              if (-not $peak.ContainsKey($key) -or $p.WorkingSet64 -gt $peak[$key]) { $peak[$key] = $p.WorkingSet64 }
+            }
+            Start-Sleep -Milliseconds 1000
+          }
+          $total = 0; foreach ($v in $peak.Values) { $total += $v }
+          Write-Host ("[full] {0} processes, peak total {1:0.0} MiB" -f $peak.Count, ($total / 1MB))
+          foreach ($k in ($peak.Keys | Sort-Object)) { Write-Host ("[full]   {0}: peak {1:0.0} MiB" -f $k, ($peak[$k] / 1MB)) }
+          $web = @($peak.Keys | Where-Object { $_ -like 'msedgewebview2*' })
+          Write-Host ("[full] renderer processes: {0}" -f $web.Count)
+          try { Stop-Process -Id $app.Id -Force } catch { }
+

@@ -37,6 +37,9 @@ public static class Program
                 return await ResumeAsync(options).ConfigureAwait(false);
             case "probe":
                 return await ProbeAsync(options).ConfigureAwait(false);
+            // The engine lane's own local server, for the wire tests that need a server it controls.
+            case "serve":
+                return ServeCommand.Run(options);
             default:
                 Console.Error.WriteLine($"unknown command {command}");
                 return 64;
@@ -244,6 +247,17 @@ public static class Program
         }
         Console.WriteLine($"resume-from {row.BytesDone}");
         await manager.ResumeAsync(id).ConfigureAwait(false);
+        // The engine refuses a press on a row that is already finished, and it refuses it at once - so waiting for a
+        // change that will never come is the harness's own hang, not the engine's. A live run sat here for its whole
+        // nine-hundred-second timeout on a row that had already landed.
+        var afterPress = manager.Get(id);
+        if (afterPress is not null && afterPress.State is DownloadState.Done or DownloadState.Canceled)
+        {
+            Console.WriteLine($"already-settled {afterPress.State.ToString().ToLowerInvariant()} {afterPress.FinalPath}");
+            Console.WriteLine($"EXIT {afterPress.State.ToString().ToLowerInvariant()} {afterPress.StatusKey} {afterPress.ReasonCode} {afterPress.FinalPath}");
+            await manager.DisposeAsync().ConfigureAwait(false);
+            return afterPress.State == DownloadState.Done ? 0 : 3;
+        }
         var finished = await Task.WhenAny(done.Task, Task.Delay(TimeSpan.FromSeconds(timeoutSeconds))).ConfigureAwait(false);
         int code = finished == done.Task ? await done.Task.ConfigureAwait(false) : 4;
         var final = manager.Get(id);
@@ -275,6 +289,10 @@ public static class Program
                 title = row.Title,
                 quality = row.Quality,
                 bytes = row.BytesDone,
+                // The bytes that actually came down the wire for this row, which is not the same number as the bytes
+                // the row holds: a resume that quietly started over would show the same file and a server count as
+                // large as the whole download. This is the number that says whether the resume continued.
+                bytesFromServer = row.BytesFromServer,
                 total = row.TotalBytes,
                 sizeKnown = row.SizeKnown,
                 speed = Math.Round(row.BytesPerSecond, 1),

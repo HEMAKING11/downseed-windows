@@ -258,6 +258,31 @@ public static class ChunkPlan
         return outList;
     }
 
+    /// <summary>
+    /// The plan for the part of the file that is still missing, when the first <paramref name="have"/> bytes are
+    /// already on the disk. The chunks are absolute offsets into the whole file, so the transfer writes them where
+    /// they belong and the first one starts at the byte the row holds.
+    ///
+    /// A row can change shape mid-download: a server that answers the whole file once and then honours ranges leaves
+    /// a single-connection row with bytes and a segmented server in front of it. The plan for that moment starts at
+    /// what is held - a mode change is not an occasion to forget the bytes.
+    /// </summary>
+    public static List<Chunk> PlanTail(long total, int connections, long have)
+    {
+        if (have <= 0) return Plan(total, connections);
+        if (have >= total) return new List<Chunk>();
+        long size = Math.Max(ChunkSize(total - have, connections), ((total - have) + MaxChunks - 1) / MaxChunks);
+        var outList = new List<Chunk>();
+        long s = have;
+        while (s < total)
+        {
+            long e = Math.Min(s + size, total) - 1;
+            outList.Add(new Chunk(s, e, s));
+            s = e + 1;
+        }
+        return outList;
+    }
+
     /// <summary>True when the chunks cover [0,total) with no gap and no overlap.</summary>
     public static bool Tile(IReadOnlyList<Chunk> chunks, long total)
     {
