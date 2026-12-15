@@ -79,6 +79,14 @@ public interface ISiteHttp
         => throw new NotSupportedException("this transport cannot set cookies");
 
     /// <summary>
+    /// Present the same User-Agent the browser presented when it cleared the site's check. A transport that cannot
+    /// change it throws, and the caller carries on: the cookie is the part that matters, and a client that pretends
+    /// to be a browser it is not is worse than one that says what it is.
+    /// </summary>
+    void SetUserAgent(string userAgent)
+        => throw new NotSupportedException("this transport cannot set a user agent");
+
+    /// <summary>
     /// One form POST, redirects not followed. A transport that only reads answers throws, so every existing
     /// implementation keeps compiling and the one caller that needs to post says plainly when it cannot.
     /// </summary>
@@ -119,6 +127,24 @@ public sealed class SiteHttp : ISiteHttp, IDisposable
     }
 
     public void SetReferer(string referer) => _referer = referer;
+
+    /// <summary>
+    /// The User-Agent the browser presented when it cleared the site's check. The site ties the clearance to the client
+    /// that earned it, so the retry has to look like that client or the cookie is spent for nothing.
+    /// </summary>
+    public void SetUserAgent(string userAgent)
+    {
+        if (string.IsNullOrWhiteSpace(userAgent)) return;
+        try
+        {
+            _client.DefaultRequestHeaders.UserAgent.Clear();
+            _client.DefaultRequestHeaders.UserAgent.ParseAdd(userAgent);
+        }
+        catch (FormatException)
+        {
+            // A User-Agent the header parser refuses leaves the client as it was: the cookie is still worth the try.
+        }
+    }
 
     /// <summary>
     /// The gateway reads a cookie the wrapper set on the hop before it. This puts that cookie on the jar for the

@@ -102,6 +102,9 @@ public sealed partial class ShellView : UserControl
             ConnectionsPerFile = Math.Clamp(_saved.Connections, 0, 4),
         };
         _engine = new DownloadManager(_settings);
+        // The site's access check is cleared by the app's own browser, once per session, and only when a page actually
+        // answers with the check. Nothing about it is visible, and a page that arrives normally never starts it.
+        Downseed.Site.ChallengeSession.Use(new WebViewChallengeSolver(Root, Diag.Log));
         _engine.Diagnostic += Engine_OnDiagnostic;
 
         Root.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler(Root_KeyDown), true);

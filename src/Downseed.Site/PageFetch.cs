@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 
 namespace Downseed.Site;
 
@@ -47,10 +47,20 @@ public static class PageFetching
         var fetch = new Fetcher(http);
         var retries = new List<string>();
         var attempts = 0;
+        var challengeTried = false;
 
         while (true)
         {
             ct.ThrowIfCancellationRequested();
+            // An answer already earned this session is carried on every fetch, not just the one that asked for it: a
+            // transport made after the check was cleared would otherwise start the whole thing again.
+            if (ChallengeSession.Current is { } held)
+            {
+                try { http.SetUserAgent(held.UserAgent); }
+                catch (NotSupportedException) { }
+                try { http.SetCookie(url, held.CookieName, held.CookieValue); }
+                catch (NotSupportedException) { }
+            }
             attempts++;
             SiteResponse response;
             try
@@ -81,7 +91,27 @@ public static class PageFetching
             if (response.Truncated)
                 return PageFetch.Fail("the page did not arrive whole", SiteFailureKind.MarkupChanged, false, attempts, retries);
             if (Fetcher.LooksLikeChallenge(response))
+            {
+                // The check the site puts in front of a page is answered once per session, and only when it actually
+                // appears: a plain 200 never pays for a browser. If the solver clears it, the same request is made
+                // again carrying what the browser got - once. A second refusal is the site saying no, and the person
+                // gets the sentence for that instead of another wait.
+                if (!challengeTried && ChallengeSession.HasSolver)
+                {
+                    challengeTried = true;
+                    var answer = await ChallengeSession.SolveAsync(url, ct).ConfigureAwait(false);
+                    if (answer is not null)
+                    {
+                        retries.Add("challenge cleared");
+                        try { http.SetUserAgent(answer.UserAgent); }
+                        catch (NotSupportedException) { }
+                        try { http.SetCookie(url, answer.CookieName, answer.CookieValue); }
+                        catch (NotSupportedException) { }
+                        continue;
+                    }
+                }
                 return PageFetch.Fail("blocked by the site's anti-bot challenge", SiteFailureKind.Refused, false, attempts, retries);
+            }
             if (response.Status == 404)
                 return PageFetch.Fail("page not found (404)", SiteFailureKind.NotFound, false, attempts, retries);
             if (response.Status != 200)

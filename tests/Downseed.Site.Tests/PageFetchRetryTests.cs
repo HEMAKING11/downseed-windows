@@ -1,4 +1,4 @@
-using Downseed.Site;
+﻿using Downseed.Site;
 using Xunit;
 
 namespace Downseed.Site.Tests;
@@ -112,5 +112,121 @@ public class PageFetchRetryTests
         Assert.False(outcome.Ok);
         // And the message is the search reader's own, not the fetch's.
         Assert.Contains("not a search page", outcome.Message);
+    }
+}
+
+/// <summary>
+/// The session's challenge path: the site's access check is answered once, only when it actually appears, and the
+/// answer is carried on the retry. A page that arrives normally never starts a browser.
+/// </summary>
+public class ChallengeSessionFetchTests
+{
+    private static readonly TimeSpan[] NoWait = { TimeSpan.Zero };
+    private const string Url = "https://myseed.tv/movies/";
+
+    private sealed class Scripted : ISiteHttp
+    {
+        private readonly Queue<Func<SiteResponse>> _answers;
+        public Scripted(params Func<SiteResponse>[] answers) => _answers = new Queue<Func<SiteResponse>>(answers);
+        public int Calls { get; private set; }
+        public string CookieSet { get; private set; } = "";
+        public string AgentSet { get; private set; } = "";
+
+        public Task<SiteResponse> GetAsync(string url, CancellationToken ct = default)
+        {
+            Calls++;
+            var next = _answers.Count > 0 ? _answers.Dequeue() : Page();
+            return Task.FromResult(next());
+        }
+
+        public void SetReferer(string referer) { }
+        public void SetCookie(string url, string name, string value) => CookieSet = name + "=" + (value.Length > 0 ? "set" : "empty");
+        public void SetUserAgent(string userAgent) => AgentSet = userAgent;
+
+        public static Func<SiteResponse> Page() =>
+            () => new SiteResponse(200, new Dictionary<string, string> { ["content-type"] = "text/html" }, Url, "<html><body><h1>الأفلام</h1></body></html>");
+
+        public static Func<SiteResponse> Challenge(string url = Url) =>
+            () => new SiteResponse(403, new Dictionary<string, string>
+            {
+                ["content-type"] = "text/html",
+                ["cf-mitigated"] = "challenge",
+                ["server"] = "cloudflare",
+            }, url, "<html><body>Just a moment...</body></html>");
+    }
+
+    private sealed class Solver : IChallengeSolver
+    {
+        private readonly ChallengeAnswer? _answer;
+        public Solver(ChallengeAnswer? answer) => _answer = answer;
+        public int Asked { get; private set; }
+        public Task<ChallengeAnswer?> SolveAsync(string url, CancellationToken ct)
+        {
+            Asked++;
+            return Task.FromResult(_answer);
+        }
+    }
+
+    [Fact]
+    public async Task AChallengeIsAnsweredOnceAndTheRetryCarriesWhatTheBrowserGot()
+    {
+        var http = new Scripted(Scripted.Challenge(), Scripted.Page());
+        var solver = new Solver(new ChallengeAnswer("cf_clearance", "a-value-that-is-never-logged", "Mozilla/5.0 (browser)"));
+        ChallengeSession.Use(solver);
+        try
+        {
+            var fetch = await PageFetching.FetchAsync(http, Url, CancellationToken.None, NoWait);
+
+            Assert.True(fetch.Ok);
+            Assert.Equal(2, http.Calls);
+            Assert.Equal(1, solver.Asked);
+            Assert.Equal("cf_clearance=set", http.CookieSet);
+            Assert.Equal("Mozilla/5.0 (browser)", http.AgentSet);
+        }
+        finally
+        {
+            ChallengeSession.Use(null);
+        }
+    }
+
+    [Fact]
+    public async Task AChallengeThatCannotBeClearedIsARefusalAndIsNotAskedTwice()
+    {
+        var http = new Scripted(Scripted.Challenge(), Scripted.Challenge(), Scripted.Page());
+        var solver = new Solver(null);
+        ChallengeSession.Use(solver);
+        try
+        {
+            var fetch = await PageFetching.FetchAsync(http, Url, CancellationToken.None, NoWait);
+
+            Assert.False(fetch.Ok);
+            Assert.Equal(SiteFailureKind.Refused, fetch.Failure!.Kind);
+            Assert.Equal(1, solver.Asked);
+            Assert.Equal(1, http.Calls);
+        }
+        finally
+        {
+            ChallengeSession.Use(null);
+        }
+    }
+
+    [Fact]
+    public async Task APageThatArrivesNormallyNeverStartsABrowser()
+    {
+        var http = new Scripted(Scripted.Page());
+        var solver = new Solver(new ChallengeAnswer("cf_clearance", "value", "agent"));
+        ChallengeSession.Use(solver);
+        try
+        {
+            var fetch = await PageFetching.FetchAsync(http, Url, CancellationToken.None, NoWait);
+
+            Assert.True(fetch.Ok);
+            Assert.Equal(0, solver.Asked);
+            Assert.Equal(1, http.Calls);
+        }
+        finally
+        {
+            ChallengeSession.Use(null);
+        }
     }
 }
