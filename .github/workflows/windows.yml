@@ -542,6 +542,15 @@ jobs:
           if (-not $p3.WaitForExit(180000)) { $p3.Kill(); Write-Host 'the short-list measurement was killed at 180s' }
           $report3 = Join-Path $short 'scroll-perf.txt'
           if (Test-Path $report3) { Get-Content $report3 | Write-Host } else { Write-Host 'scroll perf short: no report written' }
+          # Four hundred rows, the full template. Twenty, a hundred and forty-six and four hundred in one job: if the
+          # processor time per frame does not move across those three, there is no per-row cost to find.
+          $long = Join-Path $env:GITHUB_WORKSPACE 'shots\scrollperf-long'
+          New-Item -ItemType Directory -Force -Path $long | Out-Null
+          $env:DOWNSEED_DIAG = $long
+          $p4 = Start-Process -FilePath $exe -ArgumentList @('--scroll-perf', $long, '--lang', 'ar', '--scroll-rows', '400') -PassThru
+          if (-not $p4.WaitForExit(180000)) { $p4.Kill(); Write-Host 'the long-list measurement was killed at 180s' }
+          $report4 = Join-Path $long 'scroll-perf.txt'
+          if (Test-Path $report4) { Get-Content $report4 | Write-Host } else { Write-Host 'scroll perf long: no report written' }
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -551,6 +560,7 @@ jobs:
             shots/scrollperf/scroll-perf.txt
             shots/scrollperf-bare/scroll-perf.txt
             shots/scrollperf-short/scroll-perf.txt
+            shots/scrollperf-long/scroll-perf.txt
 
       - name: The grouped downloads list, as a proposal
         # A still for a decision, not a screen: the grouping is not wired, and the notes file says so.

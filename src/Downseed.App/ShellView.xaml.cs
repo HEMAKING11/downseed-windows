@@ -5686,6 +5686,12 @@ public sealed partial class ShellView : UserControl
 
         Microsoft.UI.Xaml.Media.CompositionTarget.Rendering += OnRendering;
         var step = scroll.ScrollableHeight / 90.0;
+        // The gap between two composed frames is not what the scroll costs: on a machine with nothing else running it is
+        // the display's refresh interval, and it reads the same 16.42 ms for twenty rows and for a hundred and forty-six.
+        // What the work costs is the process's own processor time across the same scroll, which includes the UI thread's
+        // layout and the render thread's rasterisation. Both are reported, because they answer different questions.
+        var me = System.Diagnostics.Process.GetCurrentProcess();
+        var cpuBefore = me.TotalProcessorTime;
         var clock = System.Diagnostics.Stopwatch.StartNew();
         for (var i = 1; i <= 90; i++)
         {
@@ -5694,6 +5700,11 @@ public sealed partial class ShellView : UserControl
         }
         Microsoft.UI.Xaml.Media.CompositionTarget.Rendering -= OnRendering;
         clock.Stop();
+        me.Refresh();
+        var cpuMs = (me.TotalProcessorTime - cpuBefore).TotalMilliseconds;
+        Note("cpu total=" + Math.Round(cpuMs) + "ms over=" + clock.ElapsedMilliseconds + "ms"
+             + " perFrame=" + Math.Round(cpuMs / Math.Max(1, stamps.Count), 2) + "ms"
+             + " cpuShare=" + Math.Round(cpuMs / Math.Max(1, clock.ElapsedMilliseconds) * 100, 1) + "%");
 
         if (stamps.Count == 0)
         {
