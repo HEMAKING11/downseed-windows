@@ -591,7 +591,49 @@ public sealed class BrowseScreenView : UserControl
         }
     }
 
-    private void LoadPoster(Border holder, string url) => _ = LoadPosterAsync(holder, url);
+    private void LoadPoster(Border holder, string url) => DeferUntilNear(holder, url);
+
+    /// <summary>
+    /// A card's picture is fetched when the card comes near the screen, not when the card is built. Every card in a row
+    /// was built at once and each one asked for its picture immediately, so a page paid for every picture on it before
+    /// the person had scrolled to the second row - and the pictures are the whole startup cost. The rule main set on
+    /// 2026-12-15: what is on the screen or a row past it, and the rest when he gets there.
+    /// </summary>
+    private void DeferUntilNear(Border holder, string url)
+    {
+        var started = false;
+        void Start()
+        {
+            if (started) return;
+            if (!NearViewport(holder)) return;
+            started = true;
+            holder.EffectiveViewportChanged -= OnViewport;
+            _ = LoadPosterAsync(holder, url);
+        }
+        void OnViewport(FrameworkElement sender, EffectiveViewportChangedEventArgs args) => Start();
+        holder.EffectiveViewportChanged += OnViewport;
+        holder.Loaded += (_, _) => Start();
+    }
+
+    /// <summary>
+    /// Whether a card is close enough to the screen to be worth its picture: on it, or within one screen of it. When
+    /// the geometry cannot be read at all the answer is yes - a picture that does not arrive is worse than one fetched
+    /// early, and this can only be a guess about a card that is being built right now.
+    /// </summary>
+    private bool NearViewport(FrameworkElement element)
+    {
+        if (_scroll is null || _scroll.ActualHeight <= 0 || element.ActualHeight <= 0) return false;
+        try
+        {
+            var at = element.TransformToVisual(_scroll).TransformPoint(new Windows.Foundation.Point(0, 0));
+            var lead = _scroll.ActualHeight;
+            return at.Y < _scroll.ActualHeight + lead && at.Y + element.ActualHeight > -lead;
+        }
+        catch (Exception)
+        {
+            return true;
+        }
+    }
 
     private async Task LoadPosterAsync(Border holder, string url)
     {

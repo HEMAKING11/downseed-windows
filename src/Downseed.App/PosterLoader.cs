@@ -119,7 +119,10 @@ public static class PosterLoader
     private const int CacheLimit = 160;
     private static readonly Dictionary<string, byte[]?> Cache = new(StringComparer.Ordinal);
     private static readonly Queue<string> CacheOrder = new();
-    private static readonly SemaphoreSlim Gate = new(4);
+    // Two at a time, not four: main's rule on 2026-12-15 was that the picture work must not own the machine while a
+    // person is opening the app. A poster is 348 wide and arrives in milliseconds; the fourth slot bought nothing but
+    // processor time taken away from the frame the person is waiting for.
+    private static readonly SemaphoreSlim Gate = new(2);
 
     public static async Task<byte[]?> LoadPngAsync(string url)
     {
