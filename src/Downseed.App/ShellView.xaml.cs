@@ -983,6 +983,16 @@ public sealed partial class ShellView : UserControl
         var (pane, view) = ScreenFor(_dest);
         ShowPage("browse");
         await pane.LoadAsync(url);
+        // The home is the one destination with a top of its own: the hero over his own panel. The feed underneath is
+        // the same feed every other destination gets.
+        if (_dest == "home") view.SetHeader(HomeHeader.Build(
+            _text,
+            pane.Rows,
+            _rows.ToList(),
+            QueueMath.Of(_rows.Select(r => r.Row)),
+            target => _ = OpenBrowseCardAsync(target),
+            () => ShowPage("downloads"),
+            view.LoadPosterInto));
         view.FocusFirst();
     }
 

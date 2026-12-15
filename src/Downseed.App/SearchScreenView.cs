@@ -19,7 +19,8 @@ namespace Downseed.App;
 public sealed class SearchScreenView : UserControl
 {
     private const int Columns = 6;
-    private const double CardWidth = 132;
+    // The card's own width comes from Look, so the search grid and the feed cannot drift apart.
+    private const double CardWidth = Look.CardWidth;
 
     private readonly SearchPane _pane;
     private Text _text;

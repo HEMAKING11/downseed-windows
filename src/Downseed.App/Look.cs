@@ -14,8 +14,13 @@ namespace Downseed.App;
 /// </summary>
 internal static class Look
 {
-    public const double CardWidth = 132;
-    public const double PosterHeight = 198;
+    // The visual language's own numbers: the poster is 2:3 at 174 wide, so 261 high, and the corner is 12. The card is
+    // the poster - the title and the metadata sit inside it on a scrim - because a poster with a caption under it is a
+    // table row with a picture, and a poster with its name on it is a cover.
+    public const double CardWidth = 174;
+    public const double PosterHeight = 261;
+    public const double CardRadius = 12;
+    public const double CardGap = 12;
 
     /// <summary>The two or three words the site gave about a title: what it is, its genre, its quality.</summary>
     public static string Note(SearchHitRow hit)
@@ -50,16 +55,17 @@ internal static class Look
     }
 
     /// <summary>
-    /// One card: a poster plate with a quiet mark under the picture, the title, and the words the site gave. The mark
-    /// is what a card shows while its artwork has not arrived - or cannot arrive on a host this box cannot reach - so
-    /// a missing poster reads as a picture on its way rather than as a hole in the row.
+    /// One card: the poster is the surface, the title and the words the site gave sit inside it on a scrim, the quality
+    /// badge is at the top right, and a 3px bar at the bottom edge is where a card says how much of it is on the
+    /// machine. The mark glyph stands under the artwork while it has not arrived - or cannot arrive on a host this box
+    /// cannot reach - so a missing poster reads as a picture on its way rather than as a hole in the row.
     /// </summary>
     public static Button Card(SearchHitRow hit, Action<string> open, Action<Border, string> loadPoster, double width = 0)
     {
         var cardWidth = width > 0 ? width : CardWidth;
         var posterHeight = Math.Round(cardWidth * PosterHeight / CardWidth);
-        var box = new StackPanel { Spacing = 4, Width = cardWidth };
         var plate = new Grid();
+
         plate.Children.Add(new TextBlock
         {
             Text = "\uE714",
@@ -70,53 +76,110 @@ internal static class Look
             VerticalAlignment = VerticalAlignment.Center,
             Foreground = (Brush)Application.Current.Resources["TextSecondary"],
         });
-        plate.Children.Add(new Image { Stretch = Stretch.UniformToFill });
+        var image = new Image { Stretch = Stretch.UniformToFill };
+        plate.Children.Add(image);
+
+        // The scrim: without it a title reads on a light poster once and a dark one the next time, and the contrast
+        // moves between 3:1 and 12:1 across the row.
+        var scrim = new LinearGradientBrush
+        {
+            StartPoint = new Windows.Foundation.Point(0, 1),
+            EndPoint = new Windows.Foundation.Point(0, 0),
+        };
+        scrim.GradientStops.Add(new GradientStop { Offset = 0, Color = Windows.UI.Color.FromArgb(219, 11, 12, 15) });
+        scrim.GradientStops.Add(new GradientStop { Offset = 0.18, Color = Windows.UI.Color.FromArgb(140, 11, 12, 15) });
+        scrim.GradientStops.Add(new GradientStop { Offset = 0.52, Color = Windows.UI.Color.FromArgb(0, 11, 12, 15) });
+        plate.Children.Add(new Border { VerticalAlignment = VerticalAlignment.Bottom, Height = posterHeight * 0.62, Background = scrim });
+
+        var note = Note(hit);
+        var words = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(12, 0, 12, 10) };
+        words.Children.Add(new TextBlock
+        {
+            Text = hit.Title,
+            FontSize = 13,
+            LineHeight = 18,
+            FontWeight = Microsoft.UI.Text.FontWeights.Bold,
+            MaxLines = 2,
+            TextWrapping = TextWrapping.Wrap,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            Foreground = new SolidColorBrush(Microsoft.UI.Colors.White),
+        });
+        if (note.Length > 0)
+        {
+            words.Children.Add(new TextBlock
+            {
+                Text = note,
+                FontSize = 11,
+                LineHeight = 16,
+                MaxLines = 1,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(184, 255, 255, 255)),
+            });
+        }
+        plate.Children.Add(words);
+
+        if (hit.Quality.Length > 0)
+        {
+            // The quality is information, not an action: it is never the accent colour and never a filled block.
+            plate.Children.Add(new Border
+            {
+                HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Top,
+                Margin = new Thickness(8),
+                Background = new SolidColorBrush(Windows.UI.Color.FromArgb(184, 11, 12, 15)),
+                CornerRadius = new CornerRadius(6),
+                Padding = new Thickness(6, 4, 6, 4),
+                Child = new TextBlock
+                {
+                    Text = hit.Quality,
+                    FontSize = 11,
+                    FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                    Foreground = (Brush)Application.Current.Resources["TextPrimary"],
+                },
+            });
+        }
+
+        var restingEdge = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        var hoverEdge = new SolidColorBrush(Windows.UI.Color.FromArgb(36, 255, 255, 255));
+        var accent = (Brush)Application.Current.Resources["Accent"];
         var poster = new Border
         {
             Width = cardWidth,
             Height = posterHeight,
-            CornerRadius = new CornerRadius(6),
+            CornerRadius = new CornerRadius(CardRadius),
             Background = (Brush)Application.Current.Resources["SurfaceHover"],
+            BorderThickness = new Thickness(1),
+            BorderBrush = restingEdge,
             Child = plate,
         };
-        box.Children.Add(poster);
-        if (hit.Poster.Length > 0) loadPoster(poster, hit.Poster);
-
-        box.Children.Add(new TextBlock
-        {
-            Text = hit.Title,
-            // A title and a metadata line at the same size and colour read as one block of text: the title is the
-            // bigger, brighter one and the note is the quieter one under it.
-            FontSize = 13,
-            MaxLines = 2,
-            TextTrimming = TextTrimming.CharacterEllipsis,
-            TextWrapping = TextWrapping.Wrap,
-            Foreground = (Brush)Application.Current.Resources["TextPrimary"],
-        });
-
-        var note = Note(hit);
-        if (note.Length > 0)
-        {
-            box.Children.Add(new TextBlock
-            {
-                Text = note,
-                FontSize = 11,
-                MaxLines = 1,
-                Opacity = 0.85,
-                TextTrimming = TextTrimming.CharacterEllipsis,
-                Foreground = (Brush)Application.Current.Resources["TextSecondary"],
-            });
-        }
 
         var button = new Button
         {
-            Content = box,
+            Content = poster,
             Padding = new Thickness(0),
             Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
             BorderThickness = new Thickness(0),
-            CornerRadius = new CornerRadius(6),
+            CornerRadius = new CornerRadius(CardRadius),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Top,
         };
-        Pressable(button, keepBorder: false);
+        // The pointer says "I am here" with a small move, not a shadow: a shadow on a card in a grid is noise.
+        button.PointerEntered += (_, _) =>
+        {
+            poster.Translation = new System.Numerics.Vector3(0, -2, 0);
+            poster.BorderBrush = hoverEdge;
+        };
+        button.PointerExited += (_, _) =>
+        {
+            poster.Translation = System.Numerics.Vector3.Zero;
+            poster.BorderBrush = restingEdge;
+        };
+        button.GotFocus += (_, _) => poster.BorderBrush = accent;
+        button.LostFocus += (_, _) => poster.BorderBrush = restingEdge;
+        button.PointerPressed += (_, _) => button.Scale = new System.Numerics.Vector3(0.99f, 0.99f, 1f);
+        button.PointerReleased += (_, _) => button.Scale = System.Numerics.Vector3.One;
+        if (hit.Poster.Length > 0) loadPoster(poster, hit.Poster);
+
         AutomationProperties.SetName(button, note.Length > 0 ? hit.Title + " · " + note : hit.Title);
         ToolTipService.SetToolTip(button, hit.Title);
         var url = hit.Url;

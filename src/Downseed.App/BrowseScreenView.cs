@@ -27,6 +27,10 @@ public sealed class BrowseScreenView : UserControl
     private readonly TextBlock _title = new() { FontSize = 20, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold };
     private readonly TextBlock _line = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
     private readonly StackPanel _rows = new() { Spacing = 22 };
+    // The home's hero and his own panel live above the first row. The view owns where they sit, the shell owns what
+    // they say, so the feed's own rendering stays one function.
+    private UIElement? _header;
+    private StackPanel? _body;
     private readonly ScrollViewer _scroll = new();
     private readonly Button _more = new() { Visibility = Visibility.Collapsed };
     private readonly Button _back = new();
@@ -82,6 +86,7 @@ public sealed class BrowseScreenView : UserControl
         root.Children.Add(_line);
 
         var body = new StackPanel { Spacing = 14 };
+        _body = body;
         body.Children.Add(_rows);
         _more.Style = (Style)Application.Current.Resources["QuietButton"];
         _more.HorizontalAlignment = HorizontalAlignment.Center;
@@ -117,6 +122,25 @@ public sealed class BrowseScreenView : UserControl
             _rows.Children.Add(block);
         }
         FitCards();
+    }
+
+    /// <summary>Puts a block above the feed's first row, or removes it. Used by the home for its hero and its panel.</summary>
+    public void SetHeader(UIElement? header)
+    {
+        _header = header;
+        if (_body is null) return;
+        if (_header is not null && !_body.Children.Contains(_header)) _body.Children.Insert(0, _header);
+        if (_header is null)
+        {
+            for (var i = _body.Children.Count - 1; i >= 0; i--)
+                if (_body.Children[i] != _rows && _body.Children[i] is not Button) _body.Children.RemoveAt(i);
+        }
+    }
+
+    /// <summary>The one poster loader, so a block outside this view (the home's hero) loads pictures the same way.</summary>
+    public void LoadPosterInto(Border host, string url)
+    {
+        if (url.Length > 0) LoadPoster(host, url);
     }
 
     /// <summary>
@@ -158,7 +182,7 @@ public sealed class BrowseScreenView : UserControl
         var chips = Chips(row);
         if (chips is not null) block.Children.Add(chips);
 
-        var track = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
+        var track = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Look.CardGap };
         var cards = row.Rows.Select(Card).ToList();
         for (var i = 0; i < cards.Count; i++)
         {
@@ -374,9 +398,12 @@ public sealed class BrowseScreenView : UserControl
     {
         var usable = _scroll.ActualWidth;
         if (usable <= 0 || _cards.Count == 0) return;
-        const double gap = 10;
+        const double gap = Look.CardGap;
+        // The visual language's card is 174 wide with a 12 gap, six across at 1366. The width only shrinks when the row
+        // cannot hold that many at the card's own size - at 1024 it cannot - so 1366 is the document's geometry exactly
+        // and a narrower window gets smaller cards rather than a card cut in half.
         var fit = Math.Max(1, (int)Math.Floor((usable + gap) / (Look.CardWidth + gap)));
-        var width = Math.Floor((usable - (fit - 1) * gap) / fit);
+        var width = Math.Min(Look.CardWidth, Math.Floor((usable - (fit - 1) * gap) / fit));
         if (Math.Abs(width - _cardFit) < 0.5 && _cardFit > 0) return;
         _cardFit = width;
         var height = Math.Round(width * Look.PosterHeight / Look.CardWidth);

@@ -1,0 +1,291 @@
+﻿using Downseed.Copy;
+using Downseed.Core;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+
+namespace Downseed.App;
+
+/// <summary>
+/// The top of the home screen: the hero, and then his own panel.
+///
+/// The visual language draws these as two different surfaces on purpose - the hero is the site's, a banner 216 high
+/// that takes its height from the width because 1366x768 has width to spare and height to lose; his own things are a
+/// 96-high panel with the queue's own line inside it. When the two wore the same card the person could not tell his
+/// library from the shop, which is the one thing this screen has to keep apart.
+/// </summary>
+internal static class HomeHeader
+{
+    private const double HeroHeight = 216;
+    private const double OwnHeight = 96;
+    private const int HeroItems = 5;
+
+    /// <summary>
+    /// Builds the whole top: hero over his panel, 24 apart. Returns null when there is nothing to put in it, so the
+    /// home can be a plain feed rather than an empty banner over an empty strip.
+    /// </summary>
+    public static UIElement? Build(
+        Text text,
+        IReadOnlyList<BrowseRowView> rows,
+        IReadOnlyList<DownloadRowVm> mine,
+        QueueTotals totals,
+        Action<string> open,
+        Action allDownloads,
+        Action<Border, string> loadPoster)
+    {
+        var slides = rows
+            .Where(r => r.Rows.Count >= 3)
+            .SelectMany(r => r.Rows)
+            .Take(HeroItems)
+            .ToList();
+        var own = mine.Take(3).ToList();
+        if (slides.Count == 0 && own.Count == 0) return null;
+
+        var stack = new StackPanel { Spacing = 24 };
+        if (slides.Count > 0) stack.Children.Add(Hero(text, slides, open, loadPoster));
+        if (own.Count > 0 || totals.Active > 0 || totals.Waiting > 0)
+            stack.Children.Add(Own(text, own, totals, allDownloads));
+        return stack;
+    }
+
+    /// <summary>
+    /// The hero: a banner whose right third is the poster and whose whole width is that same poster dimmed, with the
+    /// words over it. It advances on its own every seven seconds, and it stops the moment the pointer is over it or the
+    /// keyboard is inside it - an auto-advancing thing on a desktop is a thing people resent - and it carries two
+    /// buttons that move it by hand, so nothing here moves that the person cannot also move.
+    /// </summary>
+    private static UIElement Hero(Text text, IReadOnlyList<SearchHitRow> slides, Action<string> open, Action<Border, string> loadPoster)
+    {
+        var backdrop = new Border { CornerRadius = new CornerRadius(16) };
+        var poster = new Border
+        {
+            Width = 240,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            CornerRadius = new CornerRadius(0, 16, 16, 0),
+            Background = (Brush)Application.Current.Resources["SurfaceHover"],
+        };
+        var title = new TextBlock
+        {
+            FontSize = 24,
+            LineHeight = 32,
+            FontWeight = Microsoft.UI.Text.FontWeights.Bold,
+            MaxLines = 2,
+            TextWrapping = TextWrapping.Wrap,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            Foreground = new SolidColorBrush(Microsoft.UI.Colors.White),
+        };
+        var note = new TextBlock
+        {
+            FontSize = 12,
+            LineHeight = 16,
+            MaxLines = 2,
+            TextWrapping = TextWrapping.Wrap,
+            Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(200, 255, 255, 255)),
+        };
+        var words = new StackPanel { Spacing = 8, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(24, 0, 24, 0), MaxWidth = 640 };
+        words.Children.Add(title);
+        words.Children.Add(note);
+
+        // One pill, and it is the only filled red on this screen.
+        var press = new Button
+        {
+            Content = text["series.downloadNeutral"],
+            Height = 34,
+            Padding = new Thickness(20, 0, 20, 0),
+            CornerRadius = new CornerRadius(17),
+            Style = (Style)Application.Current.Resources["PrimaryButton"],
+            HorizontalAlignment = HorizontalAlignment.Left,
+        };
+        words.Children.Add(press);
+
+        var dots = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 6,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Bottom,
+            Margin = new Thickness(0, 0, 16, 12),
+        };
+        var back = new Button { Content = new FontIcon { Glyph = "\uE76B", FontSize = 12 }, Width = 28, Height = 28, Padding = new Thickness(0), CornerRadius = new CornerRadius(14), Style = (Style)Application.Current.Resources["RowIconButton"], VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
+        var next = new Button { Content = new FontIcon { Glyph = "\uE76C", FontSize = 12 }, Width = 28, Height = 28, Padding = new Thickness(0), CornerRadius = new CornerRadius(14), Style = (Style)Application.Current.Resources["RowIconButton"], VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
+        var arrows = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 0, 16, 12) };
+
+        var grid = new Grid();
+        grid.Children.Add(backdrop);
+        grid.Children.Add(poster);
+        // A scrim from the words' side, so the title reads on the dimmed artwork and never on a bright face.
+        var scrim = new LinearGradientBrush
+        {
+            StartPoint = new Windows.Foundation.Point(0, 0.5),
+            EndPoint = new Windows.Foundation.Point(1, 0.5),
+        };
+        scrim.GradientStops.Add(new GradientStop { Offset = 0, Color = Windows.UI.Color.FromArgb(235, 11, 12, 15) });
+        scrim.GradientStops.Add(new GradientStop { Offset = 0.55, Color = Windows.UI.Color.FromArgb(160, 11, 12, 15) });
+        scrim.GradientStops.Add(new GradientStop { Offset = 1, Color = Windows.UI.Color.FromArgb(60, 11, 12, 15) });
+        grid.Children.Add(new Border { Background = scrim });
+        grid.Children.Add(words);
+        arrows.Children.Add(back);
+        arrows.Children.Add(next);
+        grid.Children.Add(arrows);
+        grid.Children.Add(dots);
+
+        var hero = new Border
+        {
+            Height = HeroHeight,
+            CornerRadius = new CornerRadius(16),
+            Clip = new Microsoft.UI.Xaml.Media.RectangleGeometry { Rect = new Windows.Foundation.Rect(0, 0, 4000, HeroHeight) },
+            Child = grid,
+            Background = (Brush)Application.Current.Resources["Surface"],
+        };
+
+        var at = 0;
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(7) };
+        var dotsList = new List<Border>();
+        for (var i = 0; i < slides.Count; i++)
+        {
+            var dot = new Border
+            {
+                Width = 6,
+                Height = 6,
+                CornerRadius = new CornerRadius(3),
+                Background = new SolidColorBrush(Windows.UI.Color.FromArgb(i == 0 ? (byte)255 : (byte)90, 255, 255, 255)),
+            };
+            dotsList.Add(dot);
+            dots.Children.Add(dot);
+        }
+
+        RoutedEventHandler? pressClick = null;
+        void Paint()
+        {
+            var slide = slides[at];
+            title.Text = slide.Title;
+            var line = Look.Note(slide);
+            note.Text = line;
+            note.Visibility = line.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            AutomationProperties.SetName(hero, slide.Title);
+            // The press opens whichever slide is showing now, so the handler is replaced rather than added to: a
+            // handler added once per slide would open the first slide forever and never be removed.
+            if (pressClick is not null) press.Click -= pressClick;
+            var url = slide.Url;
+            pressClick = (_, _) => open(url);
+            press.Click += pressClick;
+            for (var i = 0; i < dotsList.Count; i++)
+                dotsList[i].Background = new SolidColorBrush(Windows.UI.Color.FromArgb(i == at ? (byte)255 : (byte)90, 255, 255, 255));
+            loadPoster(poster, slide.Poster.Length > 0 ? slide.Poster : "");
+            loadPoster(backdrop, slide.Poster.Length > 0 ? slide.Poster : "");
+            backdrop.Opacity = 0.32;
+        }
+
+        void Move(int by)
+        {
+            at = (at + by + slides.Count) % slides.Count;
+            Paint();
+        }
+
+        back.Click += (_, _) => Move(-1);
+        next.Click += (_, _) => Move(1);
+        timer.Tick += (_, _) => Move(1);
+        // Hover and keyboard both stop it, and leaving starts it again only if nothing else stopped it.
+        void Hold() => timer.Stop();
+        void Release() { if (slides.Count > 1) timer.Start(); }
+        hero.PointerEntered += (_, _) => Hold();
+        hero.PointerExited += (_, _) => Release();
+        // The border itself cannot take focus, so the stop is taken by the controls inside it: holding the keyboard
+        // anywhere in the hero holds the hero still.
+        foreach (var control in new Control[] { press, back, next })
+        {
+            control.GotFocus += (_, _) => Hold();
+            control.LostFocus += (_, _) => Release();
+        }
+        Paint();
+        if (slides.Count > 1) timer.Start();
+        return hero;
+    }
+
+    /// <summary>
+    /// His own things: one 96-high panel, three small tiles and the queue's own line inside it. The panel has its own
+    /// surface so it reads as a panel among open cards, and the line is inside it rather than in a header, because the
+    /// numbers are about his downloads and not about the page.
+    /// </summary>
+    private static UIElement Own(Text text, IReadOnlyList<DownloadRowVm> mine, QueueTotals totals, Action allDownloads)
+    {
+        var tiles = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, VerticalAlignment = VerticalAlignment.Center };
+        foreach (var row in mine)
+        {
+            var plate = new Border
+            {
+                Width = 56,
+                Height = 84,
+                CornerRadius = new CornerRadius(8),
+                Background = (Brush)Application.Current.Resources["SurfaceHover"],
+                Child = new TextBlock
+                {
+                    Text = "\uE714",
+                    FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"),
+                    FontSize = 16,
+                    Opacity = 0.35,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Foreground = (Brush)Application.Current.Resources["TextSecondary"],
+                },
+            };
+            var tile = new StackPanel { Spacing = 4, Width = 120 };
+            tile.Children.Add(plate);
+            tile.Children.Add(new TextBlock
+            {
+                Text = row.Title,
+                FontSize = 13,
+                LineHeight = 18,
+                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                MaxLines = 1,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                Foreground = (Brush)Application.Current.Resources["TextPrimary"],
+            });
+            tiles.Children.Add(tile);
+        }
+
+        var line = new TextBlock
+        {
+            Text = text.QueueLine(totals),
+            FontSize = 11,
+            LineHeight = 16,
+            Foreground = (Brush)Application.Current.Resources["TextMuted"],
+            VerticalAlignment = VerticalAlignment.Bottom,
+            Margin = new Thickness(0, 0, 0, 6),
+        };
+
+        var all = new Button
+        {
+            Content = text["downloads.title"],
+            Height = 28,
+            Padding = new Thickness(12, 0, 12, 0),
+            CornerRadius = new CornerRadius(6),
+            Style = (Style)Application.Current.Resources["QuietButton"],
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        AutomationProperties.SetName(all, text["downloads.title"]);
+        all.Click += (_, _) => allDownloads();
+
+        var right = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left };
+        right.Children.Add(all);
+        right.Children.Add(line);
+
+        var grid = new Grid { Padding = new Thickness(12, 6, 12, 6) };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.Children.Add(tiles);
+        Grid.SetColumn(right, 1);
+        grid.Children.Add(right);
+
+        return new Border
+        {
+            Height = OwnHeight,
+            CornerRadius = new CornerRadius(12),
+            Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 20, 22, 27)),
+            BorderThickness = new Thickness(1),
+            BorderBrush = (Brush)Application.Current.Resources["Line"],
+            Child = grid,
+        };
+    }
+}
