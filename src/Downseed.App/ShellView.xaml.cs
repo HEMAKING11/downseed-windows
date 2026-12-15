@@ -889,6 +889,16 @@ public sealed partial class ShellView : UserControl
         AutomationProperties.SetName(NavSeries, _text["nav.series"]);
         AutomationProperties.SetName(NavCategories, _text["nav.categories"]);
         AutomationProperties.SetName(NavLibrary, _text["nav.files"]);
+        // In the compact sidebar the words are hidden and seven glyphs are all there is, so every item carries its name
+        // as a tooltip too: without it the narrow state is a row of symbols a person has to guess at. The keyboard is
+        // unaffected - the words are collapsed, not the buttons - but the name has to be somewhere visible on hover.
+        foreach (var (item, key) in new (Button Item, string Key)[]
+                 {
+                     (NavHome, "nav.home"), (NavFilms, "nav.films"), (NavSeries, "nav.series"),
+                     (NavCategories, "nav.categories"), (NavDownloads, "nav.downloads"),
+                     (NavLibrary, "nav.files"), (NavSettings, "nav.settings"),
+                 })
+            ToolTipService.SetToolTip(item, _text[key]);
         foreach (var made in _browseScreens.Values) made.View.SetText(_text);
         PaintTabs(_dest is "home" or "trend" or "recently");
 
