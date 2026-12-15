@@ -153,6 +153,12 @@ jobs:
           key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj') }}
           restore-keys: nuget-${{ runner.os }}-
 
+      - name: Publish the window so it can be opened
+        shell: pwsh
+        run: |
+          dotnet publish src/Downseed.App/Downseed.App.csproj -c Release -r win-x64 -p:Platform=x64 -p:ShotsHarness=true -o publish --nologo
+          if ($LASTEXITCODE -ne 0) { throw 'the window does not publish, so it cannot be opened' }
+
       - name: The window's XAML compiles, and a broken one fails this step
         # A XAML file that does not compile is a window that does not open, and every gate here reads it as text: the
         # a11y gate parses it with a pattern, the api check compiles the C# half only, and the solution does not hold
@@ -188,7 +194,32 @@ jobs:
           # step ends: without this the step reports the failure it asked for as its own. It succeeded the moment the
           # broken copy failed.
           $LASTEXITCODE = 0
-          exit 0
+
+      - name: The window opens, which is not the same as the file compiling
+        # The compile above proves the file is readable; this proves it builds into a window. They are different
+        # failures and both have happened: a settings row compiled and the window threw a XamlParseException at
+        # Line 0 Position 0 when it loaded, so four film steps wrote zero frames and only a twenty minute run said so.
+        # Here it is one minute, and the sentence names which of the two it was.
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:GITHUB_WORKSPACE 'shots\opens'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $env:DOWNSEED_DIAG = $dir
+          $exe = (Resolve-Path publish\Downseed.exe).Path
+          $saved = Join-Path $env:GITHUB_WORKSPACE 'tests/Downseed.Site.Tests/Fixtures'
+          $p = Start-Process -FilePath $exe -PassThru -ArgumentList @('--shots', $dir, '--lang', 'ar', '--size', '1366x768', '--saved-answers', $saved)
+          if (-not $p.WaitForExit(120000)) { $p.Kill(); Write-Host 'the window did not finish in 120s' }
+          $marker = Join-Path $dir 'reached-onlaunched.txt'
+          $log = Join-Path $dir 'downseed-shot.log'
+          $xamlFailed = $false
+          if (Test-Path $log) {
+            $hit = Select-String -Path $log -Pattern 'XAML FAILED' | Select-Object -First 1
+            if ($hit) { $xamlFailed = $true; Write-Host $hit.Line }
+          }
+          Write-Host ("window: reached-onlaunched={0} xamlFailed={1} frames={2}" -f (Test-Path $marker), $xamlFailed, (Get-ChildItem $dir -Filter *.png).Count)
+          if ($xamlFailed) { throw 'the window failed to load: the XAML compiles and the window does not open' }
+          if (-not (Test-Path $marker)) { throw 'OnLaunched was never reached: the process started and nothing ran' }
+          if ((Get-ChildItem $dir -Filter *.png).Count -lt 1) { throw 'the window opened and drew nothing' }
 
   engine-tests:
     needs: gates
