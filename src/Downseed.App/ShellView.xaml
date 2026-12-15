@@ -370,24 +370,34 @@
                     </Grid.RowDefinitions>
                     <Grid.ColumnDefinitions>
                       <ColumnDefinition Width="16" />
+                      <!-- The floors are chosen so the whole row fits a 1024-wide window, which is the narrowest the app
+                           ships for. Measured on the 1024 frame of 2026-12-15: the row's minimum was 1210 and the room
+                           was 896, so the two number columns fell off the left edge - «12.0 MB/s» and «باقي 0:21» were
+                           not cut, they were gone, which is worse than a cut because nothing says they are missing. The
+                           space came out of the state column, which held one 32px button in 170, and out of the bar's
+                           floor: a shorter bar still reads as a bar, a missing number reads as a row with no speed. -->
                       <ColumnDefinition Width="*" MinWidth="240" />
-                      <ColumnDefinition Width="56" />
+                      <ColumnDefinition Width="48" />
                       <!-- The size column holds «الحجم لسه مش معروف» on a row whose size is not known yet, which is
                            every new row in the queue, and it was a fixed 132: a fixed width that fits one language's
                            sentence cuts the other's, and at 132 it cut this one. It is a star column with a floor now,
                            so it takes what it needs from the row's spare width - the title's column is the other star
                            and gives it up, which is the right trade: a cut number is worse than a shorter title, and a
                            cut sentence is worse than both. -->
-                      <ColumnDefinition Width="1.4*" MinWidth="132" />
-                      <ColumnDefinition x:Name="BarColumn" Width="*" MinWidth="120" />
+                      <ColumnDefinition Width="1.4*" MinWidth="104" />
+                      <ColumnDefinition x:Name="BarColumn" Width="*" MinWidth="36" />
                       <ColumnDefinition Width="72" />
                       <!-- The numbers get the width their longest real value needs at the current type scale -
                            «12.0 MB/s» and «1:08 باقي» - and the title gives it up: a cut number is worse than a
                            shorter title, because «12.0 MB» could be the rate, the size or anything else. -->
-                      <ColumnDefinition x:Name="SpeedColumn" Width="144" />
+                      <ColumnDefinition x:Name="SpeedColumn" Width="96" />
                       <ColumnDefinition x:Name="EtaColumn" Width="96" />
-                      <ColumnDefinition x:Name="StateColumn" Width="170" />
-                      <ColumnDefinition Width="56" />
+                      <!-- One 32px button lives here, and it was 170 wide: 138 pixels of nothing that pushed the two
+                           number columns off the left edge of a narrow window. -->
+                      <ColumnDefinition x:Name="StateColumn" Width="40" />
+                      <!-- Nothing is drawn in the last column: it was 56 of trailing empty space, and at 1024 that
+                           space was the difference between a row that shows its speed and one that does not. -->
+                      <ColumnDefinition Width="16" />
                     </Grid.ColumnDefinitions>
 
                     <Border Grid.RowSpan="2" x:Name="SelectBar" Grid.Column="0" Width="2" HorizontalAlignment="Left" CornerRadius="2"

@@ -5512,11 +5512,16 @@ public sealed partial class ShellView : UserControl
                 if (RowsList.ContainerFromItem(vm) is not ListViewItem c || c.ContentTemplateRoot is not Border b || b.Child is not Grid g) continue;
                 var state = g.ColumnDefinitions.Count > 8 ? g.ColumnDefinitions[8].ActualWidth : 0;
                 var reason = g.Children.OfType<TextBlock>().FirstOrDefault(t => Grid.GetRow(t) == 2 && Grid.GetColumnSpan(t) > 1);
+                // Every column's own width, because the frame cannot say which column gave way: at 1024 the two number
+                // columns were simply gone, and the row's minimum was 1210 against 896 of room.
+                var cols = string.Join(",", g.ColumnDefinitions.Select(c => Math.Round(c.ActualWidth)));
                 var line = "row geometry: stateCol=" + Math.Round(state)
                            + " reasonSpan=" + (reason is null ? -1 : Grid.GetColumnSpan(reason))
                            + " reasonW=" + Math.Round(reason?.ActualWidth ?? 0)
                            + " reasonWant=" + Math.Round(reason?.DesiredSize.Width ?? 0)
-                           + " rowH=" + Math.Round(g.ActualHeight);
+                           + " rowH=" + Math.Round(g.ActualHeight)
+                           + " rowW=" + Math.Round(g.ActualWidth)
+                           + " cols=[" + cols + "]";
                 Diag.Log(line);
                 File.AppendAllText(Path.Combine(dir, "shots-notes.txt"), line + Environment.NewLine);
                 break;
