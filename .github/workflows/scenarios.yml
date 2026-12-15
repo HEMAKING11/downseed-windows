@@ -19,7 +19,7 @@ on:
   workflow_dispatch:
     inputs:
       only:
-        description: 'all, live, batch, screen-reader, perf, servers, ui-tour, probe404, pages, poster, baseline, picker, or one live scenario name (moved-old-link)'
+        description: 'all, live, batch, screen-reader, perf, servers, ui-tour, probe404, pages, poster, baseline, picker, twice, wide, cycle, or one live scenario name (moved-old-link)'
         default: 'all'
       scenarios:
         description: 'comma-separated scenario names for the engine runner, empty for all of them'
@@ -245,7 +245,7 @@ jobs:
           & 'tests\Downseed.Scenarios\live-ui-tour.ps1' -PublishDir 'publish' -OutDir 'scenario-out'
 
       - name: Every scenario, in order, one list
-        if: ${{ inputs.only != 'servers' && inputs.only != 'ui-tour' && inputs.only != 'probe404' && inputs.only != 'perf' && inputs.only != 'group' && inputs.only != 'scroll-cost' && inputs.only != 'poster' && inputs.only != 'baseline' && inputs.only != 'picker' }}
+        if: ${{ inputs.only != 'servers' && inputs.only != 'ui-tour' && inputs.only != 'probe404' && inputs.only != 'perf' && inputs.only != 'group' && inputs.only != 'scroll-cost' && inputs.only != 'poster' && inputs.only != 'baseline' && inputs.only != 'picker' && inputs.only != 'twice' && inputs.only != 'wide' && inputs.only != 'cycle' }}
         shell: powershell
         run: |
           $exe = (Resolve-Path 'tests\Downseed.Scenarios\bin\Release\net8.0\Downseed.Scenarios.exe').Path
@@ -290,6 +290,39 @@ jobs:
         run: |
           $exe = (Resolve-Path 'tests\Downseed.Scenarios\bin\Release\net8.0\Downseed.Scenarios.exe').Path
           & 'tests\Downseed.Scenarios\scroll-cost.ps1' -PublishDir 'publish' -ScenariosExe $exe -OutDir 'scenario-out'
+
+      - name: The second open of the app
+        # Every start-up number so far has been a cold one: the harness wipes the app's data folder between launches.
+        # This launches, settles, closes, and launches again with that folder exactly as the first launch left it, and
+        # counts what the second open fetched from the network. When the poster cache lands this is the line that
+        # says whether the second open still fetches every picture again.
+        if: ${{ inputs.only == 'twice' }}
+        shell: pwsh
+        run: |
+          $exe = (Resolve-Path 'tests\Downseed.Scenarios\bin\Release\net8.0\Downseed.Scenarios.exe').Path
+          & 'tests\Downseed.Scenarios\launch-twice.ps1' -PublishDir 'publish' -ScenariosExe $exe -OutDir 'scenario-out'
+
+      - name: The design width, on a long list
+        # The compact window is what this runner's desktop allows, and the 1366 layout is what the design is drawn
+        # for. Same measurements, same script, resized after the window opens and seeded with 146 rows instead of 84.
+        if: ${{ inputs.only == 'wide' }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $exe = (Resolve-Path 'tests\Downseed.Scenarios\bin\Release\net8.0\Downseed.Scenarios.exe').Path
+          dotnet publish src/Downseed.App/Downseed.App.csproj -c Release -r win-x64 -p:Platform=x64 -p:ShotsHarness=true -o publish-shots --nologo --no-restore
+          try {
+            & 'tests\Downseed.Scenarios\perf-baseline.ps1' -PublishDir 'publish' -ScenariosExe $exe -OutDir 'scenario-out' -Rows 146 -WindowSize '1366x768' -ScrollPerfPublishDir 'publish-shots'
+          } catch { Write-Host "the wide pass threw: $_" }
+
+      - name: One download through every state it has
+        # Resume, pause, resume again, cancel, and a server killed mid-transfer. Each step is a frame and the row's own
+        # words, so the counter and the state are what a person sees rather than what the engine's source says.
+        if: ${{ inputs.only == 'cycle' }}
+        shell: pwsh
+        run: |
+          $exe = (Resolve-Path 'tests\Downseed.Scenarios\bin\Release\net8.0\Downseed.Scenarios.exe').Path
+          & 'tests\Downseed.Scenarios\download-cycle.ps1' -PublishDir 'publish' -ScenariosExe $exe -OutDir 'scenario-out'
 
       - name: Paste a link, and photograph what happens when the quality sheet does not come
         # The perf pass reports "no quality sheet appeared within 60 s" and nothing else, which is not a finding. This
@@ -352,7 +385,7 @@ jobs:
         # was produced a few steps earlier and the app's own folder is on this machine only.
         # Any run where the app actually ran gets the comparison: a single live scenario is the run most likely to
         # have a failing row in it, and leaving it out is how one of these runs reported nothing to compare.
-        if: ${{ always() && inputs.only != 'servers' && inputs.only != 'pages' && inputs.only != 'batch' && inputs.only != 'screen-reader' && inputs.only != 'perf' && inputs.only != 'group' && inputs.only != 'scroll-cost' && inputs.only != 'poster' && inputs.only != 'baseline' && inputs.only != 'picker' }}
+        if: ${{ always() && inputs.only != 'servers' && inputs.only != 'pages' && inputs.only != 'batch' && inputs.only != 'screen-reader' && inputs.only != 'perf' && inputs.only != 'group' && inputs.only != 'scroll-cost' && inputs.only != 'poster' && inputs.only != 'baseline' && inputs.only != 'picker' && inputs.only != 'twice' && inputs.only != 'wide' && inputs.only != 'cycle' }}
         shell: pwsh
         run: |
           $factsArgs = @{ OutDir = 'scenario-out' }
