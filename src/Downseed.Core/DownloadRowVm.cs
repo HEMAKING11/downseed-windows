@@ -452,7 +452,9 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
             if (CanKeepBytes) entries.Add(new("restartkeep", "restart.keep", true));
             entries.Add(new("restartover", "restart.over", true));
         }
-        if (done && !FileGone) entries.Add(new("redownload", "row.redownload", true));
+        // Offered on every finished row, including the one whose file is gone: that is the row where fetching it
+        // again is the thing a person wants, and a menu that hid it there would leave the row with no way back.
+        if (done) entries.Add(new("redownload", "row.redownload", true));
         if (done) entries.Add(new("openfile", "row.openFile", true, SeparatorBefore: true));
         entries.Add(new("folder", "row.openFolder", true, SeparatorBefore: done));
         entries.Add(new("copylink", "row.copyLink", true));
