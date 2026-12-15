@@ -24,13 +24,15 @@ public sealed class ConnectionCountTests
         // This used to pin a stub: Observe recorded the rate and changed nothing, so the class doc's "climb to the
         // ceiling, give one back when two windows bring no gain" was never true. With the rule in place a run of
         // windows that each beat the last one climbs to the ceiling, and stops there.
-        var policy = new ConnPolicy();
-        Assert.Equal(ConnPolicy.Start, policy.Target);
+        // A start below the ceiling, because the default now sits on it: the climb is the arithmetic being tested
+        // here, and it has to work for any start a caller asks for.
+        var policy = new ConnPolicy(start: 2, maximum: ConnPolicy.Max);
+        Assert.Equal(2, policy.Target);
         policy.Observe(rate: 4.0 * 1024 * 1024);
         Assert.Equal(0, policy.Added);   // the first window has nothing to be faster than
         policy.Observe(rate: 8.0 * 1024 * 1024);
         Assert.Equal(1, policy.Added);   // a window that beat the last one bought a connection
-        Assert.Equal(ConnPolicy.Start + 1, policy.Target);
+        Assert.Equal(3, policy.Target);
         // Each window beats the last by more than the policy's 25% gain bar; a straight line of rates does not, and
         // the count correctly stops climbing on it.
         for (int i = 0; i < 20; i++) policy.Observe(rate: 4 * 1024 * 1024 * Math.Pow(1.5, i));
@@ -44,17 +46,17 @@ public sealed class ConnectionCountTests
     {
         // The rule in both directions, on the numbers alone: no server, no timing, just what the policy does with
         // what it measured. One direction alone would pass on a policy that only ever climbs.
-        var policy = new ConnPolicy();
-        Assert.Equal(ConnPolicy.Start, policy.Target);
+        var policy = new ConnPolicy(start: 2, maximum: ConnPolicy.Max);
+        Assert.Equal(2, policy.Target);
         policy.Observe(10_000_000);                       // the window there is nothing to compare against
-        Assert.Equal(ConnPolicy.Start, policy.Target);
+        Assert.Equal(2, policy.Target);
         policy.Observe(13_000_000);                       // 30% better than the last, over the 25% bar
-        Assert.Equal(ConnPolicy.Start + 1, policy.Target);
+        Assert.Equal(3, policy.Target);
         Assert.Equal(1, policy.Added);
         policy.Observe(13_000_000);                       // one flat window is not two
-        Assert.Equal(ConnPolicy.Start + 1, policy.Target);
+        Assert.Equal(3, policy.Target);
         policy.Observe(13_000_000);                       // the second flat window gives it back
-        Assert.Equal(ConnPolicy.Start, policy.Target);
+        Assert.Equal(2, policy.Target);
         Assert.Equal(0, policy.Added);
     }
 
@@ -76,9 +78,9 @@ public sealed class ConnectionCountTests
     public void A_refusing_host_is_asked_for_fewer_and_never_below_one()
     {
         var policy = new ConnPolicy();
-        Assert.Equal(3, policy.Refused("cdn.example"));
-        Assert.Equal(2, policy.Refused("cdn.example"));
-        Assert.Equal(1, policy.Refused("cdn.example"));
+        Assert.Equal(ConnPolicy.Start - 1, policy.Refused("cdn.example"));
+        Assert.Equal(ConnPolicy.Start - 2, policy.Refused("cdn.example"));
+        for (int i = 0; i < ConnPolicy.Start; i++) policy.Refused("cdn.example");
         // One connection is the floor: a download must always be able to make progress, however rude the host.
         Assert.Equal(1, policy.Refused("cdn.example"));
         Assert.Equal(1, policy.Refused("cdn.example"));
@@ -92,11 +94,34 @@ public sealed class ConnectionCountTests
     public void The_count_comes_back_when_the_host_answers_again()
     {
         var policy = new ConnPolicy();
-        Assert.Equal(3, policy.Refused("cdn.example"));
-        Assert.Equal(2, policy.Refused("cdn.example"));
-        Assert.Equal(2, Math.Min(policy.Target, policy.CapFor("cdn.example")));
+        Assert.Equal(ConnPolicy.Start - 1, policy.Refused("cdn.example"));
+        Assert.Equal(ConnPolicy.Start - 2, policy.Refused("cdn.example"));
+        Assert.Equal(ConnPolicy.Start - 2, Math.Min(policy.Target, policy.CapFor("cdn.example")));
         Assert.Equal(ConnPolicy.Start, policy.Recovered("cdn.example"));
         Assert.Equal(ConnPolicy.Start, Math.Min(policy.Target, policy.CapFor("cdn.example")));
+    }
+
+    [Fact]
+    public void A_host_that_refuses_the_count_is_pinned_to_two_and_stays_there()
+    {
+        // The default count is four. Eight was measured faster (48 MB at 3.7 MiB/s on one connection, 23.6 on eight,
+        // on the runner) and is parked on the parallel-8 branch until the resume defect that came with it is fixed.
+        var policy = new ConnPolicy();
+        Assert.Equal(ConnPolicy.Start, policy.Target);
+        Assert.Equal(ConnPolicy.Max, policy.CapFor("cdn.example"));
+
+        // A 403 is the host refusing the count, not a slow window: straight to two, at once, not one step at a time.
+        Assert.Equal(2, policy.RefusedHard("cdn.example"));
+        Assert.Equal(2, policy.CapFor("cdn.example"));
+        // And it stays there: one file arriving afterwards does not make it a host that takes eight.
+        Assert.Equal(2, policy.Recovered("cdn.example"));
+        Assert.Equal(2, policy.CapFor("cdn.example"));
+        // The next window does not climb it back either, however fast it looks.
+        for (int i = 0; i < 20; i++) policy.Observe(1_000_000 * Math.Pow(2, i + 1), "cdn.example");
+        Assert.True(Math.Min(policy.Target, policy.CapFor("cdn.example")) <= 2,
+            $"a pinned host climbed back to {Math.Min(policy.Target, policy.CapFor("cdn.example"))}");
+        // A host that has not refused is untouched by another host's refusal.
+        Assert.Equal(ConnPolicy.Max, policy.CapFor("other.example"));
     }
 
     [Fact]

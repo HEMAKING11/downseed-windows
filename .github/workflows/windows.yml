@@ -1989,8 +1989,15 @@ jobs:
           $port = 8099
           $bytes = 209715200
           $rate = 8388608
+          # --rate-total, not --rate: --rate is per connection, so four connections ran the 200 MB at four times the
+          # number and the file finished before the kill loop ever saw forty megabytes in the record. The kill is the
+          # measurement here, and it needs the transfer to still be running when it lands.
+          #
+          # The comments sit above the command, not between its lines: a PowerShell line continued with a backtick and
+          # then a comment line loses the continuation, and the argument line is read as a statement of its own. That
+          # is how this step went red with "-ArgumentList is not recognized" before a byte moved.
           $server = Start-Process -FilePath $harness -PassThru -RedirectStandardOutput server.log -RedirectStandardError server.err `
-            -ArgumentList @('serve', '--bytes', "$bytes", '--rate', "$rate", '--port', "$port", '--seconds', '900')
+            -ArgumentList @('serve', '--bytes', "$bytes", '--rate-total', "$rate", '--port', "$port", '--seconds', '900')
           $ready = $false
           for ($i = 0; $i -lt 60; $i++) {
             Start-Sleep -Milliseconds 500
@@ -2066,6 +2073,77 @@ jobs:
           # would re-fetch 200 MB for 160 MB missing, which is 125%. Anything at or below 115% continued.
           if ($ratio -gt 115) { throw ("the resume re-fetched {0:0.0}% of what was missing: it started over" -f $ratio) }
 
+      - name: The app closed mid-file, and the file continued from where it stopped
+        shell: pwsh
+        run: |
+          # The kill above is the harness being killed. This one is the app itself: a person closes the window (or it
+          # dies) with the transfer half done, and what is on the disk has to be the row's, not a number in a log. The
+          # app writes the queue and the part file; the harness then continues that same row and the server counts
+          # what it had to send. A restart from zero fetches the whole file for a half-missing one, which is 200%.
+          $exe = (Resolve-Path publish\Downseed.exe).Path
+          $harness = (Resolve-Path publish\downseed-engine.exe).Path
+          $port = 8098
+          $bytes = 209715200
+          $rate = 8388608
+          $server = Start-Process -FilePath $harness -PassThru -RedirectStandardOutput close-server.log -RedirectStandardError close-server.err `
+            -ArgumentList @('serve', '--bytes', "$bytes", '--rate-total', "$rate", '--port', "$port", '--seconds', '600')
+          $ready = $false
+          for ($i = 0; $i -lt 60; $i++) {
+            Start-Sleep -Milliseconds 500
+            try { $r = Invoke-WebRequest -Uri "http://127.0.0.1:$port/file.bin" -Headers @{ Range = 'bytes=0-9' } -TimeoutSec 3; if ($r.StatusCode -eq 206) { $ready = $true; break } } catch { }
+          }
+          if (-not $ready) { Get-Content close-server.log, close-server.err -ErrorAction SilentlyContinue | Write-Host; throw 'the local server never answered a range request' }
+
+          # The app's own queue, emptied first: this row has to be the one this step made.
+          $queue = Join-Path $env:LOCALAPPDATA 'Downseed\queue.json'
+          New-Item -ItemType Directory -Force -Path (Split-Path $queue) | Out-Null
+          Remove-Item $queue -ErrorAction SilentlyContinue
+
+          $app = Start-Process -FilePath $exe -PassThru -ArgumentList @('--film-one', "http://127.0.0.1:$port/file.bin")
+          $held = 0
+          $deadline = (Get-Date).AddMinutes(4)
+          while ((Get-Date) -lt $deadline) {
+            Start-Sleep -Milliseconds 250
+            if (Test-Path $queue) {
+              try { $q = Get-Content $queue -Raw | ConvertFrom-Json
+                    $row = @($q.jobs) | Where-Object { $_.BytesDone -gt 0 } | Select-Object -First 1
+                    if ($row) { $held = [long]$row.BytesDone } } catch { }
+            }
+            if ($held -gt 20971520) { break }
+            if ($app.HasExited) { break }
+          }
+          Write-Host ("[close] the app had {0} of {1} bytes when the window was closed (app exited on its own: {2})" -f $held, $bytes, $app.HasExited)
+          if (-not $app.HasExited) { Stop-Process -Id $app.Id -Force }
+          Start-Sleep -Seconds 3
+          if ($held -le 0) { try { $server | Stop-Process -Force } catch { }; throw 'the app wrote no bytes before it was closed: nothing to prove' }
+
+          $listed = & $harness list --queue $queue
+          $listed | ForEach-Object { Write-Host $_ }
+          $parsed = $listed | ForEach-Object { try { $_ | ConvertFrom-Json } catch { } } | Where-Object { $_ } |
+                    Sort-Object { $_.bytes } -Descending | Select-Object -First 1
+          if (-not $parsed) { try { $server | Stop-Process -Force } catch { }; throw 'the closed app left no row in its queue' }
+          $fromServerBefore = [long]$parsed.bytesFromServer
+          Write-Host ("[close] row {0}: state {1}, bytes {2} of {3}, fromServer {4}" -f $parsed.id, $parsed.state, $parsed.bytes, $parsed.total, $fromServerBefore)
+
+          & $harness resume $parsed.id --out $parsed.folder --queue $queue --timeout 900
+          $code = $LASTEXITCODE
+          $after = & $harness list --queue $queue
+          $after | ForEach-Object { Write-Host $_ }
+          $final = $after | ForEach-Object { try { $_ | ConvertFrom-Json } catch { } } | Where-Object { $_ } |
+                   Where-Object { $_.id -eq $parsed.id } | Select-Object -First 1
+          try { $server | Stop-Process -Force } catch { }
+          if (-not $final) { throw 'the row disappeared from the queue during the resume' }
+          $length = 0
+          if ($final.finalPath -and (Test-Path $final.finalPath)) { $length = (Get-Item $final.finalPath).Length }
+          $missing = [long]$final.total - [long]$parsed.bytes
+          $refetched = [long]$final.bytesFromServer - $fromServerBefore
+          $ratio = if ($missing -gt 0) { 100.0 * $refetched / $missing } else { 0 }
+          Write-Host ("[close] resume exit {0}: state {1}, file {2} of {3} bytes, missing {4}, refetched {5} ({6:0.0}%)" -f `
+            $code, $final.state, $length, $final.total, $missing, $refetched, $ratio)
+          if ($final.state -ne 'done') { throw ("the resumed row did not land: state {0}, reason {1}" -f $final.state, $final.reasonCode) }
+          if ($length -ne $final.total) { throw ("the file on the disk is {0} bytes and the row says {1}" -f $length, $final.total) }
+          if ($ratio -gt 115) { throw ("continuing after the app closed re-fetched {0:0.0}% of what was missing" -f $ratio) }
+
       - name: A connection cut mid-transfer, in one process
         shell: pwsh
         run: |
@@ -2109,6 +2187,139 @@ jobs:
           if ($length -ne $row.total) { throw ("the file on the disk is {0} bytes and the row says {1}" -f $length, $row.total) }
           # Same threshold as the kill: the cut cost the bytes in flight, not the file. A restart would be 200%.
           if ($ratio -gt 115) { throw ("the cut made the engine fetch {0:0.0}% of the file: it started over" -f $ratio) }
+
+  speed:
+    # The three questions a person asks about speed, each answered by a number rather than an opinion: does more than
+    # one connection actually buy anything, does the rate hold still for a minute, and does the row say a rate that
+    # is true. The server's --rate is per connection - the way a real host limits a transfer - so a sweep that opens
+    # more connections must move the file faster, and --rate-total is the whole server, used where a step needs the
+    # transfer to last a known time instead of a known speed.
+    needs: gates
+    if: ${{ inputs.mode == 'speed' }}
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Cache NuGet
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Publish
+        shell: pwsh
+        run: |
+          dotnet publish src/Downseed.App/Downseed.App.csproj -c Release -r win-x64 --self-contained false -o publish
+          dotnet publish src/Downseed.Harness/Downseed.Harness.csproj -c Release -r win-x64 --self-contained false -o publish
+
+      - name: Connections - one to eight, against a host that limits each connection
+        shell: pwsh
+        run: |
+          $harness = (Resolve-Path publish\downseed-engine.exe).Path
+          $size = 50331648          # 48 MB: one connection at 4 MB/s is twelve seconds, eight is under two
+          $perConnection = 4194304  # 4 MB/s, the way a host holds one connection back
+          $port = 8201
+          $rates = @{}
+          foreach ($n in 1, 2, 3, 4, 6, 8) {
+            $port++
+            $out = Join-Path $env:RUNNER_TEMP ("conns-$n")
+            Remove-Item -Recurse -Force $out -ErrorAction SilentlyContinue
+            New-Item -ItemType Directory -Force -Path $out | Out-Null
+            $server = Start-Process -FilePath $harness -PassThru -RedirectStandardOutput "conns-$n-server.log" -RedirectStandardError "conns-$n-server.err" `
+              -ArgumentList @('serve', '--bytes', "$size", '--rate', "$perConnection", '--port', "$port", '--seconds', '120')
+            $ready = $false
+            for ($i = 0; $i -lt 60; $i++) {
+              Start-Sleep -Milliseconds 250
+              if ((Get-Content "conns-$n-server.log" -ErrorAction SilentlyContinue) -match 'serve: ready') { $ready = $true; break }
+            }
+            if (-not $ready) { throw "the server for $n connection(s) never answered" }
+            $clock = [System.Diagnostics.Stopwatch]::StartNew()
+            $log = @(& $harness run "http://127.0.0.1:$port/file.bin" --out $out --queue (Join-Path $out 'queue.json') --connections $n --expected "$size" --json 2>&1)
+            $clock.Stop()
+            try { $server | Stop-Process -Force } catch { }
+            if (-not ($log | Select-String -Pattern '^EXIT done' -Quiet)) { throw "the $n-connection run did not finish the file" }
+            $mib = ($size / 1MB) / $clock.Elapsed.TotalSeconds
+            $rates[$n] = $mib
+            Write-Host ("[speed] connections {0}: {1:0.0} MiB/s ({2:0.0} s for {3} MiB)" -f $n, $mib, $clock.Elapsed.TotalSeconds, ($size / 1MB))
+          }
+          # The gate: with a host that holds each connection to the same rate, one connection and eight cannot be the
+          # same number. Three times is far below the eight the sweep expects and far above any run-to-run swing, so it
+          # catches a connection count that is ignored without failing on the runner's own noise.
+          if ($rates[8] -lt 3 * $rates[1]) {
+            throw ("eight connections ran at {0:0.0} MiB/s and one at {1:0.0} MiB/s: the count is not reaching the engine" -f $rates[8], $rates[1])
+          }
+          $best = ($rates.GetEnumerator() | Sort-Object Value -Descending | Select-Object -First 1)
+          Write-Host ("[speed] best: {0} connection(s) at {1:0.0} MiB/s" -f $best.Key, $best.Value)
+
+      - name: The rate holds still for a minute
+        shell: pwsh
+        run: |
+          # One transfer, sixty seconds of it, sampled at the row's own cadence. The question is not the peak; it is
+          # whether the number a person watches sits still, so the gate is on the spread after the first ten seconds
+          # and on the median agreeing with what the server was told to send.
+          $harness = (Resolve-Path publish\downseed-engine.exe).Path
+          $rate = 8388608            # 8 MB/s for the whole server: 640 MB is eighty seconds
+          $size = 671088640
+          $port = 8210
+          $out = Join-Path $env:RUNNER_TEMP 'steady'
+          Remove-Item -Recurse -Force $out -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          $server = Start-Process -FilePath $harness -PassThru -RedirectStandardOutput steady-server.log -RedirectStandardError steady-server.err `
+            -ArgumentList @('serve', '--bytes', "$size", '--rate-total', "$rate", '--port', "$port", '--seconds', '200')
+          $ready = $false
+          for ($i = 0; $i -lt 60; $i++) {
+            Start-Sleep -Milliseconds 250
+            if ((Get-Content steady-server.log -ErrorAction SilentlyContinue) -match 'serve: ready') { $ready = $true; break }
+          }
+          if (-not $ready) { throw 'the steady server never answered' }
+          $job = Start-Job -ScriptBlock {
+            param($exe, $port, $out)
+            & $exe run "http://127.0.0.1:$port/file.bin" --out $out --queue (Join-Path $out 'queue.json') --connections 4 --expected 671088640 --json 2>&1
+          } -ArgumentList $harness, $port, $out
+          # Sampled from the row's own stream for sixty seconds, then the job is stopped: the file does not have to
+          # finish for the rate to be measured, and a measurement that waits for 640 MB costs a minute it does not need.
+          $samples = New-Object System.Collections.ArrayList
+          $deadline = (Get-Date).AddSeconds(60)
+          $seen = 0
+          while ((Get-Date) -lt $deadline) {
+            Start-Sleep -Milliseconds 500
+            $lines = @(Receive-Job -Job $job -Keep 2>$null)
+            for ($i = $seen; $i -lt $lines.Count; $i++) {
+              if ($lines[$i] -match '"state":"running".*?"speed":([0-9.]+)') { [void]$samples.Add([double]$matches[1]) }
+              elseif ($lines[$i] -match '"speed":([0-9.]+).*?"state":"running"') { [void]$samples.Add([double]$matches[1]) }
+            }
+            $seen = $lines.Count
+          }
+          Stop-Job $job -ErrorAction SilentlyContinue
+          Remove-Job $job -Force -ErrorAction SilentlyContinue
+          try { $server | Stop-Process -Force } catch { }
+          # The first ten seconds are the ramp: the window has to fill before a rate exists at all.
+          $settled = @($samples | Select-Object -Skip 40)
+          if ($settled.Count -lt 20) { throw ("only {0} settled samples: the row did not report a rate" -f $settled.Count) }
+          $sorted = $settled | Sort-Object
+          $median = $sorted[[int]($sorted.Count / 2)]
+          $min = $sorted[0]
+          $max = $sorted[-1]
+          $worst = 0.0
+          for ($i = 1; $i -lt $settled.Count; $i++) {
+            $step = [Math]::Abs($settled[$i] - $settled[$i - 1]) / $median * 100.0
+            if ($step -gt $worst) { $worst = $step }
+          }
+          $expected = $rate / 1MB
+          Write-Host ("[speed] steady 60 s: {0} samples, median {1:0.0} MiB/s, min {2:0.0}, max {3:0.0}, spread {4:0}%, worst step between two reports {5:0}%" -f $settled.Count, ($median / 1MB), ($min / 1MB), ($max / 1MB), (100.0 * ($max - $min) / $median), $worst)
+          Write-Host ("[speed] the server was told {0:0.0} MiB/s" -f $expected)
+          if ([Math]::Abs($median / 1MB - $expected) -gt 0.25 * $expected) {
+            throw ("the row reported {0:0.0} MiB/s for a server sending {1:0.0} MiB/s" -f ($median / 1MB), $expected)
+          }
+          if (100.0 * ($max - $min) / $median -gt 40) {
+            throw ("the rate swung {0:0}% between {1:0.0} and {2:0.0} MiB/s over a minute of a steady server" -f (100.0 * ($max - $min) / $median), ($min / 1MB), ($max / 1MB))
+          }
 
   mem:
     # Which process holds the memory. The engine's own share is settled and small (1 to 6 MB for 200 MB and 2 GB
@@ -2181,7 +2392,7 @@ jobs:
           # The same app, downloading a 200 MB pattern from a server in this job.
           $port = 8099
           $server = Start-Process -FilePath $harness -PassThru -RedirectStandardOutput server.log -RedirectStandardError server.err `
-            -ArgumentList @('serve', '--bytes', '209715200', '--rate', '16777216', '--port', "$port", '--seconds', '600')
+            -ArgumentList @('serve', '--bytes', '209715200', '--rate-total', '16777216', '--port', "$port", '--seconds', '600')
           $ready = $false
           for ($i = 0; $i -lt 40; $i++) {
             Start-Sleep -Milliseconds 500
