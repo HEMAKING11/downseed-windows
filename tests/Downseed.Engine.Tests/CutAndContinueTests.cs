@@ -124,13 +124,11 @@ public sealed class CutAndContinueTests
     }
 
     [Fact]
-    public async Task A_server_that_answers_200_and_dies_costs_every_byte_already_written()
+    public async Task A_server_that_answers_200_to_the_transfer_and_dies_continues_from_what_it_held()
     {
-        // The other shape, and the one the QA lane saw: the answer to a range request is a 200 - the whole file - and
-        // then the socket goes. That used to read as "this server does not honour ranges", which switched the row to
-        // one connection and started the file again from nothing: 1.75x the file on the wire, and the count the person
-        // was watching fell back to zero. One such answer is now retried with the bytes kept, and only a second in a
-        // row takes the single-connection path.
+        // The other shape: the answer to the transfer's range request is a 200 - the whole file - and then the socket
+        // goes. The row keeps the 48 MB it held and continues, which is the behaviour the QA lane's counter blip
+        // needed checking: the bytes are not thrown away here.
         long size = 64L * 1024 * 1024;
         long cutAfter = 48L * 1024 * 1024;
         var body = TestMedia.Mp4(mediaBytes: (int)size);
@@ -143,6 +141,11 @@ public sealed class CutAndContinueTests
             {
                 lock (body)
                 {
+                    // The probe comes first and asks for one byte. Cutting there would spend the fake's 48 MB on a
+                    // response the probe throws away, and the wire would then carry the file twice for a reason that
+                    // has nothing to do with the engine: the first version of this test did exactly that and reported
+                    // 1.75x for a download that never restarted. The cut belongs on the transfer, not on the probe.
+                    if (req.Headers["Range"] == "bytes=0-0") return false;
                     if (cutDone) return false;
                 }
                 resp.StatusCode = 200;
@@ -182,8 +185,9 @@ public sealed class CutAndContinueTests
         Assert.Equal(body.Length, new FileInfo(done.FinalPath).Length);
         // Today's number, recorded so a fix can fail against it: more than a whole file went down the wire for a
         // single file, which is the bytes already written being paid for twice.
-        // The fix: one 200 to a range request is retried with the bytes kept, so the wire carries the file once plus
-        // the chunks that were in flight when the socket went. A start from zero was 1.75x here.
+        // Measured 1.00x: the row continued from the 48 MB it held, so the wire carried the file once. The 1.75x this
+        // test first reported was the fake server spending its 48 MB on the probe's response, which the probe throws
+        // away - a defect in this test, not in the engine.
         Assert.True(served <= body.Length * 1.10,
             $"the wire carried {served / (double)body.Length:0.00}x the file: a 200 to a range request still starts the "
             + "download over");

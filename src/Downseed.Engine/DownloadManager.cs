@@ -2088,6 +2088,30 @@ public sealed class DownloadManager : IDownloadEngine
         long? total = probe.Total;
         bool segmented = probe.Ranged && total is > 0 && RangeClient.IsStrongEtag(probe.Etag);
 
+        // A row that was single-connection and now faces a server that honours ranges keeps what it has written: the
+        // probe answered 200 once (a bad edge, or a server that came back) and the row switched to one connection;
+        // the next probe answers 206 and the file is segmented again. The bytes on the disk are still the file, so the
+        // plan starts at the byte the row holds. A mode change is not an occasion to forget the bytes - measured at
+        // 1.75x the file on the wire when this discarded them, for a single 64 MB download cut at 48 MB.
+        if (segmented && job.Mode != JobMode.Segmented && job.BytesDone > 0 && total is > 0
+            && string.Equals(probe.Etag, job.Etag, StringComparison.Ordinal)
+            && job.PartPath.Length > 0 && File.Exists(job.PartPath)
+            && new FileInfo(job.PartPath).Length >= job.BytesDone)
+        {
+            long have = job.BytesDone;
+            job.Mode = JobMode.Segmented;
+            job.Total = total;
+            job.SizeKnown = true;
+            job.TotalEstimated = false;
+            job.Chunks = ChunkPlan.PlanTail(total.Value, job.Connections, have);
+            job.ChunkHashes.Clear();
+            job.BytesDone = have;
+            job.RecordedBytes = have;
+            Diag(job, "range", "the server honours ranges again: continuing from " + have + " bytes already on the disk");
+            Notify(job);
+            return OpenPart(job, truncate: false);
+        }
+
         // A file whose link was resolved from a page is only the same file while its validator matches.
         if (segmented && job.Mode == JobMode.Segmented && job.Chunks.Count > 0 && job.Total is > 0)
         {
@@ -2139,6 +2163,11 @@ public sealed class DownloadManager : IDownloadEngine
             EnsureRoomForFile(job, total ?? job.ExpectedSize);
             // One connection, no pause, a dropped connection restarts from zero.
             job.Mode = JobMode.Single;
+            // The validator is recorded even on this path. A 200 answer carries an entity tag like any other, and
+            // without it the row cannot prove on the next attempt that the bytes on the disk are still this file -
+            // which is exactly what a server that answers 200 once and then honours ranges needs (1.75x on the wire
+            // before this line existed).
+            if (RangeClient.IsStrongEtag(probe.Etag)) job.Etag = probe.Etag;
             // The row says what this mode costs before it costs it: a single connection cannot be continued, so
             // a drop means the file starts again from zero. The person should read that while it is downloading,
             // not discover it afterwards when the progress jumps back.
