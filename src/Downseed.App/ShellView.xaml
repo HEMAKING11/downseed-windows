@@ -250,7 +250,10 @@
                   </GroupStyle.ContainerStyle>
                   <GroupStyle.HeaderTemplate>
                     <DataTemplate>
-                      <StackPanel Margin="0,8,0,4" Spacing="4" Visibility="{Binding HeaderVisibility}">
+                      <!-- The header's own name, or the automation tree reads the view model's type name: the dump of the
+                           tree showed exactly that, "Downseed.App.GroupHeaderVm", as what a screen reader would hear. -->
+                      <StackPanel Margin="0,8,0,4" Spacing="4" Visibility="{Binding HeaderVisibility}"
+                                  AutomationProperties.Name="{Binding Title}">
                         <Grid ColumnSpacing="12">
                           <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />

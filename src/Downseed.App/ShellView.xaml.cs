@@ -6380,6 +6380,10 @@ public sealed partial class ShellView : UserControl
                 var count = VisualTreeHelper.GetChildrenCount(node);
                 for (var i = 0; i < count; i++) Walk(VisualTreeHelper.GetChild(node, i), depth + 1);
             }
+            lines.Add("items=" + RowsList.Items.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                      + " groups=" + (RowsList.ItemsSource is Microsoft.UI.Xaml.Data.ICollectionView view
+                          ? view.CollectionGroups?.Count.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "0"
+                          : "0"));
             Walk(RowsList, 0);
             File.WriteAllLines(path, lines);
             Diag.Log("shots: automation tree written, " + lines.Count + " element(s)");
