@@ -70,6 +70,39 @@ def words(value):
     return [w for w in re.split(r"\s+", value.strip()) if w]
 
 
+# A word this long in Arabic is a word two words were meant to be. «منغير» and «علىال» are the shape of the mistake:
+# a space lost in the table, which no eye catches in a language where the letters join. The rule cannot tell a real
+# long word from a glued pair, so it reports rather than rejects: each one is either fixed or written down with its
+# reason in tools/copy-long-words.txt.
+LONG_WORD = 9
+LONG_WORDS = os.path.join(ROOT, "tools", "copy-long-words.txt")
+ARABIC_LETTERS = re.compile(r"^[\u0600-\u06FF]+$")
+
+
+def long_words(value):
+    found = []
+    for word in words(value):
+        bare = word.strip(".,:;!?()[]«»\"'\u060C\u061B")
+        if ARABIC_LETTERS.match(bare) and len(bare) > LONG_WORD:
+            found.append(bare)
+    return found
+
+
+def excused():
+    try:
+        held = set()
+        for line in open(LONG_WORDS, encoding="utf-8"):
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            parts = line.split("\t")
+            if len(parts) >= 2:
+                held.add((parts[0], parts[1]))
+        return held
+    except OSError:
+        return set()
+
+
 def check(key, value):
     problems = []
     for word in FORBIDDEN:
@@ -107,6 +140,14 @@ def main():
         bad += 1
         print("%s: %s" % (key, "; ".join(problems)))
         print("    %s" % value)
+    excused_pairs = excused()
+    for key, value in sentences():
+        for word in long_words(value):
+            if (key, word) in excused_pairs:
+                continue
+            bad += 1
+            print("%s: «%s» is %d letters with no space in it - fix it, or write it in tools/copy-long-words.txt "
+                  "with the reason" % (key, word, len(word)))
     for key in sorted(held - seen):
         bad += 1
         print("%s: listed in the baseline and now passes - take it out of tools/copy-baseline.txt" % key)

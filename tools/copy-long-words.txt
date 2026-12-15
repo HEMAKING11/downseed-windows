@@ -1,0 +1,5 @@
+# Words the long-word rule reports that are real words, one per line, with the reason they stay.
+#
+# The rule cannot tell a long word from two words that lost their space, so every report is either fixed or written
+# here. The format is: key<TAB>word<TAB>reason. An entry that stops being reported is a sentence that changed; it is
+# not an error, but the line should go with it.
