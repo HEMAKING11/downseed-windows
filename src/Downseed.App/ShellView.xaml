@@ -10,7 +10,7 @@
 
   <!-- Opaque, and that is a text decision before it is a material one. A transparent root makes every glyph on the page
        render with grayscale antialiasing instead of subpixel, and at 12 and 13px that reads as washed-out text: the
-       tokens were right (#EDEEF1 measured on the Arabic title) while the strokes were thin, and the same Arabic in an
+       token was right, measured on the Arabic title, while the strokes were thin, and the same Arabic in an
        opaque dialog looked correct. The material belongs to the window frame, which is the title bar, not to the page. -->
   <Grid x:Name="Root" Background="{StaticResource AppBackground}" AllowDrop="True" DragOver="LinkBar_DragOver" Drop="LinkBar_Drop">
     <Grid.KeyboardAccelerators>
