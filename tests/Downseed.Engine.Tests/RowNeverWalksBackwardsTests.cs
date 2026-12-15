@@ -20,11 +20,18 @@ public sealed class RowNeverWalksBackwardsTests
         job.State = DownloadState.Running;
         job.Total = 200_000_000;
         job.SizeKnown = true;
+        // The bytes are on the disk, which is the only place the number is allowed to come from.
+        job.Chunks.Add(new Chunk(0, 199_999_999, 200_000_000));
         job.BytesDone = 196_000_000;
         job.BytesDone = 200_000_000;
 
         // What a plan does when it decides to start the part again: it writes its own zero over the row.
         job.BytesDone = 0;
+
+        // The repair is where the wrong number came from: a re-plan counts what is on the disk (Recount), and the row
+        // is whole again. This is the rule as it stands on 2026-12-15 - the shown number is the bytes the row holds,
+        // and the floor that used to sit over the answer was taken out because it kept climbing over a dead socket.
+        job.Recount();
 
         var row = job.Snapshot(DateTimeOffset.UtcNow);
         Assert.Equal(200_000_000, row.BytesDone);
