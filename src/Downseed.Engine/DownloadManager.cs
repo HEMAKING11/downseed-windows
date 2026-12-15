@@ -2147,10 +2147,15 @@ public sealed class DownloadManager : IDownloadEngine
             // 206 and the part is appended to, and a file that has changed answers 200 with the whole body, which
             // the transfer takes as a fresh start in the same request. Nothing is mixed, because the server is the
             // one deciding whether the bytes on the disk are still its file.
+            // The validator does not have to be a date. If-Range takes a strong entity tag as readily, and a server
+            // that sends one but no Last-Modified could never be continued at all: a connection cut at 48 MB of a
+            // 64 MB file re-fetched the whole thing (1.75x on the wire, measured), because this gate asked for a date.
+            bool dated = probe.LastModified.Length > 0;
+            bool tagged = !dated && RangeClient.IsStrongEtag(probe.Etag);
             bool canContinue = !job.ForceSingle
                 && probe.HonoursRanges
-                && probe.LastModified.Length > 0
-                && string.Equals(job.LastModified, probe.LastModified, StringComparison.Ordinal)
+                && (dated || tagged)
+                && (!dated || string.Equals(job.LastModified, probe.LastModified, StringComparison.Ordinal))
                 && job.BytesDone > 0
                 && job.PartPath.Length > 0 && File.Exists(job.PartPath)
                 && new FileInfo(job.PartPath).Length >= job.BytesDone;
@@ -2166,6 +2171,9 @@ public sealed class DownloadManager : IDownloadEngine
                 job.RecordedBytes = 0;
             }
             job.LastModified = probe.LastModified;
+            // The validator this row is now continuing on, recorded so a reopen can use the same one: a fix that lives
+            // only in memory passes its test and fails the person who closes the app and comes back.
+            if (canContinue && tagged) job.Etag = probe.Etag;
             Notify(job);
             job.Total = total;
             job.SizeKnown = total is > 0;
