@@ -486,6 +486,7 @@ public sealed partial class ShellView : UserControl
         if (_lastRowNameLine.TryGetValue(vm.Id, out var last) && last == key) return;
         _lastRowNameLine[vm.Id] = key;
         Diag.Log("row=" + vm.Id + " state=" + vm.Row.StatusKey + " pct=" + (int)Math.Round(vm.ProgressValue)
+                 + " bytes=" + vm.Row.BytesDone + " fromServer=" + vm.Row.BytesFromServer
                  + " name=\"" + vm.RowAccessibleName + "\"");
     }
 
@@ -1081,11 +1082,36 @@ public sealed partial class ShellView : UserControl
 
     // ---- navigation ---------------------------------------------------------------------------------
 
-    private void ShowPage(string page)
+    /// <summary>
+    /// Where the person has been, so back goes back. Esc and the back key sent a person to Downloads from every screen,
+    /// which is a jump and not a step: from a film's page after two presses of the feed, the way out is the feed they
+    /// came from, and the second press is Downloads. Bounded, because a session can visit a page for every film.
+    /// </summary>
+    private readonly List<string> _pageHistory = new();
+
+    private string _currentPage = "downloads";
+
+    /// <summary>One step back, or Downloads when there is nowhere to go back to.</summary>
+    private void GoBack()
+    {
+        var target = _pageHistory.Count > 0 ? _pageHistory[^1] : "downloads";
+        if (_pageHistory.Count > 0) _pageHistory.RemoveAt(_pageHistory.Count - 1);
+        ShowPage(target, remember: false);
+    }
+
+    private void ShowPage(string page) => ShowPage(page, remember: true);
+
+    private void ShowPage(string page, bool remember)
     {
         // Leaving the screen while a picker is open closes the picker, and a closed picker answers "no choice". That is
         // not the person saying no: it is the screen going away, and the press they made has to survive it.
         if (_dialogOpen && _pendingVm is not null) _pressParked = true;
+        if (remember && page != _currentPage)
+        {
+            if (_pageHistory.Count >= 16) _pageHistory.RemoveAt(0);
+            _pageHistory.Add(_currentPage);
+        }
+        _currentPage = page;
         var downloads = page == "downloads";
         var files = page == "files";
         var browse = page == "browse";
@@ -1492,7 +1518,7 @@ public sealed partial class ShellView : UserControl
         if (e.Key != Windows.System.VirtualKey.Escape) return;
         if (FilmsPage.Visibility != Visibility.Visible && CategoriesPage.Visibility != Visibility.Visible) return;
         e.Handled = true;
-        ShowPage("downloads");
+        GoBack();
     }
 
     private void NavSettings_Click(object sender, RoutedEventArgs e) => ShowPage("settings");
@@ -1519,7 +1545,7 @@ public sealed partial class ShellView : UserControl
         if (e.Key == Windows.System.VirtualKey.Escape)
         {
             e.Handled = true;
-            ShowPage("downloads");
+            GoBack();
             return;
         }
         if (e.Key != Windows.System.VirtualKey.Enter) return;
@@ -6315,7 +6341,11 @@ public sealed partial class ShellView : UserControl
                 await Task.Delay(400);
                 var live = _rows.FirstOrDefault(r => r.Id.Length > 0 && r.Title.StartsWith("slowfile", StringComparison.Ordinal));
                 if (live is null) continue;
+                // bytes and fromServer side by side: the number the row shows is what is on the disk, and fromServer is
+                // what the wire delivered. Two numbers that should track each other, and the one time they did not was
+                // a row that climbed for thirty seconds over a socket that had gone.
                 var line = "row name: row=" + live.Id + " state=" + live.Row.StatusKey + " pct=" + (int)Math.Round(live.ProgressValue)
+                           + " bytes=" + live.Row.BytesDone + " fromServer=" + live.Row.BytesFromServer
                            + " name=\"" + live.RowAccessibleName + "\"";
                 // One line per distinct reading: the point is the changes, not the ticks.
                 if (seen.Count == 0 || seen[^1] != line) { seen.Add(line); File.AppendAllText(notes, line + Environment.NewLine); }
