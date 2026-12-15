@@ -77,7 +77,14 @@ public static class PosterLoader
     // the app keeps fetching and decoding posters for about a minute after it opens, at roughly three hundred and forty
     // per cent of one core. These numbers either confirm that or refute it, and either way they are what the next change
     // is judged against.
-    private static int _fetches, _decodes, _fails;
+    private static int _fetches, _decodes, _fails, _asks, _hits;
+    // Which addresses were asked for. A total that counts repeats cannot say whether the cache works or whether the
+    // same card is being built again: one number beside the total answers that, and it was the first question the
+    // 821-fetch line raised. Bounded like the cache, because a set of every address a long session has seen is a leak
+    // with the same friendly name.
+    private const int AskLimit = 20000;
+    private static readonly HashSet<string> Asked = new(StringComparer.Ordinal);
+    private static int _unique;
     private static long _decodeMs, _pngBytes;
     private static long _firstAt, _lastAt, _cpuAtFirst, _cpuAtLast;
 
@@ -86,7 +93,10 @@ public static class PosterLoader
     {
         var window = _firstAt == 0 || _lastAt < _firstAt ? 0 : (_lastAt - _firstAt) / 1000.0;
         var cpu = _cpuAtFirst == 0 || _cpuAtLast < _cpuAtFirst ? 0 : (_cpuAtLast - _cpuAtFirst) / 10_000.0;
-        return "posters: fetches=" + Volatile.Read(ref _fetches)
+        return "posters: asks=" + Volatile.Read(ref _asks)
+               + " unique=" + Volatile.Read(ref _unique)
+               + " hits=" + Volatile.Read(ref _hits)
+               + " fetches=" + Volatile.Read(ref _fetches)
                + " decodes=" + Volatile.Read(ref _decodes)
                + " fails=" + Volatile.Read(ref _fails)
                + " decodeMs=" + Volatile.Read(ref _decodeMs)
@@ -112,7 +122,17 @@ public static class PosterLoader
 
     public static async Task<byte[]?> LoadPngAsync(string url)
     {
-        lock (Cache) if (Cache.TryGetValue(url, out var cached)) return cached;
+        Interlocked.Increment(ref _asks);
+        lock (Asked)
+        {
+            if (Asked.Count < AskLimit && Asked.Add(url)) Interlocked.Increment(ref _unique);
+        }
+        lock (Cache)
+            if (Cache.TryGetValue(url, out var cached))
+            {
+                Interlocked.Increment(ref _hits);
+                return cached;
+            }
 
         await Gate.WaitAsync().ConfigureAwait(false);
         // The clock starts after the gate: a wait for a free slot is not time the network spent, and reporting it as
