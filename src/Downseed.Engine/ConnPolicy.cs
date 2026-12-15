@@ -9,15 +9,26 @@ namespace Downseed.Engine;
 /// on a warm object one connection can saturate the link, and on a busy edge the extra connections are
 /// what gets refused.
 ///
-/// The rule: start at four, climb to the host's ceiling one connection per measured window, give a
+/// The rule: start at eight, climb to the host's ceiling one connection per measured window, give a
 /// connection back when two windows in a row bring no gain, and drop on a refusal. A host that refused at
 /// a given count is remembered for the session, so the count is never ramped back to it.
+///
+/// Eight is measured, not preferred. Against a host that holds each connection to the same rate - which is how
+/// a real one limits a transfer - eight connections moved a 48 MB file 6.4x faster than one on the runner
+/// (3.7 MiB/s at one, 23.6 at eight), and every step between was faster than the one below it. Four was the
+/// ceiling before that measurement, from a session on a CDN where sixteen was refused.
+///
+/// What protects a host that will not take eight is <see cref="RefusedHard"/>: a 403, a 429 or a challenge is
+/// the host refusing the count, not a slow window, so the count comes down to two at once and stays there for
+/// that host for the rest of the session.
 /// </summary>
 public sealed class ConnPolicy
 {
-    public const int Start = 4;
+    public const int Start = 8;
     public const int Max = 8;
     public const int Min = 1;
+    /// <summary>What a host that refused the count is held to, for the rest of the session.</summary>
+    public const int Pinned = 2;
     public const double Gain = 0.25;      // a window must be 25% faster to earn a connection
     public const double Window = 1.5;     // seconds of clean measurement before one more is asked for
     public const int FlatWindows = 2;     // this many windows with no gain give a connection back
@@ -28,6 +39,7 @@ public sealed class ConnPolicy
     private readonly int _flatWindows;
     private readonly int _probeAfter;
     private readonly HashSet<int> _tried = new();
+    private readonly HashSet<string> _pinned = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, int> _hostCaps = new(StringComparer.OrdinalIgnoreCase);
     private double _lastRate;
     private bool _havePrevious;
@@ -67,11 +79,35 @@ public sealed class ConnPolicy
     /// The host answered a whole file: whatever it refused before is history, and the count goes back to the
     /// number every transfer uses. Without this a bad five minutes on a CDN would leave the person on one
     /// connection for the rest of the session with nothing on screen to explain it.
+    ///
+    /// A host that refused the count outright is not that case and is not restored: it said no to eight, and one
+    /// file arriving afterwards does not make it a host that takes eight.
     /// </summary>
     public int Recovered(string host = "")
     {
-        if (!string.IsNullOrEmpty(host)) _hostCaps.Remove(host);
-        Target = Start;
+        bool pinned = IsPinned(host);
+        if (!string.IsNullOrEmpty(host) && !pinned) _hostCaps.Remove(host);
+        Target = pinned ? Math.Min(Target, Pinned) : Start;
+        return Target;
+    }
+
+    /// <summary>True when this host refused the count itself, and is held to <see cref="Pinned"/> for the session.</summary>
+    public bool IsPinned(string host) => !string.IsNullOrEmpty(host) && _pinned.Contains(host);
+
+    /// <summary>
+    /// The host refused the count, not the window: a 403, a 429, or a challenge. Come down to two at once and pin it
+    /// there for this host. A single connection is the floor for a host that merely answered slowly; this is the
+    /// other case, where the number of connections is what was refused, and the win of eight belongs to the hosts
+    /// that take it.
+    /// </summary>
+    public int RefusedHard(string host = "")
+    {
+        if (!string.IsNullOrEmpty(host))
+        {
+            _pinned.Add(host);
+            _hostCaps[host] = Pinned;
+        }
+        Target = Math.Max(Min, Math.Min(Target, Pinned));
         return Target;
     }
 

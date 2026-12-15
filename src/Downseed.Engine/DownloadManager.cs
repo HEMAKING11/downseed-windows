@@ -3340,6 +3340,11 @@ public sealed class DownloadManager : IDownloadEngine
         // all refused and then had no link left to hand over ends on a no-link answer, and that answer must not
         // become "the link does not work": the site refused every address it gave, and the ending has to say so.
         if (e is RefusedException refusedHere) job.LastRefusalCode = refusedHere.Status;
+        // A host that answers 403 or 429, or asks for a challenge, is refusing the number of connections rather than
+        // having a slow window: the count comes down to two at once and stays there for this host. A 404 or a 410 is
+        // the file being gone and says nothing about how many connections the host will take.
+        if (e is RefusedException { Status: 403 or 401 } || e is BusyException { Status: 429 } || e is ChallengeException)
+            job.Policy.RefusedHard(HostOf(job.Url));
         // A failure that lands while the person is stopping the row is the stop, not a failure: the bytes stay,
         // the row says paused, and nothing is put on the ladder.
         if (job.State == DownloadState.Pausing || job.StopCause == StopCause.User)
