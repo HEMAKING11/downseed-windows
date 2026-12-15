@@ -5629,7 +5629,7 @@ public sealed partial class ShellView : UserControl
         // more than the content - a list that is smooth at sixty and sticky at a hundred and fifty is the case a person
         // actually has - so the measurement uses the number the floor was set with.
         var folder = _settings.Folder;
-        for (var i = 0; i < 146; i++)
+        for (var i = 0; i < App.ScrollPerfRows; i++)
         {
             var mockTotal = 400_000_000L + (i * 7_000_000L);
             var done = mockTotal * (i % 9) / 10;
@@ -5659,7 +5659,7 @@ public sealed partial class ShellView : UserControl
             Note("no scroll viewer inside the list, so there is nothing to measure");
             return;
         }
-        Note("mode=" + (App.ScrollPerfBare ? "bare-template" : "full-template")
+        Note("mode=" + (App.ScrollPerfBare ? "bare-template" : "full-template") + " built=" + App.ScrollPerfRows
              + " rows=" + _rows.Count + " viewport=" + (int)scroll.ViewportHeight + " extent=" + (int)scroll.ExtentHeight);
 
         var stamps = new List<double>();

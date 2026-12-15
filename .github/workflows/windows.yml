@@ -533,6 +533,15 @@ jobs:
           if (-not $p2.WaitForExit(180000)) { $p2.Kill(); Write-Host 'the bare-template measurement was killed at 180s' }
           $report2 = Join-Path $bare 'scroll-perf.txt'
           if (Test-Path $report2) { Get-Content $report2 | Write-Host } else { Write-Host 'scroll perf bare: no report written' }
+          # The same bare list with a fifth of the rows. If the frame rate does not move, the cost is the compositor on a
+          # runner with no GPU; if it jumps, the cost is per row - realization and layout - and that is where the work is.
+          $short = Join-Path $env:GITHUB_WORKSPACE 'shots\scrollperf-short'
+          New-Item -ItemType Directory -Force -Path $short | Out-Null
+          $env:DOWNSEED_DIAG = $short
+          $p3 = Start-Process -FilePath $exe -ArgumentList @('--scroll-perf-bare', $short, '--lang', 'ar', '--scroll-rows', '20') -PassThru
+          if (-not $p3.WaitForExit(180000)) { $p3.Kill(); Write-Host 'the short-list measurement was killed at 180s' }
+          $report3 = Join-Path $short 'scroll-perf.txt'
+          if (Test-Path $report3) { Get-Content $report3 | Write-Host } else { Write-Host 'scroll perf short: no report written' }
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -541,6 +550,7 @@ jobs:
           path: |
             shots/scrollperf/scroll-perf.txt
             shots/scrollperf-bare/scroll-perf.txt
+            shots/scrollperf-short/scroll-perf.txt
 
       - name: The grouped downloads list, as a proposal
         # A still for a decision, not a screen: the grouping is not wired, and the notes file says so.

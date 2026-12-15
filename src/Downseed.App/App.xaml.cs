@@ -75,6 +75,9 @@ public partial class App : Application
     /// what the template costs per row per frame, which is the number that decides whether a motion recipe has room.
     /// </summary>
     public static bool ScrollPerfBare { get; private set; }
+
+    /// <summary>How many rows the scroll measurement builds. 146 is the count the floor was set at.</summary>
+    public static int ScrollPerfRows { get; private set; } = 146;
     public static string FilmOneUrl { get; private set; } = "";
     /// <summary>Set from the command line: --probe &lt;url&gt; reads one link as a series and as a page and logs every
     /// step, then exits. It exists so a link that works in a browser and not in the app can be answered in one run
@@ -101,6 +104,8 @@ public partial class App : Application
             {
                 ScrollPerfDir = commandLine[i + 1];
             }
+            if (commandLine[i] == "--scroll-rows" && i + 1 < commandLine.Length
+                && int.TryParse(commandLine[i + 1], out var perfRows) && perfRows > 0) ScrollPerfRows = perfRows;
             if (commandLine[i] == "--scroll-perf-bare" && i + 1 < commandLine.Length)
             {
                 ScrollPerfDir = commandLine[i + 1];
