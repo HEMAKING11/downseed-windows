@@ -1,4 +1,4 @@
-﻿using System.ComponentModel;
+using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using Downseed.Engine;
 using Downseed.Copy;
@@ -435,22 +435,33 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
                 new("cancel", "row.cancel", _row.CanCancel, SeparatorBefore: true),
                 new("delete", "row.delete", true),
             };
-        return new List<RowMenuEntry>
+        // Only the items that can apply to this row's state are built. A finished row used to offer «إيقاف مؤقت»,
+        // «أكمل» and «حاول تاني» greyed out, so a person looking at a completed download saw four controls that
+        // could never apply to it and had to work out which of them were real. A menu is a list of things that can
+        // happen, not a list of things that exist.
+        var done = _row.State == DownloadState.Done;
+        var entries = new List<RowMenuEntry>();
+        if (_row.CanPause) entries.Add(new("pause", "row.pause", true));
+        if (_row.CanResume) entries.Add(new("resume", "row.resume", true));
+        if (_row.CanRetry) entries.Add(new("retry", "row.retry", true));
+        if (CanAnswerRestart)
         {
-            new("pause", "row.pause", _row.CanPause),
-            new("resume", "row.resume", _row.CanResume),
-            new("retry", "row.retry", _row.CanRetry),
-            new("restart", "row.restart", CanAnswerRestart),
-            new("redownload", "row.redownload", _row.State == DownloadState.Done && !FileGone),
-            new("openfile", "row.openFile", _row.State == DownloadState.Done, SeparatorBefore: true),
-            new("folder", "row.openFolder", true),
-            new("copylink", "row.copyLink", true),
-            new("quality", "row.chooseQuality", CanPickAnotherQuality),
-            // The one affordance that stops a verifying row. Without it, a row whose integrity read never returns
-            // can only be cleared by restarting the app.
-            new("cancel", "row.cancel", verifying && _row.CanCancel, SeparatorBefore: true),
-            new("delete", "row.delete", true),
-        };
+            // Two decisions, two items, in the catalogue's own words for the two halves. One item labelled
+            // «كمّل ولا ابدأ من جديد» asked a question and then asked it again inside a dialog, so a person had to
+            // press a thing that did not say what it did in order to find out.
+            if (CanKeepBytes) entries.Add(new("restartkeep", "restart.keep", true));
+            entries.Add(new("restartover", "restart.over", true));
+        }
+        if (done && !FileGone) entries.Add(new("redownload", "row.redownload", true));
+        if (done) entries.Add(new("openfile", "row.openFile", true, SeparatorBefore: true));
+        entries.Add(new("folder", "row.openFolder", true, SeparatorBefore: done));
+        entries.Add(new("copylink", "row.copyLink", true));
+        if (CanPickAnotherQuality) entries.Add(new("quality", "row.chooseQuality", true));
+        // The one affordance that stops a verifying row. Without it, a row whose integrity read never returns can
+        // only be cleared by restarting the app.
+        if (verifying && _row.CanCancel) entries.Add(new("cancel", "row.cancel", true, SeparatorBefore: true));
+        entries.Add(new("delete", "row.delete", true, SeparatorBefore: true));
+        return entries;
     }
 
     /// <summary>

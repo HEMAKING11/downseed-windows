@@ -1,4 +1,4 @@
-﻿using Downseed.Core;
+using Downseed.Core;
 using Downseed.Copy;
 using Downseed.Engine;
 using Xunit;
@@ -80,17 +80,20 @@ public class MenuActionTests
         var possible = new DownloadRowVm(Make(ResumeState.Possible), new Text(UiLanguage.Arabic));
         Assert.True(possible.CanAnswerRestart);
         Assert.True(possible.CanKeepBytes);
-        Assert.Contains(possible.MenuActions(), e => e.Action == "restart" && e.Enabled);
+        // The question is two items now, not one label covering both answers: the person presses the answer.
+        Assert.Contains(possible.MenuActions(), e => e.Action == "restartkeep");
+        Assert.Contains(possible.MenuActions(), e => e.Action == "restartover");
 
         // The row that produced the false promise: a single-connection file stopped by something else entirely.
         var impossible = new DownloadRowVm(Make(ResumeState.Impossible, "access_challenge"), new Text(UiLanguage.Arabic));
         Assert.True(impossible.CanAnswerRestart, "a row that cannot continue still has a question to ask");
         Assert.False(impossible.CanKeepBytes, "and the only answer is to start over");
-        Assert.Contains(impossible.MenuActions(), e => e.Action == "restart" && e.Enabled);
+        Assert.DoesNotContain(impossible.MenuActions(), e => e.Action == "restartkeep");
+        Assert.Contains(impossible.MenuActions(), e => e.Action == "restartover");
 
         var unknown = new DownloadRowVm(Make(ResumeState.Unknown), new Text(UiLanguage.Arabic));
         Assert.False(unknown.CanAnswerRestart, "nothing learned yet is not an answer");
-        Assert.DoesNotContain(unknown.MenuActions(), e => e.Action == "restart" && e.Enabled);
+        Assert.DoesNotContain(unknown.MenuActions(), e => e.Action is "restartkeep" or "restartover");
 
         // A pause the person made has a resume and nothing to decide.
         var byPerson = new DownloadRowVm(Make(ResumeState.Possible, "user_pause"), new Text(UiLanguage.Arabic));

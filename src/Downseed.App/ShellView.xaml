@@ -331,8 +331,11 @@
                       <ColumnDefinition Width="72" />
                       <ColumnDefinition x:Name="BarColumn" Width="*" MinWidth="120" />
                       <ColumnDefinition Width="72" />
-                      <ColumnDefinition x:Name="SpeedColumn" Width="104" />
-                      <ColumnDefinition x:Name="EtaColumn" Width="64" />
+                      <!-- The numbers get the width their longest real value needs at the current type scale -
+                           «12.0 MB/s» and «1:08 باقي» - and the title gives it up: a cut number is worse than a
+                           shorter title, because «12.0 MB» could be the rate, the size or anything else. -->
+                      <ColumnDefinition x:Name="SpeedColumn" Width="120" />
+                      <ColumnDefinition x:Name="EtaColumn" Width="88" />
                       <ColumnDefinition x:Name="StateColumn" Width="170" />
                       <ColumnDefinition Width="56" />
                     </Grid.ColumnDefinitions>
@@ -600,7 +603,11 @@
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
           </Grid.RowDefinitions>
-          <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto">
+          <!-- Vertical only. With horizontal scrolling left on, a ScrollViewer measures its content with an infinite
+               width, so the column's own alignment means nothing and a 780 column sat at the far edge from the rail
+               instead of against it. -->
+          <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto"
+                        HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
             <!-- An explicit width, not a maximum: with only a maximum, an element aligned to one edge sizes to its own
                  content, which is how the column shrank to 581 and stopped being the width the style director set. -->
             <StackPanel x:Name="SettingsColumn" Spacing="24" Width="780" HorizontalAlignment="Stretch">
@@ -631,7 +638,7 @@
                     <StackPanel Spacing="4" VerticalAlignment="Center">
                       <TextBlock x:Name="SettingsFilesLabel" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
                     </StackPanel>
-                    <NumberBox AutomationProperties.Name="عدد الملفات في نفس الوقت" FontFamily="Segoe UI Variable Text, Segoe UI" x:Name="FilesBox" Minimum="1" Maximum="5" SpinButtonPlacementMode="Compact" Width="150" Grid.Column="1" VerticalAlignment="Center" ValueChanged="AdvancedSetting_Changed" />
+                    <NumberBox AutomationProperties.Name="عدد الملفات في نفس الوقت" FontFamily="Segoe UI Variable Text, Segoe UI" x:Name="FilesBox" Minimum="1" Maximum="5" SpinButtonPlacementMode="Inline" Width="150" Grid.Column="1" VerticalAlignment="Center" ValueChanged="AdvancedSetting_Changed" />
                   </Grid>
 
                   <Border Height="1" Background="{StaticResource Line}" />
@@ -646,7 +653,7 @@
                       <TextBlock x:Name="SettingsConnectionsNote" FontSize="16" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" MaxWidth="520" HorizontalAlignment="Left" />
                       <TextBlock x:Name="AdvancedWarning" FontSize="16" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" MaxWidth="520" HorizontalAlignment="Left" />
                     </StackPanel>
-                    <NumberBox AutomationProperties.Name="عدد الاتصالات للملف الواحد" x:Name="ConnectionsBox" FontFamily="Segoe UI Variable Text, Segoe UI" Minimum="1" Maximum="4" SpinButtonPlacementMode="Compact" Width="150" Grid.Column="1" VerticalAlignment="Center" ValueChanged="AdvancedSetting_Changed" />
+                    <NumberBox AutomationProperties.Name="عدد الاتصالات للملف الواحد" x:Name="ConnectionsBox" FontFamily="Segoe UI Variable Text, Segoe UI" Minimum="1" Maximum="4" SpinButtonPlacementMode="Inline" Width="150" Grid.Column="1" VerticalAlignment="Center" ValueChanged="AdvancedSetting_Changed" />
                   </Grid>
 
                   <Border Height="1" Background="{StaticResource Line}" />

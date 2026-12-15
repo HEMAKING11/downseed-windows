@@ -3489,8 +3489,10 @@ public sealed partial class ShellView : UserControl
             if (RowsList.ContainerFromItem(_rows[i]) is not ListViewItem container) continue;
             if (container.ContentTemplateRoot is not Border border || border.Child is not Grid grid) continue;
             if (grid.ColumnDefinitions.Count < 10) continue;
-            grid.ColumnDefinitions[6].Width = width < 1200 ? new GridLength(0) : new GridLength(72);
-            grid.ColumnDefinitions[7].Width = width < 1100 ? new GridLength(0) : new GridLength(64);
+            // The widths here are the ones the type scale needs, not the ones it was written against: the columns were
+            // still 72 and 64 from the smaller type, so the rate and the time left were cut mid-value on every row.
+            grid.ColumnDefinitions[6].Width = width < 1200 ? new GridLength(0) : new GridLength(120);
+            grid.ColumnDefinitions[7].Width = width < 1100 ? new GridLength(0) : new GridLength(88);
             grid.ColumnDefinitions[4].Width = width < 1000 ? new GridLength(0) : new GridLength(140);
         }
     }
@@ -4085,8 +4087,11 @@ public sealed partial class ShellView : UserControl
                     Diag.Log("openlink: the row carries no address");
                 }
                 break;
-            case "restart":
-                await RestartPromptAsync(vm);
+            case "restartkeep":
+                await RestartNowAsync(vm, keep: true);
+                break;
+            case "restartover":
+                await RestartNowAsync(vm, keep: false);
                 break;
             case "cancel":
                 if (vm.IsResolving)
@@ -4209,34 +4214,22 @@ public sealed partial class ShellView : UserControl
     /// erase them and start over. Keeping is the primary and the default button, because those bytes are the only
     /// thing a resume can use, and starting over throws away work the person may not know they are losing.
     /// </summary>
-    private async Task RestartPromptAsync(DownloadRowVm vm)
+    /// <summary>
+    /// Restarts a row, keeping its bytes or starting its part over. The choice is made by which item the person
+    /// pressed - «كمّل واحفظ البايتات» or «ابدأ من الأول» - so the dialog that used to re-ask the question in the
+    /// same words is gone: it asked a person to pick a thing whose label did not say what it did, and then asked
+    /// again. The two labels are the catalogue's own sentences, not new ones.
+    /// </summary>
+    private async Task RestartNowAsync(DownloadRowVm vm, bool keep)
     {
         var row = vm.Row;
-        // The row's own answer, not the reason it stopped: only ResumeState.Possible means the bytes on the disk
-        // can be continued. When they cannot, there is one honest answer and the sentence names what it costs
-        // before it asks - a person can accept a re-download, and cannot accept being told their bytes are safe.
-        var canKeep = vm.CanKeepBytes;
-        var bytes = row.BytesDone > 0 ? Fmt.Size(row.BytesDone, _text.Language) : _text["row.unknownSize"];
-        var dialog = new ContentDialog
+        if (keep && !vm.CanKeepBytes)
         {
-            XamlRoot = Root.XamlRoot,
-            FlowDirection = Root.FlowDirection,
-            Title = _text["restart.title"],
-            Content = new TextBlock
-            {
-                Text = canKeep ? string.Format(_text["restart.body"], bytes) : _text["restart.noResume"],
-                TextWrapping = TextWrapping.Wrap,
-                FontSize = 16,
-            },
-            PrimaryButtonText = canKeep ? _text["restart.keep"] : _text["restart.over"],
-            SecondaryButtonText = canKeep ? _text["restart.over"] : null,
-            CloseButtonText = _text["restart.cancel"],
-            DefaultButton = ContentDialogButton.Primary,
-        };
-        StyleDialog(dialog);
-        var answer = await dialog.ShowAsync();
-        if (answer == ContentDialogResult.None) return;
-        var keep = canKeep && answer == ContentDialogResult.Primary;
+            // Only offered when the engine says the bytes can be continued; a press that arrives anyway must not
+            // promise a continuation it cannot make.
+            SayLine(_text["restart.noResume"]);
+            return;
+        }
         Diag.Log("restart: resume=" + row.Resume + " keep=" + keep + " state=" + row.State + " bytes=" + row.BytesDone);
         var result = await _engine.RestartAsync(row.Id, keep);
         Diag.Log("restart: ok=" + result.Ok + " code=" + result.Code + " kept=" + result.Kept);
