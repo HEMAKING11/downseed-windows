@@ -514,9 +514,17 @@
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
                       </Grid.ColumnDefinitions>
-                      <StackPanel Spacing="2">
+                      <StackPanel Orientation="Horizontal" Spacing="12">
+                        <!-- The same placeholder the feed's cards use, so a row with no artwork still reads as a film
+                             rather than as a gap where a picture should be. -->
+                        <Border Width="34" Height="48" CornerRadius="6" Background="{StaticResource SurfaceHover}" VerticalAlignment="Center">
+                          <FontIcon Glyph="&#xE714;" FontSize="16" Opacity="0.35" Foreground="{StaticResource TextSecondary}"
+                                    AutomationProperties.AccessibilityView="Raw" />
+                        </Border>
+                        <StackPanel Spacing="2" VerticalAlignment="Center">
                         <TextBlock Text="{x:Bind Title}" FontSize="14" Foreground="{StaticResource TextPrimary}" TextTrimming="CharacterEllipsis" />
                         <TextBlock Text="{x:Bind Detail}" FontSize="12" Foreground="{StaticResource TextMuted}" Visibility="{x:Bind HasDetail, Converter={StaticResource BoolToVis}}" />
+                        </StackPanel>
                       </StackPanel>
                       <!-- Size and date are two different facts and they were reading as one run at the edge: the
                            size keeps a column of its own and the date is pushed to the far edge. -->
