@@ -66,6 +66,22 @@ def sentences():
                 yield key, value
 
 
+ENGINE_KEY = re.compile(r'^\s*\["([a-z_0-9]+)"\]\s*=\s*"((?:[^"\\]|\\.)*)"')
+
+
+def engine_sentences():
+    """The engine's own Arabic table. A row can show one of these as its fallback, so the same rules apply to it."""
+    path = os.path.join(ROOT, "src", "Downseed.Engine", "Arabic.cs")
+    try:
+        text = open(path, encoding="utf-8").read()
+    except OSError:
+        return
+    for line in text.splitlines():
+        match = ENGINE_KEY.search(line)
+        if match and match.group(2).strip():
+            yield "arabic." + match.group(1), match.group(2)
+
+
 def words(value):
     return [w for w in re.split(r"\s+", value.strip()) if w]
 
@@ -187,6 +203,19 @@ def main():
             bad += 1
             print("%s: «%s» is %d letters with no space in it - fix it, or write it in tools/copy-long-words.txt "
                   "with the reason" % (key, word, len(word)))
+    for key, value in engine_sentences():
+        for word in long_words(value):
+            if (key, word) in excused_pairs:
+                continue
+            bad += 1
+            print("%s: «%s» is %d letters with no space in it - fix it, or write it in tools/copy-long-words.txt "
+                  "with the reason" % (key, word, len(word)))
+        for word, prefix, rest in glued_words(value, known):
+            if (key, word) in excused_pairs:
+                continue
+            bad += 1
+            print("%s: «%s» is «%s» and «%s» with no space between them - fix it, or write it in "
+                  "tools/copy-long-words.txt with the reason" % (key, word, prefix, rest))
     for key in sorted(held - seen):
         bad += 1
         print("%s: listed in the baseline and now passes - take it out of tools/copy-baseline.txt" % key)
