@@ -145,14 +145,20 @@ function Get-AppBytes([string]$needle) {
 }
 
 function Get-QueueJobs {
-    # What the queue file actually holds, as the proof that both rows are in it before the app is opened.
+    # What the queue file actually holds, as the proof that the row is in it before the app is opened. Both lists are
+    # read: a job that failed its first attempt can move from jobs to history inside a second, and a reader that only
+    # looked at jobs would say the queue is empty while the row is right there.
     if (-not (Test-Path $appQueue)) { return @() }
     try {
         $doc = Get-Content $appQueue -Raw | ConvertFrom-Json
         $out = New-Object System.Collections.ArrayList
         foreach ($job in @($doc.jobs)) {
             if ($null -eq $job) { continue }
-            [void]$out.Add([pscustomobject]@{ Url = ('' + $job.Url); Bytes = [long]$job.Bytes; Status = ('' + $job.Status) })
+            [void]$out.Add([pscustomobject]@{ List = 'jobs'; Url = ('' + $job.Url); Bytes = [long]$job.Bytes; Status = ('' + $job.Status) })
+        }
+        foreach ($job in @($doc.history)) {
+            if ($null -eq $job) { continue }
+            [void]$out.Add([pscustomobject]@{ List = 'history'; Url = ('' + $job.Url); Bytes = [long]$job.Bytes; Status = ('' + $job.Status) })
         }
         return @($out)
     } catch { return @() }
@@ -259,19 +265,25 @@ try {
     Log ('app: ' + $exe)
     Reset-AppState
 
-    $server = Start-TestServer $OutDir 'refuse' 'NotFoundAlways' 1 0 $RefusePort
-    $rowFile = $server.Url + '/file?i=0'
-    Log ('the refusing server: ' + $server.Url + '; the row will ask for ' + $rowFile)
-
-    # One row, seeded and proved in the queue before the app opens. The seeder is an engine itself and starts
-    # downloading the moment the job is added, so it is killed as soon as the job is in the queue.
-    $seeder = Start-Process -FilePath $ScenariosExe -ArgumentList @('--child-multi', $appQueue, $appFolder, $server.Url, '1') -PassThru -WindowStyle Hidden
-    $seen = Wait-Until { if (-not (Test-Path $appQueue)) { return $false }; try { $doc = Get-Content $appQueue -Raw | ConvertFrom-Json } catch { return $false }; return (@($doc.jobs | Where-Object { ('' + $_.Url).Contains($server.Url) }).Count -ge 1) } 30 150
-    Start-Sleep -Milliseconds 400
+    $rowFile = 'http://127.0.0.1:' + $RefusePort + '/file?i=0'
+    # The row is seeded while nothing is listening on its port: the seeder is an engine itself and starts downloading
+    # the moment the job is added, so a live server would answer 404 and the job would be gone from the queue before
+    # the record could be read. With no listener the attempt fails as retryable and the row is written as waiting.
+    $seeder = Start-Process -FilePath $ScenariosExe -ArgumentList @('--child-multi', $appQueue, $appFolder, ('http://127.0.0.1:' + $RefusePort), '1') -PassThru -WindowStyle Hidden
+    $seen = Wait-Until { if (-not (Test-Path $appQueue)) { return $false }; try { $doc = Get-Content $appQueue -Raw | ConvertFrom-Json } catch { return $false }; return ((@($doc.jobs) + @($doc.history) | Where-Object { $null -ne $_ -and ('' + $_.Url).Contains('/file?i=0') }).Count -ge 1) } 20 150
+    Start-Sleep -Milliseconds 300
     Stop-Hard $seeder
     $queued = Get-QueueJobs
-    Log ('seeded=' + $seen + '; the queue holds ' + $queued.Count + ' row(s) before the app opens: ' + (($queued | ForEach-Object { $_.Url + ' [' + $_.Status + ' ' + $_.Bytes + ']' }) -join ' | '))
-    if ($queued.Count -lt 1) { throw 'the queue does not hold the refused row, so the question cannot be asked' }
+    Log ('seeded=' + $seen + '; the queue holds ' + $queued.Count + ' row(s) before the app opens: ' + (($queued | ForEach-Object { '[' + $_.List + '] ' + $_.Url + ' [' + $_.Status + ' ' + $_.Bytes + ']' }) -join ' | '))
+    if ($queued.Count -lt 1) {
+        $raw = if (Test-Path $appQueue) { (Get-Content $appQueue -Raw) } else { '(no queue file)' }
+        Log ('the queue file: ' + $raw)
+        throw 'the queue does not hold the refused row, so the question cannot be asked'
+    }
+
+    # Now the server that answers 404 comes up on the row's own port.
+    $server = Start-TestServer $OutDir 'refuse' 'NotFoundAlways' 1 0 $RefusePort
+    Log ('the refusing server: ' + $server.Url + '; the row asks for ' + $rowFile)
 
     $app = Start-Process -FilePath $exe -PassThru
     $window = Get-AppWindow $app.Id
@@ -283,8 +295,10 @@ try {
     Log ('one row on screen=' + $one + ': "' + (Get-RowWord $window 0) + '"')
     if (-not $one) { throw 'the list did not show the row, so the question cannot be asked' }
 
-    # Let it try, so it is parked on the site's own refusal and not on anything else.
-    [void](Press-RowAction $window 0 'resume the refused row')
+    # Let it try, so it is parked on the site's own refusal and not on anything else. The restored row usually retries
+    # by itself as soon as the app opens, so the resume press is only a nudge when it does not.
+    $parked = Wait-Until { (Get-RowWord $window 0) -match 'رفض' } 10 500
+    if (-not $parked) { [void](Press-RowAction $window 0 'resume the refused row') }
     $parked = Wait-Until { (Get-RowWord $window 0) -match 'رفض' } 90 500
     Start-Sleep -Seconds 1
     $before = Get-RowWord $window 0
