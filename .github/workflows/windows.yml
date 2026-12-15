@@ -470,12 +470,21 @@ jobs:
           # 1024x768, not 1366: the pointer walk needs the whole window inside the session's screen, because
           # SetCursorPos clamps at the screen edge and a 1366-wide window on a 1024 screen puts the cards out of the
           # pointer's reach - which is exactly how the first hover film showed no hover at all.
+          # The walk writes its own log here, and the job prints the picture lines from it: a card with no picture has a
+          # reason in that file, and reading it from the job log is one round trip instead of an artifact download.
+          $env:DOWNSEED_DIAG = $dir
           $p = Start-Process -FilePath $exe -ArgumentList @('--film-browse', $dir, '--lang', 'ar', '--size', '1024x768', '--saved-answers', $saved) -PassThru
           if (-not $p.WaitForExit(180000)) { $p.Kill(); Write-Host 'the walk was killed at 180s' }
           $frames = (Get-ChildItem $dir -Filter 'f*.png').Count
           Write-Host ("walk frames: {0}" -f $frames)
           $notes = Join-Path $dir 'film-notes.txt'
           if (Test-Path $notes) { Get-Content $notes | Write-Host } else { Write-Host 'walk: no notes written' }
+          $walkLog = Join-Path $dir 'downseed-shot.log'
+          if (Test-Path $walkLog) {
+            $poster = Get-Content $walkLog | Select-String -Pattern 'poster:' | Select-Object -First 12
+            if ($poster) { $poster | ForEach-Object { Write-Host ("walk log: " + $_) } }
+            else { Write-Host 'walk log: no picture lines' }
+          } else { Write-Host 'walk log: none written' }
           if ($frames -lt 6) { throw ("the walk wrote only {0} frames" -f $frames) }
           $ff = Get-Command ffmpeg -ErrorAction SilentlyContinue
           if (-not $ff) { throw 'ffmpeg is not on this runner, so the frames cannot become a film' }
