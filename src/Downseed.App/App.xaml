@@ -74,6 +74,11 @@
            stays for the Latin and the digits, which is where the brand lives on this screen anyway. -->
       <FontFamily x:Key="AppText">ms-appx:///Assets/Fonts/#Noto Sans Arabic</FontFamily>
       <FontFamily x:Key="AppTextBold">ms-appx:///Assets/Fonts/NotoSansArabic-SemiBold.ttf#Noto Sans Arabic</FontFamily>
+      <!-- A Grid has no FontFamily of its own, so the family is set where text actually is: an implicit style for every
+           TextBlock, and the family on each button style. One resource decides both. -->
+      <Style TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource AppText}" />
+      </Style>
       <SolidColorBrush x:Key="AppBackground" Color="#0B0C0F" />
       <LinearGradientBrush x:Key="GlassFill" StartPoint="0,0" EndPoint="0,1">
         <GradientStop Color="#24FFFFFF" Offset="0" />
@@ -146,6 +151,7 @@
       <!-- The one primary action on a screen: the gradient fills it and the light accent rims its top edge. White on the
            fill is 6.07:1; the rim is a rim because white on the rim's own colour is 4.14 and fails. -->
       <Style x:Key="PrimaryButton" TargetType="Button">
+        <Setter Property="FontFamily" Value="{StaticResource AppText}" />
         <Setter Property="Background" Value="{StaticResource RedPill}" />
         <Setter Property="Foreground" Value="White" />
         <Setter Property="BorderBrush" Value="{StaticResource AccentRim}" />
@@ -155,6 +161,7 @@
         <Setter Property="Padding" Value="16,7" />
       </Style>
       <Style x:Key="QuietButton" TargetType="Button">
+        <Setter Property="FontFamily" Value="{StaticResource AppText}" />
         <Setter Property="Background" Value="{StaticResource SurfaceHover}" />
         <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
         <Setter Property="BorderThickness" Value="0" />
@@ -163,6 +170,7 @@
         <Setter Property="Padding" Value="16,7" />
       </Style>
       <Style x:Key="RowIconButton" TargetType="Button">
+        <Setter Property="FontFamily" Value="{StaticResource AppText}" />
         <Setter Property="Width" Value="32" />
         <Setter Property="Height" Value="30" />
         <Setter Property="Padding" Value="0" />
@@ -175,6 +183,7 @@
       </Style>
 
       <Style x:Key="NavButton" TargetType="Button">
+        <Setter Property="FontFamily" Value="{StaticResource AppText}" />
         <Setter Property="HorizontalAlignment" Value="Stretch" />
         <Setter Property="HorizontalContentAlignment" Value="Right" />
         <Setter Property="Height" Value="38" />
