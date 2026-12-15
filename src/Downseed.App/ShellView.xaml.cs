@@ -3410,7 +3410,10 @@ public sealed partial class ShellView : UserControl
             ToolTipService.SetToolTip(button, vm.PrimaryActionName);
         }
         DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => AttachPoster(container, vm));
-        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, PaintRowWords);
+        // Coalesced through the same queue as every other paint. This used to be one call per realised container, and
+        // PaintRowWords asks the disk about every row - so scrolling realised a screenful of containers and paid for
+        // eighty-odd file probes each time, which is where the two and a half cores of CPU during a scroll came from.
+        QueuePaint();
     }
 
     private void AttachPoster(DependencyObject container, DownloadRowVm vm)
