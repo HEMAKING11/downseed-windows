@@ -304,7 +304,10 @@ try {
                 }
                 if ($cancelled) { break }
             }
-            Log ('cancel: what the row''s menu offered, after the keyboard route: ' + (($menuNames | Select-Object -Unique) -join ' / '))
+            $names = @($menuNames | Select-Object -Unique)
+            $hasCancel = @($names | Where-Object { $_ -match 'إلغاء|ألغي|الغاء' }).Count -gt 0
+            Log ('cancel: the row''s menu offered: ' + ($names -join ' / '))
+            Log ('cancel: a real «إلغاء» in that menu: ' + $hasCancel + ' (وقّف is a stop that continues later and مسح refuses on a moving row on purpose, so neither of those counts)')
             if (-not $cancelled) { [System.Windows.Forms.SendKeys]::SendWait('{ESC}') }
         }
     }
