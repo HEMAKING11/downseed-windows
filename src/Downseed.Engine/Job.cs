@@ -122,19 +122,23 @@ internal sealed class Job
     }
 
     /// <summary>
-    /// The most this row has ever had done in its part, and the floor under the number it shows.
+    /// The most this row has ever had done in its part. A statistic, not the number a person reads.
     ///
-    /// A download screen's worst moment is a number that goes backwards on a transfer that is fine. Measured
-    /// 2026-12-15: a row walked 196 MB, 200 MB, then 0% and 2% while the wire carried the file exactly once - the
-    /// plan was being rebuilt and the row took its progress from the new plan instead of from the bytes it already
-    /// had. So the shown number is the high-water mark, and it falls only where the bytes themselves are given up:
-    /// <see cref="ForgetBytes"/>. Every path that throws the part away calls it, so the number cannot outlive the
-    /// bytes it names, and no path that merely re-plans can make the row walk backwards.
+    /// It used to be the floor under the shown number, for a real reason: a row walked 196 MB, 200 MB, then 0% and 2%
+    /// while the wire carried the file exactly once, because the plan was rebuilt and the row took its progress from
+    /// the new plan instead of from the bytes it already had. But a number that can never come down is a number that
+    /// keeps climbing while nothing is arriving - measured by QA three times (2.9, 15.0, 31.5 MB with the server
+    /// dead) - and a person watching it cannot tell a slow download from a stopped one. The repair belongs where the
+    /// wrong number came from (a re-plan must count what is on the disk, which <see cref="Recount"/> does), not in a
+    /// floor over the answer.
     /// </summary>
     public long HighWater { get; private set; }
 
-    /// <summary>The number this row shows: what it has done, never less than it had done before a re-plan.</summary>
-    public long BytesShown => IsTerminal ? _bytesDone : Math.Max(_bytesDone, HighWater);
+    /// <summary>
+    /// The number this row shows: the bytes it actually holds, as of the last write or recount. It can go backwards
+    /// only where the bytes did - a part cut short, restarted or deleted - and that is the truth, not a wobble.
+    /// </summary>
+    public long BytesShown => _bytesDone;
 
     /// <summary>
     /// Gives up the bytes this row claims, for the one kind of path that really does: the part is deleted, cut

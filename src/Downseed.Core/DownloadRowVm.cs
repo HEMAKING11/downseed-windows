@@ -472,6 +472,16 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         // The one affordance that stops a verifying row. Without it, a row whose integrity read never returns can
         // only be cleared by restarting the app.
         if (verifying && _row.CanCancel) entries.Add(new("cancel", "row.cancel", true, SeparatorBefore: true));
+        // A row that is moving is stopped, never deleted. Delete on a live row was a menu entry the engine refused, so
+        // the only way out of a download was to pause it first and then find the menu again - and a person reading
+        // «مسح» over a running transfer reads a promise the row cannot keep. Cancel stops the transfer and leaves the
+        // bytes on the disk; the row is then deletable like any other stopped row.
+        var moving = _row.State is DownloadState.Running or DownloadState.Retrying or DownloadState.Pausing;
+        if (moving)
+        {
+            entries.Add(new("cancel", "row.cancel", _row.CanCancel, SeparatorBefore: true));
+            return entries;
+        }
         entries.Add(new("delete", "row.delete", true, SeparatorBefore: true));
         return entries;
     }
