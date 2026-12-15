@@ -3056,7 +3056,9 @@ public sealed class DownloadManager : IDownloadEngine
         job.WaitingOn = Ladder.Retry;
         job.SetNote(noteCode);
         job.NoteWhy = why;
-        Wait(job, now, RetryLadder.Delay(Ladder.Retry, job.Attempt - 1));
+        // A site that answers with an empty page is blocking this request, and the answer to a block is not a longer
+        // wait: it is a short wait and then the sentence that says what happened, so the person can act.
+        Wait(job, now, RetryLadder.ForReason(noteCode, job.Attempt - 1));
         return false;
     }
 

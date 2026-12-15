@@ -1,4 +1,4 @@
-namespace Downseed.Engine;
+﻿namespace Downseed.Engine;
 
 /// <summary>Which ladder a wait belongs to.</summary>
 public enum Ladder
@@ -22,6 +22,13 @@ public enum Ladder
 public static class RetryLadder
 {
     public static readonly double[] RetryDelays = { 30.0, 120.0, 600.0 };
+    /// <summary>
+    /// The wait after a page the site would not let us read: an empty 200, a challenge, a one-byte body. That is the site
+    /// blocking the request, not the network having a bad minute, so the long retry ladder is wrong for it - a person
+    /// watching a row wait two minutes to fail the same way has been told nothing and given nothing to press. These are
+    /// short, and the row ends on its ceiling with the sentence that names the block.
+    /// </summary>
+    public static readonly double[] BlockedDelays = { 5.0, 15.0, 45.0 };
     public static readonly double[] BusyDelays = { 1.5, 3.0, 5.0, 10.0, 15.0, 30.0 };
     public static readonly double[] LinkDelays = { 120.0, 600.0, 1800.0, 3600.0 };
     public static readonly double[] CeilingDelays = { 300.0, 900.0, 1800.0, 3600.0 };
@@ -79,6 +86,22 @@ public static class RetryLadder
             Ladder.Ceiling => CeilingDelays,
             _ => RetryDelays,
         };
+        return Delay(table, attempt, random);
+    }
+
+    /// <summary>
+    /// How long a row waits before its next try, by the reason it stopped. A page the site would not let us read is a
+    /// block and waits on the short table; everything else climbs the retry ladder. One function, so the engine and its
+    /// test cannot disagree about which reason takes which wait.
+    /// </summary>
+    public static TimeSpan ForReason(string noteCode, int attempt, Random? random = null) =>
+        noteCode is "site_silent" or "page_unreadable"
+            ? Delay(BlockedDelays, attempt, random)
+            : Delay(Ladder.Retry, attempt, random);
+
+    /// <summary>The same arithmetic over an explicit table, for the waits that are not one of the four ladders.</summary>
+    public static TimeSpan Delay(double[] table, int attempt, Random? random = null)
+    {
         int index = Math.Clamp(attempt, 0, table.Length - 1);
         double baseDelay = table[index];
         double spread = baseDelay * Jitter;

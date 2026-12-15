@@ -1,4 +1,4 @@
-using System.Reflection;
+﻿using System.Reflection;
 using Downseed.Engine;
 using Xunit;
 
@@ -15,6 +15,20 @@ namespace Downseed.Engine.Tests;
 /// </summary>
 public sealed class CeilingTests
 {
+    /// <summary>
+    /// A page the site would not let us read is a block, and a block does not get the retry ladder's two minutes. A walk
+    /// watched a row sit 127 seconds after an empty page and then fail the same way, which told the person nothing and
+    /// gave them nothing to press. The second wait is fifteen seconds, and the third is forty-five.
+    /// </summary>
+    [Fact]
+    public void A_blocked_page_waits_seconds_not_the_retry_ladder()
+    {
+        var fixedRandom = new Random(7);
+        Assert.InRange(RetryLadder.ForReason("site_silent", 1, fixedRandom).TotalSeconds, 12.0, 18.0);
+        Assert.InRange(RetryLadder.ForReason("page_unreadable", 2, fixedRandom).TotalSeconds, 36.0, 54.0);
+        Assert.True(RetryLadder.ForReason("network", 1, fixedRandom).TotalSeconds > 90.0);
+    }
+
     private static string NewFolder()
     {
         var dir = TestFolders.New("ceiling");
