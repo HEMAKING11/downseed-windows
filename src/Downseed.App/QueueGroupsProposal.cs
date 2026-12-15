@@ -1,4 +1,4 @@
-#if DOWNSEED_SHOTS
+﻿#if DOWNSEED_SHOTS
 using Downseed.Copy;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -88,7 +88,19 @@ internal static class QueueGroupsProposal
 
         var body = new StackPanel { Spacing = 8 };
         body.Children.Add(head);
-        body.Children.Add(new ProgressBar { Value = percent * 100, Height = 3, Minimum = 0, Maximum = 100, Foreground = (Brush)Application.Current.Resources["Accent"] });
+        // The bar is drawn rather than borrowed from ProgressBar: the control's own track and its rounded ends are not
+        // the document's, and a proposal that shows the wrong bar is a proposal about the wrong thing. 3px, the track
+        // #353A44, the fill the one accent red, filled from the right because the row reads right to left.
+        var bar = new Grid { Height = 3, Margin = new Thickness(0, 4, 0, 0) };
+        bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Max(0.001, percent), GridUnitType.Star) });
+        bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Max(0.001, 1 - percent), GridUnitType.Star) });
+        var fill = new Border { Height = 3, Background = (Brush)Application.Current.Resources["Accent"] };
+        var rest = new Border { Height = 3, Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 53, 58, 68)) };
+        Grid.SetColumn(fill, 0);
+        Grid.SetColumn(rest, 1);
+        bar.Children.Add(fill);
+        bar.Children.Add(rest);
+        body.Children.Add(bar);
 
         foreach (var member in members)
         {
