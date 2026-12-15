@@ -83,6 +83,20 @@ internal static class Native
         return true;
     }
 
+    /// <summary>Escape: closes a list a keyboard opened, without choosing anything.</summary>
+    public static bool SendEscape()
+    {
+        Tap(0x1B);
+        return true;
+    }
+
+    /// <summary>Space: how a keyboard opens a list or presses a button it is standing on.</summary>
+    public static bool SendSpace()
+    {
+        Tap(0x20);
+        return true;
+    }
+
     public static bool SendEnter()
     {
         Tap(VK_RETURN);

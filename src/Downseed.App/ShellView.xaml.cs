@@ -759,10 +759,14 @@ public sealed partial class ShellView : UserControl
         var version = assembly.GetName().Version is { } v ? v.Major + "." + v.Minor + "." + v.Build : "0.0.0";
         var info = System.Reflection.CustomAttributeExtensions
             .GetCustomAttribute<System.Reflection.AssemblyInformationalVersionAttribute>(assembly)?.InformationalVersion ?? "";
+        // The version is the person's; the commit is a job's, and it goes to the log instead of the page. A footer that
+        // reads "Downseed 0.2.0 · 0fd1cf4" is a line for whoever wrote the build, sitting where a person looks for the
+        // name of the thing they are running.
         var plus = info.IndexOf('+');
         var head = plus >= 0 && plus + 1 < info.Length ? info[(plus + 1)..] : "";
         if (head.Length > 7) head = head[..7];
-        return head.Length > 0 ? "Downseed " + version + " · " + head : "Downseed " + version;
+        if (head.Length > 0) Diag.Log("build: " + head);
+        return "Downseed " + version;
     }
 
     /// <summary>The free bytes on the folder a download would land in, or null when it cannot be read.</summary>
@@ -978,7 +982,6 @@ public sealed partial class ShellView : UserControl
         // The same line into the log, so a job can compare it with the commit it checked out instead of trusting
         // a picture of the settings page.
         Diag.Log("about: " + AboutLine.Text);
-        AdvancedHeader.Text = _text["settings.advanced"];
         AdvancedWarning.Text = _text["settings.advancedWarning"];
         FolderText.Text = _settings.Folder;
         UpdateFolderLine();
@@ -1027,6 +1030,9 @@ public sealed partial class ShellView : UserControl
         CategoriesPage.Visibility = categories ? Visibility.Visible : Visibility.Collapsed;
         SearchPage.Visibility = search ? Visibility.Visible : Visibility.Collapsed;
         SettingsPage.Visibility = settings ? Visibility.Visible : Visibility.Collapsed;
+        // The field searches films, so it does not belong on a screen where nothing it finds can be shown. A field that
+        // sits on Settings is a promise the screen cannot keep.
+        SearchHeader.Visibility = settings ? Visibility.Collapsed : Visibility.Visible;
         if (files) RefreshFiles();
         if (categories) RefreshCategories();
 
@@ -1153,6 +1159,16 @@ public sealed partial class ShellView : UserControl
         ("films", "https://myseed.tv/movies/"),
         ("series", "https://myseed.tv/series/"),
     };
+
+    /// <summary>The name a screen reader would say for whatever has the focus right now, or the element's own name.</summary>
+    private string FocusedName()
+    {
+        var focused = Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(Root.XamlRoot) as DependencyObject;
+        if (focused is null) return "(none)";
+        var said = AutomationProperties.GetName(focused);
+        if (!string.IsNullOrEmpty(said)) return said;
+        return focused is FrameworkElement element && element.Name.Length > 0 ? element.Name : focused.GetType().Name;
+    }
 
     private static string UrlOf(string dest)
     {
@@ -1339,6 +1355,9 @@ public sealed partial class ShellView : UserControl
         var ctrl = Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(Windows.System.VirtualKey.Control);
         if ((ctrl & Windows.UI.Core.CoreVirtualKeyStates.Down) == 0) return;
         e.Handled = true;
+        // Settings has no field to focus, so the shortcut takes the person to the screen that has one rather than
+        // focusing a control nobody can see.
+        if (SearchHeader.Visibility != Visibility.Visible) ShowPage("downloads");
         SearchBox.Focus(FocusState.Programmatic);
         SearchBox.SelectAll();
     }
@@ -4923,6 +4942,43 @@ public sealed partial class ShellView : UserControl
         ShowPage("settings");
         await Task.Delay(400);
         await CaptureAsync(Path.Combine(dir, "05-settings.png"));
+
+        // Keyboard reach, proven by pressing keys. Every setting is on the page when it opens, so Tab has to reach each
+        // one: the walk writes down the name of the control the focus lands on after each press, and then a real Space
+        // press opens the one list on the page and says whether it opened. A claim that a screen is reachable from the
+        // keyboard is worth nothing unless the app is the one that answered.
+        try
+        {
+            var hwndKeys = WinRT.Interop.WindowNative.GetWindowHandle(Host);
+            Native.Foreground(hwndKeys);
+            await Task.Delay(300);
+            var qualityName = AutomationProperties.GetName(QualityModeBox);
+            var walk = new List<string>();
+            var opened = "no";
+            for (var i = 0; i < 12; i++)
+            {
+                Native.SendTab();
+                await Task.Delay(160);
+                var name = FocusedName();
+                walk.Add(name);
+                if (name == qualityName)
+                {
+                    Native.SendSpace();
+                    await Task.Delay(400);
+                    opened = QualityModeBox.IsDropDownOpen ? "yes" : "no";
+                    await CaptureAsync(Path.Combine(dir, "05e-settings-keys.png"));
+                    Native.SendEscape();
+                    await Task.Delay(200);
+                    break;
+                }
+            }
+            File.AppendAllText(Path.Combine(dir, "shots-notes.txt"),
+                "settings tab walk=" + string.Join(" | ", walk) + " qualityListOpenedBySpace=" + opened + Environment.NewLine);
+        }
+        catch (Exception ex)
+        {
+            Diag.Log("shots: settings key walk failed " + ex.GetType().Name);
+        }
 
         // The advanced section open, because the two settings that live there are the ones a person has to be able
         // to find: a control behind a collapsed chevron is a control that does not exist on the screen anyone looks at.

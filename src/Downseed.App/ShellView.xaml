@@ -126,7 +126,7 @@
 
         <!-- The field is in the content header, not in the sidebar: it is about the page, not about navigation.
              Ctrl+K reaches it from anywhere, and Enter runs the search. -->
-        <Grid Padding="24,16,24,4">
+        <Grid x:Name="SearchHeader" Padding="24,16,24,4">
           <!-- An Arabic field is right-to-left and its text is right-aligned, and the caret has to follow: with the
                flow left-to-right the first character a person types lands at the left edge of the box, which is the
                first thing anyone does on this screen. Measured 2026-12-15 on the design frames. -->
@@ -577,69 +577,101 @@
           <StackPanel x:Name="CategoriesList" Spacing="8" MaxWidth="720" HorizontalAlignment="Center" />
         </ScrollViewer>
 
-        <Grid x:Name="SettingsPage" Grid.Row="1" Padding="24,16,24,16" Visibility="Collapsed">
+        <!-- Settings is a desktop page, not a phone column: one content column at 780, each setting a row whose label
+             sits on the leading edge and whose control sits on the trailing edge, so the width is used and the eye has
+             one line to follow. Every setting is visible on arrival - nothing that changes how the app downloads goes
+             behind a word that does not say downloading, and a collapsed group is a wall for anyone on a keyboard. -->
+        <Grid x:Name="SettingsPage" Grid.Row="1" Padding="32,24,32,16" Visibility="Collapsed">
           <Grid.RowDefinitions>
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
           </Grid.RowDefinitions>
-          <StackPanel Grid.Row="0" Spacing="16" MaxWidth="720" HorizontalAlignment="Center" VerticalAlignment="Top">
-            <TextBlock x:Name="SettingsTitle" FontSize="20" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
+          <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto">
+            <StackPanel Spacing="24" MaxWidth="780" HorizontalAlignment="Stretch">
+              <TextBlock x:Name="SettingsTitle" FontSize="20" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
 
-            <Border Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="8" Padding="16">
-              <StackPanel Spacing="8">
-                <TextBlock x:Name="SettingsFolderLabel" FontSize="12" Foreground="{StaticResource TextSecondary}" />
-                <Grid ColumnSpacing="8">
-                  <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                  </Grid.ColumnDefinitions>
-                  <TextBlock x:Name="FolderText" FlowDirection="LeftToRight" FontSize="13" Foreground="{StaticResource TextPrimary}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                  <Button x:Name="FolderButton" AutomationProperties.Name="تغيير مكان التحميل" Grid.Column="1" Height="32" CornerRadius="6" Click="FolderButton_Click" />
-                </Grid>
-              </StackPanel>
-            </Border>
+              <Border Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="8" Padding="16,8,16,8">
+                <StackPanel>
 
-            <Border Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="8" Padding="16">
-              <StackPanel Spacing="8">
-                <TextBlock x:Name="SettingsLanguageLabel" FontSize="12" Foreground="{StaticResource TextSecondary}" />
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                  <Button x:Name="ArabicButton" AutomationProperties.Name="العربية" Tag="ar" Height="32" MinWidth="96" CornerRadius="6" Click="LanguageChoice_Click" />
-                  <Button x:Name="EnglishButton" AutomationProperties.Name="English" Tag="en" Height="32" MinWidth="96" CornerRadius="6" Click="LanguageChoice_Click" />
-                </StackPanel>
-              </StackPanel>
-            </Border>
+                  <Grid ColumnSpacing="24" Padding="0,16,0,16">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Spacing="6" VerticalAlignment="Center">
+                      <TextBlock x:Name="SettingsFolderLabel" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
+                      <TextBlock x:Name="FolderText" FlowDirection="LeftToRight" FontSize="12" Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                    <Button x:Name="FolderButton" AutomationProperties.Name="تغيير مكان التحميل" Grid.Column="1" Height="32" CornerRadius="6" VerticalAlignment="Center" Click="FolderButton_Click" />
+                  </Grid>
 
-            <Expander x:Name="AdvancedExpander" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                      Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="8" Padding="16">
-              <Expander.Header>
-                <TextBlock x:Name="AdvancedHeader" FontSize="12" Foreground="{StaticResource TextSecondary}" />
-              </Expander.Header>
-              <StackPanel Spacing="12">
-                <TextBlock x:Name="AdvancedWarning" FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" />
-                <StackPanel Spacing="4">
-                  <TextBlock x:Name="SettingsFilesLabel" FontSize="12" Foreground="{StaticResource TextSecondary}" />
-                  <NumberBox AutomationProperties.Name="عدد الملفات في نفس الوقت" FontFamily="Segoe UI Variable Text, Segoe UI" x:Name="FilesBox" Minimum="1" Maximum="5" SpinButtonPlacementMode="Compact" Width="140" HorizontalAlignment="Left" ValueChanged="AdvancedSetting_Changed" />
-                </StackPanel>
-                <StackPanel Spacing="4">
-                  <TextBlock x:Name="SettingsQualityLabel" FontSize="12" Foreground="{StaticResource TextSecondary}" />
-                  <ComboBox x:Name="QualityModeBox" AutomationProperties.Name="الجودة التلقائية" FontSize="13" MinWidth="180" HorizontalAlignment="Left" SelectionChanged="QualityMode_Changed" />
-                </StackPanel>
-                <StackPanel Spacing="4">
-                  <TextBlock x:Name="SettingsConnectionsLabel" FontSize="12" Foreground="{StaticResource TextSecondary}" />
-                  <NumberBox x:Name="ConnectionsBox" AutomationProperties.Name="عدد الاتصالات للملف الواحد" FontFamily="Segoe UI Variable Text, Segoe UI" Minimum="1" Maximum="4" SpinButtonPlacementMode="Compact" Width="140" HorizontalAlignment="Left" ValueChanged="AdvancedSetting_Changed" />
-                  <!-- What the number actually does: it is a starting point the engine raises and lowers, and a person
-                       who chose four and sees eight running reads that as a bug unless the line says so. -->
-                  <TextBlock x:Name="SettingsConnectionsNote" FontSize="11" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" />
-                  <TextBlock x:Name="SettingsAppliesNote" FontSize="11" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" />
-                </StackPanel>
-                <TextBlock x:Name="SavedNote" FontSize="12" Foreground="{StaticResource TextSecondary}" Visibility="Collapsed" TextWrapping="Wrap" />
-              </StackPanel>
-            </Expander>
-          </StackPanel>
+                  <Border Height="1" Background="{StaticResource Line}" />
 
-          <!-- What this build is, read from the assembly the CI stamped rather than written by hand.
-               It sits at the foot of the page: between two cards it read like a card of its own. -->
-          <TextBlock Grid.Row="1" x:Name="AboutLine" FontSize="11" Margin="0,12,0,0" HorizontalAlignment="Center"
+                  <Grid ColumnSpacing="24" Padding="0,16,0,16">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Spacing="4" VerticalAlignment="Center">
+                      <TextBlock x:Name="SettingsFilesLabel" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
+                    </StackPanel>
+                    <NumberBox AutomationProperties.Name="عدد الملفات في نفس الوقت" FontFamily="Segoe UI Variable Text, Segoe UI" x:Name="FilesBox" Minimum="1" Maximum="5" SpinButtonPlacementMode="Compact" Width="150" Grid.Column="1" VerticalAlignment="Center" ValueChanged="AdvancedSetting_Changed" />
+                  </Grid>
+
+                  <Border Height="1" Background="{StaticResource Line}" />
+
+                  <Grid ColumnSpacing="24" Padding="0,16,0,16">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Spacing="4" VerticalAlignment="Center">
+                      <TextBlock x:Name="SettingsConnectionsLabel" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
+                      <TextBlock x:Name="SettingsConnectionsNote" FontSize="11" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" MaxWidth="520" HorizontalAlignment="Left" />
+                    </StackPanel>
+                    <NumberBox x:Name="ConnectionsBox" AutomationProperties.Name="عدد الاتصالات للملف الواحد" FontFamily="Segoe UI Variable Text, Segoe UI" Minimum="1" Maximum="4" SpinButtonPlacementMode="Compact" Width="150" Grid.Column="1" VerticalAlignment="Center" ValueChanged="AdvancedSetting_Changed" />
+                  </Grid>
+
+                  <Border Height="1" Background="{StaticResource Line}" />
+
+                  <Grid ColumnSpacing="24" Padding="0,16,0,16">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="SettingsQualityLabel" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center" />
+                    <ComboBox x:Name="QualityModeBox" AutomationProperties.Name="الجودة التلقائية" FontSize="13" MinWidth="220" Grid.Column="1" VerticalAlignment="Center" SelectionChanged="QualityMode_Changed" />
+                  </Grid>
+
+                  <Border Height="1" Background="{StaticResource Line}" />
+
+                  <Grid ColumnSpacing="24" Padding="0,16,0,16">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="SettingsLanguageLabel" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center" />
+                    <StackPanel Orientation="Horizontal" Spacing="8" Grid.Column="1" VerticalAlignment="Center">
+                      <Button x:Name="ArabicButton" AutomationProperties.Name="العربية" Tag="ar" Height="32" MinWidth="104" CornerRadius="6" Click="LanguageChoice_Click" />
+                      <Button x:Name="EnglishButton" AutomationProperties.Name="English" Tag="en" Height="32" MinWidth="104" CornerRadius="6" Click="LanguageChoice_Click" />
+                    </StackPanel>
+                  </Grid>
+
+                  <Border Height="1" Background="{StaticResource Line}" />
+
+                  <StackPanel Spacing="6" Padding="0,12,0,16">
+                    <TextBlock x:Name="SettingsAppliesNote" FontSize="11" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" MaxWidth="660" HorizontalAlignment="Left" />
+                    <TextBlock x:Name="AdvancedWarning" FontSize="11" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" MaxWidth="660" HorizontalAlignment="Left" />
+                    <TextBlock x:Name="SavedNote" FontSize="12" Foreground="{StaticResource TextSecondary}" Visibility="Collapsed" TextWrapping="Wrap" />
+                  </StackPanel>
+                </StackPanel>
+              </Border>
+            </StackPanel>
+          </ScrollViewer>
+
+          <!-- What this build is, read from the assembly the CI stamped rather than written by hand. The version is
+               for the person; the commit is for a job, and a job reads it in the log. -->
+          <TextBlock Grid.Row="1" x:Name="AboutLine" FontSize="11" Margin="0,12,0,0" HorizontalAlignment="Left"
                      Foreground="{StaticResource TextMuted}" FlowDirection="LeftToRight" />
         </Grid>
       </Grid>
