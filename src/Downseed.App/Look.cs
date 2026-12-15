@@ -144,8 +144,8 @@ internal static class Look
         {
             Text = hit.Title,
             FlowDirection = direction,
-            FontSize = 13,
-            LineHeight = 18,
+            FontSize = 17,
+            LineHeight = 24,
             FontWeight = Microsoft.UI.Text.FontWeights.Bold,
             MaxLines = 2,
             TextWrapping = TextWrapping.Wrap,
@@ -157,7 +157,7 @@ internal static class Look
             words.Children.Add(new TextBlock
             {
                 Text = note,
-                FontSize = 11,
+                FontSize = 16,
                 LineHeight = 16,
                 MaxLines = 1,
                 TextTrimming = TextTrimming.CharacterEllipsis,
@@ -182,7 +182,7 @@ internal static class Look
                 Child = new TextBlock
                 {
                     Text = hit.Quality,
-                    FontSize = 11,
+                    FontSize = 16,
                     FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
                     Foreground = (Brush)Application.Current.Resources["TextPrimary"],
                 },

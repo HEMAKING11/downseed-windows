@@ -200,11 +200,18 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
 
     public string PercentText => double.IsNaN(_row.Progress) ? "" : Fmt.Percent(_row.Progress);
 
-    public string SpeedText => _row.State == DownloadState.Running && _row.BytesPerSecond >= 1
+    /// <summary>
+    /// The rate, while bytes are actually moving. Measured 2026-12-15: a row counting down «السيرفر رفض، بنحاول تاني بعد
+    /// 17 ثوان» still showed 739 KB/s and 4:33 remaining, because the state is Running while it waits for its next try.
+    /// Nothing is transferring during that wait, so the number is a claim about a transfer that is not happening - and the
+    /// rate is the one thing a person uses to decide whether to keep waiting.
+    /// </summary>
+    public string SpeedText => _row.State == DownloadState.Running && !IsComingBack && _row.BytesPerSecond >= 1
         ? string.Format(_text["speed.perSecond"], Fmt.Speed(_row.BytesPerSecond, _text.Language))
         : "";
 
-    public string EtaText => _row.State == DownloadState.Running ? Fmt.Eta(_row.TimeRemaining, _text.Language) : "";
+    /// <summary>The time left, for the same reason and under the same condition as the rate: no bytes, no estimate.</summary>
+    public string EtaText => _row.State == DownloadState.Running && !IsComingBack ? Fmt.Eta(_row.TimeRemaining, _text.Language) : "";
 
     /// <summary>
     /// How many connections this file is using right now, said as a current number rather than a setting. It reads

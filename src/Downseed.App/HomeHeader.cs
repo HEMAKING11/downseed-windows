@@ -88,7 +88,7 @@ internal static class HomeHeader
         };
         var note = new TextBlock
         {
-            FontSize = 12,
+            FontSize = 16,
             LineHeight = 16,
             MaxLines = 2,
             TextWrapping = TextWrapping.Wrap,
@@ -232,7 +232,7 @@ internal static class HomeHeader
             tiles.Children.Add(new TextBlock
             {
                 Text = text["downloads.empty.title"],
-                FontSize = 13,
+                FontSize = 16,
                 LineHeight = 18,
                 FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
                 Foreground = (Brush)Application.Current.Resources["TextSecondary"],
@@ -250,7 +250,7 @@ internal static class HomeHeader
                 {
                     Text = "\uE714",
                     FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"),
-                    FontSize = 16,
+                    FontSize = 17,
                     Opacity = 0.35,
                     HorizontalAlignment = HorizontalAlignment.Center,
                     VerticalAlignment = VerticalAlignment.Center,
@@ -262,7 +262,7 @@ internal static class HomeHeader
             tile.Children.Add(new TextBlock
             {
                 Text = row.Title,
-                FontSize = 13,
+                FontSize = 16,
                 LineHeight = 18,
                 FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
                 MaxLines = 1,
@@ -275,7 +275,7 @@ internal static class HomeHeader
         var line = new TextBlock
         {
             Text = text.QueueLine(totals),
-            FontSize = 11,
+            FontSize = 16,
             LineHeight = 16,
             Foreground = (Brush)Application.Current.Resources["TextMuted"],
             VerticalAlignment = VerticalAlignment.Bottom,

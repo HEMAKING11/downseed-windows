@@ -254,6 +254,24 @@ public class RowStateWordTests
     }, new Text(UiLanguage.Arabic));
 
     [Fact]
+    public void A_row_waiting_for_its_next_try_does_not_claim_a_speed_or_a_time_left()
+    {
+        // Measured 2026-12-15 on a mid-way failure: the row counted down «السيرفر رفض، بنحاول تاني بعد 17 ثوان» and still
+        // read 739 KB/s and 4:33 remaining. Nothing moves during that wait, and the rate is what a person uses to decide
+        // whether to keep waiting - so the row says nothing it cannot back with bytes.
+        var waiting = new DownloadRowVm(new DownloadRow
+        {
+            Id = "x", Title = "t", Quality = "480p", State = DownloadState.Running, SizeKnown = true,
+            TotalBytes = 1000, BytesDone = 400, Progress = 0.4, StatusLine = "", StatusKey = "downloading",
+            CanPause = true, CanCancel = true, BytesPerSecond = 739_000, TimeRemaining = TimeSpan.FromSeconds(273),
+            Attempt = 1, MaxAttempts = 3, WaitingOnClock = true,
+        }, new Text(UiLanguage.Arabic));
+
+        Assert.Equal("", waiting.SpeedText);
+        Assert.Equal("", waiting.EtaText);
+    }
+
+    [Fact]
     public void AQueuedRowSaysItIsWaiting()
         => Assert.Equal("في الانتظار", Vm(DownloadState.Queued, 0).StateWord);
 

@@ -25,9 +25,9 @@ public sealed class SearchScreenView : UserControl
     private readonly SearchPane _pane;
     private Text _text;
 
-    private readonly TextBlock _line = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = null };
+    private readonly TextBlock _line = new() { FontSize = 16, TextWrapping = TextWrapping.Wrap, Foreground = null };
     private readonly TextBlock _heading = new() { FontSize = 20, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold };
-    private readonly TextBlock _count = new() { FontSize = 12 };
+    private readonly TextBlock _count = new() { FontSize = 16 };
     private readonly Button _again = new() { Visibility = Visibility.Collapsed };
     private readonly StackPanel _tabs = new() { Orientation = Orientation.Horizontal, Spacing = 8 };
     private readonly Grid _cards = new() { RowSpacing = 14, ColumnSpacing = 12 };

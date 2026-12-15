@@ -13,12 +13,12 @@ from gate_paths import CATALOGUE
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 XAML = os.path.join(ROOT, "src", "Downseed.App")
-SIZES = {20, 18, 14, 13, 12, 11}
+SIZES = {24, 20, 17, 16, 15}
 # The spacing scale the design system approves. 6 joined it with the two-line row: 18 + 2 + 16 of text inside a 48px
 # row is 6 above and 6 below, and a 4 would have made the row 44.
 SPACING = {0, 2, 4, 6, 8, 12, 16, 24, 32}
 RADII = {0, 2, 4, 6, 8}
-GLYPH_SIZES = {14, 16, 20}
+GLYPH_SIZES = {15, 16, 17, 20}
 ACCENT = re.compile(r'(Background|Foreground|Fill)="\{StaticResource Accent\}"')
 COLOR = re.compile(r'#[0-9A-Fa-f]{6}\b')
 

@@ -45,34 +45,34 @@
           <StackPanel Spacing="2" Margin="4,0,4,16">
             <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
               <Image Source="ms-appx:///Assets/mark-40.png" Width="20" Height="20" Stretch="Uniform" AutomationProperties.AccessibilityView="Raw" />
-              <TextBlock x:Name="SidebarBrand" Text="Downseed" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center" />
+              <TextBlock x:Name="SidebarBrand" Text="Downseed" FontSize="17" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center" />
             </StackPanel>
-            <TextBlock x:Name="SidebarTagline" FontSize="11" Foreground="{StaticResource TextMuted}" />
+            <TextBlock x:Name="SidebarTagline" FontSize="16" Foreground="{StaticResource TextMuted}" />
           </StackPanel>
 
           <StackPanel Grid.Row="1" Spacing="2">
             <Button x:Name="NavHome" Style="{StaticResource NavButton}" Click="NavHome_Click" AutomationProperties.Name="الرئيسية" Height="34">
               <StackPanel Orientation="Horizontal" Spacing="8">
                 <FontIcon Glyph="&#xE80F;" FontSize="16" />
-                <TextBlock x:Name="NavHomeText" FontSize="13" VerticalAlignment="Center" />
+                <TextBlock x:Name="NavHomeText" FontSize="16" VerticalAlignment="Center" />
               </StackPanel>
             </Button>
             <Button x:Name="NavFilms" Style="{StaticResource NavButton}" Click="NavFilms_Click" AutomationProperties.Name="أفلام" Height="34">
               <StackPanel Orientation="Horizontal" Spacing="8">
                 <FontIcon Glyph="&#xE8B2;" FontSize="16" />
-                <TextBlock x:Name="NavFilmsText" FontSize="13" VerticalAlignment="Center" />
+                <TextBlock x:Name="NavFilmsText" FontSize="16" VerticalAlignment="Center" />
               </StackPanel>
             </Button>
             <Button x:Name="NavSeries" Style="{StaticResource NavButton}" Click="NavSeries_Click" AutomationProperties.Name="مسلسلات" Height="34">
               <StackPanel Orientation="Horizontal" Spacing="8">
                 <FontIcon Glyph="&#xE7F4;" FontSize="16" />
-                <TextBlock x:Name="NavSeriesText" FontSize="13" VerticalAlignment="Center" />
+                <TextBlock x:Name="NavSeriesText" FontSize="16" VerticalAlignment="Center" />
               </StackPanel>
             </Button>
             <Button x:Name="NavCategories" Style="{StaticResource NavButton}" Click="NavCategories_Click" AutomationProperties.Name="الأقسام" Height="34">
               <StackPanel Orientation="Horizontal" Spacing="8">
                 <FontIcon Glyph="&#xE71D;" FontSize="16" />
-                <TextBlock x:Name="NavCategoriesText" FontSize="13" VerticalAlignment="Center" />
+                <TextBlock x:Name="NavCategoriesText" FontSize="16" VerticalAlignment="Center" />
               </StackPanel>
             </Button>
 
@@ -82,19 +82,19 @@
             <Button x:Name="NavDownloads" Style="{StaticResource NavButton}" Click="NavDownloads_Click" AutomationProperties.Name="التحميلات" Height="34">
               <StackPanel Orientation="Horizontal" Spacing="8">
                 <FontIcon Glyph="&#xE896;" FontSize="16" />
-                <TextBlock x:Name="NavDownloadsText" FontSize="13" VerticalAlignment="Center" />
+                <TextBlock x:Name="NavDownloadsText" FontSize="16" VerticalAlignment="Center" />
                 <!-- A count and a dot, not a colour: how many are waiting, and whether one is moving now.
                      They sit in the label's own line: an overlaid badge had no width to land in inside a 212 item. -->
                 <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                   <Ellipse x:Name="NavDownloadsDot" Width="6" Height="6" Fill="{StaticResource AccentRim}" Visibility="Collapsed" />
-                  <TextBlock x:Name="NavDownloadsCount" FontSize="11" VerticalAlignment="Center" Foreground="{StaticResource TextMuted}" Visibility="Collapsed" />
+                  <TextBlock x:Name="NavDownloadsCount" FontSize="16" VerticalAlignment="Center" Foreground="{StaticResource TextMuted}" Visibility="Collapsed" />
                 </StackPanel>
               </StackPanel>
             </Button>
             <Button x:Name="NavLibrary" Style="{StaticResource NavButton}" Click="NavFiles_Click" AutomationProperties.Name="المكتبة" Height="34">
               <StackPanel Orientation="Horizontal" Spacing="8">
                 <FontIcon Glyph="&#xE8F1;" FontSize="16" />
-                <TextBlock x:Name="NavLibraryText" FontSize="13" VerticalAlignment="Center" />
+                <TextBlock x:Name="NavLibraryText" FontSize="16" VerticalAlignment="Center" />
               </StackPanel>
             </Button>
           </StackPanel>
@@ -103,17 +103,17 @@
             <Button x:Name="NavSettings" Style="{StaticResource NavButton}" Click="NavSettings_Click" AutomationProperties.Name="الإعدادات" Height="34">
               <StackPanel Orientation="Horizontal" Spacing="8">
                 <FontIcon Glyph="&#xE713;" FontSize="16" />
-                <TextBlock x:Name="NavSettingsText" FontSize="13" VerticalAlignment="Center" />
+                <TextBlock x:Name="NavSettingsText" FontSize="16" VerticalAlignment="Center" />
               </StackPanel>
             </Button>
             <Border Height="1" Background="{StaticResource Line}" Margin="0,6,0,6" />
             <!-- The free space is a word and a value, and the value is its own element pinned left to right: in
                  one string an Arabic paragraph put the unit on the far side of the number («GB 24.7»). -->
             <StackPanel x:Name="SidebarStatsRow" Orientation="Horizontal" Spacing="4">
-              <TextBlock x:Name="SidebarStatsWord" FontSize="11" Foreground="{StaticResource TextMuted}" />
-              <TextBlock x:Name="SidebarStatsValue" FontSize="11" Foreground="{StaticResource TextMuted}" FlowDirection="LeftToRight" />
+              <TextBlock x:Name="SidebarStatsWord" FontSize="16" Foreground="{StaticResource TextMuted}" />
+              <TextBlock x:Name="SidebarStatsValue" FontSize="16" Foreground="{StaticResource TextMuted}" FlowDirection="LeftToRight" />
             </StackPanel>
-            <TextBlock x:Name="SidebarFooter" FontSize="11" Foreground="{StaticResource TextMuted}" />
+            <TextBlock x:Name="SidebarFooter" FontSize="16" Foreground="{StaticResource TextMuted}" />
           </StackPanel>
         </Grid>
       </Border>
@@ -132,7 +132,7 @@
                first thing anyone does on this screen. Measured 2026-12-15 on the design frames. -->
           <!-- Spellcheck off: it has no Arabic dictionary on a clean Windows, so every correctly spelled Arabic query got
                a red line under it while the person typed. -->
-          <TextBox x:Name="SearchBox" Width="400" Height="34" FontSize="13" CornerRadius="6" IsSpellCheckEnabled="False"
+          <TextBox x:Name="SearchBox" Width="400" Height="34" FontSize="16" CornerRadius="6" IsSpellCheckEnabled="False"
                    HorizontalAlignment="Left" VerticalAlignment="Center"
                    FlowDirection="RightToLeft" TextAlignment="Right"
                    KeyDown="SearchBox_KeyDown" AutomationProperties.Name="البحث" />
@@ -159,11 +159,11 @@
               <!-- The whole queue's three commands, quiet text beside the title: they are about every row at once,
                    so they belong to the list rather than to any one row's menu. -->
               <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
-                <Button x:Name="BulkPauseAll" Background="Transparent" BorderThickness="0" Padding="0" MinHeight="28" FontSize="11"
+                <Button x:Name="BulkPauseAll" Background="Transparent" BorderThickness="0" Padding="0" MinHeight="28" FontSize="16"
                         Foreground="{StaticResource TextMuted}" Click="BulkPauseAll_Click" AutomationProperties.Name="إيقاف الكل" />
-                <Button x:Name="BulkResumeAll" Background="Transparent" BorderThickness="0" Padding="0" MinHeight="28" FontSize="11"
+                <Button x:Name="BulkResumeAll" Background="Transparent" BorderThickness="0" Padding="0" MinHeight="28" FontSize="16"
                         Foreground="{StaticResource TextMuted}" Click="BulkResumeAll_Click" AutomationProperties.Name="استئناف الكل" />
-                <Button x:Name="BulkClearFinished" Background="Transparent" BorderThickness="0" Padding="0" MinHeight="28" FontSize="11"
+                <Button x:Name="BulkClearFinished" Background="Transparent" BorderThickness="0" Padding="0" MinHeight="28" FontSize="16"
                         Foreground="{StaticResource TextMuted}" Click="BulkClearFinished_Click" AutomationProperties.Name="مسح المنتهية" />
               </StackPanel>
             </Grid>
@@ -171,13 +171,13 @@
             <Button x:Name="FolderLine" Background="Transparent" BorderThickness="0" Padding="0" HorizontalAlignment="Right" Tag="folderline"
                     AutomationProperties.Name="افتح فولدر التحميل" Click="FolderLine_Click">
               <StackPanel Orientation="Horizontal" Spacing="4">
-                <FontIcon Glyph="&#xE8B7;" FontSize="14" Foreground="{StaticResource TextMuted}" />
-                <TextBlock x:Name="FolderLineText" FontSize="11" Foreground="{StaticResource TextMuted}" TextTrimming="CharacterEllipsis" MaxWidth="520" FlowDirection="LeftToRight" />
+                <FontIcon Glyph="&#xE8B7;" FontSize="16" Foreground="{StaticResource TextMuted}" />
+                <TextBlock x:Name="FolderLineText" FontSize="16" Foreground="{StaticResource TextMuted}" TextTrimming="CharacterEllipsis" MaxWidth="520" FlowDirection="LeftToRight" />
               </StackPanel>
             </Button>
             <!-- An episode whose page did not answer is said here, under the folder line, and the queue keeps
                  moving: the press starts downloads and nothing stops it to talk. -->
-            <TextBlock x:Name="BatchNote" FontSize="11" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"
+            <TextBlock x:Name="BatchNote" FontSize="16" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"
                        HorizontalAlignment="Right" MaxWidth="720" Visibility="Collapsed"
                        AutomationProperties.LiveSetting="Polite" />
           </StackPanel>
@@ -198,7 +198,7 @@
             <!-- The focused underline is drawn by the TextBox's own template from keys this element resolves locally, and
                  the theme dictionary's copy did not reach it - the line stayed the system's blue. The brushes are declared
                  on the control itself, which is the lookup that cannot be missed. -->
-            <TextBox x:Name="LinkBox" AutomationProperties.Name="رابط الحلقة أو الفيلم" Grid.Column="0" Height="38" CornerRadius="8" FontSize="13"
+            <TextBox x:Name="LinkBox" AutomationProperties.Name="رابط الحلقة أو الفيلم" Grid.Column="0" Height="38" CornerRadius="8" FontSize="16"
                      Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}" KeyDown="LinkBox_KeyDown">
               <TextBox.Resources>
                 <SolidColorBrush x:Key="TextControlElevationBorderFocusedBrush" Color="{StaticResource AccentRimColor}" />
@@ -210,24 +210,24 @@
             </TextBox>
             <Button x:Name="PasteButton" AutomationProperties.Name="لصق من الحافظة" AutomationProperties.HelpText="لصق من الحافظة" ToolTipService.ToolTip="لصق من الحافظة" Grid.Column="1" Height="38" MinWidth="44" CornerRadius="8" Style="{StaticResource RowIconButton}"
                     Click="PasteButton_Click">
-              <FontIcon Glyph="&#xE77F;" FontSize="14" />
+              <FontIcon Glyph="&#xE77F;" FontSize="16" />
             </Button>
             <Button x:Name="ScanButton" AutomationProperties.Name="فحص الرابط" Grid.Column="2" Height="38" MinWidth="96" CornerRadius="8"
                     Style="{StaticResource PrimaryButton}" Click="ScanButton_Click" />
             <!-- The chevron lists every quality with its size, so one press can carry the recommended one. -->
             <!-- The other qualities are a list of choices, so they are a combo the dialog owns rather than a
                  flyout: a popup root is outside the link bar's tree and a keyboard cannot reach into it. -->
-            <ComboBox x:Name="QualityBox" Grid.Column="3" Height="38" MinWidth="150" CornerRadius="8" FontSize="13"
+            <ComboBox x:Name="QualityBox" Grid.Column="3" Height="38" MinWidth="150" CornerRadius="8" FontSize="16"
                       AutomationProperties.Name="الجودة" PlaceholderText="الجودة"
                       SelectionChanged="QualityBox_SelectionChanged" Visibility="Collapsed" />
             <!-- A fetch that takes a minute says so here, beside the button that started it, and counts. -->
-            <TextBlock x:Name="ScanStatus" Grid.Column="4" FontSize="11" VerticalAlignment="Center" Margin="4,0,0,0"
+            <TextBlock x:Name="ScanStatus" Grid.Column="4" FontSize="16" VerticalAlignment="Center" Margin="4,0,0,0"
                        Foreground="{StaticResource TextSecondary}" Visibility="Collapsed"
                        AutomationProperties.LiveSetting="Polite" />
             <!-- One sentence while the field is empty, and the press that needs it is not pressable: the empty
                  downloads screen already says this line, so the screen that has rows says it too rather than leaving
                  a live-looking button over an empty field. -->
-            <TextBlock x:Name="LinkHint" Grid.Row="1" Grid.ColumnSpan="5" Margin="0,6,0,0" FontSize="11"
+            <TextBlock x:Name="LinkHint" Grid.Row="1" Grid.ColumnSpan="5" Margin="0,6,0,0" FontSize="16"
                        TextWrapping="Wrap" Foreground="{StaticResource TextMuted}" Visibility="Collapsed"
                        AutomationProperties.LiveSetting="Polite" />
           </Grid>
@@ -277,9 +277,9 @@
                             <ColumnDefinition Width="Auto" />
                           </Grid.ColumnDefinitions>
                           <StackPanel Spacing="2" VerticalAlignment="Center">
-                            <TextBlock Text="{Binding Title}" FontSize="13" LineHeight="18" FontWeight="SemiBold"
+                            <TextBlock Text="{Binding Title}" FontSize="15" LineHeight="18" FontWeight="SemiBold"
                                        Foreground="{StaticResource TextPrimary}" TextTrimming="CharacterEllipsis" />
-                            <TextBlock Text="{Binding LineText}" FontSize="11" LineHeight="16"
+                            <TextBlock Text="{Binding LineText}" FontSize="16" LineHeight="16"
                                        Foreground="{StaticResource TextMuted}" TextTrimming="CharacterEllipsis" />
                           </StackPanel>
                           <Button Grid.Column="1" Content="{Binding ControlText}" Height="28" Padding="12,0" CornerRadius="6"
@@ -346,17 +346,17 @@
                       <Border Width="3" Height="12" CornerRadius="2" Background="{StaticResource TextSecondary}" />
                     </StackPanel>
 
-                    <TextBlock Grid.Column="1" Text="{x:Bind RowTitle, Mode=OneWay}" FontSize="13" LineHeight="18" FontWeight="SemiBold"
+                    <TextBlock Grid.Column="1" Text="{x:Bind RowTitle, Mode=OneWay}" FontSize="15" LineHeight="18" FontWeight="SemiBold"
                                MaxLines="1" TextTrimming="WordEllipsis" VerticalAlignment="Center"
                                ToolTipService.ToolTip="{x:Bind Title, Mode=OneWay}"
                                Foreground="{StaticResource TextPrimary}" />
 
-                    <TextBlock Grid.Column="2" Text="{x:Bind Quality, Mode=OneWay}" FontSize="11" LineHeight="18" FontWeight="Medium" Margin="0,0,8,0" Foreground="{StaticResource TextQuality}"
+                    <TextBlock Grid.Column="2" Text="{x:Bind Quality, Mode=OneWay}" FontSize="16" LineHeight="18" FontWeight="Medium" Margin="0,0,8,0" Foreground="{StaticResource TextQuality}"
                                ToolTipService.ToolTip="{x:Bind QualityName, Mode=OneWay}"
                                AutomationProperties.Name="{x:Bind QualityName, Mode=OneWay}"
                                HorizontalAlignment="Right" VerticalAlignment="Center" />
 
-                    <TextBlock Grid.Row="2" Grid.Column="3" Text="{x:Bind SizeText, Mode=OneWay}" FontSize="12" LineHeight="16"
+                    <TextBlock Grid.Row="2" Grid.Column="3" Text="{x:Bind SizeText, Mode=OneWay}" FontSize="16" LineHeight="16"
                                TextWrapping="NoWrap" HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                Foreground="{StaticResource TextSecondary}" />
 
@@ -398,7 +398,7 @@
 
                     <!-- A failed row has no position, so the reason takes the numbers' width. Two lines, not one: the sentence
                          is an instruction, and an instruction cut mid-word cannot be followed. -->
-                    <TextBlock Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" Text="{x:Bind ReasonText, Mode=OneWay}" FontSize="12" LineHeight="16"
+                    <TextBlock Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" Text="{x:Bind ReasonText, Mode=OneWay}" FontSize="16" LineHeight="16"
                                MaxLines="2" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
                                ToolTipService.ToolTip="{x:Bind ReasonText, Mode=OneWay}"
                                Visibility="{x:Bind HasReasonRegion, Mode=OneWay, Converter={StaticResource BoolToVis}}"
@@ -410,10 +410,10 @@
                          showing one number in two shapes is what a person actually notices. -->
                     <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right"
                                 VerticalAlignment="Center">
-                      <TextBlock Text="{x:Bind PercentWord, Mode=OneWay}" FontSize="12" LineHeight="16" TextWrapping="NoWrap"
+                      <TextBlock Text="{x:Bind PercentWord, Mode=OneWay}" FontSize="16" LineHeight="16" TextWrapping="NoWrap"
                                  HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="{StaticResource TextSecondary}"
                                  Visibility="{x:Bind HasPercentWord, Mode=OneWay, Converter={StaticResource BoolToVis}}" />
-                      <TextBlock Text="{x:Bind PercentOrEmpty, Mode=OneWay}" FontSize="12" LineHeight="16"
+                      <TextBlock Text="{x:Bind PercentOrEmpty, Mode=OneWay}" FontSize="16" LineHeight="16"
                                  TextWrapping="NoWrap" FlowDirection="LeftToRight" HorizontalAlignment="Right" VerticalAlignment="Center"
                                  Visibility="{x:Bind HasPercent, Mode=OneWay, Converter={StaticResource BoolToVis}}"
                                  Foreground="{StaticResource TextPrimary}" />
@@ -422,28 +422,28 @@
                     <!-- The live count beside the speed: a policy the person can see working, not a sentence about it. -->
                     <!-- Row 0, not row 1: row 1 is the two-pixel rule between the two lines, so the count was being
                          measured inside a two-pixel band and trimmed to three dots. It sits above the speed. -->
-                    <TextBlock Grid.Row="0" Grid.Column="6" Text="{x:Bind ConnectionsText, Mode=OneWay}" FontSize="11" LineHeight="16"
+                    <TextBlock Grid.Row="0" Grid.Column="6" Text="{x:Bind ConnectionsText, Mode=OneWay}" FontSize="16" LineHeight="16"
                                HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                Visibility="{x:Bind HasConnections, Mode=OneWay, Converter={StaticResource BoolToVis}}"
                                Foreground="{StaticResource TextMuted}" />
 
-                    <TextBlock Grid.Row="2" Grid.Column="6" Text="{x:Bind SpeedText, Mode=OneWay}" FontSize="12" LineHeight="16"
+                    <TextBlock Grid.Row="2" Grid.Column="6" Text="{x:Bind SpeedText, Mode=OneWay}" FontSize="16" LineHeight="16"
                                TextWrapping="NoWrap" HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                Visibility="{x:Bind HasSpeed, Mode=OneWay, Converter={StaticResource BoolToVis}}"
                                Foreground="{StaticResource TextSecondary}" />
 
                     <!-- Set in code, not bound: the words that say a row is paused have to appear the moment it
                          pauses, and a binding that missed its update left the row wordless in the films. -->
-                    <TextBlock Grid.Row="2" x:Name="StateWordText" Grid.Column="1" Grid.ColumnSpan="2" FontSize="12" LineHeight="16" TextWrapping="NoWrap"
+                    <TextBlock Grid.Row="2" x:Name="StateWordText" Grid.Column="1" Grid.ColumnSpan="2" FontSize="16" LineHeight="16" TextWrapping="NoWrap"
                                HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                Visibility="Collapsed" Foreground="{StaticResource TextSecondary}" />
 
-                    <TextBlock Grid.Row="2" Grid.Column="7" Text="{x:Bind EtaText, Mode=OneWay}" FontSize="12" LineHeight="16"
+                    <TextBlock Grid.Row="2" Grid.Column="7" Text="{x:Bind EtaText, Mode=OneWay}" FontSize="16" LineHeight="16"
                                TextWrapping="NoWrap" HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                Visibility="{x:Bind HasEta, Mode=OneWay, Converter={StaticResource BoolToVis}}"
                                Foreground="{StaticResource TextMuted}" />
 
-                    <TextBlock Grid.Row="2" Grid.Column="5" Text="{x:Bind VerifyingText, Mode=OneWay}" FontSize="12" LineHeight="16"
+                    <TextBlock Grid.Row="2" Grid.Column="5" Text="{x:Bind VerifyingText, Mode=OneWay}" FontSize="16" LineHeight="16"
                                HorizontalAlignment="Right" VerticalAlignment="Center"
                                Visibility="{x:Bind HasVerifyingText, Mode=OneWay, Converter={StaticResource BoolToVis}}"
                                Foreground="{StaticResource TextPrimary}" />
@@ -474,8 +474,8 @@
             <StackPanel x:Name="EmptyState" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="4" MaxWidth="360">
               <!-- His own mark, at a size where it is the thing you see first on a screen with nothing on it. -->
               <Image Source="ms-appx:///Assets/mark-96.png" Width="72" Height="72" Stretch="Uniform" HorizontalAlignment="Center" Margin="0,0,0,8" AutomationProperties.AccessibilityView="Raw" />
-              <TextBlock x:Name="EmptyTitle" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}" HorizontalAlignment="Center" />
-              <TextBlock x:Name="EmptyBody" FontSize="12" Foreground="{StaticResource TextMuted}" TextAlignment="Center" TextWrapping="Wrap" HorizontalAlignment="Center" />
+              <TextBlock x:Name="EmptyTitle" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}" HorizontalAlignment="Center" />
+              <TextBlock x:Name="EmptyBody" FontSize="16" Foreground="{StaticResource TextMuted}" TextAlignment="Center" TextWrapping="Wrap" HorizontalAlignment="Center" />
             </StackPanel>
           </Grid>
         </Grid>
@@ -491,8 +491,8 @@
 
           <Grid Grid.Row="1">
             <StackPanel x:Name="FilesEmpty" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="8">
-              <TextBlock x:Name="FilesEmptyTitle" FontSize="14" Foreground="{StaticResource TextSecondary}" HorizontalAlignment="Center" />
-              <TextBlock x:Name="FilesEmptyBody" FontSize="12" Foreground="{StaticResource TextMuted}" HorizontalAlignment="Center" TextAlignment="Center" MaxWidth="420" TextWrapping="Wrap" />
+              <TextBlock x:Name="FilesEmptyTitle" FontSize="16" Foreground="{StaticResource TextSecondary}" HorizontalAlignment="Center" />
+              <TextBlock x:Name="FilesEmptyBody" FontSize="16" Foreground="{StaticResource TextMuted}" HorizontalAlignment="Center" TextAlignment="Center" MaxWidth="420" TextWrapping="Wrap" />
             </StackPanel>
 
             <ListView x:Name="FilesList" ItemsSource="{x:Bind Completed, Mode=OneWay}" SelectionMode="None"
@@ -528,25 +528,25 @@
                                     AutomationProperties.AccessibilityView="Raw" />
                         </Border>
                         <StackPanel Spacing="2" VerticalAlignment="Center">
-                        <TextBlock Text="{x:Bind Title}" FontSize="14" Foreground="{StaticResource TextPrimary}" TextTrimming="CharacterEllipsis" />
-                        <TextBlock Text="{x:Bind Detail}" FontSize="12" Foreground="{StaticResource TextMuted}" Visibility="{x:Bind HasDetail, Converter={StaticResource BoolToVis}}" />
+                        <TextBlock Text="{x:Bind Title}" FontSize="16" Foreground="{StaticResource TextPrimary}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{x:Bind Detail}" FontSize="16" Foreground="{StaticResource TextMuted}" Visibility="{x:Bind HasDetail, Converter={StaticResource BoolToVis}}" />
                         </StackPanel>
                       </StackPanel>
                       <!-- Size and date are two different facts and they were reading as one run at the edge: the
                            size keeps a column of its own and the date is pushed to the far edge. -->
-                      <TextBlock Grid.Column="1" Text="{x:Bind SizeText}" FontSize="12" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" HorizontalAlignment="Left" FlowDirection="LeftToRight" LineHeight="16" LineStackingStrategy="BlockLineHeight" />
-                      <TextBlock Grid.Column="2" Text="{x:Bind WhenText}" FontSize="12" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center" Margin="24,0,0,0" LineHeight="16" LineStackingStrategy="BlockLineHeight" />
+                      <TextBlock Grid.Column="1" Text="{x:Bind SizeText}" FontSize="16" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" HorizontalAlignment="Left" FlowDirection="LeftToRight" LineHeight="16" LineStackingStrategy="BlockLineHeight" />
+                      <TextBlock Grid.Column="2" Text="{x:Bind WhenText}" FontSize="16" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center" Margin="24,0,0,0" LineHeight="16" LineStackingStrategy="BlockLineHeight" />
                       <!-- The two actions the empty state promises: open it, or open where it is. A finished row is the
                            one row in the app that says it can be used and gave nothing to press, so a person reading it
                            with a keyboard had to right-click for a menu he was never told about. -->
                       <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" Margin="16,0,0,0">
                         <Button Style="{StaticResource RowIconButton}" Width="32" Height="30" Tag="{x:Bind Path}" Click="FileRow_Open_Click"
                                 AutomationProperties.Name="{x:Bind OpenActionName}" ToolTipService.ToolTip="{x:Bind OpenActionName}">
-                          <FontIcon Glyph="&#xE8E5;" FontSize="14" />
+                          <FontIcon Glyph="&#xE8E5;" FontSize="16" />
                         </Button>
                         <Button Style="{StaticResource RowIconButton}" Width="32" Height="30" Tag="{x:Bind Path}" Click="FileRow_OpenFolder_Click"
                                 AutomationProperties.Name="{x:Bind FolderActionName}" ToolTipService.ToolTip="{x:Bind FolderActionName}">
-                          <FontIcon Glyph="&#xE838;" FontSize="14" />
+                          <FontIcon Glyph="&#xE838;" FontSize="16" />
                         </Button>
                       </StackPanel>
                     </Grid>
@@ -566,13 +566,13 @@
           <!-- The feed's three faces. The page's own long title stays in the content header; a tab is a word. -->
           <StackPanel x:Name="FeedTabs" Orientation="Horizontal" Spacing="4" Visibility="Collapsed">
             <Button x:Name="TabHome" Height="34" Padding="12,0" CornerRadius="6" BorderThickness="0,0,0,2" Background="Transparent" Click="TabHome_Click" KeyDown="Tab_KeyDown" AutomationProperties.Name="رئيسية">
-              <TextBlock x:Name="TabHomeText" FontSize="13" VerticalAlignment="Center" />
+              <TextBlock x:Name="TabHomeText" FontSize="16" VerticalAlignment="Center" />
             </Button>
             <Button x:Name="TabTrend" Height="34" Padding="12,0" CornerRadius="6" BorderThickness="0,0,0,2" Background="Transparent" Click="TabTrend_Click" KeyDown="Tab_KeyDown" AutomationProperties.Name="ترند">
-              <TextBlock x:Name="TabTrendText" FontSize="13" VerticalAlignment="Center" />
+              <TextBlock x:Name="TabTrendText" FontSize="16" VerticalAlignment="Center" />
             </Button>
             <Button x:Name="TabRecently" Height="34" Padding="12,0" CornerRadius="6" BorderThickness="0,0,0,2" Background="Transparent" Click="TabRecently_Click" KeyDown="Tab_KeyDown" AutomationProperties.Name="أحدث">
-              <TextBlock x:Name="TabRecentlyText" FontSize="13" VerticalAlignment="Center" />
+              <TextBlock x:Name="TabRecentlyText" FontSize="16" VerticalAlignment="Center" />
             </Button>
           </StackPanel>
           <Grid x:Name="BrowseHost" Grid.Row="1" />
@@ -605,8 +605,8 @@
                       <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <StackPanel Spacing="6" VerticalAlignment="Center">
-                      <TextBlock x:Name="SettingsFolderLabel" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
-                      <TextBlock x:Name="FolderText" FlowDirection="LeftToRight" FontSize="12" Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis" />
+                      <TextBlock x:Name="SettingsFolderLabel" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
+                      <TextBlock x:Name="FolderText" FlowDirection="LeftToRight" FontSize="16" Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
                     <Button x:Name="FolderButton" AutomationProperties.Name="تغيير مكان التحميل" Grid.Column="1" Height="32" CornerRadius="6" VerticalAlignment="Center" Click="FolderButton_Click" />
                   </Grid>
@@ -619,7 +619,7 @@
                       <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <StackPanel Spacing="4" VerticalAlignment="Center">
-                      <TextBlock x:Name="SettingsFilesLabel" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
+                      <TextBlock x:Name="SettingsFilesLabel" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
                     </StackPanel>
                     <NumberBox AutomationProperties.Name="عدد الملفات في نفس الوقت" FontFamily="Segoe UI Variable Text, Segoe UI" x:Name="FilesBox" Minimum="1" Maximum="5" SpinButtonPlacementMode="Compact" Width="150" Grid.Column="1" VerticalAlignment="Center" ValueChanged="AdvancedSetting_Changed" />
                   </Grid>
@@ -632,9 +632,9 @@
                       <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <StackPanel Spacing="4" VerticalAlignment="Center">
-                      <TextBlock x:Name="SettingsConnectionsLabel" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
-                      <TextBlock x:Name="SettingsConnectionsNote" FontSize="11" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" MaxWidth="520" HorizontalAlignment="Left" />
-                      <TextBlock x:Name="AdvancedWarning" FontSize="11" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" MaxWidth="520" HorizontalAlignment="Left" />
+                      <TextBlock x:Name="SettingsConnectionsLabel" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
+                      <TextBlock x:Name="SettingsConnectionsNote" FontSize="16" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" MaxWidth="520" HorizontalAlignment="Left" />
+                      <TextBlock x:Name="AdvancedWarning" FontSize="16" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" MaxWidth="520" HorizontalAlignment="Left" />
                     </StackPanel>
                     <NumberBox AutomationProperties.Name="عدد الاتصالات للملف الواحد" x:Name="ConnectionsBox" FontFamily="Segoe UI Variable Text, Segoe UI" Minimum="1" Maximum="4" SpinButtonPlacementMode="Compact" Width="150" Grid.Column="1" VerticalAlignment="Center" ValueChanged="AdvancedSetting_Changed" />
                   </Grid>
@@ -646,8 +646,8 @@
                       <ColumnDefinition Width="*" />
                       <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <TextBlock x:Name="SettingsQualityLabel" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center" />
-                    <ComboBox AutomationProperties.Name="الجودة التلقائية" x:Name="QualityModeBox" FontSize="13" MinWidth="220" Grid.Column="1" VerticalAlignment="Center" SelectionChanged="QualityMode_Changed" />
+                    <TextBlock x:Name="SettingsQualityLabel" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center" />
+                    <ComboBox AutomationProperties.Name="الجودة التلقائية" x:Name="QualityModeBox" FontSize="16" MinWidth="220" Grid.Column="1" VerticalAlignment="Center" SelectionChanged="QualityMode_Changed" />
                   </Grid>
 
                   <Border Height="1" Background="{StaticResource Line}" />
@@ -657,7 +657,7 @@
                       <ColumnDefinition Width="*" />
                       <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <TextBlock x:Name="SettingsLanguageLabel" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center" />
+                    <TextBlock x:Name="SettingsLanguageLabel" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center" />
                     <StackPanel Orientation="Horizontal" Spacing="8" Grid.Column="1" VerticalAlignment="Center">
                       <Button x:Name="ArabicButton" AutomationProperties.Name="العربية" Tag="ar" Height="32" MinWidth="104" CornerRadius="6" Click="LanguageChoice_Click" />
                       <Button x:Name="EnglishButton" AutomationProperties.Name="English" Tag="en" Height="32" MinWidth="104" CornerRadius="6" Click="LanguageChoice_Click" />
@@ -667,8 +667,8 @@
                   <Border Height="1" Background="{StaticResource Line}" />
 
                   <StackPanel Spacing="6" Padding="0,12,0,16">
-                    <TextBlock x:Name="SettingsAppliesNote" FontSize="11" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" MaxWidth="660" HorizontalAlignment="Left" />
-                    <TextBlock x:Name="SavedNote" AutomationProperties.AccessibilityView="Raw" FontSize="12" Foreground="{StaticResource TextSecondary}" Visibility="Collapsed" TextWrapping="Wrap" />
+                    <TextBlock x:Name="SettingsAppliesNote" FontSize="16" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" MaxWidth="660" HorizontalAlignment="Left" />
+                    <TextBlock x:Name="SavedNote" AutomationProperties.AccessibilityView="Raw" FontSize="16" Foreground="{StaticResource TextSecondary}" Visibility="Collapsed" TextWrapping="Wrap" />
                   </StackPanel>
                 </StackPanel>
               </Border>
@@ -677,7 +677,7 @@
 
           <!-- What this build is, read from the assembly the CI stamped rather than written by hand. The version is
                for the person; the commit is for a job, and a job reads it in the log. -->
-          <TextBlock Grid.Row="1" x:Name="AboutLine" FontSize="11" Margin="0,12,0,0" HorizontalAlignment="Left"
+          <TextBlock Grid.Row="1" x:Name="AboutLine" FontSize="16" Margin="0,12,0,0" HorizontalAlignment="Left"
                      Foreground="{StaticResource TextMuted}" FlowDirection="LeftToRight" />
         </Grid>
       </Grid>
