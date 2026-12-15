@@ -54,6 +54,7 @@ public sealed class BrowseScreenView : UserControl
     // fetched and then thrown away by the next paint looks exactly like a card whose picture never came.
     private int _asked;
     private int _renders;
+    private int _paints;
     private double _cardFit;
 
     private Text _text;
@@ -129,9 +130,35 @@ public sealed class BrowseScreenView : UserControl
     }
 
     /// <summary>Paints the pane. One function, so a state cannot be half drawn.</summary>
+    /// <summary>
+    /// What the page is made of, as one string. The pane raises a change for every property it sets - busy, title,
+    /// rows, more - and each one used to throw the whole page away and build it again: 24 paints for one page of 84
+    /// cards on 6f42ae0, and every card's picture landed on a card that the next paint had already replaced, so no card
+    /// ever showed one. A paint that would draw the same page does nothing.
+    /// </summary>
+    private string _painted = "";
+
+    private string Fingerprint()
+    {
+        var b = new System.Text.StringBuilder();
+        b.Append(_pane.Title).Append('\u001f').Append(_pane.ReasonCode).Append('\u001f')
+         .Append(_pane.Busy ? '1' : '0').Append(_pane.HasMore ? '1' : '0').Append('\u001f')
+         .Append(_text.Language).Append('\u001f').Append(_pane.Rows.Count);
+        foreach (var row in _pane.Rows)
+        {
+            b.Append('\u001e').Append(row.Title).Append('\u001d').Append(row.Rows.Count);
+            foreach (var card in row.Rows) b.Append('\u001c').Append(card.Url).Append('\u001b').Append(card.Title);
+        }
+        return b.ToString();
+    }
+
     private void Render()
     {
         _renders++;
+        var print = Fingerprint();
+        if (print == _painted) return;
+        _painted = print;
+        _paints++;
         _strips.Clear();
         _title.Text = _pane.Title.Length > 0
             ? _pane.Title
@@ -619,7 +646,7 @@ public sealed class BrowseScreenView : UserControl
         // said "84 of 84 filled" over a frame of eighty-four empty cards on 166b357. A counter that cannot come out
         // false is not a measurement.
         return "cards=" + _cards.Count + " with a picture=" + withPicture + " still a plate=" + plates
-               + " asked=" + _asked + " renders=" + _renders
+               + " asked=" + _asked + " renders=" + _renders + " paints=" + _paints
                + " scrollH=" + _scroll.ActualHeight.ToString("0") + " offset=" + _scroll.VerticalOffset.ToString("0");
     }
 
