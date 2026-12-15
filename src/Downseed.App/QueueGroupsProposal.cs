@@ -90,7 +90,7 @@ internal static class QueueGroupsProposal
         body.Children.Add(head);
         // The bar is drawn rather than borrowed from ProgressBar: the control's own track and its rounded ends are not
         // the document's, and a proposal that shows the wrong bar is a proposal about the wrong thing. 3px, the track
-        // #353A44, the fill the one accent red, filled from the right because the row reads right to left.
+        // from the surface table, the fill the one accent red, filled from the right because the row reads right to left.
         var bar = new Grid { Height = 3, Margin = new Thickness(0, 4, 0, 0) };
         bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Max(0.001, percent), GridUnitType.Star) });
         bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Max(0.001, 1 - percent), GridUnitType.Star) });
