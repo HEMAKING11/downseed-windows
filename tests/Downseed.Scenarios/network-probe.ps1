@@ -136,15 +136,31 @@ function Get-RowWord($window, [int]$index) {
 }
 
 function Get-AppBytes([string]$needle) {
+    # Both rows download /file?i=0, so the needle has to carry the port. -like cannot be used for it either: it
+    # reads the ? in the URL as a wildcard.
     if (-not (Test-Path $appQueue)) { return -1 }
     try {
         $doc = Get-Content $appQueue -Raw | ConvertFrom-Json
         foreach ($job in (@($doc.jobs) + @($doc.history))) {
             if ($null -eq $job) { continue }
-            if (('' + $job.Url) -like ('*' + $needle + '*')) { return [long]$job.Bytes }
+            if (('' + $job.Url).Contains($needle)) { return [long]$job.Bytes }
         }
     } catch { }
     return -1
+}
+
+function Get-QueueJobs {
+    # What the queue file actually holds, as the proof that both rows are in it before the app is opened.
+    if (-not (Test-Path $appQueue)) { return @() }
+    try {
+        $doc = Get-Content $appQueue -Raw | ConvertFrom-Json
+        $out = New-Object System.Collections.ArrayList
+        foreach ($job in @($doc.jobs)) {
+            if ($null -eq $job) { continue }
+            [void]$out.Add([pscustomobject]@{ Url = ('' + $job.Url); Bytes = [long]$job.Bytes; Status = ('' + $job.Status) })
+        }
+        return @($out)
+    } catch { return @() }
 }
 
 function Get-FromServer([string]$logPath) {
@@ -238,18 +254,31 @@ try {
     $serverA = Start-TestServer $OutDir 'cut' 'Segmented' $Megabytes $BytesPerSecond $CutPort
     $serverB = Start-TestServer $OutDir 'refuse' 'NotFoundAlways' 1 0 $RefusePort
     Log ('slow server: ' + $serverA.Url + '; refusing server: ' + $serverB.Url)
+    # The slow row's own address, kept as a string: $serverA is set to null at the cut, and a null URL there would
+    # have made the byte needle empty, which matches the first job in the queue - the refused row.
+    $slowFile = 'http://127.0.0.1:' + $serverA.Port + '/file?i=0'
 
-    # The refused row first, and the seeding is proved by the queue before the second one is added: the last run
-    # logged "two rows seeded" without ever having a second row, and a test of two rows ran with one.
-    $seeder = Start-Process -FilePath $ScenariosExe -ArgumentList @('--child-multi', $appQueue, $appFolder, $serverB.Url, '1') -PassThru -WindowStyle Hidden
-    $one = Wait-Until { if (-not (Test-Path $appQueue)) { return $false }; try { $doc = Get-Content $appQueue -Raw | ConvertFrom-Json } catch { return $false }; return (@($doc.jobs).Count -ge 1) } 120 400
-    Start-Sleep -Milliseconds 800
-    Stop-Hard $seeder
-    $seeder = Start-Process -FilePath $ScenariosExe -ArgumentList @('--child-multi', $appQueue, $appFolder, $serverA.Url, '1') -PassThru -WindowStyle Hidden
-    $two = Wait-Until { if (-not (Test-Path $appQueue)) { return $false }; try { $doc = Get-Content $appQueue -Raw | ConvertFrom-Json } catch { return $false }; return (@($doc.jobs).Count -ge 2) } 120 400
-    Start-Sleep -Milliseconds 800
-    Stop-Hard $seeder
-    Log ('seeded: the refusing row=' + $one + ', the slow row=' + $two + ' (the queue now holds ' + $(if (Test-Path $appQueue) { (@((Get-Content $appQueue -Raw | ConvertFrom-Json).jobs)).Count } else { 0 }) + ' rows)')
+    # The refused row first, then the row that will be cut. Each seeder is an engine in its own right, so it starts
+    # downloading the moment the job is added: it is killed as soon as its job is in the queue, which leaves the job
+    # unfinished. The queue file is then read once, as the proof that both rows are in it before the app opens - the
+    # queue is not a count to poll, because the engine moves jobs out of it as soon as it takes them.
+    $seeded = @()
+    foreach ($seedUrl in @($serverB.Url, $serverA.Url)) {
+        $seeder = Start-Process -FilePath $ScenariosExe -ArgumentList @('--child-multi', $appQueue, $appFolder, $seedUrl, '1') -PassThru -WindowStyle Hidden
+        $seen = Wait-Until { if (-not (Test-Path $appQueue)) { return $false }; try { $doc = Get-Content $appQueue -Raw | ConvertFrom-Json } catch { return $false }; return (@($doc.jobs | Where-Object { ('' + $_.Url).Contains($seedUrl) }).Count -ge 1) } 30 150
+        Start-Sleep -Milliseconds 400
+        Stop-Hard $seeder
+        $seeded += $seen
+        Log ('seeded ' + $seedUrl + ': ' + $seen)
+        Start-Sleep -Milliseconds 300
+    }
+    $queued = Get-QueueJobs
+    Log ('the queue holds ' + $queued.Count + ' rows before the app opens: ' + (($queued | ForEach-Object { $_.Url + ' [' + $_.Status + ' ' + $_.Bytes + ']' }) -join ' | '))
+    if ($queued.Count -lt 2) { throw 'the queue does not hold both rows, so the two-row comparison cannot be made' }
+    $refusedIndex = 0
+    $slowIndex = 1
+    if (-not $queued[0].Url.Contains($serverB.Url)) { $refusedIndex = 1; $slowIndex = 0 }
+    Log ('row order in the queue: refused row at ' + $refusedIndex + ', slow row at ' + $slowIndex)
 
     $app = Start-Process -FilePath $exe -PassThru
     $window = Get-AppWindow $app.Id
@@ -262,21 +291,21 @@ try {
     if (-not $both) { throw 'the list did not show both rows, so the two-row comparison cannot be made' }
 
     # Row 0 starts moving, and is cut three seconds in.
-    [void](Press-RowAction $window 1 'resume the slow row')
+    [void](Press-RowAction $window $slowIndex 'resume the slow row')
     Start-Sleep -Seconds 3
-    $atCut = Get-AppBytes 'file?i=0'
+    $atCut = Get-AppBytes $slowFile
     $cutUrl = $serverA.Url
     Stop-Hard $serverA.Process; $serverA = $null
     $dead = -not (Test-PortOpen $cutUrl)
     Log ('cut: ' + $cutUrl + ' dead=' + $dead + '; the slow row held ' + $atCut + ' bytes')
     Start-Sleep -Seconds 4
-    $afterCut = Get-AppBytes 'file?i=0'
-    Log ('four seconds after the cut: ' + $afterCut + ' bytes; row says: ' + (Get-RowWord $window 0))
+    $afterCut = Get-AppBytes $slowFile
+    Log ('four seconds after the cut: ' + $afterCut + ' bytes; row says: ' + (Get-RowWord $window $slowIndex))
 
     # Row 1 is asked to start too, so it can park on the site's refusal.
-    [void](Press-RowAction $window 0 'resume the refused row')
+    [void](Press-RowAction $window $refusedIndex 'resume the refused row')
     Start-Sleep -Seconds 6
-    Log ('the refused row says: ' + (Get-RowWord $window 0) + ' (bytes ' + (Get-AppBytes 'file?i=0') + ' for the slow row)')
+    Log ('the refused row says: ' + (Get-RowWord $window $refusedIndex) + ' (bytes ' + (Get-AppBytes $slowFile) + ' for the slow row)')
     [void](Save-Frame $window (Join-Path $shotDir 'net-01-before-toggle.png'))
 
     # The slow server comes back on the same port, so a row that wakes can actually continue.
@@ -288,8 +317,8 @@ try {
     Log ('adapters to toggle: ' + ($adapters -join ', '))
     foreach ($name in $adapters) { try { Disable-NetAdapter -Name $name -Confirm:$false -ErrorAction Stop } catch { Log ('could not disable ' + $name + ': ' + $_.Exception.Message) } }
     Start-Sleep -Seconds 2
-    $bytesBeforeWake = Get-AppBytes 'file?i=0'
-    $refusedBeforeWake = Get-RowWord $window 0
+    $bytesBeforeWake = Get-AppBytes $slowFile
+    $refusedBeforeWake = Get-RowWord $window $refusedIndex
     foreach ($name in $adapters) { try { Enable-NetAdapter -Name $name -Confirm:$false -ErrorAction Stop } catch { Log ('could not enable ' + $name + ': ' + $_.Exception.Message) } }
     $enabledAt = Get-Date
     Log ('network back at ' + $enabledAt.ToString('HH:mm:ss.fff') + '; slow row ' + $bytesBeforeWake + ' bytes, refused row says: ' + $refusedBeforeWake)
@@ -298,8 +327,8 @@ try {
     $refusedMoved = $false
     for ($i = 1; $i -le 30; $i++) {
         Start-Sleep -Milliseconds 500
-        $now = Get-AppBytes 'file?i=0'
-        $refused = Get-RowWord $window 0
+        $now = Get-AppBytes $slowFile
+        $refused = Get-RowWord $window $refusedIndex
         if ($movedAfter -lt 0 -and $now -gt $bytesBeforeWake) { $movedAfter = [math]::Round(((Get-Date) - $enabledAt).TotalSeconds, 1) }
         if ($refused -match 'قيد التحميل|في الانتظار') { $refusedMoved = $true }
         if ($i % 2 -eq 0) { Log ('+' + [math]::Round(((Get-Date) - $enabledAt).TotalSeconds, 1) + 's after the network came back: slow row ' + $now + ' bytes (fromServer ' + (Get-FromServer $appLog) + '), state "' + (Get-RowWord $window 1) + '", refused row "' + $refused + '"') }
@@ -308,8 +337,8 @@ try {
     Log ('the slow row moved again ' + $movedAfter + ' s after the network came back, from ' + $bytesBeforeWake + ' bytes; the refused row started moving: ' + $refusedMoved)
 
     # The cancel, on a row that is moving again.
-    $beforeCancel = Get-AppBytes 'file?i=0'
-    $menu = Get-MenuItems $window 1
+    $beforeCancel = Get-AppBytes $slowFile
+    $menu = Get-MenuItems $window $slowIndex
     $hasCancel = @($menu.Names | Where-Object { $_ -match '^\s*إلغاء\s*$' }).Count -gt 0
     Log ('cancel: the moving row''s menu offered: ' + ($menu.Names -join ' / ') + ' - «إلغاء» present: ' + $hasCancel)
     $pressed = $false
@@ -319,13 +348,13 @@ try {
         }
     }
     Start-Sleep -Seconds 3
-    $afterCancel = Get-AppBytes 'file?i=0'
+    $afterCancel = Get-AppBytes $slowFile
     [void](Save-Frame $window (Join-Path $shotDir 'net-03-after-cancel.png'))
-    Log ('cancel: pressed=' + $pressed + '; bytes ' + $beforeCancel + ' -> ' + $afterCancel + '; row says: ' + (Get-RowWord $window 0))
+    Log ('cancel: pressed=' + $pressed + '; bytes ' + $beforeCancel + ' -> ' + $afterCancel + '; row says: ' + (Get-RowWord $window $slowIndex))
     if ($pressed) {
-        [void](Press-RowAction $window 1 'resume the cancelled row')
+        [void](Press-RowAction $window $slowIndex 'resume the cancelled row')
         Start-Sleep -Seconds 5
-        Log ('resume after the cancel: ' + (Get-AppBytes 'file?i=0') + ' bytes; row says: ' + (Get-RowWord $window 0))
+        Log ('resume after the cancel: ' + (Get-AppBytes $slowFile) + ' bytes; row says: ' + (Get-RowWord $window $slowIndex))
     }
 
     [void]$results.Add([pscustomobject]@{
@@ -334,8 +363,8 @@ try {
         RefusedRowStartedMoving = $refusedMoved
         CancelInMenu = $hasCancel; CancelPressed = $pressed
         BytesBeforeCancel = $beforeCancel; BytesAfterCancel = $afterCancel
-        BytesAfterResume = $(if ($pressed) { Get-AppBytes 'file?i=0' } else { -1 })
-        SlowRowAtEnd = (Get-RowWord $window 1); RefusedRowAtEnd = (Get-RowWord $window 0)
+        BytesAfterResume = $(if ($pressed) { Get-AppBytes $slowFile } else { -1 })
+        SlowRowAtEnd = (Get-RowWord $window $slowIndex); RefusedRowAtEnd = (Get-RowWord $window $refusedIndex)
     })
 } catch {
     Log ('the network probe threw: ' + $_)
