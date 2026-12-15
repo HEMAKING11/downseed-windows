@@ -1,7 +1,6 @@
 # The row copy that predates the gate, one key per line. This list only shrinks: each entry is a sentence that the
 # critic's table rewrites, and the rewrite takes the line out.
 reason.access_challenge
-reason.all_mirrors_tried
 reason.bad_copy_kept
 reason.bad_copy_lost
 reason.bad_file_stuck
