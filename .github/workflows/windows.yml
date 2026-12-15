@@ -240,6 +240,63 @@ jobs:
             throw "the soak failed (exit $LASTEXITCODE)"
           }
 
+  challenge:
+    # One experiment and nothing around it: does the site's managed challenge hand out a cookie a plain HttpClient on
+    # this machine can use? It runs against the real site - no hosts redirect, no saved answers - and it writes numbers
+    # only: whether the cookie arrived and its length, the status, the body size. Never the cookie's value, never a
+    # body, never an address.
+    if: ${{ inputs.mode == 'challenge' }}
+    runs-on: windows-latest
+    timeout-minutes: 20
+    needs: gates
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Cache NuGet
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Publish app
+        run: dotnet publish src/Downseed.App/Downseed.App.csproj -c Release -r win-x64 -p:Platform=x64 -p:ShotsHarness=true -o publish --nologo
+
+      - name: Is the WebView2 runtime on this runner
+        shell: pwsh
+        run: |
+          $roots = @(
+            "${env:ProgramFiles(x86)}\Microsoft\EdgeWebView\Application",
+            "$env:ProgramFiles\Microsoft\EdgeWebView\Application"
+          )
+          $found = $false
+          foreach ($r in $roots) { if (Test-Path $r) { $found = $true; Write-Host ("webview2 runtime: {0}" -f ((Get-ChildItem $r -Directory | Select-Object -Last 1).Name)) } }
+          if (-not $found) { Write-Host 'webview2 runtime: not found in the usual places' }
+
+      - name: The challenge experiment
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:GITHUB_WORKSPACE 'shots\challenge'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $env:DOWNSEED_DIAG = $dir
+          $exe = (Resolve-Path publish\Downseed.exe).Path
+          $p = Start-Process -FilePath $exe -ArgumentList @('--challenge-probe', $dir, '--lang', 'ar') -PassThru
+          if (-not $p.WaitForExit(180000)) { $p.Kill(); Write-Host 'the challenge probe was killed at 180s' }
+          Write-Host ("exit code: {0}" -f $p.ExitCode)
+          $notes = Join-Path $dir 'challenge-notes.txt'
+          if (Test-Path $notes) { Get-Content $notes | Write-Host } else { Write-Host 'challenge: no notes written' }
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: challenge-probe
+          path: |
+            shots/challenge/challenge-notes.txt
+
   shots:
     # The design stills and nothing else: the app renders itself, so this is the page as it is drawn.
     if: ${{ inputs.mode == 'shots' }}

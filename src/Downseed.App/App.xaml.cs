@@ -63,6 +63,9 @@ public partial class App : Application
 
     /// <summary>A still of the proposed grouped downloads list. A proposal, not a screen.</summary>
     public static bool ShotGroups { get; private set; }
+
+    /// <summary>Where the challenge experiment writes its numbers. Empty unless --challenge-probe was passed.</summary>
+    public static string? ChallengeProbeDir { get; private set; }
     public static string FilmOneUrl { get; private set; } = "";
     /// <summary>Set from the command line: --probe &lt;url&gt; reads one link as a series and as a page and logs every
     /// step, then exits. It exists so a link that works in a browser and not in the app can be answered in one run
@@ -85,6 +88,10 @@ public partial class App : Application
             if (commandLine[i] == "--shots" && i + 1 < commandLine.Length) ShotsDir = commandLine[i + 1];
             if (commandLine[i] == "--chain" && i + 1 < commandLine.Length) ChainUrl = commandLine[i + 1];
             if (commandLine[i] == "--film" && i + 1 < commandLine.Length) FilmDir = commandLine[i + 1];
+            if (commandLine[i] == "--challenge-probe" && i + 1 < commandLine.Length)
+            {
+                ChallengeProbeDir = commandLine[i + 1];
+            }
             if (commandLine[i] == "--shot-groups" && i + 1 < commandLine.Length)
             {
                 ShotGroups = true;

@@ -205,6 +205,21 @@ public sealed partial class ShellView : UserControl
         }
 
 #if DOWNSEED_SHOTS
+        if (App.ChallengeProbeDir is { Length: > 0 } probeDir)
+        {
+            // The experiment, and nothing around it: the app stays open just long enough to answer one question.
+            try
+            {
+                await ChallengeProbe.RunAsync(Root, probeDir, "https://m.myseed.tv/", Diag.Log);
+            }
+            catch (Exception ex)
+            {
+                File.AppendAllText(Path.Combine(probeDir, "challenge-notes.txt"), "probe threw " + ex.GetType().Name + " " + ex.Message + Environment.NewLine);
+            }
+            Application.Current.Exit();
+            return;
+        }
+
         if (App.ShotGroups && App.FilmDir is { Length: > 0 } groupsDir)
         {
             Directory.CreateDirectory(groupsDir);
