@@ -376,11 +376,11 @@ public sealed partial class ShellView : UserControl
             return;
         }
 
-        if (App.ShotPath == "perf" && App.ShotsDir is { Length: > 0 } perfDir)
+        if (App.ShotPath == "perf" && App.ShotsDir is { Length: > 0 } perfOutDir)
         {
             try
             {
-                await PerfMockAsync(perfDir);
+                await PerfMockAsync(perfOutDir);
             }
             catch (Exception ex)
             {
@@ -5069,18 +5069,18 @@ public sealed partial class ShellView : UserControl
         var folder = _settings.Folder;
         for (var i = 0; i < 60; i++)
         {
-            var total = 400_000_000L + (i * 7_000_000L);
-            var done = total * (i % 9) / 10;
+            var mockTotal = 400_000_000L + (i * 7_000_000L);
+            var done = mockTotal * (i % 9) / 10;
             _rows.Add(new DownloadRowVm(new DownloadRow
             {
                 Id = "perf" + i.ToString("00", System.Globalization.CultureInfo.InvariantCulture),
                 Title = _text["downloads.title"] + " " + (i + 1).ToString("00", System.Globalization.CultureInfo.InvariantCulture),
                 Quality = "1080p",
                 State = i % 3 == 0 ? DownloadState.Running : DownloadState.Queued,
-                TotalBytes = total,
+                TotalBytes = mockTotal,
                 BytesDone = done,
                 SizeKnown = true,
-                Progress = (double)done / total,
+                Progress = (double)done / mockTotal,
                 BytesPerSecond = i % 3 == 0 ? 9_000_000 : 0,
                 StatusKey = i % 3 == 0 ? "downloading" : "queued",
                 StatusLine = "",
