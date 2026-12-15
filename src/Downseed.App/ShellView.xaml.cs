@@ -6431,29 +6431,30 @@ public sealed partial class ShellView : UserControl
         try
         {
             var lines = new List<string>();
-            void Walk(DependencyObject node, int depth)
+            lines.Add("items=" + RowsList.Items.Count.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            // The peer tree, not the visual tree. A list's items are peers the ItemsControl's own peer creates, so
+            // CreatePeerForElement on a row container returns nothing even when the row is on screen and reachable - the
+            // first dump walked visuals and reported no row controls at all, which said more about the instrument than
+            // about the app. GetChildren walks what a screen reader actually gets.
+            var root = Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.CreatePeerForElement(RowsList);
+            void Walk(Microsoft.UI.Xaml.Automation.Peers.AutomationPeer peer, int depth)
             {
-                if (depth > 40) return;
-                if (node is UIElement element)
-                {
-                    var peer = Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.CreatePeerForElement(element);
-                    if (peer is not null)
-                    {
-                        var name = Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(element);
-                        lines.Add(depth.ToString(System.Globalization.CultureInfo.InvariantCulture) + " "
-                                  + peer.GetAutomationControlType() + " name='" + (name.Length > 0 ? name : peer.GetName()) + "'"
-                                  + (element.IsHitTestVisible ? "" : " hit-test-off")
-                                  + (peer.IsEnabled() ? "" : " disabled"));
-                    }
-                }
-                var count = VisualTreeHelper.GetChildrenCount(node);
-                for (var i = 0; i < count; i++) Walk(VisualTreeHelper.GetChild(node, i), depth + 1);
+                if (depth > 12 || peer is null) return;
+                string name;
+                try { name = peer.GetName() ?? ""; }
+                catch (Exception) { name = "?"; }
+                lines.Add(depth.ToString(System.Globalization.CultureInfo.InvariantCulture) + " "
+                          + peer.GetAutomationControlType() + " name='" + name + "'"
+                          + (peer.IsEnabled() ? "" : " disabled")
+                          + (peer.IsKeyboardFocusable() ? " focusable" : ""));
+                IList<Microsoft.UI.Xaml.Automation.Peers.AutomationPeer> children;
+                try { children = peer.GetChildren(); }
+                catch (Exception) { return; }
+                if (children is null) return;
+                foreach (var child in children) Walk(child, depth + 1);
             }
-            lines.Add("items=" + RowsList.Items.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)
-                      + " groups=" + (RowsList.ItemsSource is Microsoft.UI.Xaml.Data.ICollectionView view
-                          ? view.CollectionGroups?.Count.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "0"
-                          : "0"));
-            Walk(RowsList, 0);
+            if (root is not null) Walk(root, 0);
+            else lines.Add("no peer for the list");
             File.WriteAllLines(path, lines);
             Diag.Log("shots: automation tree written, " + lines.Count + " element(s)");
         }
