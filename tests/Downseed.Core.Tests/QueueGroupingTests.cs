@@ -61,6 +61,22 @@ public class QueueGroupingTests
     }
 
     [Fact]
+    public void ASizeInTotalBytesCountsAsAKnownSize()
+    {
+        // The engine fills ExpectedSize; a restored or seeded row carries TotalBytes. A group that knows its size in
+        // the other field must still show a bar, or it says "unknown" about a number it has.
+        var text = new Downseed.Copy.Text(Downseed.Copy.UiLanguage.Arabic);
+        DownloadRowVm Total(string id, long total, long done) => new(new DownloadRow
+        {
+            Id = id, Title = id, Quality = "1080p", GroupKey = "series",
+            State = DownloadState.Running, TotalBytes = total, BytesDone = done, SizeKnown = true,
+        }, text);
+
+        var group = Assert.Single(QueueGrouping.Of(new[] { Total("a", 1000, 400), Total("b", 1000, 0) }));
+        Assert.Equal(0.2, group.Progress, 3);
+    }
+
+    [Fact]
     public void ProgressSaysNothingRatherThanZeroWhenNoMemberKnowsItsSize()
     {
         var groups = QueueGrouping.Of(new[] { Row("a", "1", "series", DownloadState.Queued, 0, 0) });

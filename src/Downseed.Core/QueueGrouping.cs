@@ -24,9 +24,13 @@ public sealed class DownloadGroup
     {
         Title = title;
         Members = members;
-        var withSize = members.Where(m => m.Row.ExpectedSize > 0).ToList();
-        var expected = withSize.Sum(m => m.Row.ExpectedSize);
-        var done = withSize.Sum(m => Math.Min(m.Row.BytesDone, m.Row.ExpectedSize));
+        // The size a row knows can be in either field: the engine fills ExpectedSize when a page announced it, and a
+        // row seeded or restored carries TotalBytes. Asking only one of them left a group with a known size showing no
+        // bar at all, which reads as "nobody knows how big this is" when somebody does.
+        static long SizeOf(DownloadRowVm m) => m.Row.ExpectedSize > 0 ? m.Row.ExpectedSize : m.Row.TotalBytes;
+        var withSize = members.Where(m => SizeOf(m) > 0).ToList();
+        var expected = withSize.Sum(SizeOf);
+        var done = withSize.Sum(m => Math.Min(m.Row.BytesDone, SizeOf(m)));
         // No size known yet is not zero percent: it is "not known", and the bar says nothing rather than lying low.
         Progress = expected > 0 ? (double)done / expected : double.NaN;
         BytesDone = members.Sum(m => m.Row.BytesDone);
