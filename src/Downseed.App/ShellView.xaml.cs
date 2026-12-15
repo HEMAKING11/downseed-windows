@@ -259,8 +259,9 @@ public sealed partial class ShellView : UserControl
             Root.Height = 900;
             var host = new Border
             {
-                // Transparent so the window's own backdrop shows through in a still, as it does in the app.
-                Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+                // The same opaque page as the app: a still has to be the thing a person sees, and a transparent host
+                // renders every glyph on it thinner than the app does.
+                Background = (Brush)Application.Current.Resources["AppBackground"],
                 Child = QueueGroupsProposal.Build(_text),
             };
             BrowseHost.Children.Clear();
