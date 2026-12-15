@@ -1,4 +1,4 @@
-﻿using Downseed.Copy;
+using Downseed.Copy;
 using Downseed.Core;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -272,15 +272,41 @@ internal static class HomeHeader
             tiles.Children.Add(tile);
         }
 
-        var line = new TextBlock
+        // The line is drawn as its pieces, not as one string. One string mixing Arabic words with «2.1 GB» and
+        // «12.0 MB/s» is a paragraph the renderer is free to reorder, and it reordered it: the frame read
+        // «GB · 12.0 MB/s · 2:55 · الباقي · 2.1», with the number separated from its unit and the line cut at the end.
+        // Each number and its unit is one element pinned left to right, which is what the downloads page already does
+        // for the same totals - the two screens were reading the same numbers two different ways.
+        var line = new StackPanel
         {
-            Text = text.QueueLine(totals),
-            FontSize = 16,
-            LineHeight = 16,
-            Foreground = (Brush)Application.Current.Resources["TextMuted"],
+            Orientation = Orientation.Horizontal,
             VerticalAlignment = VerticalAlignment.Bottom,
             Margin = new Thickness(0, 0, 0, 6),
         };
+        var pieces = text.QueuePieces(totals);
+        for (var i = 0; i < pieces.Count; i++)
+        {
+            var piece = pieces[i];
+            if (i > 0 && !piece.Glue) line.Children.Add(new TextBlock
+            {
+                Text = "·",
+                FontSize = 16,
+                Foreground = (Brush)Application.Current.Resources["TextMuted"],
+                Margin = new Thickness(6, 0, 6, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+            });
+            line.Children.Add(new TextBlock
+            {
+                Text = piece.Text,
+                FontSize = 16,
+                LineHeight = 16,
+                Foreground = (Brush)Application.Current.Resources["TextMuted"],
+                VerticalAlignment = VerticalAlignment.Center,
+                FlowDirection = piece.Pinned ? FlowDirection.LeftToRight : FlowDirection.RightToLeft,
+                Margin = piece.Glue ? new Thickness(4, 0, 0, 0) : new Thickness(0),
+            });
+        }
+        AutomationProperties.SetName(line, text.QueueLine(totals));
 
         var all = new Button
         {

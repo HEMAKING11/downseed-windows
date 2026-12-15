@@ -336,7 +336,9 @@
                       <ColumnDefinition Width="16" />
                       <ColumnDefinition Width="*" MinWidth="240" />
                       <ColumnDefinition Width="56" />
-                      <ColumnDefinition Width="72" />
+                      <!-- The size column holds «الحجم لسه مش معروف» on a row whose size is not known yet, which is
+                           every new row in the queue. At 72 it read «الحجم ل...». -->
+                      <ColumnDefinition Width="132" />
                       <ColumnDefinition x:Name="BarColumn" Width="*" MinWidth="120" />
                       <ColumnDefinition Width="72" />
                       <!-- The numbers get the width their longest real value needs at the current type scale -
@@ -417,7 +419,11 @@
 
                     <!-- A failed row has no position, so the reason takes the numbers' width. Two lines, not one: the sentence
                          is an instruction, and an instruction cut mid-word cannot be followed. -->
-                    <TextBlock Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" Text="{x:Bind ReasonText, Mode=OneWay}" FontSize="16" LineHeight="16"
+                    <!-- The reason spans the numbers as well as the title: a sentence that says what happened and what to
+                         do next needs the width, and the row's height is fixed by the style system. It was given two
+                         columns and a two-line allowance inside a one-line row, so it was cut mid-word on every row that
+                         had a reason - measured 2026-12-15 at 1024, where the title column is at its floor. -->
+                    <TextBlock Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="5" Text="{x:Bind ReasonText, Mode=OneWay}" FontSize="16" LineHeight="16"
                                MaxLines="2" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
                                ToolTipService.ToolTip="{x:Bind ReasonText, Mode=OneWay}"
                                Visibility="{x:Bind HasReasonRegion, Mode=OneWay, Converter={StaticResource BoolToVis}}"
