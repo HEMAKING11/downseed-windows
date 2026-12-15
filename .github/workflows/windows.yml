@@ -127,6 +127,61 @@ jobs:
         shell: bash
         run: dotnet test tests/Downseed.Site.Tests --nologo
 
+  xaml:
+    # The window's XAML, compiled on the platform it ships to. Every gate here reads that file as text - the a11y gate
+    # with a pattern, the api check compiles only the C# half, and the solution does not hold the App project - so a
+    # XAML file that cannot compile was invisible until a film step wrote zero frames. On 15 Dec 2026 a settings row
+    # went in and the next shots run opened no window at all, with every gate green.
+    #
+    # It runs on every mode, needs nothing but the checkout, and takes about a minute. The second half of the step is
+    # the part that matters: the file is broken on purpose and the build must fail on it, because a gate nobody has
+    # seen fail is not known to be a gate.
+    needs: gates
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Cache NuGet
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: The window's XAML compiles, and a broken one fails this step
+        # A XAML file that does not compile is a window that does not open, and every gate here reads it as text: the
+        # a11y gate parses it with a pattern, the api check compiles the C# half only, and the solution does not hold
+        # the App project. On 15 Dec 2026 a settings row was added to ShellView.xaml and the next shots run opened no
+        # window at all - four film steps wrote zero frames - while every gate was green. It cost a twenty minute run
+        # to learn what a one minute compile says.
+        #
+        # The second half is the point of the step: a gate nobody has seen fail is not known to work, so the file is
+        # broken on purpose, the build must fail on it, and the file is put back. If the broken copy compiles, this
+        # step throws - the gate is not a gate.
+        shell: pwsh
+        run: |
+          $path = 'src/Downseed.App/ShellView.xaml'
+          $original = Get-Content $path -Raw
+          dotnet build src/Downseed.App/Downseed.App.csproj -c Release -p:Platform=x64 -p:WindowsAppSDKSelfContained=false --nologo
+          if ($LASTEXITCODE -ne 0) { throw 'the window does not compile, so it does not open' }
+
+          $broken = $original -replace '(?m)^(\s*<UserControl\s)', '$1ThisPropertyDoesNotExist="1" ', 1
+          if ($broken -eq $original) { throw 'the negative test could not put a fault into the XAML' }
+          try {
+            Set-Content -Path $path -Value $broken -NoNewline
+            dotnet build src/Downseed.App/Downseed.App.csproj -c Release -p:Platform=x64 -p:WindowsAppSDKSelfContained=false --nologo
+            if ($LASTEXITCODE -eq 0) { throw 'a deliberately broken XAML compiled: this gate cannot fail' }
+            Write-Host 'the broken copy failed the build, as it must'
+          }
+          finally {
+            Set-Content -Path $path -Value $original -NoNewline
+          }
+
   engine-tests:
     needs: gates
     # The engine suite on the platform it ships to. It spawns processes and binds loopback, so Windows is where
