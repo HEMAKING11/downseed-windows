@@ -332,7 +332,11 @@ public sealed class CeilingTests
         var done = await WaitFor(manager, row.Id, r => r.State is DownloadState.Done or DownloadState.Failed, 60);
         Assert.Equal(DownloadState.Done, done.State);
         Assert.Equal("cancel_missed", done.ReasonCode);
-        Assert.Contains("الإلغاء وصل بعد ما بدأ حفظ الملف", done.ReasonArabic);
+        Assert.Contains("وصل الإلغاء بعد ما خلص", done.ReasonArabic);
+        // The sentence names the folder the file is in, so the row has to publish it: a sentence that asks for a
+        // folder and gets nothing prints a hole.
+        Assert.True(done.NoteValues.ContainsKey("folder"));
+        Assert.Contains(done.NoteValues["folder"], done.ReasonArabic);
         Assert.True(File.Exists(done.FinalPath), "the finished file was deleted by the late press");
     }
 

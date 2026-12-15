@@ -522,6 +522,9 @@ public sealed partial class Text
             ["tries"] = new((value, _) => value, "raw: a count, printed with Latin digits in both languages"),
             ["hours"] = new((value, _) => value, "raw: a count of hours, printed with Latin digits"),
             ["times"] = new((value, _) => value, "raw: a count of passes, printed with Latin digits"),
+            // The poster cache's own size, in megabytes. The sentence names the unit («ميجا»), so the number needs
+            // nothing done to it - and without this line the settings row printed a brace at a person.
+            ["mb"] = new((value, _) => value, "raw: the sentence names the unit, so the number is printed as it is"),
             ["secs"] = new((value, _) => value, "raw: the sentence already names the unit, so the number needs nothing"),
             ["got"] = new((value, _) => value, "raw: a byte count, printed with Latin digits"),
             ["want"] = new((value, _) => value, "raw: a byte count, printed with Latin digits"),

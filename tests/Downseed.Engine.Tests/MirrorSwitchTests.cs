@@ -141,9 +141,10 @@ public sealed class MirrorSwitchTests
         var row = await manager.AddAsync(new DownloadRequest { PageUrl = Page, Quality = "720p", Title = "film", Folder = folder });
         var ended = await WaitFor(manager, row.Id, r => r.State == DownloadState.Failed, 60);
         Assert.Equal("all_mirrors_tried", ended.ReasonCode);
-        Assert.Contains("1", ended.ReasonArabic);
-        // The count is on the row as a value, not only inside the sentence the engine rendered.
-        Assert.Equal("1", ended.NoteValues["tried"]);
+        // The count left this sentence on 2026-12-15 by the reviewer's table - a raw number cannot be said in Arabic -
+        // so neither the sentence nor the row's values carry one. A number coming back here is the old decision.
+        Assert.Contains("كل النسخ", ended.ReasonArabic);
+        Assert.False(ended.NoteValues.ContainsKey("tried"));
     }
 
     [Fact]

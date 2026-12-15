@@ -68,7 +68,7 @@ public class QualityAnswerEndingTests
     }
 
     [Fact]
-    public async Task A_page_whose_servers_were_all_tried_says_that_and_keeps_the_count()
+    public async Task A_page_whose_servers_were_all_tried_says_that_and_keeps_no_count()
     {
         var (ended, _) = await Run(LinkLookup.MirrorsExhausted("every mirror tried (3 of 3): a.example: no gateway", tried: 3));
 
@@ -76,10 +76,11 @@ public class QualityAnswerEndingTests
         Assert.Equal("all_mirrors_tried", ended.ReasonCode);
         Assert.False(string.IsNullOrEmpty(ended.ReasonArabic));
         Assert.DoesNotContain("{", ended.ReasonArabic);
-        // The count is the page's count, not the hosts this row opened: it opened none, and the walk still asked
-        // three. "(0) servers tried" was the screen disagreeing with its own walk.
-        Assert.Contains("3", ended.ReasonArabic);
-        Assert.DoesNotContain("(0)", ended.ReasonArabic);
+        // The count left the sentence on 2026-12-15, by the reviewer's table: a raw number cannot be said in Arabic
+        // («جرّبنا 3» is wrong at three), and the person does not need it to decide anything. What the row still says
+        // is that every copy was tried and none of them has the file - and it must not put a number back.
+        Assert.Contains("كل النسخ", ended.ReasonArabic);
+        Assert.DoesNotContain("3", ended.ReasonArabic);
     }
 
     [Fact]

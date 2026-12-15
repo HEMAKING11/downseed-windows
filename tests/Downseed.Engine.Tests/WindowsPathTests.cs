@@ -98,7 +98,11 @@ public sealed class WindowsPathTests
         var stopped = await WaitFor(manager, row.Id, r => r.State is DownloadState.Paused or DownloadState.Failed, 30);
 
         Assert.Equal("no_space", stopped.ReasonCode);
-        Assert.Contains("100", stopped.ReasonArabic);
+        // The size left this sentence on 2026-12-15: it said how much to free in a number nobody can act on at a
+        // glance. What it still says is that there is no room - and it says it whole, with no brace and no number.
+        Assert.False(string.IsNullOrEmpty(stopped.ReasonArabic));
+        Assert.DoesNotContain("{", stopped.ReasonArabic);
+        Assert.DoesNotContain("100", stopped.ReasonArabic);
         Assert.Equal(0, stopped.BytesDone);
         Assert.Empty(Directory.GetFiles(folder, "*.part"));
     }

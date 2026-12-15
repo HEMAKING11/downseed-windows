@@ -64,9 +64,10 @@ public sealed class NoteValuesTests
         // The approved sentence for this state names the cause and the folder, so the row publishes both - and the
         // sentence a person reads has no brace left in it. The two belong together: a sentence with a placeholder
         // and no value is a row that shows {why} to somebody.
-        Assert.True(stopped.NoteValues.ContainsKey("why"));
-        Assert.True(stopped.NoteValues.ContainsKey("folder"));
-        Assert.Contains(stopped.NoteValues["why"], stopped.ReasonArabic);
+        // The sentence for this code stopped naming the cause and the folder on 2026-12-15 (the reviewer's table),
+        // so the row stops publishing them: a value with no place in the sentence is a value nothing reads.
+        Assert.False(stopped.NoteValues.ContainsKey("why"));
+        Assert.False(stopped.NoteValues.ContainsKey("folder"));
         Assert.False(string.IsNullOrEmpty(stopped.ReasonArabic));
         Assert.DoesNotContain("{", stopped.ReasonArabic);
     }

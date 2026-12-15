@@ -142,7 +142,8 @@ public sealed class KillAndResumeTests
         var arabic = last.GetProperty("reasonArabic").GetString();
         Assert.False(string.IsNullOrWhiteSpace(arabic));
         Assert.Contains("الملف اللي نزل مش سليم", arabic);
-        Assert.Contains("محفوظة", arabic);
+        Assert.Contains("مش سليم", arabic);
+        Assert.Contains("محفوظ", arabic);
         Assert.DoesNotContain("{", arabic);
 
         // The bytes it had are still on the disk, at the length the server promised.
