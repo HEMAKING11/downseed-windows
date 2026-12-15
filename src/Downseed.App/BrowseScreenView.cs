@@ -609,6 +609,23 @@ public sealed class BrowseScreenView : UserControl
         return null;
     }
 
+    /// <summary>The decode half of the picture cost: how many pictures this screen turned into a bitmap, and how long
+    /// that took in total. Counted here because this is the only place a card's bitmap is made.</summary>
+    private long _bitmapMs;
+    private int _bitmaps;
+
+    /// <summary>The moment the first picture was on a card, once per screen: the number a person feels is the time from
+    /// the rows arriving to the first picture, not to the first empty plate.</summary>
+    private bool _firstPicture;
+    private void MarkFirstPicture()
+    {
+        if (_firstPicture) return;
+        _firstPicture = true;
+        Diag.Moment("first picture drawn pictures=" + _bitmaps + " bitmapMs=" + _bitmapMs);
+        Diag.Log("open: summary firstCard=" + (_firstCardDrawn ? "yes" : "no") + " firstPicture=yes"
+                 + " pictures=" + _bitmaps + " bitmapMs=" + _bitmapMs);
+    }
+
     /// <summary>The one card, drawn by the one place that draws cards.</summary>
     private Button Card(SearchHitRow card, string rowTitle = "")
     {
@@ -708,8 +725,15 @@ public sealed class BrowseScreenView : UserControl
             {
                 DecodePixelWidth = Math.Max(1, (int)Math.Round(holder.ActualWidth > 0 ? holder.ActualWidth : Look.CardWidth)),
             };
+            // The decode is the half of the picture cost that happens on this thread, and until it was measured the
+            // only number anyone had was "six seconds instead of seventeen" with no idea which stage it came from.
+            var bitmapClock = System.Diagnostics.Stopwatch.StartNew();
             using var stream = new MemoryStream(png);
             await bitmap.SetSourceAsync(stream.AsRandomAccessStream());
+            bitmapClock.Stop();
+            _bitmapMs += bitmapClock.ElapsedMilliseconds;
+            _bitmaps++;
+            MarkFirstPicture();
             holder.Child = new Image { Source = bitmap, Stretch = Stretch.UniformToFill };
         }
         catch (Exception ex)

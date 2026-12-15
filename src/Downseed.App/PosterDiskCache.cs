@@ -14,8 +14,9 @@ namespace Downseed.App;
 /// </summary>
 internal static class PosterDiskCache
 {
-    /// <summary>Sixty megabytes: about a thousand posters at the size this app draws, which is several sessions' worth
-    /// of browsing and small enough to sit in a profile without being noticed.</summary>
+    /// <summary>Sixty megabytes. Measured on 15 Dec 2026: sixty-nine pictures came to 14.5 MB, so about 215 KB each at
+    /// the width this app draws - the cap is roughly 280 pictures, several pages of browsing, and small enough to sit in
+    /// a profile without being noticed.</summary>
     private const long CapBytes = 60L * 1024 * 1024;
 
     /// <summary>Where the pictures live. Under the app's own local folder, beside the queue: a cache in a folder
@@ -55,8 +56,16 @@ internal static class PosterDiskCache
             // window is a broken image where a poster should be.
             if (bytes.Length == 0) { TryDelete(path); return null; }
             // Reading it makes it the newest thing in the folder: the trim is by use, not by when it first arrived, or
-            // the pictures a person looks at every day are the first ones evicted.
-            try { File.SetLastWriteTimeUtc(path, DateTime.UtcNow); } catch (Exception) { }
+            // the pictures a person looks at every day are the first ones evicted. The touch is conditional because it
+            // is a metadata write on the read path, before the bytes are handed back: sixty-nine of them in a launch is
+            // sixty-nine writes nobody asked for. An hour is finer than the trim needs and leaves the ordinary launch
+            // with none.
+            try
+            {
+                if (DateTime.UtcNow - File.GetLastWriteTimeUtc(path) > TimeSpan.FromHours(1))
+                    File.SetLastWriteTimeUtc(path, DateTime.UtcNow);
+            }
+            catch (Exception) { }
             Interlocked.Increment(ref _diskHits);
             return bytes;
         }
@@ -68,32 +77,57 @@ internal static class PosterDiskCache
         }
     }
 
-    /// <summary>Keep the bytes for the next launch. Written off the UI thread and never awaited by the caller: the
-    /// picture is on the screen already, and a disk that is slow is not a reason to hold a frame.</summary>
+    /// <summary>
+    /// One writer for the whole folder, fed by a queue.
+    ///
+    /// The first version started a task per picture: a launch with sixty-nine pictures started sixty-nine of them, each
+    /// making a directory, writing a file and moving it, all while the screen was reading those same files and building
+    /// cards. One consumer writing them in turn is the same total work with none of the contention, and the queue is
+    /// bounded so a session cannot grow it without limit.
+    /// </summary>
+    private static readonly System.Threading.Channels.Channel<(string Url, byte[] Bytes)> Queue =
+        System.Threading.Channels.Channel.CreateBounded<(string, byte[])>(new System.Threading.Channels.BoundedChannelOptions(256)
+        {
+            // The picture is already on the screen; a full queue drops the oldest waiting write rather than making the
+            // caller wait for a disk.
+            FullMode = System.Threading.Channels.BoundedChannelFullMode.DropOldest,
+            SingleReader = true,
+        });
+
+    static PosterDiskCache()
+    {
+        _ = Task.Run(async () =>
+        {
+            await foreach (var item in Queue.Reader.ReadAllAsync().ConfigureAwait(false))
+            {
+                try
+                {
+                    Directory.CreateDirectory(Folder);
+                    var path = PathOf(item.Url);
+                    var temp = path + ".tmp";
+                    await File.WriteAllBytesAsync(temp, item.Bytes).ConfigureAwait(false);
+                    File.Move(temp, path, overwrite: true);
+                    Interlocked.Increment(ref _diskWrites);
+                    Interlocked.Add(ref _writtenSinceTrim, item.Bytes.Length);
+                }
+                catch (Exception ex)
+                {
+                    Interlocked.Increment(ref _diskFails);
+                    Diag.Log("poster disk: write failed " + ex.GetType().Name);
+                }
+            }
+        });
+    }
+
+    /// <summary>Keep the bytes for the next launch. Handed to the one writer and never awaited: the picture is on the
+    /// screen already, and a disk that is slow is not a reason to hold a frame.</summary>
     public static void Write(string url, byte[] bytes)
     {
         if (bytes.Length == 0) return;
-        _ = Task.Run(async () =>
-        {
-            try
-            {
-                Directory.CreateDirectory(Folder);
-                var path = PathOf(url);
-                var temp = path + ".tmp";
-                await File.WriteAllBytesAsync(temp, bytes).ConfigureAwait(false);
-                File.Move(temp, path, overwrite: true);
-                Interlocked.Increment(ref _diskWrites);
-                var written = Interlocked.Add(ref _writtenSinceTrim, bytes.Length);
-                // The folder is measured when enough new bytes have landed to matter, not on every write: a stat per
-                // picture is a cost on the picture path for a check that matters once in hundreds.
-                if (written >= 8L * 1024 * 1024) Trim();
-            }
-            catch (Exception ex)
-            {
-                Interlocked.Increment(ref _diskFails);
-                Diag.Log("poster disk: write failed " + ex.GetType().Name);
-            }
-        });
+        Queue.Writer.TryWrite((url, bytes));
+        // The folder is measured when enough new bytes have been queued to matter, not on every write: a stat per
+        // picture is a cost on the picture path for a check that matters once in hundreds.
+        if (Interlocked.Read(ref _writtenSinceTrim) >= 8L * 1024 * 1024) Trim();
     }
 
     /// <summary>The cap, enforced by removing the oldest files until the folder fits. Oldest first is the rule: the
