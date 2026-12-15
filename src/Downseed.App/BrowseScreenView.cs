@@ -284,7 +284,8 @@ public sealed class BrowseScreenView : UserControl
                     left: e.Key == Windows.System.VirtualKey.Left,
                     right: e.Key == Windows.System.VirtualKey.Right,
                     home: e.Key == Windows.System.VirtualKey.Home,
-                    end: e.Key == Windows.System.VirtualKey.End);
+                    end: e.Key == Windows.System.VirtualKey.End,
+                    rightToLeft: card.FlowDirection == FlowDirection.RightToLeft);
                 if (key == ChipKey.None) return;
                 e.Handled = true;
                 var to = ChipNav.Move(at, cards.Count, key);
@@ -345,7 +346,7 @@ public sealed class BrowseScreenView : UserControl
                     ? Windows.UI.Color.FromArgb(255, 38, 43, 51)
                     : Windows.UI.Color.FromArgb(255, 20, 22, 27)),
                 BorderThickness = new Thickness(0, 0, 0, chosen ? 2 : 0),
-                BorderBrush = (Brush)Application.Current.Resources["Accent"],
+                BorderBrush = (Brush)Application.Current.Resources["AccentRim"],
             };
             // The chip is the filter, not the section: a chip inside «احدث الحلقات» that announces the section again says
             // the same words twice and buries the one word that differs between chips.
@@ -364,7 +365,8 @@ public sealed class BrowseScreenView : UserControl
                     left: e.Key == Windows.System.VirtualKey.Left,
                     right: e.Key == Windows.System.VirtualKey.Right,
                     home: e.Key == Windows.System.VirtualKey.Home,
-                    end: e.Key == Windows.System.VirtualKey.End);
+                    end: e.Key == Windows.System.VirtualKey.End,
+                    rightToLeft: chip.FlowDirection == FlowDirection.RightToLeft);
                 if (key == ChipKey.None) return;
                 e.Handled = true;
                 var to = ChipNav.Move(at, chips.Count, key);

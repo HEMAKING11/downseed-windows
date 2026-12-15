@@ -46,7 +46,7 @@ internal static class Look
     {
         var hover = (Brush)Application.Current.Resources["SurfaceHover"];
         var clear = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        var accent = (Brush)Application.Current.Resources["Accent"];
+        var accent = (Brush)Application.Current.Resources["AccentRim"];
         var line = (Brush)Application.Current.Resources["Line"];
         var resting = keepBorder ? line : clear;
         button.Background = clear;
@@ -160,7 +160,7 @@ internal static class Look
 
         var restingEdge = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         var hoverEdge = new SolidColorBrush(Windows.UI.Color.FromArgb(36, 255, 255, 255));
-        var accent = (Brush)Application.Current.Resources["Accent"];
+        var accent = (Brush)Application.Current.Resources["AccentRim"];
         var poster = new Border
         {
             Width = cardWidth,

@@ -56,10 +56,22 @@ public class ChipNavTests
         // Measured 2026-12-15: Down on a chip moved to the next chip, and Down on the last chip wrapped to the first,
         // so a keyboard user could not leave a row of chips by pressing Down. Only left, right, Home and End belong
         // to the row; up and down are the way out of it.
-        Assert.Equal(ChipKey.None, ChipNav.KeyOf(left: false, right: false, home: false, end: false));
+        Assert.Equal(ChipKey.None, ChipNav.KeyOf(left: false, right: false, home: false, end: false, rightToLeft: true));
         // A right-to-left row has its first chip on the right, so Left moves forward through the row.
-        Assert.Equal(ChipKey.Next, ChipNav.KeyOf(left: true, right: false, home: false, end: false));
-        Assert.Equal(ChipKey.Previous, ChipNav.KeyOf(left: false, right: true, home: false, end: false));
+        Assert.Equal(ChipKey.Next, ChipNav.KeyOf(left: true, right: false, home: false, end: false, rightToLeft: true));
+        Assert.Equal(ChipKey.Previous, ChipNav.KeyOf(left: false, right: true, home: false, end: false, rightToLeft: true));
+    }
+
+    [Fact]
+    public void InEnglishTheArrowsAreTheWayRoundThePersonSees()
+    {
+        // Measured 2026-12-15 in the English build: the arrows were inverted, because the rule was written for an
+        // Arabic row and the row is mirrored in English. The direction is the row's, so the same key means the
+        // opposite thing in the other language - which is why it is an argument and not an assumption.
+        Assert.Equal(ChipKey.Next, ChipNav.KeyOf(left: false, right: true, home: false, end: false, rightToLeft: false));
+        Assert.Equal(ChipKey.Previous, ChipNav.KeyOf(left: true, right: false, home: false, end: false, rightToLeft: false));
+        Assert.Equal(ChipKey.First, ChipNav.KeyOf(left: false, right: false, home: true, end: false, rightToLeft: false));
+        Assert.Equal(ChipKey.Last, ChipNav.KeyOf(left: false, right: false, home: false, end: true, rightToLeft: false));
     }
 
     [Fact]

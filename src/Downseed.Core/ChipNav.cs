@@ -56,14 +56,17 @@ public static class ChipNav
     /// last chip of the row wrapped back to the first. Leaving the row is what up and down do, and it is what the
     /// framework already does when the row does not consume the key.
     /// </summary>
-    public static ChipKey KeyOf(bool left, bool right, bool home, bool end)
+    public static ChipKey KeyOf(bool left, bool right, bool home, bool end, bool rightToLeft)
     {
         if (home) return ChipKey.First;
         if (end) return ChipKey.Last;
-        // Right-to-left: the first chip is on the right, so the key that moves toward the left edge is the key that
-        // moves forward through the row.
-        if (left) return ChipKey.Next;
-        if (right) return ChipKey.Previous;
+        // The row's own direction decides which arrow is forward. In Arabic the first chip is on the right, so Left is
+        // the key that moves forward; in English the row is mirrored and Left moves back. The direction is an argument
+        // with no default, because a rule that assumes one direction is a rule that is wrong in the other language.
+        var forward = rightToLeft ? left : right;
+        var backward = rightToLeft ? right : left;
+        if (forward) return ChipKey.Next;
+        if (backward) return ChipKey.Previous;
         return ChipKey.None;
     }
 }

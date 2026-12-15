@@ -86,7 +86,7 @@
                 <!-- A count and a dot, not a colour: how many are waiting, and whether one is moving now.
                      They sit in the label's own line: an overlaid badge had no width to land in inside a 212 item. -->
                 <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                  <Ellipse x:Name="NavDownloadsDot" Width="6" Height="6" Fill="{StaticResource Accent}" Visibility="Collapsed" />
+                  <Ellipse x:Name="NavDownloadsDot" Width="6" Height="6" Fill="{StaticResource AccentRim}" Visibility="Collapsed" />
                   <TextBlock x:Name="NavDownloadsCount" FontSize="11" VerticalAlignment="Center" Foreground="{StaticResource TextMuted}" Visibility="Collapsed" />
                 </StackPanel>
               </StackPanel>
@@ -326,7 +326,7 @@
                     </Grid.ColumnDefinitions>
 
                     <Border Grid.RowSpan="2" x:Name="SelectBar" Grid.Column="0" Width="2" HorizontalAlignment="Left" CornerRadius="2"
-                            Background="{StaticResource Accent}" Visibility="Collapsed" />
+                            Background="{StaticResource AccentRim}" Visibility="Collapsed" />
 
                     <!-- One glyph at the head of the row says failed, paused or waiting before a word is read.
                          Set in code with the row's words, for the same reason: it must not miss an update. -->
@@ -378,7 +378,7 @@
                       <Border Background="{StaticResource TrackFill}" CornerRadius="2" />
                       <ProgressBar IsIndeterminate="True" Height="6" BorderThickness="0" CornerRadius="2"
                                    AutomationProperties.Name="{x:Bind ProgressAutomationName, Mode=OneWay}"
-                                   Foreground="{StaticResource Accent}" Background="Transparent" />
+                                   Foreground="{StaticResource AccentRim}" Background="Transparent" />
                     </Grid>
 
                     <!-- Verifying has no length: a 30% segment slides, so a two-minute check never looks frozen. -->
@@ -387,7 +387,7 @@
                       <Border Background="{StaticResource TrackFill}" CornerRadius="2" />
                       <ProgressBar IsIndeterminate="True" Height="6" BorderThickness="0" CornerRadius="2"
                                    AutomationProperties.Name="{x:Bind ProgressAutomationName, Mode=OneWay}"
-                                   Foreground="{StaticResource Accent}" Background="Transparent" />
+                                   Foreground="{StaticResource AccentRim}" Background="Transparent" />
                     </Grid>
 
                     <!-- A failed row has no position, so the reason takes the numbers' width. Two lines, not one: the sentence
@@ -628,6 +628,7 @@
                     <StackPanel Spacing="4" VerticalAlignment="Center">
                       <TextBlock x:Name="SettingsConnectionsLabel" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
                       <TextBlock x:Name="SettingsConnectionsNote" FontSize="11" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" MaxWidth="520" HorizontalAlignment="Left" />
+                      <TextBlock x:Name="AdvancedWarning" FontSize="11" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" MaxWidth="520" HorizontalAlignment="Left" />
                     </StackPanel>
                     <NumberBox x:Name="ConnectionsBox" AutomationProperties.Name="عدد الاتصالات للملف الواحد" FontFamily="Segoe UI Variable Text, Segoe UI" Minimum="1" Maximum="4" SpinButtonPlacementMode="Compact" Width="150" Grid.Column="1" VerticalAlignment="Center" ValueChanged="AdvancedSetting_Changed" />
                   </Grid>
@@ -661,7 +662,6 @@
 
                   <StackPanel Spacing="6" Padding="0,12,0,16">
                     <TextBlock x:Name="SettingsAppliesNote" FontSize="11" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" MaxWidth="660" HorizontalAlignment="Left" />
-                    <TextBlock x:Name="AdvancedWarning" FontSize="11" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" MaxWidth="660" HorizontalAlignment="Left" />
                     <TextBlock x:Name="SavedNote" FontSize="12" Foreground="{StaticResource TextSecondary}" Visibility="Collapsed" TextWrapping="Wrap" />
                   </StackPanel>
                 </StackPanel>

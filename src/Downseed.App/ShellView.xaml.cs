@@ -965,7 +965,11 @@ public sealed partial class ShellView : UserControl
         AutomationProperties.SetName(RowsList, _text["downloads.title"]);
         AutomationProperties.SetName(FolderLine, _text["folder.open"]);
         AutomationProperties.SetName(QualityBox, _text["quality.more"]);
-        AutomationProperties.SetName(FilesBox, _text["settings.filesAtOnce"]);
+        NameSpinner(FilesBox, _text["settings.filesAtOnce"]);
+        NameSpinner(ConnectionsBox, _text["settings.connections"]);
+        // The list follows the page's own direction. It was the one control on the row that did not: its text sat on the
+        // left and its chevron on the right while the number beside it hugged the right edge.
+        QualityModeBox.FlowDirection = arabic ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
         AutomationProperties.SetName(FolderButton, _text["settings.folder.change"]);
         // The hover text is the same words as the name; both come from the catalogue, or an English
         // window shows Arabic on hover.
@@ -1038,7 +1042,7 @@ public sealed partial class ShellView : UserControl
 
         var accent = (Brush)Application.Current.Resources["AccentSoft"];
         var clear = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        var marker = (Brush)Application.Current.Resources["Accent"];
+        var marker = (Brush)Application.Current.Resources["AccentRim"];
         var feed = browse && _dest is "home" or "trend" or "recently";
         // The selection marker the system asks for: a 2px accent edge on the selected item, so the state is
         // not carried by a fill that measures 1.01:1 against the sidebar.
@@ -1114,18 +1118,20 @@ public sealed partial class ShellView : UserControl
     /// <summary>
     /// The three feed tabs are one tab stop, and the arrows move inside them. Measured 2026-12-15: they were three
     /// stops, so reaching the feed from the search field meant three presses and a keyboard user could not tell the
-    /// strip was one control. Left and right follow what the person sees in a right-to-left strip: the first tab is
-    /// on the right, so Left is the tab after it. Up and down are not taken here - they are the way out of the strip.
+    /// strip was one control. Left and right follow what the person sees, so they are read through the strip's own
+    /// direction: in Arabic the first tab is on the right and Left is the tab after it, and in English the strip is
+    /// mirrored and Left is the tab before it. Up and down are not taken here - they are the way out of the strip.
     /// </summary>
     private void Tab_KeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
     {
         var tabs = new[] { TabHome, TabTrend, TabRecently };
         var at = Array.IndexOf(tabs, sender as Button);
         if (at < 0) return;
+        var rtl = Root.FlowDirection == Microsoft.UI.Xaml.FlowDirection.RightToLeft;
         var to = e.Key switch
         {
-            Windows.System.VirtualKey.Left => (at + 1) % tabs.Length,
-            Windows.System.VirtualKey.Right => (at - 1 + tabs.Length) % tabs.Length,
+            Windows.System.VirtualKey.Left => rtl ? (at + 1) % tabs.Length : (at - 1 + tabs.Length) % tabs.Length,
+            Windows.System.VirtualKey.Right => rtl ? (at - 1 + tabs.Length) % tabs.Length : (at + 1) % tabs.Length,
             Windows.System.VirtualKey.Home => 0,
             Windows.System.VirtualKey.End => tabs.Length - 1,
             _ => -1,
@@ -1159,6 +1165,35 @@ public sealed partial class ShellView : UserControl
         ("films", "https://myseed.tv/movies/"),
         ("series", "https://myseed.tv/series/"),
     };
+
+    /// <summary>
+    /// A number box is a spinner and a text box, and a screen reader meets both. The inner text box had no name of its
+    /// own, so the framework built one out of the element's properties: the label with "Minimum1 Maximum4" welded onto
+    /// it, read out on every focus in an Arabic app. The name is the label and nothing else; the range belongs to the
+    /// spinner's value pattern, which is where a screen reader looks for it.
+    /// </summary>
+    private static void NameSpinner(NumberBox box, string name)
+    {
+        AutomationProperties.SetName(box, name);
+        box.ApplyTemplate();
+        foreach (var node in WalkTree(box))
+            if (node is TextBox input)
+            {
+                AutomationProperties.SetName(input, name);
+                break;
+            }
+    }
+
+    private static IEnumerable<DependencyObject> WalkTree(DependencyObject root)
+    {
+        var count = VisualTreeHelper.GetChildrenCount(root);
+        for (var i = 0; i < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            yield return child;
+            foreach (var deeper in WalkTree(child)) yield return deeper;
+        }
+    }
 
     /// <summary>The name a screen reader would say for whatever has the focus right now, or the element's own name.</summary>
     private string FocusedName()
@@ -1268,7 +1303,7 @@ public sealed partial class ShellView : UserControl
         AutomationProperties.SetName(TabTrend, _text["feed.trend"]);
         AutomationProperties.SetName(TabRecently, _text["feed.recently"]);
         if (!feed) return;
-        var marker = (Brush)Application.Current.Resources["Accent"];
+        var marker = (Brush)Application.Current.Resources["AccentRim"];
         var clear = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         var on = (Brush)Application.Current.Resources["TextPrimary"];
         var off = (Brush)Application.Current.Resources["TextSecondary"];
@@ -3311,7 +3346,7 @@ public sealed partial class ShellView : UserControl
             if (RowsList.ContainerFromItem(_rows[i]) is not ListViewItem container) continue;
             if (container.ContentTemplateRoot is not Border border) continue;
             var selected = container.IsSelected;
-            border.BorderBrush = (Brush)Application.Current.Resources["Accent"];
+            border.BorderBrush = (Brush)Application.Current.Resources["AccentRim"];
             border.BorderThickness = selected ? new Thickness(2) : new Thickness(0);
             border.Margin = selected ? new Thickness(2) : new Thickness(0);
             if (border.Child is Grid grid && FindInGrid(grid, "SelectBar") is Border bar)
@@ -3327,7 +3362,7 @@ public sealed partial class ShellView : UserControl
     {
         if (container.ContentTemplateRoot is not Border border) return;
         if (container.IsSelected) return;
-        border.BorderBrush = (Brush)Application.Current.Resources["Accent"];
+        border.BorderBrush = (Brush)Application.Current.Resources["AccentRim"];
         border.BorderThickness = focused ? new Thickness(2) : new Thickness(0);
         border.Margin = focused ? new Thickness(2) : new Thickness(0);
     }
@@ -4932,6 +4967,17 @@ public sealed partial class ShellView : UserControl
             first.Focus(FocusState.Keyboard);
             await Task.Delay(300);
             await CaptureAsync(Path.Combine(dir, "03-row-focus.png"));
+        }
+
+        // A menu open over a row, in the window, for the pixel measurements: a flyout is the one surface the app draws
+        // over a row, and it has its own material and its own type. Escape closes it without choosing anything.
+        if (_rows.Count > 0 && RowsList.ContainerFromItem(_rows[0]) is ListViewItem menuRow)
+        {
+            ShowRowMenu(_rows[0], menuRow);
+            await Task.Delay(800);
+            await CaptureAsync(Path.Combine(dir, "02b-row-menu.png"));
+            Native.SendEscape();
+            await Task.Delay(300);
         }
 
         _rows.Clear();

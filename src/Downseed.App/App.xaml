@@ -77,14 +77,8 @@
       <!-- A Grid has no FontFamily of its own, so the family is set where text actually is: an implicit style for every
            TextBlock, and the family on each button style. One resource decides both. -->
       <SolidColorBrush x:Key="AppBackground" Color="#0B0C0F" />
-      <LinearGradientBrush x:Key="GlassFill" StartPoint="0,0" EndPoint="0,1">
-        <GradientStop Color="#24FFFFFF" Offset="0" />
-        <GradientStop Color="#0DFFFFFF" Offset="1" />
-      </LinearGradientBrush>
-      <LinearGradientBrush x:Key="GlassEdge" StartPoint="0,0" EndPoint="1,1">
-        <GradientStop Color="#40FFFFFF" Offset="0" />
-        <GradientStop Color="#0AFFFFFF" Offset="1" />
-      </LinearGradientBrush>
+      <!-- No glass tokens: no content surface gets glass in this app. Mica is the frame and Acrylic is dialogs and
+           flyouts; a surface with its own translucency is a third material that nothing asked for. -->
       <!-- The primary button: #DB1616 at the top down to #C80101, with #EF2C2C as a 1px rim on the top edge. White on
            #DB1616 is 5.07 and on #C80101 6.07; the light accent is a rim and never a fill, because white on #EF2C2C is
            4.14 and fails. -->

@@ -94,7 +94,7 @@ internal static class QueueGroupsProposal
         var bar = new Grid { Height = 3, Margin = new Thickness(0, 4, 0, 0) };
         bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Max(0.001, percent), GridUnitType.Star) });
         bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Max(0.001, 1 - percent), GridUnitType.Star) });
-        var fill = new Border { Height = 3, Background = (Brush)Application.Current.Resources["Accent"] };
+        var fill = new Border { Height = 3, Background = (Brush)Application.Current.Resources["AccentRim"] };
         var rest = new Border { Height = 3, Background = (Brush)Application.Current.Resources["TrackEmpty"] };
         Grid.SetColumn(fill, 0);
         Grid.SetColumn(rest, 1);
