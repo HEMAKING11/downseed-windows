@@ -13,6 +13,12 @@ namespace Downseed.Engine.Tests;
 /// The transfer is held to one connection and throttled, so the number has a right answer to be compared against. The
 /// comparison is against the bytes this test watched move, not against the throttle: a runner that cannot keep up
 /// delivers fewer bytes per second, and the row should still say what it delivered.
+///
+/// Known flake, seen once on 2026-12-15: it failed in a full suite run beside ConnectionCountTests and the resume
+/// plan tests, and passed alone twice and in the suite afterwards. Those neighbours open many connections at once and
+/// the shared box then delivers the throttled server fewer bytes than the row is asked to account for, so a run of
+/// this test beside them is not evidence either way. Judge it alone or on the runner, never on a shared box under
+/// another test's load.
 /// </summary>
 /// <remarks>
 /// [known flake] Seen once, 15 Dec 2026, in a run that filtered ConnectionCount and ResumePlan into the same process:
