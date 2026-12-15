@@ -140,7 +140,10 @@ function Get-SheetState($window) {
         foreach ($b in $window.FindAll($TS::Descendants, $cond)) {
             try {
                 if ($b.Current.IsOffscreen) { continue }
-                if ($b.Current.Name -match '\d{3,4}p|ميجا|جيجا|MB|GB|تحميل') { $quality = $b; break }
+                # Not the word «تحميل» on its own: the nav button «التحميلات» matched it and reported a sheet at
+                # 207 ms that was the downloads tab. A quality is a resolution or a size, and nothing else.
+                if ($b.Current.Name -match 'التحميلات|Downloads') { continue }
+                if ($b.Current.Name -match '\d{3,4}p|ميجا|جيجا|\d+(\.\d+)?\s*(MB|GB)') { $quality = $b; break }
             } catch { }
         }
         if ($null -ne $quality) { break }
