@@ -96,7 +96,12 @@ internal sealed class WebViewChallengeSolver : IChallengeSolver
         }
         finally
         {
+            // Closing the control is what ends its browser process. Removing it from the tree only unhooks it from
+            // layout: the CoreWebView2 and the msedgewebview2 processes behind it stay alive until the control is
+            // closed, and a solver that leaves one behind per solve leaves hundreds of megabytes per solve behind.
             _host.Children.Remove(web);
+            try { web.Close(); }
+            catch (Exception ex) { _log("challenge: close failed " + ex.GetType().Name); }
         }
     }
 }

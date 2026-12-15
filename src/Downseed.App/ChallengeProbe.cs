@@ -106,7 +106,9 @@ internal static class ChallengeProbe
             Note("cf_clearance present, value length=" + clearance.Value.Length);
         }
 
+        // The control owns a browser process, and removing it from the tree does not end that process: only Close does.
         host.Children.Remove(web);
+        try { web.Close(); } catch (Exception ex) { Note("close failed " + ex.GetType().Name); }
 
         // The baseline, and it is the half that was missing: what a plain HttpClient gets on this machine with no
         // cookie at all. Without it a run cannot tell "the site did not challenge us" from "we were challenged and the
