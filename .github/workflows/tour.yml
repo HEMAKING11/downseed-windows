@@ -22,19 +22,14 @@ jobs:
       - name: Publish app (self-contained)
         run: dotnet publish src/Downseed.App/Downseed.App.csproj -c Release -r win-x64 -p:Platform=x64 -o publish --nologo
 
-      - name: Walk it as someone who has never seen it
-        shell: pwsh
-        run: |
-          powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File tests\Downseed.Usability\tour4.ps1 -PublishDir publish -OutDir tour-out
-
       - name: A real download from the loopback server, and the Library
         shell: pwsh
         run: |
-          powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File tests\Downseed.Usability\tour4.ps1 -PublishDir publish -OutDir tour4-out
+          powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File tests\Downseed.Usability\tour5.ps1 -PublishDir publish -OutDir tour5-out
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: downseed-tour4
-          path: tour4-out/**
+          name: downseed-tour5
+          path: tour5-out/**
           if-no-files-found: warn
