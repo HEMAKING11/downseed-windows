@@ -8,7 +8,9 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d">
 
-  <Grid x:Name="Root" Background="{StaticResource AppBackground}" AllowDrop="True" DragOver="LinkBar_DragOver" Drop="LinkBar_Drop">
+  <!-- Transparent, not AppBackground: the window's Mica backdrop is painted by the window itself, and an opaque fill on the
+       root covers the whole of it, title bar included, which made the backdrop a feature with no visible effect. -->
+  <Grid x:Name="Root" Background="Transparent" AllowDrop="True" DragOver="LinkBar_DragOver" Drop="LinkBar_Drop">
     <Grid.KeyboardAccelerators>
       <KeyboardAccelerator Key="V" Modifiers="Control" Invoked="PasteAccelerator_Invoked" />
     </Grid.KeyboardAccelerators>
