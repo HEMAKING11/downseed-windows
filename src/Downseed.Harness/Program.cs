@@ -136,11 +136,15 @@ public static class Program
         queueFile = Get(options, "queue", "");
         if (queueFile.Length == 0) queueFile = DownloadManager.DefaultQueueFile();
         var folder = Get(options, "out", DownloadManager.DefaultFolder());
+        // --connections was in the usage line and never read, so every measurement that passed it was really measuring
+        // the policy's own choice of four. Zero, the default, still means "the policy decides".
+        int connections = int.TryParse(Get(options, "connections", "0"), out var c) ? Math.Clamp(c, 0, 8) : 0;
         var settings = new EngineSettings
         {
             Folder = folder,
             FilesAtOnce = 2,
             QueueFile = queueFile,
+            ConnectionsPerFile = connections,
         };
         return new DownloadManager(settings, queueFile);
     }

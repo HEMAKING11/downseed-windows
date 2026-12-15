@@ -17,7 +17,13 @@ internal static class ServeCommand
     public static int Run(Dictionary<string, string> options)
     {
         long bytes = long.TryParse(Get(options, "bytes"), out var b) && b > 0 ? b : 200L * 1024 * 1024;
+        // --rate is per connection, which is how a real host limits a transfer: eight connections each held to 4 MB/s
+        // is eight times the file's speed. --rate-total is the whole server, for the steps that need a transfer to
+        // last a known time rather than a known speed. The comment here used to claim --rate was the whole server;
+        // the code paced each connection separately, so a four-connection download ran at four times the number.
         long rate = long.TryParse(Get(options, "rate"), out var r) && r > 0 ? r : 8L * 1024 * 1024;
+        long rateTotal = long.TryParse(Get(options, "rate-total"), out var rt) && rt > 0 ? rt : 0;
+        var throttle = new Throttle(rateTotal);
         int port = int.TryParse(Get(options, "port"), out var p) && p > 0 ? p : 8099;
         int seconds = int.TryParse(Get(options, "seconds"), out var s) && s > 0 ? s : 900;
         // Cut one connection once, after this many bytes have left the server in total: the real disconnect a person
@@ -28,7 +34,9 @@ internal static class ServeCommand
         var listener = new HttpListener();
         listener.Prefixes.Add($"http://127.0.0.1:{port}/");
         listener.Start();
-        Console.WriteLine($"serve: http://127.0.0.1:{port}/file.bin, {bytes} bytes at {rate} bytes/s, pattern byte i = i % 251"
+        Console.WriteLine($"serve: http://127.0.0.1:{port}/file.bin, {bytes} bytes at {rate} bytes/s per connection"
+            + (rateTotal > 0 ? $" and {rateTotal} bytes/s for the whole server" : "")
+            + ", pattern byte i = i % 251"
             + (cutAfter > 0 ? $", cutting one connection after {cutAfter} bytes" : ""));
         Console.Out.Flush();
 
@@ -40,7 +48,7 @@ internal static class ServeCommand
                 HttpListenerContext context;
                 try { context = await listener.GetContextAsync().ConfigureAwait(false); }
                 catch (Exception) { return; }
-                _ = Task.Run(() => AnswerAsync(context, bytes, rate, cut));
+                _ = Task.Run(() => AnswerAsync(context, bytes, rate, throttle, cut));
             }
         });
 
@@ -83,7 +91,7 @@ internal static class ServeCommand
         }
     }
 
-    private static async Task AnswerAsync(HttpListenerContext context, long bytes, long rate, CutState cut)
+    private static async Task AnswerAsync(HttpListenerContext context, long bytes, long rate, Throttle throttle, CutState cut)
     {
         var response = context.Response;
         try
@@ -133,11 +141,14 @@ internal static class ServeCommand
                     return;
                 }
                 if (allowed < want) return;
-                // Throttle to the rate for the whole server: sleep until the bytes sent are due, so a fast runner
-                // cannot finish the file before the job has had a chance to kill the process.
+                // This connection's own pace, so a fast runner cannot finish the file before the job has had a
+                // chance to kill the process.
                 double due = sent / (double)rate;
                 double behind = due - clock.Elapsed.TotalSeconds;
                 if (behind > 0.005) await Task.Delay(TimeSpan.FromSeconds(behind)).ConfigureAwait(false);
+                // And the server-wide budget, when one was asked for: every connection shares one clock, so the file
+                // arrives at that rate whatever the client does with connections.
+                await throttle.WaitAsync(allowed).ConfigureAwait(false);
             }
             response.Close();
         }
@@ -145,6 +156,26 @@ internal static class ServeCommand
         {
             // A client that was killed mid-body lands here. That is the test working, not a failure of the server.
             try { response.Abort(); } catch (Exception) { }
+        }
+    }
+
+    /// <summary>
+    /// One clock and one byte count for the whole server: a connection waits until the bytes it has sent are due at
+    /// the total rate. Zero means no total budget and every connection is held only to its own rate.
+    /// </summary>
+    private sealed class Throttle
+    {
+        private readonly long _rate;
+        private readonly System.Diagnostics.Stopwatch _clock = System.Diagnostics.Stopwatch.StartNew();
+        private long _sent;
+        public Throttle(long rate) => _rate = rate;
+        public async Task WaitAsync(int bytes)
+        {
+            if (_rate <= 0 || bytes <= 0) return;
+            long total = Interlocked.Add(ref _sent, bytes);
+            double due = total / (double)_rate;
+            double behind = due - _clock.Elapsed.TotalSeconds;
+            if (behind > 0.005) await Task.Delay(TimeSpan.FromSeconds(behind)).ConfigureAwait(false);
         }
     }
 
