@@ -370,6 +370,20 @@ jobs:
           $exe = (Resolve-Path publish\Downseed.exe).Path
           $size = if ('${{ inputs.size }}') { '${{ inputs.size }}' } else { '1366x768' }
           $saved = Join-Path $env:GITHUB_WORKSPACE 'tests/Downseed.Site.Tests/Fixtures'
+          # The saved-answer server is started in an earlier step, and the runner kills what a step leaves behind: it
+          # answered the two probe requests made inside its own step and refused every request the app made afterwards,
+          # which is what "2 handshakes, 2 GETs" for a whole job means. So it is started here, in the step that runs the
+          # app, if it is not already answering - the app must meet the same host and the same TLS it meets in production.
+          $alive = $false
+          try { $null = Invoke-WebRequest -Uri 'https://myseed.tv/main/' -UseBasicParsing -TimeoutSec 5; $alive = $true } catch { $alive = $false }
+          if (-not $alive) {
+            $server = Start-Process -FilePath python -PassThru -RedirectStandardOutput site-server.log -RedirectStandardError site-server.err `
+                -ArgumentList @('-u','tools/site-server.py','--port','443','--fixtures','tests/Downseed.Site.Tests/Fixtures','--cert','site-cert.pem','--key','site-key.pem')
+            Set-Content -Path site-server.pid -Value $server.Id
+            Start-Sleep -Seconds 3
+            try { $null = Invoke-WebRequest -Uri 'https://myseed.tv/main/' -UseBasicParsing -TimeoutSec 5; Write-Host 'saved-answer server: restarted for the app step' }
+            catch { Write-Host 'saved-answer server: still not answering, and the stills will say so' }
+          } else { Write-Host 'saved-answer server: already answering' }
           $p = Start-Process -FilePath $exe -ArgumentList @('--shots', $dir, '--lang', 'ar', '--size', $size, '--saved-answers', $saved) -PassThru
           if (-not $p.WaitForExit(300000)) { $p.Kill(); Write-Host 'the shot run was killed at 300s' }
           Write-Host ("exit code: {0}" -f $p.ExitCode)

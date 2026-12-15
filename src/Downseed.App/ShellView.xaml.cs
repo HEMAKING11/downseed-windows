@@ -986,17 +986,22 @@ public sealed partial class ShellView : UserControl
         AutomationProperties.SetName(FolderButton, _text["settings.folder.change"]);
         NameSpinner(FilesBox, SettingsFilesLabel);
         NameSpinner(ConnectionsBox, SettingsConnectionsLabel);
-        // One column in a wide window sits on the leading edge, which is the right in Arabic and the left in English. It
-        // was sitting on the left in both, so an Arabic page had a strip of content with a field of nothing between it
-        // and the rail it belongs to.
-        SettingsColumn.HorizontalAlignment = arabic ? HorizontalAlignment.Right : HorizontalAlignment.Left;
+        // One column in a wide window sits on the rail side, and the value that puts it there is Left in both languages.
+        //
+        // That reads wrong until the frame is measured: with FlowDirection RightToLeft the layout system mirrors the
+        // horizontal axis, so an element aligned Left is drawn at the visual right. The measurement said alignment=Right,
+        // flow=RightToLeft, columnX=342 inside a 1154 page - and the picture showed the column at x=32, which is exactly
+        // 1154-342-780. The same page's AboutLine is written Left in the markup and is drawn at the visual right, which is
+        // the second witness. So Left is the rail side in Arabic, and Left is the rail side in English too, because there
+        // the rail is on the left.
+        SettingsColumn.HorizontalAlignment = HorizontalAlignment.Left;
         // A sentence lays itself out in its own direction, and a wrapped Arabic line broken by an inherited left-to-right
         // paragraph puts its punctuation at the start of the next line. The three notes under the settings rows own
         // their direction and their alignment for the same reason the column does.
         foreach (var note in new FrameworkElement[] { SettingsConnectionsNote, AdvancedWarning, SettingsAppliesNote })
         {
             note.FlowDirection = arabic ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
-            note.HorizontalAlignment = arabic ? HorizontalAlignment.Right : HorizontalAlignment.Left;
+            note.HorizontalAlignment = HorizontalAlignment.Left;   // the start edge, mirrored by the flow
         }
         FolderButton.Content = _text["settings.folder.change"];
         AutomationProperties.SetName(NavDownloads, _text["nav.downloads"]);
