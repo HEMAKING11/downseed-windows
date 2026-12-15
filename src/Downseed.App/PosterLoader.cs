@@ -40,7 +40,10 @@ public static class PosterLoader
     // while every page request in the app presents one, so the image host was being asked by a client it had never met.
     // It now carries the site's own User-Agent and the same decompression, and the failure line names the transport
     // reason instead of the wrapper, so the next run says which of name resolution, TLS, a proxy or the connection it was.
-    private static readonly HttpClient Http = new(new HttpClientHandler { AutomaticDecompression = System.Net.DecompressionMethods.All })
+    // It is the site's own handler configuration now, not a second one built by hand. A picture and a page go to the
+    // same host through the same TLS, proxy and connection settings; a caller that needs redirects or a cookie jar asks
+    // for them at the one place that builds handlers, so the two cannot drift apart again.
+    private static readonly HttpClient Http = new(Downseed.Site.SiteHttp.NewHandler(followRedirects: true))
     {
         Timeout = TimeSpan.FromSeconds(6),
     };
@@ -78,7 +81,15 @@ public static class PosterLoader
             byte[] bytes;
             try
             {
-                bytes = await Http.GetByteArrayAsync(url).ConfigureAwait(false);
+                using var resp = await Http.GetAsync(url, HttpCompletionOption.ResponseContentRead).ConfigureAwait(false);
+                // Whether the picture arrived from the address it was asked for or from somewhere else: a site that hands
+                // its images to a CDN, and a network that cannot reach that CDN, is an environment answer and not an
+                // app one - and the two have different fixes. A host, never a path.
+                var landed = resp.RequestMessage?.RequestUri?.Host ?? "";
+                if (landed.Length > 0 && !string.Equals(landed, HostOf(url), StringComparison.OrdinalIgnoreCase))
+                    Diag.Log("poster: redirected to host=" + landed + " ms=" + clock.ElapsedMilliseconds);
+                resp.EnsureSuccessStatusCode();
+                bytes = await resp.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
             }
             catch (Exception ex)
             {

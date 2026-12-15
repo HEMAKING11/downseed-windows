@@ -111,6 +111,23 @@ public sealed class SiteHttp : ISiteHttp, IDisposable
     /// </summary>
     public const string DefaultUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
+    /// <summary>
+    /// The one handler configuration for everything that talks to the site, pages and pictures alike.
+    ///
+    /// Two handlers in one process is two sets of TLS, proxy and connection-pool settings, and the difference between
+    /// them is invisible until one of them fails: measured 2026-12-15, every poster fetch failed with a connection error
+    /// to the same host whose pages loaded fine through the page client in the same run. The picture client had been
+    /// built by hand and drifted. A caller that needs a different shape asks for it here instead of building its own.
+    /// </summary>
+    public static HttpClientHandler NewHandler(bool followRedirects, CookieContainer? cookies = null)
+        => new()
+        {
+            AllowAutoRedirect = followRedirects,
+            UseCookies = cookies is not null,
+            CookieContainer = cookies ?? new CookieContainer(),
+            AutomaticDecompression = DecompressionMethods.All,
+        };
+
     public SiteHttp(string userAgent = DefaultUserAgent)
     {
         _userAgent = userAgent;
