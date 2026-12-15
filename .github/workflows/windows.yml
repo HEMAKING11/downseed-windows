@@ -1990,7 +1990,10 @@ jobs:
           $bytes = 209715200
           $rate = 8388608
           $server = Start-Process -FilePath $harness -PassThru -RedirectStandardOutput server.log -RedirectStandardError server.err `
-            -ArgumentList @('serve', '--bytes', "$bytes", '--rate', "$rate", '--port', "$port", '--seconds', '900')
+            # --rate-total, not --rate: --rate is per connection, so four connections ran the 200 MB at four times the
+            # number and the file finished before the kill loop ever saw forty megabytes in the record. The kill is the
+            # measurement here, and it needs the transfer to still be running when it lands.
+            -ArgumentList @('serve', '--bytes', "$bytes", '--rate-total', "$rate", '--port', "$port", '--seconds', '900')
           $ready = $false
           for ($i = 0; $i -lt 60; $i++) {
             Start-Sleep -Milliseconds 500
@@ -2385,7 +2388,7 @@ jobs:
           # The same app, downloading a 200 MB pattern from a server in this job.
           $port = 8099
           $server = Start-Process -FilePath $harness -PassThru -RedirectStandardOutput server.log -RedirectStandardError server.err `
-            -ArgumentList @('serve', '--bytes', '209715200', '--rate', '16777216', '--port', "$port", '--seconds', '600')
+            -ArgumentList @('serve', '--bytes', '209715200', '--rate-total', '16777216', '--port', "$port", '--seconds', '600')
           $ready = $false
           for ($i = 0; $i -lt 40; $i++) {
             Start-Sleep -Milliseconds 500
