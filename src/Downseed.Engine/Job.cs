@@ -138,7 +138,11 @@ internal sealed class Job
     /// The number this row shows: the bytes it actually holds, as of the last write or recount. It can go backwards
     /// only where the bytes did - a part cut short, restarted or deleted - and that is the truth, not a wobble.
     /// </summary>
-    public long BytesShown => _bytesDone;
+    public long BytesShown => Stalled && StalledAt > 0 ? StalledAt : _bytesDone;
+
+    /// <summary>The number the row held when the server went quiet, so a draining buffer cannot keep it climbing while
+    /// the row says the connection is stopped. Zero when nothing is stalled.</summary>
+    public long StalledAt { get; set; }
 
     /// <summary>
     /// Gives up the bytes this row claims, for the one kind of path that really does: the part is deleted, cut

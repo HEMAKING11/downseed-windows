@@ -464,7 +464,7 @@ public class RowThreeStatesTests
             TotalBytes = 1000, BytesDone = 500, Progress = 0.5, StatusKey = "downloading", Stalled = true, CanPause = true, CanCancel = true,
         }, new Text(UiLanguage.Arabic));
         Assert.True(stalled.IsStalled);
-        Assert.Equal("الاتصال واقف", stalled.StateWord);
+        Assert.Equal("الاتصال واقف، بيحاول تاني", stalled.StateWord);
     }
 
     [Fact]

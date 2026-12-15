@@ -1678,6 +1678,7 @@ public sealed class DownloadManager : IDownloadEngine
                 // republishes is a row that keeps saying «الاتصال واقف» after the connection came back, which is
                 // worse than never saying it at all.
                 job.Stalled = false;
+                job.StalledAt = 0;
                 Notify(job);
             }
         }
@@ -1686,6 +1687,9 @@ public sealed class DownloadManager : IDownloadEngine
             // The connection is held and has sent nothing: a state, not a stop. The moment a byte lands the
             // row goes back to downloading.
             job.Stalled = true;
+            // The number stops where it was when the server went quiet. A buffer still draining keeps writing, and a
+            // row that keeps climbing while its own sentence says the connection is stopped is two claims at once.
+            job.StalledAt = job.BytesDone;
             Notify(job);
         }
     }
@@ -2956,6 +2960,12 @@ public sealed class DownloadManager : IDownloadEngine
             }
             if (n <= 0) break;
             fromBody += n;
+            // What the server sent, counted where it arrives. The stall clock reads this and not the disk: a buffer
+            // that keeps draining after the connection is cut still writes, and a clock that counted writes would
+            // reset on every one of them - which is how a row showed a number climbing for thirty seconds over a
+            // socket that had already gone.
+            job.CountFromServer(n);
+            job.LastByteAt = Now();
             if (skipInBody > 0)
             {
                 long gone = Math.Min(skipInBody, n);
@@ -2965,7 +2975,6 @@ public sealed class DownloadManager : IDownloadEngine
                 pos += n - gone;
                 job.BytesDone = pos;
                 MarkHealed(job);
-                job.LastByteAt = Now();
                 job.WaitingFirstByte = false;
                 await _limiter.TakeAsync(n - (int)gone, ct).ConfigureAwait(false);
                 continue;
@@ -2974,7 +2983,6 @@ public sealed class DownloadManager : IDownloadEngine
             pos += n;
             job.BytesDone = pos;
             MarkHealed(job);
-            job.LastByteAt = Now();
             job.WaitingFirstByte = false;
             await _limiter.TakeAsync(n, ct).ConfigureAwait(false);
         }
