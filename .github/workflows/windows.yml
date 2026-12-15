@@ -434,6 +434,29 @@ jobs:
           $probe = & ffprobe -v error -count_frames -select_streams v:0 -show_entries stream=nb_read_frames,duration,width,height -of csv=p=0 $mp4 2>$null
           Write-Host ("chips film: {0} bytes, {1}" -f (Get-Item $mp4).Length, $probe)
 
+      - name: The grouped downloads list, as a proposal
+        # A still for a decision, not a screen: the grouping is not wired, and the notes file says so.
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:GITHUB_WORKSPACE 'shots\groups'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $exe = (Resolve-Path publish\Downseed.exe).Path
+          $p = Start-Process -FilePath $exe -ArgumentList @('--shot-groups', $dir, '--lang', 'ar') -PassThru
+          if (-not $p.WaitForExit(120000)) { $p.Kill(); Write-Host 'the groups still was killed at 120s' }
+          $png = Join-Path $dir 'queue-groups-proposal.png'
+          if (Test-Path $png) { Write-Host ("groups still: {0} bytes" -f (Get-Item $png).Length) } else { Write-Host 'groups still: nothing written' }
+          $notes = Join-Path $dir 'groups-notes.txt'
+          if (Test-Path $notes) { Get-Content $notes | Write-Host }
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: queue-groups
+          path: |
+            shots/groups/queue-groups-proposal.png
+            shots/groups/groups-notes.txt
+
       - name: The home film - the hero, his panel and the first row, at 1366x900
         # The home is a composition, and a composition is not reviewed from a log line. The frames are the whole window
         # at a size that holds the hero and one whole row of cards without a scroll.

@@ -194,6 +194,29 @@ public sealed partial class ShellView : UserControl
         }
 
 #if DOWNSEED_SHOTS
+        if (App.ShotGroups && App.FilmDir is { Length: > 0 } groupsDir)
+        {
+            Directory.CreateDirectory(groupsDir);
+            SizeWindow();
+            await Task.Delay(600);
+            Root.Width = 1366;
+            Root.Height = 900;
+            var host = new Border
+            {
+                Background = (Brush)Application.Current.Resources["AppBackground"],
+                Child = QueueGroupsProposal.Build(_text),
+            };
+            BrowseHost.Children.Clear();
+            BrowseHost.Children.Add(host);
+            ShowPage("browse");
+            await Task.Delay(800);
+            await CaptureAsync(Path.Combine(groupsDir, "queue-groups-proposal.png"), 400);
+            File.AppendAllText(Path.Combine(groupsDir, "groups-notes.txt"),
+                "queue-groups-proposal.png 1366x900 - a proposal, not a screen: nothing here is wired, and it is built only under the shots harness" + Environment.NewLine);
+            Application.Current.Exit();
+            return;
+        }
+
         if (App.FilmHome && App.FilmDir is { Length: > 0 } homeDir)
         {
             try
