@@ -1170,6 +1170,9 @@ public sealed partial class ShellView : UserControl
     }
 
     /// <summary>Shows one destination: its own pane, its own view, and the feed's tabs only where they belong.</summary>
+    /// <summary>Which browse load is the current one. A load that finishes after another was started paints nothing.</summary>
+    private int _browseGeneration;
+
     private void ShowBrowse(string dest)
     {
         _dest = dest;
@@ -1250,13 +1253,24 @@ public sealed partial class ShellView : UserControl
     /// <summary>Loads one browse address into the destination being shown. A row's "more" and the page's land here.</summary>
     private async Task OpenBrowseAsync(string url)
     {
-        var (pane, view) = ScreenFor(_dest);
+        // A load belongs to the destination it was started for, and to the moment it was started. The home's page takes
+        // seconds to arrive, and the tail of that load used to run after the person had moved on - the header, the back
+        // button and the focus were all put on a page that was no longer showing, and a navigation that landed late took
+        // the screen back from the queue. The generation makes a stale load paint nothing at all.
+        var dest = _dest;
+        var generation = ++_browseGeneration;
+        var (pane, view) = ScreenFor(dest);
         ShowPage("browse");
         await pane.LoadAsync(url);
+        if (generation != _browseGeneration || _dest != dest)
+        {
+            Diag.Log("browse: a load for " + dest + " finished after the person moved; it paints nothing");
+            return;
+        }
         // The home is the one destination with a top of its own: the hero over his own panel. The feed underneath is
         // the same feed every other destination gets.
-        view.ShowBack(_dest != "home");
-        if (_dest == "home") view.SetHeader(HomeHeader.Build(
+        view.ShowBack(dest != "home");
+        if (dest == "home") view.SetHeader(HomeHeader.Build(
             _text,
             pane.Rows,
             _rows.ToList(),
