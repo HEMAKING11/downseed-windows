@@ -25,7 +25,13 @@ internal static class HomeHeader
     /// Builds the whole top: hero over his panel, 24 apart. Returns null when there is nothing to put in it, so the
     /// home can be a plain feed rather than an empty banner over an empty strip.
     /// </summary>
-    public static UIElement? Build(
+    /// <summary>
+    /// The pieces of the top, kept apart as well as put together: the shell only needs <see cref="Root"/>, and a film
+    /// needs the hero itself and the dots so it can press one and photograph what moved.
+    /// </summary>
+    internal sealed record Top(UIElement Root, UIElement? Hero, UIElement? Own, IReadOnlyList<Button> Dots);
+
+    public static Top? Build(
         Text text,
         IReadOnlyList<BrowseRowView> rows,
         IReadOnlyList<DownloadRowVm> mine,
@@ -43,10 +49,15 @@ internal static class HomeHeader
         if (slides.Count == 0 && own.Count == 0) return null;
 
         var stack = new StackPanel { Spacing = 24 };
-        if (slides.Count > 0) stack.Children.Add(Hero(text, slides, open, loadPoster));
-        if (own.Count > 0 || totals.Active > 0 || totals.Waiting > 0)
-            stack.Children.Add(Own(text, own, totals, allDownloads));
-        return stack;
+        UIElement? hero = null;
+        var dots = new List<Button>();
+        if (slides.Count > 0) stack.Children.Add(hero = Hero(text, slides, open, loadPoster, dots));
+        // The panel is always there, even with nothing in it: it is where his things live, and a surface that appears
+        // only once he has something is a surface he never learns about. With nothing in it, it says so in the
+        // catalogue's own words for an empty downloads screen.
+        var panel = Own(text, own, totals, allDownloads);
+        stack.Children.Add(panel);
+        return new Top(stack, hero, panel, dots);
     }
 
     /// <summary>
@@ -55,7 +66,7 @@ internal static class HomeHeader
     /// keyboard is inside it - an auto-advancing thing on a desktop is a thing people resent - and it carries two
     /// buttons that move it by hand, so nothing here moves that the person cannot also move.
     /// </summary>
-    private static UIElement Hero(Text text, IReadOnlyList<SearchHitRow> slides, Action<string> open, Action<Border, string> loadPoster)
+    private static UIElement Hero(Text text, IReadOnlyList<SearchHitRow> slides, Action<string> open, Action<Border, string> loadPoster, List<Button> dotsOut)
     {
         var backdrop = new Border { CornerRadius = new CornerRadius(16) };
         var poster = new Border
@@ -153,6 +164,7 @@ internal static class HomeHeader
             AutomationProperties.SetName(dot, slides[i].Title);
             dot.Click += (_, _) => { at = index; Paint(); };
             dotsList.Add(dot);
+            dotsOut.Add(dot);
             dots.Children.Add(dot);
         }
 
@@ -212,6 +224,16 @@ internal static class HomeHeader
     private static UIElement Own(Text text, IReadOnlyList<DownloadRowVm> mine, QueueTotals totals, Action allDownloads)
     {
         var tiles = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, VerticalAlignment = VerticalAlignment.Center };
+        if (mine.Count == 0)
+            tiles.Children.Add(new TextBlock
+            {
+                Text = text["downloads.empty.title"],
+                FontSize = 13,
+                LineHeight = 18,
+                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                Foreground = (Brush)Application.Current.Resources["TextSecondary"],
+                VerticalAlignment = VerticalAlignment.Center,
+            });
         foreach (var row in mine)
         {
             var plate = new Border

@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.UI.Xaml.Media.Imaging;
 
 namespace Downseed.App;
@@ -115,6 +116,13 @@ public sealed class BrowseScreenView : UserControl
         _rows.Children.Clear();
         _rowBlocks.Clear();
         _cards.Clear();
+        // Nothing yet and a read in flight is not an empty feed: the screen fills with the shape of what is coming, so
+        // the page does not jump from nothing to everything when the answer lands.
+        if (_pane.Rows.Count == 0 && _pane.Busy)
+        {
+            _rows.Children.Add(Skeleton());
+            return;
+        }
         foreach (var row in _pane.Rows)
         {
             var block = Row(row);
@@ -122,6 +130,47 @@ public sealed class BrowseScreenView : UserControl
             _rows.Children.Add(block);
         }
         FitCards();
+    }
+
+    /// <summary>
+    /// The loading state, in the card's own geometry: six plates 174x261 at radius 12, and one sweep that crosses all of
+    /// them together in one direction, 1.4s a turn. One sweep and not a pulse per card, because six things breathing
+    /// out of step reads as six things loading separately.
+    /// </summary>
+    private UIElement Skeleton()
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Look.CardGap };
+        var block = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 35, 38, 46));
+        var count = 6;
+        for (var i = 0; i < count; i++)
+            row.Children.Add(new Border { Width = Look.CardWidth, Height = Look.PosterHeight, CornerRadius = new CornerRadius(Look.CardRadius), Background = block });
+
+        var shine = new LinearGradientBrush
+        {
+            StartPoint = new Windows.Foundation.Point(0, 0),
+            EndPoint = new Windows.Foundation.Point(1, 0),
+        };
+        shine.GradientStops.Add(new GradientStop { Offset = 0, Color = Windows.UI.Color.FromArgb(0, 255, 255, 255) });
+        shine.GradientStops.Add(new GradientStop { Offset = 0.5, Color = Windows.UI.Color.FromArgb(18, 255, 255, 255) });
+        shine.GradientStops.Add(new GradientStop { Offset = 1, Color = Windows.UI.Color.FromArgb(0, 255, 255, 255) });
+
+        var band = new Border { Width = 260, Height = Look.PosterHeight, Background = shine, HorizontalAlignment = HorizontalAlignment.Left };
+        var move = new TranslateTransform { X = -260 };
+        band.RenderTransform = move;
+
+        var host = new Grid { HorizontalAlignment = HorizontalAlignment.Left };
+        host.Children.Add(row);
+        host.Children.Add(band);
+
+        var width = count * Look.CardWidth + (count - 1) * Look.CardGap;
+        var sweep = new Storyboard { RepeatBehavior = RepeatBehavior.Forever };
+        var anim = new DoubleAnimation { From = -260, To = width, Duration = new Duration(TimeSpan.FromSeconds(1.4)), EnableDependentAnimation = true };
+        Storyboard.SetTarget(anim, move);
+        Storyboard.SetTargetProperty(anim, "X");
+        sweep.Children.Add(anim);
+        host.Loaded += (_, _) => sweep.Begin();
+        AutomationProperties.SetName(host, _text["downloads.title"].Length > 0 ? "" : "");
+        return host;
     }
 
     /// <summary>Puts a block above the feed's first row, or removes it. Used by the home for its hero and its panel.</summary>

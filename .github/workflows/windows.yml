@@ -434,6 +434,40 @@ jobs:
           $probe = & ffprobe -v error -count_frames -select_streams v:0 -show_entries stream=nb_read_frames,duration,width,height -of csv=p=0 $mp4 2>$null
           Write-Host ("chips film: {0} bytes, {1}" -f (Get-Item $mp4).Length, $probe)
 
+      - name: The home film - the hero, his panel and the first row, at 1366x900
+        # The home is a composition, and a composition is not reviewed from a log line. The frames are the whole window
+        # at a size that holds the hero and one whole row of cards without a scroll.
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:GITHUB_WORKSPACE 'shots\homefilm'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $exe = (Resolve-Path publish\Downseed.exe).Path
+          $saved = Join-Path $env:GITHUB_WORKSPACE 'tests/Downseed.Site.Tests/Fixtures'
+          $p = Start-Process -FilePath $exe -ArgumentList @('--film-home', $dir, '--lang', 'ar', '--saved-answers', $saved) -PassThru
+          if (-not $p.WaitForExit(180000)) { $p.Kill(); Write-Host 'the home film was killed at 180s' }
+          $frames = (Get-ChildItem $dir -Filter 'f*.png').Count
+          Write-Host ("home film frames: {0}" -f $frames)
+          $notes = Join-Path $dir 'film-notes.txt'
+          if (Test-Path $notes) { Get-Content $notes | Write-Host } else { Write-Host 'home film: no notes written' }
+          if ($frames -lt 6) { throw ("the home film wrote only {0} frames" -f $frames) }
+          $ff = Get-Command ffmpeg -ErrorAction SilentlyContinue
+          if (-not $ff) { throw 'ffmpeg is not on this runner' }
+          $mp4 = Join-Path $env:GITHUB_WORKSPACE 'shots\home-film.mp4'
+          & ffmpeg -y -framerate 1 -i (Join-Path $dir 'f%03d.png') -c:v libx264 -pix_fmt yuv420p -vf "scale=trunc(iw/2)*2:trunc(ih/2)*2" $mp4 2>&1 | Select-Object -Last 2 | Write-Host
+          $probe = & ffprobe -v error -count_frames -select_streams v:0 -show_entries stream=nb_read_frames,duration,width,height -of csv=p=0 $mp4 2>$null
+          Write-Host ("home film: {0} bytes, {1}" -f (Get-Item $mp4).Length, $probe)
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: home-film
+          path: |
+            shots/home-film.mp4
+            shots/homefilm/film-notes.txt
+            shots/homefilm/home-1366.png
+            shots/homefilm/row-1366.png
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:

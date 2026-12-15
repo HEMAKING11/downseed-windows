@@ -194,6 +194,20 @@ public sealed partial class ShellView : UserControl
         }
 
 #if DOWNSEED_SHOTS
+        if (App.FilmHome && App.FilmDir is { Length: > 0 } homeDir)
+        {
+            try
+            {
+                await FilmHomeAsync(homeDir);
+            }
+            catch (Exception ex)
+            {
+                File.AppendAllText(Path.Combine(homeDir, "film-notes.txt"), "home film failed " + ex.GetType().Name + " " + ex.Message + Environment.NewLine);
+                Application.Current.Exit();
+            }
+            return;
+        }
+
         if (App.FilmChips && App.FilmDir is { Length: > 0 } chipsDir)
         {
             try
@@ -992,7 +1006,7 @@ public sealed partial class ShellView : UserControl
             QueueMath.Of(_rows.Select(r => r.Row)),
             target => _ = OpenBrowseCardAsync(target),
             () => ShowPage("downloads"),
-            view.LoadPosterInto));
+            view.LoadPosterInto)?.Root);
         view.FocusFirst();
     }
 
@@ -4769,6 +4783,100 @@ public sealed partial class ShellView : UserControl
     /// before. The press is the keyboard's - the pointer never reaches the window on this runner - and the frames are
     /// the drawn row, so the titles are big enough to read on a phone and the change happens while the film runs.
     /// </summary>
+    /// <summary>
+    /// The home, filmed and photographed: the hero with its own title and its one red press, a dot pressed so the hero
+    /// moves by hand, his own panel, and the feed's cards with their titles inside the posters.
+    ///
+    /// It is shot at 1366x900 rather than the tall frame the feed stills use, because the thing being photographed is
+    /// the top of the page: the hero and at least one whole row of cards have to be in the frame without a scroll, and
+    /// the size that shows them is the size to photograph.
+    /// </summary>
+    private async Task FilmHomeAsync(string dir)
+    {
+        Directory.CreateDirectory(dir);
+        var notes = Path.Combine(dir, "film-notes.txt");
+        var frame = 0;
+        async Task Frame(string what)
+        {
+            await CaptureAsync(Path.Combine(dir, "f" + (++frame).ToString("000") + ".png"), 200);
+            File.AppendAllText(notes, frame.ToString("000") + " " + what + Environment.NewLine);
+        }
+
+        SizeWindow();
+        await Task.Delay(700);
+        Root.Width = 1366;
+        Root.Height = 900;
+        await Task.Delay(400);
+
+        var savedDir = App.SavedAnswers ?? "";
+        if (savedDir.Length == 0 || !Directory.Exists(savedDir))
+        {
+            File.AppendAllText(notes, "no saved answers on disk, so there is nothing to film" + Environment.NewLine);
+            Application.Current.Exit();
+            return;
+        }
+        var pane = new BrowsePane(new SavedAnswerWorkflow(
+            new Downseed.Site.SiteWorkflow(_site, _series, new Downseed.Site.SearchClient()), savedDir));
+        var view = new BrowseScreenView(pane, _text);
+        BrowseHost.Children.Clear();
+        BrowseHost.Children.Add(view);
+        ShowPage("browse");
+        await pane.LoadAsync(UrlOf("home"));
+        await Task.Delay(1500);
+
+        var top = HomeHeader.Build(
+            _text, pane.Rows, _rows.ToList(), QueueMath.Of(_rows.Select(r => r.Row)),
+            target => _ = OpenBrowseCardAsync(target),
+            () => ShowPage("downloads"),
+            view.LoadPosterInto);
+        view.SetHeader(top?.Root);
+        await Task.Delay(1200);
+        File.AppendAllText(notes, "window=1366x900 rows=" + pane.Rows.Count + " dots=" + (top?.Dots.Count ?? 0)
+            + " panel=" + (top?.Own is not null) + " hero=" + (top?.Hero is not null) + Environment.NewLine);
+
+        await Frame("home: the hero, his panel, the first row of cards");
+        await Frame("home held");
+        await Frame("home held");
+
+        // The stills the parent asked for, at the size he asked for.
+        await CaptureAsync(Path.Combine(dir, "home-1366.png"), 0);
+        var firstRow = pane.Rows.FirstOrDefault(r => r.Rows.Count > 0);
+        if (firstRow is not null && view.RowElement(firstRow.Title) is { } rowElement)
+        {
+            await CaptureElementAsync(rowElement, Path.Combine(dir, "row-1366.png"));
+            File.AppendAllText(notes, "row still: " + firstRow.Title + " cards=" + firstRow.Rows.Count + Environment.NewLine);
+        }
+        else
+        {
+            File.AppendAllText(notes, "row still: no row with cards to photograph" + Environment.NewLine);
+        }
+
+        // By hand: one dot, pressed the way a person presses it, and the hero is a different title a moment later.
+        if (top is { Dots.Count: > 1 })
+        {
+            var moved = "no peer";
+            try
+            {
+                if (FrameworkElementAutomationPeer.CreatePeerForElement(top.Dots[1]) is Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider press)
+                {
+                    press.Invoke();
+                    moved = "pressed";
+                }
+            }
+            catch (Exception ex)
+            {
+                moved = "peer refused: " + ex.GetType().Name;
+            }
+            File.AppendAllText(notes, "dot 2 " + moved + Environment.NewLine);
+            await Task.Delay(900);
+            await Frame("after pressing the second dot: the hero moved by hand");
+            await Frame("held");
+            await Frame("held");
+        }
+        File.AppendAllText(notes, "no poster bytes on this host: the hero's artwork and every card's poster are the mark glyph" + Environment.NewLine);
+        Application.Current.Exit();
+    }
+
     private async Task FilmChipsAsync(string dir)
     {
         Directory.CreateDirectory(dir);
