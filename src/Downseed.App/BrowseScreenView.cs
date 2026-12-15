@@ -26,7 +26,7 @@ public sealed class BrowseScreenView : UserControl
     private readonly BrowsePane _pane;
     private readonly TextBlock _title = new() { FontSize = 20, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold };
     private readonly TextBlock _line = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
-    private readonly StackPanel _rows = new() { Spacing = 22 };
+    private readonly StackPanel _rows = new() { Spacing = 24 };
     // The home's hero and his own panel live above the first row. The view owns where they sit, the shell owns what
     // they say, so the feed's own rendering stays one function.
     private UIElement? _header;
@@ -67,12 +67,12 @@ public sealed class BrowseScreenView : UserControl
 
     private Grid Build()
     {
-        var root = new Grid { RowSpacing = 10 };
+        var root = new Grid { RowSpacing = 12 };
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
 
-        var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center };
+        var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, VerticalAlignment = VerticalAlignment.Center };
         _back.Style = (Style)Application.Current.Resources["QuietButton"];
         _back.Click += (_, _) => Closed?.Invoke(this, EventArgs.Empty);
         _title.Foreground = (Brush)Application.Current.Resources["TextPrimary"];
@@ -149,7 +149,7 @@ public sealed class BrowseScreenView : UserControl
     /// </summary>
     private UIElement Row(Downseed.Core.BrowseRowView row)
     {
-        var block = new StackPanel { Spacing = 10 };
+        var block = new StackPanel { Spacing = 12 };
 
         var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
         head.Children.Add(new TextBlock
@@ -230,7 +230,7 @@ public sealed class BrowseScreenView : UserControl
     private UIElement? Chips(Downseed.Core.BrowseRowView row)
     {
         if (row.Choices.Count == 0) return null;
-        var strip = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        var strip = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         var chosenFlags = row.Choices
             .Select(c => row.ChosenLabel.Length > 0 ? c.Label == row.ChosenLabel : c.Selected)
             .ToList();

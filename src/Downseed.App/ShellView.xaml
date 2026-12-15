@@ -75,7 +75,7 @@
                 <TextBlock x:Name="NavDownloadsText" FontSize="13" VerticalAlignment="Center" />
                 <!-- A count and a dot, not a colour: how many are waiting, and whether one is moving now.
                      They sit in the label's own line: an overlaid badge had no width to land in inside a 212 item. -->
-                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                   <Ellipse x:Name="NavDownloadsDot" Width="6" Height="6" Fill="{StaticResource Accent}" Visibility="Collapsed" />
                   <TextBlock x:Name="NavDownloadsCount" FontSize="11" VerticalAlignment="Center" Foreground="{StaticResource TextMuted}" Visibility="Collapsed" />
                 </StackPanel>

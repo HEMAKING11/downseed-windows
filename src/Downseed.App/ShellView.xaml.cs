@@ -1592,7 +1592,7 @@ public sealed partial class ShellView : UserControl
             Title = _text["quality.title"],
             Content = new StackPanel
             {
-                Spacing = 10,
+                Spacing = 12,
                 Children =
                 {
                     new TextBlock { Text = result.Title, FontSize = 12, Foreground = (Brush)Application.Current.Resources["TextSecondary"], TextWrapping = TextWrapping.Wrap },

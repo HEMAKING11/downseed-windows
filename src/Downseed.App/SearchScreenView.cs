@@ -26,7 +26,7 @@ public sealed class SearchScreenView : UserControl
     private Text _text;
 
     private readonly TextBlock _line = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = null };
-    private readonly StackPanel _tabs = new() { Orientation = Orientation.Horizontal, Spacing = 6 };
+    private readonly StackPanel _tabs = new() { Orientation = Orientation.Horizontal, Spacing = 8 };
     private readonly Grid _cards = new() { RowSpacing = 14, ColumnSpacing = 12 };
     private readonly ScrollViewer _scroll = new();
     private readonly Button _more = new() { Visibility = Visibility.Collapsed };
@@ -59,7 +59,7 @@ public sealed class SearchScreenView : UserControl
 
     private Grid Build()
     {
-        var root = new Grid { RowSpacing = 10 };
+        var root = new Grid { RowSpacing = 12 };
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });

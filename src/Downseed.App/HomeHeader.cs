@@ -92,7 +92,7 @@ internal static class HomeHeader
         {
             Content = text["series.downloadNeutral"],
             Height = 34,
-            Padding = new Thickness(20, 0, 20, 0),
+            Padding = new Thickness(16, 0, 16, 0),
             CornerRadius = new CornerRadius(17),
             Style = (Style)Application.Current.Resources["PrimaryButton"],
             HorizontalAlignment = HorizontalAlignment.Left,
@@ -102,7 +102,7 @@ internal static class HomeHeader
         var dots = new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            Spacing = 6,
+            Spacing = 8,
             HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Bottom,
             Margin = new Thickness(0, 0, 16, 12),
