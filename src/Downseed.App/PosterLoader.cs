@@ -77,7 +77,7 @@ public static class PosterLoader
     // the app keeps fetching and decoding posters for about a minute after it opens, at roughly three hundred and forty
     // per cent of one core. These numbers either confirm that or refute it, and either way they are what the next change
     // is judged against.
-    private static int _fetches, _decodes, _fails, _asks, _hits, _transcodes;
+    private static int _fetches, _decodes, _fails, _asks, _hits, _transcodes, _joined;
     // Which addresses were asked for. A total that counts repeats cannot say whether the cache works or whether the
     // same card is being built again: one number beside the total answers that, and it was the first question the
     // 821-fetch line raised. Bounded like the cache, because a set of every address a long session has seen is a leak
@@ -96,6 +96,7 @@ public static class PosterLoader
         return "posters: asks=" + Volatile.Read(ref _asks)
                + " unique=" + Volatile.Read(ref _unique)
                + " hits=" + Volatile.Read(ref _hits)
+               + " joined=" + Volatile.Read(ref _joined)
                + " fetches=" + Volatile.Read(ref _fetches)
                + " decodes=" + Volatile.Read(ref _decodes)
                + " transcodes=" + Volatile.Read(ref _transcodes)
@@ -123,6 +124,9 @@ public static class PosterLoader
     // person is opening the app. A poster is 348 wide and arrives in milliseconds; the fourth slot bought nothing but
     // processor time taken away from the frame the person is waiting for.
     private static readonly SemaphoreSlim Gate = new(2);
+    // The fetches that are on their way right now, by address, so a second card asking for the same picture joins the
+    // first one's answer instead of asking again.
+    private static readonly Dictionary<string, Task<byte[]?>> InFlight = new(StringComparer.Ordinal);
 
     public static async Task<byte[]?> LoadPngAsync(string url)
     {
@@ -138,6 +142,37 @@ public static class PosterLoader
                 return cached;
             }
 
+        // One fetch per address at a time. Two cards asking for the same picture before the first answer came back both
+        // missed the cache and both fetched it - measured 2026-12-15: 325 fetches for 69 distinct addresses in one
+        // session. The second ask now waits on the first one's task instead of starting its own.
+        Task<byte[]?> mine;
+        Task<byte[]?>? running = null;
+        lock (InFlight)
+        {
+            if (!InFlight.TryGetValue(url, out running))
+            {
+                mine = LoadCoreAsync(url);
+                InFlight[url] = mine;
+            }
+            else
+            {
+                mine = running;
+                Interlocked.Increment(ref _joined);
+            }
+        }
+        if (ReferenceEquals(mine, running)) return await mine.ConfigureAwait(false);
+        try
+        {
+            return await mine.ConfigureAwait(false);
+        }
+        finally
+        {
+            lock (InFlight) InFlight.Remove(url);
+        }
+    }
+
+    private static async Task<byte[]?> LoadCoreAsync(string url)
+    {
         await Gate.WaitAsync().ConfigureAwait(false);
         // The clock starts after the gate: a wait for a free slot is not time the network spent, and reporting it as
         // such sent one whole investigation after the wrong suspect.
