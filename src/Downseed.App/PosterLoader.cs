@@ -1,4 +1,4 @@
-﻿using SixLabors.ImageSharp;
+using SixLabors.ImageSharp;
 
 namespace Downseed.App;
 
@@ -17,14 +17,37 @@ public static class PosterLoader
     }
 
 
-    // A poster that will not arrive must fail fast. Measured 2026-12-15: a fetch was still pending ninety-two seconds
-    // after it started and the only reason it ended was the app closing - and HttpClient's own timeout does not cover
-    // name resolution, which is where a redirected host can hang. The client carries the site's User-Agent as well,
-    // because an image host is entitled to answer one client and not another.
+    // A poster that will not arrive must fail fast, and it must be the client the site already answers.
+    //
+    // Measured 2026-12-15, twice, and the first measurement was wrong: a fetch reported as pending ninety-two seconds
+    // had been waiting for a slot in the gate below, not for the network - the clock started before the wait. What the
+    // same run did establish is that no poster request ever reached the server (zero /wp-content/ lines in its log)
+    // and that the failure was an HttpRequestException, which a timeout is not. This client had no User-Agent at all
+    // while every page request in the app presents one, so the image host was being asked by a client it had never met.
+    // It now carries the site's own User-Agent and the same decompression, and the failure line names the transport
+    // reason instead of the wrapper, so the next run says which of name resolution, TLS, a proxy or the connection it was.
     private static readonly HttpClient Http = new(new HttpClientHandler { AutomaticDecompression = System.Net.DecompressionMethods.All })
     {
         Timeout = TimeSpan.FromSeconds(6),
     };
+
+    static PosterLoader()
+    {
+        Http.DefaultRequestHeaders.UserAgent.ParseAdd(Downseed.Site.SiteHttp.DefaultUserAgent);
+        Http.DefaultRequestHeaders.Accept.ParseAdd("image/avif,image/webp,image/apng,image/*,*/*;q=0.8");
+        Http.DefaultRequestHeaders.AcceptLanguage.ParseAdd("ar,en;q=0.8");
+    }
+
+    /// <summary>
+    /// What went wrong underneath, in words a log may carry: the transport reason and the inner exception's type.
+    /// No address, no path - a poster's path is a title.
+    /// </summary>
+    private static string CauseOf(Exception ex)
+    {
+        var inner = ex.InnerException;
+        var named = ex is HttpRequestException http ? " http=" + http.HttpRequestError : "";
+        return inner is null ? named : named + " inner=" + inner.GetType().Name;
+    }
     private static readonly Dictionary<string, byte[]?> Cache = new(StringComparer.Ordinal);
     private static readonly SemaphoreSlim Gate = new(4);
 
@@ -32,8 +55,10 @@ public static class PosterLoader
     {
         lock (Cache) if (Cache.TryGetValue(url, out var cached)) return cached;
 
-        var clock = System.Diagnostics.Stopwatch.StartNew();
         await Gate.WaitAsync().ConfigureAwait(false);
+        // The clock starts after the gate: a wait for a free slot is not time the network spent, and reporting it as
+        // such sent one whole investigation after the wrong suspect.
+        var clock = System.Diagnostics.Stopwatch.StartNew();
         try
         {
             byte[] bytes;
@@ -43,7 +68,7 @@ public static class PosterLoader
             }
             catch (Exception ex)
             {
-                Diag.Log("poster: fetch failed " + ex.GetType().Name + " host=" + HostOf(url) + " ms=" + clock.ElapsedMilliseconds);
+                Diag.Log("poster: fetch failed " + ex.GetType().Name + CauseOf(ex) + " host=" + HostOf(url) + " ms=" + clock.ElapsedMilliseconds);
                 Remember(url, null);
                 return null;
             }

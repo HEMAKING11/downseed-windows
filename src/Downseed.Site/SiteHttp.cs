@@ -1,4 +1,4 @@
-﻿using System.Net;
+using System.Net;
 using System.Net.Http.Headers;
 
 namespace Downseed.Site;
@@ -105,7 +105,13 @@ public sealed class SiteHttp : ISiteHttp, IDisposable
     private readonly string _userAgent;
     private string? _referer;
 
-    public SiteHttp(string userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
+    /// <summary>
+    /// The client the site answers. Every part of the app that touches the site's own host uses this one string, so an
+    /// image host cannot be asked by a client the site has never met and answer nothing.
+    /// </summary>
+    public const string DefaultUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
+    public SiteHttp(string userAgent = DefaultUserAgent)
     {
         _userAgent = userAgent;
         _cookies = new CookieContainer();
