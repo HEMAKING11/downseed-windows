@@ -1458,6 +1458,22 @@ public sealed partial class ShellView : UserControl
         if (e.ClickedItem is CompletedRowVm row) OpenCompleted(row);
     }
 
+    private void FileRow_Open_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button button) return;
+        var path = button.Tag as string ?? "";
+        var row = Completed.FirstOrDefault(r => string.Equals(r.Path, path, StringComparison.OrdinalIgnoreCase));
+        if (row is not null) OpenCompleted(row);
+    }
+
+    private void FileRow_OpenFolder_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button button) return;
+        var path = button.Tag as string ?? "";
+        if (path.Length == 0) return;
+        OpenFolderPath(System.IO.Path.GetDirectoryName(path) ?? "");
+    }
+
     private async void OpenCompleted(CompletedRowVm row)
     {
         // The disk is asked first. This screen builds its rows from the engine's record of finished files, so a file the

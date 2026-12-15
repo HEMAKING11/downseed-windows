@@ -512,6 +512,7 @@
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" MinWidth="80" />
                         <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
                       </Grid.ColumnDefinitions>
                       <StackPanel Spacing="2">
                         <TextBlock Text="{x:Bind Title}" FontSize="14" Foreground="{StaticResource TextPrimary}" TextTrimming="CharacterEllipsis" />
@@ -521,6 +522,19 @@
                            size keeps a column of its own and the date is pushed to the far edge. -->
                       <TextBlock Grid.Column="1" Text="{x:Bind SizeText}" FontSize="12" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" HorizontalAlignment="Left" FlowDirection="LeftToRight" LineHeight="16" LineStackingStrategy="BlockLineHeight" />
                       <TextBlock Grid.Column="2" Text="{x:Bind WhenText}" FontSize="12" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center" Margin="24,0,0,0" LineHeight="16" LineStackingStrategy="BlockLineHeight" />
+                      <!-- The two actions the empty state promises: open it, or open where it is. A finished row is the
+                           one row in the app that says it can be used and gave nothing to press, so a person reading it
+                           with a keyboard had to right-click for a menu he was never told about. -->
+                      <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" Margin="16,0,0,0">
+                        <Button Style="{StaticResource RowIconButton}" Width="32" Height="30" Tag="{x:Bind Path}" Click="FileRow_Open_Click"
+                                AutomationProperties.Name="{x:Bind OpenActionName}" ToolTipService.ToolTip="{x:Bind OpenActionName}">
+                          <FontIcon Glyph="&#xE8E5;" FontSize="14" />
+                        </Button>
+                        <Button Style="{StaticResource RowIconButton}" Width="32" Height="30" Tag="{x:Bind Path}" Click="FileRow_OpenFolder_Click"
+                                AutomationProperties.Name="{x:Bind FolderActionName}" ToolTipService.ToolTip="{x:Bind FolderActionName}">
+                          <FontIcon Glyph="&#xE838;" FontSize="14" />
+                        </Button>
+                      </StackPanel>
                     </Grid>
                   </Border>
                 </DataTemplate>

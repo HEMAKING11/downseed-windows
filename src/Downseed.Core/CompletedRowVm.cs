@@ -34,6 +34,11 @@ public sealed class CompletedRowVm
 
     public string WhenText => _file.CompletedAt.ToLocalTime().ToString("yyyy-MM-dd");
 
+    /// <summary>The two actions the row offers, named from the catalogue rather than typed into the view.</summary>
+    public string OpenActionName => _text["files.open"];
+
+    public string FolderActionName => _text["files.openFolder"];
+
     /// <summary>One sentence for a screen reader: title, what it is, how big, when.</summary>
     public string AccessibleName => Title
         + (HasDetail ? "، " + Detail : "")
