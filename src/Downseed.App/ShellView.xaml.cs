@@ -471,6 +471,27 @@ public sealed partial class ShellView : UserControl
         PaintRowWords();
     }
 
+    /// <summary>
+    /// The row's accessible name, in the log, when the state or the percentage under it changes. A frame cannot show a
+    /// name: the whole defect this exists to catch was a window that said 45% and 1.5 MB/s while the tree still said
+    /// "paused, 40.0 MB, 1%", and no screenshot can tell those two apart. One line per change and not per update - the
+    /// engine speaks several times a second and a line for each would bury the change it is meant to show.
+    /// </summary>
+    private void LogRowName(DownloadRowVm? vm)
+    {
+        if (vm is null || !_diagOn) return;
+        var key = vm.Id + "|" + vm.StateWord + "|" + (int)Math.Round(vm.ProgressValue * 100);
+        if (_lastRowNameLine.TryGetValue(vm.Id, out var last) && last == key) return;
+        _lastRowNameLine[vm.Id] = key;
+        Diag.Log("row=" + vm.Id + " state=" + vm.StateWord + " pct=" + (int)Math.Round(vm.ProgressValue * 100)
+                 + " name=\"" + vm.RowAccessibleName + "\"");
+    }
+
+    private readonly Dictionary<string, string> _lastRowNameLine = new(StringComparer.Ordinal);
+
+    /// <summary>Whether this run leaves a trail at all. The name line is only worth writing for a run somebody reads.</summary>
+    private static readonly bool _diagOn = !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("DOWNSEED_DIAG"));
+
     private void UpdateRow(DownloadRow row)
     {
         var existing = _rows.FirstOrDefault(r => r.Id == row.Id);
@@ -496,6 +517,7 @@ public sealed partial class ShellView : UserControl
         // gets the same clock the press had: the extraction is where the minute is spent, and a row that says only
         // «في الانتظار» for it is the thing this whole change exists to stop.
         var existingVm = _rows.FirstOrDefault(r => r.Id == row.Id);
+        LogRowName(existingVm);
         if (existingVm is not null)
         {
             // Every state between the enqueue and the first byte is on the clock. Queued and Retrying are the walk;
@@ -6243,6 +6265,32 @@ public sealed partial class ShellView : UserControl
             await Task.Delay(400);
             Native.SendEscape();
             await Task.Delay(400);
+        }
+
+        // The row's accessible name, read while the row is moving. A frame cannot show a name, and the defect this
+        // exists to catch was exactly the kind a frame hides: the window said 45% and 1.5 MB/s while the tree still
+        // said "paused, 40.0 MB, 1%". A real download of a real file that arrives slowly gives the row three states to
+        // be read in, and each reading goes to the log with the row's id, its state word, its percentage and its name.
+        {
+            await EnqueueAsync(new DownloadRequest
+            {
+                Url = "https://myseed.tv/slowfile.mp4",
+                Title = "slowfile.mp4",
+                Folder = _settings.Folder,
+            });
+            var seen = new List<string>();
+            for (var i = 0; i < 14; i++)
+            {
+                await Task.Delay(400);
+                var live = _rows.FirstOrDefault(r => r.Id.Length > 0 && r.Title.StartsWith("slowfile", StringComparison.Ordinal));
+                if (live is null) continue;
+                var line = "row name: row=" + live.Id + " state=" + live.StateWord + " pct=" + (int)Math.Round(live.ProgressValue * 100)
+                           + " name=\"" + live.RowAccessibleName + "\"";
+                // One line per distinct reading: the point is the changes, not the ticks.
+                if (seen.Count == 0 || seen[^1] != line) { seen.Add(line); File.AppendAllText(notes, line + Environment.NewLine); }
+            }
+            await Shot("the row a real download made");
+            File.AppendAllText(notes, "row name readings=" + seen.Count + Environment.NewLine);
         }
 
         // A fast scroll, and the picture question with it: the cards that come onto the screen have to fill quickly, not

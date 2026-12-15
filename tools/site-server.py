@@ -123,6 +123,27 @@ class Handler(BaseHTTPRequestHandler):
         with open(STANDINS[digest % len(STANDINS)], "rb") as handle:
             self._send(200, handle.read(), "image/jpeg")
 
+    def _slow_file(self, size=12 * 1024 * 1024, chunk=64 * 1024, pause=0.02):
+        """One file, sent in chunks with a pause between them, so a row stays running long enough to be read twice."""
+        self.send_response(200)
+        self.send_header("Content-Type", "video/mp4")
+        self.send_header("Content-Length", str(size))
+        self.send_header("Accept-Ranges", "none")
+        self.end_headers()
+        if self.command == "HEAD":
+            return
+        try:
+            block = b"\x00" * chunk
+            sent = 0
+            while sent < size:
+                take = min(chunk, size - sent)
+                self.wfile.write(block[:take])
+                self.wfile.flush()
+                sent += take
+                time.sleep(pause)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
     def do_GET(self):
         bare = self.path.split("?")[0]
         # A page that takes its time, for the one thing a still cannot prove on a fast local server: that the scan line
@@ -131,6 +152,12 @@ class Handler(BaseHTTPRequestHandler):
         if bare.startswith("/slow/"):
             time.sleep(4)
             self._answer({"/": "feed-main-2026-12-14.html"}, "text/html; charset=utf-8")
+            return
+        # A file that arrives slowly, for the one thing a still cannot prove about the row's accessible name: the name
+        # has to follow the row through queued, running and done, and a file that lands in half a second leaves no
+        # moment in between to read. 12 MB at about 3 MB/s is four seconds of a running row.
+        if bare == "/slowfile.mp4":
+            self._slow_file()
             return
         if bare.startswith(MEDIA_PREFIX):
             self._media(bare)
