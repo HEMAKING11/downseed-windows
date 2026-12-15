@@ -71,6 +71,38 @@ if [ -n "$real" ]; then
   exit 1
 fi
 
+# The shots build is a second compilation of the same window with DOWNSEED_SHOTS defined, and it is the one the runner
+# actually uses for every frame. It has its own code (the saved-answer workflow) that the ordinary build never sees, so a
+# method removed from that file broke the shots job twice in one morning while every other gate stayed green. Signature
+# and interface errors are real there: they cannot come from the missing XAML generation.
+shots=$("$DOTNET" build ../../src/Downseed.App/Downseed.App.csproj -t:ResolveReferences\;CoreCompile \
+  -p:EnableWindowsTargeting=true -p:Platform=x64 -p:WindowsAppSDKSelfContained=false -p:DefineConstants=DOWNSEED_SHOTS --nologo 2>&1 || true)
+if [ -z "$shots" ]; then
+  echo "api-check: the shots build printed nothing, so the shots sources were not compiled" >&2
+  exit 1
+fi
+shoterr=$(printf '%s\n' "$shots" | grep -E "error CS(0117|0535|1061|1501|1503|7036)" || true)
+# CS0117 against a name the XAML declares is the same Linux noise as CS0103: without generation the identifier resolves
+# to a type of that name instead of a field, and the error reads "'SearchPage' does not contain a definition for
+# 'Children'" - a real field on Windows, a class name here. Only the names the XAML does not declare are real.
+if [ -n "$shoterr" ]; then
+  real_shot=""
+  while IFS= read -r line; do
+    [ -z "$line" ] && continue
+    type=$(printf '%s\n' "$line" | sed -nE "s/.*error CS0117: '([^']*)'.*/\1/p")
+    if [ -n "$type" ] && grep -qrE "x:Name=\"$type\"" "$xaml_glob"/*.xaml; then continue; fi
+    real_shot="$real_shot$line
+"
+  done <<EOF
+$shoterr
+EOF
+  if [ -n "$real_shot" ]; then
+    echo "api-check: the shots build does not compile:" >&2
+    printf '%s' "$real_shot" | head -10 >&2
+    exit 1
+  fi
+fi
+
 # The line says what it proved and what it did not. A green line that reads "the app builds" is a gate promising
 # more than it checks: this one compiles the C# against the WinUI surface and never runs the XAML compiler, so a
 # XAML error (a theme dictionary declared after the keys, a renamed x:Name) reaches the runner as a red build.
