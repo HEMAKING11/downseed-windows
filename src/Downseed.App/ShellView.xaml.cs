@@ -168,6 +168,8 @@ public sealed partial class ShellView : UserControl
     private DateTimeOffset _lastSpacePaint;
     private DispatcherTimer? _scanTicker;
     private int _scanSeconds;
+    // How many scans are waiting on the screen at once, so an inner one ending does not hide the line.
+    private int _scanWaits;
 
     /// <summary>The window hosting this view, set before StartAsync.</summary>
     public Window? Host { get; set; }
@@ -2244,6 +2246,10 @@ public sealed partial class ShellView : UserControl
 
     private void BeginScanWait()
     {
+        // The waits nest: the paste path starts one, the series probe it makes starts another, and the probe's end used
+        // to hide the line while the paste's scan was still running. Measured on 6ff1c99: the counter was gone at one
+        // second and at four, on a page that takes four seconds to answer, because the inner wait ended first.
+        if (_scanWaits++ > 0) return;
         _scanSeconds = 0;
         // The last batch's note is about the last batch: it goes when the next one starts.
         ClearBatchNote();
@@ -2277,6 +2283,8 @@ public sealed partial class ShellView : UserControl
 
     private void EndScanWait()
     {
+        if (_scanWaits > 0) _scanWaits--;
+        if (_scanWaits > 0) return;
         _scanTicker?.Stop();
         ScanStatus.Text = "";
         ScanStatus.Visibility = Visibility.Collapsed;
