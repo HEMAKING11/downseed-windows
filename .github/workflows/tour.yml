@@ -25,11 +25,11 @@ jobs:
       - name: A real download from the loopback server, and the Library
         shell: pwsh
         run: |
-          powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File tests\Downseed.Usability\tour8.ps1 -PublishDir publish -OutDir tour8-out
+          powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File tests\Downseed.Usability\tour9.ps1 -PublishDir publish -OutDir tour9-out
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: downseed-tour8
-          path: tour8-out/**
+          name: downseed-tour9
+          path: tour9-out/**
           if-no-files-found: warn
