@@ -715,14 +715,6 @@
                     <TextBlock x:Name="SavedNote" AutomationProperties.AccessibilityView="Raw" FontSize="16" Foreground="{StaticResource TextSecondary}" Visibility="Collapsed" TextWrapping="Wrap" />
                   </StackPanel>
 
-                  <Border Height="1" Background="{StaticResource Line}" />
-
-                  <StackPanel Spacing="4" Padding="0,16,0,16">
-                    <TextBlock x:Name="SettingsPosterCacheLabel" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
-                    <TextBlock x:Name="PosterCacheNote" FontSize="16" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" MaxWidth="520" HorizontalAlignment="Left" />
-                    <Button x:Name="PosterCacheButton" Height="32" MinWidth="96" CornerRadius="6" HorizontalAlignment="Left" Margin="0,8,0,0" Click="PosterCacheButton_Click" />
-                  </StackPanel>
-
                 </StackPanel>
               </Border>
             </StackPanel>
