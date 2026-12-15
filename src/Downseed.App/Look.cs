@@ -204,7 +204,6 @@ internal static class Look
         if (hit.Poster.Length > 0) loadPoster(poster, hit.Poster);
 
         AutomationProperties.SetName(button, note.Length > 0 ? hit.Title + " · " + note : hit.Title);
-        ToolTipService.SetToolTip(button, hit.Title);
         var url = hit.Url;
         button.Click += (_, _) => open(hit);
         return button;

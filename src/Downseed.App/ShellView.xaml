@@ -602,7 +602,7 @@
                       <TextBlock x:Name="SettingsFolderLabel" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
                       <TextBlock x:Name="FolderText" FlowDirection="LeftToRight" FontSize="12" Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
-                    <Button x:Name="FolderButton" AutomationProperties.Name="تغيير مكان التحميل" Grid.Column="1" Height="32" CornerRadius="6" VerticalAlignment="Center" Click="FolderButton_Click" />
+                    <Button x:Name="FolderButton" Grid.Column="1" Height="32" CornerRadius="6" VerticalAlignment="Center" Click="FolderButton_Click" />
                   </Grid>
 
                   <Border Height="1" Background="{StaticResource Line}" />
@@ -615,7 +615,7 @@
                     <StackPanel Spacing="4" VerticalAlignment="Center">
                       <TextBlock x:Name="SettingsFilesLabel" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
                     </StackPanel>
-                    <NumberBox AutomationProperties.Name="عدد الملفات في نفس الوقت" FontFamily="Segoe UI Variable Text, Segoe UI" x:Name="FilesBox" Minimum="1" Maximum="5" SpinButtonPlacementMode="Compact" Width="150" Grid.Column="1" VerticalAlignment="Center" ValueChanged="AdvancedSetting_Changed" />
+                    <NumberBox FontFamily="Segoe UI Variable Text, Segoe UI" x:Name="FilesBox" Minimum="1" Maximum="5" SpinButtonPlacementMode="Compact" Width="150" Grid.Column="1" VerticalAlignment="Center" ValueChanged="AdvancedSetting_Changed" />
                   </Grid>
 
                   <Border Height="1" Background="{StaticResource Line}" />
@@ -630,7 +630,7 @@
                       <TextBlock x:Name="SettingsConnectionsNote" FontSize="11" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" MaxWidth="520" HorizontalAlignment="Left" />
                       <TextBlock x:Name="AdvancedWarning" FontSize="11" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" MaxWidth="520" HorizontalAlignment="Left" />
                     </StackPanel>
-                    <NumberBox x:Name="ConnectionsBox" AutomationProperties.Name="عدد الاتصالات للملف الواحد" FontFamily="Segoe UI Variable Text, Segoe UI" Minimum="1" Maximum="4" SpinButtonPlacementMode="Compact" Width="150" Grid.Column="1" VerticalAlignment="Center" ValueChanged="AdvancedSetting_Changed" />
+                    <NumberBox x:Name="ConnectionsBox" FontFamily="Segoe UI Variable Text, Segoe UI" Minimum="1" Maximum="4" SpinButtonPlacementMode="Compact" Width="150" Grid.Column="1" VerticalAlignment="Center" ValueChanged="AdvancedSetting_Changed" />
                   </Grid>
 
                   <Border Height="1" Background="{StaticResource Line}" />
@@ -641,7 +641,7 @@
                       <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <TextBlock x:Name="SettingsQualityLabel" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center" />
-                    <ComboBox x:Name="QualityModeBox" AutomationProperties.Name="الجودة التلقائية" FontSize="13" MinWidth="220" Grid.Column="1" VerticalAlignment="Center" SelectionChanged="QualityMode_Changed" />
+                    <ComboBox x:Name="QualityModeBox" FontSize="13" MinWidth="220" Grid.Column="1" VerticalAlignment="Center" SelectionChanged="QualityMode_Changed" />
                   </Grid>
 
                   <Border Height="1" Background="{StaticResource Line}" />

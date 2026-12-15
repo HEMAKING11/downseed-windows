@@ -912,10 +912,10 @@ public sealed partial class ShellView : UserControl
                      (NavLibrary, "nav.files"), (NavSettings, "nav.settings"),
                  })
         {
+            // The tooltip stays here and only here, because in the compact sidebar the words are hidden and a glyph is
+            // all there is. It is not copied into the help text: the name is already the same words, and a reader that
+            // hears the label, the help text and the tooltip has heard one thing three times.
             ToolTipService.SetToolTip(item, _text[key]);
-            // HelpText as well as the tooltip: the automation tree reports a button's help text, and in the compact
-            // sidebar that is the only place a screen reader can learn where a glyph leads.
-            AutomationProperties.SetHelpText(item, _text[key]);
         }
         foreach (var made in _browseScreens.Values) made.View.SetText(_text);
         PaintTabs(_dest is "home" or "trend" or "recently");
@@ -927,9 +927,6 @@ public sealed partial class ShellView : UserControl
         AutomationProperties.SetName(BulkPauseAll, _text["bulk.pauseAll"]);
         AutomationProperties.SetName(BulkResumeAll, _text["bulk.resumeAll"]);
         AutomationProperties.SetName(BulkClearFinished, _text["bulk.clearFinished"]);
-        ToolTipService.SetToolTip(BulkPauseAll, _text["bulk.pauseAll"]);
-        ToolTipService.SetToolTip(BulkResumeAll, _text["bulk.resumeAll"]);
-        ToolTipService.SetToolTip(BulkClearFinished, _text["bulk.clearFinished"]);
         LinkBox.PlaceholderText = _text["paste.placeholder"];
         // The ceiling comes from the engine, not from a number typed into the XAML: a control that offers six while the
         // engine runs five is a setting that lies to the person who set it.
@@ -977,12 +974,6 @@ public sealed partial class ShellView : UserControl
         // window shows Arabic on hover.
         AutomationProperties.SetName(ArabicButton, _text["a11y.lang.ar"]);
         AutomationProperties.SetName(EnglishButton, _text["a11y.lang.en"]);
-        ToolTipService.SetToolTip(NavDownloads, _text["nav.downloads"]);
-        ToolTipService.SetToolTip(NavLibrary, _text["nav.files"]);
-        ToolTipService.SetToolTip(NavSettings, _text["nav.settings"]);
-        ToolTipService.SetToolTip(FolderLine, _text["folder.open"]);
-        ToolTipService.SetToolTip(PasteButton, _text["paste.paste"]);
-        ToolTipService.SetToolTip(QualityBox, _text["quality.more"]);
         UpdateFolderLine();
         AboutLine.Text = VersionLine();
         // The same line into the log, so a job can compare it with the commit it checked out instead of trusting
@@ -3528,7 +3519,6 @@ public sealed partial class ShellView : UserControl
         {
             if (node is not Button button || button.Tag is not string action || action.Length == 0) continue;
             AutomationProperties.SetName(button, vm.PrimaryActionName);
-            ToolTipService.SetToolTip(button, vm.PrimaryActionName);
             AutomationProperties.SetHelpText(button, vm.PrimaryActionName);
         }
         DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => AttachPoster(container, vm));

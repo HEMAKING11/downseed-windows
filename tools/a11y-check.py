@@ -70,7 +70,11 @@ def check_names(root):
     path = os.path.join(root, "src/Downseed.App/ShellView.xaml")
     src = read(path)
     code = "\n".join(app_cs(root).values())
+    # A field can take its name from the label a person can see instead of a copy of the words. LabeledBy is the
+    # mechanism the accessibility lane asked for, so a control wired to a visible label counts as named - and the
+    # gate reads it here rather than asking for a second literal string that would stop following the copy.
     named_in_code = set(re.findall(r"AutomationProperties\.SetName\(\s*(\w+)", code))
+    named_in_code |= set(re.findall(r"AutomationProperties\.SetLabeledBy\(\s*(\w+)", code))
 
     for tag, line, attrs, block in xaml_controls(src):
         if tag == "ListView":
