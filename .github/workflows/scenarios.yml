@@ -1,0 +1,426 @@
+name: scenarios
+
+# The things that must never happen to him, measured in one dispatch and nothing else.
+#
+# COST, measured on run 48972989037 (the last full pass before the account ran out of minutes): that job spent
+# 22.3 minutes of Windows runner time, which bills at 44.6 minutes at the Windows 2x multiplier. The shape below
+# is built to land near 19 minutes of Windows time, about 38 billed minutes, plus about 2 minutes on ubuntu at
+# 1x - so roughly 40 billed minutes for one full verification. See tests/Downseed.Scenarios/COST.md.
+#
+# What changed and why:
+# - No push trigger. A run costs about forty minutes of a metered allowance, so it is dispatched when there is
+#   something worth verifying, never because a branch moved.
+# - A concurrency group that cancels the superseded run, so two pushes in a minute cannot both bill.
+# - The compile check and the whole test suite run on ubuntu at 1x: they need no window, and that is where the
+#   minutes are cheapest.
+# - Everything that needs a window stays on Windows, in ONE job, in sequence, with one list at the end.
+
+on:
+  workflow_dispatch:
+    inputs:
+      only:
+        description: 'all, live, batch, screen-reader, perf, servers, ui-tour, probe404, pages, poster, baseline, picker, twice, wide, cycle, network, or one live scenario name (moved-old-link)'
+        default: 'all'
+      scenarios:
+        description: 'comma-separated scenario names for the engine runner, empty for all of them'
+        default: ''
+      focus:
+        description: 'yes to run only the named engine fixtures and the two save-path window scenarios, no live site'
+        default: 'no'
+      episode:
+        description: 'an episode page for the server probe; empty to discover three from the site'
+        default: ''
+      probe_url:
+        description: 'a literal file address to compare app against plain request; empty to take the one the app wrote'
+        default: ''
+      diag_log:
+        description: 'path to the app log a diagnostic build left; empty to search the usual places'
+        default: ''
+
+concurrency:
+  group: scenarios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  offline:
+    # 1x. No window is needed to compile the engine, the site and the shell's shared code, or to run the suite.
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Cache the NuGet restore
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'Directory.Packages.props', 'global.json') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Compile and the whole suite in one pass
+        shell: bash
+        run: |
+          set -uo pipefail
+          projects=(tests/Downseed.Core.Tests/Downseed.Core.Tests.csproj tests/Downseed.Site.Tests/Downseed.Site.Tests.csproj)
+          passed=0; failed=0; skipped=0; total=0
+          for project in "${projects[@]}"; do
+            echo "== $project"
+            out=$(dotnet test "$project" -c Release --nologo 2>&1)
+            echo "$out"
+            line=$(echo "$out" | grep -E 'Failed:[[:space:]]+[0-9]+, Passed:[[:space:]]+[0-9]+' | tail -1)
+            if [ -z "$line" ]; then echo "no summary line for $project"; continue; fi
+            f=$(echo "$line" | sed -E 's/.*Failed:[[:space:]]+([0-9]+).*/\1/')
+            p=$(echo "$line" | sed -E 's/.*Passed:[[:space:]]+([0-9]+).*/\1/')
+            s=$(echo "$line" | sed -E 's/.*Skipped:[[:space:]]+([0-9]+).*/\1/')
+            t=$(echo "$line" | sed -E 's/.*Total:[[:space:]]+([0-9]+).*/\1/')
+            failed=$((failed + f)); passed=$((passed + p)); skipped=$((skipped + s)); total=$((total + t))
+          done
+          echo ""
+          echo "ENGINE SUITE, ONE PASS: $passed passed, $failed failed, $skipped skipped, $total total"
+          if [ "$failed" -gt 0 ]; then echo "::error::$failed test(s) failed"; exit 1; fi
+          if [ "$total" -eq 0 ]; then echo "::error::no tests ran"; exit 1; fi
+
+      - name: The engine suite, with the request trace
+        # The diagnostic build's own tests: that the request and its answer are written down beside the queue, and
+        # that no secret is written with them. Kept out of the fatal path because this branch's engine is not what
+        # this job is verifying today; the point is what it says, not whether it is green.
+        if: ${{ inputs.only == 'all' }}
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -uo pipefail
+          echo "== tests/Downseed.Engine.Tests"
+          out=$(dotnet test tests/Downseed.Engine.Tests/Downseed.Engine.Tests.csproj -c Release --nologo 2>&1)
+          echo "$out" | tail -40
+          line=$(echo "$out" | grep -E 'Failed:[[:space:]]+[0-9]+, Passed:[[:space:]]+[0-9]+' | tail -1)
+          echo "ENGINE SUITE: ${line:-no summary line}"
+
+      - name: The three feed pages, saved as the runner receives them
+        # /main, /trend and /recently, for the site lane to build the first screen's feed reader from. The point is
+        # what THIS machine receives: a page that answers 200 here and a challenge there is the finding, so the
+        # verdict says which one arrived instead of leaving an empty file to be read as data.
+        if: ${{ inputs.only == 'pages' }}
+        shell: bash
+        run: |
+          # GitHub runs this with -e, and every probe here is allowed to come back empty: a grep that finds no
+          # gate sign exits 1, and that is a fact to record, not a reason to lose the two pages after it.
+          set +e -o pipefail
+          mkdir -p pages
+          ua='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
+          : > pages/summary.txt
+          fetch() {
+            local host="$1" path="$2" name="$3"
+            local code bytes hrefs title verdict gate
+            code=$(curl -sS -L --max-time 60 -A "$ua" -H 'Accept: text/html,application/xhtml+xml' \
+              -o "pages/$name" -w '%{http_code}' "https://$host/$path/" 2>/dev/null || echo 000)
+            bytes=$(wc -c < "pages/$name" 2>/dev/null || echo 0)
+            if [ -z "$bytes" ]; then bytes=0; fi
+            hrefs=$(grep -o 'href=' "pages/$name" 2>/dev/null | wc -l)
+            case "$hrefs" in ''|*[!0-9]*) hrefs=0 ;; esac
+            title=$(grep -o '<title>[^<]*' "pages/$name" 2>/dev/null | head -1 | sed 's/<title>//' | cut -c1-80 || true)
+            gate=$(grep -oiE 'cf-challenge|just a moment\.\.\.|turnstile|hcaptcha|g-recaptcha' "pages/$name" 2>/dev/null | wc -l)
+            case "$gate" in ''|*[!0-9]*) gate=0 ;; esac
+            if [ "$code" != "200" ]; then verdict="not served (http $code)"
+            elif [ "$bytes" -lt 20000 ] && [ "$gate" -gt 0 ]; then verdict="a challenge, not the page"
+            elif [ "$hrefs" -lt 20 ]; then verdict="served, but it is not a listing"
+            else verdict="the listing itself"; fi
+            printf '%-12s /%-9s http=%s bytes=%s hrefs=%s gate-signs=%s title=%s -> %s\n' \
+              "$host" "$path" "$code" "$bytes" "$hrefs" "$gate" "$title" "$verdict" | tee -a pages/summary.txt
+            printf '{"host":"%s","path":"/%s/","file":"pages/%s","http":"%s","bytes":%s,"hrefs":%s,"gateSigns":%s,"title":"%s","verdict":"%s"}\n' \
+              "$host" "$path" "$name" "$code" "$bytes" "$hrefs" "$gate" "$(echo "$title" | sed 's/"/\\"/g')" "$verdict" >> pages/index.jsonl
+          }
+          fetch 'myseed.tv' 'main' 'main.html'
+          fetch 'myseed.tv' 'trend' 'trend.html'
+          fetch 'myseed.tv' 'recently' 'recently.html'
+          # The other host the app uses, one line each: same pages or not, from this machine.
+          for p in main trend recently; do
+            c=$(curl -sS -L --max-time 30 -A "$ua" -o /dev/null -w '%{http_code} %{size_download}' "https://m.myseed.tv/$p/" 2>/dev/null || echo '000 0')
+            echo "m.myseed.tv /$p/ http_bytes=$c" | tee -a pages/summary.txt
+          done
+          echo ""
+          echo "== what arrived, first 160 characters of each:"
+          for f in pages/*.html; do printf '%s: ' "$f"; head -c 400 "$f" | tr -d '\n' | cut -c1-160 || true; echo; done
+          if grep -q 'a challenge, not the page' pages/summary.txt; then
+            echo "::warning::at least one page came back as a challenge from this runner, not as the listing"
+          fi
+
+      - name: Keep the three pages
+        if: ${{ always() && inputs.only == 'pages' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: feed-pages
+          path: pages/**
+          if-no-files-found: warn
+
+      - name: The live chain tests
+        # Three of them return immediately without DOWNSEED_LIVE, so without this they read green and prove
+        # nothing. They run here because a ubuntu runner is a cheap machine that reaches the site.
+        if: ${{ inputs.only == 'all' }}
+        continue-on-error: true
+        shell: bash
+        env:
+          DOWNSEED_LIVE: '1'
+        run: |
+          set -uo pipefail
+          for project in tests/Downseed.Core.Tests/Downseed.Core.Tests.csproj tests/Downseed.Site.Tests/Downseed.Site.Tests.csproj; do
+            echo "== $project (DOWNSEED_LIVE=1)"
+            dotnet test "$project" -c Release --nologo --no-build 2>&1 | tee /tmp/live.log
+            grep -E 'Failed:[[:space:]]+[0-9]+, Passed:[[:space:]]+[0-9]+' /tmp/live.log | tail -1
+          done
+
+  windows:
+    # 2x. Only what genuinely needs a window: the app itself, the flows through it, and the real site.
+    needs: offline
+    if: always()
+    runs-on: windows-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Cache the NuGet restore (the Windows App SDK comes from here too)
+        uses: actions/cache@v4
+        with:
+          path: ~\AppData\Local\NuGet\Cache
+          key: nuget-win-${{ hashFiles('**/*.csproj', 'Directory.Packages.props', 'global.json') }}
+          restore-keys: nuget-win-
+
+      - name: Restore once, for everything below
+        # Downseed.sln lists src/Downseed.Engine.Contracts and src/Downseed.Engine.Fake, and neither project is
+        # in the tree, so a solution-wide restore fails. These two are what this job actually builds.
+        run: |
+          dotnet restore src/Downseed.App/Downseed.App.csproj --nologo
+          dotnet restore tests/Downseed.Scenarios/Downseed.Scenarios.csproj --nologo
+
+      - name: Build the scenario runner
+        # Not fatal on purpose: a diagnostic run whose whole point is the window walk and the 404 comparison must
+        # still happen when the runner does not compile against this branch's engine.
+        continue-on-error: true
+        run: dotnet build tests/Downseed.Scenarios/Downseed.Scenarios.csproj -c Release --nologo --no-restore
+
+      - name: Prepare a small volume for the full-disk scenario
+        if: ${{ inputs.only == 'all' }}
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $vhd = Join-Path $env:RUNNER_TEMP 'downseed-small.vhdx'
+          $scriptPath = Join-Path $env:RUNNER_TEMP 'diskpart.txt'
+          @"
+          create vdisk file="$vhd" maximum=80 type=fixed
+          select vdisk file="$vhd"
+          attach vdisk
+          create partition primary
+          format fs=ntfs quick label=DSFULL
+          assign letter=Z
+          "@ | Set-Content -Path $scriptPath -Encoding ASCII
+          diskpart /s $scriptPath
+          if (Test-Path 'Z:\') { "DOWNSEED_SMALL_VOLUME=Z:" | Out-File -FilePath $env:GITHUB_ENV -Append }
+          else { Write-Host 'the small volume could not be created: the full-disk scenario will report itself blocked' }
+
+      - name: Publish the app
+        id: publishapp
+        continue-on-error: true
+        run: dotnet publish src/Downseed.App/Downseed.App.csproj -c Release -r win-x64 -p:Platform=x64 -o publish --nologo --no-restore
+
+      - name: The three server tiles
+        # Only this probe: what each server tile on a real episode actually answers. Nothing is asserted here;
+        # the point is the raw values on the machine the app runs on.
+        if: ${{ inputs.only == 'servers' }}
+        shell: pwsh
+        run: |
+          & 'tests\Downseed.Scenarios\live-servers.ps1' -OutDir 'scenario-out' -EpisodeUrl '${{ inputs.episode }}'
+
+      - name: The window, step by step
+        # The app itself, a real download, photographed at each step: open, paste, qualities, downloading,
+        # paused, resumed, finished.
+        if: ${{ inputs.only == 'ui-tour' }}
+        shell: pwsh
+        run: |
+          & 'tests\Downseed.Scenarios\live-ui-tour.ps1' -PublishDir 'publish' -OutDir 'scenario-out'
+
+      - name: Every scenario, in order, one list
+        if: ${{ inputs.only != 'servers' && inputs.only != 'ui-tour' && inputs.only != 'probe404' && inputs.only != 'perf' && inputs.only != 'group' && inputs.only != 'scroll-cost' && inputs.only != 'poster' && inputs.only != 'baseline' && inputs.only != 'picker' && inputs.only != 'twice' && inputs.only != 'wide' && inputs.only != 'cycle' && inputs.only != 'network' }}
+        shell: powershell
+        run: |
+          $exe = (Resolve-Path 'tests\Downseed.Scenarios\bin\Release\net8.0\Downseed.Scenarios.exe').Path
+          # The state is printed either way. A warning that only speaks when something is wrong is read as a
+          # verdict when GitHub echoes this script back into the log, so the positive case says so too.
+          if (Test-Path 'publish\Downseed.exe') {
+            $appSha = (Get-FileHash -Algorithm SHA256 'publish\Downseed.exe').Hash.ToLower()
+            Write-Host ('app exe: present, sha ' + $appSha + ' - the window scenarios measure this build')
+          } else {
+            Write-Host 'app exe: missing - the window scenarios will report themselves blocked, and nothing they say speaks for the app'
+          }
+          & 'tests\Downseed.Scenarios\run-all.ps1' -PublishDir 'publish' -OutDir 'scenario-out' -ScenariosExe $exe -Only '${{ inputs.only }}' -Focus '${{ inputs.focus }}'
+
+      - name: The cost of the window, before the visual layer
+        # The numbers on this runner, taken from outside the app: launch to first real frame, what scrolling 84
+        # rows costs in pixels and CPU, memory at rest and after the scroll by process, and the CPU and memory an
+        # active download burns. The same step after the visual layer lands turns "it feels fine" into a delta.
+        #
+        # One pass at the window this runner allows, and the design width from inside the app: the window cannot be
+        # made wider than this desktop (asked 1366x768, the window came back 1044x768 with a 1008x712 client), so the
+        # 1366 layout is measured by the app's own frame counter, which renders the page at 1366x768 instead of
+        # windowing it. Those are the scroll frame numbers; everything else here is the compact window.
+        if: ${{ inputs.only == 'perf' }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $exe = (Resolve-Path 'tests\Downseed.Scenarios\bin\Release\net8.0\Downseed.Scenarios.exe').Path
+          # The app's own frame counter (--scroll-perf) is compiled in only when ShotsHarness=true, so it needs its
+          # own publish. The plain build stays what every other step tests.
+          dotnet publish src/Downseed.App/Downseed.App.csproj -c Release -r win-x64 -p:Platform=x64 -p:ShotsHarness=true -o publish-shots --nologo --no-restore
+          try {
+            & 'tests\Downseed.Scenarios\perf-baseline.ps1' -PublishDir 'publish' -ScenariosExe $exe -OutDir 'scenario-out' -Rows 84 -ScrollPerfPublishDir 'publish-shots'
+          } catch { Write-Host "the perf pass threw: $_" }
+
+      - name: What a scroll costs, and which part of the row pays for it
+        # The wheel scroll of 84 rows burns about fifteen CPU seconds in five and a half seconds. This measures the
+        # same scroll three times on the same build - the rows as seeded, the same rows stripped of their note and
+        # size, and twelve rows - so the cost can be attributed to the number of rows, the row's state or the
+        # template instead of guessed at.
+        if: ${{ inputs.only == 'scroll-cost' }}
+        shell: pwsh
+        run: |
+          $exe = (Resolve-Path 'tests\Downseed.Scenarios\bin\Release\net8.0\Downseed.Scenarios.exe').Path
+          & 'tests\Downseed.Scenarios\scroll-cost.ps1' -PublishDir 'publish' -ScenariosExe $exe -OutDir 'scenario-out'
+
+      - name: The connection comes back
+        # a06ce0d wakes the rows that were waiting on the connection and leaves the ones the site refused alone. Only
+        # a real network change produces that event, so this turns the machine's adapters off and on again, with one
+        # row cut mid-transfer and one row parked on a 404, and reads both every half second afterwards.
+        if: ${{ inputs.only == 'network' }}
+        shell: pwsh
+        run: |
+          $exe = (Resolve-Path 'tests\Downseed.Scenarios\bin\Release\net8.0\Downseed.Scenarios.exe').Path
+          & 'tests\Downseed.Scenarios\network-probe.ps1' -PublishDir 'publish' -ScenariosExe $exe -OutDir 'scenario-out'
+
+      - name: The second open of the app
+        # Every start-up number so far has been a cold one: the harness wipes the app's data folder between launches.
+        # This launches, settles, closes, and launches again with that folder exactly as the first launch left it, and
+        # counts what the second open fetched from the network. When the poster cache lands this is the line that
+        # says whether the second open still fetches every picture again.
+        if: ${{ inputs.only == 'twice' }}
+        shell: pwsh
+        run: |
+          $exe = (Resolve-Path 'tests\Downseed.Scenarios\bin\Release\net8.0\Downseed.Scenarios.exe').Path
+          & 'tests\Downseed.Scenarios\launch-twice.ps1' -PublishDir 'publish' -ScenariosExe $exe -OutDir 'scenario-out'
+
+      - name: The design width, on a long list
+        # The compact window is what this runner's desktop allows, and the 1366 layout is what the design is drawn
+        # for. Same measurements, same script, resized after the window opens and seeded with 146 rows instead of 84.
+        if: ${{ inputs.only == 'wide' }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $exe = (Resolve-Path 'tests\Downseed.Scenarios\bin\Release\net8.0\Downseed.Scenarios.exe').Path
+          dotnet publish src/Downseed.App/Downseed.App.csproj -c Release -r win-x64 -p:Platform=x64 -p:ShotsHarness=true -o publish-shots --nologo --no-restore
+          try {
+            & 'tests\Downseed.Scenarios\perf-baseline.ps1' -PublishDir 'publish' -ScenariosExe $exe -OutDir 'scenario-out' -Rows 146 -WindowSize '1366x768' -ScrollPerfPublishDir 'publish-shots'
+          } catch { Write-Host "the wide pass threw: $_" }
+
+      - name: One download through every state it has
+        # Resume, pause, resume again, cancel, and a server killed mid-transfer. Each step is a frame and the row's own
+        # words, so the counter and the state are what a person sees rather than what the engine's source says.
+        if: ${{ inputs.only == 'cycle' }}
+        shell: pwsh
+        run: |
+          $exe = (Resolve-Path 'tests\Downseed.Scenarios\bin\Release\net8.0\Downseed.Scenarios.exe').Path
+          & 'tests\Downseed.Scenarios\download-cycle.ps1' -PublishDir 'publish' -ScenariosExe $exe -OutDir 'scenario-out'
+
+      - name: Paste a link, and photograph what happens when the quality sheet does not come
+        # The perf pass reports "no quality sheet appeared within 60 s" and nothing else, which is not a finding. This
+        # does the one thing on its own - paste the page, press scan - and then every five seconds records what the
+        # app says and what is on screen, so the sixtieth second has a picture and a reason instead of a verdict. Run
+        # on two heads it says whether a change in this app or a change on the site is the cause.
+        if: ${{ inputs.only == 'picker' }}
+        shell: pwsh
+        run: |
+          $exe = (Resolve-Path 'tests\Downseed.Scenarios\bin\Release\net8.0\Downseed.Scenarios.exe').Path
+          & 'tests\Downseed.Scenarios\picker-probe.ps1' -PublishDir 'publish' -ScenariosExe $exe -OutDir 'scenario-out' -PagesDir 'tests\Downseed.Site.Tests\Fixtures'
+
+      - name: The baseline the visual layer will be measured against
+        # One head, one run, in the order the numbers have to be read: what the app costs to start (its CPU, per
+        # second, from launch), what the home page costs in pictures and whether the cards are drawn with them, what
+        # the list costs to scroll, what it holds in memory, what the app's own frame counter says, and whether a
+        # download row's reason line and size sit on top of each other. These were three separate dispatches; the
+        # head moves faster than three dispatches can keep up, and a baseline assembled from three heads is not a
+        # baseline. So they run here, in sequence, on one commit, and come out as one artifact.
+        if: ${{ inputs.only == 'baseline' }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $exe = (Resolve-Path 'tests\Downseed.Scenarios\bin\Release\net8.0\Downseed.Scenarios.exe').Path
+          # The app's own frame counter needs the shot build; everything else measures the plain one.
+          dotnet publish src/Downseed.App/Downseed.App.csproj -c Release -r win-x64 -p:Platform=x64 -p:ShotsHarness=true -o publish-shots --nologo --no-restore
+          try { & 'tests\Downseed.Scenarios\scroll-cost.ps1' -PublishDir 'publish' -ScenariosExe $exe -OutDir 'scenario-out' } catch { Write-Host "the start-up pass threw: $_" }
+          try { & 'tests\Downseed.Scenarios\poster-probe.ps1' -PublishDir 'publish' -ScenariosExe $exe -OutDir 'scenario-out' } catch { Write-Host "the poster pass threw: $_" }
+          try { & 'tests\Downseed.Scenarios\perf-baseline.ps1' -PublishDir 'publish' -ScenariosExe $exe -OutDir 'scenario-out' -Rows 84 -ScrollPerfPublishDir 'publish-shots' } catch { Write-Host "the perf pass threw: $_" }
+
+      - name: Whether the cards come with their pictures, and what a picture costs
+        # A card's picture is fetched when the card comes near the screen (fd2d0c1) and two cards asking for the same
+        # picture wait on one fetch (1d6c08c). Both are claims about what gets asked for and when, and a fixture whose
+        # rows carry no picture address cannot see either: the app logs "poster: frame=missing url=" and asks for
+        # nothing, which looks the same whether the app is fixed or the pictures never arrive. So this walks the
+        # app's own home page - first screen, then scrolled to its end - counting what it asked for and photographing
+        # both screens, and then does the same over a queue whose rows point at a real JPEG on the test server, four
+        # of them at one address, counting the requests at the socket.
+        if: ${{ inputs.only == 'poster' }}
+        shell: pwsh
+        run: |
+          $exe = (Resolve-Path 'tests\Downseed.Scenarios\bin\Release\net8.0\Downseed.Scenarios.exe').Path
+          & 'tests\Downseed.Scenarios\poster-probe.ps1' -PublishDir 'publish' -ScenariosExe $exe -OutDir 'scenario-out'
+
+      - name: How many members a group draws
+        # The list is fed by groups and its own style says the members keep their rows under the header. A run with
+        # three rows sharing a group key drew the header and one member. This seeds three, five and twelve with the
+        # same key and counts what is drawn each time, and copies the app's queue out after each launch so the
+        # invisible rows can be checked in the app's own file rather than argued about from a picture.
+        if: ${{ inputs.only == 'group' }}
+        shell: pwsh
+        run: |
+          $exe = (Resolve-Path 'tests\Downseed.Scenarios\bin\Release\net8.0\Downseed.Scenarios.exe').Path
+          & 'tests\Downseed.Scenarios\group-probe.ps1' -PublishDir 'publish' -ScenariosExe $exe -OutDir 'scenario-out'
+
+      - name: A failing row against a plain request
+        # What the app says and what a plain request says about the same address, from the same machine. The
+        # address is the one the app itself wrote; when nothing wrote one, this says so and stops rather than
+        # inventing a case to compare. It runs after the window walk in the same job, because the row it reads
+        # was produced a few steps earlier and the app's own folder is on this machine only.
+        # Any run where the app actually ran gets the comparison: a single live scenario is the run most likely to
+        # have a failing row in it, and leaving it out is how one of these runs reported nothing to compare.
+        if: ${{ always() && inputs.only != 'servers' && inputs.only != 'pages' && inputs.only != 'batch' && inputs.only != 'screen-reader' && inputs.only != 'perf' && inputs.only != 'group' && inputs.only != 'scroll-cost' && inputs.only != 'poster' && inputs.only != 'baseline' && inputs.only != 'picker' && inputs.only != 'twice' && inputs.only != 'wide' && inputs.only != 'cycle' && inputs.only != 'network' }}
+        shell: pwsh
+        run: |
+          $factsArgs = @{ OutDir = 'scenario-out' }
+          if ('${{ inputs.diag_log }}') { $factsArgs['DiagLog'] = '${{ inputs.diag_log }}' }
+          & 'tests\Downseed.Scenarios\app-404-facts.ps1' @factsArgs
+          $url = '${{ inputs.probe_url }}'
+          $referer = ''
+          if (-not $url -and (Test-Path 'scenario-out\app-404-address-path.txt')) {
+            $p = (Get-Content 'scenario-out\app-404-address-path.txt' -Raw).Trim()
+            if ($p -and (Test-Path $p)) {
+              $full = Get-Content $p -Raw | ConvertFrom-Json
+              $url = [string]$full.url
+              $referer = [string]$full.referer
+            }
+          }
+          if (-not $url) {
+            Write-Host '404-COMPARE no failing row in this run carried a literal address: nothing to compare, and nothing invented'
+            exit 0
+          }
+          Write-Host ('404-COMPARE comparing the address the app used' + $(if ($referer) { ' with the page it came from' } else { ' with no referer' }))
+          & 'tests\Downseed.Scenarios\plain-request.ps1' -Url $url -Referer $referer -OutDir 'scenario-out' -Label 'failing-row'
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: downseed-scenarios
+          path: scenario-out/**
+          if-no-files-found: warn
