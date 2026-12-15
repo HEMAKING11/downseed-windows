@@ -601,11 +601,19 @@ public sealed class BrowseScreenView : UserControl
     public string PosterFillLine()
     {
         var withPicture = 0;
-        foreach (var (_, poster) in _cards) if (poster.Child is Image) withPicture++;
+        var plates = 0;
+        foreach (var (_, poster) in _cards)
+        {
+            // A picture is a source that arrived, not an element that exists: main's rule on 2026-12-15. The plate is
+            // replaced by an Image only once the bytes have been decoded and handed over, and this checks the source
+            // as well, so a counter that cannot come out false cannot happen twice.
+            if (poster.Child is Image { Source: not null }) withPicture++;
+            else plates++;
+        }
         // The check is the image, not the plate: the plate is always there (it holds the title letter), so counting it
         // said "84 of 84 filled" over a frame of eighty-four empty cards on 166b357. A counter that cannot come out
         // false is not a measurement.
-        return "cards=" + _cards.Count + " with a picture=" + withPicture
+        return "cards=" + _cards.Count + " with a picture=" + withPicture + " still a plate=" + plates
                + " scrollH=" + _scroll.ActualHeight.ToString("0") + " offset=" + _scroll.VerticalOffset.ToString("0");
     }
 
