@@ -23,12 +23,14 @@ internal static class Look
     public const double CardGap = 12;
 
     /// <summary>The two or three words the site gave about a title: what it is, its genre, its quality.</summary>
-    public static string Note(SearchHitRow hit)
+    public static string Note(SearchHitRow hit, string rowTitle = "")
     {
         var parts = new List<string>(3);
         // Never the raw kind: an episode card whose site gives no category was printing "episode" in Latin inside an
         // Arabic note. The row's own heading already says what the row is.
-        if (hit.Category.Length > 0) parts.Add(hit.Category);
+        // And never the row's own heading repeated: the site's category for an episode is the row's title, so every
+        // card under «احدث الحلقات» carried «احدث الحلقات» as its metadata - six copies of the heading they sat under.
+        if (hit.Category.Length > 0 && !string.Equals(hit.Category, rowTitle, StringComparison.Ordinal)) parts.Add(hit.Category);
         if (hit.HasGenre) parts.Add(hit.Genre);
         if (hit.Quality.Length > 0) parts.Add(hit.Quality);
         return string.Join(" · ", parts);
@@ -60,7 +62,7 @@ internal static class Look
     /// machine. The mark glyph stands under the artwork while it has not arrived - or cannot arrive on a host this box
     /// cannot reach - so a missing poster reads as a picture on its way rather than as a hole in the row.
     /// </summary>
-    public static Button Card(SearchHitRow hit, Action<string> open, Action<Border, string> loadPoster, double width = 0)
+    public static Button Card(SearchHitRow hit, Action<string> open, Action<Border, string> loadPoster, double width = 0, string rowTitle = "")
     {
         var cardWidth = width > 0 ? width : CardWidth;
         var posterHeight = Math.Round(cardWidth * PosterHeight / CardWidth);
@@ -91,7 +93,7 @@ internal static class Look
         scrim.GradientStops.Add(new GradientStop { Offset = 0.52, Color = Windows.UI.Color.FromArgb(0, 11, 12, 15) });
         plate.Children.Add(new Border { VerticalAlignment = VerticalAlignment.Bottom, Height = posterHeight * 0.62, Background = scrim });
 
-        var note = Note(hit);
+        var note = Note(hit, rowTitle);
         var words = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(12, 0, 12, 10) };
         words.Children.Add(new TextBlock
         {

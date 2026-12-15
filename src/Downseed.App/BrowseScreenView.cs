@@ -232,7 +232,7 @@ public sealed class BrowseScreenView : UserControl
         if (chips is not null) block.Children.Add(chips);
 
         var track = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Look.CardGap };
-        var cards = row.Rows.Select(Card).ToList();
+        var cards = row.Rows.Select(card => Card(card, row.Title)).ToList();
         for (var i = 0; i < cards.Count; i++)
         {
             var card = cards[i];
@@ -289,17 +289,27 @@ public sealed class BrowseScreenView : UserControl
         foreach (var choice in row.Choices)
         {
             var chosen = chosenFlags[row.Choices.ToList().IndexOf(choice)];
+            // The document's chip: 28 high, no border, a quiet fill, and the chosen one carries exactly one red signal -
+            // a 2px underline - instead of a red fill, a red border and red text competing with the screen's one
+            // filled red button. A filter is not the primary action and must not look like one.
             var chip = new Button
             {
-                Content = new TextBlock { Text = choice.Label, FontSize = 12 },
-                Height = 26,
+                Content = new TextBlock
+                {
+                    Text = choice.Label,
+                    FontSize = 12,
+                    LineHeight = 16,
+                    Foreground = (Brush)Application.Current.Resources[chosen ? "TextPrimary" : "TextMuted"],
+                },
+                Height = 28,
                 MinWidth = 0,
                 Padding = new Thickness(12, 0, 12, 0),
-                CornerRadius = new CornerRadius(13),
-                Background = (Brush)Application.Current.Resources[chosen ? "AccentSoft" : "SurfaceHover"],
-                BorderThickness = new Thickness(1),
-                BorderBrush = (Brush)Application.Current.Resources[chosen ? "Accent" : "Line"],
-                Foreground = (Brush)Application.Current.Resources[chosen ? "AccentText" : "TextSecondary"],
+                CornerRadius = new CornerRadius(6),
+                Background = new SolidColorBrush(chosen
+                    ? Windows.UI.Color.FromArgb(255, 38, 43, 51)
+                    : Windows.UI.Color.FromArgb(255, 20, 22, 27)),
+                BorderThickness = new Thickness(0, 0, 0, chosen ? 2 : 0),
+                BorderBrush = (Brush)Application.Current.Resources["Accent"],
             };
             AutomationProperties.SetName(chip, choice.Label + " · " + row.Title);
             // Roving tab stop: exactly one chip of this row is in the tab order, and the arrows move inside it. Before
@@ -326,7 +336,7 @@ public sealed class BrowseScreenView : UserControl
                 next.IsTabStop = true;
                 next.Focus(FocusState.Keyboard);
             };
-            if (!chosen) Look.Pressable(chip, keepBorder: true);
+            if (!chosen) Look.Pressable(chip, keepBorder: false);
             var title = row.Title;
             var item = choice;
             chip.Click += async (_, _) =>
@@ -427,9 +437,9 @@ public sealed class BrowseScreenView : UserControl
     }
 
     /// <summary>The one card, drawn by the one place that draws cards.</summary>
-    private Button Card(SearchHitRow card)
+    private Button Card(SearchHitRow card, string rowTitle = "")
     {
-        var button = Look.Card(card, url => CardOpened?.Invoke(this, url), LoadPoster, _cardFit);
+        var button = Look.Card(card, url => CardOpened?.Invoke(this, url), LoadPoster, _cardFit, rowTitle);
         if (button.Content is StackPanel box)
         {
             var poster = box.Children.OfType<Border>().FirstOrDefault();
