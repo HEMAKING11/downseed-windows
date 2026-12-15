@@ -6142,10 +6142,11 @@ public sealed partial class ShellView : UserControl
     {
         var folder = _settings.Folder;
         var now = DateTimeOffset.Now;
-        DownloadRow Row(string id, string title, string quality, DownloadState state, long total, long done, double speed, string key, string line, string reason = "", string reasonCode = "")
+        DownloadRow Row(string id, string title, string quality, DownloadState state, long total, long done, double speed, string key, string line, string reason = "", string reasonCode = "", string groupKey = "")
             => new()
             {
                 Id = id, Title = title, Quality = quality, State = state, TotalBytes = total, BytesDone = done, SizeKnown = total > 0,
+                GroupKey = groupKey,
                 Episode = title.StartsWith("مسلسل") ? 7 : 0,
                 BytesPerSecond = speed, TimeRemaining = speed > 1 ? TimeSpan.FromSeconds((total - done) / speed) : null,
                 Progress = total > 0 ? (double)done / total : double.NaN, StatusKey = key, StatusLine = line,
@@ -6158,19 +6159,22 @@ public sealed partial class ShellView : UserControl
                 CompletedAt = state == DownloadState.Done ? now.AddMinutes(-8) : null,
             };
 
-        DownloadRow P(string id, string title, string quality, DownloadState state, long total, long done, double speed, string key, string line, string poster, string reason = "", string reasonCode = "")
+        DownloadRow P(string id, string title, string quality, DownloadState state, long total, long done, double speed, string key, string line, string poster, string reason = "", string reasonCode = "", string groupKey = "")
         {
-            var row = Row(id, title, quality, state, total, done, speed, key, line, reason, reasonCode);
+            var row = Row(id, title, quality, state, total, done, speed, key, line, reason, reasonCode, groupKey);
             return row with { PosterUrl = poster };
         }
 
         const string poster = "https://m.myseed.tv/wp-content/uploads/2026/11/wXTaGcqX3jvdXSKCJAkl5jZyrKp-scaled-622x350.webp";
 
         _rows.Add(new DownloadRowVm(P("s1", "فيلم Clayface 2026 مترجم", "1080p", DownloadState.Running, 2_254_857_830, 1_395_586_611, 12_600_000, "downloading", "جارٍ التحميل", poster), _text));
-        _rows.Add(new DownloadRowVm(P("s2", "مسلسل Good Daughter", "720p", DownloadState.Queued, 734_003_200, 0, 0, "queued", "في الانتظار", ""), _text));
+        // Two episodes of one series and a third behind them, so the still shows a group with several members and a
+        // film beside it: the grouping cannot be judged from a screen where every row happens to be its own group.
+        _rows.Add(new DownloadRowVm(P("s2", "مسلسل Good Daughter", "720p", DownloadState.Queued, 734_003_200, 0, 0, "queued", "في الانتظار", "", "", "", "مسلسل Good Daughter"), _text));
         // Stopped by the person, with the code that says so: without it the row reads as a stop nobody asked for and
         // the numbers stay a position instead of counting down what is left.
-        _rows.Add(new DownloadRowVm(P("s3", "مسلسل Good Daughter", "720p", DownloadState.Paused, 741_294_080, 128_849_018, 0, "paused", "متوقف بأمرك", "", "متوقف بأمرك", "user_pause"), _text));
+        _rows.Add(new DownloadRowVm(P("s3", "مسلسل Good Daughter", "720p", DownloadState.Paused, 741_294_080, 128_849_018, 0, "paused", "متوقف بأمرك", "", "متوقف بأمرك", "user_pause", "مسلسل Good Daughter"), _text));
+        _rows.Add(new DownloadRowVm(P("s8", "مسلسل Good Daughter", "720p", DownloadState.Done, 705_691_648, 705_691_648, 0, "done", "اكتمل التحميل", "", "", "", "مسلسل Good Daughter"), _text));
         _rows.Add(new DownloadRowVm(P("s4", "فيلم 6 ساعات 2026 مترجم", "1080p", DownloadState.Verifying, 3_221_225_472, 3_221_225_472, 0, "verifying", "جارٍ التحقق من الملف", poster), _text));
         _rows.Add(new DownloadRowVm(P("s5", "مسلسل The Reckoning", "480p", DownloadState.Failed, 524_288_000, 209_715_200, 0, "failed", "فشل التحميل", "",
             "الخادم رجع صفحة ويب بدل الملف", "not_a_file") with { ManualUrl = "https://gate.example/landing/7" }, _text));
