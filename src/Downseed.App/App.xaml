@@ -12,53 +12,55 @@
 
       <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Default">
-          <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillChecked" Color="#C93A3F" />
-          <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPointerOver" Color="#D2454A" />
-          <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPressed" Color="#B03338" />
-          <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeChecked" Color="#C93A3F" />
-          <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeCheckedPointerOver" Color="#D2454A" />
+          <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillChecked" Color="#C80101" />
+          <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPointerOver" Color="#DB1616" />
+          <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPressed" Color="#A30101" />
+          <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeChecked" Color="#C80101" />
+          <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeCheckedPointerOver" Color="#DB1616" />
           <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundChecked" Color="#FFFFFF" />
-          <SolidColorBrush x:Key="RadioButtonOuterEllipseCheckedFill" Color="#C93A3F" />
-          <SolidColorBrush x:Key="RadioButtonOuterEllipseCheckedStroke" Color="#C93A3F" />
-          <SolidColorBrush x:Key="ToggleSwitchFillOn" Color="#C93A3F" />
-          <SolidColorBrush x:Key="ToggleSwitchFillOnPointerOver" Color="#D2454A" />
-          <SolidColorBrush x:Key="ToggleSwitchFillOnPressed" Color="#B03338" />
-          <SolidColorBrush x:Key="ToggleSwitchStrokeOn" Color="#C93A3F" />
+          <SolidColorBrush x:Key="RadioButtonOuterEllipseCheckedFill" Color="#C80101" />
+          <SolidColorBrush x:Key="RadioButtonOuterEllipseCheckedStroke" Color="#C80101" />
+          <SolidColorBrush x:Key="ToggleSwitchFillOn" Color="#C80101" />
+          <SolidColorBrush x:Key="ToggleSwitchFillOnPointerOver" Color="#DB1616" />
+          <SolidColorBrush x:Key="ToggleSwitchFillOnPressed" Color="#A30101" />
+          <SolidColorBrush x:Key="ToggleSwitchStrokeOn" Color="#C80101" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="Dark">
-          <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillChecked" Color="#C93A3F" />
-          <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPointerOver" Color="#D2454A" />
-          <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPressed" Color="#B03338" />
-          <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeChecked" Color="#C93A3F" />
-          <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeCheckedPointerOver" Color="#D2454A" />
+          <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillChecked" Color="#C80101" />
+          <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPointerOver" Color="#DB1616" />
+          <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPressed" Color="#A30101" />
+          <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeChecked" Color="#C80101" />
+          <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeCheckedPointerOver" Color="#DB1616" />
           <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundChecked" Color="#FFFFFF" />
-          <SolidColorBrush x:Key="RadioButtonOuterEllipseCheckedFill" Color="#C93A3F" />
-          <SolidColorBrush x:Key="RadioButtonOuterEllipseCheckedStroke" Color="#C93A3F" />
-          <SolidColorBrush x:Key="ToggleSwitchFillOn" Color="#C93A3F" />
-          <SolidColorBrush x:Key="ToggleSwitchFillOnPointerOver" Color="#D2454A" />
-          <SolidColorBrush x:Key="ToggleSwitchFillOnPressed" Color="#B03338" />
-          <SolidColorBrush x:Key="ToggleSwitchStrokeOn" Color="#C93A3F" />
+          <SolidColorBrush x:Key="RadioButtonOuterEllipseCheckedFill" Color="#C80101" />
+          <SolidColorBrush x:Key="RadioButtonOuterEllipseCheckedStroke" Color="#C80101" />
+          <SolidColorBrush x:Key="ToggleSwitchFillOn" Color="#C80101" />
+          <SolidColorBrush x:Key="ToggleSwitchFillOnPointerOver" Color="#DB1616" />
+          <SolidColorBrush x:Key="ToggleSwitchFillOnPressed" Color="#A30101" />
+          <SolidColorBrush x:Key="ToggleSwitchStrokeOn" Color="#C80101" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="Light">
-          <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillChecked" Color="#C93A3F" />
-          <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPointerOver" Color="#D2454A" />
-          <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPressed" Color="#B03338" />
-          <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeChecked" Color="#C93A3F" />
-          <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeCheckedPointerOver" Color="#D2454A" />
+          <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillChecked" Color="#C80101" />
+          <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPointerOver" Color="#DB1616" />
+          <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPressed" Color="#A30101" />
+          <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeChecked" Color="#C80101" />
+          <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeCheckedPointerOver" Color="#DB1616" />
           <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundChecked" Color="#FFFFFF" />
-          <SolidColorBrush x:Key="RadioButtonOuterEllipseCheckedFill" Color="#C93A3F" />
-          <SolidColorBrush x:Key="RadioButtonOuterEllipseCheckedStroke" Color="#C93A3F" />
-          <SolidColorBrush x:Key="ToggleSwitchFillOn" Color="#C93A3F" />
-          <SolidColorBrush x:Key="ToggleSwitchFillOnPointerOver" Color="#D2454A" />
-          <SolidColorBrush x:Key="ToggleSwitchFillOnPressed" Color="#B03338" />
-          <SolidColorBrush x:Key="ToggleSwitchStrokeOn" Color="#C93A3F" />
+          <SolidColorBrush x:Key="RadioButtonOuterEllipseCheckedFill" Color="#C80101" />
+          <SolidColorBrush x:Key="RadioButtonOuterEllipseCheckedStroke" Color="#C80101" />
+          <SolidColorBrush x:Key="ToggleSwitchFillOn" Color="#C80101" />
+          <SolidColorBrush x:Key="ToggleSwitchFillOnPointerOver" Color="#DB1616" />
+          <SolidColorBrush x:Key="ToggleSwitchFillOnPressed" Color="#A30101" />
+          <SolidColorBrush x:Key="ToggleSwitchStrokeOn" Color="#C80101" />
         </ResourceDictionary>
       </ResourceDictionary.ThemeDictionaries>
 
       <!-- The premium material, from the mobile language the person already likes, translated to a desktop surface:
            a near-black base with light painted on it, glass fills that go from 14% white at the top to 5% at the
            bottom, and a hairline edge that is lit at one end. -->
-      <SolidColorBrush x:Key="AppBackground" Color="#0D0B14" />
+      <!-- The page. Opaque, and everything that carries text sits on an opaque surface: the ratio is a number against a
+           known colour, never against whatever wallpaper the person happens to have. -->
+      <SolidColorBrush x:Key="AppBackground" Color="#0B0C0F" />
       <LinearGradientBrush x:Key="GlassFill" StartPoint="0,0" EndPoint="0,1">
         <GradientStop Color="#24FFFFFF" Offset="0" />
         <GradientStop Color="#0DFFFFFF" Offset="1" />
@@ -67,10 +69,14 @@
         <GradientStop Color="#40FFFFFF" Offset="0" />
         <GradientStop Color="#0AFFFFFF" Offset="1" />
       </LinearGradientBrush>
-      <LinearGradientBrush x:Key="RedPill" StartPoint="0,0" EndPoint="1,0">
-        <GradientStop Color="#E0544B" Offset="0" />
-        <GradientStop Color="#A82E36" Offset="1" />
+      <!-- The primary button: #DB1616 at the top down to #C80101, with #EF2C2C as a 1px rim on the top edge. White on
+           #DB1616 is 5.07 and on #C80101 6.07; the light accent is a rim and never a fill, because white on #EF2C2C is
+           4.14 and fails. -->
+      <LinearGradientBrush x:Key="RedPill" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#DB1616" Offset="0" />
+        <GradientStop Color="#C80101" Offset="1" />
       </LinearGradientBrush>
+      <SolidColorBrush x:Key="AccentRim" Color="#EF2C2C" />
       <LinearGradientBrush x:Key="GlassTopEdge" StartPoint="0,0" EndPoint="0,1">
         <GradientStop Color="#2EFFFFFF" Offset="0" />
         <GradientStop Color="#00FFFFFF" Offset="1" />
@@ -84,18 +90,18 @@
       <SolidColorBrush x:Key="TextQuality" Color="#B0B7C0" />
       <SolidColorBrush x:Key="TextSecondary" Color="#98A0AA" />
       <SolidColorBrush x:Key="TextMuted" Color="#98A0AA" />
-      <SolidColorBrush x:Key="Accent" Color="#C93A3F" />
+      <SolidColorBrush x:Key="Accent" Color="#C80101" />
       <!-- A ticked box is the app's accent, not Windows blue: one accent, everywhere. -->
-      <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillChecked" Color="#C93A3F" />
-      <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPointerOver" Color="#D2454A" />
-      <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPressed" Color="#B03338" />
+      <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillChecked" Color="#C80101" />
+      <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPointerOver" Color="#DB1616" />
+      <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPressed" Color="#A30101" />
       <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundChecked" Color="#FFFFFF" />
 
       <!-- The same brushes again, inside theme dictionaries. A control asks for these keys in its own theme scope,
            and the copy inside XamlControlsResources wins over a plain app-level key - which is why eleven boxes
            stayed Windows blue beside a red button. These are the copies that actually answer. -->
       <SolidColorBrush x:Key="AccentSoft" Color="#1E0F11" />
-      <SolidColorBrush x:Key="AccentText" Color="#F0666A" />
+      <SolidColorBrush x:Key="AccentText" Color="#FF6B6B" />
       <SolidColorBrush x:Key="ErrorSoft" Color="#1E1113" />
       <SolidColorBrush x:Key="ErrorText" Color="#F2A6A9" />
       <!-- One track colour in every state, measured rather than picked: #21252C on a #090A0D row is 1.26:1 and the

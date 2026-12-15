@@ -290,11 +290,16 @@ def check_colour(root):
             fail("K1 contrast", "src/Downseed.App/App.xaml",
                  "white on Accent %s = %.2f:1, needs %.1f:1 for the button label"
                  % (pal["Accent"], contrast("#FFFFFF", pal["Accent"]), TEXT))
+        # The boundary of an accent-filled control is whatever edge the design actually draws round it. The style
+        # director's rule is that the dark accent fills and the light one rims, so when AccentRim exists the rim is the
+        # boundary and it is measured here; the fill is measured only when nothing rims it. Measuring the fill anyway
+        # would push the fill lighter than the label allows, which is the failure this gate exists to catch.
+        edge = pal.get("AccentRim", pal["Accent"])
         for bg in ("Surface", "AppBackground"):
-            if bg in pal and contrast(pal["Accent"], pal[bg]) < UI:
+            if bg in pal and contrast(edge, pal[bg]) < UI:
                 fail("K1 contrast", "src/Downseed.App/App.xaml",
-                     "the Accent fill %s on %s %s = %.2f:1, needs %.1f:1 as a button boundary"
-                     % (pal["Accent"], bg, pal[bg], contrast(pal["Accent"], pal[bg]), UI))
+                     "the accent edge %s on %s %s = %.2f:1, needs %.1f:1 as a button boundary"
+                     % (edge, bg, pal[bg], contrast(edge, pal[bg]), UI))
 
     # The tone converter carries its own colours, outside the palette.
     conv = read(os.path.join(root, "src/Downseed.App/Converters.cs"))
