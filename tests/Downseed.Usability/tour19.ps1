@@ -640,11 +640,14 @@ function Invoke-Pass([string]$lang) {
         Start-Sleep -Seconds 2
         [void](Press (BtnByName $script:window 'التحميلات') 'open downloads')
         Start-Sleep -Seconds 3
-        $row = $null
-        foreach ($it in (Get-RowItems $script:window)) { $row = $it; break }
-        if ($null -eq $row) { throw 'no row on the downloads screen' }
-        $r = $row.Current.BoundingRectangle
-        $cx = [int]($r.Left + $r.Width * 0.45); $cy = [int]($r.Top + $r.Height / 2)
+        $anchor = $null
+        foreach ($e in (Find-All $script:window ([System.Windows.Automation.ControlType]::Button))) {
+            try { if ($e.Current.Name -eq 'افتح الملف') { $anchor = $e; break } } catch { }
+        }
+        if ($null -eq $anchor) { throw 'no finished row on the downloads screen' }
+        $ar = $anchor.Current.BoundingRectangle
+        Ev 'state' 'the open button on the row' ('at ' + [int]$ar.Left + ',' + [int]$ar.Top + ' ' + [int]$ar.Width + 'x' + [int]$ar.Height)
+        $cx = 500; $cy = [int]($ar.Top + $ar.Height / 2)
         RightClick $cx $cy
         Start-Sleep -Milliseconds 1500
         Save-Frame 'i0-right-click-downloads'
@@ -656,11 +659,13 @@ function Invoke-Pass([string]$lang) {
 
         [void](Press (BtnByName $script:window 'المكتبة') 'open the library')
         Start-Sleep -Seconds 3
-        $row2 = $null
-        foreach ($it in (Get-RowItems $script:window)) { $row2 = $it; break }
-        if ($null -ne $row2) {
-            $r2 = $row2.Current.BoundingRectangle
-            RightClick ([int]($r2.Left + $r2.Width * 0.45)) ([int]($r2.Top + $r2.Height / 2))
+        $anchor2 = $null
+        foreach ($e in (Find-All $script:window ([System.Windows.Automation.ControlType]::Button))) {
+            try { if ($e.Current.Name -eq 'افتح الملف' -or $e.Current.Name -eq 'افتح المكان') { $anchor2 = $e; break } } catch { }
+        }
+        if ($null -ne $anchor2) {
+            $ar2 = $anchor2.Current.BoundingRectangle
+            RightClick 500 ([int]($ar2.Top + $ar2.Height / 2))
             Start-Sleep -Milliseconds 1500
             Save-Frame 'i1-right-click-library'
             Ev 'state' 'menu items after a right click on a library row' ((Get-MenuItems) -join ' ~ ')
