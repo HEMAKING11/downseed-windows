@@ -139,7 +139,6 @@ internal static class Look
         });
         var words = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(12, 0, 12, 10) };
         var direction = DirectionOf(hit.Title);
-        words.FlowDirection = direction;
         words.Children.Add(new TextBlock
         {
             Text = hit.Title,
@@ -164,6 +163,9 @@ internal static class Look
                 Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(184, 255, 255, 255)),
             });
         }
+        // The title's direction is the title's. Setting it on the panel made every line inside it take the title's
+        // direction, so a Latin-titled card laid its live line out left-to-right and the line read «MB · 858 KB/s · 0:10
+        // 8.6 · الباقي · شغال 1» - the unit torn off its number and a stray digit at the end. The panel follows the page.
         plate.Children.Add(words);
 
         if (hit.Quality.Length > 0)
