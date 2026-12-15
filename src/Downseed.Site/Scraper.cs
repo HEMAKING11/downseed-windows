@@ -91,6 +91,7 @@ public sealed class Scraper
         SiteFailureKind.NotFound => "not_found",
         SiteFailureKind.Moved => "moved",
         SiteFailureKind.MarkupChanged => "markup_changed",
+        SiteFailureKind.Listing => "listing",
         SiteFailureKind.Unclassified => "unclassified",
         _ => "none",
     };
@@ -149,6 +150,11 @@ public sealed class Scraper
 
             var doc = Html.Parse(response.Body);
             _gateway.Observe(url, pageUrl);
+
+            // A link that lands on a list of titles is not a film page, and reading one as a series is how a film
+            // became eight episodes. The address says it before the markup does.
+            if (Listing.LooksLikeListPage(doc, pageUrl))
+                return ScanOutcome.Fail("the link landed on a list of titles, not on one film: " + pageUrl, SiteFailureKind.Listing);
 
             var downloadPage = _gateway.FindDownloadPage(doc, pageUrl);
             if (downloadPage.Url is null)

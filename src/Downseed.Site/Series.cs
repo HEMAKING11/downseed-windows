@@ -697,6 +697,9 @@ public static partial class SeriesPage
 
             var pageUrl = response.Url.Length > 0 ? response.Url : url;
             var parsed = Parse(Html.Parse(response.Body), pageUrl);
+            // The same rule on the series door: a list of titles is not a series, whatever it links to.
+            if (Listing.IsListAddress(pageUrl))
+                return SeriesOutcome.Fail("the link landed on a list of titles, not on one series: " + pageUrl, SiteFailureKind.Listing);
             // A page that names seasons and carries no episode list at all has lost its list: that is a page whose
             // rows could not be read, not a season with no episodes. When the page gives a season id and a token the
             // season request can still fill it, so only the case with nothing to ask with is a failure.

@@ -31,6 +31,10 @@ public static class SiteReason
     /// <summary>The page answered with markup this build does not read: the site changed, the app did not.</summary>
     public const string Changed = "reason.changed";
 
+    /// <summary>The link landed on a list of titles rather than on one film's page. The site answered plainly; there is
+    /// nothing wrong with the connection, and saying so would send the person to look at their network.</summary>
+    public const string Listing = "reason.listing";
+
     public static string For(SiteFailureKind kind) => kind switch
     {
         SiteFailureKind.None => None,
@@ -42,6 +46,7 @@ public static class SiteReason
         SiteFailureKind.Moved => Moved,
         SiteFailureKind.NotFound => NotFound,
         SiteFailureKind.MarkupChanged => Changed,
+        SiteFailureKind.Listing => Listing,
         _ => Network,
     };
 }

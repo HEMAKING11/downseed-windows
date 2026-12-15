@@ -46,6 +46,11 @@ public enum SiteFailureKind
     NoConnection,
     Timeout,
     MarkupChanged,
+
+    /// <summary>The link landed on a page that lists titles rather than on one film's page. It is an answer, not a
+    /// glitch: asking the same list again finds the same list.</summary>
+    Listing,
+
     Unclassified,
 }
 

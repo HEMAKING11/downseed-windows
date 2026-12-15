@@ -3265,6 +3265,9 @@ public sealed partial class ShellView : UserControl
             // A page whose shape changed under us is not a busy site: it will fail the same way next time, so it gets
             // its own sentence and no press that pretends otherwise.
             SiteFailureKind.MarkupChanged => (_text["scan.unreadable.title"], _text["scan.unreadable.body"], false),
+            // A link that lands on a list of titles is an answer, not a glitch: the same list comes back next time, so
+            // there is no press that could help and the sentence says what to do instead.
+            SiteFailureKind.Listing => (_text["scan.listing.title"], _text["scan.listing.body"], false),
             _ => (_text["scan.unknown.title"], _text["scan.unknown.body"], true),
         };
     }
