@@ -228,9 +228,19 @@
                    the whole group. The members keep their own rows under it, with their own state words. -->
               <ListView.GroupStyle>
                 <GroupStyle>
+                  <GroupStyle.ContainerStyle>
+                    <!-- The header item's own padding and minimum height are the theme's, and they clip a header whose
+                         last child is a 3px bar. Zero here, and the template's own spacing decides the rhythm. -->
+                    <Style TargetType="ListViewHeaderItem">
+                      <Setter Property="MinHeight" Value="0" />
+                      <Setter Property="Padding" Value="0" />
+                      <Setter Property="Margin" Value="0" />
+                      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                    </Style>
+                  </GroupStyle.ContainerStyle>
                   <GroupStyle.HeaderTemplate>
                     <DataTemplate>
-                      <StackPanel Margin="0,8,0,4" Spacing="4">
+                      <StackPanel Margin="0,8,0,4" Spacing="4" Visibility="{Binding HeaderVisibility}">
                         <Grid ColumnSpacing="12">
                           <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />

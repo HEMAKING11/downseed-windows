@@ -36,6 +36,13 @@ internal sealed class GroupHeaderVm : INotifyPropertyChanged
     public IReadOnlyList<DownloadRowVm> Members => Group.Members;
 
     public string Title => Group.Title;
+
+    /// <summary>
+    /// A group of one has no header: the row is the card. A header above a single row says the same thing twice - the
+    /// title, a control and a progress reading that the row underneath already carries - and a person reading it sees
+    /// two downloads of the same film.
+    /// </summary>
+    public Visibility HeaderVisibility => Group.Members.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
     public string LineText => _line;
     public string ControlText => _control;
     public double ProgressPercent => _percent;
