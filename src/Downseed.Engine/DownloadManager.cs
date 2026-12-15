@@ -1437,19 +1437,25 @@ public sealed class DownloadManager : IDownloadEngine
     /// Only rows whose last stop was a connection are woken. A row parked because the site refused is not helped by
     /// a network that never left, and waking it would spend the refusal budget on a guess.
     /// </summary>
-    public void WakeWaitingOnNetwork()
+    /// <summary>What the last wake did, for a log line the caller writes. Read only.</summary>
+    public string LastNetworkWake { get; private set; } = "";
+
+    public int WakeWaitingOnNetwork()
     {
         var woken = 0;
+        var left = 0;
         foreach (var job in SnapshotJobs())
         {
             if (job.State != DownloadState.Retrying || job.RetryAt == default) continue;
-            if (!StoppedByConnection(job)) continue;
+            if (!StoppedByConnection(job)) { left++; continue; }
             job.RetryAt = DateTimeOffset.UtcNow;
             woken++;
             Diag(job, "network", "the network came back: the countdown is dropped and this row tries now");
             Notify(job);
         }
         if (woken > 0) SaveNow(flush: true);
+        LastNetworkWake = "rows=" + woken + " left-waiting=" + left;
+        return woken;
     }
 
     /// <summary>Whether this row's last stop was the connection rather than the site.</summary>
@@ -1479,6 +1485,14 @@ public sealed class DownloadManager : IDownloadEngine
         }
         job.State = DownloadState.Canceled;
         job.DeleteBytesOnStop = deleteBytes;
+        // The reason a row carried when the person cancelled it is not the reason it is in now. Measured on a frame,
+        // 2026-12-15: a row said "ملغى" and under it "النت قطع؛ بنحاول تاني لوحدنا" - a promise of another attempt on
+        // a row that will never make one, because the note was written at the cut and the cancel left it there. A
+        // cancelled row says one thing, and it is final.
+        job.SetNote(deleteBytes ? "cancel_wipe" : "cancel_kept");
+        job.NoteWhy = "";
+        job.RetryAt = default;
+        job.AutoAt = default;
         job.Cts?.Cancel();
         Notify(job);
 

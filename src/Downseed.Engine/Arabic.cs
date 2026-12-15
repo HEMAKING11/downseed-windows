@@ -94,6 +94,10 @@ public static class Arabic
         ["needs_you"] = "مش بينزل من هنا لوحده. افتح الرابط وعدّي الخطوة، وأول ما تخلص هنكمّل التحميل هنا.",
         ["clipboard_captured"] = "لقينا الرابط اللي نسخته وبنحمّل. لو ده مش الملف، الغيه.",
         ["not_a_file"] = "السيرفر بعت صفحة ويب بدل الملف",
+        // The person's own stop. One final sentence and nothing else: a cancelled row carried the reason it was cut
+        // by and promised another attempt, which is a promise a cancelled row cannot keep.
+        ["cancel_kept"] = "اتلغى، والبايتات اللي نزلت محفوظة",
+        ["cancel_wipe"] = "اتلغى، ومسحنا البايتات اللي نزلت",
         ["wrong_file"] = "السيرفر بعت ملف تاني: مسحنا الجزء اللي نزل، وبنبدأ من الأول",
         ["empty_file"] = "وصل ملف فاضي (0 بايت)، فمفيش حاجة تتحمّل",
         ["short_file_done"] = "الملف وصل أقصر من اللي السيرفر قاله، فبنعتبره ناقص",

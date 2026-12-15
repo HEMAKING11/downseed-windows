@@ -386,7 +386,8 @@ public interface IDownloadEngine : IAsyncDisposable
     /// The ladder is for a source that keeps failing while the machine is fine; when the machine's own network was
     /// the problem and it is fixed, the wait has nothing left to wait for.
     /// </summary>
-    void WakeWaitingOnNetwork();
+    /// <returns>How many rows were woken, so a caller can say it in a log line instead of assuming it.</returns>
+    int WakeWaitingOnNetwork();
 
     Task<DownloadRow> AddAsync(DownloadRequest request, CancellationToken cancellationToken = default);
 

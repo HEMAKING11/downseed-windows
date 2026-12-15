@@ -445,8 +445,15 @@ public sealed partial class ShellView : UserControl
                     var up = profile?.GetNetworkConnectivityLevel()
                              is Windows.Networking.Connectivity.NetworkConnectivityLevel.InternetAccess
                              or Windows.Networking.Connectivity.NetworkConnectivityLevel.ConstrainedInternetAccess;
-                    Diag.Log("network: status changed, internet=" + up);
-                    if (up) _engine.WakeWaitingOnNetwork();
+                    // Two lines, because without them the behaviour is not testable from outside: a person cutting
+                    // the connection and putting it back has no way to know whether the event reached the app or
+                    // whether the app simply waited out the countdown.
+                    Diag.Log("net: changed online=" + (up ? "True" : "False") + " at=" + DateTimeOffset.Now.ToString("HH:mm:ss.fff"));
+                    if (up)
+                    {
+                        var woken = _engine.WakeWaitingOnNetwork();
+                        Diag.Log("net: wake rows=" + woken);
+                    }
                 }
                 catch (Exception ex) { Diag.Log("network: handler threw " + ex.GetType().Name); }
             };
@@ -508,7 +515,7 @@ public sealed partial class ShellView : UserControl
         if (_lastRowNameLine.TryGetValue(vm.Id, out var last) && last == key) return;
         _lastRowNameLine[vm.Id] = key;
         Diag.Log("row=" + vm.Id + " state=" + vm.Row.StatusKey + " pct=" + (int)Math.Round(vm.ProgressValue)
-                 + " bytes=" + vm.Row.BytesDone + " fromServer=" + vm.Row.BytesFromServer
+                 + " bytes=" + vm.Row.BytesDone + " fromServerThisRun=" + vm.Row.BytesFromServer
                  + " name=\"" + vm.RowAccessibleName + "\"");
     }
 
@@ -6344,7 +6351,11 @@ public sealed partial class ShellView : UserControl
                 // what the wire delivered. Two numbers that should track each other, and the one time they did not was
                 // a row that climbed for thirty seconds over a socket that had gone.
                 var line = "row name: row=" + live.Id + " state=" + live.Row.StatusKey + " pct=" + (int)Math.Round(live.ProgressValue)
-                           + " bytes=" + live.Row.BytesDone + " fromServer=" + live.Row.BytesFromServer
+                           // Two numbers, defined on the line so nobody has to guess which is which: bytes is
+                           // everything on the disk, including what an earlier session wrote before a cut;
+                           // fromServerThisRun is what this process took off the wire since it started. They differ
+                           // by exactly the bytes that were already there, which is the whole point of printing both.
+                           + " bytes=" + live.Row.BytesDone + " fromServerThisRun=" + live.Row.BytesFromServer
                            + " name=\"" + live.RowAccessibleName + "\"";
                 // One line per distinct reading: the point is the changes, not the ticks.
                 if (seen.Count == 0 || seen[^1] != line) { seen.Add(line); File.AppendAllText(notes, line + Environment.NewLine); }
