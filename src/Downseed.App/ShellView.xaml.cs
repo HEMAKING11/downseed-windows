@@ -1165,7 +1165,15 @@ public sealed partial class ShellView : UserControl
         if (_browseScreens.TryGetValue(dest, out var made)) return made;
         // The one place in this window that knows how the browse pane is built. If the workflow's own constructor
         // differs, this is the only line that changes with it.
-        var pane = new BrowsePane(new Downseed.Site.SiteWorkflow(_site, _series, new Downseed.Site.SearchClient()));
+        // A shot run reads the site's own saved page from disk: a Windows runner has no route to the site, so every feed
+        // frame it could otherwise take is a skeleton or a failure sentence, and the screen the app opens on would never
+        // be photographed at all. A build without the shots harness does not compile that reader in.
+        Downseed.Site.ISiteWorkflow workflow = new Downseed.Site.SiteWorkflow(_site, _series, new Downseed.Site.SearchClient());
+#if DOWNSEED_SHOTS
+        if (App.SavedAnswers is { Length: > 0 } savedDir && System.IO.Directory.Exists(savedDir))
+            workflow = new SavedAnswerWorkflow(workflow, savedDir);
+#endif
+        var pane = new BrowsePane(workflow);
         var view = new BrowseScreenView(pane, _text);
         view.CardOpened += async (_, url) => await OpenBrowseCardAsync(url);
         view.AddressOpened += async (_, url) => await OpenBrowseAsync(url);
