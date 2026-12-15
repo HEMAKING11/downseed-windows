@@ -1165,12 +1165,21 @@ public sealed class DownloadManager : IDownloadEngine
     /// including those: they come back as interrupted rather than as a pause the person made, so the window offers
     /// Continue instead of pretending he pressed something.
     /// </summary>
-    public async Task<BulkResult> PauseAllAsync(bool system = false)
+    public async Task<BulkResult> PauseAllAsync(bool system = false) => await PauseRowsAsync(null, system).ConfigureAwait(false);
+
+    /// <summary>
+    /// Pause the rows named, by the same rules the whole queue uses. A card that carries one control for a series asks
+    /// for exactly this: the members it holds, the rule that already knows a verifying row cannot be paused, and the
+    /// count of what was left alone. Two controls answering the same press differently was the defect; one rule scoped
+    /// to a set of ids is the answer.
+    /// </summary>
+    public async Task<BulkResult> PauseRowsAsync(IReadOnlyCollection<string>? only, bool system = false)
     {
         int affected = 0, skipped = 0;
         string firstSkipped = "";
         foreach (var job in SnapshotJobs())
         {
+            if (only is not null && !only.Contains(job.Id)) continue;
             if (job.State is DownloadState.Done or DownloadState.Canceled or DownloadState.Failed) continue;
             if (!system && (job.State is DownloadState.Running or DownloadState.Queued) && !Resumable(job))
             {
@@ -1189,12 +1198,16 @@ public sealed class DownloadManager : IDownloadEngine
     /// Resume every row that is waiting for a press. A row parked on a clock keeps its place and is not forced: it
     /// is already on its way back, and dragging it forward would spend a request the host asked us not to make.
     /// </summary>
-    public async Task<BulkResult> ResumeAllAsync()
+    public async Task<BulkResult> ResumeAllAsync() => await ResumeRowsAsync(null).ConfigureAwait(false);
+
+    /// <summary>Resume the rows named, by the same rules the whole queue uses.</summary>
+    public async Task<BulkResult> ResumeRowsAsync(IReadOnlyCollection<string>? only)
     {
         int affected = 0, skipped = 0;
         string firstSkipped = "";
         foreach (var job in SnapshotJobs())
         {
+            if (only is not null && !only.Contains(job.Id)) continue;
             if (job.State != DownloadState.Paused) continue;
             // CanResume is what the window reads to hide the press, so the engine must not perform what the window
             // refuses to offer: a row waiting on a person would be walked into the same gate again and counted as
