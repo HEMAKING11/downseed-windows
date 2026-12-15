@@ -228,10 +228,16 @@
             <ComboBox x:Name="QualityBox" Grid.Column="3" Height="38" MinWidth="150" CornerRadius="8" FontSize="16"
                       AutomationProperties.Name="الجودة" PlaceholderText="الجودة"
                       SelectionChanged="QualityBox_SelectionChanged" Visibility="Collapsed" />
-            <!-- A fetch that takes a minute says so here, beside the button that started it, and counts. -->
-            <TextBlock x:Name="ScanStatus" Grid.Column="4" FontSize="16" VerticalAlignment="Center" Margin="4,0,0,0"
-                       Foreground="{StaticResource TextSecondary}" Visibility="Collapsed"
-                       AutomationProperties.LiveSetting="Polite" />
+            <!-- A fetch that takes a minute says so here, beside the button that started it, and counts. The cancel
+                 press appears with the third second: before that a scan is usually done, and a button that comes and
+                 goes in under a second is a flicker, not a way out. -->
+            <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="4,0,0,0">
+              <TextBlock x:Name="ScanStatus" FontSize="16" VerticalAlignment="Center"
+                         Foreground="{StaticResource TextSecondary}" Visibility="Collapsed"
+                         AutomationProperties.LiveSetting="Polite" />
+              <Button x:Name="ScanCancel" Height="30" Padding="12,0" CornerRadius="6" FontSize="16"
+                      Style="{StaticResource QuietButton}" Click="ScanCancel_Click" Visibility="Collapsed" />
+            </StackPanel>
             <!-- One sentence while the field is empty, and the press that needs it is not pressable: the empty
                  downloads screen already says this line, so the screen that has rows says it too rather than leaving
                  a live-looking button over an empty field. -->

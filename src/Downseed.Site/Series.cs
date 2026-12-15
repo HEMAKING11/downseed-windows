@@ -666,10 +666,14 @@ public static partial class SeriesPage
     // ---- fetching -------------------------------------------------------------------------
 
     /// <summary>One GET (redirects followed, bounded), then <see cref="Parse(IDocument, string)"/>.</summary>
-    public static async Task<SeriesOutcome> ReadAsync(ISiteHttp http, string url, CancellationToken ct)
+    public static async Task<SeriesOutcome> ReadAsync(ISiteHttp http, string url, CancellationToken ct,
+        IProgress<ScanServer>? progress = null)
     {
         try
         {
+            // The series scan is one page read, so it is one step. The per-server steps belong to the episode scan
+            // that follows, which reports through the same sink; a screen that shows both needs no second counter.
+            progress?.Report(new ScanServer(1, 1, UrlUtils.Host(url)));
             var fetch = new Fetcher(http);
             SiteResponse response;
             try

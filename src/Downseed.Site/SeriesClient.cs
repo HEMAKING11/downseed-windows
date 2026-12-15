@@ -3,7 +3,11 @@ namespace Downseed.Site;
 /// <summary>A series page in, its seasons and episodes out. The same door shape as <see cref="ISiteClient"/>.</summary>
 public interface ISeriesClient
 {
-    Task<SeriesOutcome> ScanSeriesAsync(string url, CancellationToken ct = default);
+    /// <summary>
+    /// The series page in, its seasons and episodes out. <paramref name="progress"/> is told the steps this call
+    /// takes, the same shape the single-page scan uses, so one sink can drive the screen for both doors.
+    /// </summary>
+    Task<SeriesOutcome> ScanSeriesAsync(string url, CancellationToken ct = default, IProgress<ScanServer>? progress = null);
 
     /// <summary>The episodes of a season the scanned page named, by that season's own id.</summary>
     Task<SeasonOutcome> LoadSeasonAsync(SeriesResult series, SeasonInfo season, CancellationToken ct = default);
@@ -25,10 +29,10 @@ public sealed class SeriesClient : ISeriesClient, IDisposable
 
     public SeriesClient(string? userAgent = null) => _userAgent = userAgent ?? "";
 
-    public async Task<SeriesOutcome> ScanSeriesAsync(string url, CancellationToken ct = default)
+    public async Task<SeriesOutcome> ScanSeriesAsync(string url, CancellationToken ct = default, IProgress<ScanServer>? progress = null)
     {
         using var http = new SiteHttp(string.IsNullOrEmpty(_userAgent) ? DefaultUserAgent : _userAgent);
-        return await SeriesPage.ReadAsync(http, url.Trim(), ct).ConfigureAwait(false);
+        return await SeriesPage.ReadAsync(http, url.Trim(), ct, progress).ConfigureAwait(false);
     }
 
     public async Task<SeasonOutcome> LoadSeasonAsync(SeriesResult series, SeasonInfo season, CancellationToken ct = default)

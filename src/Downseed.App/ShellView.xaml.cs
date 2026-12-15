@@ -50,6 +50,8 @@ public sealed partial class ShellView : UserControl
 
     private DateTimeOffset _pendingStarted;
     private string _pendingMark = "";
+    // The stage sink of the scan in flight, so every request the batch makes reports where it is.
+    private IProgress<ScanServer>? _scanProgress;
     private int _pendingSeq;
 
     /// <summary>
@@ -1871,13 +1873,23 @@ public sealed partial class ShellView : UserControl
         }
 
         SetScanning(true);
+        // The counter is the paste path's too, not only the series path's: the button said «بيفحص الرابط…» and nothing
+        // else, so a scan that took forty seconds looked like one that had hung. Proven by a frame, main's rule.
+        BeginScanWait();
         var pending = BeginResolving(TitleForPress(url));
         _scanCts = new CancellationTokenSource();
         // Progress captures this thread's context, so the mark lands on the UI thread once per report rather than in
         // each handler. The walk reports as each server's turn starts; after the first quality it goes quiet by design,
         // and the clock keeps running with no count.
         var progress = new Progress<ScanServer>(server =>
-            _pendingMark = Resolving.ServerMark(_text.IsArabic, server.Index, server.Count, server.Label));
+        {
+            _pendingMark = Resolving.ServerMark(_text.IsArabic, server.Index, server.Count, server.Label);
+            // The same report in the line beside the button: a scan that is walking its mirrors says which one it is on,
+            // so a person waiting can see that the app is still moving and not hung. The label is the host.
+            if (_scanning && ScanStatus.Visibility == Visibility.Visible)
+                ScanStatus.Text = string.Format(_text["scan.stage"], server.Index, server.Count, server.Label);
+        });
+        _scanProgress = progress;
         try
         {
             // A file address is not a series and not a page. Walking it as a series fetched the file's own body and
@@ -1962,6 +1974,7 @@ public sealed partial class ShellView : UserControl
         finally
         {
             EndResolving();
+            EndScanWait();
             _scanCts?.Dispose();
             _scanCts = null;
             SetScanning(false);
@@ -2236,6 +2249,7 @@ public sealed partial class ShellView : UserControl
         ClearBatchNote();
         ScanStatus.Text = string.Format(_text["series.fetching"], _scanSeconds);
         ScanStatus.Visibility = Visibility.Visible;
+        ScanCancel.Visibility = Visibility.Collapsed;
         _scanTicker ??= new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         _scanTicker.Tick -= ScanTick;
         _scanTicker.Tick += ScanTick;
@@ -2246,6 +2260,19 @@ public sealed partial class ShellView : UserControl
     {
         _scanSeconds++;
         ScanStatus.Text = string.Format(_text["series.fetching"], _scanSeconds);
+        // The way out arrives with the third second: before that a scan is usually done, and a press that appears and
+        // disappears inside a second is a flicker rather than an exit.
+        if (_scanSeconds >= 3 && ScanCancel.Visibility != Visibility.Visible)
+            ScanCancel.Visibility = Visibility.Visible;
+    }
+
+    /// <summary>The person's own cancel, from the scan line. It cancels the fetch that is in flight and nothing else.</summary>
+    private void ScanCancel_Click(object sender, RoutedEventArgs e)
+    {
+        Diag.Log("scan: cancel pressed");
+        try { _scanCts?.Cancel(); }
+        catch (Exception ex) { Diag.Log("scan: cancel failed " + ex.GetType().Name); }
+        EndScanWait();
     }
 
     private void EndScanWait()
@@ -2253,6 +2280,7 @@ public sealed partial class ShellView : UserControl
         _scanTicker?.Stop();
         ScanStatus.Text = "";
         ScanStatus.Visibility = Visibility.Collapsed;
+        ScanCancel.Visibility = Visibility.Collapsed;
     }
 
     private async Task<bool> TrySeriesCoreAsync(string url)
@@ -2260,7 +2288,7 @@ public sealed partial class ShellView : UserControl
         SeriesOutcome outcome;
         try
         {
-            outcome = await _series.ScanSeriesAsync(url);
+            outcome = await _series.ScanSeriesAsync(url, default, _scanProgress);
         }
         catch (Exception ex)
         {
@@ -2343,7 +2371,7 @@ public sealed partial class ShellView : UserControl
             ScanResult? scanned = null;
             if (link is null || directUrl.Length > 0)
             {
-                var episode = await _site.ScanAsync(episodeUrl);
+                var episode = await _site.ScanAsync(episodeUrl, default, _scanProgress);
                 // Whether another try can help is the answer's own to give: a timeout or a dropped connection is worth
                 // asking again, and a refusal is not - the site is refusing this client, and it will refuse the next
                 // one too. Measured 2026-12-15: eight episodes became sixty-eight page requests because every failure
@@ -3379,6 +3407,9 @@ public sealed partial class ShellView : UserControl
     {
         ScanButton.Content = content;
         AutomationProperties.SetName(ScanButton, content);
+        // The cancel press's word is set here, with the rest of the copy, so a language change reaches it too.
+        ScanCancel.Content = _text["scan.cancel"];
+        AutomationProperties.SetName(ScanCancel, _text["scan.cancel"]);
     }
 
     /// <summary>Filling the list is not a choice: only a selection the person made starts a download.</summary>
@@ -6099,6 +6130,31 @@ public sealed partial class ShellView : UserControl
         await Shot("the feed with its rows");
         await Task.Delay(1200);
         await Shot("the feed, held so the rows can be read");
+
+        // The scan line, proved by a frame rather than by the code: a link is pasted and the press is made the way a
+        // person makes it, and the line beside the button is photographed at one second and at four. QA's frame showed
+        // «بيفحص الرابط…» and no seconds at all, and a counter that exists in the code and is never drawn is the defect
+        // this app has already paid for once.
+        {
+            var scanUrl = "https://myseed.tv/main/";
+            SetLink(scanUrl);
+            ShowPage("downloads");
+            await Task.Delay(300);
+            ScanButton_Click(ScanButton, new RoutedEventArgs());
+            await Task.Delay(1000);
+            await Shot("one second into a pasted scan");
+            File.AppendAllText(notes, "scan line +1s: status=\"" + ScanStatus.Text + "\" visible=" + ScanStatus.Visibility
+                + " cancel=" + ScanCancel.Visibility + Environment.NewLine);
+            await Task.Delay(3000);
+            await Shot("four seconds into the same scan");
+            File.AppendAllText(notes, "scan line +4s: status=\"" + ScanStatus.Text + "\" visible=" + ScanStatus.Visibility
+                + " cancel=" + ScanCancel.Visibility + Environment.NewLine);
+            try { if (ScanCancel.Visibility == Visibility.Visible) ScanCancel_Click(ScanCancel, new RoutedEventArgs()); }
+            catch (Exception ex) { File.AppendAllText(notes, "scan cancel threw " + ex.GetType().Name + Environment.NewLine); }
+            await Task.Delay(400);
+            Native.SendEscape();
+            await Task.Delay(400);
+        }
 
         // A fast scroll, and the picture question with it: the cards that come onto the screen have to fill quickly, not
         // when the scroll stops. Two frames and a count at each moment, because a still cannot say how long a plate

@@ -315,7 +315,7 @@ public class SiteWorkflowTests
         public void ScriptScan(SeriesOutcome outcome) => _scan = outcome;
         public void ScriptWiden(SeriesOutcome outcome) => _widen = outcome;
 
-        public Task<SeriesOutcome> ScanSeriesAsync(string url, CancellationToken ct = default) =>
+        public Task<SeriesOutcome> ScanSeriesAsync(string url, CancellationToken ct = default, IProgress<ScanServer>? progress = null) =>
             ThrowOnScan is not null ? Task.FromException<SeriesOutcome>(ThrowOnScan) : Task.FromResult(_scan);
 
         public Task<SeasonOutcome> LoadSeasonAsync(SeriesResult series, SeasonInfo season, CancellationToken ct = default) =>
