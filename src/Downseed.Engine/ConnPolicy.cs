@@ -9,7 +9,7 @@ namespace Downseed.Engine;
 /// on a warm object one connection can saturate the link, and on a busy edge the extra connections are
 /// what gets refused.
 ///
-/// The rule: start at eight, climb to the host's ceiling one connection per measured window, give a
+/// The rule: start at four, climb to the host's ceiling one connection per measured window, give a
 /// connection back when two windows in a row bring no gain, and drop on a refusal. A host that refused at
 /// a given count is remembered for the session, so the count is never ramped back to it.
 ///
@@ -24,7 +24,7 @@ namespace Downseed.Engine;
 /// </summary>
 public sealed class ConnPolicy
 {
-    public const int Start = 8;
+    public const int Start = 4;
     public const int Max = 8;
     public const int Min = 1;
     /// <summary>What a host that refused the count is held to, for the rest of the session.</summary>

@@ -102,14 +102,13 @@ public sealed class ConnectionCountTests
     }
 
     [Fact]
-    public void The_engine_asks_for_eight_and_a_host_that_refuses_the_count_is_pinned_to_two()
+    public void A_host_that_refuses_the_count_is_pinned_to_two_and_stays_there()
     {
-        // The measurement this default rests on: against a host that holds each connection to the same rate, eight
-        // moved a 48 MB file 6.4x faster than one on the runner, and every step between was faster than the one below.
+        // The default count is four. Eight was measured faster (48 MB at 3.7 MiB/s on one connection, 23.6 on eight,
+        // on the runner) and is parked on the parallel-8 branch until the resume defect that came with it is fixed.
         var policy = new ConnPolicy();
-        Assert.Equal(8, ConnPolicy.Start);
-        Assert.Equal(8, policy.Target);
-        Assert.Equal(8, policy.CapFor("cdn.example"));
+        Assert.Equal(ConnPolicy.Start, policy.Target);
+        Assert.Equal(ConnPolicy.Max, policy.CapFor("cdn.example"));
 
         // A 403 is the host refusing the count, not a slow window: straight to two, at once, not one step at a time.
         Assert.Equal(2, policy.RefusedHard("cdn.example"));
@@ -122,7 +121,7 @@ public sealed class ConnectionCountTests
         Assert.True(Math.Min(policy.Target, policy.CapFor("cdn.example")) <= 2,
             $"a pinned host climbed back to {Math.Min(policy.Target, policy.CapFor("cdn.example"))}");
         // A host that has not refused is untouched by another host's refusal.
-        Assert.Equal(8, policy.CapFor("other.example"));
+        Assert.Equal(ConnPolicy.Max, policy.CapFor("other.example"));
     }
 
     [Fact]
