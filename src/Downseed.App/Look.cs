@@ -81,7 +81,7 @@ internal static class Look
         var image = new Image { Stretch = Stretch.UniformToFill };
         // Raw: the picture is decoration inside a card that names itself. Without this a screen reader announced every
         // card as an unnamed image, seven times over, and the film's name was nowhere in the tree.
-        AutomationProperties.SetAccessibilityView(image, AccessibilityView.Raw);
+        AutomationProperties.SetAccessibilityView(image, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
         plate.Children.Add(image);
 
         // The scrim: without it a title reads on a light poster once and a dark one the next time, and the contrast
@@ -156,6 +156,8 @@ internal static class Look
             });
         }
 
+        var cardName = hit.Quality.Length > 0 ? hit.Title + " · " + hit.Quality : hit.Title;
+
         var restingEdge = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         var hoverEdge = new SolidColorBrush(Windows.UI.Color.FromArgb(36, 255, 255, 255));
         var accent = (Brush)Application.Current.Resources["Accent"];
@@ -173,8 +175,6 @@ internal static class Look
         var button = new Button
         {
             Content = poster,
-            // One element that names the film and carries its action, rather than an image plus loose text.
-            AutomationProperties.Name = hit.Quality.Length > 0 ? hit.Title + " · " + hit.Quality : hit.Title,
             Padding = new Thickness(0),
             Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
             BorderThickness = new Thickness(0),
@@ -182,6 +182,9 @@ internal static class Look
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Top,
         };
+        // One element that names the film and carries its action, rather than an image plus loose text. The name is an
+        // attached property, so it is set here and not in the initializer.
+        AutomationProperties.SetName(button, cardName);
         // The pointer says "I am here" with a small move, not a shadow: a shadow on a card in a grid is noise.
         button.PointerEntered += (_, _) =>
         {
