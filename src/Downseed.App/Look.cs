@@ -186,9 +186,10 @@ internal static class Look
         // attached property, so it is set here and not in the initializer.
         AutomationProperties.SetName(button, cardName);
         // The pointer says "I am here" with a small move, not a shadow: a shadow on a card in a grid is noise.
+        // The edge change is the answer to the pointer and always happens; the move is motion and asks first.
         button.PointerEntered += (_, _) =>
         {
-            poster.Translation = new System.Numerics.Vector3(0, -2, 0);
+            if (Motion.Enabled) poster.Translation = new System.Numerics.Vector3(0, -2, 0);
             poster.BorderBrush = hoverEdge;
         };
         button.PointerExited += (_, _) =>
@@ -198,7 +199,7 @@ internal static class Look
         };
         button.GotFocus += (_, _) => poster.BorderBrush = accent;
         button.LostFocus += (_, _) => poster.BorderBrush = restingEdge;
-        button.PointerPressed += (_, _) => button.Scale = new System.Numerics.Vector3(0.99f, 0.99f, 1f);
+        button.PointerPressed += (_, _) => { if (Motion.Enabled) button.Scale = new System.Numerics.Vector3(0.99f, 0.99f, 1f); };
         button.PointerReleased += (_, _) => button.Scale = System.Numerics.Vector3.One;
         if (hit.Poster.Length > 0) loadPoster(poster, hit.Poster);
 

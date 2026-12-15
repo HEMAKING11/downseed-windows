@@ -188,7 +188,9 @@ public sealed class BrowseScreenView : UserControl
         Storyboard.SetTarget(anim, move);
         Storyboard.SetTargetProperty(anim, "X");
         sweep.Children.Add(anim);
-        host.Loaded += (_, _) => sweep.Begin();
+        // The sweep is motion, and the person's own setting outranks it: with animations off the plates simply sit there,
+        // which still says "loading" - a skeleton that never moves is a still picture of the same state.
+        host.Loaded += (_, _) => { if (Motion.Enabled) sweep.Begin(); };
         AutomationProperties.SetName(host, _text["downloads.title"].Length > 0 ? "" : "");
         return host;
     }
