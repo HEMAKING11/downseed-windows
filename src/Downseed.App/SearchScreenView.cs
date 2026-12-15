@@ -32,7 +32,7 @@ public sealed class SearchScreenView : UserControl
     private readonly Button _more = new() { Visibility = Visibility.Collapsed };
 
     /// <summary>Raised when a card is opened: the shell scans the title's own page the way a pasted link does.</summary>
-    public event EventHandler<string>? CardOpened;
+    public event EventHandler<SearchHitRow>? CardOpened;
 
     /// <summary>Raised when the person leaves the screen.</summary>
     public event EventHandler? Closed;
@@ -131,7 +131,7 @@ public sealed class SearchScreenView : UserControl
 
     /// <summary>One card: poster, name, and the words the site gave about it. The press opens the title.</summary>
     /// <summary>The one card, drawn by the one place that draws cards, so this screen cannot drift from the feed.</summary>
-    private Button Card(SearchHitRow hit) => Look.Card(hit, url => CardOpened?.Invoke(this, url), LoadPoster);
+    private Button Card(SearchHitRow hit) => Look.Card(hit, opened => CardOpened?.Invoke(this, opened), LoadPoster);
 
     private void LoadPoster(Border host, string url) => _ = LoadPosterAsync(host, url);
 

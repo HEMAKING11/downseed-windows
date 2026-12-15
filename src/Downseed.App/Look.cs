@@ -62,7 +62,7 @@ internal static class Look
     /// machine. The mark glyph stands under the artwork while it has not arrived - or cannot arrive on a host this box
     /// cannot reach - so a missing poster reads as a picture on its way rather than as a hole in the row.
     /// </summary>
-    public static Button Card(SearchHitRow hit, Action<string> open, Action<Border, string> loadPoster, double width = 0, string rowTitle = "")
+    public static Button Card(SearchHitRow hit, Action<SearchHitRow> open, Action<Border, string> loadPoster, double width = 0, string rowTitle = "")
     {
         var cardWidth = width > 0 ? width : CardWidth;
         var posterHeight = Math.Round(cardWidth * PosterHeight / CardWidth);
@@ -205,7 +205,7 @@ internal static class Look
         AutomationProperties.SetName(button, note.Length > 0 ? hit.Title + " · " + note : hit.Title);
         ToolTipService.SetToolTip(button, hit.Title);
         var url = hit.Url;
-        button.Click += (_, _) => open(url);
+        button.Click += (_, _) => open(hit);
         return button;
     }
 }

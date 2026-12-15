@@ -45,7 +45,7 @@ public sealed class BrowseScreenView : UserControl
     private Text _text;
 
     /// <summary>Raised when a card is opened: the shell loads the title's own page the way a pasted link does.</summary>
-    public event EventHandler<string>? CardOpened;
+    public event EventHandler<SearchHitRow>? CardOpened;
 
     /// <summary>Raised when the person asks for a row's category, or for the next page.</summary>
     public event EventHandler<string>? AddressOpened;
@@ -477,7 +477,7 @@ public sealed class BrowseScreenView : UserControl
     /// <summary>The one card, drawn by the one place that draws cards.</summary>
     private Button Card(SearchHitRow card, string rowTitle = "")
     {
-        var button = Look.Card(card, url => CardOpened?.Invoke(this, url), LoadPoster, _cardFit, rowTitle);
+        var button = Look.Card(card, hit => CardOpened?.Invoke(this, hit), LoadPoster, _cardFit, rowTitle);
         if (button.Content is StackPanel box)
         {
             var poster = box.Children.OfType<Border>().FirstOrDefault();

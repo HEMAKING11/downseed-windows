@@ -1175,7 +1175,7 @@ public sealed partial class ShellView : UserControl
 #endif
         var pane = new BrowsePane(workflow);
         var view = new BrowseScreenView(pane, _text);
-        view.CardOpened += async (_, url) => await OpenBrowseCardAsync(url);
+        view.CardOpened += async (_, hit) => await OpenBrowseCardAsync(hit.Url, hit.Title, hit.Quality);
         view.AddressOpened += async (_, url) => await OpenBrowseAsync(url);
         view.Closed += (_, _) => ShowPage("downloads");
         view.RetryAsked += (_, _) => _ = OpenBrowseAsync(pane.Url.Length > 0 ? pane.Url : UrlOf(dest));
@@ -1297,8 +1297,14 @@ public sealed partial class ShellView : UserControl
     }
 
     /// <summary>A card opens the way a pasted link does: the address goes in the field and the ordinary scan runs.</summary>
-    private async Task OpenBrowseCardAsync(string url)
+    private async Task OpenBrowseCardAsync(string url, string title = "", string quality = "")
     {
+        // The card already knows what the film is and in which quality: a row that waits on the site without saying so is
+        // a row the person cannot identify, and the press that made it is the only thing that knows.
+        _pressTitle = title;
+        _pressQuality = quality;
+        // A hint lives for one press. It is cleared where the press ends, not here, because the row it creates is drawn
+        // after this call returns.
         SetLink(url);
         ShowPage("downloads");
         ScanButton_Click(ScanButton, new RoutedEventArgs());
@@ -1624,6 +1630,9 @@ public sealed partial class ShellView : UserControl
     // that address the staged result goes with it - otherwise the next press starts the link that was staged while the
     // field shows a different one, and the address he just typed disappears without a word.
     private string _pendingScanUrl = "";
+    /// <summary>What a card press already knows about the film, carried to the row it creates.</summary>
+    private string _pressTitle = "";
+    private string _pressQuality = "";
 
     private static string Readable(string url)
     {
@@ -1756,11 +1765,14 @@ public sealed partial class ShellView : UserControl
     /// </summary>
     private DownloadRowVm BeginResolving(string title)
     {
+        // A press made from a card knows its film and its quality before the page is read; a press made from the field
+        // knows only what was typed. Both draw what they know.
+        if (_pressTitle.Length > 0) title = _pressTitle;
         var vm = new DownloadRowVm(new DownloadRow
         {
             Id = "pending-" + (++_pendingSeq).ToString(System.Globalization.CultureInfo.InvariantCulture),
             Title = title,
-            Quality = "",
+            Quality = _pressQuality,
             State = DownloadState.Queued,
             SizeKnown = false,
             StatusKey = "queued",
@@ -1897,6 +1909,8 @@ public sealed partial class ShellView : UserControl
     {
         var vm = _pendingVm;
         _pendingVm = null;
+        _pressTitle = "";
+        _pressQuality = "";
         _pendingMark = "";
         if (vm is not null) { StopClock(vm); if (_rows.Contains(vm)) _rows.Remove(vm); }
         QueuePaint();
