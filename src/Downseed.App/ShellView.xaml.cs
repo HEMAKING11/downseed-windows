@@ -4819,6 +4819,10 @@ public sealed partial class ShellView : UserControl
         var pane = new BrowsePane(new SavedAnswerWorkflow(
             new Downseed.Site.SiteWorkflow(_site, _series, new Downseed.Site.SearchClient()), savedDir));
         var view = new BrowseScreenView(pane, _text);
+        // The film builds its own view instead of going through the shell's home path, so the shell's own chrome rule
+        // has to be applied here too: without it the still showed «رجوع للتحميلات» on the home and proved the opposite
+        // of what the change did.
+        view.ShowBack(false);
         BrowseHost.Children.Clear();
         BrowseHost.Children.Add(view);
         ShowPage("browse");
