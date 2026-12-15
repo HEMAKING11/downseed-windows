@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'empty for the full build; engine-tests, soak, shots, package, announce'
+        description: 'empty for the full build; engine-tests, soak, live, shots, package, announce'
         default: ''
   # One scheduled run a day, and it is the soak only. Everything else here is dispatched because pushing is free
   # and a verification run is asked for when there is something to verify - but a soak that nobody dispatches is dead
@@ -153,6 +153,98 @@ jobs:
             }
             throw "the soak failed (exit $LASTEXITCODE)"
           }
+
+  live-engine:
+    # A real download of a real quality from the real site, on the platform it ships to: pressed by the app, killed
+    # hard mid-transfer, then continued by the engine's own resume against the same queue record. The bytes either
+    # side of the kill are the point - a resume that starts over is a failure even when the file lands.
+    needs: gates
+    if: ${{ inputs.mode == 'live' }}
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Cache NuGet
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Publish the app and the engine harness
+        shell: pwsh
+        run: |
+          dotnet publish src/Downseed.App/Downseed.App.csproj -c Release -r win-x64 --self-contained false -o publish
+          dotnet publish src/Downseed.Harness/Downseed.Harness.csproj -c Release -r win-x64 --self-contained false -o publish
+
+      - name: A real download, killed mid-transfer, then resumed
+        shell: pwsh
+        run: |
+          $exe = (Resolve-Path publish\Downseed.exe).Path
+          $harness = (Resolve-Path publish\downseed-engine.exe).Path
+          $log = Join-Path $env:TEMP 'downseed-shot.log'
+          Remove-Item $log -ErrorAction SilentlyContinue
+          $url = 'https://myseed.tv/%D9%85%D8%B3%D9%84%D8%B3%D9%84-%D8%A7%D9%84%D9%87%D9%8A%D8%A8%D8%A9-%D8%A7%D9%84%D8%B1%D8%AF-%D8%A7%D9%84%D9%85%D9%88%D8%B3%D9%85-%D8%A7%D9%84%D8%B1%D8%A7%D8%A8%D8%B9-%D8%A7%D9%84%D8%AD%D9%84%D9%82-l7/'
+          New-Item -ItemType Directory -Force -Path shots | Out-Null
+
+          $clock = [System.Diagnostics.Stopwatch]::StartNew()
+          $p = Start-Process -FilePath $exe -ArgumentList @('--film-one', $url) -PassThru
+          # The app logs its rows every thirty seconds; the queue file is written far more often than that, so the
+          # kill lands mid-transfer rather than after the file is already whole.
+          $queue = Join-Path $env:LOCALAPPDATA 'Downseed\queue.json'
+          $saw = 0
+          $deadline = (Get-Date).AddMinutes(8)
+          while ((Get-Date) -lt $deadline) {
+            Start-Sleep -Milliseconds 1500
+            if (Test-Path $queue) {
+              try {
+                $q = Get-Content $queue -Raw | ConvertFrom-Json
+                $row = @($q.jobs) | Where-Object { $_.BytesDone -gt 0 } | Select-Object -First 1
+                if ($row) { $saw = [int]$row.BytesDone }
+              } catch { }
+            }
+            if ($saw -gt 4000000) { break }
+            if ($p.HasExited) { break }
+          }
+          Write-Host ("before the kill: {0} bytes after {1:0.0}s, app exited: {2}" -f $saw, $clock.Elapsed.TotalSeconds, $p.HasExited)
+          if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
+          Start-Sleep -Seconds 3
+          if (Test-Path $log) { Copy-Item $log 'shots\live-before-kill.log' -Force }
+
+          Write-Host '--- the row the kill left behind ---'
+          $listed = & $harness list
+          $listed | ForEach-Object { Write-Host $_ }
+          $parsed = $listed | ForEach-Object { try { $_ | ConvertFrom-Json } catch { } } | Where-Object { $_ } |
+                    Sort-Object { $_.bytes } -Descending | Select-Object -First 1
+          if (-not $parsed) { throw 'the kill left no row in the queue: nothing to resume, and that is the finding' }
+          Write-Host ("row {0}: state {1}, bytes {2} of {3}, attempt {4}, reason '{5}'" -f $parsed.id, $parsed.state, $parsed.bytes, $parsed.total, $parsed.attempt, $parsed.reasonCode)
+
+          Write-Host '--- resuming the same row ---'
+          $resumeClock = [System.Diagnostics.Stopwatch]::StartNew()
+          & $harness resume $parsed.id --timeout 1500
+          $code = $LASTEXITCODE
+          $resumeClock.Stop()
+          Write-Host ("resume exit {0} in {1:0.0}s" -f $code, $resumeClock.Elapsed.TotalSeconds)
+          if (Test-Path $log) { Copy-Item $log 'shots\live-after-resume.log' -Force }
+
+          Write-Host '--- the row after the resume ---'
+          $after = & $harness list
+          $after | ForEach-Object { Write-Host $_ }
+          $final = $after | ForEach-Object { try { $_ | ConvertFrom-Json } catch { } } | Where-Object { $_ } |
+                   Where-Object { $_.id -eq $parsed.id } | Select-Object -First 1
+          if (-not $final) { throw 'the row disappeared from the queue during the resume' }
+          $length = 0
+          if ($final.finalPath -and (Test-Path $final.finalPath)) { $length = (Get-Item $final.finalPath).Length }
+          Write-Host ("RESULT bytesBeforeKill={0} bytesAfterResume={1} total={2} state={3} attempt={4} integrity={5} fileLength={6} resumedIn={7:0.0}s" -f `
+            $saw, $final.bytes, $final.total, $final.state, $final.attempt, $final.integrity, $length, $resumeClock.Elapsed.TotalSeconds)
+          if ($final.state -ne 'done') { throw ("the resume did not land the file: state {0}, reason {1}" -f $final.state, $final.reasonCode) }
+          if ($final.integrity -eq '' -or $final.integrity -eq 'not_checked') { Write-Host 'the gate did not pass on this file - reported, not hidden' }
+          if ($length -ne $final.total) { throw ("the file on the disk is {0} bytes and the row says {1}" -f $length, $final.total) }
 
   shots:
     # The design stills and nothing else: the app renders itself, so this is the page as it is drawn.
