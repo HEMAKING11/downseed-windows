@@ -87,7 +87,7 @@ public sealed class IntegrityTests
     {
         Assert.Contains("ناقص", Sniff.ArabicCause("box_past_end", ""));
         Assert.Contains("صفحة ويب", Sniff.ArabicCause("html_page", ""));
-        Assert.Contains("moov", Sniff.ArabicCause("no_moov", ""));
+        Assert.Contains("ناقص", Sniff.ArabicCause("no_moov", ""));
     }
 
     [Fact]

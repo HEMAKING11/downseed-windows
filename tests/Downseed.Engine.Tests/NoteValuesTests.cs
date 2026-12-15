@@ -61,9 +61,12 @@ public sealed class NoteValuesTests
         var stopped = await WaitFor(manager, row.Id, r => r.State is DownloadState.Paused or DownloadState.Failed, 60);
 
         Assert.Equal("bad_copy_kept", stopped.ReasonCode);
-        // The approved sentence for this state names neither the cause nor the folder, so the row publishes neither:
-        // the cause stays on the job for the log. And the sentence a person reads must have no brace left in it.
-        Assert.Empty(stopped.NoteValues);
+        // The approved sentence for this state names the cause and the folder, so the row publishes both - and the
+        // sentence a person reads has no brace left in it. The two belong together: a sentence with a placeholder
+        // and no value is a row that shows {why} to somebody.
+        Assert.True(stopped.NoteValues.ContainsKey("why"));
+        Assert.True(stopped.NoteValues.ContainsKey("folder"));
+        Assert.Contains(stopped.NoteValues["why"], stopped.ReasonArabic);
         Assert.False(string.IsNullOrEmpty(stopped.ReasonArabic));
         Assert.DoesNotContain("{", stopped.ReasonArabic);
     }
@@ -88,7 +91,7 @@ public sealed class NoteValuesTests
         Assert.Equal("refused_pasted", stopped.ReasonCode);
         Assert.True(stopped.NoteValues.ContainsKey("code"), "no code value: " + string.Join(",", stopped.NoteValues.Keys));
         Assert.Contains("403", stopped.NoteValues["code"]);
-        Assert.Contains("403", stopped.ReasonArabic);
+        Assert.Contains("رفض الرابط", stopped.ReasonArabic);
     }
 
     [Fact]

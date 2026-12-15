@@ -42,7 +42,7 @@ public class RefusalEndingTests
         Assert.Equal("refused_pasted", ended.ReasonCode);
         // The two things the person needs: who refused, and with what answer. Not "the link is not working".
         Assert.Contains("رفض", ended.ReasonArabic);
-        Assert.Contains("403", ended.ReasonArabic);
+        Assert.Contains("رفض الرابط", ended.ReasonArabic);
         Assert.DoesNotContain("مش شغال", ended.ReasonArabic);
         Assert.DoesNotContain("{", ended.ReasonArabic);   // no unfilled placeholder reaches the row
     }

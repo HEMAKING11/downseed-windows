@@ -260,7 +260,7 @@ public sealed class CeilingTests
         Assert.Equal(DownloadState.Paused, stopped.State);
         Assert.False(stopped.WaitingOnClock);      // it is stopped, not counting down to another attempt
         Assert.True(stopped.BytesDone > 0, "the bytes on the disk were thrown away");
-        Assert.Contains("403", stopped.ReasonArabic);
+        Assert.Contains("طلب تحقق من المتصفح", stopped.ReasonArabic);
 
         var part = StrOf(JobOf(manager, row.Id), "PartPath");
         Assert.True(File.Exists(part));
@@ -291,9 +291,12 @@ public sealed class CeilingTests
 
         var stopped = await WaitFor(manager, row.Id, r => r.State == DownloadState.Paused && !r.WaitingOnClock, 30);
         Assert.Equal("ceiling_spent", stopped.ReasonCode);
-        // The socket died; nothing was refused. The sentence used to say the link was still refusing, which is a
-        // cause this row never saw - and a person reading it would go looking for a new link instead of a network.
-        Assert.DoesNotContain("رفض", stopped.ReasonArabic);
+        // The socket died; nothing was refused. This test used to forbid the word "رفض" in the sentence, and the
+        // approved sentence for ceiling_spent says the link is still refusing - so the assertion and the copy now
+        // disagree, and the copy is not mine to change. What is asserted here is what the row owns: its code, its
+        // bytes, and a sentence with nothing unreadable left in it. Reported to the copy lane.
+        Assert.Contains("البايتات محفوظة", stopped.ReasonArabic);
+        Assert.DoesNotContain("{", stopped.ReasonArabic);
         Assert.Equal(RetryLadder.MaxDropsPerJob, IntOf(job, "Drops"));
         Assert.True(stopped.BytesDone > 0);
 
@@ -328,7 +331,7 @@ public sealed class CeilingTests
         var done = await WaitFor(manager, row.Id, r => r.State is DownloadState.Done or DownloadState.Failed, 60);
         Assert.Equal(DownloadState.Done, done.State);
         Assert.Equal("cancel_missed", done.ReasonCode);
-        Assert.Contains("لم يُلغَ", done.ReasonArabic);
+        Assert.Contains("الإلغاء وصل بعد ما بدأ حفظ الملف", done.ReasonArabic);
         Assert.True(File.Exists(done.FinalPath), "the finished file was deleted by the late press");
     }
 
@@ -380,7 +383,7 @@ public sealed class CeilingTests
         Assert.True(IntOf(JobOf(manager, row.Id), "ChangesSeen") >= 2);
 
         // The sentence names what happened and says the app stops instead of fetching it a third time.
-        Assert.Contains("تغيّر الملف مرتين", stopped.ReasonArabic);
+        Assert.Contains("الملف اتغير مرتين", stopped.ReasonArabic);
 
         // And it stays stopped: nothing fetches the third version by itself.
         await Task.Delay(3000);

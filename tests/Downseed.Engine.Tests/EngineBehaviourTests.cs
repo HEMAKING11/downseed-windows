@@ -401,7 +401,7 @@ public sealed class FinishedRowTests
             Assert.NotNull(restored);
             Assert.Equal(DownloadState.Done, restored!.State);
             Assert.Equal("file_gone", restored.ReasonCode);
-            Assert.Contains("لم يعد ملف", restored.ReasonArabic);
+            Assert.Contains("مش موجود على الجهاز", restored.ReasonArabic);
             await manager.DisposeAsync();
         }
     }

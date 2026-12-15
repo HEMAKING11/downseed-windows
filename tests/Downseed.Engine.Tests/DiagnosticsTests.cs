@@ -50,7 +50,7 @@ public sealed class DiagnosticsTests
         // A pasted link the site refuses is the site's answer, not a dead link: the row names the refusal and the
         // status instead of "the link is not working" over an address that is fine.
         Assert.Equal("refused_pasted", ended.ReasonCode);
-        Assert.Contains("403", ended.ReasonArabic);      // the sentence carries the real cause, not "it failed"
+        Assert.Contains("رفض الرابط", ended.ReasonArabic);   // the approved sentence names the refusal, not "it failed"
         Assert.Equal(0, ended.BytesDone);
         Assert.True(ended.CanRetry);
 
@@ -113,7 +113,7 @@ public sealed class DiagnosticsTests
         // The sentence changed by decision, not by drift: the site answers 403 for an item it no longer holds as well
         // as for a request it dislikes, so the sentence names the three possibilities instead of implying a missing
         // file or a refusal. What this test holds is that a refusal is never dressed as a gone file.
-        Assert.Contains("ممكن اللينك يكون قديم", ended.ReasonArabic);
+        Assert.Contains("ممكن الرابط يكون قديم", ended.ReasonArabic);
     }
 
     [Fact]
@@ -269,7 +269,7 @@ public sealed class DiagnosticsTests
         Assert.Equal(404, ended.HttpStatus);
         // The sentence no longer prints the number: the UX lane's wording dropped it because the person reading the
         // row has no use for it. HttpStatus above still proves the 404 was recorded.
-        Assert.Contains("مش موجود على السيرفر", ended.ReasonArabic);
+        Assert.Contains("مش موجود على الموقع", ended.ReasonArabic);
         Assert.DoesNotContain("404", ended.ReasonArabic);
         Assert.Equal(1, resolver.Calls);              // the page was asked once
         Assert.Equal(1, server.Requests);             // the dead address was asked once, never again
@@ -325,7 +325,9 @@ public sealed class DiagnosticsTests
 
         Assert.Equal(DownloadState.Failed, ended.State);
         Assert.Equal("access_challenge", ended.ReasonCode);
-        Assert.Contains(status.ToString(), ended.ReasonArabic);
+        // The approved sentence for a challenge names the browser check; the status code is a value the row keeps,
+        // not a number the sentence prints.
+        Assert.Contains("طلب تحقق من المتصفح", ended.ReasonArabic);
         Assert.Equal(1, server.Requests);
         lock (lines) Assert.Equal(1, lines.Count(d => d.Event == "attempt"));
     }
