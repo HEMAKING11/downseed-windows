@@ -953,6 +953,13 @@ public sealed partial class ShellView : UserControl
         AutomationProperties.SetLabeledBy(ConnectionsBox, SettingsConnectionsLabel);
         AutomationProperties.SetLabeledBy(QualityModeBox, SettingsQualityLabel);
         AutomationProperties.SetLabeledBy(FolderButton, SettingsFolderLabel);
+        // The name is set as well as the label link, and it is set from the catalogue. Name outranks LabeledBy, so this
+        // is the value a screen reader reads - which is why it comes from the same key the visible label comes from and
+        // not from a string typed twice. The link is what keeps the two in step for anything that reads the label.
+        AutomationProperties.SetName(FilesBox, _text["settings.filesAtOnce"]);
+        AutomationProperties.SetName(ConnectionsBox, _text["settings.connections"]);
+        AutomationProperties.SetName(QualityModeBox, _text["settings.qualityMode"]);
+        AutomationProperties.SetName(FolderButton, _text["settings.folder.change"]);
         NameSpinner(FilesBox, SettingsFilesLabel);
         NameSpinner(ConnectionsBox, SettingsConnectionsLabel);
         FolderButton.Content = _text["settings.folder.change"];
