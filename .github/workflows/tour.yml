@@ -22,14 +22,14 @@ jobs:
       - name: Publish app (self-contained)
         run: dotnet publish src/Downseed.App/Downseed.App.csproj -c Release -r win-x64 -p:Platform=x64 -o publish --nologo
 
-      - name: Row controls pass
+      - name: Transfer dies pass
         shell: pwsh
         run: |
-          powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File tests\Downseed.Usability\tour14.ps1 -PublishDir publish -OutDir tour14-out
+          powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File tests\Downseed.Usability\tour15.ps1 -PublishDir publish -OutDir tour15-out
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: downseed-tour14
-          path: tour14-out/**
+          name: downseed-tour15
+          path: tour15-out/**
           if-no-files-found: warn
