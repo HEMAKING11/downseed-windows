@@ -25,6 +25,12 @@ public sealed partial class Text
 
     public bool IsArabic => Language == UiLanguage.Arabic;
 
+    /// <summary>
+    /// The chevron a folded group shows. A glyph is not mirrored by the flow direction, so the direction has to be
+    /// picked here, with the language, and not in the view.
+    /// </summary>
+    public string GroupFoldGlyph => IsArabic ? "\uE76B" : "\uE76C";
+
     public string this[string key] => Pick(key);
 
     /// <summary>
