@@ -15,3 +15,7 @@ shots/
 # Python bytecode from the gates themselves
 __pycache__/
 *.pyc
+
+# His own typeface. The files are materialised at build time from repository secrets, never committed: the tree is
+# public and the licence for the font does not allow publishing it.
+src/Downseed.App/Assets/Fonts/

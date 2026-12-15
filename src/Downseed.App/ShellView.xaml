@@ -38,7 +38,10 @@
           </Grid.RowDefinitions>
 
           <StackPanel Spacing="2" Margin="4,0,4,16">
-            <TextBlock x:Name="SidebarBrand" Text="Downseed" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
+            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+              <Image Source="ms-appx:///Assets/mark-40.png" Width="20" Height="20" Stretch="Uniform" AutomationProperties.AccessibilityView="Raw" />
+              <TextBlock x:Name="SidebarBrand" Text="Downseed" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center" />
+            </StackPanel>
             <TextBlock x:Name="SidebarTagline" FontSize="11" Foreground="{StaticResource TextMuted}" />
           </StackPanel>
 
@@ -433,6 +436,8 @@
             </ListView>
 
             <StackPanel x:Name="EmptyState" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="4" MaxWidth="360">
+              <!-- His own mark, at a size where it is the thing you see first on a screen with nothing on it. -->
+              <Image Source="ms-appx:///Assets/mark-96.png" Width="72" Height="72" Stretch="Uniform" HorizontalAlignment="Center" Margin="0,0,0,8" AutomationProperties.AccessibilityView="Raw" />
               <TextBlock x:Name="EmptyTitle" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}" HorizontalAlignment="Center" />
               <TextBlock x:Name="EmptyBody" FontSize="12" Foreground="{StaticResource TextMuted}" TextAlignment="Center" TextWrapping="Wrap" HorizontalAlignment="Center" />
             </StackPanel>

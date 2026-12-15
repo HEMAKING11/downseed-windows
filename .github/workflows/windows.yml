@@ -40,6 +40,24 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+      # His typeface, from repository secrets rather than from the tree: the tree is public and the font's licence does
+      # not allow publishing it. Each file is split across three secrets because a secret has a size limit, and only the
+      # count is printed, never a byte of either file.
+      - name: fonts
+        shell: bash
+        env:
+          M1: ${{ secrets.CIMA_NOW_MEDIUM_B64_1 }}
+          M2: ${{ secrets.CIMA_NOW_MEDIUM_B64_2 }}
+          M3: ${{ secrets.CIMA_NOW_MEDIUM_B64_3 }}
+          B1: ${{ secrets.CIMA_NOW_BOLD_B64_1 }}
+          B2: ${{ secrets.CIMA_NOW_BOLD_B64_2 }}
+          B3: ${{ secrets.CIMA_NOW_BOLD_B64_3 }}
+        run: |
+          mkdir -p src/Downseed.App/Assets/Fonts
+          join() { out="$1"; shift; : > "$out"; for v in "$@"; do if [ -n "$v" ]; then printf '%s' "$v" | base64 -d >> "$out"; fi; done; }
+          join src/Downseed.App/Assets/Fonts/cima_now_medium.ttf "$M1" "$M2" "$M3"
+          join src/Downseed.App/Assets/Fonts/cima_now_bold.ttf "$B1" "$B2" "$B3"
+          echo "fonts: $(find src/Downseed.App/Assets/Fonts -name '*.ttf' | wc -l) file(s)"
 
       - uses: actions/setup-dotnet@v4
         with:
@@ -136,6 +154,18 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+      # His typeface, from a repository secret rather than from the tree: the tree is public and the font's licence does
+      # not allow publishing it. Only the count is printed, never a byte of either file.
+      - name: fonts
+        shell: bash
+        env:
+          FONT_MEDIUM_B64: ${{ secrets.CIMA_NOW_MEDIUM_B64 }}
+          FONT_BOLD_B64: ${{ secrets.CIMA_NOW_BOLD_B64 }}
+        run: |
+          mkdir -p src/Downseed.App/Assets/Fonts
+          if [ -n "$FONT_MEDIUM_B64" ]; then printf '%s' "$FONT_MEDIUM_B64" | base64 -d > src/Downseed.App/Assets/Fonts/cima_now_medium.ttf; fi
+          if [ -n "$FONT_BOLD_B64" ]; then printf '%s' "$FONT_BOLD_B64" | base64 -d > src/Downseed.App/Assets/Fonts/cima_now_bold.ttf; fi
+          echo "fonts: $(find src/Downseed.App/Assets/Fonts -name '*.ttf' | wc -l) file(s)"
 
       - uses: actions/setup-dotnet@v4
         with:
@@ -190,6 +220,18 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+      # His typeface, from a repository secret rather than from the tree: the tree is public and the font's licence does
+      # not allow publishing it. Only the count is printed, never a byte of either file.
+      - name: fonts
+        shell: bash
+        env:
+          FONT_MEDIUM_B64: ${{ secrets.CIMA_NOW_MEDIUM_B64 }}
+          FONT_BOLD_B64: ${{ secrets.CIMA_NOW_BOLD_B64 }}
+        run: |
+          mkdir -p src/Downseed.App/Assets/Fonts
+          if [ -n "$FONT_MEDIUM_B64" ]; then printf '%s' "$FONT_MEDIUM_B64" | base64 -d > src/Downseed.App/Assets/Fonts/cima_now_medium.ttf; fi
+          if [ -n "$FONT_BOLD_B64" ]; then printf '%s' "$FONT_BOLD_B64" | base64 -d > src/Downseed.App/Assets/Fonts/cima_now_bold.ttf; fi
+          echo "fonts: $(find src/Downseed.App/Assets/Fonts -name '*.ttf' | wc -l) file(s)"
 
       - uses: actions/setup-dotnet@v4
         with:
@@ -220,6 +262,18 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      # His typeface, from a repository secret rather than from the tree: the tree is public and the font's licence does
+      # not allow publishing it. Only the count is printed, never a byte of either file.
+      - name: fonts
+        shell: bash
+        env:
+          FONT_MEDIUM_B64: ${{ secrets.CIMA_NOW_MEDIUM_B64 }}
+          FONT_BOLD_B64: ${{ secrets.CIMA_NOW_BOLD_B64 }}
+        run: |
+          mkdir -p src/Downseed.App/Assets/Fonts
+          if [ -n "$FONT_MEDIUM_B64" ]; then printf '%s' "$FONT_MEDIUM_B64" | base64 -d > src/Downseed.App/Assets/Fonts/cima_now_medium.ttf; fi
+          if [ -n "$FONT_BOLD_B64" ]; then printf '%s' "$FONT_BOLD_B64" | base64 -d > src/Downseed.App/Assets/Fonts/cima_now_bold.ttf; fi
+          echo "fonts: $(find src/Downseed.App/Assets/Fonts -name '*.ttf' | wc -l) file(s)"
 
       - uses: actions/setup-dotnet@v4
         with:
@@ -251,6 +305,18 @@ jobs:
     needs: gates
     steps:
       - uses: actions/checkout@v4
+      # His typeface, from a repository secret rather than from the tree: the tree is public and the font's licence does
+      # not allow publishing it. Only the count is printed, never a byte of either file.
+      - name: fonts
+        shell: bash
+        env:
+          FONT_MEDIUM_B64: ${{ secrets.CIMA_NOW_MEDIUM_B64 }}
+          FONT_BOLD_B64: ${{ secrets.CIMA_NOW_BOLD_B64 }}
+        run: |
+          mkdir -p src/Downseed.App/Assets/Fonts
+          if [ -n "$FONT_MEDIUM_B64" ]; then printf '%s' "$FONT_MEDIUM_B64" | base64 -d > src/Downseed.App/Assets/Fonts/cima_now_medium.ttf; fi
+          if [ -n "$FONT_BOLD_B64" ]; then printf '%s' "$FONT_BOLD_B64" | base64 -d > src/Downseed.App/Assets/Fonts/cima_now_bold.ttf; fi
+          echo "fonts: $(find src/Downseed.App/Assets/Fonts -name '*.ttf' | wc -l) file(s)"
 
       - uses: actions/setup-dotnet@v4
         with:
@@ -305,6 +371,18 @@ jobs:
     needs: gates
     steps:
       - uses: actions/checkout@v4
+      # His typeface, from a repository secret rather than from the tree: the tree is public and the font's licence does
+      # not allow publishing it. Only the count is printed, never a byte of either file.
+      - name: fonts
+        shell: bash
+        env:
+          FONT_MEDIUM_B64: ${{ secrets.CIMA_NOW_MEDIUM_B64 }}
+          FONT_BOLD_B64: ${{ secrets.CIMA_NOW_BOLD_B64 }}
+        run: |
+          mkdir -p src/Downseed.App/Assets/Fonts
+          if [ -n "$FONT_MEDIUM_B64" ]; then printf '%s' "$FONT_MEDIUM_B64" | base64 -d > src/Downseed.App/Assets/Fonts/cima_now_medium.ttf; fi
+          if [ -n "$FONT_BOLD_B64" ]; then printf '%s' "$FONT_BOLD_B64" | base64 -d > src/Downseed.App/Assets/Fonts/cima_now_bold.ttf; fi
+          echo "fonts: $(find src/Downseed.App/Assets/Fonts -name '*.ttf' | wc -l) file(s)"
 
       - uses: actions/setup-dotnet@v4
         with:
@@ -628,6 +706,18 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+      # His typeface, from a repository secret rather than from the tree: the tree is public and the font's licence does
+      # not allow publishing it. Only the count is printed, never a byte of either file.
+      - name: fonts
+        shell: bash
+        env:
+          FONT_MEDIUM_B64: ${{ secrets.CIMA_NOW_MEDIUM_B64 }}
+          FONT_BOLD_B64: ${{ secrets.CIMA_NOW_BOLD_B64 }}
+        run: |
+          mkdir -p src/Downseed.App/Assets/Fonts
+          if [ -n "$FONT_MEDIUM_B64" ]; then printf '%s' "$FONT_MEDIUM_B64" | base64 -d > src/Downseed.App/Assets/Fonts/cima_now_medium.ttf; fi
+          if [ -n "$FONT_BOLD_B64" ]; then printf '%s' "$FONT_BOLD_B64" | base64 -d > src/Downseed.App/Assets/Fonts/cima_now_bold.ttf; fi
+          echo "fonts: $(find src/Downseed.App/Assets/Fonts -name '*.ttf' | wc -l) file(s)"
 
       - uses: actions/setup-dotnet@v4
         with:
@@ -723,6 +813,18 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+      # His typeface, from a repository secret rather than from the tree: the tree is public and the font's licence does
+      # not allow publishing it. Only the count is printed, never a byte of either file.
+      - name: fonts
+        shell: bash
+        env:
+          FONT_MEDIUM_B64: ${{ secrets.CIMA_NOW_MEDIUM_B64 }}
+          FONT_BOLD_B64: ${{ secrets.CIMA_NOW_BOLD_B64 }}
+        run: |
+          mkdir -p src/Downseed.App/Assets/Fonts
+          if [ -n "$FONT_MEDIUM_B64" ]; then printf '%s' "$FONT_MEDIUM_B64" | base64 -d > src/Downseed.App/Assets/Fonts/cima_now_medium.ttf; fi
+          if [ -n "$FONT_BOLD_B64" ]; then printf '%s' "$FONT_BOLD_B64" | base64 -d > src/Downseed.App/Assets/Fonts/cima_now_bold.ttf; fi
+          echo "fonts: $(find src/Downseed.App/Assets/Fonts -name '*.ttf' | wc -l) file(s)"
 
       - uses: actions/setup-dotnet@v4
         with:
@@ -772,6 +874,18 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+      # His typeface, from a repository secret rather than from the tree: the tree is public and the font's licence does
+      # not allow publishing it. Only the count is printed, never a byte of either file.
+      - name: fonts
+        shell: bash
+        env:
+          FONT_MEDIUM_B64: ${{ secrets.CIMA_NOW_MEDIUM_B64 }}
+          FONT_BOLD_B64: ${{ secrets.CIMA_NOW_BOLD_B64 }}
+        run: |
+          mkdir -p src/Downseed.App/Assets/Fonts
+          if [ -n "$FONT_MEDIUM_B64" ]; then printf '%s' "$FONT_MEDIUM_B64" | base64 -d > src/Downseed.App/Assets/Fonts/cima_now_medium.ttf; fi
+          if [ -n "$FONT_BOLD_B64" ]; then printf '%s' "$FONT_BOLD_B64" | base64 -d > src/Downseed.App/Assets/Fonts/cima_now_bold.ttf; fi
+          echo "fonts: $(find src/Downseed.App/Assets/Fonts -name '*.ttf' | wc -l) file(s)"
 
       - uses: actions/setup-dotnet@v4
         with:
@@ -833,6 +947,18 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+      # His typeface, from a repository secret rather than from the tree: the tree is public and the font's licence does
+      # not allow publishing it. Only the count is printed, never a byte of either file.
+      - name: fonts
+        shell: bash
+        env:
+          FONT_MEDIUM_B64: ${{ secrets.CIMA_NOW_MEDIUM_B64 }}
+          FONT_BOLD_B64: ${{ secrets.CIMA_NOW_BOLD_B64 }}
+        run: |
+          mkdir -p src/Downseed.App/Assets/Fonts
+          if [ -n "$FONT_MEDIUM_B64" ]; then printf '%s' "$FONT_MEDIUM_B64" | base64 -d > src/Downseed.App/Assets/Fonts/cima_now_medium.ttf; fi
+          if [ -n "$FONT_BOLD_B64" ]; then printf '%s' "$FONT_BOLD_B64" | base64 -d > src/Downseed.App/Assets/Fonts/cima_now_bold.ttf; fi
+          echo "fonts: $(find src/Downseed.App/Assets/Fonts -name '*.ttf' | wc -l) file(s)"
 
       - uses: actions/setup-dotnet@v4
         with:
@@ -886,6 +1012,18 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
+      # His typeface, from a repository secret rather than from the tree: the tree is public and the font's licence does
+      # not allow publishing it. Only the count is printed, never a byte of either file.
+      - name: fonts
+        shell: bash
+        env:
+          FONT_MEDIUM_B64: ${{ secrets.CIMA_NOW_MEDIUM_B64 }}
+          FONT_BOLD_B64: ${{ secrets.CIMA_NOW_BOLD_B64 }}
+        run: |
+          mkdir -p src/Downseed.App/Assets/Fonts
+          if [ -n "$FONT_MEDIUM_B64" ]; then printf '%s' "$FONT_MEDIUM_B64" | base64 -d > src/Downseed.App/Assets/Fonts/cima_now_medium.ttf; fi
+          if [ -n "$FONT_BOLD_B64" ]; then printf '%s' "$FONT_BOLD_B64" | base64 -d > src/Downseed.App/Assets/Fonts/cima_now_bold.ttf; fi
+          echo "fonts: $(find src/Downseed.App/Assets/Fonts -name '*.ttf' | wc -l) file(s)"
 
       - uses: actions/setup-dotnet@v4
         with:
@@ -1103,6 +1241,18 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+      # His typeface, from a repository secret rather than from the tree: the tree is public and the font's licence does
+      # not allow publishing it. Only the count is printed, never a byte of either file.
+      - name: fonts
+        shell: bash
+        env:
+          FONT_MEDIUM_B64: ${{ secrets.CIMA_NOW_MEDIUM_B64 }}
+          FONT_BOLD_B64: ${{ secrets.CIMA_NOW_BOLD_B64 }}
+        run: |
+          mkdir -p src/Downseed.App/Assets/Fonts
+          if [ -n "$FONT_MEDIUM_B64" ]; then printf '%s' "$FONT_MEDIUM_B64" | base64 -d > src/Downseed.App/Assets/Fonts/cima_now_medium.ttf; fi
+          if [ -n "$FONT_BOLD_B64" ]; then printf '%s' "$FONT_BOLD_B64" | base64 -d > src/Downseed.App/Assets/Fonts/cima_now_bold.ttf; fi
+          echo "fonts: $(find src/Downseed.App/Assets/Fonts -name '*.ttf' | wc -l) file(s)"
 
       - name: Save the four pages
         shell: bash
@@ -1136,6 +1286,18 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
+      # His typeface, from a repository secret rather than from the tree: the tree is public and the font's licence does
+      # not allow publishing it. Only the count is printed, never a byte of either file.
+      - name: fonts
+        shell: bash
+        env:
+          FONT_MEDIUM_B64: ${{ secrets.CIMA_NOW_MEDIUM_B64 }}
+          FONT_BOLD_B64: ${{ secrets.CIMA_NOW_BOLD_B64 }}
+        run: |
+          mkdir -p src/Downseed.App/Assets/Fonts
+          if [ -n "$FONT_MEDIUM_B64" ]; then printf '%s' "$FONT_MEDIUM_B64" | base64 -d > src/Downseed.App/Assets/Fonts/cima_now_medium.ttf; fi
+          if [ -n "$FONT_BOLD_B64" ]; then printf '%s' "$FONT_BOLD_B64" | base64 -d > src/Downseed.App/Assets/Fonts/cima_now_bold.ttf; fi
+          echo "fonts: $(find src/Downseed.App/Assets/Fonts -name '*.ttf' | wc -l) file(s)"
 
       - uses: actions/setup-dotnet@v4
         with:
@@ -1769,6 +1931,18 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
+      # His typeface, from a repository secret rather than from the tree: the tree is public and the font's licence does
+      # not allow publishing it. Only the count is printed, never a byte of either file.
+      - name: fonts
+        shell: bash
+        env:
+          FONT_MEDIUM_B64: ${{ secrets.CIMA_NOW_MEDIUM_B64 }}
+          FONT_BOLD_B64: ${{ secrets.CIMA_NOW_BOLD_B64 }}
+        run: |
+          mkdir -p src/Downseed.App/Assets/Fonts
+          if [ -n "$FONT_MEDIUM_B64" ]; then printf '%s' "$FONT_MEDIUM_B64" | base64 -d > src/Downseed.App/Assets/Fonts/cima_now_medium.ttf; fi
+          if [ -n "$FONT_BOLD_B64" ]; then printf '%s' "$FONT_BOLD_B64" | base64 -d > src/Downseed.App/Assets/Fonts/cima_now_bold.ttf; fi
+          echo "fonts: $(find src/Downseed.App/Assets/Fonts -name '*.ttf' | wc -l) file(s)"
 
       - uses: actions/setup-dotnet@v4
         with:
