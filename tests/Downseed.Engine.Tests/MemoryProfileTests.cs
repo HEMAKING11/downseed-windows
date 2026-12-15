@@ -100,6 +100,18 @@ public sealed class MemoryProfileTests
         // Thirty seconds after the last byte, so a peak that was allocation pressure has had time to come down and a
         // floor that is retention has nowhere to hide.
         await Task.Delay(TimeSpan.FromSeconds(30));
+        // And then a collection that is not left to the collector's own judgement. A working set that stays up for
+        // thirty seconds may be a collector that has not needed to run yet; one that stays up after being asked to
+        // collect is memory something is holding. The two are the whole difference between allocation pressure and a
+        // leak, and a row that only ever shows the first proves nothing.
+        process.Refresh();
+        long settledBeforeGc = process.WorkingSet64;
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        await Task.Delay(500);
+        process.Refresh();
+        long settledAfterGc = process.WorkingSet64;
         sampling.Cancel();
         try { await sampler.ConfigureAwait(false); } catch (OperationCanceledException) { }
         process.Refresh();
@@ -117,7 +129,9 @@ public sealed class MemoryProfileTests
             + $" transfer {transferSeconds:0.0}s,"
             + $" state {done?.State}, peak working set {peak / (1024.0 * 1024):0.0} MiB"
             + $" ({peak / (double)size:0.0}x the file), settled after 30 s {settled / (1024.0 * 1024):0.0} MiB"
-            + $" ({settled / (double)size:0.0}x), allocated {allocated / (1024.0 * 1024):0.0} MiB"
+            + $" ({settled / (double)size:0.0}x), after a forced collection {settledAfterGc / (1024.0 * 1024):0.0} MiB"
+            + $" (was {settledBeforeGc / (1024.0 * 1024):0.0} before it, {settledAfterGc / (double)size:0.0}x the file),"
+            + $" allocated {allocated / (1024.0 * 1024):0.0} MiB"
             + $" ({allocated / (double)size:0.0}x), gen2 collections {gen2}, samples {samples.Count}");
 
         Assert.NotNull(done);
