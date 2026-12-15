@@ -802,7 +802,7 @@ public sealed partial class Text
         "a11y.lang.ar" => "العربية",
         "reason.user_pause" => "Paused by you.",
         "reason.busy" => "The site is refusing requests right now. It retries on its own in a moment.",
-        "reason.cancel_missed" => "The cancel arrived after the file had started saving, so nothing was cancelled. The file is in your download folder, and you can delete it here if you did not want it.",
+        "reason.cancel_missed" => "The cancel arrived after the file was already saved, so it was left alone. The file is in {folder}.",
         "reason.cancel_kept" => "Cancelled. The bytes that arrived are kept.",
         "reason.cancel_wipe" => "Cancelled, and the bytes that arrived were removed.",
         "reason.range_lost_spent" => "The server refused to continue this file twice, so the download stopped and will not retry. Nothing of the file is left on disk, and starting over needs your press.",

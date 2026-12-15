@@ -1478,7 +1478,7 @@ public sealed class DownloadManager : IDownloadEngine
             // arrived late would be the app undoing its own work. The press is refused, not swallowed: the row
             // carries the answer, and the finished row keeps it (see the Done block below).
             job.CancelMissed = true;
-            job.SetNote("cancel_missed");
+            job.SetNote("cancel_missed", Arabic.Say("cancel_missed", ("folder", job.DestDir)));
             Notify(job);
             SaveNow();
             return;
@@ -2094,7 +2094,7 @@ public sealed class DownloadManager : IDownloadEngine
             // and threw nothing away. The outcome stands and the row says what happened to the press rather than
             // finishing in silence. One code for it, not two: cancel_missed is the engine's own, and a second word
             // for the same event would have been a second message depending on which path reached the commit.
-            if (job.CancelMissed) job.SetNote("cancel_missed"); else job.ClearNote();
+            if (job.CancelMissed) job.SetNote("cancel_missed", Arabic.Say("cancel_missed", ("folder", job.DestDir))); else job.ClearNote();
             job.CancelMissed = false;
             job.Speed = 0;
             Notify(job);
