@@ -473,6 +473,20 @@ jobs:
           # The walk writes its own log here, and the job prints the picture lines from it: a card with no picture has a
           # reason in that file, and reading it from the job log is one round trip instead of an artifact download.
           $env:DOWNSEED_DIAG = $dir
+          # The pictures are asked for by their real addresses, so the walk needs the same server the stills need - and
+          # the runner kills what a step leaves behind, so the one started earlier in the job is gone by now. Its own
+          # log said so on 198ed0a: socket=ConnectionRefused at=https://myseed.tv:443 for every card, which is a stage
+          # with no server, not an app that cannot draw a picture.
+          $alive = $false
+          try { $null = Invoke-WebRequest -Uri 'https://myseed.tv/main/' -UseBasicParsing -TimeoutSec 5; $alive = $true } catch { $alive = $false }
+          if (-not $alive) {
+            $server = Start-Process -FilePath python -PassThru -RedirectStandardOutput site-server.log -RedirectStandardError site-server.err `
+                -ArgumentList @('-u','tools/site-server.py','--port','443','--fixtures','tests/Downseed.Site.Tests/Fixtures','--cert','site-cert.pem','--key','site-key.pem')
+            Set-Content -Path site-server.pid -Value $server.Id
+            Start-Sleep -Seconds 3
+            try { $null = Invoke-WebRequest -Uri 'https://myseed.tv/main/' -UseBasicParsing -TimeoutSec 5; Write-Host 'walk: saved-answer server started for this step' }
+            catch { Write-Host 'walk: saved-answer server still not answering, and the frames will say so' }
+          } else { Write-Host 'walk: saved-answer server already answering' }
           $p = Start-Process -FilePath $exe -ArgumentList @('--film-browse', $dir, '--lang', 'ar', '--size', '1024x768', '--saved-answers', $saved) -PassThru
           if (-not $p.WaitForExit(180000)) { $p.Kill(); Write-Host 'the walk was killed at 180s' }
           $frames = (Get-ChildItem $dir -Filter 'f*.png').Count
