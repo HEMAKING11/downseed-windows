@@ -58,7 +58,13 @@ public sealed partial class FractionToLengthConverter : IValueConverter
 /// <summary>One accent for errors, a quiet gray for done, normal text otherwise. No other colour is used on a row.</summary>
 public sealed partial class ToneToBrushConverter : IValueConverter
 {
-    private static readonly SolidColorBrush Error = new(Microsoft.UI.ColorHelper.FromArgb(255, 229, 72, 77));
+    // The error brush is the Error token, not a red of its own: the style system names one failure colour and this
+    // converter carried a second (229,72,77) that no other part of the app used. Read from the dictionary so the
+    // converter and the tokens cannot drift.
+    private static SolidColorBrush ErrorBrush()
+        => (Application.Current.Resources.TryGetValue("ErrorText", out var token) && token is SolidColorBrush brush)
+            ? brush
+            : new SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(255, 242, 166, 169));
     private static readonly SolidColorBrush Done = new(Microsoft.UI.ColorHelper.FromArgb(255, 140, 148, 158));
     private static readonly SolidColorBrush Normal = new(Microsoft.UI.ColorHelper.FromArgb(255, 176, 183, 192));
     // The row's brightest text colour, for the one glyph a stopped row cannot do without.
@@ -68,7 +74,7 @@ public sealed partial class ToneToBrushConverter : IValueConverter
     public object Convert(object value, Type targetType, object parameter, string language)
         => (value as string) switch
         {
-            "error" => Error,
+            "error" => ErrorBrush(),
             "done" => Done,
             "warning" => Warning,
             "primary" => Primary,

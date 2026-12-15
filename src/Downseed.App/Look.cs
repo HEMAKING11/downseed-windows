@@ -102,7 +102,9 @@ internal static class Look
         plate.Children.Add(new TextBlock
         {
             Text = FirstLetter(hit.Title),
-            FontSize = 40,
+            // 24, the top of the scale: the letter on a card with no artwork is a placeholder, not a poster headline,
+            // and 40 was a fifth size the system does not have.
+            FontSize = 24,
             Opacity = 0.30,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
