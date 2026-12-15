@@ -1,0 +1,99 @@
+﻿using Downseed.Core;
+using Downseed.Engine;
+using Xunit;
+
+namespace Downseed.Core.Tests;
+
+/// <summary>
+/// The downloads list's groups. Two rules live here because they cannot be left to a view: a group's progress is
+/// weighted by bytes, and a group's one control is worded for what it will do.
+/// </summary>
+public class QueueGroupingTests
+{
+    private static DownloadRowVm Row(string id, string title, string group, DownloadState state, long expected, long done, double speed = 0)
+    {
+        var text = new Downseed.Copy.Text(Downseed.Copy.UiLanguage.Arabic);
+        return new DownloadRowVm(new DownloadRow
+        {
+            Id = id,
+            Quality = "1080p",
+            Title = title,
+            GroupKey = group,
+            State = state,
+            ExpectedSize = expected,
+            BytesDone = done,
+            BytesPerSecond = speed,
+        }, text);
+    }
+
+    [Fact]
+    public void EpisodesOfOneSeriesAreOneGroupAndAFilmIsAGroupOfOne()
+    {
+        var groups = QueueGrouping.Of(new[]
+        {
+            Row("a", "الحلقة 27", "مسلسل في السابعة عشر", DownloadState.Running, 200, 100),
+            Row("b", "الحلقة 28", "مسلسل في السابعة عشر", DownloadState.Queued, 200, 0),
+            Row("c", "فيلم", "", DownloadState.Running, 900, 400),
+        });
+
+        Assert.Equal(2, groups.Count);
+        Assert.Equal(2, groups[0].Members.Count);
+        Assert.True(groups[1].IsSingle);
+        // The group keeps the position of its first member, so the list does not reshuffle when an episode joins it.
+        Assert.Equal("مسلسل في السابعة عشر", groups[0].Title);
+    }
+
+    [Fact]
+    public void ProgressIsWeightedByBytesNotByEpisodeCount()
+    {
+        // Three small episodes finished and one large episode at 40%: 55% of the bytes, not 85% of the episodes.
+        var groups = QueueGrouping.Of(new[]
+        {
+            Row("a", "1", "series", DownloadState.Done, 200, 200),
+            Row("b", "2", "series", DownloadState.Done, 200, 200),
+            Row("c", "3", "series", DownloadState.Done, 200, 200),
+            Row("d", "4", "series", DownloadState.Running, 900, 360),
+        });
+
+        var group = Assert.Single(groups);
+        Assert.Equal(960.0 / 1500.0, group.Progress, 3);
+        Assert.NotEqual(0.85, group.Progress, 3);
+    }
+
+    [Fact]
+    public void ProgressSaysNothingRatherThanZeroWhenNoMemberKnowsItsSize()
+    {
+        var groups = QueueGrouping.Of(new[] { Row("a", "1", "series", DownloadState.Queued, 0, 0) });
+        Assert.True(double.IsNaN(Assert.Single(groups).Progress));
+    }
+
+    [Fact]
+    public void TheGroupsControlIsWordedForWhatItWillDo()
+    {
+        var running = QueueGrouping.Of(new[]
+        {
+            Row("a", "1", "series", DownloadState.Paused, 100, 10),
+            Row("b", "2", "series", DownloadState.Running, 100, 10),
+        });
+        Assert.Equal("bulk.pauseAll", Assert.Single(running).ControlKey);
+
+        var stopped = QueueGrouping.Of(new[]
+        {
+            Row("a", "1", "series", DownloadState.Paused, 100, 10),
+            Row("b", "2", "series", DownloadState.Failed, 100, 10),
+        });
+        Assert.Equal("bulk.resumeAll", Assert.Single(stopped).ControlKey);
+    }
+
+    [Fact]
+    public void TwoFilmsWithTheSameTitleStayTwoGroups()
+    {
+        // Welding them would make one control act on a film the person never pointed at.
+        var groups = QueueGrouping.Of(new[]
+        {
+            Row("a", "فيلم", "", DownloadState.Running, 100, 10),
+            Row("b", "فيلم", "", DownloadState.Running, 100, 10),
+        });
+        Assert.Equal(2, groups.Count);
+    }
+}
