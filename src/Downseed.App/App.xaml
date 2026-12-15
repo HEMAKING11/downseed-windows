@@ -76,6 +76,78 @@
       <FontFamily x:Key="AppTextBold">ms-appx:///Assets/Fonts/NotoSansArabic-SemiBold.ttf#Noto Sans Arabic</FontFamily>
       <!-- A Grid has no FontFamily of its own, so the family is set where text actually is: an implicit style for every
            TextBlock, and the family on each button style. One resource decides both. -->
+      <!-- ============================================================================================
+           Downseed tokens. The only numbers the shell is allowed to use. If a value is not here it does
+           not exist, and nobody adds one without changing this block first.
+
+           Four type sizes and nothing below 15. Noto Sans Arabic cannot draw a two-pixel dot below 15px
+           at weight 600, and the dot above ن is the only difference between ن and ي, so 11 to 14 is not
+           a smaller version of the app, it is a different, unreadable one. Measured at 1:1, 15 December.
+
+           Weights are two styles, not two resources: FontWeight cannot be a XAML resource element, so
+           400 and 600 are named as the two styles below and a TextBlock takes one of them.
+
+           Colour is three families. Every red in the app is one of them: Accent (the brand and the
+           primary action), Focus (every edge, ring, rim, underline, caret and selection bar) and Error
+           (a failure's text and the backing it sits on). The six old brush names further down are now
+           aliases of these, so nothing else in the app has to change.
+           ============================================================================================ -->
+
+      <x:Double x:Key="Downseed.Size.Hero">24</x:Double>
+      <x:Double x:Key="Downseed.Size.Hero.Line">32</x:Double>
+      <x:Double x:Key="Downseed.Size.Title">20</x:Double>
+      <x:Double x:Key="Downseed.Size.Title.Line">28</x:Double>
+      <x:Double x:Key="Downseed.Size.Label">17</x:Double>
+      <x:Double x:Key="Downseed.Size.Label.Line">24</x:Double>
+      <x:Double x:Key="Downseed.Size.Body">15</x:Double>
+      <x:Double x:Key="Downseed.Size.Body.Line">20</x:Double>
+      <!-- The queue row: 18 + 1 + 18 of text and rule, plus 4 above and 4 below, is exactly 45. Two lines
+           at the floor size is what 45 buys; 56 was the same two lines with 6 of padding and 22 of line. -->
+      <x:Double x:Key="Downseed.Size.Row">45</x:Double>
+      <x:Double x:Key="Downseed.Size.Row.Line">18</x:Double>
+      <Thickness x:Key="Downseed.Size.Row.Pad">8,4</Thickness>
+      <!-- A glyph is not type. 16 is the icon size on the 4px grid and the Arabic floor does not govern it. -->
+      <x:Double x:Key="Downseed.Size.Icon">16</x:Double>
+      <!-- A nav row and a tab: 24 of line plus 8 of padding, both on the grid. -->
+      <x:Double x:Key="Downseed.Size.Nav">32</x:Double>
+
+      <x:Double x:Key="Downseed.Space.2">2</x:Double>
+      <x:Double x:Key="Downseed.Space.4">4</x:Double>
+      <x:Double x:Key="Downseed.Space.8">8</x:Double>
+      <x:Double x:Key="Downseed.Space.12">12</x:Double>
+      <x:Double x:Key="Downseed.Space.16">16</x:Double>
+      <x:Double x:Key="Downseed.Space.24">24</x:Double>
+      <x:Double x:Key="Downseed.Space.32">32</x:Double>
+      <Thickness x:Key="Downseed.Space.Inset.4">4</Thickness>
+      <Thickness x:Key="Downseed.Space.Inset.8">8</Thickness>
+      <Thickness x:Key="Downseed.Space.Inset.12">12</Thickness>
+      <Thickness x:Key="Downseed.Space.Inset.16">16</Thickness>
+
+      <Style x:Key="Downseed.Weight.Regular" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource AppText}" />
+        <Setter Property="FontWeight" Value="Normal" />
+      </Style>
+      <Style x:Key="Downseed.Weight.SemiBold" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource AppText}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+      </Style>
+
+      <Color x:Key="Downseed.Color.Accent.Value">#C80101</Color>
+      <Color x:Key="Downseed.Color.Accent.Top.Value">#DB1616</Color>
+      <Color x:Key="Downseed.Color.Accent.Pressed.Value">#A30101</Color>
+      <Color x:Key="Downseed.Color.Accent.Text.Value">#FF6B6B</Color>
+      <Color x:Key="Downseed.Color.Accent.Soft.Value">#1E0F11</Color>
+      <Color x:Key="Downseed.Color.Focus.Value">#EF2C2C</Color>
+      <Color x:Key="Downseed.Color.Error.Value">#F2A6A9</Color>
+      <Color x:Key="Downseed.Color.Error.Soft.Value">#1E1113</Color>
+
+      <SolidColorBrush x:Key="Downseed.Color.Accent" Color="{StaticResource Downseed.Color.Accent.Value}" />
+      <SolidColorBrush x:Key="Downseed.Color.Focus" Color="{StaticResource Downseed.Color.Focus.Value}" />
+      <SolidColorBrush x:Key="Downseed.Color.Accent.Text" Color="{StaticResource Downseed.Color.Accent.Text.Value}" />
+      <SolidColorBrush x:Key="Downseed.Color.Accent.Soft" Color="{StaticResource Downseed.Color.Accent.Soft.Value}" />
+      <SolidColorBrush x:Key="Downseed.Color.Error" Color="{StaticResource Downseed.Color.Error.Value}" />
+      <SolidColorBrush x:Key="Downseed.Color.Error.Soft" Color="{StaticResource Downseed.Color.Error.Soft.Value}" />
+
       <SolidColorBrush x:Key="AppBackground" Color="#0B0C0F" />
       <!-- No glass tokens: no content surface gets glass in this app. Mica is the frame and Acrylic is dialogs and
            flyouts; a surface with its own translucency is a third material that nothing asked for. -->
@@ -83,11 +155,12 @@
            #DB1616 is 5.07 and on #C80101 6.07; the light accent is a rim and never a fill, because white on #EF2C2C is
            4.14 and fails. -->
       <LinearGradientBrush x:Key="RedPill" StartPoint="0,0" EndPoint="0,1">
-        <GradientStop Color="#DB1616" Offset="0" />
-        <GradientStop Color="#C80101" Offset="1" />
+        <GradientStop Color="{StaticResource Downseed.Color.Accent.Top.Value}" Offset="0" />
+        <GradientStop Color="{StaticResource Downseed.Color.Accent.Value}" Offset="1" />
       </LinearGradientBrush>
-      <SolidColorBrush x:Key="AccentRim" Color="#EF2C2C" />
+      <SolidColorBrush x:Key="AccentRim" Color="{StaticResource Downseed.Color.Focus.Value}" />
       <!-- The same colour as a Color, for the places a control's own resources need a brush built from it. -->
+      <!-- = Downseed.Color.Focus.Value -->
       <Color x:Key="AccentRimColor">#EF2C2C</Color>
       <!-- The focus visuals and the text field's underline. The system accent is blue, and a blue underline under a
            red app reads as a control from another program. -->
@@ -105,7 +178,7 @@
       <SolidColorBrush x:Key="TextQuality" Color="#B0B7C0" />
       <SolidColorBrush x:Key="TextSecondary" Color="#98A0AA" />
       <SolidColorBrush x:Key="TextMuted" Color="#98A0AA" />
-      <SolidColorBrush x:Key="Accent" Color="#C80101" />
+      <SolidColorBrush x:Key="Accent" Color="{StaticResource Downseed.Color.Accent.Value}" />
       <!-- A ticked box is the app's accent, not Windows blue: one accent, everywhere. -->
       <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillChecked" Color="#C80101" />
       <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPointerOver" Color="#DB1616" />
@@ -115,10 +188,10 @@
       <!-- The same brushes again, inside theme dictionaries. A control asks for these keys in its own theme scope,
            and the copy inside XamlControlsResources wins over a plain app-level key - which is why eleven boxes
            stayed Windows blue beside a red button. These are the copies that actually answer. -->
-      <SolidColorBrush x:Key="AccentSoft" Color="#1E0F11" />
-      <SolidColorBrush x:Key="AccentText" Color="#FF6B6B" />
-      <SolidColorBrush x:Key="ErrorSoft" Color="#1E1113" />
-      <SolidColorBrush x:Key="ErrorText" Color="#F2A6A9" />
+      <SolidColorBrush x:Key="AccentSoft" Color="{StaticResource Downseed.Color.Accent.Soft.Value}" />
+      <SolidColorBrush x:Key="AccentText" Color="{StaticResource Downseed.Color.Accent.Text.Value}" />
+      <SolidColorBrush x:Key="ErrorSoft" Color="{StaticResource Downseed.Color.Error.Soft.Value}" />
+      <SolidColorBrush x:Key="ErrorText" Color="{StaticResource Downseed.Color.Error.Value}" />
       <!-- One track colour in every state, measured rather than picked: #21252C on a #090A0D row is 1.26:1 and the
            bar looked like it hung in the air; #353A44 is the value that reads as a track. -->
       <SolidColorBrush x:Key="TrackEmpty" Color="#353A44" />
@@ -152,7 +225,7 @@
         <Setter Property="BorderBrush" Value="{StaticResource AccentRim}" />
         <Setter Property="BorderThickness" Value="0,1,0,0" />
         <Setter Property="CornerRadius" Value="8" />
-        <Setter Property="FontSize" Value="13" />
+        <Setter Property="FontSize" Value="{StaticResource Downseed.Size.Label}" />
         <Setter Property="Padding" Value="16,7" />
       </Style>
       <Style x:Key="QuietButton" TargetType="Button">
@@ -161,7 +234,7 @@
         <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="CornerRadius" Value="8" />
-        <Setter Property="FontSize" Value="13" />
+        <Setter Property="FontSize" Value="{StaticResource Downseed.Size.Label}" />
         <Setter Property="Padding" Value="16,7" />
       </Style>
       <Style x:Key="RowIconButton" TargetType="Button">
@@ -173,7 +246,7 @@
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="Foreground" Value="#B0B7C0" />
-        <Setter Property="FontSize" Value="14" />
+        <Setter Property="FontSize" Value="{StaticResource Downseed.Size.Icon}" />
         <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI" />
       </Style>
 
@@ -181,13 +254,13 @@
         <Setter Property="FontFamily" Value="{StaticResource AppText}" />
         <Setter Property="HorizontalAlignment" Value="Stretch" />
         <Setter Property="HorizontalContentAlignment" Value="Right" />
-        <Setter Property="Height" Value="38" />
+        <Setter Property="Height" Value="{StaticResource Downseed.Size.Nav}" />
         <Setter Property="Padding" Value="12,0" />
         <Setter Property="CornerRadius" Value="8" />
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="Foreground" Value="#B0B7C0" />
-        <Setter Property="FontSize" Value="13" />
+        <Setter Property="FontSize" Value="{StaticResource Downseed.Size.Label}" />
         <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI" />
       </Style>
     </ResourceDictionary>

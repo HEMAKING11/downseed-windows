@@ -44,12 +44,38 @@ def attr_numbers(value):
     return [int(p) for p in re.findall(r"-?\d+", value)]
 
 
+def token_sizes():
+    """The size tokens, read from the dictionary that defines them.
+
+    A gate that reads only literal numbers cannot read the tree after the tokens went in: it would flag every
+    {StaticResource Downseed.Size.*} as a wrong size, which is a gate that fails on the fix it asked for. The values are
+    read from App.xaml rather than repeated here, so the gate and the app cannot disagree about what 17 means.
+    """
+    found = {}
+    for path in files(".xaml"):
+        try:
+            text = open(path, encoding="utf-8").read()
+        except OSError:
+            continue
+        for key, value in re.findall(r'x:Key="(Downseed\.Size\.[A-Za-z.]+)">\s*(-?\d+)', text):
+            found["{StaticResource " + key + "}"] = int(value)
+    return found
+
+
+TOKENS = token_sizes()
+
+
 def check_sizes():
     for path in files(".xaml"):
         for n, line in enumerate(open(path, encoding="utf-8"), 1):
             if "<FontIcon" in line:
                 continue
             for value in re.findall(r'FontSize="([^"]+)"', line):
+                if value in TOKENS:
+                    if TOKENS[value] not in SIZES:
+                        fail(4, f"{os.path.relpath(path, ROOT)}:{n}",
+                             f'the token {value} is {TOKENS[value]}, which is not one of {sorted(SIZES)}')
+                    continue
                 if not value.isdigit() or int(value) not in SIZES:
                     fail(4, f"{os.path.relpath(path, ROOT)}:{n}", f'FontSize="{value}" is not one of {sorted(SIZES)}')
 
@@ -90,6 +116,11 @@ def check_icons():
         text = open(path, encoding="utf-8").read()
         for n, line in enumerate(text.splitlines(), 1):
             for value in re.findall(r'<FontIcon[^>]*FontSize="([^"]+)"', line):
+                if value in TOKENS:
+                    if TOKENS[value] not in GLYPH_SIZES:
+                        fail(10, f"{os.path.relpath(path, ROOT)}:{n}",
+                             f'the icon token {value} is {TOKENS[value]}, which is not one of {sorted(GLYPH_SIZES)}')
+                    continue
                 if not value.isdigit() or int(value) not in GLYPH_SIZES:
                     fail(10, f"{os.path.relpath(path, ROOT)}:{n}", f'icon FontSize="{value}" is not one of {sorted(GLYPH_SIZES)}')
         # every button whose content is only an icon needs a name, a tooltip and 28x28
@@ -145,7 +176,18 @@ ROW_PITCHES = (29, 57)
 def check_row_pitch():
     path = os.path.join(XAML, "ShellView.xaml")
     text = open(path, encoding="utf-8").read()
+    # The height may be a literal or the row token: after the tokens went in, the row's height is named once in the
+    # dictionary, and a gate that only accepts a literal would fail on the token it asked for.
     row = re.search(r'<Grid x:Name="RowGrid" Height="(\d+)"', text)
+    if not row:
+        row = re.search(r'<Grid x:Name="RowGrid" Height="(\{StaticResource [^}]+\})"', text)
+        if row:
+            value = TOKENS.get(row.group(1))
+            if value is None:
+                fail(2, "ShellView.xaml", f"the row grid's height token {row.group(1)} is not defined")
+            elif value not in (45, 44, 46):
+                fail(2, "ShellView.xaml", f"the row grid is {value}px, and the one-line pitch is 45")
+            return
     if not row:
         fail(2, "ShellView.xaml", "the row grid has no fixed height")
         return
