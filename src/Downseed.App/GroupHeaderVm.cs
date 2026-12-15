@@ -21,10 +21,19 @@ internal sealed class GroupHeaderVm : INotifyPropertyChanged
     private double _percent;
     private Visibility _bar = Visibility.Collapsed;
 
+    /// <summary>
+    /// The members the list draws under this header. It is one collection for the life of the header and it is mutated in
+    /// place, never replaced: the grouped list reads this collection once per item and does not read it again when the
+    /// item's property is swapped for a new list. Replacing it was how a series group showed its header with three
+    /// members counted and one member drawn - the other two were in a list the view had already stopped reading.
+    /// </summary>
+    public System.Collections.ObjectModel.ObservableCollection<DownloadRowVm> Members { get; } = new();
+
     public GroupHeaderVm(DownloadGroup group, Text text)
     {
         Group = group;
         _text = text;
+        SyncMembers();
         Refresh();
     }
 
@@ -39,11 +48,27 @@ internal sealed class GroupHeaderVm : INotifyPropertyChanged
     public void SetGroup(DownloadGroup group)
     {
         Group = group;
+        SyncMembers();
         Refresh();
     }
 
-    /// <summary>The group's members, which is what the list shows under this header.</summary>
-    public IReadOnlyList<DownloadRowVm> Members => Group.Members;
+    /// <summary>Brings <see cref="Members"/> in line with the group, in the group's own order, in place.</summary>
+    private void SyncMembers()
+    {
+        var wanted = Group.Members;
+        for (var i = Members.Count - 1; i >= 0; i--)
+            if (!wanted.Any(m => ReferenceEquals(m, Members[i]) || m.Id == Members[i].Id))
+                Members.RemoveAt(i);
+        for (var i = 0; i < wanted.Count; i++)
+        {
+            var member = wanted[i];
+            var at = -1;
+            for (var j = 0; j < Members.Count; j++)
+                if (ReferenceEquals(Members[j], member) || Members[j].Id == member.Id) { at = j; break; }
+            if (at < 0) Members.Insert(Math.Min(i, Members.Count), member);
+            else if (at != i) Members.Move(at, i);
+        }
+    }
 
     public string Title => Group.Title;
 
