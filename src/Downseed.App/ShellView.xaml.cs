@@ -5371,6 +5371,28 @@ public sealed partial class ShellView : UserControl
                 // measurement nobody can read is not a measurement.
                 File.AppendAllText(Path.Combine(dir, "shots-notes.txt"), homeView.DescribeStripWidths() + Environment.NewLine);
                 Diag.Log("shots: " + homeView.DescribeStripWidths());
+                // The same picture, asked for twice in the same run by two clients: the one the pages use and the one
+                // the pictures use. If the page client gets it and the picture client does not, the difference is in
+                // the clients; if neither gets it, the host or the network is refusing pictures and the app is not.
+                try
+                {
+                    var poster = homePane.Rows.SelectMany(r => r.Rows).FirstOrDefault(c => c.Poster.Length > 0)?.Poster ?? "";
+                    if (poster.Length > 0)
+                    {
+                        using var site = new Downseed.Site.SiteHttp();
+                        var got = await site.GetAsync(poster);
+                        File.AppendAllText(Path.Combine(dir, "shots-notes.txt"),
+                            "poster probe: page-client status=" + got.Status + " bytes=" + got.Body.Length
+                            + " host=" + new Uri(poster).Host + Environment.NewLine);
+                        Diag.Log("shots: poster probe page-client status=" + got.Status + " bytes=" + got.Body.Length);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    File.AppendAllText(Path.Combine(dir, "shots-notes.txt"),
+                        "poster probe: page-client failed " + ex.GetType().Name + " " + ex.Message + Environment.NewLine);
+                    Diag.Log("shots: poster probe page-client failed " + ex.GetType().Name);
+                }
             }
         }
         catch (Exception ex)

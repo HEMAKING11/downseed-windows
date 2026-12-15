@@ -610,6 +610,10 @@ jobs:
           path: |
             shots/design/*.png
             shots/design/automation-queue.txt
+            # The notes file carries the measurements the stills cannot show - the chip strip's widths, the settings
+            # column's alignment and position - and the job only prints the tail of the app log, so a measurement
+            # written only to the log can be cut off before anyone reads it. Twice today.
+            shots/design/shots-notes.txt
           if-no-files-found: error
 
       - name: The harness puts the runner back

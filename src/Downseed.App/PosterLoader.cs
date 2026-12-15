@@ -63,7 +63,11 @@ public static class PosterLoader
     {
         var inner = ex.InnerException;
         var named = ex is HttpRequestException http ? " http=" + http.HttpRequestError : "";
-        return inner is null ? named : named + " inner=" + inner.GetType().Name;
+        if (inner is null) return named;
+        // The socket's own reason: refused, reset and timed out are three different faults with three different fixes,
+        // and the wrapper exception does not say which. The enum's name carries no address.
+        var socket = inner as System.Net.Sockets.SocketException;
+        return named + " inner=" + inner.GetType().Name + (socket is null ? "" : " socket=" + socket.SocketErrorCode);
     }
     private static readonly Dictionary<string, byte[]?> Cache = new(StringComparer.Ordinal);
     private static readonly SemaphoreSlim Gate = new(4);
