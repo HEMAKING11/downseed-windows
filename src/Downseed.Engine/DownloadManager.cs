@@ -1877,7 +1877,8 @@ public sealed class DownloadManager : IDownloadEngine
         catch (IOException)
         {
             // a folder that answers with something else is still a folder problem, not a network one
-            throw new FolderException("folder_unchecked", Arabic.Sentence("folder_unchecked"));
+            throw new FolderException("folder_unchecked", Arabic.Sentence("folder_unchecked", ("folder", job.DestDir)),
+                ("folder", job.DestDir));
         }
     }
 
@@ -3789,7 +3790,11 @@ public sealed class DownloadManager : IDownloadEngine
             job.BusyAttempt++;
             job.BusyStops++;
             job.WaitingOn = Ladder.Busy;
-            job.SetNote("busy");
+            // The wait this row is about to take, read once: the sentence names it and the ladder uses the same
+            // number, so what the row says and when it tries cannot disagree.
+            var busyWait = busy.RetryAfter ?? RetryLadder.Delay(Ladder.Busy, job.BusyAttempt - 1);
+            job.SetNote("busy", Arabic.Say("busy",
+                ("countdown", ((long)Math.Round(busyWait.TotalSeconds)).ToString(System.Globalization.CultureInfo.InvariantCulture))));
             job.NoteWhy = e.Why;
             var host = HostOf(job.Url);
             if (busy.RetryAfter is { } statedWait)
@@ -3816,7 +3821,7 @@ public sealed class DownloadManager : IDownloadEngine
             }
             if (job.BusyAttempt < RetryLadder.BusyDelays.Length)
             {
-                var delay = busy.RetryAfter ?? RetryLadder.Delay(Ladder.Busy, job.BusyAttempt - 1);
+                var delay = busyWait;
                 if (busy.RetryAfter is { } asked && asked > InteractiveWait)
                 {
                     // The host said when it will take another request. Nothing from this app, for any row,

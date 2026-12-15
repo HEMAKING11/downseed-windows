@@ -966,6 +966,11 @@ def check_reason_sentences(root):
         supplied[m.group(1)] = set(re.findall(r"\{([a-z_]+)\}", m.group(2)))
     for m in re.finditer(r'"reason\.([a-z0-9_]+)"\s*=>\s*"([^"]*)"', text):
         asked = set(re.findall(r"\{([a-z_]+)\}", m.group(2)))
+        # A code the engine never paints is not reachable, so a value it asks for cannot be a hole a person
+        # sees. The English-sentence rule above already exempts those codes; a row with no code behind it is
+        # reported where the copy lives, not here.
+        if m.group(1) not in codes:
+            continue
         missing = asked - supplied.get(m.group(1), set())
         if missing:
             fail("C6 reason sentence", CATALOGUE,

@@ -154,7 +154,7 @@ public static class Arabic
         // The ceiling reached by a connection that died, not by a site that said no. Its own code and its own words:
         // the refusal sentence over a dropped socket is a fact about the row that was never true.
         ["ceiling_connection_dropped"] = "الاتصال قطع قبل ما الملف يخلص. اللي نزل من الملف محفوظ، وكمّل من مكانك.",
-        ["busy"] = "الموقع بيرفض الطلبات دلوقتي؛ بنحاول تاني لوحدنا بعد لحظات",
+        ["busy"] = "الموقع بيرفض الطلبات دلوقتي؛ بنحاول تاني لوحدنا {countdown}",
         ["host_busy_parked"] = "وقفنا مؤقتًا: الموقع رفض خمس طلبات في دقيقة من غير ما ينزل بايت؛ باقي التحميلات مكمّلة، وده مستني",
         ["host_busy_soon"] = "الموقع بيرفض الطلبات دلوقتي؛ بنحاول تاني لوحدنا بعد ثواني والباقي مكمّل",
         ["give_up"] = "سايبه مستني من بدرى.",
@@ -174,7 +174,7 @@ public static class Arabic
         ["too_big"] = "المجلد ده مش هيستوعب ملف بالحجم ده: {folder}، وصيغة القرص بتحدد الحد الأقصى؛ اختار مجلد تاني",
         ["folder_missing"] = "مجلد الحفظ مش موجود: {folder}",
         ["folder_readonly"] = "وقفنا: مقدرناش نكتب في {folder}؛ التحميل محفوظ",
-        ["folder_unchecked"] = "وقفنا: مقدرناش نتأكد إن مجلد الحفظ بيقبل الملفات؛ التحميل محفوظ",
+        ["folder_unchecked"] = "وقفنا: مقدرناش نتأكد إن مجلد الحفظ بيقبل الملفات ({folder})؛ التحميل محفوظ",
         ["restart_not_allowed"] = "مش بنقدر نعيد التحميل ده دلوقتي: لسه شغال أو خلص؛ وقّفه الأول وجرّب تاني",
         ["cancel_missed"] = "وصل الإلغاء بعد ما خلص، فسبناه. الملف في {folder}.",
         ["access_challenge"] = "الموقع طلب تحقق من المتصفح والتطبيق مش بيقدر يكمّله؛ مش هنحاول تاني. افتح الرابط في المتصفح",
