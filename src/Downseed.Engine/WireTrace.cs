@@ -6,8 +6,10 @@ namespace Downseed.Engine;
 /// other does not. Measuring both with the same fields is the only way that difference gets read instead of guessed.
 ///
 /// Values are shapes only - scheme, host, whether TLS completed, the status, the body length, the time to first byte,
-/// and whether a referer or a range was sent - never a path, a query, a token or a body. These lines end up in a
-/// public artifact, so nothing that could carry a link goes in them.
+/// and whether a referer or a range was sent - and, since 2026-12-15, a page's own path so a line can say which page it
+/// was about. A path is printed only when it is a page's: the query and the fragment are cut off, a token address
+/// prints as "(token)", and the rest is cut at 80 characters. These lines end up in a public artifact, so
+/// nothing that could carry a link goes in them.
 /// </summary>
 public static class WireTrace
 {
@@ -20,7 +22,21 @@ public static class WireTrace
         catch { /* a subscriber's failure is not the request's */ }
     }
 
-    /// <summary>The parts of an address that are safe to print: the scheme and the host, never the path.</summary>
+    /// <summary>The parts of an address that are safe to print: the scheme and the host.</summary>
     public static (string Scheme, string Host) Address(Uri? uri) =>
         uri is null ? ("", "") : (uri.Scheme, uri.Host);
+
+    /// <summary>
+    /// The path of an address, for a line that has to say which page it was about - with everything that could carry a
+    /// link taken out: no query, no fragment, no token, and no more than eighty characters.
+    /// </summary>
+    public static string PathOf(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url)) return "";
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) return "";
+        var path = uri.AbsolutePath;
+        // A token address says only that it was one: even the prefix that carries the token stays out of the line.
+        if (path.StartsWith("/l/", StringComparison.Ordinal)) return "(token)";
+        return path.Length <= 80 ? path : path[..80] + "…";
+    }
 }

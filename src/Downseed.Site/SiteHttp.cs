@@ -460,7 +460,8 @@ public sealed class Fetcher
             var firstByte = r.Body.Length is > 0 and <= 4 ? " byte=0x" + ((int)r.Body[0]).ToString("X2") : "";
             var contentEncoding = r.Headers.TryGetValue("content-encoding", out var ce) ? ce : "none";
             var transferEncoding = r.Headers.TryGetValue("transfer-encoding", out var te) ? te : "none";
-            Downseed.Engine.WireTrace.Line("wire page-read host=" + seen.Host + " status=" + r.Status
+            Downseed.Engine.WireTrace.Line("wire page-read host=" + seen.Host + " path=" + Downseed.Engine.WireTrace.PathOf(r.Url)
+                + " status=" + r.Status
                 + " len=" + r.Body.Length + firstByte + " ce=" + contentEncoding + " te=" + transferEncoding
                 + " challenge=" + (ChallengeEvidence(r) is { Length: > 0 } why ? why : "no"));
         }

@@ -164,6 +164,13 @@ public static partial class SeriesPage
         var note = loaded.Load == SeasonLoad.Empty && series.Episodes.Count == 0
             ? "the season request answered with no episodes"
             : "";
+        // What the page called itself and what it named first. A count of eight episodes is an answer to a question
+        // nobody asked unless the line also says which page it was read from: a person checking a classification has to
+        // be able to see that the app read the season page and not the series page. The title is the page's own and the
+        // address is a path with no query and no token, because these lines end up in a public artifact.
+        Downseed.Engine.WireTrace.Line("series: page=" + Downseed.Engine.WireTrace.PathOf(series.PageUrl)
+            + " title=\"" + series.PageTitle + "\" episodes=" + merged.Count
+            + " from=" + from + " first=" + Downseed.Engine.WireTrace.PathOf(merged.Count > 0 ? merged[0].Url : ""));
         return SeriesOutcome.Success(series with { Episodes = merged, EpisodesFrom = from }, note);
     }
 
