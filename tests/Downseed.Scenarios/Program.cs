@@ -246,13 +246,13 @@ public static class Program
         int megabytes = int.Parse(args[4]);
         int bytesPerSecond = int.Parse(args[5]);
         var payload = Scenarios.Payload(megabytes * 1024 * 1024);
-        // The eighth argument is a port to hold, so the same address can go away and come back.
+        // The seventh argument is a port to hold, so the same address can go away and come back; the eighth is a
+        // folder of saved pages. Port first, because PowerShell drops an empty argument, and an empty seventh slot
+        // shifted everything after it by one - which is how a server meant for a fixed port took a free one.
         var fixedPort = 0;
-        if (args.Length > 7) int.TryParse(args[7], out fixedPort);
+        if (args.Length > 6) int.TryParse(args[6], out fixedPort);
         using var server = new TestServer(payload, behavior, bytesPerSecond, fixedPort);
-        // The seventh argument is a folder of saved pages: with it, /page/<name> answers with that file. The picker
-        // is measured against a page nobody can change under it.
-        if (args.Length > 6 && args[6].Length > 0) server.PagesDir = args[6];
+        if (args.Length > 7 && args[7].Length > 0) server.PagesDir = args[7];
         File.WriteAllText(portFile, server.Port.ToString());
         File.WriteAllText(shaFile, Scenarios.Sha256Of(payload));
         // Every request, written out as it is answered. The app's own log says how many pictures it thinks it asked

@@ -66,7 +66,7 @@ function Start-TestServer([string]$dir, [string]$pages) {
     $shaFile = Join-Path $dir 'sha.txt'
     Remove-Item $portFile, $shaFile -Force -ErrorAction SilentlyContinue
     Remove-Item ($portFile + '.requests.txt') -Force -ErrorAction SilentlyContinue
-    $proc = Start-Process -FilePath $ScenariosExe -ArgumentList @('--serve', $portFile, $shaFile, 'Segmented', '1', '200000', $pages) -PassThru -WindowStyle Hidden
+    $proc = Start-Process -FilePath $ScenariosExe -ArgumentList @('--serve', $portFile, $shaFile, 'Segmented', '1', '200000', '0', $pages) -PassThru -WindowStyle Hidden
     if (-not (Wait-Until { (Test-Path $portFile) -and (Test-Path $shaFile) } 60 300)) { throw 'the test server did not start' }
     return [pscustomobject]@{ Process = $proc; Url = 'http://127.0.0.1:' + (Get-Content $portFile -Raw).Trim(); Requests = ($portFile + '.requests.txt') }
 }
