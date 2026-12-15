@@ -46,3 +46,26 @@ Written 15 Dec 2026, 05:10, from the parent's briefing. This outranks the visual
   User-Agent have to arrive where the request is built, not be pasted on afterwards.
 - The one-byte-body case is already known to `PageFetch` (`response.Truncated`); a soft block must not be reported as
   "the page did not arrive whole" once the session exists - it is a refused challenge and it has its own sentence.
+
+## Result of the first experiment, 15 Dec 2026, 05:15
+
+Two runs on a GitHub-hosted Windows runner, against the real site, no hosts redirect.
+
+Run 1 (`35dff16`): webview ready at 1595ms, one navigation reported ok, no `cf_clearance` after 47s. Ambiguous on its
+own - "no cookie" and "no challenge" look the same.
+
+Run 2 (`82822c8`, which added the baseline): webview ready at 1704ms, page title never the challenge's title (61 chars
+by 10s and after), no `cf_clearance` after 50s, and then **one plain `HttpClient` request with no cookie at all
+returned 200 with 111,997 bytes, and the body did not carry the challenge page's marker.**
+
+So from a GitHub datacenter address the site answers a plain client. There was no challenge to solve here.
+
+What that establishes: the block is not site-wide and it is not a property of the site's HTML path. A client with the
+browser's User-Agent and no cookies gets the real page from this network.
+
+What it does not establish: anything about the user's own machine. The runner's address is not his, and the challenge he
+sees is tied to his address or his network's reputation, not to ours. The cf_clearance question is still open, and it can
+only be answered by running this same probe on his machine.
+
+The honest conclusion to carry: this experiment cannot answer the question from here, and no session should be built on
+its silence. If it is to be answered, it is a diagnostic build on his own connection.
