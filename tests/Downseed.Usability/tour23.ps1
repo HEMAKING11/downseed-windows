@@ -652,7 +652,7 @@ function BackControls {
     return $hits
 }
 
-function Where {
+function Where-AmI {
     $t = Texts $script:window
     foreach ($x in $t) {
         if ($x -eq 'المكتبة' -or $x -eq 'الإعدادات' -or $x -eq 'أفلام' -or $x -eq 'مسلسلات' -or $x -eq 'الأقسام') { return $x }
@@ -682,15 +682,15 @@ function Invoke-Pass([string]$lang) {
         $script:window = Get-AppWindow $script:app.Id
         if ($null -eq $script:window) { throw 'UI Automation could not find the window' }
         Start-Sleep -Seconds 4
-        Ev 'state' 'we start on' (Where)
+        Ev 'state' 'we start on' (Where-AmI)
         Esc
-        Ev 'state' 'after Escape on the feed, we are on' (Where)
+        Ev 'state' 'after Escape on the feed, we are on' (Where-AmI)
 
         [void](Press (BtnByName $script:window 'أفلام') 'films')
         Start-Sleep -Seconds 3
-        Ev 'state' 'we are on' (Where)
+        Ev 'state' 'we are on' (Where-AmI)
         Esc
-        Ev 'state' 'after Escape on films, we are on' (Where)
+        Ev 'state' 'after Escape on films, we are on' (Where-AmI)
 
         [void](Press (BtnByName $script:window 'الرئيسية') 'home')
         Start-Sleep -Seconds 2
@@ -698,9 +698,9 @@ function Invoke-Pass([string]$lang) {
         [void](Type-Query $box 'مسلسل')
         Press-Enter
         Start-Sleep -Seconds 7
-        Ev 'state' 'we are on' (Where)
+        Ev 'state' 'we are on' (Where-AmI)
         Esc
-        Ev 'state' 'after Escape on the results, we are on' (Where)
+        Ev 'state' 'after Escape on the results, we are on' (Where-AmI)
         Save-Frame 'm0-after-escape-results'
 
         # a card and its dialog
