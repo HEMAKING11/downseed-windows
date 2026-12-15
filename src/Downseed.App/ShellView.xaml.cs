@@ -1232,6 +1232,17 @@ public sealed partial class ShellView : UserControl
 #endif
         var pane = new BrowsePane(workflow);
         var view = new BrowseScreenView(pane, _text);
+        // The heading this screen falls back to is the destination's own name, so a failed page keeps the heading it
+        // had when it worked instead of collapsing to another word.
+        view.FallbackTitle = dest switch
+        {
+            "home" => _text["nav.home"],
+            "trend" => _text["feed.trend"],
+            "recently" => _text["feed.recently"],
+            "films" => _text["nav.films"],
+            "series" => _text["nav.series"],
+            _ => _text["browse.title"],
+        };
         view.CardOpened += async (_, hit) => await OpenBrowseCardAsync(hit.Url, hit.Title, hit.Quality);
         view.AddressOpened += async (_, url) => await OpenBrowseAsync(url);
         view.Closed += (_, _) => ShowPage("downloads");
@@ -1767,9 +1778,9 @@ public sealed partial class ShellView : UserControl
                 // The scanner speaks English and names its own causes. The person gets one Arabic sentence
                 // for the cause that actually happened, and a next step. The raw line goes to the log only.
                 Diag.Log("scan failed kind=" + outcome.Kind + " message=" + outcome.Message);
-                var (title, body) = ScanProblem(outcome);
-                // Only the blocked page offers the press: the other causes have nothing useful to open.
-                await ShowMessageAsync(body, title, outcome.Kind == SiteFailureKind.Refused ? url : null);
+                var (title, body, retry) = ScanProblem(outcome);
+                // Only the blocked page offers the open press, and only a cause that can change offers the retry.
+                await ShowMessageAsync(body, title, outcome.Kind == SiteFailureKind.Refused ? url : null, retry);
                 return;
             }
 
@@ -3025,29 +3036,35 @@ public sealed partial class ShellView : UserControl
         dialog.Resources["RadioButtonOuterEllipseCheckedFillPointerOver"] = accent;
     }
 
-    /// <summary>One Arabic sentence per real cause, never the scanner's own English line.</summary>
-    private (string Title, string Body) ScanProblem(ScanOutcome outcome)
+    /// <summary>
+    /// One Arabic sentence per real cause, never the scanner's own English line. <c>Retry</c> says whether trying the
+    /// same link again can possibly help: a site that was busy is worth another press, and a page whose shape this app
+    /// cannot read will fail identically every time - telling that person to wait sends them round a loop.
+    /// </summary>
+    private (string Title, string Body, bool Retry) ScanProblem(ScanOutcome outcome)
     {
         if (outcome.Kind == SiteFailureKind.MarkupChanged && outcome.Message.Contains("did not arrive", StringComparison.OrdinalIgnoreCase))
-            return (_text["scan.incomplete.title"], _text["scan.incomplete.body"]);
+            return (_text["scan.incomplete.title"], _text["scan.incomplete.body"], true);
         // A challenge and a plain refusal are both "the site said no" to the rest of the app, and they are different
         // news for the person: a challenge can be cleared in a browser, a geo-block or a sign-in wall cannot. The
         // outcome carries which one it was; the sentence never depends on how a message happens to be worded.
-        if (outcome.Challenged) return (_text["scan.blocked.title"], _text["scan.blocked.body"]);
+        if (outcome.Challenged) return (_text["scan.blocked.title"], _text["scan.blocked.body"], false);
         return outcome.Kind switch
         {
-            SiteFailureKind.Refused => (_text["scan.refused.title"], _text["scan.refused.body"]),
-            SiteFailureKind.Timeout or SiteFailureKind.NoConnection => (_text["scan.incomplete.title"], _text["scan.incomplete.body"]),
+            SiteFailureKind.Refused => (_text["scan.refused.title"], _text["scan.refused.body"], false),
+            SiteFailureKind.Timeout or SiteFailureKind.NoConnection => (_text["scan.incomplete.title"], _text["scan.incomplete.body"], true),
             // A page that moved is not a dead link: the site answered with its own home page, so the sentence
             // says the page moved and never that the link is broken.
-            SiteFailureKind.Moved => (_text["scan.moved.title"], _text["scan.moved.body"]),
-            SiteFailureKind.NotFound => (_text["scan.notFound.title"], _text["scan.notFound.body"]),
-            SiteFailureKind.MarkupChanged => (_text["scan.noPage.title"], _text["scan.noPage.body"]),
-            _ => (_text["scan.unknown.title"], _text["scan.unknown.body"]),
+            SiteFailureKind.Moved => (_text["scan.moved.title"], _text["scan.moved.body"], false),
+            SiteFailureKind.NotFound => (_text["scan.notFound.title"], _text["scan.notFound.body"], false),
+            // A page whose shape changed under us is not a busy site: it will fail the same way next time, so it gets
+            // its own sentence and no press that pretends otherwise.
+            SiteFailureKind.MarkupChanged => (_text["scan.unreadable.title"], _text["scan.unreadable.body"], false),
+            _ => (_text["scan.unknown.title"], _text["scan.unknown.body"], true),
         };
     }
 
-    private async Task ShowMessageAsync(string message, string? title = null, string? openUrl = null)
+    private async Task ShowMessageAsync(string message, string? title = null, string? openUrl = null, bool retry = false)
     {
         // A message that arrives while a dialog is open used to be dropped on the floor: the person pressed something,
         // the app had an answer for it, and the answer was never said. It waits its turn now and is said when the
@@ -3066,16 +3083,22 @@ public sealed partial class ShellView : UserControl
             Content = new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, FontSize = 13 },
             // The blocked-page sentence tells the person to open the link in a browser. Saying that and giving him
             // nothing to press is the dialog telling him to do the work it could have done for him.
-            PrimaryButtonText = openUrl is { Length: > 0 } ? _text["scan.blocked.open"] : null,
-            DefaultButton = openUrl is { Length: > 0 } ? ContentDialogButton.Primary : ContentDialogButton.Close,
+            PrimaryButtonText = openUrl is { Length: > 0 } ? _text["scan.blocked.open"]
+                              : retry ? _text["series.retry"] : null,
+            DefaultButton = openUrl is { Length: > 0 } || retry ? ContentDialogButton.Primary : ContentDialogButton.Close,
             CloseButtonText = _text["common.close"],
         };
         StyleDialog(dialog);
         _dialogOpen = true;
         try
         {
-            if (await dialog.ShowAsync() == ContentDialogResult.Primary && openUrl is { Length: > 0 } link)
-                OpenInBrowser(link);
+            if (await dialog.ShowAsync() == ContentDialogResult.Primary)
+            {
+                if (openUrl is { Length: > 0 } link) OpenInBrowser(link);
+                // The sentence said to try again, so the press does it: the link is still in the field, and the same
+                // press that started the scan runs it again.
+                else if (retry) ScanButton_Click(this, new RoutedEventArgs());
+            }
         }
         finally
         {

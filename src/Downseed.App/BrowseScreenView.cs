@@ -26,6 +26,10 @@ public sealed class BrowseScreenView : UserControl
 {
     private readonly BrowsePane _pane;
     private readonly TextBlock _title = new() { FontSize = 20, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold };
+
+    /// <summary>The heading this screen has when the page cannot give one - the destination's own name, from the
+    /// catalogue. A heading that collapses to a different word on a failure reads as a second fault.</summary>
+    public string FallbackTitle { get; set; } = "";
     private readonly TextBlock _line = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
     private readonly StackPanel _rows = new() { Spacing = 24 };
     // The home's hero and his own panel live above the first row. The view owns where they sit, the shell owns what
@@ -111,7 +115,9 @@ public sealed class BrowseScreenView : UserControl
     /// <summary>Paints the pane. One function, so a state cannot be half drawn.</summary>
     private void Render()
     {
-        _title.Text = _pane.Title.Length > 0 ? _pane.Title : _text["browse.title"];
+        _title.Text = _pane.Title.Length > 0
+            ? _pane.Title
+            : FallbackTitle.Length > 0 ? FallbackTitle : _text["browse.title"];
         // A key from the pane, turned into words here: a raw reason string must never reach this line.
         var reason = _pane.ReasonCode.Length > 0 ? _text[_pane.ReasonCode] : "";
         _line.Text = reason;
@@ -121,15 +127,44 @@ public sealed class BrowseScreenView : UserControl
         // press asks the same address again.
         if (reason.Length > 0 && !_pane.Busy)
         {
+            // A failure is a state, not a sentence on its own: a heading, the reason at body size, the press that tries
+            // the same address again, and one line saying what still works. The downloads and the library are on this
+            // machine, so a person whose connection dropped can still finish what is already in the queue - that line is
+            // the difference between a wall and a hiccup.
+            var state = new StackPanel { Spacing = 6, Margin = new Thickness(0, 4, 0, 8) };
+            state.Children.Add(new TextBlock
+            {
+                Text = _text["browse.offline.title"],
+                FontSize = 16,
+                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                Foreground = (Brush)Application.Current.Resources["TextPrimary"],
+            });
+            state.Children.Add(new TextBlock
+            {
+                Text = reason,
+                FontSize = 13,
+                TextWrapping = TextWrapping.Wrap,
+                Foreground = (Brush)Application.Current.Resources["TextPrimary"],
+            });
             var again = new Button
             {
                 // His own word for trying again, from the catalogue: this press is not a new sentence to write.
                 Content = _text["series.retry"],
                 HorizontalAlignment = HorizontalAlignment.Left,
-                Margin = new Thickness(0, 8, 0, 0),
+                Margin = new Thickness(0, 4, 0, 0),
+                CornerRadius = new CornerRadius(6),
+                Height = 32,
             };
             again.Click += (_, _) => RetryAsked?.Invoke(this, EventArgs.Empty);
-            _rows.Children.Add(again);
+            state.Children.Add(again);
+            state.Children.Add(new TextBlock
+            {
+                Text = _text["browse.offline.local"],
+                FontSize = 12,
+                TextWrapping = TextWrapping.Wrap,
+                Foreground = (Brush)Application.Current.Resources["TextSecondary"],
+            });
+            _rows.Children.Add(state);
         }
         _more.Visibility = _pane.HasMore ? Visibility.Visible : Visibility.Collapsed;
 
