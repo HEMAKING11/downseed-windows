@@ -183,7 +183,44 @@ internal sealed class Job
     public long ExpectedSize { get; set; }
     public long SizeTolerance { get; set; }
 
-    public DownloadState State { get; set; }
+    /// <summary>
+    /// One state change, as it happened: when, what the row became, the code it carried and the bytes on the disk at
+    /// that instant. A test that polls for a state can miss one that lasts less than its own interval - measured on
+    /// 2026-12-15, where a row finished a download inside a single advance of the test's clock and the test went on
+    /// waiting for a pause it had already passed. A log is read after the fact, so nothing has to be observed live.
+    /// </summary>
+    public readonly record struct Transition(long Ms, DownloadState State, string Code, long Bytes);
+
+    /// <summary>The last 64 state changes, oldest first. Bounded on purpose: a queue that runs for a day must not grow
+    /// a log, and nothing here touches the disk or the network.</summary>
+    private readonly Transition[] _transitions = new Transition[64];
+    private int _transitionCount;
+
+    private DownloadState _state;
+
+    public DownloadState State
+    {
+        get => _state;
+        set
+        {
+            if (_state == value) { _state = value; return; }
+            _state = value;
+            // Written where the change happens and nowhere else, so a new call site cannot forget it. The code is the
+            // one the row carries at this instant: every path that stops a row sets its note before its state.
+            var at = Interlocked.Increment(ref _transitionCount) - 1;
+            _transitions[at & 63] = new Transition(Environment.TickCount64, value, NoteCode, BytesDone);
+        }
+    }
+
+    /// <summary>The state changes this row has been through, oldest first, at most the last 64.</summary>
+    public IReadOnlyList<Transition> Transitions()
+    {
+        var count = Math.Min(Volatile.Read(ref _transitionCount), 64);
+        var from = Math.Max(0, Volatile.Read(ref _transitionCount) - count);
+        var list = new List<Transition>(count);
+        for (var i = from; i < from + count; i++) list.Add(_transitions[i & 63]);
+        return list;
+    }
     public string NoteCode { get; set; } = "";
     /// <summary>
     /// The values behind this note, keyed by the placeholder names the catalogues use - folder, need, free, got,
