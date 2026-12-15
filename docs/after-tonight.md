@@ -1,4 +1,4 @@
-# Where the grouped downloads list stops
+﻿# Where the grouped downloads list stops
 
 Written at 03:30 on 15 Dec 2026, at the point the list was switched to groups and proven to compile and pass the
 gates, and before the interaction work that touches it.
@@ -19,7 +19,10 @@ gates, and before the interaction work that touches it.
 
 ## Where the remaining work starts
 
-1. **Selection and keyboard still mean "the selected row".**
+1. **Selection and keyboard still mean "the selected row".** *(Read through on 15 Dec, 05:50: every one of the four
+   places below is already group-safe once a container is found by its item - `SelectedItem` and `ClickedItem` are
+   members, `ScrollIntoView` takes the item, and the bulk commands count `_rows`. What has not been done is a run with
+   two groups and a keyboard driving it, which is item 4.)*
    `RowsList.SelectedItem` is a `DownloadRowVm`, which is still right - it is a member. What has not been re-read is
    everything that assumes the selected row is the list's unit:
    - `RowsList_ItemClick` (ShellView.xaml.cs ~3090)
