@@ -498,6 +498,15 @@ function ConnBox($root) {
     return $null
 }
 
+function RawName($e, [string]$tag) {
+    if ($null -eq $e) { Ev 'raw' $tag 'not found' $false; return }
+    try {
+        Ev 'raw' $tag ('name=[' + $e.Current.Name + '] type=' + $e.Current.ControlType.ProgrammaticName + ' class=' + $e.Current.ClassName + ' id=[' + $e.Current.AutomationId + ']')
+        $par = [System.Windows.Automation.TreeWalker]::ControlViewWalker.GetParent($e)
+        if ($null -ne $par) { Ev 'raw' ($tag + ' parent') ('name=[' + $par.Current.Name + '] type=' + $par.Current.ControlType.ProgrammaticName + ' class=' + $par.Current.ClassName + ' id=[' + $par.Current.AutomationId + ']') }
+    } catch { Ev 'raw' $tag ('failed: ' + $_.Exception.Message) $false }
+}
+
 function ConnValue($box) {
     try { $rv = $box.GetCurrentPattern([System.Windows.Automation.RangeValuePattern]::Pattern); return [string]$rv.Current.Value } catch { return '?' }
 }
@@ -520,6 +529,9 @@ function Invoke-Pass([string]$lang) {
         Ev 'state' 'the panel after opening it' (ExpanderState $exp)
         Save-Frame 'a0-panel-open'
         Screen 'settings with the panel open, before any change'
+        foreach ($e in (Find-All $exp ([System.Windows.Automation.ControlType]::Spinner))) { RawName $e 'a number box' }
+        foreach ($e in (Find-All $exp ([System.Windows.Automation.ControlType]::Edit))) { RawName $e 'an edit inside the panel' }
+        foreach ($e in (Find-All $exp ([System.Windows.Automation.ControlType]::ComboBox))) { RawName $e 'the quality dropdown' }
         Ev 'state' 'the files before the change' (SettingsFiles)
         $box = ConnBox $exp
         if ($null -eq $box) { throw 'no connections number box' }
