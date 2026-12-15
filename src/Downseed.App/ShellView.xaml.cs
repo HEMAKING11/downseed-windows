@@ -962,6 +962,10 @@ public sealed partial class ShellView : UserControl
         AutomationProperties.SetName(FolderButton, _text["settings.folder.change"]);
         NameSpinner(FilesBox, SettingsFilesLabel);
         NameSpinner(ConnectionsBox, SettingsConnectionsLabel);
+        // One column in a wide window sits on the leading edge, which is the right in Arabic and the left in English. It
+        // was sitting on the left in both, so an Arabic page had a strip of content with a field of nothing between it
+        // and the rail it belongs to.
+        SettingsColumn.HorizontalAlignment = arabic ? HorizontalAlignment.Right : HorizontalAlignment.Left;
         FolderButton.Content = _text["settings.folder.change"];
         AutomationProperties.SetName(NavDownloads, _text["nav.downloads"]);
         AutomationProperties.SetName(NavLibrary, _text["nav.files"]);
@@ -1037,6 +1041,9 @@ public sealed partial class ShellView : UserControl
         // The field searches films, so it does not belong on a screen where nothing it finds can be shown. A field that
         // sits on Settings is a promise the screen cannot keep.
         SearchHeader.Visibility = settings ? Visibility.Collapsed : Visibility.Visible;
+        // A page takes the focus when it opens, so the first Tab reaches the page rather than walking the rail. The rail
+        // stays where it is and is still reachable - it is the first stop after the page's own controls.
+        _ = DispatcherQueue.TryEnqueue(() => FocusPageFirst(page));
         if (files) RefreshFiles();
         if (categories) RefreshCategories();
 
@@ -1204,6 +1211,26 @@ public sealed partial class ShellView : UserControl
         var said = AutomationProperties.GetName(focused);
         if (!string.IsNullOrEmpty(said)) return said;
         return focused is FrameworkElement element && element.Name.Length > 0 ? element.Name : focused.GetType().Name;
+    }
+
+    /// <summary>The first control of a page, which is where the keyboard should be when the page opens.</summary>
+    private void FocusPageFirst(string page)
+    {
+        switch (page)
+        {
+            case "settings":
+                FolderButton.Focus(FocusState.Programmatic);
+                break;
+            case "downloads":
+                LinkBox.Focus(FocusState.Programmatic);
+                break;
+            case "files":
+                FilesList.Focus(FocusState.Programmatic);
+                break;
+            default:
+                if (_browseScreens.TryGetValue(page, out var screen)) screen.View.FocusFirst();
+                break;
+        }
     }
 
     private static string UrlOf(string dest)
@@ -1651,6 +1678,7 @@ public sealed partial class ShellView : UserControl
     private void ShowFileMenu(CompletedRowVm row, FrameworkElement anchor, Windows.Foundation.Point? at)
     {
         var menu = new MenuFlyout();
+        StyleMenu(menu);
         void Add(string text, Action action)
         {
             var item = new MenuFlyoutItem { Text = text };
@@ -3334,9 +3362,26 @@ public sealed partial class ShellView : UserControl
     }
 
     /// <summary>The row's whole command set, built per row so it always carries that row.</summary>
+    /// <summary>
+    /// A menu is a surface, and it was drawing on nothing: the row behind it was legible through the items, so the same
+    /// title was readable twice and a bulk button showed inside the menu at the coordinates it occupies behind it. The
+    /// presenter is given the app's own opaque surface and a one-pixel edge, which is the material rule for a flyout.
+    /// </summary>
+    private static void StyleMenu(MenuFlyout menu)
+    {
+        var presenter = new Style(typeof(MenuFlyoutPresenter));
+        presenter.Setters.Add(new Setter(Control.BackgroundProperty, (Brush)Application.Current.Resources["Surface"]));
+        presenter.Setters.Add(new Setter(Control.BorderBrushProperty, (Brush)Application.Current.Resources["Line"]));
+        presenter.Setters.Add(new Setter(Control.BorderThicknessProperty, new Thickness(1)));
+        presenter.Setters.Add(new Setter(Control.CornerRadiusProperty, new CornerRadius(8)));
+        presenter.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(4)));
+        menu.MenuFlyoutPresenterStyle = presenter;
+    }
+
     private void ShowRowMenu(DownloadRowVm vm, FrameworkElement anchor, Windows.Foundation.Point? at = null)
     {
         var menu = new MenuFlyout();
+        StyleMenu(menu);
         void Add(string text, string action, bool enabled = true)
         {
             var item = new MenuFlyoutItem { Text = text, IsEnabled = enabled };

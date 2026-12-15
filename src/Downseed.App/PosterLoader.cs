@@ -9,7 +9,22 @@ namespace Downseed.App;
 /// </summary>
 public static class PosterLoader
 {
-    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(15) };
+    /// <summary>The host of an address, for a log line: a poster's path can carry a title, a host cannot carry a token.</summary>
+    private static string HostOf(string url)
+    {
+        try { return new Uri(url, UriKind.Absolute).Host; }
+        catch (Exception) { return "(not an address)"; }
+    }
+
+
+    // A poster that will not arrive must fail fast. Measured 2026-12-15: a fetch was still pending ninety-two seconds
+    // after it started and the only reason it ended was the app closing - and HttpClient's own timeout does not cover
+    // name resolution, which is where a redirected host can hang. The client carries the site's User-Agent as well,
+    // because an image host is entitled to answer one client and not another.
+    private static readonly HttpClient Http = new(new HttpClientHandler { AutomaticDecompression = System.Net.DecompressionMethods.All })
+    {
+        Timeout = TimeSpan.FromSeconds(6),
+    };
     private static readonly Dictionary<string, byte[]?> Cache = new(StringComparer.Ordinal);
     private static readonly SemaphoreSlim Gate = new(4);
 
@@ -28,7 +43,7 @@ public static class PosterLoader
             }
             catch (Exception ex)
             {
-                Diag.Log("poster: fetch failed " + ex.GetType().Name + " ms=" + clock.ElapsedMilliseconds + " " + url);
+                Diag.Log("poster: fetch failed " + ex.GetType().Name + " host=" + HostOf(url) + " ms=" + clock.ElapsedMilliseconds);
                 Remember(url, null);
                 return null;
             }

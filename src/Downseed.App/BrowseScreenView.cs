@@ -100,6 +100,11 @@ public sealed class BrowseScreenView : UserControl
         _more.Click += async (_, _) => await _pane.MoreAsync();
         body.Children.Add(_more);
         _scroll.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
+        // The page scrolls down and only down. With horizontal scrolling left on, every child is measured with an
+        // infinite width, so a row of thirteen chips laid itself out past the window edge and the last chip was cut
+        // mid-word by the frame instead of scrolling inside its own strip.
+        _scroll.HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled;
+        _scroll.HorizontalScrollMode = ScrollMode.Disabled;
         // Room under the last row, a card's own height: the feed used to end with the top half of a row of posters cut
         // off by the window frame, which reads as a page that broke rather than a page that continues.
         body.Margin = new Thickness(0, 0, 0, 300);
