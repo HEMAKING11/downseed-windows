@@ -28,6 +28,7 @@ public class UserFacingTextTests
         ["from"] = "a.example", ["to"] = "b.example", ["0"] = "7", ["1"] = "2", ["2"] = "3",
         ["need"] = "5 GB", ["free"] = "1 GB", ["secs"] = "12", ["reason"] = "HTTP 403", ["tried"] = "3",
         ["have"] = "2", ["times"] = "5", ["mb"] = "12", ["countdown"] = "بعد 3 ثوان",
+        ["size"] = "12 MB", ["folderName"] = "Downloads",
     };
 
     private static void AssertReadable(string where, string sentence)

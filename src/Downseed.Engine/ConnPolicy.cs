@@ -42,6 +42,7 @@ public sealed class ConnPolicy
     private readonly HashSet<string> _pinned = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, int> _hostCaps = new(StringComparer.OrdinalIgnoreCase);
     private double _lastRate;
+    private double _smoothed;
     private bool _havePrevious;
     private int _flat;
     private readonly object _lock = new();
@@ -141,8 +142,14 @@ public sealed class ConnPolicy
         lock (_lock)
         {
             Added = 0;
+            // The comparison is against a smoothed line, not the window just before this one. On a noisy link one
+            // lucky window beats its predecessor by a quarter and used to wipe the flat count, so the count the
+            // person chose stayed at its ceiling for a whole file while the server gained nothing - the step-down
+            // was there and never arrived. A real gain moves the average; a single burst does not.
             double previous = _lastRate;
             _lastRate = Math.Max(0, rate);
+            if (previous > 0) _smoothed = _smoothed > 0 ? _smoothed * 0.7 + rate * 0.3 : previous;
+            double baseline = _smoothed > 0 ? _smoothed : previous;
             // The FIRST window has nothing to compare against, and that is a different thing from a window whose
             // rate was zero. A zero rate used to send the policy back here for ever, so a transfer that stalled
             // stayed at its ceiling for the whole file - the one case where the extra connections are provably
@@ -152,7 +159,7 @@ public sealed class ConnPolicy
                 _havePrevious = true;
                 return Target;
             }
-            if (_lastRate > previous * (1 + _gain))
+            if (baseline > 0 && _lastRate > baseline * (1 + _gain))
             {
                 _flat = 0;
                 if (Target < _maximum)
