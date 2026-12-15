@@ -593,7 +593,9 @@ jobs:
         if: always()
         with:
           name: design-stills
-          path: shots/design/*.png
+          path: |
+            shots/design/*.png
+            shots/design/automation-queue.txt
           if-no-files-found: error
 
       - name: The harness puts the runner back

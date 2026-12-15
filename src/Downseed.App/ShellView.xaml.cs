@@ -354,6 +354,10 @@ public sealed partial class ShellView : UserControl
             try
             {
                 await ShotsAsync(shotsDir);
+                // A still shows what is drawn; it cannot show what a screen reader can reach. A row whose controls are
+                // drawn but absent from the automation tree is invisible to a keyboard and to a reader, and that is
+                // exactly the kind of defect a film cannot prove either way. The tree is written next to the frames.
+                DumpAutomation(Path.Combine(shotsDir, "automation-queue.txt"));
             }
             catch (Exception ex)
             {
@@ -6331,6 +6335,44 @@ public sealed partial class ShellView : UserControl
             await Task.Delay(120);
         }
         return false;
+    }
+
+    /// <summary>
+    /// Writes the automation tree of the queue to a file: one line per element, its control type, its name and whether it
+    /// is enabled. Written by walking the peers, not the visual tree, because the question is what a screen reader can
+    /// reach and the two are not the same tree.
+    /// </summary>
+    private void DumpAutomation(string path)
+    {
+        try
+        {
+            var lines = new List<string>();
+            void Walk(DependencyObject node, int depth)
+            {
+                if (depth > 40) return;
+                if (node is UIElement element)
+                {
+                    var peer = Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.CreatePeerForElement(element);
+                    if (peer is not null)
+                    {
+                        var name = Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(element);
+                        lines.Add(depth.ToString(System.Globalization.CultureInfo.InvariantCulture) + " "
+                                  + peer.GetAutomationControlType() + " name='" + (name.Length > 0 ? name : peer.GetName()) + "'"
+                                  + (element.IsHitTestVisible ? "" : " hit-test-off")
+                                  + (peer.IsEnabled() ? "" : " disabled"));
+                    }
+                }
+                var count = VisualTreeHelper.GetChildrenCount(node);
+                for (var i = 0; i < count; i++) Walk(VisualTreeHelper.GetChild(node, i), depth + 1);
+            }
+            Walk(RowsList, 0);
+            File.WriteAllLines(path, lines);
+            Diag.Log("shots: automation tree written, " + lines.Count + " element(s)");
+        }
+        catch (Exception ex)
+        {
+            Diag.Log("shots: automation dump failed " + ex.GetType().Name + " " + ex.Message);
+        }
     }
 
     private async Task CaptureAsync(string path, int settleMs = 250)
