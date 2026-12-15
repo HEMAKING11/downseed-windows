@@ -53,10 +53,17 @@ jobs:
           B2: ${{ secrets.CIMA_NOW_BOLD_B64_2 }}
           B3: ${{ secrets.CIMA_NOW_BOLD_B64_3 }}
         run: |
+          set -euo pipefail
           mkdir -p src/Downseed.App/Assets/Fonts
-          join() { out="$1"; shift; : > "$out"; for v in "$@"; do if [ -n "$v" ]; then printf '%s' "$v" | base64 -d >> "$out"; fi; done; }
-          join src/Downseed.App/Assets/Fonts/cima_now_medium.ttf "$M1" "$M2" "$M3"
-          join src/Downseed.App/Assets/Fonts/cima_now_bold.ttf "$B1" "$B2" "$B3"
+          for part in 1 2 3; do
+            case "$part" in
+              1) mv="$M1"; bv="$B1" ;;
+              2) mv="$M2"; bv="$B2" ;;
+              3) mv="$M3"; bv="$B3" ;;
+            esac
+            if [ -n "$mv" ]; then printf '%s' "$mv" | base64 -d >> src/Downseed.App/Assets/Fonts/cima_now_medium.ttf; fi
+            if [ -n "$bv" ]; then printf '%s' "$bv" | base64 -d >> src/Downseed.App/Assets/Fonts/cima_now_bold.ttf; fi
+          done
           echo "fonts: $(find src/Downseed.App/Assets/Fonts -name '*.ttf' | wc -l) file(s)"
 
       - uses: actions/setup-dotnet@v4
