@@ -8,7 +8,7 @@ namespace Downseed.Harness;
 /// exercised on a machine with no UI, and so a test can kill it mid-download and start it again.
 ///
 ///   downseed-engine run &lt;url&gt; [--page P] [--quality Q] [--title T] [--out FOLDER] [--queue FILE]
-///                          [--connections N] [--expected N] [--json] [--timeout SECONDS]
+///                          [--connections N] [--expected N] [--json] [--timeout SECONDS] [--alloc]
 ///   downseed-engine list [--queue FILE]
 ///   downseed-engine resume &lt;id&gt; [--queue FILE] [--timeout SECONDS]
 ///
@@ -211,6 +211,13 @@ public static class Program
         var final = manager.Rows.FirstOrDefault();
         if (final is not null)
             Console.WriteLine($"EXIT {final.State.ToString().ToLowerInvariant()} {final.StatusKey} {final.ReasonCode} {final.FinalPath}");
+        // A measuring aid, not a feature. The allocation counter is process-wide, so it only speaks about the engine
+        // when the server is somewhere else: in the test host the fake server runs in the same process, and its own
+        // buffers land in the same counter. That is how a 200 MB transfer reads as 4.1x allocated while the engine
+        // is the smaller half of the number.
+        if (Get(options, "alloc") == "true")
+            Console.WriteLine($"ALLOC allocated {GC.GetTotalAllocatedBytes(precise: true) / (1024.0 * 1024):0.0} MiB"
+                + $" gen2 {GC.CollectionCount(2)}");
         Console.Out.Flush();
 
         await manager.ShutdownAsync().ConfigureAwait(false);

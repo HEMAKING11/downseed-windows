@@ -48,6 +48,20 @@ internal static class ServeCommand
         Console.Out.Flush();
         loop.Wait(TimeSpan.FromSeconds(seconds));
         try { listener.Stop(); } catch (Exception) { }
+        // The other half of an allocation measurement. A test host runs this server in the same process as the
+        // engine, so its counter answers for both; a number taken that way says nothing about the engine alone.
+        if (Get(options, "alloc") == "true")
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+            using var self = System.Diagnostics.Process.GetCurrentProcess();
+            self.Refresh();
+            Console.WriteLine($"ALLOC server allocated {GC.GetTotalAllocatedBytes(precise: true) / (1024.0 * 1024):0.0} MiB"
+                + $" gen2 {GC.CollectionCount(2)}, working set after a forced collection"
+                + $" {self.WorkingSet64 / (1024.0 * 1024):0.0} MiB");
+            Console.Out.Flush();
+        }
         return 0;
     }
 

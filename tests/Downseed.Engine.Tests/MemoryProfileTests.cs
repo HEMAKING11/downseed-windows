@@ -11,9 +11,16 @@ namespace Downseed.Engine.Tests;
 /// question is which of two things that is. A garbage collector that falls behind shows a peak that comes back down
 /// once the transfer ends. Real retention shows a floor that stays up. So every case here samples the working set
 /// once a second through the transfer and for thirty seconds after it, and prints the peak and the value it settles
-/// at, beside what was actually allocated and how hard the collector ran. A 64 KB buffer sits exactly on the large
-/// object heap threshold, which is why a healthy engine can still show a tall peak - and why the settled value, not
-/// the peak, is the number that answers the question.
+/// at, beside what the whole host allocated and how hard the collector ran. The settled value, not the peak, is the
+/// number that answers the question.
+///
+/// The allocation figure is the host's, not the engine's: the fake server runs in this same process, so the counter
+/// answers for both and belongs to neither. Measured that way the same 200 MB row read 86.4 MiB, 334.7 MiB and
+/// 825.8 MiB on three runs of the same code, and the 2 GB row read less than the 200 MB row in two of the three - it
+/// is not a per-byte cost and it is not a number to fix anything by. With the server in another process a 200 MiB
+/// transfer costs the engine 5.5 MiB allocated and no gen2 collection; that measurement is the runner's mem job,
+/// where each side prints its own total. The 64 KB transfer buffer is under the 85,000-byte large object heap
+/// threshold, so it never lands there, and its size is not the reason for any peak seen here.
 ///
 /// Nothing here asserts a memory ceiling: a test that fails on a runner's memory is a test of the runner. The
 /// assertions are the download landing and the row agreeing with the disk; the numbers are the output.
@@ -131,8 +138,9 @@ public sealed class MemoryProfileTests
             + $" ({peak / (double)size:0.0}x the file), settled after 30 s {settled / (1024.0 * 1024):0.0} MiB"
             + $" ({settled / (double)size:0.0}x), after a forced collection {settledAfterGc / (1024.0 * 1024):0.0} MiB"
             + $" (was {settledBeforeGc / (1024.0 * 1024):0.0} before it, {settledAfterGc / (double)size:0.0}x the file),"
-            + $" allocated {allocated / (1024.0 * 1024):0.0} MiB"
-            + $" ({allocated / (double)size:0.0}x), gen2 collections {gen2}, samples {samples.Count}");
+            + $" host allocated {allocated / (1024.0 * 1024):0.0} MiB"
+            + $" ({allocated / (double)size:0.0}x, engine and this test's own server together),"
+            + $" gen2 collections {gen2}, samples {samples.Count}");
 
         Assert.NotNull(done);
         Assert.Equal(DownloadState.Done, done!.State);
