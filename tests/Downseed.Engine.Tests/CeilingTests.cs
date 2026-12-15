@@ -51,6 +51,21 @@ public sealed class CeilingTests
     }
 
     /// <summary>The engine's own job for a row, so a test can read and set the budgets the row does not publish.</summary>
+    /// <summary>The engine's own ring of the last sixty-four transitions, read the way the test reads the job.</summary>
+    private static List<string> TransitionsOf(object job)
+    {
+        var method = job.GetType().GetMethod("Transitions")!;
+        var list = (System.Collections.IEnumerable)method.Invoke(job, null)!;
+        var said = new List<string>();
+        foreach (var t in list)
+        {
+            var type = t.GetType();
+            said.Add(type.GetProperty("State")!.GetValue(t) + ":" + type.GetProperty("Code")!.GetValue(t)
+                     + ":" + type.GetProperty("Bytes")!.GetValue(t));
+        }
+        return said;
+    }
+
     private static object JobOf(DownloadManager manager, string id)
     {
         var field = typeof(DownloadManager).GetField("_jobs", BindingFlags.NonPublic | BindingFlags.Instance)!;
@@ -125,7 +140,12 @@ public sealed class CeilingTests
         var stopped = await WaitFor(manager, row.Id, r => r.State == DownloadState.Paused && !r.WaitingOnClock, 30);
         // Silence is a connection, not a refusal: this row reaches the ceiling by a source that stopped answering,
         // so it says so instead of telling the person to replace a link nobody refused.
-        Assert.Equal("ceiling_connection_dropped", stopped.ReasonCode);
+        // The row stopped and the code is empty: that is a person seeing a stopped row with nothing to read, so a
+        // failure here has to say which path stopped it, not only that the field was blank. The engine's ring of
+        // transitions carries the state, the code and the bytes at every step - the last sixty-four, no growth.
+        Assert.True(stopped.ReasonCode == "ceiling_connection_dropped",
+            "the row stopped as " + stopped.State + " with code '" + stopped.ReasonCode + "'; transitions: "
+            + string.Join(" | ", TransitionsOf(job)));
         Assert.True(stopped.BytesDone > 0, "the bytes on the disk were thrown away");
         Assert.NotEqual("user_pause", stopped.ReasonCode);
 
