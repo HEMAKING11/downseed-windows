@@ -450,6 +450,9 @@ public sealed partial class ShellView : UserControl
         if (_pendingVm is { } pending) { _pendingVm = null; pending.TakeOver(row); EnsureRetryTicker(pending); QueuePaint(); _ = PaintRowWordsLaterAsync(); return; }
         var added = new DownloadRowVm(row, _text);
         _rows.Add(added);
+        // The first-run hint leaves the moment there is a row, and it is this path that makes a row: the hint was only
+        // re-read on a field change, so a row arriving left it on screen saying "paste a link" to someone who had.
+        UpdateLinkHint();
         EnsureRetryTicker(added);
         QueuePaint();
         _ = PaintRowWordsLaterAsync();
@@ -712,6 +715,7 @@ public sealed partial class ShellView : UserControl
     {
         var existing = _rows.FirstOrDefault(r => r.Id == id);
         if (existing is not null) _rows.Remove(existing);
+        UpdateLinkHint();
     }
 
     private void UpdateSidebarStats()

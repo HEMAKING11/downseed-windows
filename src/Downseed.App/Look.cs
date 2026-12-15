@@ -94,6 +94,16 @@ internal static class Look
         plate.Children.Add(new Border { VerticalAlignment = VerticalAlignment.Bottom, Height = posterHeight * 0.62, Background = scrim });
 
         var note = Note(hit, rowTitle);
+        // The words sit on their own opaque strip, not only on the poster's scrim. A poster that never arrives - a slow
+        // connection, a dead image host, a title with no artwork - used to leave a nameless dark rectangle, and a card
+        // that only makes sense when the picture loads is the same defect as a row that only makes sense when the
+        // transfer works. The scrim stays for when there IS a poster under it.
+        plate.Children.Add(new Border
+        {
+            VerticalAlignment = VerticalAlignment.Bottom,
+            Background = (Brush)Application.Current.Resources["Surface"],
+            Padding = new Thickness(12, 8, 12, 10),
+        });
         var words = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(12, 0, 12, 10) };
         words.Children.Add(new TextBlock
         {

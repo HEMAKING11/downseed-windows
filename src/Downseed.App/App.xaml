@@ -93,6 +93,8 @@
         <GradientStop Color="#C80101" Offset="1" />
       </LinearGradientBrush>
       <SolidColorBrush x:Key="AccentRim" Color="#EF2C2C" />
+      <!-- The same colour as a Color, for the places a control's own resources need a brush built from it. -->
+      <Color x:Key="AccentRimColor">#EF2C2C</Color>
       <!-- The focus visuals and the text field's underline. The system accent is blue, and a blue underline under a
            red app reads as a control from another program. -->
 
