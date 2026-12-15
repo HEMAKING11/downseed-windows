@@ -397,6 +397,11 @@ function Invoke-Pass([string]$lang) {
     & {
     try {
         $items = @(Find-All $script:window ([System.Windows.Automation.ControlType]::ListItem))
+        if ($items.Count -eq 0) {
+            $card = $null
+            foreach ($e in (Find-All $script:window ([System.Windows.Automation.ControlType]::Button))) { try { if ($e.Current.Name -match 'Clayface') { $card = $e } } catch { } }
+            if ($null -ne $card) { $items = @($card); Ev 'screen' 'the result is a card button, not a list row' $card.Current.Name }
+        }
         if ($items.Count -eq 0) { End-Task 'fail' 'there was nothing to open' }
         else {
             $first = $items[0]
@@ -419,7 +424,12 @@ function Invoke-Pass([string]$lang) {
         if ($null -ne $dl) { [void](Press $dl 'go to downloads'); Start-Sleep -Milliseconds 800 }
         $paste = BtnLike $script:window @('لصق', 'Paste')
         [void](Press $paste 'paste the link')
-        Start-Sleep -Seconds 3
+        Start-Sleep -Seconds 2
+        Ev 'field' 'the link box after paste' (Get-LinkBoxValue $script:window)
+        $scan = BtnLike $script:window @('هات الجودات', 'Get qualities')
+        if ($null -ne $scan) { [void](Press $scan 'press get the qualities'); Ev 'state' 'the scan button after the press' $scan.Current.Name }
+        else { Ev 'state' 'the scan button' 'not found (the scan may already be running)' $false }
+        Start-Sleep -Seconds 2
         $dlgOk = $null
         $deadline = (Get-Date).AddSeconds(240)
         while ((Get-Date) -lt $deadline) {
