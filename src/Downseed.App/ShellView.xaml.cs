@@ -431,6 +431,28 @@ public sealed partial class ShellView : UserControl
 
     private void WireEngine()
     {
+        // The machine's own network, watched: a row counting down after a cut tries again the moment the connection is
+        // back instead of waiting out a ladder built for a site that keeps failing. The event fires on a thread pool
+        // thread and the engine is not thread-affine, so it is called there and the rows it wakes notify through the
+        // dispatcher like any other change.
+        try
+        {
+            Windows.Networking.Connectivity.NetworkInformation.NetworkStatusChanged += _ =>
+            {
+                try
+                {
+                    var profile = Windows.Networking.Connectivity.NetworkInformation.GetInternetConnectionProfile();
+                    var up = profile?.GetNetworkConnectivityLevel()
+                             is Windows.Networking.Connectivity.NetworkConnectivityLevel.InternetAccess
+                             or Windows.Networking.Connectivity.NetworkConnectivityLevel.ConstrainedInternetAccess;
+                    Diag.Log("network: status changed, internet=" + up);
+                    if (up) _engine.WakeWaitingOnNetwork();
+                }
+                catch (Exception ex) { Diag.Log("network: handler threw " + ex.GetType().Name); }
+            };
+        }
+        catch (Exception ex) { Diag.Log("network: could not watch the connection " + ex.GetType().Name); }
+
         _engine.RowAdded += (_, row) => Dispatch(() => AddRow(row));
         _engine.RowChanged += (_, row) => Dispatch(() => UpdateRow(row));
         _engine.RowRemoved += (_, id) => Dispatch(() => RemoveRow(id));

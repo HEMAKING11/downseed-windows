@@ -1426,6 +1426,39 @@ public sealed class DownloadManager : IDownloadEngine
         return Task.CompletedTask;
     }
 
+    /// <summary>
+    /// The network came back: rows waiting out a countdown because a connection died try again now, not in a minute.
+    ///
+    /// Measured 2026-12-15: after a cut the ladder waited 8 seconds, then 72, then 142. A person whose connection is
+    /// back after two seconds watched a row sit for over a minute with a number that was not moving, and closed the
+    /// app. The ladder is for a source that keeps failing while the machine is fine; when the machine's own network
+    /// was the problem and it is fixed, the wait has nothing left to wait for.
+    ///
+    /// Only rows whose last stop was a connection are woken. A row parked because the site refused is not helped by
+    /// a network that never left, and waking it would spend the refusal budget on a guess.
+    /// </summary>
+    public void WakeWaitingOnNetwork()
+    {
+        var woken = 0;
+        foreach (var job in SnapshotJobs())
+        {
+            if (job.State != DownloadState.Retrying || job.RetryAt == default) continue;
+            if (!StoppedByConnection(job)) continue;
+            job.RetryAt = DateTimeOffset.UtcNow;
+            woken++;
+            Diag(job, "network", "the network came back: the countdown is dropped and this row tries now");
+            Notify(job);
+        }
+        if (woken > 0) SaveNow(flush: true);
+    }
+
+    /// <summary>Whether this row's last stop was the connection rather than the site.</summary>
+    private static bool StoppedByConnection(Job job) => job.NoteCode switch
+    {
+        "network" or "no_connection" or "dropped" or "ceiling_connection_dropped" or "interrupted" => true,
+        _ => false,
+    };
+
     public async Task CancelAsync(string id, bool deleteBytes)
     {
         Job? job;

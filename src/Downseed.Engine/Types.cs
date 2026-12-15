@@ -381,6 +381,13 @@ public interface IDownloadEngine : IAsyncDisposable
     /// <summary>Restores the saved queue as paused and starts the tick loop. Nothing resumes on its own.</summary>
     Task StartAsync(CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// The machine's connection came back: rows waiting out a countdown because a connection died try again now.
+    /// The ladder is for a source that keeps failing while the machine is fine; when the machine's own network was
+    /// the problem and it is fixed, the wait has nothing left to wait for.
+    /// </summary>
+    void WakeWaitingOnNetwork();
+
     Task<DownloadRow> AddAsync(DownloadRequest request, CancellationToken cancellationToken = default);
 
     /// <summary>
