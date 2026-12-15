@@ -1455,7 +1455,13 @@ public sealed partial class ShellView : UserControl
 
     private void FilesList_ItemClick(object sender, ItemClickEventArgs e)
     {
-        if (e.ClickedItem is CompletedRowVm row) OpenCompleted(row);
+        // One click does not launch a player. Opening a file in whatever Windows has registered for it is an action with
+        // consequences - a media player takes the screen, a folder opens over the window - and the row's own sentence
+        // offers two of them, so the click offers the choice instead of choosing. Enter and a double click still open,
+        // because those are the gestures that mean "open".
+        if (e.ClickedItem is not CompletedRowVm row) return;
+        var container = FilesList.ContainerFromItem(row) as FrameworkElement;
+        if (container is not null) ShowFileMenu(row, container, new Windows.Foundation.Point(16, 20));
     }
 
     private void FileRow_Open_Click(object sender, RoutedEventArgs e)
