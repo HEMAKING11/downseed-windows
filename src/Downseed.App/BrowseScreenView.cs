@@ -50,6 +50,10 @@ public sealed class BrowseScreenView : UserControl
     // looked for a StackPanel and never matched, so this list was empty for every page - FitCards could not size a
     // card, and the fill line could not see one. Both were blind for as long as that check was wrong.
     private readonly List<(Button Box, Border Poster)> _cards = new();
+    // How many cards have asked for a picture, and how many times this view has been painted. A card whose picture was
+    // fetched and then thrown away by the next paint looks exactly like a card whose picture never came.
+    private int _asked;
+    private int _renders;
     private double _cardFit;
 
     private Text _text;
@@ -127,6 +131,7 @@ public sealed class BrowseScreenView : UserControl
     /// <summary>Paints the pane. One function, so a state cannot be half drawn.</summary>
     private void Render()
     {
+        _renders++;
         _strips.Clear();
         _title.Text = _pane.Title.Length > 0
             ? _pane.Title
@@ -614,6 +619,7 @@ public sealed class BrowseScreenView : UserControl
         // said "84 of 84 filled" over a frame of eighty-four empty cards on 166b357. A counter that cannot come out
         // false is not a measurement.
         return "cards=" + _cards.Count + " with a picture=" + withPicture + " still a plate=" + plates
+               + " asked=" + _asked + " renders=" + _renders
                + " scrollH=" + _scroll.ActualHeight.ToString("0") + " offset=" + _scroll.VerticalOffset.ToString("0");
     }
 
@@ -624,7 +630,11 @@ public sealed class BrowseScreenView : UserControl
         _scroll.ChangeView(null, Math.Max(0, _scroll.VerticalOffset + by), null, true);
     }
 
-    private void LoadPoster(Border holder, string url) => _ = LoadPosterAsync(holder, url);
+    private void LoadPoster(Border holder, string url)
+    {
+        _asked++;
+        _ = LoadPosterAsync(holder, url);
+    }
 
     private async Task LoadPosterAsync(Border holder, string url)
     {
