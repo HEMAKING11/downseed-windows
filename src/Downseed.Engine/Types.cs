@@ -1,4 +1,4 @@
-namespace Downseed.Engine;
+﻿namespace Downseed.Engine;
 
 /// <summary>
 /// The states a row can be in. These are the engine's, not the window's: a row is never derived from a
@@ -392,6 +392,14 @@ public interface IDownloadEngine : IAsyncDisposable
     AddPlan PreflightAdd(DownloadRequest request);
     Task PauseAsync(string id);
     Task ResumeAsync(string id);
+
+    /// <summary>
+    /// Pause or resume a set of rows by id, or every row when the set is null. The window's group card has to act on one
+    /// group and say which of its rows it left alone, and pressing members one at a time loses that answer: a refusal
+    /// arrives as an exception per row and the person is told nothing.
+    /// </summary>
+    Task<BulkResult> PauseRowsAsync(IReadOnlyCollection<string>? only, bool system = false);
+    Task<BulkResult> ResumeRowsAsync(IReadOnlyCollection<string>? only);
     Task RetryAsync(string id);
     Task CancelAsync(string id, bool deleteBytes);
     Task RemoveAsync(string id, bool keepFile);

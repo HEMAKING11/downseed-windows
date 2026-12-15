@@ -24,7 +24,8 @@ public sealed partial class MainWindow : Window
         // drawn. Windows 11 22H2 and later; on anything older the system falls back to a solid colour on its own.
         try
         {
-            SystemBackdrop = new Microsoft.UI.Composition.SystemBackdrops.MicaBackdrop
+            // MicaBackdrop is a XAML type (Microsoft.UI.Xaml.Media); only the kind lives in the composition namespace.
+            SystemBackdrop = new Microsoft.UI.Xaml.Media.MicaBackdrop
             {
                 Kind = Microsoft.UI.Composition.SystemBackdrops.MicaKind.Base,
             };
