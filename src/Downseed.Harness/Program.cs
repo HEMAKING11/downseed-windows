@@ -220,6 +220,10 @@ public static class Program
                 title = row.Title,
                 quality = row.Quality,
                 bytes = row.BytesDone,
+                // The bytes that actually came down the wire for this row, which is not the same number as the bytes
+                // the row holds: a resume that quietly started over would show the same file and a server count as
+                // large as the whole download. This is the number that says whether the resume continued.
+                bytesFromServer = row.BytesFromServer,
                 total = row.TotalBytes,
                 sizeKnown = row.SizeKnown,
                 speed = Math.Round(row.BytesPerSecond, 1),
