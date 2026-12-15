@@ -1,5 +1,8 @@
 # The row the site refused, and nothing else: does the network coming back wake it?
 #
+# "Refused" here is the site answering 429 with Retry-After on every request, which is what the app parks with a
+# countdown ("السيرفر رفض، بنحاول تاني بعد N ثوان"). A 404 is terminal and never parks, so it cannot answer this.
+#
 # a06ce0d adds WakeWaitingOnNetwork, which is supposed to tell a row that is waiting on the connection from a row that
 # is parked because the site refused it. Only the second half is still in question: a row that the site refused must
 # not move when the network returns. This script seeds exactly one such row (a server that answers 404 every time),
@@ -282,7 +285,9 @@ try {
     }
 
     # Now the server that answers 404 comes up on the row's own port.
-    $server = Start-TestServer $OutDir 'refuse' 'NotFoundAlways' 1 0 $RefusePort
+    # 429 with Retry-After on every request: the site refusing the request, which is the state the app parks with a
+    # countdown. A 404 is a different thing entirely - "no file at this link" - and is terminal, so it never parks.
+    $server = Start-TestServer $OutDir 'refuse' 'BusyAlways' 1 0 $RefusePort
     Log ('the refusing server: ' + $server.Url + '; the row asks for ' + $rowFile)
 
     $app = Start-Process -FilePath $exe -PassThru
@@ -297,9 +302,9 @@ try {
 
     # Let it try, so it is parked on the site's own refusal and not on anything else. The restored row usually retries
     # by itself as soon as the app opens, so the resume press is only a nudge when it does not.
-    $parked = Wait-Until { (Get-RowWord $window 0) -match 'رفض' } 10 500
+    $parked = Wait-Until { $w = Get-RowWord $window 0; return ($w -match 'رفض') -and ((Get-Countdown $w) -ge 0) } 10 500
     if (-not $parked) { [void](Press-RowAction $window 0 'resume the refused row') }
-    $parked = Wait-Until { (Get-RowWord $window 0) -match 'رفض' } 90 500
+    $parked = Wait-Until { $w = Get-RowWord $window 0; return ($w -match 'رفض') -and ((Get-Countdown $w) -ge 0) } 90 500
     Start-Sleep -Seconds 1
     $before = Get-RowWord $window 0
     $bytesBefore = Get-AppBytes $rowFile
