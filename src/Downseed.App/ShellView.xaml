@@ -370,8 +370,12 @@
                       <ColumnDefinition Width="*" MinWidth="240" />
                       <ColumnDefinition Width="56" />
                       <!-- The size column holds «الحجم لسه مش معروف» on a row whose size is not known yet, which is
-                           every new row in the queue. At 72 it read «الحجم ل...». -->
-                      <ColumnDefinition Width="132" />
+                           every new row in the queue, and it was a fixed 132: a fixed width that fits one language's
+                           sentence cuts the other's, and at 132 it cut this one. It is a star column with a floor now,
+                           so it takes what it needs from the row's spare width - the title's column is the other star
+                           and gives it up, which is the right trade: a cut number is worse than a shorter title, and a
+                           cut sentence is worse than both. -->
+                      <ColumnDefinition Width="1.4*" MinWidth="132" />
                       <ColumnDefinition x:Name="BarColumn" Width="*" MinWidth="120" />
                       <ColumnDefinition Width="72" />
                       <!-- The numbers get the width their longest real value needs at the current type scale -
