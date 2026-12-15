@@ -1365,7 +1365,7 @@ public sealed partial class ShellView : UserControl
         {
             _search = new SearchPane(new Downseed.Site.SiteWorkflow(_site, _series, new Downseed.Site.SearchClient()));
             _searchView = new SearchScreenView(_search, _text);
-            _searchView.CardOpened += async (_, url) => await OpenBrowseCardAsync(url);
+            _searchView.CardOpened += async (_, hit) => await OpenBrowseCardAsync(hit.Url, hit.Title, hit.Quality);
             SearchPage.Children.Clear();
             SearchPage.Children.Add(_searchView);
         }
