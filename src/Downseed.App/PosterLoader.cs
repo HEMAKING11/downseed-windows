@@ -16,6 +16,20 @@ public static class PosterLoader
         catch (Exception) { return "(not an address)"; }
     }
 
+    /// <summary>
+    /// Scheme and port with the host, for a log line: a connection that fails to the right host on the wrong port looks
+    /// exactly like a host that is down, and the two have different fixes. A path is a title, so it never appears.
+    /// </summary>
+    private static string EndpointOf(string url)
+    {
+        try
+        {
+            var uri = new Uri(url, UriKind.Absolute);
+            return uri.Scheme + "://" + uri.Host + ":" + uri.Port;
+        }
+        catch (Exception) { return "(not an address)"; }
+    }
+
 
     // A poster that will not arrive must fail fast, and it must be the client the site already answers.
     //
@@ -68,7 +82,8 @@ public static class PosterLoader
             }
             catch (Exception ex)
             {
-                Diag.Log("poster: fetch failed " + ex.GetType().Name + CauseOf(ex) + " host=" + HostOf(url) + " ms=" + clock.ElapsedMilliseconds);
+                Diag.Log("poster: fetch failed " + ex.GetType().Name + CauseOf(ex) + " at=" + EndpointOf(url)
+                         + " host=" + HostOf(url) + " ms=" + clock.ElapsedMilliseconds);
                 Remember(url, null);
                 return null;
             }

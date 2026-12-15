@@ -47,6 +47,11 @@ public class FeedRowResponseTests
         {
             Assert.False(string.IsNullOrWhiteSpace(h.Title), "a card with no title in " + fixture);
             Assert.StartsWith("http", h.Url, StringComparison.Ordinal);
+            // Every card the site's answers carry has a portrait in it, and a card with no poster is a dark rectangle
+            // on the screen. Measured 2026-12-15: the home feed drew twenty cards per row with no picture and the app
+            // never asked the image host for one - so the question is whether the reader dropped the address or the
+            // window dropped the fetch. This asserts the reader's half.
+            Assert.False(string.IsNullOrWhiteSpace(h.Poster), "a card with no poster in " + fixture + ": " + h.Title);
         });
         Assert.Equal(hits.Count, hits.Select(h => h.Url).Distinct().Count());   // no card read twice
     }
