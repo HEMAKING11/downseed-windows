@@ -97,6 +97,18 @@ public sealed class DownloadManager : IDownloadEngine
         _limiter.SetLimit(_settings.SpeedLimitBytesPerSecond);
         _connectionsSetting = Math.Clamp(_settings.ConnectionsPerFile, 0, MaxConnectionsPerFile);
         _filesAtOnce = Math.Clamp(_settings.FilesAtOnce, 1, MaxFilesAtOnce);
+        // A setting that arrives outside the range this engine runs is a disagreement between two screens, and it is
+        // said out loud here rather than absorbed: a quiet clamp is a number the person set that never ran.
+        if (_settings.FilesAtOnce != _filesAtOnce)
+        {
+            var handler = Diagnostic;
+            try
+            {
+                handler?.Invoke(this, new EngineDiagnostic("", 0, "", "settings.filesAtOnce",
+                    "asked=" + _settings.FilesAtOnce + " ran=" + _filesAtOnce));
+            }
+            catch { /* a subscriber's failure is not the engine's */ }
+        }
         _defaultFolder = _settings.Folder ?? "";
     }
 

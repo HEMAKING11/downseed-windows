@@ -1,4 +1,4 @@
-#if DOWNSEED_SHOTS
+﻿#if DOWNSEED_SHOTS
 using Downseed.Site;
 
 namespace Downseed.App;
@@ -20,15 +20,20 @@ namespace Downseed.App;
 internal sealed class SavedAnswerWorkflow : ISiteWorkflow
 {
     /// <summary>Drawn on the frame itself, so a picture found on its own cannot be read as a live page.</summary>
-    public const string Label = "صفحة محفوظة على الجهاز، مش من الموقع";
+    public const string Label = "صفحة محفوظة على الجهاز، مش من الموقع · البوسترات وهمية، مش بوسترات الموقع";
 
     private readonly ISiteWorkflow _real;
     private readonly string _dir;
+    private readonly string[] _standIns;
 
     public SavedAnswerWorkflow(ISiteWorkflow real, string fixturesDir)
     {
         _real = real;
         _dir = fixturesDir;
+        var posters = Path.Combine(fixturesDir, "posters");
+        _standIns = Directory.Exists(posters)
+            ? Directory.GetFiles(posters, "standin-*.jpg").OrderBy(f => f, StringComparer.Ordinal).ToArray()
+            : Array.Empty<string>();
     }
 
     /// <summary>Where the answer for one address is on disk, and empty when this carries none.</summary>
@@ -49,7 +54,35 @@ internal sealed class SavedAnswerWorkflow : ISiteWorkflow
         var file = FileFor(url);
         if (file.Length == 0) throw new SiteHttpException("no saved answer for this address", SiteFailureKind.NotFound, url);
         var page = BrowseReader.Parse(File.ReadAllText(file), url);
-        return Task.FromResult(page);
+        return Task.FromResult(WithStandIns(page));
+    }
+
+    /// <summary>
+    /// The site's art is not in the saved page - the addresses in it point at a site this machine cannot reach, and
+    /// fetching them would be a live request from a run that is meant to make none. A card therefore draws a stand-in:
+    /// generated art at the poster's own 2:3, deliberately busy and lit differently from card to card, some of them
+    /// blown out at the bottom where the title band sits. A smooth plate would let a title band pass that a real poster
+    /// would swallow, and the band is the thing these frames exist to judge. The stand-ins are named in
+    /// <c>Fixtures/posters/README.md</c> and the frame carries the line that says so.
+    /// </summary>
+    private BrowsePage WithStandIns(BrowsePage page)
+    {
+        if (_standIns.Length == 0) return page;
+        var rows = page.Rows
+            .Select(r => r with { Cards = r.Cards.Select(c => c with { Poster = StandInFor(c.Title) }).ToArray() })
+            .ToArray();
+        return page with { Rows = rows };
+    }
+
+    private IReadOnlyList<SearchHit> WithStandIns(IReadOnlyList<SearchHit> hits) =>
+        _standIns.Length == 0 ? hits : hits.Select(h => h with { Poster = StandInFor(h.Title) }).ToArray();
+
+    /// <summary>The stand-in a title gets, chosen by the title so a card keeps the same picture between frames.</summary>
+    private string StandInFor(string title)
+    {
+        var sum = 0;
+        foreach (var ch in title) sum = (sum * 31 + ch) & 0x7fffffff;
+        return _standIns[sum % _standIns.Length];
     }
 
     public Task<IReadOnlyList<SearchHit>> ReadFeedRowAsync(string pageUrl, FeedRowRequest row, CancellationToken ct = default)
@@ -74,7 +107,7 @@ internal sealed class SavedAnswerWorkflow : ISiteWorkflow
         // live one is: take that field, then read the cards out of it with the one reader.
         using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(file));
         var html = doc.RootElement.TryGetProperty("html", out var field) ? field.GetString() ?? "" : "";
-        return Task.FromResult(FeedCards.Read(html, pageUrl));
+        return Task.FromResult(WithStandIns(FeedCards.Read(html, pageUrl)));
     }
 
     public Task<SearchOutcome> SearchAsync(string word, string type = "", int page = 1, CancellationToken ct = default) =>

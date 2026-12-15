@@ -4195,7 +4195,10 @@ public sealed partial class ShellView : UserControl
         var connections = double.IsNaN(ConnectionsBox.Value) ? _settings.ConnectionsPerFile : (int)Math.Clamp(ConnectionsBox.Value, 1, 4);
         _settings = _settings with
         {
-            FilesAtOnce = (int)Math.Clamp(FilesBox.Value, 1, 6),
+            // One number, and it is the engine's: the screen used to allow 6 here while the engine ran 5, so a person
+            // could set a value that nothing would honour and nothing would say so. The box's own maximum is this same
+            // constant, so the value the screen offers is the value that runs.
+            FilesAtOnce = (int)Math.Clamp(FilesBox.Value, 1, Downseed.Engine.DownloadManager.MaxFilesAtOnce),
             ConnectionsPerFile = connections,
         };
         // The engine's own rule, said on the page: a change applies to downloads that start after it, and nothing
@@ -5113,6 +5116,19 @@ public sealed partial class ShellView : UserControl
                     File.WriteAllText(Path.Combine(dir, "page-arrived.txt"), "disk");
                     await CaptureAsync(Path.Combine(dir, "14d-feed-saved.png"));
                     await ChipPressAsync(savedPane, savedView, dir);
+
+                    // The films page with the same stand-ins, at the same width, so the two screens can be read against
+                    // each other: same card geometry, same art, same title band. A comparison of two screens taken at
+                    // two sizes would be a comparison of two sizes.
+                    Root.Width = CaptureWidth;
+                    Root.Height = 900;
+                    await Task.Delay(200);
+                    await savedPane.LoadAsync(UrlOf("films"));
+                    await Task.Delay(1500);
+                    File.AppendAllText(Path.Combine(dir, "shots-notes.txt"),
+                        "films frame size=" + Root.ActualWidth + "x" + Root.ActualHeight
+                        + " rows=" + savedPane.Rows.Count + " cards=" + savedPane.Rows.Sum(r => r.Count) + Environment.NewLine);
+                    await CaptureAsync(Path.Combine(dir, "14e-films-saved.png"));
                 }
             }
         }
