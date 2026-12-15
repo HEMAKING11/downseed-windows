@@ -2073,13 +2073,13 @@ jobs:
           # would re-fetch 200 MB for 160 MB missing, which is 125%. Anything at or below 115% continued.
           if ($ratio -gt 115) { throw ("the resume re-fetched {0:0.0}% of what was missing: it started over" -f $ratio) }
 
-      - name: The app closed mid-file, and the file continued from where it stopped
+      - name: The app itself, killed mid-file, and its own queue continued
         shell: pwsh
         run: |
-          # The kill above is the harness being killed. This one is the app itself: a person closes the window (or it
-          # dies) with the transfer half done, and what is on the disk has to be the row's, not a number in a log. The
-          # app writes the queue and the part file; the harness then continues that same row and the server counts
-          # what it had to send. A restart from zero fetches the whole file for a half-missing one, which is 200%.
+          # The step above kills the harness. This one kills the app: --direct makes a row from the address with no scan
+          # in front of it, so the process stopped here is the app, holding the queue and the part file it wrote. A new
+          # process reads that queue back and continues it, and the server counts what the remainder cost: a restart
+          # from zero fetches the whole file for a half-missing one, which is 200%.
           $exe = (Resolve-Path publish\Downseed.exe).Path
           $harness = (Resolve-Path publish\downseed-engine.exe).Path
           $port = 8098
@@ -2094,12 +2094,12 @@ jobs:
           }
           if (-not $ready) { Get-Content close-server.log, close-server.err -ErrorAction SilentlyContinue | Write-Host; throw 'the local server never answered a range request' }
 
-          # The app's own queue, emptied first: this row has to be the one this step made.
           $queue = Join-Path $env:LOCALAPPDATA 'Downseed\queue.json'
           New-Item -ItemType Directory -Force -Path (Split-Path $queue) | Out-Null
           Remove-Item $queue -ErrorAction SilentlyContinue
 
-          $app = Start-Process -FilePath $exe -PassThru -ArgumentList @('--direct', "http://127.0.0.1:$port/file.bin")
+          $app = Start-Process -FilePath $exe -PassThru -RedirectStandardOutput closed-app.log -RedirectStandardError closed-app.err `
+            -ArgumentList @('--direct', "http://127.0.0.1:$port/file.bin")
           $held = 0
           $deadline = (Get-Date).AddMinutes(4)
           while ((Get-Date) -lt $deadline) {
@@ -2112,23 +2112,22 @@ jobs:
             if ($held -gt 20971520) { break }
             if ($app.HasExited) { break }
           }
-          Write-Host ("[close] the app had {0} of {1} bytes when the window was closed (app exited on its own: {2})" -f $held, $bytes, $app.HasExited)
+          Write-Host ("[close] the app held {0} of {1} bytes when it was killed (exited on its own: {2})" -f $held, $bytes, $app.HasExited)
           if (-not $app.HasExited) { Stop-Process -Id $app.Id -Force }
           Start-Sleep -Seconds 3
-          if ($held -le 0) { try { $server | Stop-Process -Force } catch { }; throw 'the app wrote no bytes before it was closed: nothing to prove' }
+          if ($held -le 0) { Get-Content closed-app.log, closed-app.err -ErrorAction SilentlyContinue | Write-Host; try { $server | Stop-Process -Force } catch { }; throw 'the app wrote no bytes before it was killed: nothing to prove' }
 
           $listed = & $harness list --queue $queue
           $listed | ForEach-Object { Write-Host $_ }
           $parsed = $listed | ForEach-Object { try { $_ | ConvertFrom-Json } catch { } } | Where-Object { $_ } |
                     Sort-Object { $_.bytes } -Descending | Select-Object -First 1
-          if (-not $parsed) { try { $server | Stop-Process -Force } catch { }; throw 'the closed app left no row in its queue' }
+          if (-not $parsed) { try { $server | Stop-Process -Force } catch { }; throw 'the killed app left no row in its queue' }
           $fromServerBefore = [long]$parsed.bytesFromServer
           Write-Host ("[close] row {0}: state {1}, bytes {2} of {3}, fromServer {4}" -f $parsed.id, $parsed.state, $parsed.bytes, $parsed.total, $fromServerBefore)
 
           & $harness resume $parsed.id --out $parsed.folder --queue $queue --timeout 900
           $code = $LASTEXITCODE
           $after = & $harness list --queue $queue
-          $after | ForEach-Object { Write-Host $_ }
           $final = $after | ForEach-Object { try { $_ | ConvertFrom-Json } catch { } } | Where-Object { $_ } |
                    Where-Object { $_.id -eq $parsed.id } | Select-Object -First 1
           try { $server | Stop-Process -Force } catch { }
