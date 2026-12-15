@@ -436,12 +436,20 @@ public sealed class BrowseScreenView : UserControl
         var sideways = new ScrollViewer
         {
             Content = strip,
+            // A scrollbar, because a strip that is clipped with nothing to say so reads as a cut word rather than as a
+            // row with more in it.
             HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
             VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
             HorizontalScrollMode = ScrollMode.Auto,
             VerticalScrollMode = ScrollMode.Disabled,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
         };
-        return sideways;
+        // A Grid the width of the content area, holding the strip. A StackPanel measures its children with the width it
+        // has, but a child that asks for more still draws past it - which is how thirteen chips ran off both edges of
+        // the content area. A Grid clips its child to its own bounds by construction, so the strip cannot escape it.
+        var host = new Grid { HorizontalAlignment = HorizontalAlignment.Stretch };
+        host.Children.Add(sideways);
+        return host;
     }
 
 
