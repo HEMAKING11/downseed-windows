@@ -96,7 +96,7 @@ public static class PageFetching
                 // appears: a plain 200 never pays for a browser. If the solver clears it, the same request is made
                 // again carrying what the browser got - once. A second refusal is the site saying no, and the person
                 // gets the sentence for that instead of another wait.
-                if (!challengeTried && ChallengeSession.HasSolver)
+                if (!challengeTried && ChallengeSession.HasSolver && Fetcher.IsChallengeItself(response))
                 {
                     challengeTried = true;
                     var answer = await ChallengeSession.SolveAsync(url, ct).ConfigureAwait(false);

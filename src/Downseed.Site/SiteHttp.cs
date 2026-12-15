@@ -324,6 +324,23 @@ public sealed class Fetcher
     /// able to name its evidence: a page that merely carries Cloudflare's script somewhere in a 200 with a real body
     /// is not a challenge, and a detector that cannot say which marker fired is the defect rather than the site.
     /// </summary>
+    /// <summary>
+    /// True only when the answer carries a challenge's own marker. A cloudflare-served 403, 429 or 503 is not enough:
+    /// a rate-limited request and a host having a bad minute both wear that server header, and asking a browser to
+    /// clear those costs the person up to forty-five seconds to reach the same refusal the app can say at once.
+    /// </summary>
+    public static bool IsChallengeItself(SiteResponse r) => ChallengeOwnMarker(r).Length > 0;
+
+    private static string ChallengeOwnMarker(SiteResponse r)
+    {
+        if (r.Headers.ContainsKey("cf-mitigated")) return "cf-mitigated-header";
+        var head = r.Body.Length > 4000 ? r.Body[..4000] : r.Body;
+        if (head.Contains("_cf_chl_opt", StringComparison.OrdinalIgnoreCase)) return "cf_chl_opt-marker";
+        if (head.Contains("cf-browser-verification", StringComparison.OrdinalIgnoreCase)) return "cf-browser-verification-marker";
+        if (head.Contains("just a moment", StringComparison.OrdinalIgnoreCase)) return "challenge-title-marker";
+        return "";
+    }
+
     public static string ChallengeEvidence(SiteResponse r)
     {
         if (r.Headers.ContainsKey("cf-mitigated")) return "cf-mitigated-header";

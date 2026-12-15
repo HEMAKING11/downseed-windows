@@ -230,3 +230,32 @@ public class ChallengeSessionFetchTests
         }
     }
 }
+
+/// <summary>
+/// Which answers are allowed to cost the person a browser. Only a challenge's own marker: a rate-limited request and a
+/// host having a bad minute wear the same server header, and neither is a check to clear.
+/// </summary>
+public class ChallengeItselfTests
+{
+    private static SiteResponse Answer(int status, Dictionary<string, string> headers, string body = "") =>
+        new(status, headers, "https://myseed.tv/movies/", body);
+
+    [Fact]
+    public void ACloudflareStatusOnItsOwnIsNotAChallengeToClear()
+    {
+        var headers = new Dictionary<string, string> { ["server"] = "cloudflare", ["content-type"] = "text/html" };
+        Assert.False(Fetcher.IsChallengeItself(Answer(429, headers, "<html><body>Too many requests</body></html>")));
+        Assert.False(Fetcher.IsChallengeItself(Answer(503, headers, "<html><body>Service unavailable</body></html>")));
+        Assert.False(Fetcher.IsChallengeItself(Answer(403, headers, "<html><body>Forbidden</body></html>")));
+        // They are still refusals - the app says so at once, it just does not start a browser for them.
+        Assert.True(Fetcher.LooksLikeChallenge(Answer(429, headers)));
+    }
+
+    [Fact]
+    public void AChallengeMarkerIsAChallengeToClear()
+    {
+        Assert.True(Fetcher.IsChallengeItself(Answer(403, new Dictionary<string, string> { ["cf-mitigated"] = "challenge" })));
+        Assert.True(Fetcher.IsChallengeItself(Answer(200, new Dictionary<string, string>(), "<html><script>window._cf_chl_opt={}</script></html>")));
+        Assert.True(Fetcher.IsChallengeItself(Answer(403, new Dictionary<string, string>(), "<html><body>Just a moment...</body></html>")));
+    }
+}
