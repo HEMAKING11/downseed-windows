@@ -5691,13 +5691,20 @@ public sealed partial class ShellView : UserControl
         await CaptureAsync(Path.Combine(dir, "08-twenty-1366.png"));
         Root.Width = 1200;
         Root.Height = 768;
+        // A width on the root is not a layout: without this the frame is the old geometry with the new window painted
+        // around it, and the row it shows was measured at 1106 inside a 1024 window - a still of a state no person can
+        // be in, read as a defect in the row.
+        Root.UpdateLayout();
         await Task.Delay(600);
         ApplyRowLayout();
+        Root.UpdateLayout();
         await CaptureAsync(Path.Combine(dir, "09-twenty-1200.png"));
         Root.Width = 1024;
         Root.Height = 700;
+        Root.UpdateLayout();
         await Task.Delay(600);
         ApplyRowLayout();
+        Root.UpdateLayout();
         await CaptureAsync(Path.Combine(dir, "10-twenty-1024.png"));
 
         // The real small window: the window itself at 1028, not the page squeezed inside a 1366 one. This is
@@ -5713,8 +5720,10 @@ public sealed partial class ShellView : UserControl
         }
         Root.Width = 1028;
         Root.Height = 779;
+        Root.UpdateLayout();
         await Task.Delay(900);
         ApplyRowLayout();
+        Root.UpdateLayout();
         await CaptureAsync(Path.Combine(dir, "12-twenty-1028-window.png"));
 
         // The empty state at the small window: the first screen a new person sees.
