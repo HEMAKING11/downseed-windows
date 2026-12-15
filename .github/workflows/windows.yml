@@ -2119,6 +2119,45 @@ jobs:
           try { $server | Stop-Process -Force } catch { }
           Write-Host ("[mem] idle peak {0:0.0} MiB, during a download {1:0.0} MiB, difference {2:0.0} MiB" -f ($idlePeak / 1MB), ($busyPeak / 1MB), (($busyPeak - $idlePeak) / 1MB))
 
+      - name: The engine's own allocation, with the server in another process
+        shell: pwsh
+        run: |
+          # The memory row in engine-tests measures allocations in the test host, and the test host runs the fake
+          # server in the same process as the engine: that number answers for both and belongs to neither. It read
+          # 86.4, 334.7 and 825.8 MiB for the same 200 MB row on three runs of the same code, and the 2 GB row read
+          # less than the 200 MB row in two of them. The counter only speaks about the engine when the server is
+          # somewhere else, so here it is: one download, two processes, each printing what it allocated.
+          $harness = (Resolve-Path publish\downseed-engine.exe).Path
+          $port = 8103
+          $size = 209715200
+          $server = Start-Process -FilePath $harness -PassThru -RedirectStandardOutput alloc-server.log -RedirectStandardError alloc-server.err `
+            -ArgumentList @('serve', '--bytes', "$size", '--rate', '100000000', '--port', "$port", '--seconds', '25', '--alloc')
+          $ready = $false
+          for ($i = 0; $i -lt 40; $i++) {
+            Start-Sleep -Milliseconds 500
+            try { $r = Invoke-WebRequest -Uri "http://127.0.0.1:$port/file.bin" -Headers @{ Range = 'bytes=0-9' } -TimeoutSec 3; if ($r.StatusCode -eq 206) { $ready = $true; break } } catch { }
+          }
+          if (-not $ready) { throw 'the local server never answered' }
+          $out = Join-Path $env:RUNNER_TEMP 'alloc'
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          $log = @(& $harness run "http://127.0.0.1:$port/file.bin" --out $out --queue (Join-Path $out 'queue.json') --expected "$size" --alloc --json 2>&1)
+          $log | ForEach-Object { Write-Host $_ }
+          if (-not ($log | Select-String -Pattern '^EXIT done' -Quiet)) { throw 'the allocation run did not finish the file' }
+          $engine = ($log | Select-String -Pattern '^ALLOC allocated ([0-9.]+) MiB gen2 ([0-9]+)' | Select-Object -First 1)
+          if (-not $engine) { throw 'the engine printed no allocation total' }
+          $allocated = [double]($engine.Matches[0].Groups[1].Value)
+          $ratio = 100.0 * $allocated * 1MB / $size
+          Write-Host ("[alloc] engine: {0:0.0} MiB allocated for a {1} MiB file ({2:0.00}% of the file), gen2 {3}" -f $allocated, ($size / 1MB), $ratio, $engine.Matches[0].Groups[2].Value)
+          # The server prints its own total when its loop ends, and the point of two processes is to have both.
+          try { $server | Wait-Process -Timeout 60 -ErrorAction SilentlyContinue } catch { }
+          $fromServer = @(Get-Content alloc-server.log | Select-String -Pattern '^ALLOC server')
+          if ($fromServer.Count -gt 0) { $fromServer | ForEach-Object { Write-Host $_.Line } } else { Write-Host '[alloc] the server printed no total' }
+          try { $server | Stop-Process -Force } catch { }
+          # The gate: a per-read allocation regression costs at least the whole file, and a healthy engine costs a
+          # few percent. Half the file is far enough from both that it catches the first without failing on the
+          # runner's own noise.
+          if ($ratio -gt 50) { throw ("the engine allocated {0:0.0}% of the file: something on the read path is allocating per read" -f $ratio) }
+
       - name: The full app - eighty-four rows, a browse page, then a download
         shell: pwsh
         run: |
