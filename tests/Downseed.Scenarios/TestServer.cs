@@ -136,12 +136,14 @@ public sealed class TestServer : IDisposable
         "ABv9xTAAMwADMSbVHbcHmIySbVHbcHmMS54lXZwh2DYnjGh6T2JTkwAK+9wMAAzAAMxZ6v71b4uoysLPV/erfF1GeVXi1+aeBwW2/FO0f2dz7CpzcAFbfGLA" +
         "AMwADMAAz//Z");
 
-    public TestServer(byte[] payload, Behavior behavior, int bytesPerSecond = 0)
+    public TestServer(byte[] payload, Behavior behavior, int bytesPerSecond = 0, int fixedPort = 0)
     {
         Payload = payload;
         Mode = behavior;
         BytesPerSecond = bytesPerSecond;
-        Port = FreePort();
+        // A fixed port, when the caller needs the same address to come back after it has gone: a network cut is only
+        // a cut if the same address is unreachable for a while and then reachable again.
+        Port = fixedPort > 0 ? fixedPort : FreePort();
         Prefix = $"http://127.0.0.1:{Port}/";
         _listener.Prefixes.Add(Prefix);
         _listener.Start();

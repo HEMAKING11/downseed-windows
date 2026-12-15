@@ -246,7 +246,10 @@ public static class Program
         int megabytes = int.Parse(args[4]);
         int bytesPerSecond = int.Parse(args[5]);
         var payload = Scenarios.Payload(megabytes * 1024 * 1024);
-        using var server = new TestServer(payload, behavior, bytesPerSecond);
+        // The eighth argument is a port to hold, so the same address can go away and come back.
+        var fixedPort = 0;
+        if (args.Length > 7) int.TryParse(args[7], out fixedPort);
+        using var server = new TestServer(payload, behavior, bytesPerSecond, fixedPort);
         // The seventh argument is a folder of saved pages: with it, /page/<name> answers with that file. The picker
         // is measured against a page nobody can change under it.
         if (args.Length > 6 && args[6].Length > 0) server.PagesDir = args[6];

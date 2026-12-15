@@ -59,11 +59,13 @@ function Reset-AppState {
     Remove-Item $appLog -Force -ErrorAction SilentlyContinue
 }
 
-function Start-TestServer([string]$dir, [int]$rate) {
+function Start-TestServer([string]$dir, [int]$rate, [int]$port = 0) {
     $portFile = Join-Path $dir 'port.txt'
     $shaFile = Join-Path $dir 'sha.txt'
     Remove-Item $portFile, $shaFile -Force -ErrorAction SilentlyContinue
-    $proc = Start-Process -FilePath $ScenariosExe -ArgumentList @('--serve', $portFile, $shaFile, 'Segmented', "$Megabytes", "$rate") -PassThru -WindowStyle Hidden
+    $arguments = @('--serve', $portFile, $shaFile, 'Segmented', "$Megabytes", "$rate")
+    if ($port -gt 0) { $arguments += "$port" }
+    $proc = Start-Process -FilePath $ScenariosExe -ArgumentList $arguments -PassThru -WindowStyle Hidden
     if (-not (Wait-Until { (Test-Path $portFile) -and (Test-Path $shaFile) } 60 300)) { throw 'the test server did not start' }
     return [pscustomobject]@{ Process = $proc; Url = 'http://127.0.0.1:' + (Get-Content $portFile -Raw).Trim() }
 }
@@ -156,6 +158,31 @@ function Get-AppBytes([string]$needle) {
     return -1
 }
 
+function Get-DiskBytes([string]$folder) {
+    $total = 0
+    try { foreach ($f in (Get-ChildItem -Path $folder -File -ErrorAction SilentlyContinue)) { $total += $f.Length } } catch { }
+    return $total
+}
+
+function Get-FromServer([string]$logPath) {
+    # The engine's own account of what came from the network, as opposed to what the row draws.
+    if (-not (Test-Path $logPath)) { return '' }
+    try {
+        $m = [regex]::Matches((Get-Content $logPath -Raw), 'fromServer=(\d+)')
+        if ($m.Count -gt 0) { return $m[$m.Count - 1].Groups[1].Value }
+    } catch { }
+    return ''
+}
+
+function Get-RowReason($window) {
+    # The state and the reason the row is showing, as the row words them, so "when did it say the connection stopped"
+    # is a timestamp and not an impression.
+    foreach ($word in (Get-RowWords $window)) {
+        if ($word -match 'واقف|بيحاول|ملغي|اتلغى|استنى|خطأ|فشل') { return $word }
+    }
+    return ''
+}
+
 function Press-RowAction($window, [int]$index, [string]$what) {
     $rows = Get-Rows $window
     if ($rows.Count -le $index) { return $false }
@@ -221,10 +248,11 @@ try {
 
     # «مسح» did nothing to a running row in the last run. Either it is not a cancel at all, or it is only live on a
     # row that is not moving. So the row is paused first and then removed: that tells the two apart.
-    [void](Press-RowAction $window 0 'pause before removing')
-    Start-Sleep -Seconds 3
+    # No pause first. 48229a0 puts a real cancel on a running row, and the test is exactly that: press it while the
+    # transfer is moving.
     $beforeRemove = Get-AppBytes 'file?i=0'
-    Log ('paused before the removal: the app holds ' + $beforeRemove + ' bytes; rows say: ' + ((Get-RowWords $window) -join ' | '))
+    $diskBeforeCancel = Get-DiskBytes $appFolder
+    Log ('before the cancel: the app holds ' + $beforeRemove + ' bytes, ' + $diskBeforeCancel + ' bytes on disk; rows say: ' + ((Get-RowWords $window) -join ' | '))
 
     # cancel, from the row's context menu if the row carries no cancel of its own. Wrapped: the keyboard route needs
     # SendKeys, and a missing type there must not end the run before the rest of it.
@@ -274,24 +302,37 @@ try {
     [void](Save-Frame $window (Join-Path $shotDir 'cycle-06-after-cancel.png'))
     Start-Sleep -Seconds 3
     $afterCancel2 = Get-AppBytes 'file?i=0'
-    Log ('cancel: found and pressed=' + $cancelled + '; the app holds ' + $afterCancel + ' bytes then ' + $afterCancel2 + ' three seconds later; rows now say: ' + ((Get-RowWords $window) -join ' | '))
+    $diskAfterCancel = Get-DiskBytes $appFolder
+    Log ('cancel: found and pressed=' + $cancelled + '; the app holds ' + $afterCancel + ' bytes then ' + $afterCancel2 + ' three seconds later; bytes on disk ' + $diskBeforeCancel + ' -> ' + $diskAfterCancel + '; rows now say: ' + ((Get-RowWords $window) -join ' | '))
+    # Cancelled, then resumed: it has to carry on from the bytes that are still on the disk, not from zero.
+    $resumedAfterCancel = -1
+    if ((Get-Rows $window).Count -gt 0) {
+        [void](Press-RowAction $window 0 'resume after the cancel')
+        Start-Sleep -Seconds 6
+        $resumedAfterCancel = Get-AppBytes 'file?i='
+        [void](Save-Frame $window (Join-Path $shotDir 'cycle-06b-resumed-after-cancel.png'))
+        Log ('resume after the cancel: the app holds ' + $resumedAfterCancel + ' bytes (it was ' + $afterCancel2 + ' when cancelled); rows say: ' + ((Get-RowWords $window) -join ' | '))
+    }
     [void]$results.Add([pscustomobject]@{
         Step = 'cycle'; Seeded = $true; RunningBytes = $movingA
         PausedBytes = $pausedA; PausedBytesFourSecondsLater = $pausedB; PausedMoved = ($pausedB - $pausedA)
         ResumedBytes = $resumedA; CancelFound = $cancelled
         AfterCancelBytes = $afterCancel; AfterCancelBytesThreeSecondsLater = $afterCancel2
+        DiskBytesBeforeCancel = $diskBeforeCancel; DiskBytesAfterCancel = $diskAfterCancel
+        BytesAfterResumingACancelledRow = $resumedAfterCancel
         RowsAtEnd = ((Get-RowWords $window) -join ' | ')
     })
 
-    # the network cut: a second row, its server killed mid-transfer. Wrapped, because a harness failure here must
-    # not take the rest of the run with it - that is how the cancel step was lost once already.
+    # the network cut: a fresh row, the server killed three seconds in, and then the same address brought back so
+    # the row can be asked whether it continues from the byte it stopped at. Wrapped, because a harness failure here
+    # must not take the rest of the run with it.
     try {
     Stop-Hard $app; $app = $null
-    # A fresh row for the cut. The last run cut a transfer that had been running since the first resume, so by the
-    # time the server died it held 38.3 MB of 40 and finished two seconds later - the cut proved nothing.
     Stop-Hard $server
     Reset-AppState
-    $server = Start-TestServer $OutDir $BytesPerSecond
+    # One port, held: a cut is only a cut if the same address goes away and comes back.
+    $cutPort = 45777
+    $server = Start-TestServer $OutDir $BytesPerSecond $cutPort
     $seeder2 = Start-Process -FilePath $ScenariosExe -ArgumentList @('--child-multi', $appQueue, $appFolder, $server.Url, '1') -PassThru -WindowStyle Hidden
     [void](Wait-Until { if (-not (Test-Path $appQueue)) { return $false }; try { $doc = Get-Content $appQueue -Raw | ConvertFrom-Json } catch { return $false }; return (@($doc.jobs).Count -ge 1) } 120 400)
     Start-Sleep -Milliseconds 800
@@ -304,14 +345,11 @@ try {
     [void](Wait-Until { (Get-Rows $window).Count -gt 0 } 30 300)
     Start-Sleep -Seconds 2
     [void](Press-RowAction $window 0 'resume for the network cut')
-    # Two seconds, not six: the last run cut a transfer that had already finished (41,943,040 bytes, the whole file,
-    # before the kill), so the cut proved nothing. At about a megabyte a second, two seconds cannot be the whole file.
-    Start-Sleep -Seconds 2
+    Start-Sleep -Seconds 3
     $beforeCut = Get-AppBytes 'file?i='
+    $fromServerAtCut = Get-FromServer $appLog
     $cutUrl = $server.Url
     Stop-Hard $server; $server = $null
-    # The kill is proved, not assumed: the last run's byte count kept climbing after the kill and I could not say
-    # whether the server had survived it or the count was not received bytes. So the port is asked directly.
     $dead = $false
     try {
         $probe = [System.Net.Sockets.TcpClient]::new()
@@ -319,20 +357,48 @@ try {
         $dead = -not ($connect -and $probe.Connected)
         $probe.Dispose()
     } catch { $dead = $true }
-    Log ('network cut: the server at ' + $cutUrl + ' is dead=' + $dead + ' after the kill; the app held ' + $beforeCut + ' bytes at the cut')
-    Start-Sleep -Seconds 8
+    Log ('network cut: ' + $cutUrl + ' dead=' + $dead + '; the app held ' + $beforeCut + ' bytes and the engine says fromServer=' + $fromServerAtCut)
+
+    # Every second: the number, the engine's network number, and the row's own reason. The second the reason appears
+    # is the answer to "when did it tell the person", and the second the number stops is the answer to "did the
+    # counter stop".
+    $stoppedAt = -1
+    $reasonAt = -1
+    $lastBytes = $beforeCut
+    for ($i = 1; $i -le 20; $i++) {
+        Start-Sleep -Seconds 1
+        $now = Get-AppBytes 'file?i='
+        $reason = Get-RowReason $window
+        if ($stoppedAt -lt 0 -and $now -eq $lastBytes) { $stoppedAt = $i }
+        if ($stoppedAt -ge 0 -and $now -ne $lastBytes) { $stoppedAt = -2 }
+        if ($reasonAt -lt 0 -and $reason -ne '') { $reasonAt = $i }
+        Log ('cut +' + $i + 's: bytes ' + $now + ', fromServer ' + (Get-FromServer $appLog) + ', row reason "' + $reason + '"')
+        $lastBytes = $now
+    }
     [void](Save-Frame $window (Join-Path $shotDir 'cycle-07-after-cut.png'))
     $afterCut = Get-AppBytes 'file?i='
-    Log ('after the cut: the app holds ' + $afterCut + ' bytes; rows say: ' + ((Get-RowWords $window) -join ' | '))
-    Start-Sleep -Seconds 10
+    $fromServerAfterCut = Get-FromServer $appLog
+    Log ('cut settled: bytes ' + $afterCut + ', fromServer ' + $fromServerAfterCut + '; the number stopped at second ' + $stoppedAt + ', the row first said why at second ' + $reasonAt + '; rows say: ' + ((Get-RowWords $window) -join ' | '))
+
+    # The network comes back on the same address.
+    $server = Start-TestServer $OutDir $BytesPerSecond $cutPort
+    Log ('network restored at ' + $server.Url)
+    Start-Sleep -Seconds 2
+    for ($i = 1; $i -le 15; $i++) {
+        Start-Sleep -Seconds 1
+        $now = Get-AppBytes 'file?i='
+        Log ('restored +' + $i + 's: bytes ' + $now + ', fromServer ' + (Get-FromServer $appLog) + ', row reason "' + (Get-RowReason $window) + '"')
+    }
     [void](Save-Frame $window (Join-Path $shotDir 'cycle-08-after-cut-settled.png'))
     $settledCut = Get-AppBytes 'file?i='
-    Log ('ten seconds after the cut: the app holds ' + $settledCut + ' bytes; rows say: ' + ((Get-RowWords $window) -join ' | '))
+    Log ('after the network came back: bytes ' + $settledCut + ', fromServer ' + (Get-FromServer $appLog) + '; rows say: ' + ((Get-RowWords $window) -join ' | '))
     [void]$results.Add([pscustomobject]@{
-        Step = 'network-cut'; BytesAtCut = $beforeCut; BytesEightSecondsAfter = $afterCut; BytesSettled = $settledCut
+        Step = 'network-cut'; BytesAtCut = $beforeCut; FromServerAtCut = $fromServerAtCut
+        BytesAfterTwentySeconds = $afterCut; FromServerAfterCut = $fromServerAfterCut
+        NumberStoppedAtSecond = $stoppedAt; ReasonAppearedAtSecond = $reasonAt
+        BytesAfterRestore = $settledCut; FromServerAfterRestore = (Get-FromServer $appLog)
         RowsAtEnd = ((Get-RowWords $window) -join ' | ')
     })
-
     } catch { Log ('the network cut threw: ' + $_) }
     # disk full
     $volume = $env:DOWNSEED_SMALL_VOLUME
