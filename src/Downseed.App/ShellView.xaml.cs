@@ -6061,6 +6061,12 @@ public sealed partial class ShellView : UserControl
             await Frame("held");
         }
         File.AppendAllText(notes, "no poster bytes on this host: the hero's artwork and every card's poster are the mark glyph" + Environment.NewLine);
+        // The picture work, said out loud at the end of every home film: this mode is the one a step opens twice to ask
+        // whether the disk cache did anything, and a mode that never prints the line cannot answer it. The line carries
+        // the disk's own counters beside the fetches, so one number says whether the second launch fetched or read.
+        var posterLine = Downseed.App.PosterLoader.Describe();
+        File.AppendAllText(notes, posterLine + Environment.NewLine);
+        Diag.Log(posterLine);
         Application.Current.Exit();
     }
 
