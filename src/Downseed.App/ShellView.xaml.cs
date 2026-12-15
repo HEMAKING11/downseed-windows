@@ -4289,13 +4289,38 @@ public sealed partial class ShellView : UserControl
     /// <summary>The engine's own mode for the saved choice: Highest or Lowest, never a rank invented here.</summary>
     private QualityMode SavedQualityMode => _saved.QualityMode == "lowest" ? QualityMode.Lowest : QualityMode.Highest;
 
+    /// <summary>Which save the line on screen belongs to, so a later one does not get cleared by an earlier one's clock.</summary>
+    private int _savedNoteGen;
+
     private void ReportSave(bool saved)
     {
+        // A status element is on the screen only while it has something to say. It used to sit in the accessibility
+        // tree from the moment the page opened, reading "saved" before anything had been saved and drawn nowhere: the
+        // worst of both. It appears with the words, says them once, and goes.
+        var gen = ++_savedNoteGen;
         SavedNote.Text = saved ? _text["settings.saved"] : _text["settings.saveFailed"];
         SavedNote.Foreground = saved
             ? (Brush)Application.Current.Resources["TextSecondary"]
             : (Brush)Application.Current.Resources["ErrorText"];
         SavedNote.Visibility = Visibility.Visible;
+        AutomationProperties.SetAccessibilityView(SavedNote, AccessibilityView.Content);
+        AutomationProperties.SetLiveSetting(SavedNote, AutomationLiveSetting.Polite);
+        // Setting the live setting alone never speaks: the event has to be raised, and only a reader that is listening
+        // hears it. A line that is shown and never announced is the same as no line for the person who needs it.
+        var peer = FrameworkElementAutomationPeer.FromElement(SavedNote)
+                   ?? FrameworkElementAutomationPeer.CreatePeerForElement(SavedNote);
+        peer?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+        _ = ClearSavedNoteAsync(gen);
+    }
+
+    private async Task ClearSavedNoteAsync(int gen)
+    {
+        await Task.Delay(2600);
+        if (gen != _savedNoteGen) return;      // a newer save owns the line now
+        SavedNote.Visibility = Visibility.Collapsed;
+        SavedNote.Text = "";
+        AutomationProperties.SetLiveSetting(SavedNote, AutomationLiveSetting.Off);
+        AutomationProperties.SetAccessibilityView(SavedNote, AccessibilityView.Raw);
     }
 
     // ---- screenshot mode ----------------------------------------------------------------------------

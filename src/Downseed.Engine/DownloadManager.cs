@@ -501,9 +501,20 @@ public sealed class DownloadManager : IDownloadEngine
         // values the app was started with stand - not zero.
         if (result.Settings is { } storedSettings)
         {
-            _connectionsSetting = Math.Clamp(storedSettings.ConnectionsPerFile, 0, MaxConnectionsPerFile);
-            _filesAtOnce = Math.Clamp(storedSettings.FilesAtOnce, 1, MaxFilesAtOnce);
-            if (!string.IsNullOrWhiteSpace(storedSettings.DefaultFolder)) _defaultFolder = storedSettings.DefaultFolder;
+            // A queue written by an older build carries its own copy of the settings. It is not applied: the numbers
+            // the engine runs are the ones it was constructed with, which are the ones the person set. The copy is
+            // said out loud instead, so a disagreement is visible in the log rather than silently winning.
+            if (storedSettings.ConnectionsPerFile != _connectionsSetting || storedSettings.FilesAtOnce != _filesAtOnce)
+            {
+                var handler = Diagnostic;
+                try
+                {
+                    handler?.Invoke(this, new EngineDiagnostic("", 0, "", "settings.staleQueueCopy",
+                        "queue=" + storedSettings.ConnectionsPerFile + "/" + storedSettings.FilesAtOnce
+                        + " ran=" + _connectionsSetting + "/" + _filesAtOnce));
+                }
+                catch { /* a subscriber's failure is not the engine's */ }
+            }
         }
         if (result.Outcome == QueueStore.LoadOutcome.NewerVersion)
         {
@@ -1726,12 +1737,10 @@ public sealed class DownloadManager : IDownloadEngine
         foreach (var kv in _notBefore)
             if (kv.Value > nowSave && kv.Key.Length > 0)
                 asked[kv.Key] = Math.Min(kv.Value.ToUnixTimeSeconds(), 253402300799L);
-        QueueError = _store.Save(jobs, asked, new QueueStore.Settings
-        {
-            ConnectionsPerFile = _connectionsSetting,
-            FilesAtOnce = _filesAtOnce,
-            DefaultFolder = _defaultFolder,
-        });
+        // The queue is rows, and only rows. The two numbers and the folder belong to the person and live in the app's
+        // own settings file; a second copy here is a copy that goes stale the moment one of them changes, and a stale
+        // copy that is read back at startup is a setting the person changed and the downloader never obeyed.
+        QueueError = _store.Save(jobs, asked);
         _lastSave = Now();
     }
 

@@ -662,7 +662,7 @@
 
                   <StackPanel Spacing="6" Padding="0,12,0,16">
                     <TextBlock x:Name="SettingsAppliesNote" FontSize="11" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" MaxWidth="660" HorizontalAlignment="Left" />
-                    <TextBlock x:Name="SavedNote" FontSize="12" Foreground="{StaticResource TextSecondary}" Visibility="Collapsed" TextWrapping="Wrap" />
+                    <TextBlock x:Name="SavedNote" AutomationProperties.AccessibilityView="Raw" FontSize="12" Foreground="{StaticResource TextSecondary}" Visibility="Collapsed" TextWrapping="Wrap" />
                   </StackPanel>
                 </StackPanel>
               </Border>

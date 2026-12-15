@@ -1,4 +1,4 @@
-using Downseed.Engine;
+﻿using Downseed.Engine;
 using Xunit;
 
 namespace Downseed.Engine.Tests;
@@ -26,6 +26,45 @@ public sealed class SettingsTests
     }
 
     [Fact]
+    public async Task A_stale_copy_of_a_setting_in_the_queue_file_never_wins()
+    {
+        // Measured 2026-12-15 on a real install: the window showed 3 connections after a restart, settings.json held 3,
+        // and queue.json still held 4 - and the queue's copy was applied at startup, so the downloader ran a number the
+        // person had changed. The queue is rows now. This proves the effective value the engine reports, not the value
+        // the window draws, and it proves it with a queue file that disagrees on purpose.
+        var folder = TestFolders.New("settings-stale-queue");
+        var queue = Path.Combine(folder, "queue.json");
+        await File.WriteAllTextAsync(queue,
+            "{\"Version\":2,\"Settings\":{\"ConnectionsPerFile\":4,\"FilesAtOnce\":2},\"Jobs\":[],\"History\":[]}");
+
+        await using var manager = new DownloadManager(
+            new EngineSettings { Folder = folder, QueueFile = queue, ConnectionsPerFile = 3, FilesAtOnce = 2 }, queue);
+        await manager.StartAsync();
+
+        Console.WriteLine($"[settings] stale queue said 4/2, engine runs {manager.ConnectionsPerFile}/{manager.FilesAtOnce}");
+        Assert.Equal(3, manager.ConnectionsPerFile);
+        Assert.Equal(2, manager.FilesAtOnce);
+    }
+
+    [Fact]
+    public async Task The_queue_file_does_not_carry_a_second_copy_of_the_numbers()
+    {
+        var folder = TestFolders.New("settings-no-copy");
+        var queue = Path.Combine(folder, "queue.json");
+        var manager = new DownloadManager(
+            new EngineSettings { Folder = folder, QueueFile = queue, ConnectionsPerFile = 3 }, queue);
+        await manager.StartAsync();
+        manager.ApplySettings(2, 3);
+        // A save is written by the engine on its own clock; disposing it is the door that flushes the file.
+        await manager.DisposeAsync();
+
+        var text = await File.ReadAllTextAsync(queue);
+        Console.WriteLine("[settings] queue after a save: " + text[..Math.Min(200, text.Length)]);
+        Assert.DoesNotContain("ConnectionsPerFile", text);
+        Assert.DoesNotContain("FilesAtOnce", text);
+    }
+
+    [Fact]
     public async Task The_numbers_are_clamped_to_what_the_engine_can_do()
     {
         var folder = TestFolders.New("settings-clamp");
@@ -42,8 +81,11 @@ public sealed class SettingsTests
     }
 
     [Fact]
-    public async Task A_setting_survives_a_close_and_a_reopen()
+    public async Task A_reopened_engine_runs_the_numbers_it_is_given()
     {
+        // Where the numbers live changed on 2026-12-15: the app's own settings file keeps them, and the queue keeps
+        // rows. So a reopened engine is given its numbers by the app, exactly as the app gives them on a cold start -
+        // and what this proves is that a second copy left behind in the queue cannot win over them.
         var folder = TestFolders.New("settings-persist");
         var queue = Path.Combine(folder, "queue.json");
         var manager = new DownloadManager(new EngineSettings { Folder = folder, QueueFile = queue }, queue);
@@ -52,7 +94,8 @@ public sealed class SettingsTests
         await manager.ShutdownAsync();
         await manager.DisposeAsync();
 
-        await using var reopened = new DownloadManager(new EngineSettings { Folder = folder, QueueFile = queue }, queue);
+        await using var reopened = new DownloadManager(
+            new EngineSettings { Folder = folder, QueueFile = queue, ConnectionsPerFile = 8, FilesAtOnce = 4 }, queue);
         await reopened.StartAsync();
         Console.WriteLine($"[settings] after a reopen: connections {reopened.ConnectionsPerFile}, files {reopened.FilesAtOnce}");
         Assert.Equal(8, reopened.ConnectionsPerFile);
