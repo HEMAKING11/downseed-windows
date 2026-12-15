@@ -35,6 +35,8 @@ public static class Program
                 return await ListAsync(options).ConfigureAwait(false);
             case "resume":
                 return await ResumeAsync(options).ConfigureAwait(false);
+            case "serve":
+                return ServeCommand.Run(options);
             default:
                 Console.Error.WriteLine($"unknown command {command}");
                 return 64;
