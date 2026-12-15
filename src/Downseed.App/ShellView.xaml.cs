@@ -990,6 +990,14 @@ public sealed partial class ShellView : UserControl
         // was sitting on the left in both, so an Arabic page had a strip of content with a field of nothing between it
         // and the rail it belongs to.
         SettingsColumn.HorizontalAlignment = arabic ? HorizontalAlignment.Right : HorizontalAlignment.Left;
+        // A sentence lays itself out in its own direction, and a wrapped Arabic line broken by an inherited left-to-right
+        // paragraph puts its punctuation at the start of the next line. The three notes under the settings rows own
+        // their direction and their alignment for the same reason the column does.
+        foreach (var note in new FrameworkElement[] { SettingsConnectionsNote, AdvancedWarning, SettingsAppliesNote })
+        {
+            note.FlowDirection = arabic ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+            note.HorizontalAlignment = arabic ? HorizontalAlignment.Right : HorizontalAlignment.Left;
+        }
         FolderButton.Content = _text["settings.folder.change"];
         AutomationProperties.SetName(NavDownloads, _text["nav.downloads"]);
         AutomationProperties.SetName(NavLibrary, _text["nav.files"]);
