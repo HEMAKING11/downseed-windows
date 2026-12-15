@@ -3280,6 +3280,19 @@ public sealed class DownloadManager : IDownloadEngine
     /// attempt ceiling and a connection that went silent all come through here, because from the person's side
     /// they are one thing, a source that is not delivering. Returns true when the row has stopped.
     /// </summary>
+    /// <summary>
+    /// Whether the failure that spent the ceiling was the site saying no, as opposed to a connection that stopped
+    /// answering. Only the first is a link to go and replace.
+    /// </summary>
+    private static bool SpentByRefusal(string noteCode) => noteCode switch
+    {
+        "refused" or "refused_expired" or "refused_fresh" or "refused_after_refresh" => true,
+        "link_passes_paused" or "link_passes_spent" => true,
+        "access_challenge" or "needs_the_person" => true,
+        "file_gone" or "file_gone_404" or "file_gone_410" => true,
+        _ => false,
+    };
+
     private bool CountFailedAttempt(Job job, string noteCode, string why, DateTimeOffset now)
     {
         // A drop that came after real bytes is a bad minute, not a row that keeps failing: the counter goes back to
@@ -3293,7 +3306,11 @@ public sealed class DownloadManager : IDownloadEngine
         if (job.Drops >= RetryLadder.MaxDropsPerJob)
         {
             job.State = DownloadState.Paused;
-            job.SetNote("ceiling_spent");
+            // Two different causes, two different sentences. A ceiling reached while the site was refusing is a link
+            // that is not working; a ceiling reached because the connection died is a network. One sentence for both
+            // told the person to go looking for a new link over a socket that closed, which is a fact about the row
+            // that was never true.
+            job.SetNote(SpentByRefusal(noteCode) ? "ceiling_spent" : "ceiling_connection_dropped");
             job.NoteWhy = why;
             job.UserPaused = false;
             job.AutoAt = default;

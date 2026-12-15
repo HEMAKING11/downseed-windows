@@ -145,6 +145,9 @@ public static class Arabic
         // ---- the host, the line, the ladder ---------------------------------------------------
         ["host_breaker"] = "السيرفر رفض خمس طلبات في دقيقة؛ باقي التحميلات مكمّلة، وده مستني",
         ["ceiling_spent"] = "جرّبنا كل درجات الانتظار والرابط لسه بيرفض؛ البايتات محفوظة",
+        // The ceiling reached by a connection that died, not by a site that said no. Its own code and its own words:
+        // the refusal sentence over a dropped socket is a fact about the row that was never true.
+        ["ceiling_connection_dropped"] = "الاتصال قطع قبل ما الملف يخلص. اللي نزل من الملف محفوظ، وكمّل من مكانك.",
         ["busy"] = "الموقع بيرفض الطلبات دلوقتي؛ بنحاول تاني لوحدنا بعد لحظات",
         ["host_busy_parked"] = "وقفنا مؤقتًا: الموقع رفض خمس طلبات في دقيقة من غير ما ينزل بايت؛ باقي التحميلات مكمّلة، وده مستني",
         ["host_busy_soon"] = "الموقع بيرفض الطلبات دلوقتي؛ بنحاول تاني لوحدنا بعد ثواني والباقي مكمّل",

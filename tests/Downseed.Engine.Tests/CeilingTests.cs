@@ -123,7 +123,9 @@ public sealed class CeilingTests
         Stall(job);
 
         var stopped = await WaitFor(manager, row.Id, r => r.State == DownloadState.Paused && !r.WaitingOnClock, 30);
-        Assert.Equal("ceiling_spent", stopped.ReasonCode);
+        // Silence is a connection, not a refusal: this row reaches the ceiling by a source that stopped answering,
+        // so it says so instead of telling the person to replace a link nobody refused.
+        Assert.Equal("ceiling_connection_dropped", stopped.ReasonCode);
         Assert.True(stopped.BytesDone > 0, "the bytes on the disk were thrown away");
         Assert.NotEqual("user_pause", stopped.ReasonCode);
 
@@ -290,12 +292,11 @@ public sealed class CeilingTests
         server.Dead = true;   // the socket dies: a dropped connection, counted as one
 
         var stopped = await WaitFor(manager, row.Id, r => r.State == DownloadState.Paused && !r.WaitingOnClock, 30);
-        Assert.Equal("ceiling_spent", stopped.ReasonCode);
-        // The socket died; nothing was refused. This test used to forbid the word "رفض" in the sentence, and the
-        // approved sentence for ceiling_spent says the link is still refusing - so the assertion and the copy now
-        // disagree, and the copy is not mine to change. What is asserted here is what the row owns: its code, its
-        // bytes, and a sentence with nothing unreadable left in it. Reported to the copy lane.
-        Assert.Contains("البايتات محفوظة", stopped.ReasonArabic);
+        // The socket died; nothing was refused. The ceiling reached this way has its own code and its own sentence,
+        // because the sentence for a spent ceiling says the link is still refusing - a fact this row never saw, and
+        // one that sends a person looking for a new link over a connection that closed.
+        Assert.Equal("ceiling_connection_dropped", stopped.ReasonCode);
+        Assert.Contains("محفوظ", stopped.ReasonArabic);
         Assert.DoesNotContain("{", stopped.ReasonArabic);
         Assert.Equal(RetryLadder.MaxDropsPerJob, IntOf(job, "Drops"));
         Assert.True(stopped.BytesDone > 0);
