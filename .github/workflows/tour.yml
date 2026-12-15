@@ -25,11 +25,11 @@ jobs:
       - name: Walk it as someone who has never seen it
         shell: pwsh
         run: |
-          powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File tests\Downseed.Usability\tour.ps1 -PublishDir publish -OutDir tour-out
+          powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File tests\Downseed.Usability\tour.ps1 -PublishDir publish -OutDir tour2-out
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: downseed-tour
-          path: tour-out/**
+          name: downseed-tour2
+          path: tour2-out/**
           if-no-files-found: warn
