@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using Downseed.Engine;
 using Xunit;
@@ -71,6 +72,40 @@ public sealed class DeadEndTests
             Assert.True(row.CanRetry || !string.IsNullOrWhiteSpace(row.ManualUrl),
                 $"{name}: {row.ReasonCode} leaves the row with no retry and no address to open");
         }
+    }
+
+    [Fact]
+    public async Task A_press_on_a_finished_row_answers_at_once_instead_of_hanging()
+    {
+        // The engine's own path, not the harness's: a press on a row that already landed is refused immediately, so a
+        // window that offers the press (or a script that sends it) gets an answer instead of a spinner. The live run
+        // that found this sat for nine hundred seconds waiting for a change that could never come.
+        await using var server = new FakeFileServer(TestMedia.Mp4(mediaBytes: 128 * 1024));
+        var folder = TestFolders.New("press-on-done");
+        var queue = Path.Combine(folder, "queue.json");
+        await using var manager = new DownloadManager(new EngineSettings { Folder = folder, QueueFile = queue }, queue);
+        await manager.StartAsync();
+
+        var row = await manager.AddAsync(new DownloadRequest { Url = server.UrlFor("film.mp4"), Title = "film.mp4", Folder = folder });
+        var deadline = DateTime.UtcNow.AddSeconds(60);
+        DownloadRow? done = null;
+        while (DateTime.UtcNow < deadline)
+        {
+            done = manager.Get(row.Id);
+            if (done is not null && done.State is DownloadState.Done or DownloadState.Failed) break;
+            await Task.Delay(25);
+        }
+        Assert.NotNull(done);
+        Assert.Equal(DownloadState.Done, done!.State);
+
+        var clock = Stopwatch.StartNew();
+        var press = manager.ResumeAsync(row.Id);
+        var finished = await Task.WhenAny(press, Task.Delay(TimeSpan.FromSeconds(5)));
+        clock.Stop();
+
+        Assert.Same(press, finished);
+        Assert.True(clock.Elapsed.TotalSeconds < 5, $"the press took {clock.Elapsed.TotalSeconds:0.0}s to answer");
+        Assert.Equal(DownloadState.Done, manager.Get(row.Id)!.State);
     }
 
     private static async Task<DownloadRow> DriveAsync(

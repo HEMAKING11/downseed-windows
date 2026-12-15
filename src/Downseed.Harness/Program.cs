@@ -191,6 +191,17 @@ public static class Program
         }
         Console.WriteLine($"resume-from {row.BytesDone}");
         await manager.ResumeAsync(id).ConfigureAwait(false);
+        // The engine refuses a press on a row that is already finished, and it refuses it at once - so waiting for a
+        // change that will never come is the harness's own hang, not the engine's. A live run sat here for its whole
+        // nine-hundred-second timeout on a row that had already landed.
+        var afterPress = manager.Get(id);
+        if (afterPress is not null && afterPress.State is DownloadState.Done or DownloadState.Canceled)
+        {
+            Console.WriteLine($"already-settled {afterPress.State.ToString().ToLowerInvariant()} {afterPress.FinalPath}");
+            Console.WriteLine($"EXIT {afterPress.State.ToString().ToLowerInvariant()} {afterPress.StatusKey} {afterPress.ReasonCode} {afterPress.FinalPath}");
+            await manager.DisposeAsync().ConfigureAwait(false);
+            return afterPress.State == DownloadState.Done ? 0 : 3;
+        }
         var finished = await Task.WhenAny(done.Task, Task.Delay(TimeSpan.FromSeconds(timeoutSeconds))).ConfigureAwait(false);
         int code = finished == done.Task ? await done.Task.ConfigureAwait(false) : 4;
         var final = manager.Get(id);
