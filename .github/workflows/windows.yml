@@ -214,7 +214,14 @@ jobs:
           Write-Host ("before the kill: {0} bytes after {1:0.0}s, app exited: {2}" -f $saw, $clock.Elapsed.TotalSeconds, $p.HasExited)
           if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
           Start-Sleep -Seconds 3
-          if (Test-Path $log) { Copy-Item $log 'shots\live-before-kill.log' -Force }
+          if (Test-Path $log) {
+            Copy-Item $log 'shots\live-before-kill.log' -Force
+            # Printed before the assertion, so a red run says what the app did instead of only that no row appeared.
+            # The app's own log carries the scan's outcome; without it a red here is a guess between the site, the
+            # picker and the engine.
+            Write-Host '--- the app log before the kill ---'
+            Get-Content $log | ForEach-Object { Write-Host (($_ -replace '[A-Za-z]:\\[^\s"]+', '<path>') -replace 'https?://\S+', '<url>') }
+          } else { Write-Host 'the app wrote no log at all' }
 
           Write-Host '--- the row the kill left behind ---'
           $listed = & $harness list
