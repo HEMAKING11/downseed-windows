@@ -78,7 +78,7 @@ public class RowVmTests
         BytesPerSecond = state == DownloadState.Running ? 12_000_000 : 0,
         TimeRemaining = state == DownloadState.Running ? TimeSpan.FromSeconds(41) : null,
         Progress = progress,
-        StatusLine = "بيتحمّل",
+        StatusLine = "قيد التحميل",
         StatusKey = "downloading",
         CanPause = state == DownloadState.Running,
         CanResume = state == DownloadState.Paused,
@@ -90,7 +90,7 @@ public class RowVmTests
     public void ArabicShowsTheEnginesOwnStatusLine()
     {
         var vm = new DownloadRowVm(Row(DownloadState.Running), new Text(UiLanguage.Arabic));
-        Assert.Equal("بيتحمّل", vm.StatusText);
+        Assert.Equal("قيد التحميل", vm.StatusText);
     }
 
     [Fact]
@@ -149,7 +149,7 @@ public class RowVmTests
         var when = new DateTimeOffset(2026, 12, 14, 7, 13, 0, TimeSpan.Zero);
         var done = Row(DownloadState.Done, progress: 1) with { CompletedAt = when };
         var vm = new DownloadRowVm(done, new Text(UiLanguage.Arabic));
-        Assert.Equal("اكتمل التحميل", vm.StateWord);
+        Assert.Equal("اكتمل", vm.StateWord);
         // The clock is the person's own clock, so the expectation is computed the same way the row does it.
         Assert.Equal(when.ToLocalTime().ToString("HH:mm"), vm.DoneClock);
         Assert.True(vm.HasDoneClock);
@@ -192,7 +192,7 @@ public class RowVmTests
     public void LanguageSwitchUpdatesEveryRowText()
     {
         var vm = new DownloadRowVm(Row(DownloadState.Running), new Text(UiLanguage.Arabic));
-        Assert.Equal("بيتحمّل", vm.StatusText);
+        Assert.Equal("قيد التحميل", vm.StatusText);
         vm.SetText(new Text(UiLanguage.English));
         Assert.Equal("Downloading", vm.StatusText);
     }
@@ -277,7 +277,7 @@ public class RowStateWordTests
 
     [Fact]
     public void ARunningRowWithNoBytesSaysItIsStarting()
-        => Assert.Equal("بيبدأ", Vm(DownloadState.Running, 0).StateWord);
+        => Assert.Equal("قيد البدء", Vm(DownloadState.Running, 0).StateWord);
 
     [Fact]
     public void ARunningRowWithBytesSaysNothing()
@@ -569,7 +569,7 @@ public class RowThreeStatesTests
         vm.SetResolving(Resolving.Working(arabic: true, workSeconds: 12, server: Resolving.ServerMark(arabic: true, 1, 3, "")));
 
         // The words are the row's state, in the state column, ticking with the clock.
-        Assert.Equal("السيرفر 1 من 3 · بندوّر على اللينك… 12 ثانية", vm.StateWord);
+        Assert.Equal("السيرفر 1 من 3 · بندوّر على الرابط… 12 ثانية", vm.StateWord);
         // Cancel is the only press: a pause during the walk would silently cancel it.
         Assert.Equal("cancel", vm.PrimaryAction);
         Assert.Equal(text["row.cancel"], vm.PrimaryActionName);
@@ -744,7 +744,7 @@ public class ManualGateRowWordsTests
         State = DownloadState.Paused,
         StatusKey = "paused",
         ReasonCode = "needs_the_person",
-        ReasonArabic = "مش بينزل من هنا؛ افتح اللينك ونزّله بنفسك.",
+        ReasonArabic = "مش بينزل من هنا؛ افتح الرابط وحمّله بنفسك.",
         ManualUrl = "https://gate.example/landing/7",
         ManualLabel = "File-Up",
         CanResume = false,
@@ -754,7 +754,7 @@ public class ManualGateRowWordsTests
     public void Arabic_says_the_file_needs_the_person_and_not_that_servers_were_tried()
     {
         var words = Vm(UiLanguage.Arabic).ReasonText;
-        Assert.Contains("ونزّله بنفسك", words);
+        Assert.Contains("وحمّله بنفسك", words);
         Assert.DoesNotContain("جرّبنا", words);
         Assert.DoesNotContain("سيرفرات", words);
     }
@@ -778,7 +778,7 @@ public class ManualGateRowWordsTests
         // It used to offer nothing, which left the sentence "open the link" with nothing to press.
         Assert.Equal("openlink", vm.PrimaryAction);
         Assert.True(vm.HasPrimaryAction);
-        Assert.Equal("افتح اللينك", vm.PrimaryActionName);
+        Assert.Equal("افتح الرابط", vm.PrimaryActionName);
         Assert.NotEqual("", vm.PrimaryGlyph);
         // The menu drops the two entries that promise a walk this row cannot do, and keeps the ones that work on any
         // row. A greyed item that can never enable is an invitation to the press the row just argued against.

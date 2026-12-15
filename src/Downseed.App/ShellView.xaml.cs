@@ -2274,7 +2274,7 @@ public sealed partial class ShellView : UserControl
         ClearBatchNote();
         // One element says one thing. The counter and the stage sentence were two readings of the same wait, and the
         // walk's mirrors are a diagnostic: they go to the log, not to the line.
-        ScanStatus.Text = string.Format(_text["scan.looking"], _scanSeconds);
+        ScanStatus.Text = string.Format(_text["scan.looking"], _text.SecondsWord(_scanSeconds));
         ScanStatus.Visibility = Visibility.Visible;
         ScanCancel.Visibility = Visibility.Collapsed;
         _scanTicker ??= new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
@@ -2286,7 +2286,7 @@ public sealed partial class ShellView : UserControl
     private void ScanTick(object? sender, object e)
     {
         _scanSeconds++;
-        ScanStatus.Text = string.Format(_text["scan.looking"], _scanSeconds);
+        ScanStatus.Text = string.Format(_text["scan.looking"], _text.SecondsWord(_scanSeconds));
         // The way out arrives with the third second: before that a scan is usually done, and a press that appears and
         // disappears inside a second is a flicker rather than an exit.
         if (_scanSeconds >= 3 && ScanCancel.Visibility != Visibility.Visible)
@@ -2841,9 +2841,9 @@ public sealed partial class ShellView : UserControl
             // fact under it. Handing it two threw a FormatException inside the tick handler, which took the
             // whole process down on the second tick - the crash the bisect was chasing, in one line.
             footer.Text = chosen == 0
-                ? string.Format(_text["series.count"], all.Count) + " · " + _text["series.pickNothing"]
+                ? string.Format(_text["series.count"], _text.EpisodeCount(all.Count)) + " · " + _text["series.pickNothing"]
                 : allTicked
-                    ? string.Format(_text["series.seasonAll"], all.Count) + " · " + second
+                    ? string.Format(_text["series.seasonAll"], _text.EpisodeCount(all.Count)) + " · " + second
                     : string.Format(_text["series.picked"], chosen, all.Count, second);
             // One name write, and only when it changes. The old shape wrote the button's name twice in a
             // single refresh - once the plain line, once with the toggle's words - and every write is an
@@ -5174,7 +5174,7 @@ public sealed partial class ShellView : UserControl
                     DownloadState.Failed => "فشل التحميل",
                     _ => "اكتمل التحميل",
                 },
-                ReasonArabic = state == DownloadState.Failed ? "الخادم رجّع صفحة ويب بدل الملف؛ البايتات محفوظة في التحميلات" : "",
+                ReasonArabic = state == DownloadState.Failed ? "السيرفر بعت صفحة ويب بدل الملف؛ البايتات محفوظة في التحميلات" : "",
                 ReasonCode = state == DownloadState.Failed ? "not_a_file" : "",
                 CanPause = state == DownloadState.Running,
                 CanResume = state is DownloadState.Paused or DownloadState.Failed,
@@ -6801,7 +6801,7 @@ public sealed partial class ShellView : UserControl
 
         _rows.Add(new DownloadRowVm(Make("f1", "مسلسل The Reckoning", "480p", DownloadState.Failed,
             524_288_000, 209_715_200, "failed", "فشل التحميل",
-            "الخادم رجع صفحة ويب بدل الملف", "not_a_file") with { ManualUrl = "https://gate.example/landing/7" }, _text));
+            "السيرفر بعت صفحة ويب بدل الملف", "not_a_file") with { ManualUrl = "https://gate.example/landing/7" }, _text));
         _rows.Add(new DownloadRowVm(Make("f2", "مسلسل Good Daughter", "720p", DownloadState.Queued,
             734_003_200, 0, "queued", "في الانتظار"), _text));
         RefreshEmptyState();
@@ -7322,7 +7322,7 @@ public sealed partial class ShellView : UserControl
         _rows.Add(new DownloadRowVm(P("s8", "مسلسل Good Daughter", "720p", DownloadState.Done, 705_691_648, 705_691_648, 0, "done", "اكتمل التحميل", "", "", "", "مسلسل Good Daughter"), _text));
         _rows.Add(new DownloadRowVm(P("s4", "فيلم 6 ساعات 2026 مترجم", "1080p", DownloadState.Verifying, 3_221_225_472, 3_221_225_472, 0, "verifying", "جارٍ التحقق من الملف", poster), _text));
         _rows.Add(new DownloadRowVm(P("s5", "مسلسل The Reckoning", "480p", DownloadState.Failed, 524_288_000, 209_715_200, 0, "failed", "فشل التحميل", "",
-            "الخادم رجع صفحة ويب بدل الملف", "not_a_file") with { ManualUrl = "https://gate.example/landing/7" }, _text));
+            "السيرفر بعت صفحة ويب بدل الملف", "not_a_file") with { ManualUrl = "https://gate.example/landing/7" }, _text));
         _rows.Add(new DownloadRowVm(P("s6", "فيلم The Social Reckoning 2026 مترجم", "2160p", DownloadState.Done, 6_871_947_674, 6_871_947_674, 0, "done", "اكتمل التحميل", ""), _text));
         _rows.Add(new DownloadRowVm(P("s7", "مسلسل Clayface", "720p", DownloadState.Done, 812_646_400, 812_646_400, 0, "done", "اكتمل التحميل", "",
             "الملف نفسه مش موجود على الجهاز", "file_gone"), _text));

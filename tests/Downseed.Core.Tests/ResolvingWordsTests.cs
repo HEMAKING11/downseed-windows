@@ -13,10 +13,10 @@ public class ResolvingWordsTests
     {
         // Under ten the row says the verb and nothing else: a number counting from one beside a still bar is not
         // more reassuring than no number, and it draws the eye to a download that has not started.
-        Assert.Equal("بندوّر على اللينك…", Resolving.Working(arabic: true, workSeconds: 0));
-        Assert.Equal("بندوّر على اللينك…", Resolving.Working(arabic: true, workSeconds: 9));
-        Assert.Equal("بندوّر على اللينك… 10 ثانية", Resolving.Working(arabic: true, workSeconds: 10));
-        Assert.Equal("بندوّر على اللينك… 19 ثانية", Resolving.Working(arabic: true, workSeconds: 19));
+        Assert.Equal("بندوّر على الرابط…", Resolving.Working(arabic: true, workSeconds: 0));
+        Assert.Equal("بندوّر على الرابط…", Resolving.Working(arabic: true, workSeconds: 9));
+        Assert.Equal("بندوّر على الرابط… 10 ثانية", Resolving.Working(arabic: true, workSeconds: 10));
+        Assert.Equal("بندوّر على الرابط… 19 ثانية", Resolving.Working(arabic: true, workSeconds: 19));
     }
 
     [Fact]
@@ -35,7 +35,7 @@ public class ResolvingWordsTests
         // A server the page did not name is not given a name.
         Assert.Equal("السيرفر 1 من 3", Resolving.ServerMark(arabic: true, index: 1, count: 3, label: ""));
         // And the mark leads the sentence, so the row says which server and what it is doing in one line.
-        Assert.Equal("السيرفر 1 من 3 · بندوّر على اللينك… 12 ثانية",
+        Assert.Equal("السيرفر 1 من 3 · بندوّر على الرابط… 12 ثانية",
             Resolving.Working(arabic: true, workSeconds: 12, server: Resolving.ServerMark(arabic: true, index: 1, count: 3, label: "")));
     }
 
@@ -59,7 +59,7 @@ public class ResolvingWordsTests
     {
         // After the person picks a quality the app is fetching one, not looking for a link: the sentence has to say so.
         var extracting = Resolving.Working(arabic: true, workSeconds: 12, phase: Resolving.Phase.Extracting, phaseSeconds: 12);
-        Assert.StartsWith("بنجهّب اللينك…", extracting);
+        Assert.StartsWith("بنجهّب الرابط…", extracting);
         Assert.DoesNotContain("بندوّر", extracting);
 
         // Twenty seconds of a working scan is not twenty seconds of a stalled extraction: the threshold reads the phase,

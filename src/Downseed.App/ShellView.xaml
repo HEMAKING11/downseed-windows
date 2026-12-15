@@ -169,7 +169,7 @@
             </Grid>
             <!-- The folder is where the files actually go, so it belongs on the screen that lists them. -->
             <Button x:Name="FolderLine" Background="Transparent" BorderThickness="0" Padding="0" HorizontalAlignment="Right" Tag="folderline"
-                    AutomationProperties.Name="افتح فولدر التحميل" Click="FolderLine_Click">
+                    AutomationProperties.Name="افتح مجلد التحميل" Click="FolderLine_Click">
               <StackPanel Orientation="Horizontal" Spacing="4">
                 <FontIcon Glyph="&#xE8B7;" FontSize="16" Foreground="{StaticResource TextMuted}" />
                 <TextBlock x:Name="FolderLineText" FontSize="16" Foreground="{StaticResource TextMuted}" TextTrimming="CharacterEllipsis" MaxWidth="520" FlowDirection="LeftToRight" />
@@ -220,7 +220,7 @@
                 <SolidColorBrush x:Key="SystemControlHighlightAccentBrush" Color="{StaticResource AccentRimColor}" />
               </AutoSuggestBox.Resources>
             </AutoSuggestBox>
-            <Button x:Name="ScanButton" AutomationProperties.Name="فحص الرابط" Grid.Column="1" Height="38" MinWidth="96" CornerRadius="8"
+            <Button x:Name="ScanButton" AutomationProperties.Name="هات الجودات" Grid.Column="1" Height="38" MinWidth="96" CornerRadius="8"
                     Style="{StaticResource PrimaryButton}" Click="ScanButton_Click" />
             <!-- The chevron lists every quality with its size, so one press can carry the recommended one. -->
             <!-- The other qualities are a list of choices, so they are a combo the dialog owns rather than a
@@ -662,7 +662,7 @@
                       <TextBlock x:Name="SettingsFolderLabel" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
                       <TextBlock x:Name="FolderText" FlowDirection="LeftToRight" FontSize="16" Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
-                    <Button x:Name="FolderButton" AutomationProperties.Name="تغيير مكان التحميل" Grid.Column="1" Height="32" CornerRadius="6" VerticalAlignment="Center" Click="FolderButton_Click" />
+                    <Button x:Name="FolderButton" AutomationProperties.Name="تغيير مجلد التحميل" Grid.Column="1" Height="32" CornerRadius="6" VerticalAlignment="Center" Click="FolderButton_Click" />
                   </Grid>
 
                   <Border Height="1" Background="{StaticResource Line}" />
@@ -687,7 +687,7 @@
                       <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <TextBlock x:Name="SettingsQualityLabel" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center" />
-                    <ComboBox AutomationProperties.Name="الجودة التلقائية" x:Name="QualityModeBox" FontSize="16" MinWidth="220" Grid.Column="1" VerticalAlignment="Center" SelectionChanged="QualityMode_Changed" />
+                    <ComboBox AutomationProperties.Name="الجودة الافتراضية" x:Name="QualityModeBox" FontSize="16" MinWidth="220" Grid.Column="1" VerticalAlignment="Center" SelectionChanged="QualityMode_Changed" />
                   </Grid>
 
                   <Border Height="1" Background="{StaticResource Line}" />

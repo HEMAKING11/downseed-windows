@@ -50,9 +50,9 @@ public static class Resolving
         var slow = inPhase >= SlowAt;
         var verb = phase switch
         {
-            Phase.Extracting => arabic ? "بنجهّب اللينك…" : "Getting the link ready…",
+            Phase.Extracting => arabic ? "بنجهّب الرابط…" : "Getting the link ready…",
             Phase.Starting => arabic ? "بيبدأ…" : "Starting…",
-            _ => arabic ? "بندوّر على اللينك…" : "Looking for the link…",
+            _ => arabic ? "بندوّر على الرابط…" : "Looking for the link…",
         };
         var slowVerb = phase switch
         {
