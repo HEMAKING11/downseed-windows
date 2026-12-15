@@ -1,4 +1,4 @@
-using Microsoft.UI.Xaml;
+﻿using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Windows.Graphics;
 
@@ -20,6 +20,19 @@ public sealed partial class MainWindow : Window
         }
 
         Title = "Downseed";
+        // Mica Base: the desktop itself is the window's bottom layer, so the app has depth before a single control is
+        // drawn. Windows 11 22H2 and later; on anything older the system falls back to a solid colour on its own.
+        try
+        {
+            SystemBackdrop = new Microsoft.UI.Composition.SystemBackdrops.MicaBackdrop
+            {
+                Kind = Microsoft.UI.Composition.SystemBackdrops.MicaKind.Base,
+            };
+        }
+        catch (Exception ex)
+        {
+            Diag.Log("mica backdrop unavailable " + ex.GetType().Name);
+        }
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(Shell.TitleBarHost);
         // The icon the shortcut wears and the icon the taskbar shows are two different registrations: the build

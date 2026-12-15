@@ -1,4 +1,4 @@
-using Downseed.Site;
+﻿using Downseed.Site;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
@@ -81,7 +81,8 @@ internal sealed class WebViewChallengeSolver : IChallengeSolver
                         if (!string.Equals(cookie.Name, "cf_clearance", StringComparison.OrdinalIgnoreCase)) continue;
                         // Presence and length only: the value is a credential.
                         _log("challenge: cleared after " + (waited * 500) + "ms, cf_clearance length=" + cookie.Value.Length);
-                        return new ChallengeAnswer("cf_clearance", cookie.Value, userAgent);
+                        return new ChallengeAnswer("cf_clearance", cookie.Value, userAgent,
+                            Uri.TryCreate(url, UriKind.Absolute, out var host) ? host.Host : "");
                     }
                 }
                 catch (Exception ex)

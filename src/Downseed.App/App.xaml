@@ -55,7 +55,26 @@
         </ResourceDictionary>
       </ResourceDictionary.ThemeDictionaries>
 
-      <SolidColorBrush x:Key="AppBackground" Color="#0B0C0F" />
+      <!-- The premium material, from the mobile language the person already likes, translated to a desktop surface:
+           a near-black base with light painted on it, glass fills that go from 14% white at the top to 5% at the
+           bottom, and a hairline edge that is lit at one end. -->
+      <SolidColorBrush x:Key="AppBackground" Color="#0D0B14" />
+      <LinearGradientBrush x:Key="GlassFill" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#24FFFFFF" Offset="0" />
+        <GradientStop Color="#0DFFFFFF" Offset="1" />
+      </LinearGradientBrush>
+      <LinearGradientBrush x:Key="GlassEdge" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Color="#40FFFFFF" Offset="0" />
+        <GradientStop Color="#0AFFFFFF" Offset="1" />
+      </LinearGradientBrush>
+      <LinearGradientBrush x:Key="RedPill" StartPoint="0,0" EndPoint="1,0">
+        <GradientStop Color="#E0544B" Offset="0" />
+        <GradientStop Color="#A82E36" Offset="1" />
+      </LinearGradientBrush>
+      <LinearGradientBrush x:Key="GlassTopEdge" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#2EFFFFFF" Offset="0" />
+        <GradientStop Color="#00FFFFFF" Offset="1" />
+      </LinearGradientBrush>
       <SolidColorBrush x:Key="SidebarBackground" Color="#101216" />
       <SolidColorBrush x:Key="Surface" Color="#14161B" />
       <SolidColorBrush x:Key="SurfaceHover" Color="#191C22" />

@@ -526,22 +526,90 @@ public sealed partial class ShellView : UserControl
     }
 
     /// <summary>
+    /// The home's own panel is live, not a photograph taken when the person arrived: it is rebuilt on the same tick
+    /// that repaints the shell's queue line, so the two cannot say different things about the same queue. Only while the
+    /// home is the page showing - there is nothing to repaint otherwise.
+    /// </summary>
+    private void RefreshHomePanel()
+    {
+        if (_dest != "home" || FilmsPage.Visibility != Visibility.Visible) return;
+        if (!_browseScreens.TryGetValue("home", out var screen)) return;
+        screen.View.SetHeader(HomeHeader.Build(
+            _text,
+            screen.Pane.Rows,
+            _rows.ToList(),
+            QueueMath.Of(_rows.Select(r => r.Row)),
+            target => _ = OpenBrowseCardAsync(target),
+            () => ShowPage("downloads"),
+            screen.View.LoadPosterInto)?.Root);
+    }
+
+    /// <summary>
     /// Rebuilds the groups from the rows, keeping the list's own order rule: a group takes the position of its first
     /// member, so a series does not jump to the top when its second episode starts.
     /// </summary>
     private void RebuildGroups()
     {
-        _groups.Clear();
-        foreach (var group in QueueGrouping.Of(_rows)) _groups.Add(new GroupHeaderVm(group, _text));
+        // Incremental on purpose: clearing an observable source raises a Reset, and a ListView that gets a Reset throws
+        // away every container, drops the selection and returns the scroll to the top. Starting a thirty-episode batch
+        // did that thirty times, so the first seconds of a batch were a list snapping back while it filled.
+        var wanted = QueueGrouping.Of(_rows);
+        var byKey = new Dictionary<string, GroupHeaderVm>(StringComparer.Ordinal);
+        foreach (var header in _groups) byKey[header.Group.Key] = header;
+
+        var selectedId = (RowsList.SelectedItem as DownloadRowVm)?.Id;
+
+        // Out with the groups that are gone.
+        for (var i = _groups.Count - 1; i >= 0; i--)
+        {
+            if (wanted.Any(g => string.Equals(g.Key, _groups[i].Group.Key, StringComparison.Ordinal))) continue;
+            byKey.Remove(_groups[i].Group.Key);
+            _groups.RemoveAt(i);
+        }
+
+        // In place where the group is the same group, added where it is new, and in the order the rows arrived.
+        for (var i = 0; i < wanted.Count; i++)
+        {
+            var group = wanted[i];
+            if (byKey.TryGetValue(group.Key, out var existing))
+            {
+                existing.SetGroup(group);
+                var at = _groups.IndexOf(existing);
+                if (at >= 0 && at != i && i < _groups.Count) _groups.Move(at, i);
+                continue;
+            }
+            _groups.Insert(Math.Min(i, _groups.Count), new GroupHeaderVm(group, _text));
+        }
+
+        // The selection is a row, not a position: it is put back by id after the membership changed.
+        if (selectedId is not null && RowsList.SelectedItem is null)
+        {
+            var again = _rows.FirstOrDefault(r => r.Id == selectedId);
+            if (again is not null) RowsList.SelectedItem = again;
+        }
     }
 
     /// <summary>The one control a group carries: it acts on every member of that group and nothing else.</summary>
     private async void GroupControl_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not FrameworkElement element || element.DataContext is not GroupHeaderVm header) return;
-        var action = header.ControlAction;
-        // Copied first: each press changes the rows, and a group's member list is rebuilt from them.
-        foreach (var member in header.Members.ToList()) await RunActionAsync(member, action);
+        // The card's one control is the queue's control scoped to this group: the same engine call, the same rules about
+        // what may be paused, and the same sentence naming the row it left alone. It used to press each member on its
+        // own, which paused a verifying episode at 100% - bytes there, file never renamed - and said nothing when a
+        // member could not be touched.
+        var ids = header.Members.Select(m => m.Id).ToList();
+        if (header.ControlAction == "pause")
+        {
+            var paused = await _engine.PauseRowsAsync(ids);
+            Diag.Log("group: pause affected=" + paused.Affected + " skipped=" + paused.Skipped);
+            ReportBulk(paused, "bulk.paused", "bulk.pausedSkipped");
+        }
+        else
+        {
+            var resumed = await _engine.ResumeRowsAsync(ids);
+            Diag.Log("group: resume affected=" + resumed.Affected + " skipped=" + resumed.Skipped);
+            ReportBulk(resumed, "bulk.resumed", "bulk.resumedSkipped");
+        }
         RebuildGroups();
     }
 
@@ -634,6 +702,7 @@ public sealed partial class ShellView : UserControl
 
         PaintFreeSpace();
         UpdateBulkActions();
+        RefreshHomePanel();
 
         // The queue's two facts on the sidebar: how many rows are waiting, and whether one is moving now.
         var waiting = _rows.Count;

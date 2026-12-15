@@ -54,7 +54,7 @@ public static class PageFetching
             ct.ThrowIfCancellationRequested();
             // An answer already earned this session is carried on every fetch, not just the one that asked for it: a
             // transport made after the check was cleared would otherwise start the whole thing again.
-            if (ChallengeSession.Current is { } held)
+            if (ChallengeSession.For(url) is { } held)
             {
                 try { http.SetUserAgent(held.UserAgent); }
                 catch (NotSupportedException) { }

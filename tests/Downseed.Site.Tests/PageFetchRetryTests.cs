@@ -171,7 +171,7 @@ public class ChallengeSessionFetchTests
     public async Task AChallengeIsAnsweredOnceAndTheRetryCarriesWhatTheBrowserGot()
     {
         var http = new Scripted(Scripted.Challenge(), Scripted.Page());
-        var solver = new Solver(new ChallengeAnswer("cf_clearance", "a-value-that-is-never-logged", "Mozilla/5.0 (browser)"));
+        var solver = new Solver(new ChallengeAnswer("cf_clearance", "a-value-that-is-never-logged", "Mozilla/5.0 (browser)", "myseed.tv"));
         ChallengeSession.Use(solver);
         try
         {
@@ -214,7 +214,7 @@ public class ChallengeSessionFetchTests
     public async Task APageThatArrivesNormallyNeverStartsABrowser()
     {
         var http = new Scripted(Scripted.Page());
-        var solver = new Solver(new ChallengeAnswer("cf_clearance", "value", "agent"));
+        var solver = new Solver(new ChallengeAnswer("cf_clearance", "value", "agent", "myseed.tv"));
         ChallengeSession.Use(solver);
         try
         {
@@ -257,5 +257,95 @@ public class ChallengeItselfTests
         Assert.True(Fetcher.IsChallengeItself(Answer(403, new Dictionary<string, string> { ["cf-mitigated"] = "challenge" })));
         Assert.True(Fetcher.IsChallengeItself(Answer(200, new Dictionary<string, string>(), "<html><script>window._cf_chl_opt={}</script></html>")));
         Assert.True(Fetcher.IsChallengeItself(Answer(403, new Dictionary<string, string>(), "<html><body>Just a moment...</body></html>")));
+    }
+}
+
+
+/// <summary>
+/// The session under concurrency, which is how the scan actually asks: four pages at once. One solve for all of them,
+/// a failure never replaces an answer that was earned, and a clearance belongs to the host that issued it.
+/// </summary>
+public class ChallengeSessionConcurrencyTests
+{
+    private sealed class SlowSolver : IChallengeSolver
+    {
+        private readonly ChallengeAnswer? _answer;
+        public SlowSolver(ChallengeAnswer? answer) => _answer = answer;
+        public int Asked { get; private set; }
+        public async Task<ChallengeAnswer?> SolveAsync(string url, CancellationToken ct)
+        {
+            Asked++;
+            await Task.Delay(150, ct);
+            return _answer;
+        }
+    }
+
+    [Fact]
+    public async Task FourCallersAtOnceShareOneSolve()
+    {
+        var solver = new SlowSolver(new ChallengeAnswer("cf_clearance", "value", "agent", "myseed.tv"));
+        ChallengeSession.Use(solver);
+        try
+        {
+            var answers = await Task.WhenAll(Enumerable.Range(0, 4)
+                .Select(_ => ChallengeSession.SolveAsync("https://myseed.tv/movies/", CancellationToken.None)));
+
+            Assert.Equal(1, solver.Asked);
+            Assert.All(answers, a => Assert.NotNull(a));
+        }
+        finally
+        {
+            ChallengeSession.Use(null);
+        }
+    }
+
+    private sealed class FlakySolver : IChallengeSolver
+    {
+        private readonly ChallengeAnswer _answer;
+        private int _calls;
+        public FlakySolver(ChallengeAnswer answer) => _answer = answer;
+        public async Task<ChallengeAnswer?> SolveAsync(string url, CancellationToken ct)
+        {
+            await Task.Delay(50, ct);
+            return _calls++ == 0 ? _answer : null;
+        }
+    }
+
+    [Fact]
+    public async Task AFailureDoesNotReplaceAnAnswerThatWasEarned()
+    {
+        var solver = new FlakySolver(new ChallengeAnswer("cf_clearance", "good", "agent", "myseed.tv"));
+        ChallengeSession.Use(solver);
+        try
+        {
+            Assert.NotNull(await ChallengeSession.SolveAsync("https://myseed.tv/movies/", CancellationToken.None));
+
+            // A second host has no answer of its own, so the solver is asked again - and this time it fails.
+            Assert.Null(await ChallengeSession.SolveAsync("https://other.example/page/", CancellationToken.None));
+
+            // The clearance earned for the first host is still there, and still only for that host.
+            Assert.NotNull(ChallengeSession.For("https://myseed.tv/series/"));
+            Assert.Null(ChallengeSession.For("https://other.example/page/"));
+        }
+        finally
+        {
+            ChallengeSession.Use(null);
+        }
+    }
+
+    [Fact]
+    public async Task AClearanceIsNotHandedToAnotherHost()
+    {
+        ChallengeSession.Use(new SlowSolver(new ChallengeAnswer("cf_clearance", "value", "agent", "myseed.tv")));
+        try
+        {
+            await ChallengeSession.SolveAsync("https://myseed.tv/movies/", CancellationToken.None);
+            Assert.NotNull(ChallengeSession.For("https://myseed.tv/series/"));
+            Assert.Null(ChallengeSession.For("https://cdn.example/other.mp4"));
+        }
+        finally
+        {
+            ChallengeSession.Use(null);
+        }
     }
 }

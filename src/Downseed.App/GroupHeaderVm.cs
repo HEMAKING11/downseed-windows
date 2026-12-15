@@ -30,7 +30,17 @@ internal sealed class GroupHeaderVm : INotifyPropertyChanged
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
-    public DownloadGroup Group { get; }
+    public DownloadGroup Group { get; private set; }
+
+    /// <summary>
+    /// Takes a freshly computed group in place. The header object stays the same, so the list is not rebuilt and the
+    /// person's scroll position and selection survive a row being added to the series they are watching.
+    /// </summary>
+    public void SetGroup(DownloadGroup group)
+    {
+        Group = group;
+        Refresh();
+    }
 
     /// <summary>The group's members, which is what the list shows under this header.</summary>
     public IReadOnlyList<DownloadRowVm> Members => Group.Members;
