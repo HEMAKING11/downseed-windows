@@ -5415,6 +5415,11 @@ public sealed partial class ShellView : UserControl
                 // measurement nobody can read is not a measurement.
                 File.AppendAllText(Path.Combine(dir, "shots-notes.txt"), homeView.DescribeStripWidths() + Environment.NewLine);
                 Diag.Log("shots: " + homeView.DescribeStripWidths());
+                // The picture work, in seconds and processor time: the app keeps fetching and decoding posters for a while
+                // after it opens, and this is the line that says how long and how much rather than how it felt.
+                var posterLine = Downseed.App.PosterLoader.Describe();
+                File.AppendAllText(Path.Combine(dir, "shots-notes.txt"), posterLine + Environment.NewLine);
+                Diag.Log("shots: " + posterLine);
                 // The same picture, asked for twice in the same run by two clients: the one the pages use and the one
                 // the pictures use. If the page client gets it and the picture client does not, the difference is in
                 // the clients; if neither gets it, the host or the network is refusing pictures and the app is not.

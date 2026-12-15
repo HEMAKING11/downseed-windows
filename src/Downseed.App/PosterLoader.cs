@@ -72,6 +72,38 @@ public static class PosterLoader
     // Bounded, because an unbounded one is a leak with a friendly name: every poster the app has ever drawn stayed in
     // memory for the life of the process. The cap is generous for a screen (two pages of cards) and small enough that a
     // long session cannot grow it.
+    // Counters, so the picture work can be described in seconds and processor time instead of felt. Main's report:
+    // the app keeps fetching and decoding posters for about a minute after it opens, at roughly three hundred and forty
+    // per cent of one core. These numbers either confirm that or refute it, and either way they are what the next change
+    // is judged against.
+    private static int _fetches, _decodes, _fails;
+    private static long _decodeMs, _pngBytes;
+    private static long _firstAt, _lastAt, _cpuAtFirst, _cpuAtLast;
+
+    /// <summary>One line about the picture work: how much of it, over how long, and what it cost in processor time.</summary>
+    public static string Describe()
+    {
+        var window = _firstAt == 0 || _lastAt < _firstAt ? 0 : (_lastAt - _firstAt) / 1000.0;
+        var cpu = _cpuAtFirst == 0 || _cpuAtLast < _cpuAtFirst ? 0 : (_cpuAtLast - _cpuAtFirst) / 10_000.0;
+        return "posters: fetches=" + Volatile.Read(ref _fetches)
+               + " decodes=" + Volatile.Read(ref _decodes)
+               + " fails=" + Volatile.Read(ref _fails)
+               + " decodeMs=" + Volatile.Read(ref _decodeMs)
+               + " pngMB=" + Math.Round(Volatile.Read(ref _pngBytes) / 1048576.0, 1)
+               + " windowS=" + Math.Round(window, 1)
+               + " cpuMsInWindow=" + Math.Round(cpu)
+               + " cpuShare=" + (window > 0 ? Math.Round(cpu / (window * 1000.0) * 100, 1) + "%" : "-");
+    }
+
+    private static void Mark()
+    {
+        var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        if (Interlocked.CompareExchange(ref _firstAt, now, 0) == 0)
+            _cpuAtFirst = System.Diagnostics.Process.GetCurrentProcess().TotalProcessorTime.Ticks;
+        Volatile.Write(ref _lastAt, now);
+        _cpuAtLast = System.Diagnostics.Process.GetCurrentProcess().TotalProcessorTime.Ticks;
+    }
+
     private const int CacheLimit = 160;
     private static readonly Dictionary<string, byte[]?> Cache = new(StringComparer.Ordinal);
     private static readonly Queue<string> CacheOrder = new();
@@ -102,14 +134,18 @@ public static class PosterLoader
             }
             catch (Exception ex)
             {
+                Interlocked.Increment(ref _fails);
                 Diag.Log("poster: fetch failed " + ex.GetType().Name + CauseOf(ex) + " at=" + EndpointOf(url)
                          + " host=" + HostOf(url) + " ms=" + clock.ElapsedMilliseconds);
                 Remember(url, null);
                 return null;
             }
+            Interlocked.Increment(ref _fetches);
+            Mark();
             Diag.Log("poster: fetch ok bytes=" + bytes.Length + " ms=" + clock.ElapsedMilliseconds);
 
             byte[] png;
+            var decodeClock = System.Diagnostics.Stopwatch.StartNew();
             try
             {
                 using var image = Image.Load(bytes);
@@ -124,6 +160,11 @@ public static class PosterLoader
                 return null;
             }
 
+            decodeClock.Stop();
+            Interlocked.Increment(ref _decodes);
+            Interlocked.Add(ref _decodeMs, decodeClock.ElapsedMilliseconds);
+            Interlocked.Add(ref _pngBytes, png.Length);
+            Mark();
             Diag.Log("poster: decode ok png=" + png.Length + " ms=" + clock.ElapsedMilliseconds);
             Remember(url, png);
             return png;
