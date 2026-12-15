@@ -208,6 +208,20 @@ public sealed partial class ShellView : UserControl
         }
 
 #if DOWNSEED_SHOTS
+        if (App.ScrollPerfDir is { Length: > 0 } perfDir)
+        {
+            try
+            {
+                await ScrollPerfAsync(perfDir);
+            }
+            catch (Exception ex)
+            {
+                File.AppendAllText(Path.Combine(perfDir, "scroll-perf.txt"), "scroll perf failed " + ex.GetType().Name + " " + ex.Message + Environment.NewLine);
+            }
+            Application.Current.Exit();
+            return;
+        }
+
         if (App.ChallengeProbeDir is { Length: > 0 } probeDir)
         {
             // The experiment, and nothing around it: the app stays open just long enough to answer one question.
@@ -4867,6 +4881,112 @@ public sealed partial class ShellView : UserControl
     /// the top of the page: the hero and at least one whole row of cards have to be in the frame without a scroll, and
     /// the size that shows them is the size to photograph.
     /// </summary>
+    /// <summary>
+    /// The scroll measurement the visual language asks for: sixty rows in the list, three seconds of scrolling, and the
+    /// frame times that came out. It is the number a premium layer has to leave alone, and the only way to know is to
+    /// take it before and after on the same runner with the same rows.
+    ///
+    /// Frames are read from CompositionTarget.Rendering, which fires once per composed frame: the gap between two
+    /// ticks is a frame, and a gap over 16.7ms is a frame the person felt.
+    /// </summary>
+    private async Task ScrollPerfAsync(string dir)
+    {
+        Directory.CreateDirectory(dir);
+        var report = Path.Combine(dir, "scroll-perf.txt");
+        var lines = new List<string>();
+        void Note(string line)
+        {
+            lines.Add(line);
+            File.WriteAllLines(report, lines);
+            Diag.Log("scrollperf: " + line);
+        }
+
+        SizeWindow();
+        await Task.Delay(500);
+        Root.Width = 1366;
+        Root.Height = 768;
+
+        // Sixty rows, real-looking, all the same shape: the measurement is about the list, not about the states.
+        var folder = _settings.Folder;
+        for (var i = 0; i < 60; i++)
+        {
+            var total = 400_000_000L + (i * 7_000_000L);
+            var done = total * (i % 9) / 10;
+            _rows.Add(new DownloadRowVm(new DownloadRow
+            {
+                Id = "perf" + i.ToString("00", System.Globalization.CultureInfo.InvariantCulture),
+                Title = _text["downloads.title"] + " " + (i + 1).ToString("00", System.Globalization.CultureInfo.InvariantCulture),
+                Quality = "1080p",
+                State = i % 3 == 0 ? DownloadState.Running : DownloadState.Queued,
+                TotalBytes = total,
+                BytesDone = done,
+                SizeKnown = true,
+                Progress = (double)done / total,
+                BytesPerSecond = i % 3 == 0 ? 9_000_000 : 0,
+                StatusKey = i % 3 == 0 ? "downloading" : "queued",
+                StatusLine = "",
+                Folder = folder,
+                FinalPath = Path.Combine(folder, "file" + i + ".mp4"),
+            }, _text));
+        }
+        ShowPage("downloads");
+        await Task.Delay(1500);
+
+        var scroll = FindScroll(RowsList);
+        if (scroll is null)
+        {
+            Note("no scroll viewer inside the list, so there is nothing to measure");
+            return;
+        }
+        Note("rows=" + _rows.Count + " viewport=" + (int)scroll.ViewportHeight + " extent=" + (int)scroll.ExtentHeight);
+
+        var stamps = new List<double>();
+        var last = 0.0;
+        void OnRendering(object? sender, object e)
+        {
+            var now = (double)Environment.TickCount64;
+            if (last > 0) stamps.Add(now - last);
+            last = now;
+        }
+
+        Microsoft.UI.Xaml.Media.CompositionTarget.Rendering += OnRendering;
+        var step = scroll.ScrollableHeight / 90.0;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        for (var i = 1; i <= 90; i++)
+        {
+            scroll.ChangeView(null, step * i, null, true);
+            await Task.Delay(33);
+        }
+        Microsoft.UI.Xaml.Media.CompositionTarget.Rendering -= OnRendering;
+        clock.Stop();
+
+        if (stamps.Count == 0)
+        {
+            Note("no frames were observed");
+            return;
+        }
+        stamps.Sort();
+        double At(double q) => stamps[Math.Min(stamps.Count - 1, (int)(stamps.Count * q))];
+        var total = stamps.Sum();
+        Note("frames=" + stamps.Count + " over=" + clock.ElapsedMilliseconds + "ms"
+             + " avgFrameMs=" + Math.Round(total / stamps.Count, 2)
+             + " fps=" + Math.Round(1000.0 / (total / stamps.Count), 1));
+        Note("median=" + Math.Round(At(0.5), 2) + "ms p95=" + Math.Round(At(0.95), 2) + "ms worst=" + Math.Round(stamps[^1], 2) + "ms");
+        Note("frames over 16.7ms=" + stamps.Count(v => v > 16.7) + " over 33ms=" + stamps.Count(v => v > 33.3));
+    }
+
+    private static ScrollViewer? FindScroll(DependencyObject root)
+    {
+        var count = VisualTreeHelper.GetChildrenCount(root);
+        for (var i = 0; i < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is ScrollViewer found) return found;
+            if (FindScroll(child) is { } deeper) return deeper;
+        }
+        return null;
+    }
+
     private async Task FilmHomeAsync(string dir)
     {
         Directory.CreateDirectory(dir);

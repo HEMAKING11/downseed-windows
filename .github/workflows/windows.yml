@@ -491,6 +491,29 @@ jobs:
           $probe = & ffprobe -v error -count_frames -select_streams v:0 -show_entries stream=nb_read_frames,duration,width,height -of csv=p=0 $mp4 2>$null
           Write-Host ("chips film: {0} bytes, {1}" -f (Get-Item $mp4).Length, $probe)
 
+      - name: Scroll frame timing on the downloads list
+        # The number the premium layer has to leave alone: sixty rows, three seconds of scrolling, the frame times that
+        # came out. Taken before and after the same change on the same runner, which is the only comparison worth
+        # anything on a hosted machine.
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:GITHUB_WORKSPACE 'shots\scrollperf'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $env:DOWNSEED_DIAG = $dir
+          $exe = (Resolve-Path publish\Downseed.exe).Path
+          $p = Start-Process -FilePath $exe -ArgumentList @('--scroll-perf', $dir, '--lang', 'ar') -PassThru
+          if (-not $p.WaitForExit(180000)) { $p.Kill(); Write-Host 'the scroll measurement was killed at 180s' }
+          $report = Join-Path $dir 'scroll-perf.txt'
+          if (Test-Path $report) { Get-Content $report | Write-Host } else { Write-Host 'scroll perf: no report written' }
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: scroll-perf
+          path: |
+            shots/scrollperf/scroll-perf.txt
+
       - name: The grouped downloads list, as a proposal
         # A still for a decision, not a screen: the grouping is not wired, and the notes file says so.
         continue-on-error: true
