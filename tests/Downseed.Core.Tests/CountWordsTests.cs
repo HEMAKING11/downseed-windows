@@ -59,3 +59,50 @@ public class CountWordsTests
         Assert.EndsWith("/s", En.ActiveCount(2, 12_600_000));
     }
 }
+
+/// <summary>
+/// The finished season's receipt, and the episode count inside it: Arabic takes four shapes for a counted noun, and the
+/// header said «12 من 12» over a full bar instead of saying what the season produced.
+/// </summary>
+public class SeasonReceiptTests
+{
+    private static readonly Text Ar = new(UiLanguage.Arabic);
+    private static readonly Text En = new(UiLanguage.English);
+
+    [Theory]
+    [InlineData(1, "حلقة واحدة")]
+    [InlineData(2, "حلقتين")]
+    [InlineData(3, "3 حلقات")]
+    [InlineData(10, "10 حلقات")]
+    [InlineData(11, "11 حلقة")]
+    [InlineData(30, "30 حلقة")]
+    public void ArabicEpisodeCountsTakeTheRightForm(int count, string phrase)
+        => Assert.Equal(phrase, Ar.EpisodeCount(count));
+
+    [Fact]
+    public void TheReceiptSaysWhatTheSeasonProduced()
+    {
+        var line = Ar.SeasonReceipt(30, 42L * 1024 * 1024 * 1024);
+        Assert.StartsWith("خلص الموسم", line);
+        Assert.Contains("30 حلقة", line);
+        Assert.Contains("GB", line);
+        // The reading it replaced: a count of finished rows over the group's own bar.
+        Assert.DoesNotContain("من", line);
+    }
+
+    [Fact]
+    public void TheReceiptInEnglish()
+    {
+        var line = En.SeasonReceipt(2, 1024L * 1024 * 1024);
+        Assert.StartsWith("Season finished", line);
+        Assert.Contains("2 episodes", line);
+        Assert.Contains("GB", line);
+    }
+
+    [Fact]
+    public void AReceiptWithNoKnownSizeSaysOnlyTheEpisodes()
+    {
+        var line = Ar.SeasonReceipt(12, 0);
+        Assert.Equal("خلص الموسم · 12 حلقة", line);
+    }
+}

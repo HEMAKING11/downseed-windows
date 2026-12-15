@@ -65,6 +65,23 @@ public sealed class DownloadGroup
 
     public long SpeedBytesPerSecond => (long)Members.Sum(m => m.Row.BytesPerSecond);
 
+    /// <summary>How many rows the group holds: what a finished season counts as its episodes.</summary>
+    public int Count => Members.Count;
+
+    /// <summary>
+    /// The size of the whole group when every member knows its own, and zero when one of them does not: a total that
+    /// leaves out the episode nobody has sized yet is a smaller number than the truth, and the header prints it as the
+    /// season's own size.
+    /// </summary>
+    public long BytesTotal => Members.All(m => SizeOf(m) > 0) ? Members.Sum(SizeOf) : 0;
+
+    /// <summary>
+    /// Every member is on disk. A group of one is never a finished season - the row is its own card and says it is
+    /// done - so this is false below two members, which is also what keeps a single finished film from turning its
+    /// header into a receipt it does not have.
+    /// </summary>
+    public bool IsComplete => Members.Count > 1 && Members.All(m => m.Row.State is DownloadState.Done);
+
     public int Active => Members.Count(m => m.IsActive);
 
     public int Waiting => Members.Count(m => m.Row.State is DownloadState.Queued or DownloadState.Retrying);

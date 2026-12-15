@@ -91,6 +91,36 @@ public sealed partial class Text
     /// <summary>The same line as one string: the name a screen reader reads, built from the pieces it draws.</summary>
     public string QueueLine(QueueTotals t) => string.Join(" · ", QueuePieces(t).Select(p => p.Text));
 
+    /// <summary>
+    /// The downloads screen's title is the queue's own state, not the page's name: the sidebar already says which page
+    /// this is, and a title that repeats it is one of two lines saying the same thing.
+    /// </summary>
+    public string QueueTitle(int done, int total) => total <= 0
+        ? DownloadCount(0)
+        : done > 0
+            ? done.ToString(CultureInfo.InvariantCulture) + (IsArabic ? " من " : " of ") + total.ToString(CultureInfo.InvariantCulture)
+            : DownloadCount(total);
+
+    /// <summary>
+    /// A season that has finished is a receipt, not a reading. The header said «12 من 12» over a full bar, which is a
+    /// progress reading for something that already happened; this says what the season produced - how many episodes,
+    /// how much disk - in the same line's shape, with the same separators.
+    /// </summary>
+    public string SeasonReceipt(int episodes, long bytes) => IsArabic
+        ? "خلص الموسم · " + EpisodeCount(episodes) + (bytes > 0 ? " · " + Fmt.Size(bytes, Language) : "")
+        : "Season finished · " + EpisodeCount(episodes) + (bytes > 0 ? " · " + Fmt.Size(bytes, Language) : "");
+
+    /// <summary>Episodes, in the form the number takes: two is a dual, and from eleven the noun goes singular.</summary>
+    public string EpisodeCount(int count) => IsArabic
+        ? count switch
+        {
+            1 => "حلقة واحدة",
+            2 => "حلقتين",
+            <= 10 => count.ToString(CultureInfo.InvariantCulture) + " حلقات",
+            _ => count.ToString(CultureInfo.InvariantCulture) + " حلقة",
+        }
+        : count == 1 ? "1 episode" : count.ToString(CultureInfo.InvariantCulture) + " episodes";
+
     public string ActiveCount(int count, long bytesPerSecond)
     {
         var rate = bytesPerSecond > 0 ? " · " + Fmt.Speed(bytesPerSecond, Language) : "";
@@ -132,7 +162,6 @@ public sealed partial class Text
         "browse.back" => "رجوع للتحميلات",
         "browse.more" => "المزيد",
         "browse.morePages" => "هات صفحات أكتر",
-        "settings.connectionsNote" => "ده رقم البداية: بيرتفع لو التحميل بقى أسرع بيه، وينزل لو مفيش فرق.",
         "row.connectionsNow" => "دلوقتي: {0}",
         "search.placeholder" => "دوّر على فيلم أو مسلسل",
         "search.prompt" => "اكتب اسم فيلم أو مسلسل وابدأ البحث.",
@@ -182,9 +211,8 @@ public sealed partial class Text
         "series.downloadCount" => "نزّل {0}",
         "series.again" => "نزّله تاني",
         "series.loadingSeason" => "بيجيب حلقات الموسم…",
-        "series.fetching" => "بيجيب حلقات الموسم… {0} ثانية",
+        "scan.looking" => "بيدوّر على لينك شغال… {0} ثانية",
         "scan.cancel" => "إلغاء",
-        "scan.stage" => "سيرفر {0} من {1}: {2}",
         "series.needQuality" => "اختار الجودة الأول",
         "series.retry" => "جرّب تاني",
         "series.namedOnly" => "الموقع بيسمّي الموسم ده بس؛ باقي المواسم على صفحة المسلسل.",
@@ -199,26 +227,23 @@ public sealed partial class Text
         "summary.active" => "{0} شغال · {1}/s",
         "summary.downloads" => "{0} تحميلات",
         "summary.oneDownload" => "تحميل واحد",
-        "sidebar.free" => "مساحة فاضية {0}",
         "sidebar.tagline" => "تحميل من ماي سيد",
         "row.deleteAsk" => "تمسح الملف من الجهاز كمان؟",
 
         "folder.open" => "افتح فولدر التحميل",
         "quality.more" => "باقي الجودات",
         "downloads.subtitle" => "كل تحميل بينزل في فولدره جوه فولدر التحميل.",
-        "downloads.empty.title" => "مفيش تحميلات لسه",
+        "downloads.empty.title" => "الصق رابط الحلقة أو الفيلم فوق",
         "files.title" => "المكتبة",
         "files.empty.title" => "مفيش ملفات محفوظة",
         "files.empty.body" => "كل تحميل يخلص هتلاقيه هنا، تفتحه أو تفتح مكانه.",
         "files.open" => "افتح الملف",
         "files.openFolder" => "افتح المكان",
         "files.copyPath" => "انسخ المسار",
-        "downloads.empty.body" => "الصق رابط الحلقة أو الفيلم فوق، اختار الجودة، والتحميل يبدأ.",
         "paste.placeholder" => "الصق رابط الحلقة أو الفيلم",
         "paste.scan" => "هات الجودات",
         "paste.scanning" => "بيفحص الرابط...",
         "paste.field" => "رابط الحلقة أو الفيلم",
-        "paste.paste" => "لصق من الحافظة",
         "paste.invalid" => "الرابط مش من الموقع. الصق رابط صفحة الحلقة أو الفيلم.",
         "series.title" => "اختار الحلقة",
         "series.download" => "نزّل الحلقة",
@@ -312,7 +337,6 @@ public sealed partial class Text
         "settings.folder" => "مكان التحميل",
         "settings.folder.change" => "تغيير",
         "settings.language" => "اللغة",
-        "settings.connections" => "عدد الاتصالات للملف الواحد",
         "settings.filesAtOnce" => "عدد الملفات في نفس الوقت",
         "settings.qualityMode" => "الجودة لما تدوس مرة واحدة",
         "settings.quality.highest" => "أعلى جودة متاحة",
@@ -528,7 +552,6 @@ public sealed partial class Text
         "browse.back" => "Back to downloads",
         "browse.more" => "More",
         "browse.morePages" => "Load more pages",
-        "settings.connectionsNote" => "This is where it starts: it goes up when more connections make the download faster, down when they make no difference.",
         "row.connectionsNow" => "now: {0}",
         "search.placeholder" => "Search a film or a series",
         "search.prompt" => "Type a film or a series and start the search.",
@@ -576,9 +599,8 @@ public sealed partial class Text
         "series.downloadCount" => "Download {0}",
         "series.again" => "Download again",
         "series.loadingSeason" => "Fetching this season's episodes…",
-        "series.fetching" => "Fetching this season's episodes… {0}s",
+        "scan.looking" => "Looking for a working link… {0}s",
         "scan.cancel" => "Cancel",
-        "scan.stage" => "Server {0} of {1}: {2}",
         "series.needQuality" => "choose the quality first",
         "series.retry" => "Try again",
         "series.namedOnly" => "The site names only this season; the rest are on the series page.",
@@ -605,26 +627,23 @@ public sealed partial class Text
         "summary.active" => "{0} active · {1}/s",
         "summary.downloads" => "{0} downloads",
         "summary.oneDownload" => "1 download",
-        "sidebar.free" => "{0} free",
         "sidebar.tagline" => "MySeed downloads",
         "row.deleteAsk" => "Delete the file from disk as well?",
 
         "folder.open" => "Open the download folder",
         "quality.more" => "Other qualities",
         "downloads.subtitle" => "Each download lands in its own folder inside your downloads folder.",
-        "downloads.empty.title" => "Nothing downloading yet",
+        "downloads.empty.title" => "Paste an episode or movie link above",
         "files.title" => "Library",
         "files.empty.title" => "No saved files yet",
         "files.empty.body" => "Every download that finishes shows up here, ready to open or to reveal.",
         "files.open" => "Open file",
         "files.openFolder" => "Open folder",
         "files.copyPath" => "Copy path",
-        "downloads.empty.body" => "Paste an episode or movie link above, pick a quality, and the download starts.",
         "paste.placeholder" => "Paste an episode or movie link",
         "paste.scan" => "Get qualities",
         "paste.scanning" => "Checking the link...",
         "paste.field" => "Episode or movie link",
-        "paste.paste" => "Paste from clipboard",
         "paste.invalid" => "That is not a link from the site. Paste the episode or movie page link.",
         "quality.title" => "Pick a quality",
         "quality.subtitle" => "Qualities found on the page:",
@@ -705,7 +724,6 @@ public sealed partial class Text
         "settings.folder" => "Download folder",
         "settings.folder.change" => "Change",
         "settings.language" => "Language",
-        "settings.connections" => "Connections per file",
         "settings.filesAtOnce" => "Files at once",
         "settings.qualityMode" => "Quality for a one-press download",
         "settings.quality.highest" => "Highest available",

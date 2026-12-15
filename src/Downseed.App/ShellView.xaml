@@ -113,12 +113,6 @@
               </StackPanel>
             </Button>
             <Border Height="1" Background="{StaticResource Line}" Margin="0,6,0,6" />
-            <!-- The free space is a word and a value, and the value is its own element pinned left to right: in
-                 one string an Arabic paragraph put the unit on the far side of the number («GB 24.7»). -->
-            <StackPanel x:Name="SidebarStatsRow" Orientation="Horizontal" Spacing="4">
-              <TextBlock x:Name="SidebarStatsWord" FontSize="16" Foreground="{StaticResource TextMuted}" />
-              <TextBlock x:Name="SidebarStatsValue" FontSize="16" Foreground="{StaticResource TextMuted}" FlowDirection="LeftToRight" />
-            </StackPanel>
             <TextBlock x:Name="SidebarFooter" FontSize="16" Foreground="{StaticResource TextMuted}" />
           </StackPanel>
         </Grid>
@@ -207,48 +201,40 @@
               <ColumnDefinition Width="Auto" />
               <ColumnDefinition Width="Auto" />
               <ColumnDefinition Width="Auto" />
-              <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <!-- The focused underline is drawn by the TextBox's own template from keys this element resolves locally, and
+            <!-- The field owns its history: the last links he scanned come back when it is empty or while he types one.
+                 That is the slot the paste button held - Ctrl+V pastes in the field and anywhere else on the page - so
+                 the bar carries one control fewer and a way back to last night's film that the button never offered. -->
+            <!-- The focused underline is drawn by the field's own template from keys this element resolves locally, and
                  the theme dictionary's copy did not reach it - the line stayed the system's blue. The brushes are declared
                  on the control itself, which is the lookup that cannot be missed. -->
-            <TextBox x:Name="LinkBox" AutomationProperties.Name="رابط الحلقة أو الفيلم" Grid.Column="0" Height="38" CornerRadius="8" FontSize="16"
-                     Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}" KeyDown="LinkBox_KeyDown">
-              <TextBox.Resources>
+            <AutoSuggestBox x:Name="LinkBox" AutomationProperties.Name="رابط الحلقة أو الفيلم" Grid.Column="0" Height="38" CornerRadius="8" FontSize="16"
+                            Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}"
+                            TextChanged="LinkBox_TextChanged" QuerySubmitted="LinkBox_QuerySubmitted"
+                            SuggestionChosen="LinkBox_SuggestionChosen" GotFocus="LinkBox_GotFocus">
+              <AutoSuggestBox.Resources>
                 <SolidColorBrush x:Key="TextControlElevationBorderFocusedBrush" Color="{StaticResource AccentRimColor}" />
                 <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="{StaticResource AccentRimColor}" />
                 <SolidColorBrush x:Key="TextControlFocusBorderBrush" Color="{StaticResource AccentRimColor}" />
                 <SolidColorBrush x:Key="ControlElevationBorderFocusedBrush" Color="{StaticResource AccentRimColor}" />
                 <SolidColorBrush x:Key="SystemControlHighlightAccentBrush" Color="{StaticResource AccentRimColor}" />
-              </TextBox.Resources>
-            </TextBox>
-            <Button x:Name="PasteButton" AutomationProperties.Name="لصق من الحافظة" AutomationProperties.HelpText="لصق من الحافظة" ToolTipService.ToolTip="لصق من الحافظة" Grid.Column="1" Height="38" MinWidth="44" CornerRadius="8" Style="{StaticResource RowIconButton}"
-                    Click="PasteButton_Click">
-              <FontIcon Glyph="&#xE77F;" FontSize="16" />
-            </Button>
-            <Button x:Name="ScanButton" AutomationProperties.Name="فحص الرابط" Grid.Column="2" Height="38" MinWidth="96" CornerRadius="8"
+              </AutoSuggestBox.Resources>
+            </AutoSuggestBox>
+            <Button x:Name="ScanButton" AutomationProperties.Name="فحص الرابط" Grid.Column="1" Height="38" MinWidth="96" CornerRadius="8"
                     Style="{StaticResource PrimaryButton}" Click="ScanButton_Click" />
             <!-- The chevron lists every quality with its size, so one press can carry the recommended one. -->
             <!-- The other qualities are a list of choices, so they are a combo the dialog owns rather than a
                  flyout: a popup root is outside the link bar's tree and a keyboard cannot reach into it. -->
-            <ComboBox x:Name="QualityBox" Grid.Column="3" Height="38" MinWidth="150" CornerRadius="8" FontSize="16"
+            <ComboBox x:Name="QualityBox" Grid.Column="2" Height="38" MinWidth="150" CornerRadius="8" FontSize="16"
                       AutomationProperties.Name="الجودة" PlaceholderText="الجودة"
                       SelectionChanged="QualityBox_SelectionChanged" Visibility="Collapsed" />
             <!-- A fetch that takes a minute says so here, beside the button that started it, and counts. The cancel
                  press appears with the third second: before that a scan is usually done, and a button that comes and
                  goes in under a second is a flicker, not a way out. -->
-            <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="4,0,0,0">
-              <!-- Two lines, because they are two facts with two different clocks. The stage changes once per
-                   server and is what a reader should hear; the seconds tick once a second, and a polite live region
-                   that rewrites itself every second interrupts whatever the reader was saying. It also overwrote the
-                   stage within a second of it arriving, so the one sentence that said where the scan had got to was
-                   never on screen long enough to read. The counter is Raw: visible, never announced. -->
+            <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="4,0,0,0">
               <TextBlock x:Name="ScanStatus" FontSize="16" VerticalAlignment="Center"
                          Foreground="{StaticResource TextSecondary}" Visibility="Collapsed"
                          AutomationProperties.LiveSetting="Polite" />
-              <TextBlock x:Name="ScanCount" FontSize="16" VerticalAlignment="Center"
-                         Foreground="{StaticResource TextSecondary}" Visibility="Collapsed"
-                         AutomationProperties.AccessibilityView="Raw" />
               <Button x:Name="ScanCancel" Height="30" Padding="12,0" CornerRadius="6" FontSize="16"
                       Style="{StaticResource QuietButton}" Click="ScanCancel_Click" Visibility="Collapsed" />
             </StackPanel>
@@ -538,7 +524,6 @@
               <!-- His own mark, at a size where it is the thing you see first on a screen with nothing on it. -->
               <Image Source="ms-appx:///Assets/mark-96.png" Width="72" Height="72" Stretch="Uniform" HorizontalAlignment="Center" Margin="0,0,0,8" AutomationProperties.AccessibilityView="Raw" />
               <TextBlock x:Name="EmptyTitle" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}" HorizontalAlignment="Center" />
-              <TextBlock x:Name="EmptyBody" FontSize="16" Foreground="{StaticResource TextMuted}" TextAlignment="Center" TextWrapping="Wrap" HorizontalAlignment="Center" />
             </StackPanel>
           </Grid>
         </Grid>
@@ -689,23 +674,9 @@
                     </Grid.ColumnDefinitions>
                     <StackPanel Spacing="4" VerticalAlignment="Center">
                       <TextBlock x:Name="SettingsFilesLabel" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
-                    </StackPanel>
-                    <NumberBox AutomationProperties.Name="عدد الملفات في نفس الوقت" FontFamily="Segoe UI Variable Text, Segoe UI" x:Name="FilesBox" Minimum="1" Maximum="5" SpinButtonPlacementMode="Inline" Width="150" Grid.Column="1" VerticalAlignment="Center" ValueChanged="AdvancedSetting_Changed" />
-                  </Grid>
-
-                  <Border Height="1" Background="{StaticResource Line}" />
-
-                  <Grid ColumnSpacing="24" Padding="0,16,0,16">
-                    <Grid.ColumnDefinitions>
-                      <ColumnDefinition Width="*" />
-                      <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <StackPanel Spacing="4" VerticalAlignment="Center">
-                      <TextBlock x:Name="SettingsConnectionsLabel" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
-                      <TextBlock x:Name="SettingsConnectionsNote" FontSize="16" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" MaxWidth="520" HorizontalAlignment="Left" />
                       <TextBlock x:Name="AdvancedWarning" FontSize="16" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" MaxWidth="520" HorizontalAlignment="Left" />
                     </StackPanel>
-                    <NumberBox AutomationProperties.Name="عدد الاتصالات للملف الواحد" x:Name="ConnectionsBox" FontFamily="Segoe UI Variable Text, Segoe UI" Minimum="1" Maximum="4" SpinButtonPlacementMode="Inline" Width="150" Grid.Column="1" VerticalAlignment="Center" ValueChanged="AdvancedSetting_Changed" />
+                    <NumberBox AutomationProperties.Name="عدد الملفات في نفس الوقت" FontFamily="Segoe UI Variable Text, Segoe UI" x:Name="FilesBox" Minimum="1" Maximum="5" SpinButtonPlacementMode="Inline" Width="150" Grid.Column="1" VerticalAlignment="Center" ValueChanged="AdvancedSetting_Changed" />
                   </Grid>
 
                   <Border Height="1" Background="{StaticResource Line}" />

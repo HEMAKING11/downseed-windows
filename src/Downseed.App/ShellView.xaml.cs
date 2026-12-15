@@ -665,6 +665,15 @@ public sealed partial class ShellView : UserControl
     private async void GroupControl_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not FrameworkElement element || element.DataContext is not GroupHeaderVm header) return;
+        if (header.ControlAction == "open")
+        {
+            // A finished season's one control opens the folder it filled. Nothing is left to pause or resume, and a
+            // press that acted on a done group would say "resumed 0" over a season that is already on disk.
+            var last = header.Members.LastOrDefault();
+            if (last is not null) OpenFolder(last);
+            Diag.Log("group: opened the finished season's folder");
+            return;
+        }
         // The card's one control is the queue's control scoped to this group: the same engine call, the same rules about
         // what may be paused, and the same sentence naming the row it left alone. It used to press each member on its
         // own, which paused a verifying episode at 100% - bytes there, file never renamed - and said nothing when a
@@ -795,8 +804,9 @@ public sealed partial class ShellView : UserControl
         PaintQueueLine(totals.HasWork
             ? _text.QueuePieces(totals)
             : new[] { new QueuePiece(_text.DownloadCount(total)) });
+        // The title is the queue, not the page: the sidebar already says which page this is.
+        DownloadsTitle.Text = _text.QueueTitle(totals.Done, total);
 
-        PaintFreeSpace();
         UpdateBulkActions();
         RefreshHomePanel();
 
@@ -886,50 +896,6 @@ public sealed partial class ShellView : UserControl
     /// side of the number and the sidebar read «GB 24.7». The catalogue still owns the sentence; this only decides
     /// where the value sits inside it, which is before the word in English and after it in Arabic.
     /// </summary>
-    private void PaintFreeSpace()
-    {
-        var free = FreeSpaceValue();
-        var template = _text["sidebar.free"];
-        var words = template.Replace("{0}", "").Trim();
-        SidebarStatsRow.Children.Clear();
-        var word = new TextBlock { Text = words, FontSize = 16, Foreground = (Brush)Application.Current.Resources["TextMuted"] };
-        var value = new TextBlock
-        {
-            Text = free,
-            FontSize = 16,
-            Foreground = (Brush)Application.Current.Resources["TextMuted"],
-            FlowDirection = FlowDirection.LeftToRight,
-        };
-        if (_text.IsArabic)
-        {
-            SidebarStatsRow.Children.Add(word);
-            SidebarStatsRow.Children.Add(value);
-        }
-        else
-        {
-            SidebarStatsRow.Children.Add(value);
-            SidebarStatsRow.Children.Add(word);
-        }
-        SidebarStatsRow.Visibility = free.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        AutomationProperties.SetName(SidebarStatsRow, free.Length > 0 ? template.Replace("{0}", free) : "");
-    }
-
-    private string FreeSpaceValue()
-    {
-        try
-        {
-            var root = Path.GetPathRoot(_settings.Folder);
-            if (string.IsNullOrEmpty(root)) return "";
-            var drive = new DriveInfo(root);
-            if (!drive.IsReady) return "";
-            return Fmt.Size(drive.AvailableFreeSpace, _text.Language);
-        }
-        catch
-        {
-            return "";
-        }
-    }
-
     private void RefreshEmptyState()
     {
         var empty = _rows.Count == 0;
@@ -981,7 +947,6 @@ public sealed partial class ShellView : UserControl
         foreach (var made in _browseScreens.Values) made.View.SetText(_text);
         PaintTabs(_dest is "home" or "trend" or "recently");
 
-        DownloadsTitle.Text = _text["downloads.title"];
         BulkPauseAll.Content = _text["bulk.pauseAll"];
         BulkResumeAll.Content = _text["bulk.resumeAll"];
         BulkClearFinished.Content = _text["bulk.clearFinished"];
@@ -996,33 +961,27 @@ public sealed partial class ShellView : UserControl
         UpdateLinkHint();
 
         EmptyTitle.Text = _text["downloads.empty.title"];
-        EmptyBody.Text = _text["downloads.empty.body"];
 
         SettingsTitle.Text = _text["settings.title"];
         SettingsFolderLabel.Text = _text["settings.folder"];
         SettingsLanguageLabel.Text = _text["settings.language"];
         SettingsFilesLabel.Text = _text["settings.filesAtOnce"];
         SettingsQualityLabel.Text = _text["settings.qualityMode"];
-        SettingsConnectionsLabel.Text = _text["settings.connections"];
         SettingsAppliesNote.Text = _text["settings.appliesNext"];
-        SettingsConnectionsNote.Text = _text["settings.connectionsNote"];
         FillQualityModeBox();
         // Each field takes its name from its own visible label instead of a copy of the words: a name written out a
         // second time is a name that stops following the label the day the copy changes. No tooltip repeats a label -
         // a tooltip reaches a screen reader as help text, so the same words twice is the label read twice on every focus.
         AutomationProperties.SetLabeledBy(FilesBox, SettingsFilesLabel);
-        AutomationProperties.SetLabeledBy(ConnectionsBox, SettingsConnectionsLabel);
         AutomationProperties.SetLabeledBy(QualityModeBox, SettingsQualityLabel);
         AutomationProperties.SetLabeledBy(FolderButton, SettingsFolderLabel);
         // The name is set as well as the label link, and it is set from the catalogue. Name outranks LabeledBy, so this
         // is the value a screen reader reads - which is why it comes from the same key the visible label comes from and
         // not from a string typed twice. The link is what keeps the two in step for anything that reads the label.
         AutomationProperties.SetName(FilesBox, _text["settings.filesAtOnce"]);
-        AutomationProperties.SetName(ConnectionsBox, _text["settings.connections"]);
         AutomationProperties.SetName(QualityModeBox, _text["settings.qualityMode"]);
         AutomationProperties.SetName(FolderButton, _text["settings.folder.change"]);
         NameSpinner(FilesBox, SettingsFilesLabel);
-        NameSpinner(ConnectionsBox, SettingsConnectionsLabel);
         // One column in a wide window sits on the rail side, and the value that puts it there is Left in both languages.
         //
         // That reads wrong until the frame is measured: with FlowDirection RightToLeft the layout system mirrors the
@@ -1035,7 +994,7 @@ public sealed partial class ShellView : UserControl
         // A sentence lays itself out in its own direction, and a wrapped Arabic line broken by an inherited left-to-right
         // paragraph puts its punctuation at the start of the next line. The three notes under the settings rows own
         // their direction and their alignment for the same reason the column does.
-        foreach (var note in new FrameworkElement[] { SettingsConnectionsNote, AdvancedWarning, SettingsAppliesNote })
+        foreach (var note in new FrameworkElement[] { AdvancedWarning, SettingsAppliesNote })
         {
             note.FlowDirection = arabic ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
             note.HorizontalAlignment = HorizontalAlignment.Left;   // the start edge, mirrored by the flow
@@ -1048,7 +1007,6 @@ public sealed partial class ShellView : UserControl
         AutomationProperties.SetName(ScanButton, _text["paste.scan"]);
         // The one press keeps naming the quality it will carry, across a language pass and a refresh.
         if (_pendingScan is not null) ShowPending();
-        AutomationProperties.SetName(PasteButton, _text["paste.paste"]);
         AutomationProperties.SetName(RowsList, _text["downloads.title"]);
         AutomationProperties.SetName(FolderLine, _text["folder.open"]);
         AutomationProperties.SetName(QualityBox, _text["quality.more"]);
@@ -1071,7 +1029,6 @@ public sealed partial class ShellView : UserControl
         // The number has to be on the control, not only in the settings: a NumberBox starts empty, and the still
         // showed a control with nothing in it beside a label that said what it was for. A person reading it cannot
         // tell whether that means "unset" or "broken".
-        ConnectionsBox.Value = _settings.ConnectionsPerFile;
 
         ArabicButton.Content = "العربية";
         EnglishButton.Content = "English";
@@ -1808,15 +1765,69 @@ public sealed partial class ShellView : UserControl
         ScanButton.IsEnabled = !empty || _pendingScan is not null;
         // A first-run hint, not permanent chrome: once there is a row in the list the sentence about pasting a link is
         // talking to someone who has already done it.
-        LinkHint.Text = _text["downloads.empty.body"];
+        LinkHint.Text = _text["downloads.empty.title"];
         LinkHint.Visibility = empty && _pendingScan is null && _rows.Count == 0
             ? Visibility.Visible
             : Visibility.Collapsed;
     }
 
-    private void LinkBox_KeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
+    private void LinkBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
     {
-        if (e.Key == Windows.System.VirtualKey.Enter) ScanButton_Click(sender, e);
+        // Only what he types is a search. Setting the field from a card, a drop or the clipboard is not a query, and a
+        // list that opened on it would cover the field with the thing he just chose.
+        if (args.Reason == AutoSuggestionBoxTextChangeReason.UserInput) ShowLinkHistory(sender.Text);
+    }
+
+    /// <summary>
+    /// The field's memory. It opens on a focused empty field, because that is the moment a person is deciding what to
+    /// paste, and it narrows as he types a partial address. A field that already holds a full link is not a search.
+    /// </summary>
+    private void ShowLinkHistory(string typed)
+    {
+        var needle = typed.Trim();
+        var matches = _saved.RecentLinks
+            .Where(link => needle.Length == 0 || link.Contains(needle, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        LinkBox.ItemsSource = matches;
+        LinkBox.IsSuggestionListOpen = matches.Count > 0 && !matches.Contains(needle);
+    }
+
+    private void LinkBox_GotFocus(object sender, RoutedEventArgs e)
+    {
+        if (LinkBox.Text.Trim().Length == 0) ShowLinkHistory("");
+    }
+
+    private void LinkBox_SuggestionChosen(AutoSuggestBox sender, AutoSuggestBoxSuggestionChosenEventArgs args)
+    {
+        if (args.SelectedItem is string link) SetLink(link);
+    }
+
+    /// <summary>
+    /// Enter is the press, wherever the cursor is: the field no longer raises a key event of its own, so the press that
+    /// reads a link comes through the box's query. A suggestion the person picked is the address they meant, even when
+    /// the field still shows the fragment they typed.
+    /// </summary>
+    private void LinkBox_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
+    {
+        if (args.ChosenSuggestion is string link) SetLink(link);
+        LinkBox.IsSuggestionListOpen = false;
+        ScanButton_Click(sender, new RoutedEventArgs());
+    }
+
+    /// <summary>
+    /// The field's memory is written when a link is actually read, not when it is typed: a field that remembered every
+    /// keystroke would be a log of his typing. Newest first, no duplicates, five at most.
+    /// </summary>
+    private void RememberLink(string url)
+    {
+        var links = new List<string> { url };
+        links.AddRange(_saved.RecentLinks.Where(link => !string.Equals(link, url, StringComparison.Ordinal)));
+        var trimmed = links.Take(5).ToList();
+        if (trimmed.SequenceEqual(_saved.RecentLinks)) return;
+        _saved = _saved with { RecentLinks = trimmed };
+        // Silent on the screen: this is a convenience, not a setting he pressed, and a "saved" note after every paste
+        // would be the app talking about itself.
+        Diag.Log("link history: kept=" + trimmed.Count + " saved=" + SettingsStore.Save(_saved));
     }
 
     /// <summary>The link exactly as it was pasted, kept so a readable field never changes what we request.</summary>
@@ -1875,6 +1886,8 @@ public sealed partial class ShellView : UserControl
         }
 
         SetScanning(true);
+        // Written here, after the address passed every check: the field remembers links that were actually read.
+        RememberLink(url);
         // The counter is the paste path's too, not only the series path's: the button said «بيفحص الرابط…» and nothing
         // else, so a scan that took forty seconds looked like one that had hung. Proven by a frame, main's rule.
         BeginScanWait();
@@ -1886,13 +1899,10 @@ public sealed partial class ShellView : UserControl
         var progress = new Progress<ScanServer>(server =>
         {
             _pendingMark = Resolving.ServerMark(_text.IsArabic, server.Index, server.Count, server.Label);
-            // The same report in the line beside the button: a scan that is walking its mirrors says which one it is on,
-            // so a person waiting can see that the app is still moving and not hung. The label is the host.
-            if (_scanning && ScanCount.Visibility == Visibility.Visible)
-            {
-                ScanStatus.Text = string.Format(_text["scan.stage"], server.Index, server.Count, server.Label);
-                ScanStatus.Visibility = Visibility.Visible;
-            }
+            // Which mirror the walk is on is a diagnostic, not a sentence: it goes to the log. The line beside the
+            // button says one human thing and counts the seconds, so a person waiting reads a state rather than a
+            // server map.
+            Diag.Log("scan: server " + server.Index + "/" + server.Count + " " + server.Label);
         });
         _scanProgress = progress;
         try
@@ -2259,10 +2269,10 @@ public sealed partial class ShellView : UserControl
         _scanSeconds = 0;
         // The last batch's note is about the last batch: it goes when the next one starts.
         ClearBatchNote();
-        ScanCount.Text = string.Format(_text["series.fetching"], _scanSeconds);
-        ScanCount.Visibility = Visibility.Visible;
-        ScanStatus.Text = "";
-        ScanStatus.Visibility = Visibility.Collapsed;
+        // One element says one thing. The counter and the stage sentence were two readings of the same wait, and the
+        // walk's mirrors are a diagnostic: they go to the log, not to the line.
+        ScanStatus.Text = string.Format(_text["scan.looking"], _scanSeconds);
+        ScanStatus.Visibility = Visibility.Visible;
         ScanCancel.Visibility = Visibility.Collapsed;
         _scanTicker ??= new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         _scanTicker.Tick -= ScanTick;
@@ -2273,7 +2283,7 @@ public sealed partial class ShellView : UserControl
     private void ScanTick(object? sender, object e)
     {
         _scanSeconds++;
-        ScanCount.Text = string.Format(_text["series.fetching"], _scanSeconds);
+        ScanStatus.Text = string.Format(_text["scan.looking"], _scanSeconds);
         // The way out arrives with the third second: before that a scan is usually done, and a press that appears and
         // disappears inside a second is a flicker rather than an exit.
         if (_scanSeconds >= 3 && ScanCancel.Visibility != Visibility.Visible)
@@ -2296,8 +2306,6 @@ public sealed partial class ShellView : UserControl
         _scanTicker?.Stop();
         ScanStatus.Text = "";
         ScanStatus.Visibility = Visibility.Collapsed;
-        ScanCount.Text = "";
-        ScanCount.Visibility = Visibility.Collapsed;
         ScanCancel.Visibility = Visibility.Collapsed;
     }
 
@@ -3505,23 +3513,6 @@ public sealed partial class ShellView : UserControl
         Diag.Log("folder line: " + FolderLine.Visibility + " " + _settings.Folder);
     }
 
-    private async void PasteButton_Click(object sender, RoutedEventArgs e)
-    {
-        try
-        {
-            var view = Clipboard.GetContent();
-            if (view.Contains(StandardDataFormats.Text))
-            {
-                SetLink(await view.GetTextAsync());
-                LinkBox.Focus(FocusState.Programmatic);
-            }
-        }
-        catch
-        {
-            // An empty or locked clipboard is not an error worth a dialog.
-        }
-    }
-
     private void OverflowButton_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not FrameworkElement element || element.DataContext is not DownloadRowVm vm) return;
@@ -4310,9 +4301,11 @@ public sealed partial class ShellView : UserControl
         var running = _rows.Any(r => r.Row.State is DownloadState.Running or DownloadState.Queued or DownloadState.Retrying);
         var parked = _rows.Any(r => r.Row.State == DownloadState.Paused);
         var finished = _rows.Any(r => r.Row.State is DownloadState.Done or DownloadState.Canceled or DownloadState.Failed);
-        BulkPauseAll.IsEnabled = running;
-        BulkResumeAll.IsEnabled = parked;
-        BulkClearFinished.IsEnabled = finished;
+        // A word that cannot act right now is not a word: the three used to sit there greyed out, which reads as a
+        // toolbar that is broken rather than a queue that has nothing of that kind in it.
+        BulkPauseAll.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
+        BulkResumeAll.Visibility = parked ? Visibility.Visible : Visibility.Collapsed;
+        BulkClearFinished.Visibility = finished ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private async void BulkPauseAll_Click(object sender, RoutedEventArgs e)
@@ -4536,7 +4529,8 @@ public sealed partial class ShellView : UserControl
     private void AdvancedSetting_Changed(NumberBox sender, NumberBoxValueChangedEventArgs args)
     {
         if (double.IsNaN(FilesBox.Value)) return;
-        var connections = double.IsNaN(ConnectionsBox.Value) ? _settings.ConnectionsPerFile : (int)Math.Clamp(ConnectionsBox.Value, 1, 4);
+        // The engine owns how many connections a file uses; the screen stopped offering a second vote on it.
+        var connections = _settings.ConnectionsPerFile;
         _settings = _settings with
         {
             // One number, and it is the engine's: the screen used to allow 6 here while the engine ran 5, so a person
@@ -4787,7 +4781,6 @@ public sealed partial class ShellView : UserControl
         var words = compact ? Visibility.Collapsed : Visibility.Visible;
         SidebarBrand.Visibility = words;
         SidebarTagline.Visibility = words;
-        SidebarStatsRow.Visibility = words;
         SidebarFooter.Visibility = words;
         foreach (var label in new[] { NavHomeText, NavFilmsText, NavSeriesText, NavCategoriesText,
                                       NavDownloadsText, NavLibraryText, NavSettingsText })

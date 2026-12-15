@@ -1,5 +1,6 @@
 ﻿using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Windowing;
 using Windows.Graphics;
 
 namespace Downseed.App;
@@ -49,7 +50,8 @@ public sealed partial class MainWindow : Window
         {
             Diag.Log("window icon failed " + ex.GetType().Name);
         }
-        AppWindow.Resize(new SizeInt32(1160, 726));
+        ApplyGeometry();
+        AppWindow.Closing += (_, _) => SaveGeometry();
 
         // Keep the custom title bar out from under the caption buttons, in either flow direction.
         if (Shell.TitleBarHost is Grid bar)
@@ -61,5 +63,60 @@ public sealed partial class MainWindow : Window
         Diag.Log("main window ready");
         Shell.Host = this;
         _ = Shell.StartAsync();
+    }
+
+    /// <summary>
+    /// The shape the window opens in: what he left, if it is still on a screen. A saved rectangle from a monitor that
+    /// is no longer plugged in would open the app off the desktop, so an unreachable position falls back to the
+    /// default size in the default place.
+    /// </summary>
+    private void ApplyGeometry()
+    {
+        var saved = SettingsStore.Load();
+        var width = saved.WindowWidth >= 640 ? saved.WindowWidth : 1160;
+        var height = saved.WindowHeight >= 480 ? saved.WindowHeight : 726;
+        // Zero is the record's own word for "never saved": a first run has no rectangle to come back to.
+        var known = saved.WindowWidth > 0 && saved.WindowHeight > 0 && (saved.WindowX != 0 || saved.WindowY != 0);
+        var rect = new RectInt32(saved.WindowX, saved.WindowY, width, height);
+        if (known && DisplayArea.GetFromRect(rect, DisplayAreaFallback.None) is not null)
+        {
+            AppWindow.MoveAndResize(rect);
+            Diag.Log("window geometry: restored " + width + "x" + height);
+        }
+        else
+        {
+            AppWindow.Resize(new SizeInt32(width, height));
+            Diag.Log("window geometry: default " + width + "x" + height);
+        }
+    }
+
+    /// <summary>
+    /// Where it was, written on the way out. A maximized window's position is the screen's, so only the fact is kept
+    /// and the rectangle he will come back to stays the one he chose.
+    /// </summary>
+    private void SaveGeometry()
+    {
+        try
+        {
+            var saved = SettingsStore.Load();
+            var position = AppWindow.Position;
+            var size = AppWindow.Size;
+            // A maximized window reports the screen's rectangle; the size he chose is the one worth keeping, so a
+            // maximized window keeps the width and height it already had and only records where it is.
+            var maximized = AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Maximized };
+            saved = saved with
+            {
+                WindowX = position.X,
+                WindowY = position.Y,
+                WindowWidth = maximized && saved.WindowWidth > 0 ? saved.WindowWidth : size.Width,
+                WindowHeight = maximized && saved.WindowHeight > 0 ? saved.WindowHeight : size.Height,
+            };
+            SettingsStore.Save(saved);
+            Diag.Log("window geometry saved: " + size.Width + "x" + size.Height);
+        }
+        catch (Exception ex)
+        {
+            Diag.Log("window geometry save failed " + ex.GetType().Name);
+        }
     }
 }

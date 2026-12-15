@@ -170,3 +170,65 @@ public class LiveGroupTests
         Assert.Equal("bulk.resumeAll", group.ControlKey);
     }
 }
+
+/// <summary>
+/// A finished season is a receipt, not a reading: the header stops saying how far along it is and starts saying what it
+/// produced, and its one control opens the folder. The rules that decide that are the group's, so they are tested here
+/// rather than inferred from a frame.
+/// </summary>
+public class FinishedSeasonTests
+{
+    private static DownloadRowVm Row(string id, DownloadState state, long expected, long done, string group = "series")
+    {
+        var text = new Downseed.Copy.Text(Downseed.Copy.UiLanguage.Arabic);
+        return new DownloadRowVm(new DownloadRow
+        {
+            Id = id, Title = id, Quality = "1080p", GroupKey = group, State = state,
+            ExpectedSize = expected, TotalBytes = expected, BytesDone = done, SizeKnown = true,
+        }, text);
+    }
+
+    [Fact]
+    public void ASeasonWithEveryEpisodeOnDiskIsComplete()
+    {
+        var group = Assert.Single(QueueGrouping.Of(new[]
+        {
+            Row("e1", DownloadState.Done, 1000, 1000),
+            Row("e2", DownloadState.Done, 2000, 2000),
+        }));
+        Assert.True(group.IsComplete);
+        Assert.Equal(2, group.Count);
+        Assert.Equal(3000, group.BytesTotal);
+    }
+
+    [Fact]
+    public void OneEpisodeStillMovingKeepsTheReading()
+    {
+        // Verifying counts as unfinished: the bytes are there, the file is not renamed yet.
+        var group = Assert.Single(QueueGrouping.Of(new[]
+        {
+            Row("e1", DownloadState.Done, 1000, 1000),
+            Row("e2", DownloadState.Verifying, 1000, 1000),
+        }));
+        Assert.False(group.IsComplete);
+    }
+
+    [Fact]
+    public void AFilmIsNeverAFinishedSeason()
+    {
+        // A group of one has no header at all: the row is its own card, and a receipt above it would be the app
+        // congratulating itself over a row that already says «خلص».
+        var group = Assert.Single(QueueGrouping.Of(new[] { Row("f1", DownloadState.Done, 900, 900, group: "") }));
+        Assert.False(group.IsComplete);
+    }
+
+    [Fact]
+    public void ASeasonWithOneUnsizedEpisodePrintsNoSize()
+    {
+        // A total that leaves out the episode nobody has sized yet is smaller than the truth, and the receipt prints it
+        // as the season's own size.
+        var unsized = Row("e2", DownloadState.Done, 0, 0);
+        var group = Assert.Single(QueueGrouping.Of(new[] { Row("e1", DownloadState.Done, 1000, 1000), unsized }));
+        Assert.Equal(0, group.BytesTotal);
+    }
+}

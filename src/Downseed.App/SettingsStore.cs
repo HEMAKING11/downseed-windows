@@ -18,6 +18,13 @@ public sealed record AppSettings
     public string QualityMode { get; init; } = "highest";
 
     /// <summary>
+    /// The last few links that were scanned, newest first. The field offers them back, which is what the paste
+    /// button's slot was standing in for: Ctrl+V in the field (or anywhere on the page) is the paste, and this is the
+    /// way back to a film he scanned an hour ago without a trip to the site. Five is a field's memory, not a history.
+    /// </summary>
+    public List<string> RecentLinks { get; init; } = new();
+
+    /// <summary>
     /// Where the window was and how big it was, in physical pixels. Zero means "never saved". A remembered size is
     /// only used when the display it opens on can still hold it whole - a laptop that lost its second screen must not
     /// come back with a window half off the panel.
