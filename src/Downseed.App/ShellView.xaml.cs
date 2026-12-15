@@ -5456,6 +5456,34 @@ public sealed partial class ShellView : UserControl
             }
         }
 
+        // The row's real geometry, in numbers. Two stills said the row lost its speed and its countdown at 1024 and kept
+        // them at 1200, which is 28 pixels apart and cannot be a 200-pixel change: the frame cannot say which column gave
+        // way or where the text went, so this line does. Written once per width, not once per row.
+        {
+            var notesPath = Path.Combine(dir, "shots-notes.txt");
+            foreach (var vm in _rows.Take(4))
+            {
+                if (RowsList.ContainerFromItem(vm) is not ListViewItem c || c.ContentTemplateRoot is not Border b || b.Child is not Grid g) continue;
+                if (g.ColumnDefinitions.Count < 10) continue;
+                var cols = string.Join(",", g.ColumnDefinitions.Select(cd => Math.Round(cd.ActualWidth)));
+                var speed = FindInGrid(g, "SpeedTextBlock") as TextBlock;
+                var eta = FindInGrid(g, "EtaTextBlock") as TextBlock;
+                string Place(TextBlock? t)
+                {
+                    if (t is null) return "missing";
+                    var r = t.TransformToVisual(g).TransformBounds(new Windows.Foundation.Rect(0, 0, t.ActualWidth, t.ActualHeight));
+                    return Ruler(r) + "/want" + Math.Round(t.DesiredSize.Width) + "/" + t.Visibility;
+                }
+                var line = "row cols: window=" + Math.Round(ActualWidth) + " list=" + Math.Round(RowsList.ActualWidth)
+                           + " row=" + Math.Round(g.ActualWidth) + " cols=[" + cols + "]"
+                           + " speed=" + Place(speed) + " has=" + vm.HasSpeed
+                           + " eta=" + Place(eta) + " has=" + vm.HasEta;
+                Diag.Log(line);
+                File.AppendAllText(notesPath, line + Environment.NewLine);
+                break;
+            }
+        }
+
         // The fold, proved rather than claimed: the chevron of the first group that has one is pressed through its
         // automation peer, and the number of rows under it is written before and after. A header that hides nothing
         // and a header that hides the whole list look the same in a still, and this is the line that tells them apart.

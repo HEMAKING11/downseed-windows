@@ -523,7 +523,7 @@
                                Visibility="{x:Bind HasConnections, Mode=OneWay, Converter={StaticResource BoolToVis}}"
                                Foreground="{StaticResource TextMuted}" />
 
-                    <TextBlock Grid.Row="2" Grid.Column="6" Text="{x:Bind SpeedText, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Row.Line}"
+                    <TextBlock Grid.Row="2" x:Name="SpeedTextBlock" Grid.Column="6" Text="{x:Bind SpeedText, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Row.Line}"
                                TextWrapping="NoWrap" HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                Visibility="{x:Bind HasSpeed, Mode=OneWay, Converter={StaticResource BoolToVis}}"
                                Foreground="{StaticResource TextSecondary}" />
@@ -534,7 +534,7 @@
                                HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                Visibility="Collapsed" Foreground="{StaticResource TextSecondary}" />
 
-                    <TextBlock Grid.Row="2" Grid.Column="7" Text="{x:Bind EtaText, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Row.Line}"
+                    <TextBlock Grid.Row="2" x:Name="EtaTextBlock" Grid.Column="7" Text="{x:Bind EtaText, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Row.Line}"
                                TextWrapping="NoWrap" HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                Visibility="{x:Bind HasEta, Mode=OneWay, Converter={StaticResource BoolToVis}}"
                                Foreground="{StaticResource TextMuted}" />
@@ -605,18 +605,18 @@
               <ListView.ItemTemplate>
                 <DataTemplate x:DataType="core:CompletedRowVm">
                   <Border Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}" BorderThickness="1"
-                          CornerRadius="8" Padding="12,8" RightTapped="FileRow_RightTapped"
+                          CornerRadius="8" RightTapped="FileRow_RightTapped"
                           DoubleTapped="FileRow_DoubleTapped"
                           AutomationProperties.Name="{x:Bind AccessibleName}">
-                    <Grid ColumnSpacing="16">
+                    <Grid>
+                    <Rectangle Style="{StaticResource InnerTopHighlightRect}" />
+                    <Grid ColumnSpacing="16" Margin="12,8">
                       <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" MinWidth="80" />
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
                       </Grid.ColumnDefinitions>
-                      <!-- Level 1: the hairline is the edge, this is the light on it. -->
-                      <Rectangle Grid.ColumnSpan="99" Style="{StaticResource InnerTopHighlightRect}" />
                       <StackPanel Orientation="Horizontal" Spacing="12">
                         <!-- The same placeholder the feed's cards use, so a row with no artwork still reads as a film
                              rather than as a gap where a picture should be. -->
@@ -646,6 +646,7 @@
                           <FontIcon Glyph="&#xE838;" FontSize="{StaticResource Downseed.Size.Icon}" />
                         </Button>
                       </StackPanel>
+                    </Grid>
                     </Grid>
                   </Border>
                 </DataTemplate>
@@ -699,11 +700,14 @@
             <StackPanel x:Name="SettingsColumn" Spacing="24" Width="780" HorizontalAlignment="Stretch">
               <TextBlock x:Name="SettingsTitle" FontSize="{StaticResource Downseed.Size.Title}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
 
-              <Border Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="8" Padding="16,8,16,8">
+              <!-- The padding is on the content, not on the card: a Border pads its child, so a highlight drawn as the
+                   child's first pixel landed 8px inside the top edge instead of on it - measured on the settings still of
+                   2026-12-15, where the 7% line sat at y=113 under a hairline at y=104. -->
+              <Border Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="8">
                 <Grid>
                 <!-- Level 1: the hairline is the edge, this is the light on it. -->
                 <Rectangle Style="{StaticResource InnerTopHighlightRect}" />
-                <StackPanel>
+                <StackPanel Margin="16,8,16,8">
 
                   <Grid ColumnSpacing="24" Padding="0,16,0,16">
                     <Grid.ColumnDefinitions>
