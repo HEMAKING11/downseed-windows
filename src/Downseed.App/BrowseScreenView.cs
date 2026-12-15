@@ -39,6 +39,9 @@ public sealed class BrowseScreenView : UserControl
     /// <summary>Every chip strip the last paint built, so the harness can measure them instead of guessing.</summary>
     private readonly List<(string Row, Grid Host, WrapPanel Strip)> _strips = new();
     private readonly ScrollViewer _scroll = new();
+    // The cards whose picture is waiting for them to come near the screen, by card.
+    private readonly Dictionary<Border, string> _waiting = new();
+    private long _lastWaitCheck;
     private readonly Button _more = new() { Visibility = Visibility.Collapsed };
     private readonly Button _back = new();
     private readonly Dictionary<string, UIElement> _rowBlocks = new(StringComparer.Ordinal);
@@ -112,7 +115,13 @@ public sealed class BrowseScreenView : UserControl
         body.Margin = new Thickness(0, 0, 0, 300);
         _scroll.Content = body;
         // The usable width is only known once the row area has been laid out, and it changes when the window does.
-        _scroll.SizeChanged += (_, _) => FitCards();
+        _scroll.SizeChanged += (_, _) => { FitCards(); LoadWaiting(); };
+        // The one signal a deferred picture needs that does not depend on the scroll viewer supporting effective
+        // viewports: layout has run, so a card has a size and a place, and anything near the screen can be fetched.
+        // Measured on 0663ff9: a card that came onto the screen after a fast scroll was still an empty plate 1.3 s
+        // later, because the deferred load waited on a signal that never came.
+        _scroll.LayoutUpdated += (_, _) => { if (_waiting.Count > 0) LoadWaiting(); };
+        _scroll.ViewChanged += (_, _) => { if (_waiting.Count > 0) LoadWaiting(); };
         Grid.SetRow(_scroll, 2);
         root.Children.Add(_scroll);
 
@@ -606,7 +615,9 @@ public sealed class BrowseScreenView : UserControl
             onScreen++;
             if (poster.Child is not null) filled++;
         }
-        return "cards on screen=" + onScreen + " with a picture=" + filled;
+        return "cards on screen=" + onScreen + " with a picture=" + filled + " waiting=" + _waiting.Count
+               + " cards=" + _cards.Count + " scrollH=" + _scroll.ActualHeight.ToString("0")
+               + " offset=" + _scroll.VerticalOffset.ToString("0");
     }
 
     /// <summary>Moves the page, for a film that has to scroll it the way a person would.</summary>
@@ -617,6 +628,64 @@ public sealed class BrowseScreenView : UserControl
     }
 
     private void LoadPoster(Border holder, string url) => DeferUntilNear(holder, url);
+
+    /// <summary>
+    /// A card's picture is fetched when the card comes near the screen, not when the card is built. Every card in a row
+    /// was built at once and each one asked for its picture immediately, so a page paid for every picture on it before
+    /// the person had scrolled to the second row - and the pictures were the whole startup cost. Main's rule,
+    /// 2026-12-15: what is on the screen or a row past it, and the rest when he gets there.
+    /// </summary>
+    private void DeferUntilNear(Border holder, string url)
+    {
+        if (NearViewport(holder))
+        {
+            _ = LoadPosterAsync(holder, url);
+            return;
+        }
+        _waiting[holder] = url;
+    }
+
+    /// <summary>
+    /// Starts the pictures of every waiting card that is now near the screen. Called from layout and from the scroll
+    /// viewer, so it does not depend on one event that may not fire.
+    /// </summary>
+    private void LoadWaiting()
+    {
+        if (_waiting.Count == 0) return;
+        // Layout fires far more often than a person's eye moves, and a geometry read per waiting card per pass is
+        // work the frame pays for. Ten times a second is faster than anyone can notice a plate fill.
+        var now = Environment.TickCount64;
+        if (now - _lastWaitCheck < 100) return;
+        _lastWaitCheck = now;
+        foreach (var pair in _waiting.ToArray())
+        {
+            if (!NearViewport(pair.Key)) continue;
+            _waiting.Remove(pair.Key);
+            if (pair.Key.XamlRoot is null) continue;   // the card is gone; its picture is nobody's business now
+            _ = LoadPosterAsync(pair.Key, pair.Value);
+        }
+    }
+
+    /// <summary>
+    /// Whether a card is close enough to the screen to be worth its picture: on it, or within one screen of it. Before
+    /// layout there is no geometry to judge by, so the answer is no and the card waits - layout and scroll both ask
+    /// again, and a picture that never arrives is worse than one fetched a moment late.
+    /// </summary>
+    private bool NearViewport(FrameworkElement element)
+    {
+        if (_scroll.ActualHeight <= 0 || element.ActualHeight <= 0) return false;
+        try
+        {
+            var at = element.TransformToVisual(_scroll).TransformPoint(new Windows.Foundation.Point(0, 0));
+            var lead = _scroll.ActualHeight;
+            return at.Y < _scroll.ActualHeight + lead && at.Y + element.ActualHeight > -lead;
+        }
+        catch (Exception)
+        {
+            // Geometry that cannot be read at all is not a reason to leave a card blank.
+            return true;
+        }
+    }
 
     /// <summary>
     /// A card's picture is fetched when the card comes near the screen, not when the card is built. Every card in a row

@@ -59,8 +59,11 @@ internal sealed class GroupHeaderVm : INotifyPropertyChanged
     /// </summary>
     public bool Collapsed { get; private set; }
 
-    /// <summary>The chevron, pointing the way the rows will move. Mirrored by the header's flow direction.</summary>
-    public string ChevronGlyph => Collapsed ? "\uE76C" : "\uE70D";
+    /// <summary>
+    /// The chevron: down while the rows are open, and toward the text while they are folded. A glyph is not mirrored by
+    /// the flow direction, so in Arabic a folded group points left - into the page - and in English it points right.
+    /// </summary>
+    public string ChevronGlyph => Collapsed ? (_text.IsArabic ? "\uE76B" : "\uE76C") : "\uE70D";
 
     /// <summary>What the chevron says it does, for a screen reader. Hema's lane: flagged to main as mine.</summary>
     public string CollapseName => Collapsed ? _text["group.expand"] : _text["group.collapse"];
