@@ -113,3 +113,37 @@ public class QueueGroupingTests
         Assert.Equal(2, groups.Count);
     }
 }
+
+/// <summary>
+/// A group is a window onto its members, not a photograph of them. Built once and asked later, a header that cached its
+/// numbers read 0% for a whole download and kept offering «إيقاف الكل» over a press that did nothing.
+/// </summary>
+public class LiveGroupTests
+{
+    private static DownloadRowVm Row(string id, DownloadState state, long expected, long done, string group = "series")
+    {
+        var text = new Downseed.Copy.Text(Downseed.Copy.UiLanguage.Arabic);
+        return new DownloadRowVm(new DownloadRow
+        {
+            Id = id, Title = id, Quality = "1080p", GroupKey = group, State = state,
+            ExpectedSize = expected, TotalBytes = expected, BytesDone = done, SizeKnown = true,
+        }, text);
+    }
+
+    [Fact]
+    public void AGroupReadsItsMembersEveryTimeItIsAsked()
+    {
+        var first = Row("a", DownloadState.Running, 1000, 0);
+        var second = Row("b", DownloadState.Queued, 1000, 0);
+        var group = Assert.Single(QueueGrouping.Of(new[] { first, second }));
+        Assert.Equal(0, group.Progress, 3);
+        Assert.Equal("bulk.pauseAll", group.ControlKey);
+
+        // The same two row objects, moved on: nothing rebuilds the group.
+        first.TakeOver(Row("a", DownloadState.Done, 1000, 1000).Row);
+        second.TakeOver(Row("b", DownloadState.Done, 1000, 1000).Row);
+
+        Assert.Equal(1.0, group.Progress, 3);
+        Assert.Equal("bulk.resumeAll", group.ControlKey);
+    }
+}

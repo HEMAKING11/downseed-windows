@@ -20,43 +20,61 @@ namespace Downseed.Core;
 /// </summary>
 public sealed class DownloadGroup
 {
-    public DownloadGroup(string title, IReadOnlyList<DownloadRowVm> members)
+    public DownloadGroup(string title, IReadOnlyList<DownloadRowVm> members, string key = "")
     {
         Title = title;
         Members = members;
-        // The size a row knows can be in either field: the engine fills ExpectedSize when a page announced it, and a
-        // row seeded or restored carries TotalBytes. Asking only one of them left a group with a known size showing no
-        // bar at all, which reads as "nobody knows how big this is" when somebody does.
-        static long SizeOf(DownloadRowVm m) => m.Row.ExpectedSize > 0 ? m.Row.ExpectedSize : m.Row.TotalBytes;
-        var withSize = members.Where(m => SizeOf(m) > 0).ToList();
-        var expected = withSize.Sum(SizeOf);
-        var done = withSize.Sum(m => Math.Min(m.Row.BytesDone, SizeOf(m)));
-        // No size known yet is not zero percent: it is "not known", and the bar says nothing rather than lying low.
-        Progress = expected > 0 ? (double)done / expected : double.NaN;
-        BytesDone = members.Sum(m => m.Row.BytesDone);
-        BytesExpected = expected;
-        SpeedBytesPerSecond = (long)members.Sum(m => m.Row.BytesPerSecond);
-        Active = members.Count(m => m.IsActive);
-        Waiting = members.Count(m => m.Row.State is DownloadState.Queued or DownloadState.Retrying);
+        Key = key.Length > 0 ? key : title;
     }
+
+    /// <summary>What makes this group this group: the series it belongs to, or the row's own id for a film.</summary>
+    public string Key { get; }
 
     public string Title { get; }
     public IReadOnlyList<DownloadRowVm> Members { get; }
 
-    /// <summary>Bytes-weighted progress, or NaN when no member knows its size yet.</summary>
-    public double Progress { get; }
+    /// <summary>
+    /// The size a row knows can be in either field: the engine fills ExpectedSize when a page announced it, and a row
+    /// seeded or restored carries TotalBytes. Asking only one of them left a group with a known size showing no bar at
+    /// all, which reads as "nobody knows how big this is" when somebody does.
+    /// </summary>
+    private static long SizeOf(DownloadRowVm m) => m.Row.ExpectedSize > 0 ? m.Row.ExpectedSize : m.Row.TotalBytes;
 
-    public long BytesDone { get; }
-    public long BytesExpected { get; }
-    public long SpeedBytesPerSecond { get; }
-    public int Active { get; }
-    public int Waiting { get; }
+    private List<DownloadRowVm> Sized => Members.Where(m => SizeOf(m) > 0).ToList();
+
+    public long BytesExpected => Sized.Sum(SizeOf);
+
+    public long BytesDone => Members.Sum(m => m.Row.BytesDone);
+
+    /// <summary>
+    /// Bytes-weighted progress, or NaN when no member knows its size yet. Read from the members every time, never
+    /// cached: a group built once and asked later is a header frozen at the moment the card was drawn, which is how a
+    /// series read 0% for a whole download.
+    /// </summary>
+    public double Progress
+    {
+        get
+        {
+            var sized = Sized;
+            var expected = sized.Sum(SizeOf);
+            if (expected <= 0) return double.NaN;
+            var done = sized.Sum(m => Math.Min(m.Row.BytesDone, SizeOf(m)));
+            return (double)done / expected;
+        }
+    }
+
+    public long SpeedBytesPerSecond => (long)Members.Sum(m => m.Row.BytesPerSecond);
+
+    public int Active => Members.Count(m => m.IsActive);
+
+    public int Waiting => Members.Count(m => m.Row.State is DownloadState.Queued or DownloadState.Retrying);
 
     public bool IsSingle => Members.Count == 1;
 
     /// <summary>
     /// What the group's one control does, as a catalogue key. Running anywhere in the group means the useful press is
-    /// the one that stops it; with nothing running, the useful press is the one that starts it again.
+    /// the one that stops it; with nothing running, the useful press is the one that starts it again. Read from the
+    /// members, so a finished season's control stops saying «إيقاف الكل» over a press that does nothing.
     /// </summary>
     public string ControlKey => Active > 0 ? "bulk.pauseAll" : "bulk.resumeAll";
 
@@ -92,7 +110,7 @@ public static class QueueGrouping
         {
             var members = byKey[key];
             var title = members[0].Row.GroupKey.Length > 0 ? members[0].Row.GroupKey : members[0].Title;
-            groups.Add(new DownloadGroup(title, members));
+            groups.Add(new DownloadGroup(title, members, key));
         }
         return groups;
     }
