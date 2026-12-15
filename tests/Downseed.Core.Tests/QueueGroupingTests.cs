@@ -10,6 +10,29 @@ namespace Downseed.Core.Tests;
 /// </summary>
 public class QueueGroupingTests
 {
+    [Fact]
+    public void Every_member_of_a_group_is_in_the_group()
+    {
+        // Measured 2026-12-15: a queue with three rows sharing one group key drew the header and one member, and the other
+        // two were nowhere and had no fold to open. This pins the invariant where it can be pinned - grouping keeps every
+        // row it was given, in the order it was given them - so if the list still loses one, the loss is in the view and
+        // not here.
+        var rows = new[]
+        {
+            Row("e1", "S01E01", "perf-series", DownloadState.Paused, 1000, 400),
+            Row("e2", "S01E02", "perf-series", DownloadState.Paused, 1000, 400),
+            Row("e3", "S01E03", "perf-series", DownloadState.Paused, 1000, 400),
+            Row("f1", "row 03", "", DownloadState.Paused, 1000, 400),
+        };
+
+        var groups = QueueGrouping.Of(rows);
+        var series = groups.First(g => g.Title == "perf-series");
+        Console.WriteLine("[grouping] series members=" + series.Members.Count + " groups=" + groups.Count);
+        Assert.Equal(3, series.Members.Count);
+        Assert.Equal(new[] { "S01E01", "S01E02", "S01E03" }, series.Members.Select(m => m.Title));
+        Assert.Equal(4, groups.Sum(g => g.Members.Count));
+    }
+
     private static DownloadRowVm Row(string id, string title, string group, DownloadState state, long expected, long done, double speed = 0)
     {
         var text = new Downseed.Copy.Text(Downseed.Copy.UiLanguage.Arabic);

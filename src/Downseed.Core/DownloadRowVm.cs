@@ -332,7 +332,13 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     /// Red is for danger, and a row the person stopped is not dangerous: a pause they asked for shows neutral, the
     /// same as a row waiting on a step only they can take. Everything else that carries a reason is a failure.
     /// </summary>
-    public string ReasonTone => _row.ReasonCode is "needs_the_person" or "user_pause" ? "normal" : "error";
+    /// <summary>
+    /// Red means the download went wrong, and nothing else does. Measured 2026-12-15: a queue of four healthy paused rows
+    /// read as four errors, because every reason except two was painted as one - and pausing because the app closed is the
+    /// most normal thing that happens to a download. A state that is waiting its turn gets the ordinary colour; a row
+    /// that failed gets the error colour. The words already say which it is.
+    /// </summary>
+    public string ReasonTone => _row.State == DownloadState.Failed ? "error" : "normal";
 
     /// <summary>error | done | normal. The row paints one accent for errors and nothing else.</summary>
     public string StatusTone => _row.State switch

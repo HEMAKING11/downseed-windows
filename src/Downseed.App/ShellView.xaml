@@ -306,7 +306,12 @@
               <ListView.ItemTemplate>
                 <DataTemplate x:DataType="core:DownloadRowVm">
                   <!-- One line, 28px, fixed columns: a queue is text, and twenty of these fit where six cards did. -->
+                  <!-- The row's own name, compiled into the template. It was a Setter in the container style, and it was
+                       not applying: the automation tree read "Downseed.Core.DownloadRowVm" on every row, which is what a
+                       name falls back to when the binding never lands. x:Bind in the template is compiled, so a rename
+                       fails the build instead of quietly turning every row into its class name. -->
                   <Border x:Name="RowBorder" Background="Transparent" BorderThickness="0" CornerRadius="4"
+                          AutomationProperties.Name="{x:Bind RowAccessibleName, Mode=OneWay}"
                           PointerEntered="Card_PointerEntered" PointerExited="Card_PointerExited"
                           DoubleTapped="Card_DoubleTapped" RightTapped="Card_RightTapped">
                   <Grid x:Name="RowGrid" Height="48" Padding="8,6" ColumnSpacing="12" Background="Transparent">
