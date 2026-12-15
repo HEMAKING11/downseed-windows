@@ -20,11 +20,16 @@ internal static class ServeCommand
         long rate = long.TryParse(Get(options, "rate"), out var r) && r > 0 ? r : 8L * 1024 * 1024;
         int port = int.TryParse(Get(options, "port"), out var p) && p > 0 ? p : 8099;
         int seconds = int.TryParse(Get(options, "seconds"), out var s) && s > 0 ? s : 900;
+        // Cut one connection once, after this many bytes have left the server in total: the real disconnect a person
+        // hits at two in the morning, in the one place a test can make it happen on purpose. 0 never cuts.
+        long cutAfter = long.TryParse(Get(options, "cut-after"), out var c) && c > 0 ? c : 0;
+        CutState cut = new(cutAfter);
 
         var listener = new HttpListener();
         listener.Prefixes.Add($"http://127.0.0.1:{port}/");
         listener.Start();
-        Console.WriteLine($"serve: http://127.0.0.1:{port}/file.bin, {bytes} bytes at {rate} bytes/s, pattern byte i = i % 251");
+        Console.WriteLine($"serve: http://127.0.0.1:{port}/file.bin, {bytes} bytes at {rate} bytes/s, pattern byte i = i % 251"
+            + (cutAfter > 0 ? $", cutting one connection after {cutAfter} bytes" : ""));
         Console.Out.Flush();
 
         var stop = DateTime.UtcNow.AddSeconds(seconds);
@@ -35,7 +40,7 @@ internal static class ServeCommand
                 HttpListenerContext context;
                 try { context = await listener.GetContextAsync().ConfigureAwait(false); }
                 catch (Exception) { return; }
-                _ = Task.Run(() => AnswerAsync(context, bytes, rate));
+                _ = Task.Run(() => AnswerAsync(context, bytes, rate, cut));
             }
         });
 
@@ -46,7 +51,25 @@ internal static class ServeCommand
         return 0;
     }
 
-    private static async Task AnswerAsync(HttpListenerContext context, long bytes, long rate)
+    private sealed class CutState
+    {
+        private long _at;
+        private long _served;
+        public CutState(long at) => _at = at;
+        /// <summary>The bytes this write may send before the cut, and whether the cut happens on this write.</summary>
+        public (int Allowed, bool Cut) Take(int want)
+        {
+            long at = Interlocked.Read(ref _at);
+            if (at <= 0) return (want, false);
+            long served = Interlocked.Read(ref _served);
+            long left = at - served;
+            if (left > want) { Interlocked.Add(ref _served, want); return (want, false); }
+            Interlocked.Exchange(ref _at, 0);
+            return ((int)Math.Max(0, left), true);
+        }
+    }
+
+    private static async Task AnswerAsync(HttpListenerContext context, long bytes, long rate, CutState cut)
     {
         var response = context.Response;
         try
@@ -84,10 +107,18 @@ internal static class ServeCommand
             while (at <= to)
             {
                 int want = (int)Math.Min(buffer.Length, to - at + 1);
-                for (int i = 0; i < want; i++) buffer[i] = (byte)((at + i) % 251);
-                await response.OutputStream.WriteAsync(buffer.AsMemory(0, want)).ConfigureAwait(false);
-                at += want;
-                sent += want;
+                var (allowed, doCut) = cut.Take(want);
+                for (int i = 0; i < allowed; i++) buffer[i] = (byte)((at + i) % 251);
+                if (allowed > 0) await response.OutputStream.WriteAsync(buffer.AsMemory(0, allowed)).ConfigureAwait(false);
+                at += allowed;
+                sent += allowed;
+                if (doCut)
+                {
+                    // Cut without announcing it, the way a bad line does: the engine has to notice by itself.
+                    try { response.Abort(); } catch (Exception) { }
+                    return;
+                }
+                if (allowed < want) return;
                 // Throttle to the rate for the whole server: sleep until the bytes sent are due, so a fast runner
                 // cannot finish the file before the job has had a chance to kill the process.
                 double due = sent / (double)rate;

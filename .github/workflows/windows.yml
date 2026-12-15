@@ -268,6 +268,50 @@ jobs:
           # would re-fetch 200 MB for 160 MB missing, which is 125%. Anything at or below 115% continued.
           if ($ratio -gt 115) { throw ("the resume re-fetched {0:0.0}% of what was missing: it started over" -f $ratio) }
 
+      - name: A connection cut mid-transfer, in one process
+        shell: pwsh
+        run: |
+          # The other half of the question. The step above kills the process; this one never kills anything - the
+          # server cuts one connection after 48 MB and the engine has to notice by itself and carry on, which is the
+          # failure a person actually hits on a bad line. No row may be lost and nothing may start over.
+          $harness = (Resolve-Path publish\downseed-engine.exe).Path
+          $port = 8100
+          $bytes = 209715200
+          $rate = 8388608
+          $cut = 50331648
+          $server = Start-Process -FilePath $harness -PassThru -RedirectStandardOutput server-b.log -RedirectStandardError server-b.err `
+            -ArgumentList @('serve', '--bytes', "$bytes", '--rate', "$rate", '--port', "$port", '--seconds', '900', '--cut-after', "$cut")
+          $ready = $false
+          for ($i = 0; $i -lt 60; $i++) {
+            Start-Sleep -Milliseconds 500
+            try { $r = Invoke-WebRequest -Uri "http://127.0.0.1:$port/file.bin" -Headers @{ Range = 'bytes=0-9' } -TimeoutSec 3; if ($r.StatusCode -eq 206) { $ready = $true; break } } catch { }
+          }
+          if (-not $ready) { Get-Content server-b.log, server-b.err -ErrorAction SilentlyContinue | Write-Host; throw 'the cutting server never answered a range request' }
+          Write-Host "cutting server ready on 127.0.0.1:$port, one cut after $cut bytes"
+
+          $dir = Join-Path $env:RUNNER_TEMP 'live-b'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $queue = Join-Path $dir 'queue.json'
+          $clock = [System.Diagnostics.Stopwatch]::StartNew()
+          & $harness run "http://127.0.0.1:$port/file.bin" --out $dir --queue $queue --title 'pattern.bin' --timeout 900
+          $code = $LASTEXITCODE
+          $clock.Stop()
+          Get-Content server-b.log -ErrorAction SilentlyContinue | Write-Host
+
+          $row = & $harness list --queue $queue | ForEach-Object { try { $_ | ConvertFrom-Json } catch { } } | Where-Object { $_ } | Select-Object -First 1
+          if (-not $row) { throw 'the run left no row' }
+          $length = 0
+          if ($row.finalPath -and (Test-Path $row.finalPath)) { $length = (Get-Item $row.finalPath).Length }
+          $ratio = 100.0 * [long]$row.bytesFromServer / [long]$row.total
+          Write-Host ("CUT RESULT state={0} attempt={1} total={2} bytesFromServer={3} ratio={4:0.0}% integrity={5} fileLength={6} in {7:0.0}s" -f `
+            $row.state, $row.attempt, $row.total, $row.bytesFromServer, $ratio, $row.integrity, $length, $clock.Elapsed.TotalSeconds)
+          try { $server | Stop-Process -Force } catch { }
+          if ($code -ne 0) { throw ("the run ended {0}, not done" -f $code) }
+          if ($row.state -ne 'done') { throw ("the row did not land: {0} {1}" -f $row.state, $row.reasonCode) }
+          if ($length -ne $row.total) { throw ("the file on the disk is {0} bytes and the row says {1}" -f $length, $row.total) }
+          # Same threshold as the kill: the cut cost the bytes in flight, not the file. A restart would be 200%.
+          if ($ratio -gt 115) { throw ("the cut made the engine fetch {0:0.0}% of the file: it started over" -f $ratio) }
+
   shots:
     # The design stills and nothing else: the app renders itself, so this is the page as it is drawn.
     if: ${{ inputs.mode == 'shots' }}
