@@ -6,7 +6,6 @@ reason.cancel_wipe
 reason.ceiling_connection_dropped
 reason.changed
 reason.empty_file
-reason.file_changed
 reason.file_gone_404
 reason.file_gone_410
 reason.host_asked_long
@@ -18,7 +17,6 @@ reason.range_lost
 reason.range_restart_cost
 reason.readback_failed_twice
 reason.retarget_folder_unusable
-reason.size_mismatch
 reason.wrong_file
 status.verifying
 # Still held, and why: the reviewer's sentence for these drops values the engine still sends (a size, a count, a

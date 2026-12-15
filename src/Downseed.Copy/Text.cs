@@ -45,14 +45,14 @@ public sealed partial class Text
             0 => "مفيش تحميلات",
             1 => "تحميل واحد",
             2 => "تحميلين",
-            <= 10 => count.ToString(CultureInfo.InvariantCulture) + " تحميلات",
-            _ => count.ToString(CultureInfo.InvariantCulture) + " تحميل",
+            <= 10 => string.Format(CultureInfo.InvariantCulture, "{0} تحميلات", count),
+            _ => string.Format(CultureInfo.InvariantCulture, "{0} تحميل", count),
         }
         : count switch
         {
             0 => "no downloads",
             1 => "1 download",
-            _ => count.ToString(CultureInfo.InvariantCulture) + " downloads",
+            _ => string.Format(CultureInfo.InvariantCulture, "{0} downloads", count),
         };
 
     /// <summary>
@@ -74,7 +74,7 @@ public sealed partial class Text
         // Both halves of this line are numbers: the running count used to be words («اتنين شغالين») beside a waiting
         // count in digits («2 في الانتظار»), so the same line was written two ways.
         if (t.Active > 0) parts.Add(new QueuePiece(QueueCount(t.Active)));
-        if (t.Waiting > 0) parts.Add(new QueuePiece(t.Waiting.ToString(CultureInfo.InvariantCulture) + (IsArabic ? " في الانتظار" : " waiting")));
+        if (t.Waiting > 0) parts.Add(new QueuePiece(string.Format(CultureInfo.InvariantCulture, IsArabic ? "{0} في الانتظار" : "{0} waiting", t.Waiting)));
         // Five pieces, and each one earns its place: what is moving, what is waiting, what is left, how fast, how
         // long. The percent is not one of them - every row already carries its own. The size says «الباقي» and the
         // clock says nothing, so the word is said once.
@@ -105,7 +105,7 @@ public sealed partial class Text
     public string QueueTitle(int done, int total) => total <= 0
         ? DownloadCount(0)
         : done > 0
-            ? done.ToString(CultureInfo.InvariantCulture) + (IsArabic ? " من " : " of ") + total.ToString(CultureInfo.InvariantCulture)
+            ? string.Format(CultureInfo.InvariantCulture, IsArabic ? "{0} من {1}" : "{0} of {1}", done, total)
             : DownloadCount(total);
 
     /// <summary>
@@ -114,8 +114,12 @@ public sealed partial class Text
     /// how much disk - in the same line's shape, with the same separators.
     /// </summary>
     public string SeasonReceipt(int episodes, long bytes) => IsArabic
-        ? "خلص الموسم · " + EpisodeCount(episodes) + (bytes > 0 ? " · " + Fmt.Size(bytes, Language) : "")
-        : "Season finished · " + EpisodeCount(episodes) + (bytes > 0 ? " · " + Fmt.Size(bytes, Language) : "");
+        ? (bytes > 0
+            ? string.Format("خلص الموسم · {0} · {1}", EpisodeCount(episodes), Fmt.Size(bytes, Language))
+            : string.Format("خلص الموسم · {0}", EpisodeCount(episodes)))
+        : (bytes > 0
+            ? string.Format("Season finished · {0} · {1}", EpisodeCount(episodes), Fmt.Size(bytes, Language))
+            : string.Format("Season finished · {0}", EpisodeCount(episodes)));
 
     /// <summary>
     /// The same receipt as the pieces it is drawn from. The size is pinned left to right for the reason the queue line
@@ -138,14 +142,14 @@ public sealed partial class Text
         {
             1 => "حلقة واحدة",
             2 => "حلقتين",
-            <= 10 => count.ToString(CultureInfo.InvariantCulture) + " حلقات",
-            _ => count.ToString(CultureInfo.InvariantCulture) + " حلقة",
+            <= 10 => string.Format(CultureInfo.InvariantCulture, "{0} حلقات", count),
+            _ => string.Format(CultureInfo.InvariantCulture, "{0} حلقة", count),
         }
-        : count == 1 ? "1 episode" : count.ToString(CultureInfo.InvariantCulture) + " episodes";
+        : count == 1 ? "1 episode" : string.Format(CultureInfo.InvariantCulture, "{0} episodes", count);
 
     public string ActiveCount(int count, long bytesPerSecond)
     {
-        var rate = bytesPerSecond > 0 ? " · " + Fmt.Speed(bytesPerSecond, Language) : "";
+        var rate = bytesPerSecond > 0 ? string.Format(" · {0}", Fmt.Speed(bytesPerSecond, Language)) : "";
         return ActiveWords(count) + rate;
     }
 
@@ -156,18 +160,18 @@ public sealed partial class Text
     /// </summary>
     /// <summary>The running count on the queue line, in digits like the waiting count beside it.</summary>
     private string QueueCount(int count) => IsArabic
-        ? count.ToString(CultureInfo.InvariantCulture) + (count == 1 ? " شغال" : count <= 10 ? " شغالين" : " شغال")
-        : count.ToString(CultureInfo.InvariantCulture) + " running";
+        ? string.Format(CultureInfo.InvariantCulture, count == 1 ? "{0} شغال" : count <= 10 ? "{0} شغالين" : "{0} شغال", count)
+        : string.Format(CultureInfo.InvariantCulture, "{0} running", count);
 
     public string ActiveWords(int count) => IsArabic
         ? count switch
         {
             1 => "واحد شغال",
             2 => "اتنين شغالين",
-            <= 10 => count.ToString(CultureInfo.InvariantCulture) + " شغالين",
-            _ => count.ToString(CultureInfo.InvariantCulture) + " شغال",
+            <= 10 => string.Format(CultureInfo.InvariantCulture, "{0} شغالين", count),
+            _ => string.Format(CultureInfo.InvariantCulture, "{0} شغال", count),
         }
-        : count == 1 ? "1 active" : count.ToString(CultureInfo.InvariantCulture) + " active";
+        : count == 1 ? "1 active" : string.Format(CultureInfo.InvariantCulture, "{0} active", count);
 
     /// <summary>Seconds in the four Arabic shapes, for a line that counts work it is still doing.</summary>
     public string SecondsWord(int count) => IsArabic
@@ -176,10 +180,10 @@ public sealed partial class Text
             <= 0 => "أقل من ثانية",
             1 => "ثانية واحدة",
             2 => "ثانيتين",
-            <= 10 => count.ToString(CultureInfo.InvariantCulture) + " ثوان",
-            _ => count.ToString(CultureInfo.InvariantCulture) + " ثانية",
+            <= 10 => string.Format(CultureInfo.InvariantCulture, "{0} ثوان", count),
+            _ => string.Format(CultureInfo.InvariantCulture, "{0} ثانية", count),
         }
-        : count.ToString(CultureInfo.InvariantCulture) + "s";
+        : string.Format(CultureInfo.InvariantCulture, "{0}s", count);
 
     private string Pick(string key) => IsArabic ? Arabic(key) : English(key);
 
@@ -238,7 +242,7 @@ public sealed partial class Text
         "series.pickSome" => "اختار حلقات معينة",
         "series.seasonAll" => "الموسم كله · {0}",
         "series.dropped" => "الحلقات دي ماسحتهاش لأن صفحتها مردتش على المحاولة دي: {0}. جرّب تاني.",
-        "series.notQueued" => "الحلقات دي مااتضافتش للقائمة: {0}. اتأكد إن مجلد التحميل بيتكتب فيه.",
+        "series.notQueued" => "الحلقات دي ما اتضافتش للقائمة: {0}. اتأكد إن مجلد التحميل بيتكتب فيه.",
         "series.count" => "{0} في الموسم ده",
         "group.collapse" => "اطوي الحلقات",
         "group.expand" => "افتح الحلقات",
@@ -350,7 +354,7 @@ public sealed partial class Text
         "row.retry" => "حاول تاني",
         "row.restart" => "كمّل الملف",
         "restart.title" => "كمّل الملف؟",
-        "restart.body" => "السيرفر مش راضي يكمّل الملف. اللي على الجهاز منه: {0}. لو كمّلت، البايتات دي بتفضل زي ما هي؛ ولو بدأت من الأول، بتتمسح.",
+        "restart.body" => "الموقع مش راضي يكمّل الملف. اللي على الجهاز منه: {0}. لو كمّلت، اللي نزل بيفضل زي ما هو؛ ولو بدأت من الأول، بيتمسح.",
         "restart.keep" => "كمّل",
         "restart.over" => "ابدأ من الأول",
         "restart.noResume" => "الملف ده مش هيكمّل من اللي نزل، فاللي اتحمّل هيتمسح. نبدأ من الأول؟",
@@ -387,7 +391,7 @@ public sealed partial class Text
         "settings.posterCache.cleared" => "مسحنا {mb} ميجا من صور الأغلفة. التطبيق هينزّلها تاني لما تفتح الصفحات.",
         "settings.save" => "حفظ",
         "settings.advanced" => "متقدم",
-        "settings.advancedWarning" => "الافتراضي كفاية: اتصالات أكتر من اللي السيرفر بيحبها بتخلي التحميل أبطأ، مش أسرع.",
+        "settings.advancedWarning" => "الافتراضي كفاية: اتصالات أكتر من اللي الموقع بيحبها بتخلي التحميل أبطأ، مش أسرع.",
         "settings.saveFailed" => "مش قادر أحفظ الإعدادات. اتأكد إن مجلد البرنامج بيتكتب فيه وجرّب تاني.",
         "settings.saved" => "اتحفظ",
         // The row's one sentence, one per state, before any reason code is added. The reviewer's table of 2026-12-15:
@@ -460,7 +464,7 @@ public sealed partial class Text
         "reason.file_gone_404" => "الملف مش موجود على الموقع بالجودة دي حتى بعد تجديد الرابط؛ اختار جودة تانية",
         "reason.file_gone_410" => "الملف اتشال من الموقع بالجودة دي حتى بعد تجديد الرابط؛ اختار جودة تانية",
         "reason.range_lost" => "السيرفر مش بيكمّل الملف ده من المكان اللي وقفنا عنده، والبايتات محفوظة، والبدء من الأول بيحمّل الملف كله تاني",
-        "reason.file_changed" => "الملف اتغير على السيرفر، فبدأنا من الأول",
+        "reason.file_changed" => "الملف اتغير على الموقع، فبدأنا من الأول.",
         "reason.refused" => "الموقع رفض. بنجيب رابط جديد وبنحاول.",
         "reason.network" => "مفيش نت. بنحاول تاني لوحدنا {countdown}.",
         "reason.bad_copy_kept" => "الملف اللي نزل مش سليم، بس محفوظ.",
@@ -478,7 +482,7 @@ public sealed partial class Text
         "reason.ceiling_connection_dropped" => "الاتصال قطع قبل ما الملف يخلص. اللي نزل من الملف محفوظ، وكمّل من مكانك.",
         "reason.link_passes_paused" => "وقفنا: الموقع رفض الرابط {times}.",
         "reason.link_passes_spent" => "وقفنا: الموقع رفض الرابط {times} ومفيش حاجة نزلت.",
-        "reason.size_mismatch" => "وقفنا: عدد البايتات على القرص ({got}) مش مطابق للطول اللي السيرفر قاله ({want})؛ التحميل محفوظ",
+        "reason.size_mismatch" => "وقفنا: اللي نزل مش بالحجم اللي الموقع قاله؛ التحميل محفوظ.",
         "reason.restore_missing" => "ملف التحميل الناقص مش موجود في {folder}. لازم من الأول.",
         "reason.refused_expired" => "الموقع رفض. بنجيب رابط جديد وبنحاول.",
         "reason.refused_fresh" => "الموقع رفض. بنجيب رابط جديد وبنحاول.",
@@ -552,7 +556,7 @@ public sealed partial class Text
             if (filled is not null) return filled;
             return arabicFallback;
         }
-        return IsArabic ? arabicFallback : "Stopped: " + code.Replace('_', ' ') + ".";
+        return IsArabic ? arabicFallback : string.Format("Stopped: {0}.", code.Replace('_', ' '));
     }
 
     /// <summary>How one placeholder becomes text, and why that rule is the right one for it.</summary>
@@ -655,11 +659,11 @@ public sealed partial class Text
         if (seconds < 120)
         {
             return arabic
-                ? seconds.ToString(CultureInfo.InvariantCulture) + (seconds == 1 ? " ثانية" : seconds == 2 ? " ثانيتين" : " ثانية")
-                : seconds.ToString(CultureInfo.InvariantCulture) + (seconds == 1 ? " second" : " seconds");
+                ? string.Format(CultureInfo.InvariantCulture, seconds == 1 ? "{0} ثانية" : seconds == 2 ? "{0} ثانيتين" : "{0} ثانية", seconds)
+                : string.Format(CultureInfo.InvariantCulture, seconds == 1 ? "{0} second" : "{0} seconds", seconds);
         }
         if (seconds < 2 * 24 * 3600)
-            return ((seconds + 59) / 60).ToString(CultureInfo.InvariantCulture) + (arabic ? " دقيقة" : " minutes");
+            return string.Format(CultureInfo.InvariantCulture, arabic ? "{0} دقيقة" : "{0} minutes", (seconds + 59) / 60);
         return arabic ? "أكثر من يومين" : "more than two days";
     }
 
@@ -961,7 +965,7 @@ public sealed partial class Text
         "reason.readback_failed_thrice" => "It failed again from the start, so we stopped. The folder it is saving into looks like the problem - choose another folder in Settings.",
         "reason.needs_you" => "This one does not download on its own. Open the link and pass the step; as soon as you are done we carry on downloading here.",
         "reason.clipboard_captured" => "We found the link you copied and we are downloading it. If it is not the file you wanted, cancel it.",
-        "reason.size_mismatch" => "The file came down short. Try again. {got} on disk against {want} the server declared.",
+        "reason.size_mismatch" => "The file came down short of the size the site declared. The download is kept.",
         "reason.restore_missing" => "It cannot carry on: the part file is gone from {folder}. Download it again.",
         "reason.refused_after_refresh" => "The server refused the request even after the link was refreshed. The link may be old, the file may have been removed, or the site may block downloads from where you are.",
         "reason.refused_expired" => "The link has expired and the site refused the request. Paste a new link.",
@@ -1022,7 +1026,7 @@ public static class Fmt
         else if (b >= 1024d * 1024) { value = b / (1024d * 1024); unit = "MB"; }
         else { value = b / 1024d; unit = "KB"; }
         var num = value >= 100 ? value.ToString("0", Inv) : value.ToString("0.0", Inv);
-        return num + " " + unit;
+        return string.Format("{0} {1}", num, unit);
     }
 
     // This renderer does not honour bidi isolates: a build carrying LRI/PDI around the size drew the same pixels
@@ -1040,12 +1044,12 @@ public static class Fmt
         if (!long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var seconds) || seconds < 0)
             return "";
         if (!arabic)
-            return seconds == 0 ? "now" : seconds == 1 ? "in 1 second" : "in " + seconds + " seconds";
+            return seconds == 0 ? "now" : seconds == 1 ? "in 1 second" : string.Format("in {0} seconds", seconds);
         if (seconds == 0) return "دلوقتي";
         if (seconds == 1) return "بعد ثانية واحدة";
         if (seconds == 2) return "بعد ثانيتين";
-        if (seconds <= 10) return "بعد " + seconds + " ثوان";
-        return "بعد " + seconds + " ثانية";
+        if (seconds <= 10) return string.Format("بعد {0} ثوان", seconds);
+        return string.Format("بعد {0} ثانية", seconds);
     }
 
     public static string Eta(TimeSpan? remaining, UiLanguage lang)
@@ -1056,7 +1060,7 @@ public static class Fmt
         string body;
         if (t.TotalHours >= 1) body = ((int)t.TotalHours).ToString(Inv) + ":" + t.Minutes.ToString("00", Inv) + ":" + t.Seconds.ToString("00", Inv);
         else body = t.Minutes.ToString(Inv) + ":" + t.Seconds.ToString("00", Inv);
-        return lang == UiLanguage.Arabic ? "باقي " + body : body + " left";
+        return lang == UiLanguage.Arabic ? string.Format("باقي {0}", body) : string.Format("{0} left", body);
     }
 
     /// <summary>The duration alone, m:ss or h:mm:ss, for a line that has already said what it is counting down.</summary>

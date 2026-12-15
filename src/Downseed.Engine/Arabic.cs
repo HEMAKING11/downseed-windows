@@ -27,7 +27,7 @@ public static class Arabic
     public static string Duration(long seconds)
     {
         if (seconds < 120) return Seconds(seconds);
-        if (seconds < 2 * 24 * 3600) return N((seconds + 59) / 60) + " دقيقة";
+        if (seconds < 2 * 24 * 3600) return string.Format("{0} دقيقة", N((seconds + 59) / 60));
         return "أكثر من يومين";
     }
 
@@ -37,8 +37,8 @@ public static class Arabic
         if (n <= 0) return "أقل من ثانية";
         if (n == 1) return "ثانية واحدة";
         if (n == 2) return "ثانيتين";
-        if (n >= 3 && n <= 10) return N(n) + " ثوان";
-        return N(n) + " ثانية";
+        if (n >= 3 && n <= 10) return string.Format("{0} ثوان", N(n));
+        return string.Format("{0} ثانية", N(n));
     }
 
     /// <summary>
@@ -48,11 +48,11 @@ public static class Arabic
     public static string RetryCountdown(TimeSpan left, int attempt, int maxAttempts, bool busyLadder = false, int busyAttempt = 0, int busyMax = 0)
     {
         long secs = (long)Math.Max(0, Math.Round(left.TotalSeconds));
-        string head = "إعادة المحاولة بعد " + Seconds(secs);
+        string head = string.Format("إعادة المحاولة بعد {0}", Seconds(secs));
         if (busyLadder && attempt < 1 && busyAttempt >= 1)
-            return head + " (" + N(busyAttempt) + " من " + N(busyMax) + ")";
+            return string.Format("{0} ({1} من {2})", head, N(busyAttempt), N(busyMax));
         if (attempt >= 1 && attempt <= maxAttempts)
-            return head + " (" + N(attempt) + " من " + N(maxAttempts) + ")";
+            return string.Format("{0} ({1} من {2})", head, N(attempt), N(maxAttempts));
         return head;
     }
 
@@ -110,7 +110,7 @@ public static class Arabic
         ["range_lost"] = "السيرفر مش بيكمّل الملف ده من المكان اللي وقفنا عنده، والبايتات محفوظة، والبدء من الأول بيحمّل الملف كله تاني",
         // Its own code, not range_lost: that sentence promises the bytes are kept, and this path has just thrown
         // them away. A row that restarts from zero must not read a sentence saying nothing was lost.
-        ["file_changed"] = "الملف اتغير على السيرفر، فبدأنا من الأول",
+        ["file_changed"] = "الملف اتغير على الموقع، فبدأنا من الأول.",
         // The page lists other servers for the same file. Drafted by the lane's owner for the copy pass.
         ["mirror_moved"] = "سيرفر {from} مش شغال (الملف مش موجود عليه). بنكمّل نفس الملف على {to}.",
         // No count: a raw number cannot be said in Arabic («جرّبنا 3» is wrong at three), and the person does not need
@@ -124,7 +124,7 @@ public static class Arabic
         ["part_from_older_build"] = "الملف المؤقت للتحميل ده من إصدار أقدم ومش صالح للاستكمال؛ بيبدأ من الأول عند «كمّل»",
         ["single_no_resume"] = "الملف ده بينزل باتصال واحد لأن السيرفر مش بيدعم الاستكمال: لو الاتصال قطع بيبدأ من الأول",
         ["stale_part"] = "وقفنا: الجزء المؤقت بتاع نسخة أقدم من الملف؛ البايتات محفوظة",
-        ["size_mismatch"] = "وقفنا: عدد البايتات على القرص ({got}) مش مطابق للطول اللي السيرفر قاله ({want})؛ التحميل محفوظ",
+        ["size_mismatch"] = "وقفنا: اللي نزل مش بالحجم اللي الموقع قاله؛ التحميل محفوظ.",
         ["short_chunks"] = "وقفنا: أجزاء من الملف مجتش كاملة؛ البايتات محفوظة، وبنحاول تاني",
         ["restore_missing"] = "مش هينفع يكمّل: ملف الجزء المؤقت مش موجود في {folder}. حمّله تاني.",
         ["changed_at_end"] = "وقفنا: الملف اتغير على السيرفر قبل نهايته؛ البايتات هي النسخة القديمة",
@@ -257,7 +257,7 @@ public static class Arabic
         // "the file moved from {from} to {to}". Only a sentence that is whole on its own is used here.
         if (Has(code) && !Catalogue[code].Contains('{')) return Sentence(code);
         if (message.Length > 0 && !LooksLikeACode(message)) return message;
-        return "رد غير متوقع من السيرفر";
+        return "رد غريب من الموقع";
     }
 
     /// <summary>True for a word the engine made up (lower case, digits and underscores), never for a sentence.</summary>

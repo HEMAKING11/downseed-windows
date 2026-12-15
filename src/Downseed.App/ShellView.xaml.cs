@@ -5339,7 +5339,7 @@ public sealed partial class ShellView : UserControl
                     DownloadState.Failed => "فشل التحميل",
                     _ => "اكتمل التحميل",
                 },
-                ReasonArabic = state == DownloadState.Failed ? "السيرفر بعت صفحة ويب بدل الملف؛ البايتات محفوظة في التحميلات" : "",
+                ReasonArabic = state == DownloadState.Failed ? "الموقع بعت صفحة ويب بدل الملف؛ اللي نزل محفوظ في التحميلات" : "",
                 ReasonCode = state == DownloadState.Failed ? "not_a_file" : "",
                 CanPause = state == DownloadState.Running,
                 CanResume = state is DownloadState.Paused or DownloadState.Failed,

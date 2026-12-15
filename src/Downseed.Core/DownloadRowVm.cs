@@ -592,7 +592,7 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         _ => "",
     }];
 
-    public string ProgressAutomationName => (_text.IsArabic ? "تقدم التحميل " : "Download progress ") + PercentText;
+    public string ProgressAutomationName => string.Format(_text.IsArabic ? "تقدم التحميل {0}" : "Download progress {0}", PercentText);
 
     /// <summary>
     /// The row's state as one glyph, at the head of the row, before any words are read. Running has none:

@@ -24,8 +24,8 @@ public class ResolvingWordsTests
     {
         // The same sentence held for a minute is the failure he would notice first, so the verb changes at twenty.
         var slow = Resolving.Working(arabic: true, workSeconds: 20);
-        Assert.Equal("السيرفر بطيء، لسه بندوّر… 20 ثانية", slow);
-        Assert.StartsWith("السيرفر بطيء", Resolving.Working(arabic: true, workSeconds: 47));
+        Assert.Equal("الموقع بطيء، لسه بندوّر… 20 ثانية", slow);
+        Assert.StartsWith("الموقع بطيء", Resolving.Working(arabic: true, workSeconds: 47));
     }
 
     [Fact]
@@ -42,16 +42,16 @@ public class ResolvingWordsTests
     [Fact]
     public void ARetryCountsDownAndNamesTheAttemptItIsOn()
     {
-        Assert.Equal("السيرفر رفض، بنحاول تاني بعد 8 ثوان (1 من 3)", Resolving.Retrying(arabic: true, secondsToNext: 8, attempt: 1, attempts: 3));
+        Assert.Equal("الموقع رفض، بنحاول تاني بعد 8 ثوان (1 من 3)", Resolving.Retrying(arabic: true, secondsToNext: 8, attempt: 1, attempts: 3));
         // The attempt can never read higher than the number of attempts allowed.
-        Assert.Equal("السيرفر رفض، بنحاول تاني بعد 0 ثوان (3 من 3)", Resolving.Retrying(arabic: true, secondsToNext: 0, attempt: 5, attempts: 3));
+        Assert.Equal("الموقع رفض، بنحاول تاني بعد 0 ثوان (3 من 3)", Resolving.Retrying(arabic: true, secondsToNext: 0, attempt: 5, attempts: 3));
     }
 
     [Fact]
     public void ALongWaitIsMinutesAndItIsTheHostsNumberNotOurs()
     {
-        Assert.Equal("السيرفر طلب نستنى 3 دقايق", Resolving.LongWait(arabic: true, TimeSpan.FromSeconds(180)));
-        Assert.Equal("السيرفر طلب نستنى 45 ثانية", Resolving.LongWait(arabic: true, TimeSpan.FromSeconds(45)));
+        Assert.Equal("الموقع طلب نستنى 3 دقايق", Resolving.LongWait(arabic: true, TimeSpan.FromSeconds(180)));
+        Assert.Equal("الموقع طلب نستنى 45 ثانية", Resolving.LongWait(arabic: true, TimeSpan.FromSeconds(45)));
     }
 
     [Fact]
@@ -75,9 +75,9 @@ public class ResolvingWordsTests
     public void TheEnglishSideSaysTheSameThing()
     {
         Assert.Equal("Looking for the link…", Resolving.Working(arabic: false, workSeconds: 3));
-        Assert.Equal("The server is slow, still looking… 25s", Resolving.Working(arabic: false, workSeconds: 25));
+        Assert.Equal("The site is slow, still looking… 25s", Resolving.Working(arabic: false, workSeconds: 25));
         Assert.Equal("Server 2 of 3", Resolving.ServerMark(arabic: false, index: 2, count: 3, label: ""));
-        Assert.Equal("The server refused; trying again in 8s (1 of 3)", Resolving.Retrying(arabic: false, secondsToNext: 8, attempt: 1, attempts: 3));
-        Assert.Equal("The server asked us to wait 3 minutes", Resolving.LongWait(arabic: false, TimeSpan.FromSeconds(180)));
+        Assert.Equal("The site refused; trying again in 8s (1 of 3)", Resolving.Retrying(arabic: false, secondsToNext: 8, attempt: 1, attempts: 3));
+        Assert.Equal("The site asked us to wait 3 minutes", Resolving.LongWait(arabic: false, TimeSpan.FromSeconds(180)));
     }
 }

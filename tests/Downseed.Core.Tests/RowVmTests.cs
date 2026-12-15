@@ -337,7 +337,9 @@ public class StoppedWithReasonTests
         // The state the app is in for every code the engine has not converted yet, and the state a restore could land
         // in even after: the catalogue entry has placeholders, the row carries no values, so the row prints the
         // engine's sentence - complete, in Arabic, and with no brace in it.
-        foreach (var code in new[] { "no_space", "folder_missing", "size_mismatch" })
+        // size_mismatch left this list on 16 Dec: its sentence names no value any more, so it is not a case of a
+        // catalogue entry wanting values the row does not carry. host_asked_wait is: it asks for the host's wait.
+        foreach (var code in new[] { "no_space", "folder_missing", "host_asked_wait" })
         {
             var engineSentence = "جملة المحرك لهذا الكود";
             var vm = new DownloadRowVm(new DownloadRow

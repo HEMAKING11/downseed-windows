@@ -518,10 +518,10 @@ public static class Sniff
     /// <summary>The Arabic phrase for a rejection, so the row names the cause instead of "failed".</summary>
     public static string ArabicCause(string reasonCode, string detail) => reasonCode switch
     {
-        "html_page" => "السيرفر بعت صفحة ويب",
-        "json" => "السيرفر بعت بيانات مش فيديو",
-        "archive" => "السيرفر بعت ملف مضغوط مش فيديو",
-        "text" => "السيرفر بعت نص مش فيديو",
+        "html_page" => "الموقع بعت صفحة ويب",
+        "json" => "الموقع بعت بيانات مش فيديو",
+        "archive" => "الموقع بعت ملف مضغوط مش فيديو",
+        "text" => "الموقع بعت نص مش فيديو",
         "too_short" => "الملف أصغر من إنه يكون فيديو",
         "box_past_end" => "الملف ناقص",
         "box_header_cut" => "الملف ناقص",
