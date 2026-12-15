@@ -5164,6 +5164,21 @@ public sealed partial class ShellView : UserControl
 
         ShowPage("settings");
         await Task.Delay(400);
+        // Where the column actually sits, measured rather than assumed: the alignment is set in one place and the
+        // frame kept showing the other side, so the next run says which value arrived and where the box landed.
+        try
+        {
+            var at = SettingsColumn.TransformToVisual(SettingsPage).TransformPoint(new Windows.Foundation.Point(0, 0));
+            Diag.Log("settings: alignment=" + SettingsColumn.HorizontalAlignment
+                     + " columnX=" + Math.Round(at.X) + " columnW=" + Math.Round(SettingsColumn.ActualWidth)
+                     + " pageW=" + Math.Round(SettingsPage.ActualWidth)
+                     + " flow=" + SettingsColumn.FlowDirection
+                     + " parentAlign=" + ((SettingsColumn.Parent as FrameworkElement)?.HorizontalAlignment.ToString() ?? "-"));
+        }
+        catch (Exception ex)
+        {
+            Diag.Log("settings: column measurement failed " + ex.GetType().Name);
+        }
         await CaptureAsync(Path.Combine(dir, "05-settings.png"));
 
         // Keyboard reach, proven by pressing keys. Every setting is on the page when it opens, so Tab has to reach each
