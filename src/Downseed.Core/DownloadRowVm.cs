@@ -366,6 +366,15 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     public bool HasReasonRegion => HasReasonRaw && (_row.State is DownloadState.Failed or DownloadState.Paused
         or DownloadState.Pausing or DownloadState.Canceled || DoneNote);
 
+    /// <summary>
+    /// Whether the size is drawn in its own column. A row that carries a reason draws that sentence across the numbers'
+    /// columns, because an instruction needs the width and a two-line allowance in a title column trims it mid-word -
+    /// which is the defect that gave it the width in the first place. The size column is inside that span, so on a row
+    /// with a reason the two were drawn on top of each other (reported from a frame, 2026-12-15). The size is not lost:
+    /// it is in the row's own name and in its meta line.
+    /// </summary>
+    public bool ShowSize => !HasReasonRegion;
+
     public bool IsActive => _row.State is DownloadState.Running or DownloadState.Retrying or DownloadState.Verifying;
 
     public string AttemptText => _row.Attempt > 1 && _row.MaxAttempts > 0
@@ -742,6 +751,9 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
             // The reason is painted on the row, so it has to be in the name the tree reads: a row that says
             // "paused" to a screen reader while the screen shows a blocked folder is two different apps.
             if (HasReason && ReasonText.Length > 0 && !parts.Contains(ReasonText)) parts.Add(ReasonText);
+            // A row whose reason takes the line does not draw its size, so the name carries it: a number hidden from the
+            // row is not a number hidden from the person reading the row with a screen reader.
+            if (!ShowSize && SizeText.Length > 0 && !parts.Contains(SizeText)) parts.Add(SizeText);
             if (MetaLine.Length > 0) parts.Add(MetaLine);
             return string.Join(_text["list.separator"], parts);
         }
@@ -764,7 +776,7 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         nameof(Title), nameof(RowTitle), nameof(Marker), nameof(HasMarker), nameof(Quality), nameof(SizeText), nameof(ProgressValue), nameof(PercentText),
         nameof(SpeedText), nameof(EtaText), nameof(HasSpeed), nameof(HasEta), nameof(StatusText), nameof(StatusTone),
         nameof(ShowPause), nameof(ShowResume), nameof(ShowRetry), nameof(ShowCancel), nameof(ShowOpenFolder),
-        nameof(ShowProgressBar), nameof(ShowEmptyTrack), nameof(HasReasonRegion), nameof(StateWord), nameof(HasStateWord), nameof(BarFraction), nameof(IsActive), nameof(AttemptText), nameof(HasAttempt), nameof(ReasonText), nameof(HasReason),
+        nameof(ShowProgressBar), nameof(ShowEmptyTrack), nameof(HasReasonRegion), nameof(ShowSize), nameof(StateWord), nameof(HasStateWord), nameof(BarFraction), nameof(IsActive), nameof(AttemptText), nameof(HasAttempt), nameof(ReasonText), nameof(HasReason),
         nameof(ReasonTone), nameof(PosterUrl), nameof(HasPoster), nameof(PosterLetter), nameof(EpisodeLabel), nameof(HasEpisodeLabel), nameof(Folder),
         nameof(PrimaryAction), nameof(HasPrimaryAction), nameof(CanPickAnotherQuality), nameof(IsPauseAction), nameof(IsRetryAction), nameof(PrimaryGlyphTone), nameof(PrimaryGlyph), nameof(StateGlyph), nameof(HasStateGlyph), nameof(ShowPausedBars), nameof(StateGlyphTone), nameof(PercentOrEmpty), nameof(HasPercent), nameof(PercentWord), nameof(HasPercentWord), nameof(PrimaryActionName), nameof(ProgressAutomationName), nameof(ShowVerifyingBar), nameof(ShowWaitingBar), nameof(VerifyingText), nameof(FileGone), nameof(HasVerifyingText), nameof(DoneClock), nameof(HasDoneClock), nameof(MetaLine), nameof(RowAccessibleName), nameof(ServerMark), nameof(HasServerMark), nameof(RetryText), nameof(HasRetryCountdown), nameof(RetrySecondsLeft),
     };

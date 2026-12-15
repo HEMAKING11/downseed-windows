@@ -648,6 +648,10 @@ public sealed partial class ShellView : UserControl
     }
 
     /// <summary>The one control a group carries: it acts on every member of that group and nothing else.</summary>
+    /// <summary>A rectangle in one short line, for a note beside a frame.</summary>
+    private static string Ruler(Windows.Foundation.Rect r)
+        => "x" + Math.Round(r.X) + ".." + Math.Round(r.X + r.Width) + " y" + Math.Round(r.Y) + ".." + Math.Round(r.Y + r.Height);
+
     /// <summary>Folds a group's rows away, or brings them back. The header keeps its numbers either way.</summary>
     private void GroupCollapse_Click(object sender, RoutedEventArgs e)
     {
@@ -5186,6 +5190,27 @@ public sealed partial class ShellView : UserControl
         ShowPage("downloads");
         await Task.Delay(3500);
         await CaptureAsync(Path.Combine(dir, "01-downloads-states.png"));
+
+        // The reason and the size share the second line, and they were drawn on top of each other. Measured here in
+        // pixels rather than judged by eye: the two rectangles are written out for the first row that has a reason.
+        {
+            var notesPath = Path.Combine(dir, "shots-notes.txt");
+            foreach (var vm in _rows)
+            {
+                if (!vm.HasReasonRegion) continue;
+                if (RowsList.ContainerFromItem(vm) is not ListViewItem container) continue;
+                if (container.ContentTemplateRoot is not Border plate || plate.Child is not Grid grid) continue;
+                if (FindInGrid(grid, "ReasonTextBlock") is not TextBlock reason) continue;
+                if (FindInGrid(grid, "SizeTextBlock") is not TextBlock size) continue;
+                var rr = reason.TransformToVisual(grid).TransformBounds(new Windows.Foundation.Rect(0, 0, reason.ActualWidth, reason.ActualHeight));
+                var sr = size.TransformToVisual(grid).TransformBounds(new Windows.Foundation.Rect(0, 0, size.ActualWidth, size.ActualHeight));
+                var apart = rr.X + rr.Width <= sr.X || sr.X + sr.Width <= rr.X
+                            || rr.Y + rr.Height <= sr.Y || sr.Y + sr.Height <= rr.Y;
+                File.AppendAllText(notesPath, "reason line: reason=" + Ruler(rr) + " size=" + Ruler(sr)
+                    + " sizeVisibility=" + size.Visibility + " overlap=" + (apart ? "no" : "YES") + Environment.NewLine);
+                break;
+            }
+        }
 
         // The fold, proved rather than claimed: the chevron of the first group that has one is pressed through its
         // automation peer, and the number of rows under it is written before and after. A header that hides nothing

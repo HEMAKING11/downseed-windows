@@ -388,8 +388,13 @@
                                AutomationProperties.Name="{x:Bind QualityName, Mode=OneWay}"
                                HorizontalAlignment="Right" VerticalAlignment="Center" />
 
-                    <TextBlock Grid.Row="2" Grid.Column="3" Text="{x:Bind SizeText, Mode=OneWay}" FontSize="16" LineHeight="22"
+                    <!-- The size keeps out of the reason's way. The reason spans five columns, this column is one of them,
+                         and on a stopped row the two were drawn on top of each other: measured on a frame of 2026-12-15,
+                         «الحجم لسه مش معروف» under the sentence «اضغط استئناف وهيكمّل». The size is still in the row's
+                         accessible name and its meta line. -->
+                    <TextBlock x:Name="SizeTextBlock" Grid.Row="2" Grid.Column="3" Text="{x:Bind SizeText, Mode=OneWay}" FontSize="16" LineHeight="22"
                                TextWrapping="NoWrap" HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                               Visibility="{x:Bind ShowSize, Mode=OneWay, Converter={StaticResource BoolToVis}}"
                                Foreground="{StaticResource TextSecondary}" />
 
                     <Grid Grid.Column="4" Height="6" VerticalAlignment="Center"
@@ -436,7 +441,7 @@
                          do next needs the width, and the row's height is fixed by the style system. It was given two
                          columns and a two-line allowance inside a one-line row, so it was cut mid-word on every row that
                          had a reason - measured 2026-12-15 at 1024, where the title column is at its floor. -->
-                    <TextBlock Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="5" Text="{x:Bind ReasonText, Mode=OneWay}" FontSize="16" LineHeight="22"
+                    <TextBlock x:Name="ReasonTextBlock" Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="5" Text="{x:Bind ReasonText, Mode=OneWay}" FontSize="16" LineHeight="22"
                                MaxLines="2" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
                                ToolTipService.ToolTip="{x:Bind ReasonText, Mode=OneWay}"
                                Visibility="{x:Bind HasReasonRegion, Mode=OneWay, Converter={StaticResource BoolToVis}}"
