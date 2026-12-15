@@ -22,14 +22,14 @@ jobs:
       - name: Publish app (self-contained)
         run: dotnet publish src/Downseed.App/Downseed.App.csproj -c Release -r win-x64 -p:Platform=x64 -o publish --nologo
 
-      - name: Context menu pass
+      - name: Single delete pass
         shell: pwsh
         run: |
-          powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File tests\Downseed.Usability\tour19.ps1 -PublishDir publish -OutDir tour19-out
+          powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File tests\Downseed.Usability\tour20.ps1 -PublishDir publish -OutDir tour20-out
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: downseed-tour19
-          path: tour19-out/**
+          name: downseed-tour20
+          path: tour20-out/**
           if-no-files-found: warn
