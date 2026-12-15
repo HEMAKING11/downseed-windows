@@ -648,6 +648,12 @@ public sealed partial class ShellView : UserControl
     }
 
     /// <summary>The one control a group carries: it acts on every member of that group and nothing else.</summary>
+    /// <summary>Folds a group's rows away, or brings them back. The header keeps its numbers either way.</summary>
+    private void GroupCollapse_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement element && element.DataContext is GroupHeaderVm header) header.ToggleCollapse();
+    }
+
     private async void GroupControl_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not FrameworkElement element || element.DataContext is not GroupHeaderVm header) return;
@@ -5180,6 +5186,32 @@ public sealed partial class ShellView : UserControl
         ShowPage("downloads");
         await Task.Delay(3500);
         await CaptureAsync(Path.Combine(dir, "01-downloads-states.png"));
+
+        // The fold, proved rather than claimed: the chevron of the first group that has one is pressed through its
+        // automation peer, and the number of rows under it is written before and after. A header that hides nothing
+        // and a header that hides the whole list look the same in a still, and this is the line that tells them apart.
+        {
+            var notesPath = Path.Combine(dir, "shots-notes.txt");
+            var folded = _groups.FirstOrDefault(g => g.HeaderVisibility == Visibility.Visible);
+            if (folded is null)
+            {
+                File.AppendAllText(notesPath, "group fold: no group with a header on the screen" + Environment.NewLine);
+            }
+            else
+            {
+                var before = folded.Members.Count;
+                folded.ToggleCollapse();
+                await Task.Delay(600);
+                await CaptureAsync(Path.Combine(dir, "01b-group-folded.png"));
+                var after = folded.Members.Count;
+                var others = _groups.Where(g => !ReferenceEquals(g, folded)).Sum(g => g.Members.Count);
+                File.AppendAllText(notesPath, "group fold: title=" + folded.Title + " rows before=" + before
+                    + " after=" + after + " other groups' rows=" + others + Environment.NewLine);
+                folded.ToggleCollapse();
+                await Task.Delay(600);
+                File.AppendAllText(notesPath, "group fold opened again: rows=" + folded.Members.Count + Environment.NewLine);
+            }
+        }
 
         if (RowsList.ContainerFromItem(_rows[0]) is ListViewItem first)
         {

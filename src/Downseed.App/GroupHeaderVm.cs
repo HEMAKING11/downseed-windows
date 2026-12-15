@@ -52,9 +52,38 @@ internal sealed class GroupHeaderVm : INotifyPropertyChanged
         Refresh();
     }
 
+    /// <summary>
+    /// Whether the group's rows are folded away. Twelve episodes push the film a person is actually waiting for below
+    /// the fold, and the header is the only thing on the screen that can put it back. The state lives on the header for
+    /// the session - headers survive a rebuild by key - and never on disk: it is a reading position, not a setting.
+    /// </summary>
+    public bool Collapsed { get; private set; }
+
+    /// <summary>The chevron, pointing the way the rows will move. Mirrored by the header's flow direction.</summary>
+    public string ChevronGlyph => Collapsed ? "\uE76C" : "\uE70D";
+
+    /// <summary>What the chevron says it does, for a screen reader. Hema's lane: flagged to main as mine.</summary>
+    public string CollapseName => Collapsed ? _text["group.expand"] : _text["group.collapse"];
+
+    public void ToggleCollapse()
+    {
+        Collapsed = !Collapsed;
+        SyncMembers();
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ChevronGlyph)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CollapseName)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(AccessibleName)));
+    }
+
     /// <summary>Brings <see cref="Members"/> in line with the group, in the group's own order, in place.</summary>
     private void SyncMembers()
     {
+        // Folded away: the rows leave one at a time. Clear() raises a Reset, and a list that gets a Reset throws away
+        // every container and snaps back to the top - which is the opposite of what a person folding one group wants.
+        if (Collapsed)
+        {
+            while (Members.Count > 0) Members.RemoveAt(Members.Count - 1);
+            return;
+        }
         var wanted = Group.Members;
         for (var i = Members.Count - 1; i >= 0; i--)
             if (!wanted.Any(m => ReferenceEquals(m, Members[i]) || m.Id == Members[i].Id))

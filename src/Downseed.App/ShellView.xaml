@@ -282,16 +282,26 @@
                                   AutomationProperties.Name="{Binding AccessibleName}">
                         <Grid ColumnSpacing="12">
                           <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                           </Grid.ColumnDefinitions>
-                          <StackPanel Spacing="2" VerticalAlignment="Center">
+                          <!-- The fold. A season of twelve episodes puts the film he is waiting for below the fold, and
+                               nothing else on the screen can bring it back. Open by default: a header that starts closed
+                               would hide work that is already running. -->
+                          <Button Grid.Column="0" Width="28" Height="28" Padding="0" CornerRadius="6"
+                                  Style="{StaticResource QuietButton}" VerticalAlignment="Center"
+                                  Click="GroupCollapse_Click" AutomationProperties.Name="{Binding CollapseName}"
+                                  ToolTipService.ToolTip="{Binding CollapseName}">
+                            <FontIcon Glyph="{Binding ChevronGlyph}" FontSize="16" />
+                          </Button>
+                          <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
                             <TextBlock Text="{Binding Title}" FontSize="15" LineHeight="18" FontWeight="SemiBold"
                                        Foreground="{StaticResource TextPrimary}" TextTrimming="CharacterEllipsis" />
                             <TextBlock Text="{Binding LineText}" FontSize="16" LineHeight="16"
                                        Foreground="{StaticResource TextMuted}" TextTrimming="CharacterEllipsis" />
                           </StackPanel>
-                          <Button Grid.Column="1" Content="{Binding ControlText}" Height="28" Padding="12,0" CornerRadius="6"
+                          <Button Grid.Column="2" Content="{Binding ControlText}" Height="28" Padding="12,0" CornerRadius="6"
                                   Style="{StaticResource QuietButton}" VerticalAlignment="Center" Click="GroupControl_Click"
                                   AutomationProperties.Name="{Binding ControlText}" />
                         </Grid>
