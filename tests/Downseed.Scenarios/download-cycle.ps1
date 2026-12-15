@@ -63,7 +63,9 @@ function Start-TestServer([string]$dir, [int]$rate, [int]$port = 0) {
     $portFile = Join-Path $dir 'port.txt'
     $shaFile = Join-Path $dir 'sha.txt'
     Remove-Item $portFile, $shaFile -Force -ErrorAction SilentlyContinue
-    $arguments = @('--serve', $portFile, $shaFile, 'Segmented', "$Megabytes", "$rate")
+    # The arguments are positional: pages directory is the seventh and the port the eighth, so the empty seventh has
+    # to be there or the port is read as a folder name and the server takes a free port anyway.
+    $arguments = @('--serve', $portFile, $shaFile, 'Segmented', "$Megabytes", "$rate", '')
     if ($port -gt 0) { $arguments += "$port" }
     $proc = Start-Process -FilePath $ScenariosExe -ArgumentList $arguments -PassThru -WindowStyle Hidden
     if (-not (Wait-Until { (Test-Path $portFile) -and (Test-Path $shaFile) } 60 300)) { throw 'the test server did not start' }
@@ -164,6 +166,16 @@ function Get-DiskBytes([string]$folder) {
     return $total
 }
 
+function Test-PortOpen([string]$url) {
+    $u = [Uri]$url
+    $client = New-Object System.Net.Sockets.TcpClient
+    try {
+        $task = $client.ConnectAsync($u.Host, $u.Port)
+        if (-not $task.Wait(2000)) { return $false }
+        return $client.Connected
+    } catch { return $false } finally { try { $client.Close() } catch { } }
+}
+
 function Get-FromServer([string]$logPath) {
     # The engine's own account of what came from the network, as opposed to what the row draws.
     if (-not (Test-Path $logPath)) { return '' }
@@ -261,7 +273,7 @@ try {
     foreach ($b in (Get-Rows $window)[0].FindAll($TS::Descendants, (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, $CT::Button)))) {
         try {
             if ($b.Current.IsOffscreen) { continue }
-            if ($b.Current.Name -match 'إلغاء|مسح|احذف|حذف|شيل|Cancel|Remove|Delete') { if (Invoke-Element $b) { $cancelled = $true; Log ('cancel: pressed "' + $b.Current.Name + '" on the row'); break } }
+            if ($b.Current.Name -match 'إلغاء|وقّف|ايقاف|مسح|احذف|حذف|شيل|Cancel|Remove|Delete') { if (Invoke-Element $b) { $cancelled = $true; Log ('cancel: pressed "' + $b.Current.Name + '" on the row'); break } }
         } catch { }
     }
     if (-not $cancelled) {
@@ -287,7 +299,7 @@ try {
                     try { if (-not $item.Current.IsOffscreen -and $item.Current.Name.Length -gt 0) { [void]$menuNames.Add($item.Current.Name) } } catch { }
                     try {
                         if ($item.Current.IsOffscreen) { continue }
-                        if ($item.Current.Name -match 'إلغاء|مسح|احذف|حذف|شيل|إزالة|Cancel|Remove|Delete') { if (Invoke-Element $item) { $cancelled = $true; Log ('cancel: pressed "' + $item.Current.Name + '" from the context menu'); break } }
+                        if ($item.Current.Name -match 'إلغاء|وقّف|ايقاف|مسح|احذف|حذف|شيل|إزالة|Cancel|Remove|Delete') { if (Invoke-Element $item) { $cancelled = $true; Log ('cancel: pressed "' + $item.Current.Name + '" from the context menu'); break } }
                     } catch { }
                 }
                 if ($cancelled) { break }
@@ -349,14 +361,16 @@ try {
     $beforeCut = Get-AppBytes 'file?i='
     $fromServerAtCut = Get-FromServer $appLog
     $cutUrl = $server.Url
+    $cutPid = $server.Process.Id
     Stop-Hard $server; $server = $null
-    $dead = $false
-    try {
-        $probe = [System.Net.Sockets.TcpClient]::new()
-        $connect = $probe.ConnectAsync([Uri]$cutUrl).Wait(3000)
-        $dead = -not ($connect -and $probe.Connected)
-        $probe.Dispose()
-    } catch { $dead = $true }
+    # A real answer: connect to the host and port and see whether it answers. The last three runs asked with
+    # ConnectAsync(Uri), which is for websocket addresses and threw on an http one - so the catch set dead=True
+    # every time, on a server that was alive and still sending. Every "the counter kept climbing after the kill"
+    # I reported came from that.
+    $dead = -not (Test-PortOpen $cutUrl)
+    $stillRunning = $false
+    try { $stillRunning = $null -ne (Get-Process -Id $cutPid -ErrorAction SilentlyContinue) } catch { }
+    Log ('network cut: process ' + $cutPid + ' still running=' + $stillRunning + ', port answering=' + (Test-PortOpen $cutUrl))
     Log ('network cut: ' + $cutUrl + ' dead=' + $dead + '; the app held ' + $beforeCut + ' bytes and the engine says fromServer=' + $fromServerAtCut)
 
     # Every second: the number, the engine's network number, and the row's own reason. The second the reason appears
