@@ -991,11 +991,6 @@ public sealed partial class ShellView : UserControl
         SettingsLanguageLabel.Text = _text["settings.language"];
         SettingsFilesLabel.Text = _text["settings.filesAtOnce"];
         SettingsQualityLabel.Text = _text["settings.qualityMode"];
-        SettingsPosterCacheLabel.Text = _text["settings.posterCache"];
-        PosterCacheButton.Content = _text["settings.posterCache.clear"];
-        AutomationProperties.SetName(PosterCacheButton, _text["settings.posterCache.clear"]);
-        AutomationProperties.SetLabeledBy(PosterCacheButton, SettingsPosterCacheLabel);
-        UpdatePosterCacheNote();
         SettingsAppliesNote.Text = _text["settings.appliesNext"];
         FillQualityModeBox();
         // Each field takes its name from its own visible label instead of a copy of the words: a name written out a
@@ -4569,24 +4564,6 @@ public sealed partial class ShellView : UserControl
     }
 
     // ---- settings -----------------------------------------------------------------------------------
-
-    /// <summary>The cache's size beside its own button, from the folder itself: a number written by hand is a number
-    /// that stops being true the first time a picture is written.</summary>
-    private void UpdatePosterCacheNote()
-    {
-        var mb = Math.Round(PosterDiskCache.Bytes() / 1048576.0, 1).ToString("0.#", System.Globalization.CultureInfo.CurrentCulture);
-        PosterCacheNote.Text = string.Format(_text["settings.posterCache.note"], mb);
-    }
-
-    /// <summary>The person's own press: the pictures go, and the answer says how many megabytes that was rather than
-    /// "done" - a number is the only way to know the press did anything.</summary>
-    private void PosterCacheButton_Click(object sender, RoutedEventArgs e)
-    {
-        var freed = PosterDiskCache.Clear();
-        var mb = Math.Round(freed / 1048576.0, 1).ToString("0.#", System.Globalization.CultureInfo.CurrentCulture);
-        PosterCacheNote.Text = string.Format(_text["settings.posterCache.cleared"], mb);
-        Diag.Log("poster disk: cleared by the person mb=" + mb);
-    }
 
     private async void FolderButton_Click(object sender, RoutedEventArgs e)
     {
