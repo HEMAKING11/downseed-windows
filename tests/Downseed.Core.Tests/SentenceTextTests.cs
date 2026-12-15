@@ -1,0 +1,82 @@
+using Downseed.Copy;
+using Downseed.Engine;
+using Xunit;
+
+namespace Downseed.Core.Tests;
+
+/// <summary>
+/// One sentence per row: f(State, Code), read from one field.
+///
+/// The defects this pins are the ones measured on 2026-12-15: a row that said «ملغى» with «النت قطع، بنحاول تاني» under
+/// it, a row that put the server's mark on the end of a sentence, and a row whose two halves came from two different
+/// snapshots. A code that does not belong to the state cannot print, and the state's own sentence answers instead.
+/// </summary>
+public sealed class SentenceTextTests
+{
+    private static DownloadRowVm Row(DownloadState state, string code = "", long bytes = 0, string folder = "", int? retryIn = null) =>
+        new(new DownloadRow
+        {
+            Id = "r1",
+            Title = "film.mp4",
+            Quality = "1080p",
+            State = state,
+            StatusKey = state switch
+            {
+                DownloadState.Queued => "queued",
+                DownloadState.Running => "downloading",
+                DownloadState.Verifying => "verifying",
+                DownloadState.Paused => "paused",
+                DownloadState.Retrying => "retrying",
+                DownloadState.Done => "done",
+                DownloadState.Canceled => "canceled",
+                _ => "failed",
+            },
+            ReasonCode = code,
+            ReasonArabic = code.Length > 0 ? "نص المحرك" : "",
+            BytesDone = bytes,
+            FolderName = folder,
+            SizeKnown = true,
+            TotalBytes = 1000,
+        }, new Text(UiLanguage.Arabic));
+
+    [Fact]
+    public void A_cancelled_row_says_it_was_cancelled_and_nothing_about_retrying()
+    {
+        // The exact defect: a cancelled row carried the retrying sentence of the moment it was cancelled.
+        var row = Row(DownloadState.Canceled, code: "", bytes: 4096);
+        Assert.Contains("اتلغى", row.SentenceText);
+        Assert.DoesNotContain("بنحاول", row.SentenceText);
+    }
+
+    [Fact]
+    public void A_finished_row_names_the_folder_it_is_in()
+    {
+        var row = Row(DownloadState.Done, folder: "Downseed");
+        Assert.Equal("خلص. الملف في Downseed.", row.SentenceText);
+    }
+
+    [Fact]
+    public void A_finished_row_with_no_folder_or_a_long_one_says_only_that_it_finished()
+    {
+        Assert.Equal("خلص.", Row(DownloadState.Done, folder: "").SentenceText);
+        Assert.Equal("خلص.", Row(DownloadState.Done, folder: new string('x', 40)).SentenceText);
+    }
+
+    [Theory]
+    [InlineData(DownloadState.Queued, "مستني دوره في القائمة.")]
+    [InlineData(DownloadState.Running, "بيتحمّل.")]
+    [InlineData(DownloadState.Verifying, "بيتحمّل. بيتأكد إن الملف سليم.")]
+    [InlineData(DownloadState.Paused, "وقّفته. هيكمّل من مكانه.")]
+    public void Each_state_says_its_own_sentence(DownloadState state, string expected)
+    {
+        Assert.Equal(expected, Row(state).SentenceText);
+    }
+
+    [Fact]
+    public void A_row_with_a_code_says_the_code_s_sentence_and_not_the_state_s()
+    {
+        var row = Row(DownloadState.Failed, code: "no_file");
+        Assert.Contains("مفيش ملف", row.SentenceText);
+        Assert.NotEqual("وقفنا.", row.SentenceText);
+    }
+}

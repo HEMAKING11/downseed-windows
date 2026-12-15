@@ -573,6 +573,15 @@ internal sealed class Job
     public bool CanRetry => CanResume;
     public bool CanCancel => !IsTerminal;
 
+    /// <summary>The last segment of a folder path, which is the name a sentence says. Empty when there is no path.</summary>
+    private static string FolderLeaf(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return "";
+        var trimmed = path.TrimEnd('\\', '/');
+        var at = trimmed.LastIndexOfAny(new[] { '\\', '/' });
+        return at >= 0 ? trimmed[(at + 1)..] : trimmed;
+    }
+
     public DownloadRow Snapshot(DateTimeOffset now)
     {
         string statusLine;
@@ -659,6 +668,7 @@ internal sealed class Job
             MaxAttempts = MaxAttempts,
             FinalPath = FinalPath,
             Folder = DestDir,
+            FolderName = FolderLeaf(DestDir),
             PosterUrl = PosterUrl,
             PageUrl = PageUrl ?? "",
             ExpectedSize = ExpectedSize,

@@ -263,6 +263,44 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     /// </summary>
     public bool HasReason => HasReasonRaw && (!DoneWithReason || DoneNote);
 
+    /// <summary>
+    /// The row's one sentence. One field, one source: the state, and a reason code only when that code belongs to that
+    /// state - a code left over from an earlier moment cannot print here, because the base sentence for the state is
+    /// what answers when there is nothing to say about this one.
+    /// </summary>
+    public string SentenceText
+    {
+        get
+        {
+            if (HasReasonRaw) return ReasonText;
+            var key = _row.State switch
+            {
+                DownloadState.Queued => "sentence.queued",
+                DownloadState.Running => "sentence.downloading",
+                DownloadState.Verifying => "sentence.verifying",
+                DownloadState.Pausing or DownloadState.Paused => "sentence.paused",
+                DownloadState.Retrying => "sentence.retrying",
+                DownloadState.Canceled => "sentence.canceled",
+                DownloadState.Done => "sentence.done",
+                _ => "sentence.failed",
+            };
+            // A folder's name is what the sentence says, and a name that is unknown or too long to sit in a row takes
+            // the plain sentence: a row that ends in a long path is the cut this screen was just cured of.
+            var folder = _row.FolderName;
+            if (key == "sentence.done" && (folder.Length == 0 || folder.Length > 24)) key = "sentence.done.plain";
+            var args = new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["folderName"] = folder,
+                ["size"] = Fmt.Size(_row.BytesDone, _text.Language),
+                ["countdown"] = RetrySecondsLeft?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "",
+            };
+            return _text.Say(key, args);
+        }
+    }
+
+    /// <summary>Whether the row has a sentence to draw. A row with nothing true to say says nothing.</summary>
+    public bool HasSentence => SentenceText.Length > 0;
+
     public string StatusText => FileGone
         ? _text["status.fileGone"]
         : DoneWithReason && !DoneNote

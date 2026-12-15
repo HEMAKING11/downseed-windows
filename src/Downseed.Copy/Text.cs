@@ -395,9 +395,45 @@ public sealed partial class Text
         "sentence.verifying" => "بيتحمّل. بيتأكد إن الملف سليم.",
         "sentence.paused" => "وقّفته. هيكمّل من مكانه.",
         "sentence.canceled" => "اتلغى. اللي نزل فضل على الجهاز ({size}).",
-        "sentence.done" => "خلص. الملف في {folder}.",
+        "sentence.done" => "خلص. الملف في {folderName}.",
+        "sentence.done.plain" => "خلص.",
         "sentence.failed" => "وقفنا.",
         "sentence.retrying" => "بنحاول تاني {countdown}.",
+        "reason.busy" => "الموقع رافض دلوقتي. بنحاول تاني بعد {countdown}.",
+        "reason.changed_at_end" => "الملف اتغيّر على الموقع. اللي نزل مش مضمون.",
+        "reason.changed_at_end_twice" => "وقفنا: الملف اتغيّر مرتين على الموقع.",
+        "reason.dropped" => "النت قطع. بنحاول تاني لوحدنا بعد {countdown}.",
+        "reason.file_locked" => "الملف مفتوح في برنامج تاني.",
+        "reason.flush_unsupported" => "وقفنا: نزل الملف بس مش قادر أحفظه في مكانه.",
+        "reason.folder_unchecked" => "مش قادر أكتب في {folder}. اختار مجلد تاني.",
+        "reason.held" => "الملف مفتوح في برنامج تاني.",
+        "reason.host_breaker" => "الموقع رفض كتير. الباقي بيكمّل، وده مستني شوية.",
+        "reason.host_busy_parked" => "الموقع رافض دلوقتي. الباقي بيكمّل، وده هيحاول لوحده.",
+        "reason.host_busy_soon" => "الموقع رافض دلوقتي. بنحاول تاني بعد {countdown}.",
+        "reason.interrupted" => "اتوقف لما قفلت البرنامج. هيكمّل من مكانه.",
+        "reason.name_refused" => "اسم الملف طويل على المجلد ده.",
+        "reason.needs_the_person" => "وقفنا: الملف محتاج خطوة منك على الموقع.",
+        "reason.no_file" => "وقفنا: مفيش ملف بالرابط ده.",
+        "reason.no_link" => "الصفحة لسه مطلعتش رابط. بنحاول تاني بعد {countdown}.",
+        "reason.page_unreadable" => "الصفحة مش بتفتح. بنحاول تاني بعد {countdown}.",
+        "reason.part_from_older_build" => "اللي نزل قبل كده من نسخة قديمة. لازم ينزل من الأول.",
+        "reason.range_encoded" => "الموقع بعت صفحة غريبة. بنحاول تاني لوحدنا.",
+        "reason.range_long" => "الموقع بعت صفحة غريبة. بنحاول تاني لوحدنا.",
+        "reason.range_lost_spent" => "الموقع رفض يكمّل مرتين، ومفيش حاجة نزلت. لازم من الأول.",
+        "reason.range_no_header" => "الموقع بعت صفحة غريبة. بنحاول تاني لوحدنا.",
+        "reason.range_start" => "الموقع بعت صفحة غريبة. بنحاول تاني لوحدنا.",
+        "reason.refused_after_refresh" => "وقفنا: الموقع رفض حتى بعد رابط جديد.",
+        "reason.refused_pasted" => "الموقع رفض. بنجيب رابط جديد وبنحاول.",
+        "reason.remove_while_running" => "مش هينفع أمسحه وهو شغال.",
+        "reason.restart_not_allowed" => "مش دلوقتي: التحميل ده شغال.",
+        "reason.same_file_unconfirmed" => "الملف اتغيّر على الموقع. اللي نزل مش مضمون.",
+        "reason.short_chunks" => "جزء من الملف موصلش كامل. بنحاول تاني.",
+        "reason.short_file_done" => "خلص. الملف اللي عندنا هو اللي الموقع بعته.",
+        "reason.single_no_resume" => "الموقع ده مش بيكمّل الملف. لو كمّلت هينزل من الأول.",
+        "reason.single_pause" => "الموقع ده مش بيكمّل الملف. لو كمّلت هينزل من الأول.",
+        "reason.stale_part" => "اللي نزل قبل كده من نسخة قديمة. لازم ينزل من الأول.",
+        "reason.unreadable" => "الملف نزل بس مش مقروء. حفظناه على جنب.",
+        "reason.write_denied" => "مش قادر أكتب في {folder}. اختار مجلد تاني.",
         "status.queued" => "في الانتظار",
         "status.starting" => "قيد البدء",
         "status.connecting" => "قيد الاتصال",
@@ -482,6 +518,18 @@ public sealed partial class Text
     /// "Stopped: code." until an English row is added. That split is the reason this method takes a sentence
     /// at all, and it is the thing to remove when the engine starts sending codes instead of sentences.
     /// </summary>
+    /// <summary>
+    /// A catalogue sentence filled from the values the row carries, for the row's own sentence. Unlike
+    /// <see cref="Reason"/> there is no engine sentence to fall back to: a key with a value missing returns the key,
+    /// which the row does not draw - an empty cell is better than a brace.
+    /// </summary>
+    public string Say(string key, IReadOnlyDictionary<string, string> args)
+    {
+        var text = this[key];
+        if (text == key) return "";
+        return Fill(text, args, IsArabic) ?? "";
+    }
+
     public string Reason(string code, string arabicFallback)
         => Reason(code, null, arabicFallback);
 
@@ -544,11 +592,16 @@ public sealed partial class Text
             ["got"] = new((value, _) => value, "raw: a byte count, printed with Latin digits"),
             ["want"] = new((value, _) => value, "raw: a byte count, printed with Latin digits"),
             ["need"] = new((value, _) => value, "raw: a size, printed with its own unit"),
+            // The bytes a row already has, for the sentence that says what a cancel kept. The row formats it with the
+            // same size renderer the rest of the screen uses, so the number and its unit arrive together.
+            ["size"] = new((value, _) => value, "raw: a size, already printed with its own unit"),
             ["free"] = new((value, _) => value, "raw: a size, printed with its own unit"),
             ["tried"] = new((value, _) => value, "raw: a count of servers, printed with Latin digits"),
             ["have"] = new((value, _) => value, "raw: a count, printed with Latin digits"),
             // A path or a folder is the person's own: it is shown exactly as the disk names it, never reworded.
             ["folder"] = new((value, _) => value, "raw: the person's own folder path, shown as the disk names it"),
+            // The folder's own name, for a sentence: the engine sends it already cut, so nothing here derives a path.
+            ["folderName"] = new((value, _) => value, "raw: the engine sends the last segment of the folder path"),
             ["path"] = new((value, _) => value, "raw: a file path the person can go and look at"),
             ["from"] = new((value, _) => value, "raw: a server's name, as the page words it"),
             ["to"] = new((value, _) => value, "raw: a server's name, as the page words it"),
@@ -814,7 +867,8 @@ public sealed partial class Text
         "sentence.verifying" => "Downloading. Checking the file is whole.",
         "sentence.paused" => "Paused by you. It picks up where it stopped.",
         "sentence.canceled" => "Cancelled. What arrived stays on the machine ({size}).",
-        "sentence.done" => "Done. The file is in {folder}.",
+        "sentence.done" => "Done. The file is in {folderName}.",
+        "sentence.done.plain" => "Done.",
         "sentence.failed" => "Stopped.",
         "sentence.retrying" => "Trying again {countdown}.",
         "status.queued" => "Waiting",

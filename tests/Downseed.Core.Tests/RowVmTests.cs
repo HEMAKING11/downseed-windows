@@ -754,7 +754,10 @@ public class ManualGateRowWordsTests
     public void Arabic_says_the_file_needs_the_person_and_not_that_servers_were_tried()
     {
         var words = Vm(UiLanguage.Arabic).ReasonText;
-        Assert.Contains("وحمّله بنفسك", words);
+        // The approved sentence (the reviewer's table, 2026-12-15) names the step, not the act of downloading by hand:
+        // «وقفنا: الملف محتاج خطوة منك على الموقع.» The rule this test was written for still holds - the row must not
+        // talk about servers it tried.
+        Assert.Contains("محتاج خطوة منك", words);
         Assert.DoesNotContain("جرّبنا", words);
         Assert.DoesNotContain("سيرفرات", words);
     }

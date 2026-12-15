@@ -79,6 +79,7 @@ public sealed record DownloadRequest
     /// <summary>The size the page listed for this quality. 0 when it listed none.</summary>
     public long ExpectedSize { get; init; }
     public string Folder { get; init; } = "";
+
     public string PosterUrl { get; init; } = "";
     public string Synopsis { get; init; } = "";
     /// <summary>The series this episode belongs to, or empty for a film.</summary>
@@ -265,6 +266,12 @@ public sealed record DownloadRow
     public string ManualLabel { get; init; } = "";
 
     public string FinalPath { get; init; } = "";
+    /// <summary>
+    /// The folder's own name, without the path: «Downseed» for C:\Users\me\Downloads\Downseed. A sentence names the
+    /// folder, and a full path in a row eats the line it is written on - the path belongs in a tooltip and the button
+    /// that opens it, both of which read <see cref="Folder"/>. Sent by the engine so the window derives nothing.
+    /// </summary>
+    public string FolderName { get; init; } = "";
     public string Folder { get; init; } = "";
     public string PosterUrl { get; init; } = "";
     public string PageUrl { get; init; } = "";
