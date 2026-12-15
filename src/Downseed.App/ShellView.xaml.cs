@@ -781,20 +781,14 @@ public sealed partial class ShellView : UserControl
                     "muted" => (Brush)Application.Current.Resources["TextMuted"],
                     _ => (Brush)Application.Current.Resources["TextSecondary"],
                 };
-                AutomationProperties.SetName(glyph, vm.StatusText);
+                AutomationProperties.SetName(glyph, vm.SentenceText);
             }
-            if (FindInGrid(grid, "StateWordText") is not TextBlock text) continue;
-            // Which sentence wins when a row is both paused and already on disk: the paused one. It is about
-            // this row and it is the thing he can act on; that a copy exists is secondary, and the file opens
-            // from the row's menu.
-            // A finished row carries its clock here, beside the words that say what happened, instead of in the
-            // numbers zone where a bare time reads as a speed.
-            var stateWords = vm.StateWord.Length > 0 ? vm.StateWord : have is not null ? _text["series.have"] : "";
-            text.Text = vm.HasDoneClock && stateWords.Length > 0 ? stateWords + " · " + vm.DoneClock : stateWords;
+            // The sentence is bound, not written here: one field paints the cell and names it, so a reader and an
+            // eye cannot be told two different things about the same row. What is set here is only where the row's
+            // file already sits on the disk, which the sentence does not carry.
+            if (FindInGrid(grid, "SentenceTextBlock") is not TextBlock text) continue;
             text.Tag = paused ? null : have?.Path;
-            text.Visibility = text.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-            AutomationProperties.SetName(text, have is not null ? _text["series.have"] + " · " + have.Title : vm.StateWord);
-            ToolTipService.SetToolTip(text, have is not null ? have.Path : vm.StateWord);
+            if (have is not null && !paused) ToolTipService.SetToolTip(text, have.Path);
         }
     }
 
@@ -5164,7 +5158,7 @@ public sealed partial class ShellView : UserControl
             FinalPath = Path.Combine(_settings.Folder, result.Title + ".mp4"),
         }, _text);
         _rows.Add(gone);
-        Diag.Log("chain: gone row action=" + gone.PrimaryAction + " tone=" + gone.StatusTone + " text=" + gone.StatusText);
+        Diag.Log("chain: gone row action=" + gone.PrimaryAction + " tone=" + gone.StatusTone + " text=" + gone.SentenceText);
         await RunActionAsync(gone, "redownload");
 
         var redownloadDeadline = DateTimeOffset.Now.AddSeconds(45);
@@ -5463,7 +5457,7 @@ public sealed partial class ShellView : UserControl
                 if (!vm.HasReasonRegion) continue;
                 if (RowsList.ContainerFromItem(vm) is not ListViewItem container) continue;
                 if (container.ContentTemplateRoot is not Border plate || plate.Child is not Grid grid) continue;
-                if (FindInGrid(grid, "ReasonTextBlock") is not TextBlock reason) continue;
+                if (FindInGrid(grid, "SentenceTextBlock") is not TextBlock reason) continue;
                 if (FindInGrid(grid, "SizeTextBlock") is not TextBlock size) continue;
                 var rr = reason.TransformToVisual(grid).TransformBounds(new Windows.Foundation.Rect(0, 0, reason.ActualWidth, reason.ActualHeight));
                 var sr = size.TransformToVisual(grid).TransformBounds(new Windows.Foundation.Rect(0, 0, size.ActualWidth, size.ActualHeight));

@@ -475,7 +475,7 @@
                       <!-- A bar with no length has no percent to read out. The name is the state the row is in,
                            not a position it does not have. -->
                       <ProgressBar IsIndeterminate="True" Height="6" BorderThickness="0" CornerRadius="2"
-                                   AutomationProperties.Name="{x:Bind StatusText, Mode=OneWay}"
+                                   AutomationProperties.Name="{x:Bind SentenceText, Mode=OneWay}"
                                    Foreground="{StaticResource AccentRim}" Background="Transparent" />
                     </Grid>
 
@@ -484,7 +484,7 @@
                           Visibility="{x:Bind ShowVerifyingBar, Mode=OneWay, Converter={StaticResource BoolToVis}}">
                       <Border Background="{StaticResource TrackFill}" CornerRadius="2" />
                       <ProgressBar IsIndeterminate="True" Height="6" BorderThickness="0" CornerRadius="2"
-                                   AutomationProperties.Name="{x:Bind StatusText, Mode=OneWay}"
+                                   AutomationProperties.Name="{x:Bind SentenceText, Mode=OneWay}"
                                    Foreground="{StaticResource AccentRim}" Background="Transparent" />
                     </Grid>
 
@@ -494,11 +494,15 @@
                          do next needs the width, and the row's height is fixed by the style system. It was given two
                          columns and a two-line allowance inside a one-line row, so it was cut mid-word on every row that
                          had a reason - measured 2026-12-15 at 1024, where the title column is at its floor. -->
-                    <TextBlock x:Name="ReasonTextBlock" Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="5" Text="{x:Bind ReasonText, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Row.Line}"
+                    <!-- The row's one sentence: the state, and the reason only when that reason belongs to that state.
+                         One field, and the reader hears the same field character for character - there is no second
+                         string built beside it for the name. -->
+                    <TextBlock x:Name="SentenceTextBlock" Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="5" Text="{x:Bind SentenceText, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Row.Line}"
                                MaxLines="2" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
-                               ToolTipService.ToolTip="{x:Bind ReasonText, Mode=OneWay}"
-                               Visibility="{x:Bind HasReasonRegion, Mode=OneWay, Converter={StaticResource BoolToVis}}"
-                               Foreground="{x:Bind ReasonTone, Mode=OneWay, Converter={StaticResource ToneToBrush}}" />
+                               AutomationProperties.Name="{x:Bind SentenceText, Mode=OneWay}"
+                               ToolTipService.ToolTip="{x:Bind SentenceText, Mode=OneWay}"
+                               Visibility="{x:Bind HasSentence, Mode=OneWay, Converter={StaticResource BoolToVis}}"
+                               Foreground="{x:Bind StatusTone, Mode=OneWay, Converter={StaticResource ToneToBrush}}" />
 
                     <!-- The word and the number are two elements: the word reads right-to-left, the number and its
                          sign are pinned left-to-right, so «باقي 83%» cannot come out as «%83». The standard is not
@@ -527,12 +531,6 @@
                                TextWrapping="NoWrap" HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                Visibility="{x:Bind HasSpeed, Mode=OneWay, Converter={StaticResource BoolToVis}}"
                                Foreground="{StaticResource TextSecondary}" />
-
-                    <!-- Set in code, not bound: the words that say a row is paused have to appear the moment it
-                         pauses, and a binding that missed its update left the row wordless in the films. -->
-                    <TextBlock Grid.Row="2" x:Name="StateWordText" Grid.Column="1" Grid.ColumnSpan="2" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Row.Line}" TextWrapping="NoWrap"
-                               HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                               Visibility="Collapsed" Foreground="{StaticResource TextSecondary}" />
 
                     <TextBlock Grid.Row="2" x:Name="EtaTextBlock" Grid.Column="7" Text="{x:Bind EtaText, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Row.Line}"
                                TextWrapping="NoWrap" HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
