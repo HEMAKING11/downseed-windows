@@ -63,3 +63,5 @@ jobs:
 
       - name: Style gate
         run: python tools/style-check.py
+      - name: The row copy
+        run: python tools/copy-check.py

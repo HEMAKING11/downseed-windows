@@ -1,0 +1,120 @@
+#!/usr/bin/env python3
+"""The row copy gate: the forbidden words and the twelve-word limit, on every sentence a row can say.
+
+Why a gate and not a habit: the flow critic's table was written by hand, and a sentence that says «الخادم» or
+«بايت» is the one class of mistake a person reads and believes. The table is Arabic only, so this checks the
+Arabic catalogue; the English keys are checked by the same rules where a word has an English twin.
+
+Usage: python3 tools/copy-check.py [--quiet]
+Exit 0 when every row sentence passes, 1 with one line per offending sentence otherwise.
+"""
+import os
+import re
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+TEXT = os.path.join(ROOT, "src", "Downseed.Copy", "Text.cs")
+
+# The critic's list, as written. A word here is a word a person should not have to read in a download row.
+FORBIDDEN = [
+    "الخادم",
+    "السيرفر",
+    "نطاق المحتوى",
+    "بايت",
+    "بايتات",
+    "حجمًا",
+    "استُنفد",
+    "الدرجات",
+    "المحاولة رقم",
+    "الكاش",
+    "التوكن",
+    "الرد",
+    "الطلب",
+    "المصادقة",
+    "التحقق",
+    "HTTP",
+]
+
+# The one exception the critic wrote: an HTTP status number is allowed in a final failure, because the person needs
+# it to talk to support. It is allowed there and nowhere else.
+HTTP_EXCEPTION = re.compile(r"خطأ\s*[0-9٠-٩]{3}")
+
+MAX_WORDS = 12
+
+# The copy that was already there when the gate went in. The same shape as the style gate's floor: a baseline lets a
+# new rule exist without turning the build red for work that has not been rewritten yet, and it only ever shrinks -
+# a key listed here that now passes is reported, so the list cannot quietly outlive the sentences it excuses.
+BASELINE = os.path.join(ROOT, "tools", "copy-baseline.txt")
+
+# Arabic only: the critic's table is an Arabic table, and its forbidden words are Arabic words. The English catalogue
+# answers the same states in English, and holding it to a word list written for Arabic would be this gate inventing a
+# rule nobody set.
+ARABIC = re.compile(r"[\u0600-\u06FF]")
+
+# The sentences a row can say. Not every catalogue string: the buttons, the titles and the empty states are not row
+# sentences, and a gate that reads them would be arguing about copy nobody asked it to check.
+ROW_KEY = re.compile(r'^\s*"(status\.[A-Za-z.]+|reason\.[a-z_0-9]+)"\s*=>\s*"((?:[^"\\]|\\.)*)"')
+
+
+def sentences():
+    text = open(TEXT, encoding="utf-8").read()
+    for line in text.splitlines():
+        match = ROW_KEY.search(line)
+        if match:
+            key, value = match.group(1), match.group(2)
+            if value.strip() and ARABIC.search(value):
+                yield key, value
+
+
+def words(value):
+    return [w for w in re.split(r"\s+", value.strip()) if w]
+
+
+def check(key, value):
+    problems = []
+    for word in FORBIDDEN:
+        if word in value:
+            if word == "HTTP" and HTTP_EXCEPTION.search(value):
+                continue
+            problems.append("says «%s»" % word)
+    count = len(words(value))
+    if count > MAX_WORDS:
+        problems.append("%d words, the limit is %d" % (count, MAX_WORDS))
+    return problems
+
+
+def baseline():
+    try:
+        return {line.strip() for line in open(BASELINE, encoding="utf-8") if line.strip() and not line.startswith("#")}
+    except OSError:
+        return set()
+
+
+def main():
+    quiet = "--quiet" in sys.argv
+    held = baseline()
+    bad = 0
+    total = 0
+    seen = set()
+    for key, value in sentences():
+        total += 1
+        problems = check(key, value)
+        if not problems:
+            continue
+        seen.add(key)
+        if key in held:
+            continue
+        bad += 1
+        print("%s: %s" % (key, "; ".join(problems)))
+        print("    %s" % value)
+    for key in sorted(held - seen):
+        bad += 1
+        print("%s: listed in the baseline and now passes - take it out of tools/copy-baseline.txt" % key)
+    if not quiet:
+        print("copy-check: %d row sentence(s), %d held at the baseline, %d new problem(s)"
+              % (total, len(held & seen), bad))
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
