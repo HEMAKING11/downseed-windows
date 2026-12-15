@@ -898,7 +898,12 @@ public sealed partial class ShellView : UserControl
                      (NavCategories, "nav.categories"), (NavDownloads, "nav.downloads"),
                      (NavLibrary, "nav.files"), (NavSettings, "nav.settings"),
                  })
+        {
             ToolTipService.SetToolTip(item, _text[key]);
+            // HelpText as well as the tooltip: the automation tree reports a button's help text, and in the compact
+            // sidebar that is the only place a screen reader can learn where a glyph leads.
+            AutomationProperties.SetHelpText(item, _text[key]);
+        }
         foreach (var made in _browseScreens.Values) made.View.SetText(_text);
         PaintTabs(_dest is "home" or "trend" or "recently");
 

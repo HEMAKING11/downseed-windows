@@ -96,6 +96,9 @@ public sealed class BrowseScreenView : UserControl
         _more.Click += async (_, _) => await _pane.MoreAsync();
         body.Children.Add(_more);
         _scroll.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
+        // Room under the last row, a card's own height: the feed used to end with the top half of a row of posters cut
+        // off by the window frame, which reads as a page that broke rather than a page that continues.
+        body.Margin = new Thickness(0, 0, 0, 300);
         _scroll.Content = body;
         // The usable width is only known once the row area has been laid out, and it changes when the window does.
         _scroll.SizeChanged += (_, _) => FitCards();
