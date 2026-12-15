@@ -325,6 +325,11 @@ try {
         Start-Sleep -Seconds 2
         [void](Wait-Until { (Get-RowItems $window).Count -gt 0 } 20 300)
         $quietAfter = Wait-Quiet (Join-Path $OutDir 'downseed-shot.log') 5 150 $app
+        # The app's log for this launch, kept. The wait is only useful if what it was waiting for can be read
+        # afterwards: the first launch of a session spends fourteen seconds at a quarter of a core, and the log is
+        # the only place that says what it was doing. Each variant deletes the log for the next one, so this is the
+        # only copy.
+        try { Copy-Item (Join-Path $OutDir 'downseed-shot.log') (Join-Path $OutDir ('scroll-cost-' + $variant.Name + '.log')) -Force } catch { }
         # The feed can take the page back while the app is settling, so the page is confirmed again after the wait.
         if ($null -eq (Get-RowList $window)) { [void](Open-DownloadsPage $window); Start-Sleep -Seconds 2 }
         Start-Sleep -Milliseconds 500

@@ -966,26 +966,33 @@ function Measure-ScrollPerf([string]$exePath, [string]$dir) {
 }
 
 function Measure-GroupToggle($window, $proc) {
-    # A group header with a running row inside it, opened and closed. This build may not have groups yet, and a
-    # measurement of something that is not there would be a number about nothing, so the answer says so.
-    # A fold is a chevron on the header and nothing else. The word «افتح» is not a fold word here: the rows carry
-    # «افتح الملف» and «افتح الفولدر», so matching it would report a fold and then press a button that opens a file.
-    $header = $null
-    $condFold = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, $CT::Button)
-    foreach ($b in $window.FindAll($TS::Descendants, $condFold)) {
-        try {
-            if ($b.Current.IsOffscreen) { continue }
-            if ($b.Current.Name -match 'طوي|collapse|chevron') { $header = $b; break }
-        } catch { }
+    # A group header with an active row inside it, closed and opened again. The fold is a button on the header whose
+    # name says what it does; after the press the name changes with the state, so the button is found again for each
+    # pass instead of holding a handle that has gone stale. What the press did is counted in the header's own members:
+    # a collapse that hides nothing is not a collapse.
+    $findFold = {
+        $cond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, $CT::Button)
+        foreach ($b in $window.FindAll($TS::Descendants, $cond)) {
+            try {
+                if ($b.Current.IsOffscreen) { continue }
+                if ($b.Current.Name -match 'طوي|الحلقات|collapse|chevron|expand') { return $b }
+            } catch { }
+        }
+        return $null
     }
+    $header = & $findFold
     if ($null -eq $header) {
         return [pscustomobject]@{ Ran = $false; Why = 'the group header draws no fold control: there is no chevron and no collapse in this build, so there is nothing to toggle' }
     }
     $results = @()
+    $lastName = $header.Current.Name
     foreach ($pass in @('collapse', 'expand')) {
         $before = Get-Sample $proc
+        $membersBefore = @(Get-VisibleWords $window | Where-Object { $_ -match 'S01E0' }).Count
         $clock = [System.Diagnostics.Stopwatch]::StartNew()
-        [void](Invoke-Element $header)
+        $button = & $findFold
+        $pressed = $false
+        if ($null -ne $button) { $pressed = Invoke-Element $button; $lastName = $button.Current.Name }
         # Settled = the same frame hash twice in a row.
         $last = ''; $stable = 0
         while ($clock.Elapsed.TotalSeconds -lt 5) {
@@ -997,8 +1004,13 @@ function Measure-GroupToggle($window, $proc) {
         }
         $clock.Stop()
         $after = Get-Sample $proc
+        $membersAfter = @(Get-VisibleWords $window | Where-Object { $_ -match 'S01E0' }).Count
         $results += [pscustomobject]@{
             pass = $pass
+            Pressed = $pressed
+            ButtonName = $lastName
+            MembersBefore = $membersBefore
+            MembersAfter = $membersAfter
             SettledMs = [math]::Round($clock.Elapsed.TotalMilliseconds, 0)
             CpuSeconds = [math]::Round($after.CpuSeconds - $before.CpuSeconds, 2)
         }
@@ -1420,6 +1432,9 @@ try {
     $metrics['base_groupFoldWord'] = ($foldWords -join ' / ')
     Log ('groups: header present=' + $headerSeen + ' (words: ' + (($headerWords | Select-Object -First 2) -join ' / ') + '), episodes named S01E0 on screen=' + $episodeWords.Count + ', fold present=' + $foldSeen + $(if (-not $foldSeen) { ' (this build has no chevron and no collapse)' } else { ' (word: ' + ($foldWords -join ' / ') + ')' }))
     [void](Save-Frame $window (Join-Path $shotDir 'perf-01-downloads-top.png'))
+    # Pressed here, with the header on screen. It used to run after the scroll and the keyboard pages, by which time
+    # the header had gone off the top and the fold was reported missing on a build that has one.
+    $group = Measure-GroupToggle $window $app
 
     # What the app itself holds for that group, after it loaded the queue: three rows were given the same group key
     # before the launch, and one member was drawn under the header. This says whether the other two are still in the
@@ -1489,12 +1504,18 @@ try {
         $metrics['base_keyboardRan'] = 'no: the row list was not found'
     }
 
-    $group = Measure-GroupToggle $window $app
+    if ($null -eq $group) { $group = Measure-GroupToggle $window $app }
     $metrics['base_groupToggleRan'] = $group.Ran
     $metrics['base_groupToggleWhy'] = $group.Why
     if ($group.Ran) {
-        foreach ($p in $group.Passes) { $metrics['base_group_' + $p.pass + '_ms'] = $p.SettledMs; $metrics['base_group_' + $p.pass + '_cpuSeconds'] = $p.CpuSeconds }
-        Log ("group toggle: " + (($group.Passes | ForEach-Object { $_.pass + ' settled in ' + $_.SettledMs + ' ms (' + $_.CpuSeconds + ' s cpu)' }) -join '; '))
+        foreach ($p in $group.Passes) {
+            $metrics['base_group_' + $p.pass + '_ms'] = $p.SettledMs
+            $metrics['base_group_' + $p.pass + '_cpuSeconds'] = $p.CpuSeconds
+            $metrics['base_group_' + $p.pass + '_membersBefore'] = $p.MembersBefore
+            $metrics['base_group_' + $p.pass + '_membersAfter'] = $p.MembersAfter
+            $metrics['base_group_' + $p.pass + '_button'] = $p.ButtonName
+        }
+        Log ("group toggle: " + (($group.Passes | ForEach-Object { $_.pass + ' pressed "' + $_.ButtonName + '": members on screen ' + $_.MembersBefore + ' -> ' + $_.MembersAfter + ', settled in ' + $_.SettledMs + ' ms (' + $_.CpuSeconds + ' s cpu)' }) -join '; '))
     } else {
         Log ('group toggle: not measured - ' + $group.Why)
     }

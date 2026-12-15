@@ -19,7 +19,7 @@ on:
   workflow_dispatch:
     inputs:
       only:
-        description: 'all, live, batch, screen-reader, perf, servers, ui-tour, probe404, pages, poster, baseline, or one live scenario name (moved-old-link)'
+        description: 'all, live, batch, screen-reader, perf, servers, ui-tour, probe404, pages, poster, baseline, picker, or one live scenario name (moved-old-link)'
         default: 'all'
       scenarios:
         description: 'comma-separated scenario names for the engine runner, empty for all of them'
@@ -245,7 +245,7 @@ jobs:
           & 'tests\Downseed.Scenarios\live-ui-tour.ps1' -PublishDir 'publish' -OutDir 'scenario-out'
 
       - name: Every scenario, in order, one list
-        if: ${{ inputs.only != 'servers' && inputs.only != 'ui-tour' && inputs.only != 'probe404' && inputs.only != 'perf' && inputs.only != 'group' && inputs.only != 'scroll-cost' && inputs.only != 'poster' && inputs.only != 'baseline' }}
+        if: ${{ inputs.only != 'servers' && inputs.only != 'ui-tour' && inputs.only != 'probe404' && inputs.only != 'perf' && inputs.only != 'group' && inputs.only != 'scroll-cost' && inputs.only != 'poster' && inputs.only != 'baseline' && inputs.only != 'picker' }}
         shell: powershell
         run: |
           $exe = (Resolve-Path 'tests\Downseed.Scenarios\bin\Release\net8.0\Downseed.Scenarios.exe').Path
@@ -290,6 +290,17 @@ jobs:
         run: |
           $exe = (Resolve-Path 'tests\Downseed.Scenarios\bin\Release\net8.0\Downseed.Scenarios.exe').Path
           & 'tests\Downseed.Scenarios\scroll-cost.ps1' -PublishDir 'publish' -ScenariosExe $exe -OutDir 'scenario-out'
+
+      - name: Paste a link, and photograph what happens when the quality sheet does not come
+        # The perf pass reports "no quality sheet appeared within 60 s" and nothing else, which is not a finding. This
+        # does the one thing on its own - paste the page, press scan - and then every five seconds records what the
+        # app says and what is on screen, so the sixtieth second has a picture and a reason instead of a verdict. Run
+        # on two heads it says whether a change in this app or a change on the site is the cause.
+        if: ${{ inputs.only == 'picker' }}
+        shell: pwsh
+        run: |
+          $exe = (Resolve-Path 'tests\Downseed.Scenarios\bin\Release\net8.0\Downseed.Scenarios.exe').Path
+          & 'tests\Downseed.Scenarios\picker-probe.ps1' -PublishDir 'publish' -OutDir 'scenario-out'
 
       - name: The baseline the visual layer will be measured against
         # One head, one run, in the order the numbers have to be read: what the app costs to start (its CPU, per
@@ -341,7 +352,7 @@ jobs:
         # was produced a few steps earlier and the app's own folder is on this machine only.
         # Any run where the app actually ran gets the comparison: a single live scenario is the run most likely to
         # have a failing row in it, and leaving it out is how one of these runs reported nothing to compare.
-        if: ${{ always() && inputs.only != 'servers' && inputs.only != 'pages' && inputs.only != 'batch' && inputs.only != 'screen-reader' && inputs.only != 'perf' && inputs.only != 'group' && inputs.only != 'scroll-cost' && inputs.only != 'poster' && inputs.only != 'baseline' }}
+        if: ${{ always() && inputs.only != 'servers' && inputs.only != 'pages' && inputs.only != 'batch' && inputs.only != 'screen-reader' && inputs.only != 'perf' && inputs.only != 'group' && inputs.only != 'scroll-cost' && inputs.only != 'poster' && inputs.only != 'baseline' && inputs.only != 'picker' }}
         shell: pwsh
         run: |
           $factsArgs = @{ OutDir = 'scenario-out' }
