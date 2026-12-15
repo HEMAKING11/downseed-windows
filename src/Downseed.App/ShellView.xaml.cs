@@ -3494,8 +3494,8 @@ public sealed partial class ShellView : UserControl
             if (grid.ColumnDefinitions.Count < 10) continue;
             // The widths here are the ones the type scale needs, not the ones it was written against: the columns were
             // still 72 and 64 from the smaller type, so the rate and the time left were cut mid-value on every row.
-            grid.ColumnDefinitions[6].Width = width < 1200 ? new GridLength(0) : new GridLength(120);
-            grid.ColumnDefinitions[7].Width = width < 1100 ? new GridLength(0) : new GridLength(88);
+            grid.ColumnDefinitions[6].Width = width < 1200 ? new GridLength(0) : new GridLength(144);
+            grid.ColumnDefinitions[7].Width = width < 1100 ? new GridLength(0) : new GridLength(96);
             grid.ColumnDefinitions[4].Width = width < 1000 ? new GridLength(0) : new GridLength(140);
         }
     }
@@ -5325,6 +5325,9 @@ public sealed partial class ShellView : UserControl
                          + " changed=" + (after is not null && before.Length > 0 && (after.Rows.Count == 0 || after.Rows[0].Title != before))
                          + Environment.NewLine);
                 await CaptureAsync(Path.Combine(dir, "14c-chips-after.png"));
+                // Written beside the shot as well as to the log: the artifact carries the notes file, and a
+                // measurement nobody can read is not a measurement.
+                File.AppendAllText(Path.Combine(dir, "shots-notes.txt"), homeView.DescribeStripWidths() + Environment.NewLine);
                 Diag.Log("shots: " + homeView.DescribeStripWidths());
             }
         }

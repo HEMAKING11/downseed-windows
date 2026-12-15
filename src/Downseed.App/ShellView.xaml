@@ -342,8 +342,8 @@
                       <!-- The numbers get the width their longest real value needs at the current type scale -
                            «12.0 MB/s» and «1:08 باقي» - and the title gives it up: a cut number is worse than a
                            shorter title, because «12.0 MB» could be the rate, the size or anything else. -->
-                      <ColumnDefinition x:Name="SpeedColumn" Width="120" />
-                      <ColumnDefinition x:Name="EtaColumn" Width="88" />
+                      <ColumnDefinition x:Name="SpeedColumn" Width="144" />
+                      <ColumnDefinition x:Name="EtaColumn" Width="96" />
                       <ColumnDefinition x:Name="StateColumn" Width="170" />
                       <ColumnDefinition Width="56" />
                     </Grid.ColumnDefinitions>

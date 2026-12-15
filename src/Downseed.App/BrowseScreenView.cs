@@ -395,6 +395,10 @@ public sealed class BrowseScreenView : UserControl
             // the same words twice and buries the one word that differs between chips.
             AutomationProperties.SetName(chip, choice.Label);
             AutomationProperties.SetHelpText(chip, choice.Label);
+            // The name a reader hears is the chip's own word, because the section is already announced by the row it
+            // sits in. The lookup needs both halves - two rows can carry a chip with the same label - so the pair
+            // lives on the tag, and finding a chip reads the tag before it reads the name.
+            chip.Tag = choice.Label + " · " + row.Title;
             // Roving tab stop: exactly one chip of this row is in the tab order, and the arrows move inside it. Before
             // this, a row of thirteen chips was thirteen tab stops and a keyboard user walked every chip of every row
             // before reaching a card.
@@ -536,13 +540,24 @@ public sealed class BrowseScreenView : UserControl
         }
     }
 
+    /// <summary>
+    /// Finds a chip by the pair "label · row title". It used to look only at the automation name, and the name is the
+    /// chip's own word, so every lookup missed: the arrow keys inside a chip row moved nothing, and a harness press
+    /// reported "no chip named ..." while the chips were drawn on the screen in front of it.
+    /// </summary>
     private static Button? FindChip(DependencyObject root, string name)
     {
         var count = VisualTreeHelper.GetChildrenCount(root);
         for (var i = 0; i < count; i++)
         {
             var child = VisualTreeHelper.GetChild(root, i);
-            if (child is Button button && AutomationProperties.GetName(button) == name) return button;
+            if (child is Button button)
+            {
+                // The tag first: it carries the row and the word together. The name is kept as a fallback so a chip
+                // that has not been tagged yet is still findable.
+                if (button.Tag as string == name) return button;
+                if (button.Tag is null && AutomationProperties.GetName(button) == name) return button;
+            }
             if (FindChip(child, name) is { } found) return found;
         }
         return null;
