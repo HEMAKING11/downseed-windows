@@ -34,6 +34,18 @@ internal static class Diag
     private const long MaxBytes = 4L * 1024 * 1024;
     private static int _writes;
 
+    /// <summary>
+    /// Milliseconds since the process started. Every line that carries one is a moment in the launch, and a launch is
+    /// what nobody could measure: "about twenty seconds" was the only figure anyone had, and it was carried from one
+    /// report to the next because there was nothing to check it against.
+    /// </summary>
+    private static readonly System.Diagnostics.Stopwatch SinceStart = System.Diagnostics.Stopwatch.StartNew();
+
+    public static long SinceLaunchMs => SinceStart.ElapsedMilliseconds;
+
+    /// <summary>A moment in the launch, in one line with the milliseconds it happened at.</summary>
+    public static void Moment(string what) => Log("launch: " + what + " ms=" + SinceLaunchMs);
+
     public static void Log(string message)
     {
         try

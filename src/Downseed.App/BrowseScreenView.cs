@@ -53,6 +53,8 @@ public sealed class BrowseScreenView : UserControl
     // How many cards have asked for a picture, and how many times this view has been painted. A card whose picture was
     // fetched and then thrown away by the next paint looks exactly like a card whose picture never came.
     private int _asked;
+    private bool _feedArrived;
+    private bool _firstCardDrawn;
     private int _renders;
     private int _paints;
     private int _nullPictures;
@@ -95,7 +97,7 @@ public sealed class BrowseScreenView : UserControl
 
         var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, VerticalAlignment = VerticalAlignment.Center };
         _back.Style = (Style)Application.Current.Resources["QuietButton"];
-        _back.Click += (_, _) => Closed?.Invoke(this, EventArgs.Empty);
+        _back.Click += (_, _) => Back();
         _title.Foreground = (Brush)Application.Current.Resources["TextPrimary"];
         head.Children.Add(_back);
         head.Children.Add(_title);
@@ -158,6 +160,13 @@ public sealed class BrowseScreenView : UserControl
     private void Render()
     {
         _renders++;
+        // Two moments of the launch: the rows arrived, and the first card was built from them. They are what turns
+        // "the app takes about twenty seconds to open" into two numbers with a gap between them.
+        if (!_feedArrived && _pane.Rows.Count > 0)
+        {
+            _feedArrived = true;
+            Diag.Moment("feed rows arrived rows=" + _pane.Rows.Count);
+        }
         var print = Fingerprint();
         if (print == _painted) return;
         _painted = print;
@@ -283,6 +292,12 @@ public sealed class BrowseScreenView : UserControl
     /// The back button belongs to a page that was opened from somewhere: on the home it says "go back" on the screen a
     /// person has just arrived at, which is a button that can only undo their own arrival.
     /// </summary>
+    /// <summary>
+    /// What the back button does, as a call. The keyboard's back (Alt+Left) asks for this rather than raising the same
+    /// event on its own: one rule, and a change to where back goes cannot reach only one of the two.
+    /// </summary>
+    public void Back() => Closed?.Invoke(this, EventArgs.Empty);
+
     public void ShowBack(bool show) => _back.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
 
     /// <summary>Puts a block above the feed's first row, or removes it. Used by the home for its hero and its panel.</summary>
@@ -598,7 +613,15 @@ public sealed class BrowseScreenView : UserControl
     private Button Card(SearchHitRow card, string rowTitle = "")
     {
         var button = Look.Card(card, hit => CardOpened?.Invoke(this, hit), LoadPoster, _cardFit, rowTitle);
-        if (button.Content is Border plate) _cards.Add((button, plate));
+        if (button.Content is Border plate)
+        {
+            _cards.Add((button, plate));
+            if (!_firstCardDrawn)
+            {
+                _firstCardDrawn = true;
+                Diag.Moment("first card built");
+            }
+        }
         return button;
     }
 

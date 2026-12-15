@@ -123,7 +123,11 @@ public static class PosterLoader
     // Two at a time, not four: main's rule on 2026-12-15 was that the picture work must not own the machine while a
     // person is opening the app. A poster is 348 wide and arrives in milliseconds; the fourth slot bought nothing but
     // processor time taken away from the frame the person is waiting for.
-    private static readonly SemaphoreSlim Gate = new(2);
+    // Six, not two. Two was chosen on a runner whose pictures came over loopback, where a round trip is eleven
+    // milliseconds; the home page has 69 unique pictures, and two at a time is 35 rounds, which is 0.4 s there and
+    // seven to fourteen seconds on a real network. The gate exists to keep the picture work from owning the machine,
+    // not to serialize it: six still leaves the frame its processor time.
+    private static readonly SemaphoreSlim Gate = new(6);
     // The fetches that are on their way right now, by address, so a second card asking for the same picture joins the
     // first one's answer instead of asking again.
     private static readonly Dictionary<string, Task<byte[]?>> InFlight = new(StringComparer.Ordinal);

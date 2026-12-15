@@ -3755,14 +3755,20 @@ public sealed partial class ShellView : UserControl
         // The ring is the row's own, and GotFocus bubbles: a press on the row's pause or open button raised this too,
         // so the row drew its edge while the button drew the system visual, two rectangles with neither of them on the
         // control the keyboard is actually on. The row rings when the row itself has the focus.
-        container.GotFocus += (_, e) =>
+        // Under the same one-per-container guard as the menu: these two were added on every bind, so a container that
+        // came back through the recycle queue carried a handler per bind - the ring was set and cleared several times
+        // for one focus change, and every handler kept its closure alive for as long as the container lived.
+        if (WireMenuOnce(container))
         {
-            if (ReferenceEquals(e.OriginalSource, container)) SetRowFocus(container, true);
-        };
-        container.LostFocus += (_, e) =>
-        {
-            if (ReferenceEquals(e.OriginalSource, container)) SetRowFocus(container, false);
-        };
+            container.GotFocus += (_, e) =>
+            {
+                if (ReferenceEquals(e.OriginalSource, container)) SetRowFocus(container, true);
+            };
+            container.LostFocus += (_, e) =>
+            {
+                if (ReferenceEquals(e.OriginalSource, container)) SetRowFocus(container, false);
+            };
+        }
         ApplyLayoutTo(container);
 
         // The one button on a row has to say what it does, in words, and say it differently per state.
@@ -3819,7 +3825,6 @@ public sealed partial class ShellView : UserControl
         _ = LoadPosterAsync(image, vm.PosterUrl);
     }
 
-    private readonly HashSet<TextBlock> _haveNoteWired = new();
 
     private void OpenPath(string? path)
     {

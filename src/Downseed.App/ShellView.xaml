@@ -18,6 +18,12 @@
            and a screen reader announcing it on the home, the queue and settings is noise about nothing. -->
       <KeyboardAccelerator Key="V" Modifiers="Control" Invoked="PasteAccelerator_Invoked"
                            AutomationProperties.AccessibilityView="Raw" />
+      <!-- The two that had no key yet. Both land in ShellView.HandleShortcut, which answers false when it did nothing,
+           so Delete inside the search field still deletes a character and Alt+Left elsewhere still belongs to nobody. -->
+      <KeyboardAccelerator Key="Delete" Invoked="RowDeleteAccelerator_Invoked"
+                           AutomationProperties.AccessibilityView="Raw" />
+      <KeyboardAccelerator Key="Left" Modifiers="Menu" Invoked="BrowseBackAccelerator_Invoked"
+                           AutomationProperties.AccessibilityView="Raw" />
     </Grid.KeyboardAccelerators>
     <Grid.RowDefinitions>
       <RowDefinition Height="32" />
