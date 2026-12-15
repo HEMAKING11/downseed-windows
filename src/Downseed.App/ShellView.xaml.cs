@@ -6029,6 +6029,19 @@ public sealed partial class ShellView : UserControl
         await Task.Delay(1200);
         await Shot("the feed, held so the rows can be read");
 
+        // A fast scroll, and the picture question with it: the cards that come onto the screen have to fill quickly, not
+        // when the scroll stops. Two frames and a count at each moment, because a still cannot say how long a plate
+        // stayed empty and this is the one risk the deferred load carries.
+        view.ScrollBy(760);
+        await Task.Delay(150);
+        await Shot("150 ms after a fast scroll down the feed");
+        File.AppendAllText(notes, "fast scroll +150ms: " + view.PosterFillLine() + Environment.NewLine);
+        await Task.Delay(1200);
+        await Shot("1.3 s after the fast scroll");
+        File.AppendAllText(notes, "fast scroll +1350ms: " + view.PosterFillLine() + Environment.NewLine);
+        view.ScrollBy(-760);
+        await Task.Delay(600);
+
         // Ctrl+K, a real keystroke.
         var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(Host);
         Native.Foreground(hwnd);

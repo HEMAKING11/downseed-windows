@@ -591,6 +591,31 @@ public sealed class BrowseScreenView : UserControl
         }
     }
 
+    /// <summary>
+    /// The cards the person can see, and how many of them are showing their picture at this moment. A deferred load is
+    /// only correct if a card that comes onto the screen fills quickly; a still frame cannot say how long a plate stood
+    /// empty, and this number can.
+    /// </summary>
+    public string PosterFillLine()
+    {
+        var onScreen = 0;
+        var filled = 0;
+        foreach (var (box, poster) in _cards)
+        {
+            if (!NearViewport(box)) continue;
+            onScreen++;
+            if (poster.Child is not null) filled++;
+        }
+        return "cards on screen=" + onScreen + " with a picture=" + filled;
+    }
+
+    /// <summary>Moves the page, for a film that has to scroll it the way a person would.</summary>
+    public void ScrollBy(double by)
+    {
+        if (_scroll is null) return;
+        _scroll.ChangeView(null, Math.Max(0, _scroll.VerticalOffset + by), null, true);
+    }
+
     private void LoadPoster(Border holder, string url) => DeferUntilNear(holder, url);
 
     /// <summary>
