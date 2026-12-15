@@ -146,6 +146,8 @@ internal static class HomeHeader
         };
 
         var at = 0;
+        // Declared before anything that can call Paint: a dot's click calls Paint, and Paint replaces this handler.
+        RoutedEventHandler? pressClick = null;
         var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(7) };
         var dotsList = new List<Button>();
         for (var i = 0; i < slides.Count; i++)
@@ -168,7 +170,6 @@ internal static class HomeHeader
             dots.Children.Add(dot);
         }
 
-        RoutedEventHandler? pressClick = null;
         void Paint()
         {
             var slide = slides[at];
