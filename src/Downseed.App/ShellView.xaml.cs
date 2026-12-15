@@ -4958,7 +4958,12 @@ public sealed partial class ShellView : UserControl
             Root.Width = 1366;
             Root.Height = 768;
             ShowBrowse("home");
-            await Task.Delay(7000);
+            // Wait for the answer rather than for a number: seven seconds is longer than the site usually takes and
+            // shorter than it takes when it is slow, and a frame taken during the load is a picture of the skeleton -
+            // six empty plates that read as six broken cards. Bounded, because a still must still be taken.
+            var (waited, _) = ScreenFor("home");
+            for (var waitedSeconds = 0; waitedSeconds < 30 && waited.Busy; waitedSeconds++) await Task.Delay(1000);
+            await Task.Delay(600);
             await CaptureAsync(Path.Combine(dir, "14-home-feed.png"));
             var (homePane, _) = ScreenFor("home");
             // A line of its own, in its own file, because the log rotates: what the page request did is the one
