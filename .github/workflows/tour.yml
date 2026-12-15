@@ -25,7 +25,7 @@ jobs:
       - name: Walk it as someone who has never seen it
         shell: pwsh
         run: |
-          powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File tests\Downseed.Usability\tour.ps1 -PublishDir publish -OutDir tour2-out
+          powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File tests\Downseed.Usability\tour2.ps1 -PublishDir publish -OutDir tour2-out
 
       - uses: actions/upload-artifact@v4
         if: always()
