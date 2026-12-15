@@ -1421,6 +1421,13 @@ public sealed partial class ShellView : UserControl
             _search = new SearchPane(new Downseed.Site.SiteWorkflow(_site, _series, new Downseed.Site.SearchClient()));
             _searchView = new SearchScreenView(_search, _text);
             _searchView.CardOpened += async (_, hit) => await OpenBrowseCardAsync(hit.Url, hit.Title, hit.Quality);
+            // The empty state's own press: the caret goes back into the field with the query selected, so one press and
+            // typing replaces it. Not "go back to the box and retype".
+            _searchView.SearchAgainRequested += (_, _) =>
+            {
+                SearchBox.Focus(FocusState.Programmatic);
+                SearchBox.SelectAll();
+            };
             SearchPage.Children.Clear();
             SearchPage.Children.Add(_searchView);
         }
@@ -5281,6 +5288,19 @@ public sealed partial class ShellView : UserControl
             File.AppendAllText(Path.Combine(dir, "shots-notes.txt"),
                 "ctrlK focus=" + SearchBox.FocusState + " dest=" + _dest + Environment.NewLine);
             await CaptureAsync(Path.Combine(dir, "15-search-ctrlk.png"));
+
+            // The box keeps its text across navigation, proven by walking away and coming back with words in it.
+            var destBefore = _dest;
+            var typedBefore = SearchBox.Text;
+            SearchBox.Text = "clayface";
+            ShowPage("downloads");
+            await Task.Delay(350);
+            ShowPage(destBefore);
+            await Task.Delay(350);
+            File.AppendAllText(Path.Combine(dir, "shots-notes.txt"),
+                "search box keeps its text across navigation=" + (SearchBox.Text == "clayface")
+                + " typedBefore='" + typedBefore + "' after='" + SearchBox.Text + "'" + Environment.NewLine);
+            SearchBox.Text = typedBefore;
         }
         catch (Exception ex)
         {

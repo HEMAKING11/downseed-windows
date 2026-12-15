@@ -174,6 +174,9 @@ public class SearchPaneTests
         Assert.Equal("fast", pane.Query);
         Assert.Equal(2, pane.Results.Count);
         Assert.Equal(SearchPhase.Results, pane.Phase);
+        // No leftover spinner: the screen draws its busy state from this flag, so a flag left true is a spinner that
+        // never stops over results that are already correct.
+        Assert.False(pane.Busy);
     }
 
     [Fact]

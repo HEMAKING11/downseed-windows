@@ -130,7 +130,9 @@
           <!-- An Arabic field is right-to-left and its text is right-aligned, and the caret has to follow: with the
                flow left-to-right the first character a person types lands at the left edge of the box, which is the
                first thing anyone does on this screen. Measured 2026-12-15 on the design frames. -->
-          <TextBox x:Name="SearchBox" Width="400" Height="34" FontSize="13" CornerRadius="6"
+          <!-- Spellcheck off: it has no Arabic dictionary on a clean Windows, so every correctly spelled Arabic query got
+               a red line under it while the person typed. -->
+          <TextBox x:Name="SearchBox" Width="400" Height="34" FontSize="13" CornerRadius="6" IsSpellCheckEnabled="False"
                    HorizontalAlignment="Left" VerticalAlignment="Center"
                    FlowDirection="RightToLeft" TextAlignment="Right"
                    KeyDown="SearchBox_KeyDown" AutomationProperties.Name="البحث" />

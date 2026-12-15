@@ -57,6 +57,33 @@ internal static class Look
     }
 
     /// <summary>
+    /// The paragraph direction a title asks for: the direction of its first strong character, and then the text engine
+    /// lays out the runs inside it. Measured 2026-12-15: "مسلسل The Simpsons" came out with the Latin words in the wrong
+    /// order, because something was deciding direction per word instead of per paragraph. A title that starts in Arabic
+    /// reads right-to-left, with the Latin words in their own order inside it, and one that starts in Latin reads the
+    /// other way round.
+    /// </summary>
+    public static FlowDirection DirectionOf(string title)
+    {
+        foreach (var ch in title)
+        {
+            if (ch >= '\u0590' && ch <= '\u08FF') return FlowDirection.RightToLeft;   // Hebrew through Arabic
+            if (char.IsLetter(ch)) return FlowDirection.LeftToRight;
+            if (char.IsDigit(ch)) continue;
+        }
+        return FlowDirection.RightToLeft;   // a title with no letters at all takes the app's own direction
+    }
+
+    /// <summary>The first thing a title starts with that can be shown on its own: one grapheme, letter or digit.</summary>
+    private static string FirstLetter(string title)
+    {
+        foreach (var ch in title)
+            if (char.IsLetterOrDigit(ch))
+                return ch.ToString();
+        return "";
+    }
+
+    /// <summary>
     /// One card: the poster is the surface, the title and the words the site gave sit inside it on a scrim, the quality
     /// badge is at the top right, and a 3px bar at the bottom edge is where a card says how much of it is on the
     /// machine. The mark glyph stands under the artwork while it has not arrived - or cannot arrive on a host this box
@@ -68,12 +95,15 @@ internal static class Look
         var posterHeight = Math.Round(cardWidth * PosterHeight / CardWidth);
         var plate = new Grid();
 
+        // No art yet - or no art at all on a host this machine cannot reach. The plate says which film it is with the
+        // film's own first letter rather than showing a camera glyph: a broken-image icon is a picture of a failure,
+        // and a card with no artwork is not broken, it is a card whose artwork has not arrived. The letter is data, not
+        // a word, so it needs no copy and reads in either language.
         plate.Children.Add(new TextBlock
         {
-            Text = "\uE714",
-            FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"),
-            FontSize = 22,
-            Opacity = 0.35,
+            Text = FirstLetter(hit.Title),
+            FontSize = 40,
+            Opacity = 0.30,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
             Foreground = (Brush)Application.Current.Resources["TextSecondary"],
@@ -108,9 +138,12 @@ internal static class Look
             Padding = new Thickness(12, 8, 12, 10),
         });
         var words = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(12, 0, 12, 10) };
+        var direction = DirectionOf(hit.Title);
+        words.FlowDirection = direction;
         words.Children.Add(new TextBlock
         {
             Text = hit.Title,
+            FlowDirection = direction,
             FontSize = 13,
             LineHeight = 18,
             FontWeight = Microsoft.UI.Text.FontWeights.Bold,

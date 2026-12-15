@@ -26,6 +26,9 @@ public sealed class SearchScreenView : UserControl
     private Text _text;
 
     private readonly TextBlock _line = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = null };
+    private readonly TextBlock _heading = new() { FontSize = 20, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold };
+    private readonly TextBlock _count = new() { FontSize = 12 };
+    private readonly Button _again = new() { Visibility = Visibility.Collapsed };
     private readonly StackPanel _tabs = new() { Orientation = Orientation.Horizontal, Spacing = 8 };
     private readonly Grid _cards = new() { RowSpacing = 14, ColumnSpacing = 12 };
     private readonly ScrollViewer _scroll = new();
@@ -36,6 +39,9 @@ public sealed class SearchScreenView : UserControl
 
     /// <summary>Raised when the person leaves the screen.</summary>
     public event EventHandler? Closed;
+
+    /// <summary>Raised when the person wants to change the query: the shell puts the caret back in the field.</summary>
+    public event EventHandler? SearchAgainRequested;
 
     public SearchScreenView(SearchPane pane, Text text)
     {
@@ -65,7 +71,22 @@ public sealed class SearchScreenView : UserControl
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
 
         _line.Foreground = (Brush)Application.Current.Resources["TextSecondary"];
-        root.Children.Add(_line);
+        _heading.Foreground = (Brush)Application.Current.Resources["TextPrimary"];
+        _count.Foreground = (Brush)Application.Current.Resources["TextSecondary"];
+        _heading.Visibility = Visibility.Collapsed;
+        _count.Visibility = Visibility.Collapsed;
+        var head = new StackPanel { Spacing = 4 };
+        head.Children.Add(_heading);
+        head.Children.Add(_count);
+        head.Children.Add(_line);
+        // The way to change a query that found nothing is a press, not a walk back to the box and a retype.
+        _again.Click += (_, _) => SearchAgainRequested?.Invoke(this, EventArgs.Empty);
+        _again.CornerRadius = new CornerRadius(6);
+        _again.Height = 32;
+        _again.HorizontalAlignment = HorizontalAlignment.Left;
+        _again.Margin = new Thickness(0, 4, 0, 0);
+        head.Children.Add(_again);
+        root.Children.Add(head);
 
         _tabs.Visibility = Visibility.Collapsed;
         Grid.SetRow(_tabs, 1);
@@ -103,6 +124,30 @@ public sealed class SearchScreenView : UserControl
         _line.Text = message;
         _line.Visibility = message.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         AutomationProperties.SetName(_line, message);
+
+        // A results page says what it is and how much of it there is. Without that a grid is indistinguishable from a
+        // section, and nobody can tell whether they are looking at three of thirty.
+        var found = _pane.Results.Count;
+        var answered = _pane.Phase is SearchPhase.Results or SearchPhase.NoResults && _pane.Query.Length > 0;
+        _heading.Text = _text["search.results"].Replace("{0}", _pane.Query);
+        _heading.Visibility = answered && found > 0 ? Visibility.Visible : Visibility.Collapsed;
+        _count.Text = found switch { 1 => _text["search.count.one"], 2 => _text["search.count.two"], _ => _text["search.count.many"].Replace("{0}", found.ToString(System.Globalization.CultureInfo.InvariantCulture)) };
+        _count.Visibility = answered && found > 0 ? Visibility.Visible : Visibility.Collapsed;
+        AutomationProperties.SetName(_heading, _heading.Text);
+        AutomationProperties.SetName(_count, _count.Text);
+
+        // Nothing found is a state with words, not an empty rectangle: the query comes back, one sentence says there is
+        // nothing, and a press changes the word. This is the moment a first-time user is most likely to quit.
+        var nothing = _pane.Phase == SearchPhase.NoResults && _pane.Query.Length > 0;
+        if (nothing)
+        {
+            _line.Text = _text["search.empty"].Replace("{0}", _pane.Query);
+            _line.Visibility = Visibility.Visible;
+            AutomationProperties.SetName(_line, _line.Text);
+        }
+        _again.Content = _text["search.empty.again"];
+        AutomationProperties.SetName(_again, _text["search.empty.again"]);
+        _again.Visibility = nothing ? Visibility.Visible : Visibility.Collapsed;
 
         // The site sends tabs with its results, and the pane has no way to switch them: a tab that cannot be pressed
         // is worse than no tab, because the person presses it, nothing happens, and the program looks broken. They
