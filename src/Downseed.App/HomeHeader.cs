@@ -107,10 +107,8 @@ internal static class HomeHeader
             VerticalAlignment = VerticalAlignment.Bottom,
             Margin = new Thickness(0, 0, 16, 12),
         };
-        var back = new Button { Content = new FontIcon { Glyph = "\uE76B", FontSize = 12 }, Width = 28, Height = 28, Padding = new Thickness(0), CornerRadius = new CornerRadius(14), Style = (Style)Application.Current.Resources["RowIconButton"], VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
-        var next = new Button { Content = new FontIcon { Glyph = "\uE76C", FontSize = 12 }, Width = 28, Height = 28, Padding = new Thickness(0), CornerRadius = new CornerRadius(14), Style = (Style)Application.Current.Resources["RowIconButton"], VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
-        var arrows = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 0, 16, 12) };
-
+        // The way to move it by hand is the dots: each one is a button named with the slide it goes to, so the control
+        // has a name a screen reader can say without anybody inventing a word for it.
         var grid = new Grid();
         grid.Children.Add(backdrop);
         grid.Children.Add(poster);
@@ -125,9 +123,6 @@ internal static class HomeHeader
         scrim.GradientStops.Add(new GradientStop { Offset = 1, Color = Windows.UI.Color.FromArgb(60, 11, 12, 15) });
         grid.Children.Add(new Border { Background = scrim });
         grid.Children.Add(words);
-        arrows.Children.Add(back);
-        arrows.Children.Add(next);
-        grid.Children.Add(arrows);
         grid.Children.Add(dots);
 
         var hero = new Border
@@ -141,16 +136,22 @@ internal static class HomeHeader
 
         var at = 0;
         var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(7) };
-        var dotsList = new List<Border>();
+        var dotsList = new List<Button>();
         for (var i = 0; i < slides.Count; i++)
         {
-            var dot = new Border
+            var index = i;
+            var dot = new Button
             {
-                Width = 6,
-                Height = 6,
-                CornerRadius = new CornerRadius(3),
+                Width = 12,
+                Height = 12,
+                MinWidth = 0,
+                Padding = new Thickness(0),
+                CornerRadius = new CornerRadius(6),
                 Background = new SolidColorBrush(Windows.UI.Color.FromArgb(i == 0 ? (byte)255 : (byte)90, 255, 255, 255)),
+                BorderThickness = new Thickness(0),
             };
+            AutomationProperties.SetName(dot, slides[i].Title);
+            dot.Click += (_, _) => { at = index; Paint(); };
             dotsList.Add(dot);
             dots.Children.Add(dot);
         }
@@ -183,8 +184,6 @@ internal static class HomeHeader
             Paint();
         }
 
-        back.Click += (_, _) => Move(-1);
-        next.Click += (_, _) => Move(1);
         timer.Tick += (_, _) => Move(1);
         // Hover and keyboard both stop it, and leaving starts it again only if nothing else stopped it.
         void Hold() => timer.Stop();
@@ -193,7 +192,9 @@ internal static class HomeHeader
         hero.PointerExited += (_, _) => Release();
         // The border itself cannot take focus, so the stop is taken by the controls inside it: holding the keyboard
         // anywhere in the hero holds the hero still.
-        foreach (var control in new Control[] { press, back, next })
+        var controls = new List<Control> { press };
+        controls.AddRange(dotsList);
+        foreach (var control in controls)
         {
             control.GotFocus += (_, _) => Hold();
             control.LostFocus += (_, _) => Release();
