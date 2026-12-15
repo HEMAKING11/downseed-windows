@@ -1366,6 +1366,19 @@ public sealed partial class ShellView : UserControl
             // item's own box, the blur and the opacity, so the next frame can be explained instead of re-guessed.
             Diag.Log("nav halo: itemW=" + Math.Round(item.ActualWidth) + " itemH=" + Math.Round(item.ActualHeight)
                      + " blur=" + shadow.BlurRadius + " opacity=" + shadow.Opacity + " offsetY=" + shadow.Offset.Y);
+            // The halo is a visual the size of the item, and it was sized once and never again. When the sidebar goes
+            // compact the item shrinks to 48 and the sprite stayed at the width it had in the wide layout, so the glow
+            // hung over the content by a hundred-odd pixels - measured 2026-12-15 at 1024. It follows the item now.
+            if (item.Tag as string != "halo-wired")
+            {
+                item.Tag = "halo-wired";
+                item.SizeChanged += (_, _) =>
+                {
+                    if (Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementChildVisual(item) is not Microsoft.UI.Composition.SpriteVisual live) return;
+                    live.Size = new System.Numerics.Vector2(
+                        (float)Math.Max(1.0, item.ActualWidth), (float)Math.Max(1.0, item.ActualHeight));
+                };
+            }
             Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.SetElementChildVisual(item, sprite);
         }
         catch (Exception ex)
