@@ -355,6 +355,16 @@
                       </Grid>
                     </Grid>
 
+                    <!-- Waiting on the site has no length either: a row that is running with nothing received yet slides the
+                         same indeterminate bar, so a minute of waiting looks like waiting rather than like a hang. -->
+                    <Grid Grid.Column="4" Height="6" VerticalAlignment="Center"
+                          Visibility="{x:Bind ShowWaitingBar, Mode=OneWay, Converter={StaticResource BoolToVis}}">
+                      <Border Background="{StaticResource TrackFill}" CornerRadius="2" />
+                      <ProgressBar IsIndeterminate="True" Height="6" BorderThickness="0" CornerRadius="2"
+                                   AutomationProperties.Name="{x:Bind ProgressAutomationName, Mode=OneWay}"
+                                   Foreground="{StaticResource Accent}" Background="Transparent" />
+                    </Grid>
+
                     <!-- Verifying has no length: a 30% segment slides, so a two-minute check never looks frozen. -->
                     <Grid Grid.Column="4" Height="6" VerticalAlignment="Center"
                           Visibility="{x:Bind ShowVerifyingBar, Mode=OneWay, Converter={StaticResource BoolToVis}}">

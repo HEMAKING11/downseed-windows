@@ -24,6 +24,11 @@ public static class QueueMath
                 case DownloadState.Canceled:
                 case DownloadState.Failed:
                     continue;
+                // A running row that has not received a byte is not moving: it is waiting on the site, and counting it as
+                // active told the person a transfer was happening while nothing was arriving.
+                case DownloadState.Running when row.BytesDone == 0:
+                    waiting++;
+                    continue;
                 case DownloadState.Running:
                 case DownloadState.Retrying:
                 case DownloadState.Verifying:
