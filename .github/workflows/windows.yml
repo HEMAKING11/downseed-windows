@@ -184,6 +184,11 @@ jobs:
           finally {
             Set-Content -Path $path -Value $original -NoNewline
           }
+          # The failing build above is the point of this step, and its exit code is still in $LASTEXITCODE when the
+          # step ends: without this the step reports the failure it asked for as its own. It succeeded the moment the
+          # broken copy failed.
+          $LASTEXITCODE = 0
+          exit 0
 
   engine-tests:
     needs: gates
