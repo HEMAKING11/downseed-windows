@@ -2099,7 +2099,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path (Split-Path $queue) | Out-Null
           Remove-Item $queue -ErrorAction SilentlyContinue
 
-          $app = Start-Process -FilePath $exe -PassThru -ArgumentList @('--film-one', "http://127.0.0.1:$port/file.bin")
+          $app = Start-Process -FilePath $exe -PassThru -ArgumentList @('--direct', "http://127.0.0.1:$port/file.bin")
           $held = 0
           $deadline = (Get-Date).AddMinutes(4)
           while ((Get-Date) -lt $deadline) {
@@ -2401,7 +2401,7 @@ jobs:
           if (-not $ready) { throw 'the local server never answered' }
           Write-Host "server ready on 127.0.0.1:$port"
 
-          $app = Start-Process -FilePath $exe -PassThru -ArgumentList @('--film-one', "http://127.0.0.1:$port/file.bin")
+          $app = Start-Process -FilePath $exe -PassThru -ArgumentList @('--direct', "http://127.0.0.1:$port/file.bin")
           Start-Sleep -Seconds 6
           $busyPeak = Sample-Tree -Label 'download' -Seconds 40 -EveryMs 1000
           try { Stop-Process -Id $app.Id -Force } catch { }

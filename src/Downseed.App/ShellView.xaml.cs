@@ -480,10 +480,12 @@ public sealed partial class ShellView : UserControl
     private void LogRowName(DownloadRowVm? vm)
     {
         if (vm is null || !_diagOn) return;
-        var key = vm.Id + "|" + vm.StateWord + "|" + (int)Math.Round(vm.ProgressValue * 100);
+        // ProgressValue is the row's own percentage (0 to 100), not a fraction: multiplying it by a hundred printed
+        // pct=326 beside a row that said 3%, which is an instrument that lies about the thing it was added to read.
+        var key = vm.Id + "|" + vm.Row.StatusKey + "|" + (int)Math.Round(vm.ProgressValue);
         if (_lastRowNameLine.TryGetValue(vm.Id, out var last) && last == key) return;
         _lastRowNameLine[vm.Id] = key;
-        Diag.Log("row=" + vm.Id + " state=" + vm.StateWord + " pct=" + (int)Math.Round(vm.ProgressValue * 100)
+        Diag.Log("row=" + vm.Id + " state=" + vm.Row.StatusKey + " pct=" + (int)Math.Round(vm.ProgressValue)
                  + " name=\"" + vm.RowAccessibleName + "\"");
     }
 
@@ -6284,7 +6286,7 @@ public sealed partial class ShellView : UserControl
                 await Task.Delay(400);
                 var live = _rows.FirstOrDefault(r => r.Id.Length > 0 && r.Title.StartsWith("slowfile", StringComparison.Ordinal));
                 if (live is null) continue;
-                var line = "row name: row=" + live.Id + " state=" + live.StateWord + " pct=" + (int)Math.Round(live.ProgressValue * 100)
+                var line = "row name: row=" + live.Id + " state=" + live.Row.StatusKey + " pct=" + (int)Math.Round(live.ProgressValue)
                            + " name=\"" + live.RowAccessibleName + "\"";
                 // One line per distinct reading: the point is the changes, not the ticks.
                 if (seen.Count == 0 || seen[^1] != line) { seen.Add(line); File.AppendAllText(notes, line + Environment.NewLine); }
@@ -6507,6 +6509,18 @@ public sealed partial class ShellView : UserControl
         ShowPage("downloads");
         Diag.Log("one: start url=" + App.FilmOneUrl);
 
+        if (App.Direct)
+        {
+            // The address is the file. Nothing is scanned: a scan of a raw file address is a scan of something that is
+            // not a page, and the row it should have made never appears.
+            var direct = App.FilmOneUrl;
+            var name = direct.Split('/').LastOrDefault() ?? "";
+            if (name.Length == 0) name = "file";
+            Diag.Log("one: direct row, no scan");
+            await EnqueueAsync(new DownloadRequest { Url = direct, Title = name, Folder = _settings.Folder });
+        }
+        else
+        {
         LinkBox.Text = App.FilmOneUrl;
         _pastedUrl = App.FilmOneUrl;
         await Task.Delay(400);
@@ -6543,6 +6557,7 @@ public sealed partial class ShellView : UserControl
         else
         {
             Diag.Log("one: no picker; the link went straight to the row");
+        }
         }
 
         var started = DateTime.UtcNow;

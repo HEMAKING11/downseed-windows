@@ -79,6 +79,9 @@ public partial class App : Application
     /// <summary>How many rows the scroll measurement builds. 146 is the count the floor was set at.</summary>
     public static int ScrollPerfRows { get; private set; } = 146;
     public static string FilmOneUrl { get; private set; } = "";
+
+    /// <summary>The address is the file: the row is made from it directly, with no page scan in front of it.</summary>
+    public static bool Direct { get; private set; }
     /// <summary>Set from the command line: --probe &lt;url&gt; reads one link as a series and as a page and logs every
     /// step, then exits. It exists so a link that works in a browser and not in the app can be answered in one run
     /// instead of a theory per message.</summary>
@@ -145,6 +148,16 @@ public partial class App : Application
             {
                 FilmSeries = true;
                 FilmDir = commandLine[i + 1];
+            }
+            // A file address, downloaded as it is: no page, no scan, no quality. The live run's close proof needs the
+            // app itself to be writing when it is killed, and the film-one path scans what it is given - a bare file
+            // address is not a page, so the scan found nothing and the app sat at zero bytes for four minutes.
+            if (commandLine[i] == "--direct" && i + 1 < commandLine.Length)
+            {
+                FilmOne = true;
+                Direct = true;
+                FilmOneUrl = commandLine[i + 1];
+                FilmDir = System.IO.Path.GetTempPath();
             }
             if (commandLine[i] == "--film-one" && i + 1 < commandLine.Length)
             {
