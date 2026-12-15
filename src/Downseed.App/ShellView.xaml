@@ -559,7 +559,7 @@
                 <TextBlock x:Name="AdvancedWarning" FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" />
                 <StackPanel Spacing="4">
                   <TextBlock x:Name="SettingsFilesLabel" FontSize="12" Foreground="{StaticResource TextSecondary}" />
-                  <NumberBox AutomationProperties.Name="عدد الملفات في نفس الوقت" FontFamily="Segoe UI Variable Text, Segoe UI" x:Name="FilesBox" Minimum="1" Maximum="6" SpinButtonPlacementMode="Compact" Width="140" HorizontalAlignment="Left" ValueChanged="AdvancedSetting_Changed" />
+                  <NumberBox AutomationProperties.Name="عدد الملفات في نفس الوقت" FontFamily="Segoe UI Variable Text, Segoe UI" x:Name="FilesBox" Minimum="1" Maximum="5" SpinButtonPlacementMode="Compact" Width="140" HorizontalAlignment="Left" ValueChanged="AdvancedSetting_Changed" />
                 </StackPanel>
                 <StackPanel Spacing="4">
                   <TextBlock x:Name="SettingsQualityLabel" FontSize="12" Foreground="{StaticResource TextSecondary}" />

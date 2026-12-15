@@ -110,7 +110,20 @@ public sealed partial class ShellView : UserControl
         Root.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler(Root_KeyDown), true);
         // The field and the press it feeds are kept in step from one place, whatever filled the field: a paste, a
         // drop, a card, or the person typing.
-        LinkBox.TextChanged += (_, _) => UpdateLinkHint();
+        LinkBox.TextChanged += (_, _) =>
+        {
+            // The staged result belongs to the address it was read from. Change the field and it is no longer the thing
+            // the next press would act on, so it goes now rather than starting over a link nobody asked for.
+            if (_pendingScan is not null && _pendingScanUrl.Length > 0
+                && !string.Equals(LinkValue(), _pendingScanUrl, StringComparison.Ordinal))
+            {
+                Diag.Log("press: staged result dropped, the field no longer holds its address");
+                _pendingScan = null;
+                _pendingScanUrl = "";
+                SetScanButton(_text["paste.scan"]);
+            }
+            UpdateLinkHint();
+        };
         // The page follows the window: below CompactUnder the sidebar keeps its icons and drops its words, so a
         // narrow window is narrow rather than cut off.
         Root.SizeChanged += (_, e) => ApplySidebarWidth(e.NewSize.Width);
@@ -877,6 +890,9 @@ public sealed partial class ShellView : UserControl
         ToolTipService.SetToolTip(BulkResumeAll, _text["bulk.resumeAll"]);
         ToolTipService.SetToolTip(BulkClearFinished, _text["bulk.clearFinished"]);
         LinkBox.PlaceholderText = _text["paste.placeholder"];
+        // The ceiling comes from the engine, not from a number typed into the XAML: a control that offers six while the
+        // engine runs five is a setting that lies to the person who set it.
+        FilesBox.Maximum = Downseed.Engine.DownloadManager.MaxFilesAtOnce;
         SetScanButton(_scanning ? _text["paste.scanning"] : _text["paste.scan"]);
         UpdateLinkHint();
 
@@ -1452,6 +1468,10 @@ public sealed partial class ShellView : UserControl
 
     /// <summary>What the scan found, waiting for the one press that carries the quality. Null when nothing waits.</summary>
     private ScanResult? _pendingScan;
+    // The address the staged result belongs to. A press acts on what the person can see, so when the field stops holding
+    // that address the staged result goes with it - otherwise the next press starts the link that was staged while the
+    // field shows a different one, and the address he just typed disappears without a word.
+    private string _pendingScanUrl = "";
 
     private static string Readable(string url)
     {
@@ -1532,6 +1552,7 @@ public sealed partial class ShellView : UserControl
             {
                 EndResolving();
                 _pendingScan = outcome.Result;
+                _pendingScanUrl = url;
                 ShowPending();
                 Diag.Log("direct: staged tag=" + PageTag(outcome.Result.Links[0].DirectUrl)
                          + " size=" + outcome.Result.Links[0].SizeBytes
@@ -1545,6 +1566,7 @@ public sealed partial class ShellView : UserControl
                 // download is the next one, and that row is the engine's.
                 EndResolving();
                 _pendingScan = outcome.Result;
+                _pendingScanUrl = url;
                 ShowPending();
                 Diag.Log("fast: scanned, button says " + (ScanButton.Content as string ?? ""));
                 return;

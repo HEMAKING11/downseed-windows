@@ -27,8 +27,12 @@ public sealed class DownloadManager : IDownloadEngine
     /// <summary>The most connections one file may be asked for, whatever the setting says.</summary>
     /// <summary>The most connections the person may ask for one file. The policy still steps down on a refusal.</summary>
     private const int MaxConnectionsPerFile = 8;
-    /// <summary>The most files that may run at once, whatever the setting says.</summary>
-    private const int MaxFilesAtOnce = 5;
+    /// <summary>
+    /// The most files that may run at once, whatever the setting says. Public because the window's control has to offer
+    /// the same range: a control that says six and an engine that does five is a setting that lies to the person who
+    /// set it, and nothing tells him.
+    /// </summary>
+    public const int MaxFilesAtOnce = 5;
 
     /// <summary>
     /// Below this many bytes a served body is not the file a page was pointing at, whatever the page claimed. Fixed,
