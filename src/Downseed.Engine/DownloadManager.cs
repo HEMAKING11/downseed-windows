@@ -1493,6 +1493,9 @@ public sealed class DownloadManager : IDownloadEngine
         job.NoteWhy = "";
         job.RetryAt = default;
         job.AutoAt = default;
+        // And the attempt counter with them: a cancelled row is not on its third try of anything, and a number left
+        // over from the cut is the same lie as the sentence was.
+        job.Attempt = 0;
         job.Cts?.Cancel();
         Notify(job);
 
