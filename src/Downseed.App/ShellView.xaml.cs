@@ -4740,8 +4740,8 @@ public sealed partial class ShellView : UserControl
             var before = candidate.Rows.Select(c => c.Title).ToList();
             probeView.PressChip(candidate.Title, to.Label);
             for (var wait = 0; wait < 25 && probe.Busy; wait++) await Task.Delay(200);
-            var after = probe.Rows.FirstOrDefault(r => r.Title == candidate.Title)?.Rows.Select(c => c.Title).ToList() ?? new List<string>();
-            var changed = after.Count(t => !before.Contains(t)) + before.Count(t => !after.Contains(t));
+            var probeAfter = probe.Rows.FirstOrDefault(r => r.Title == candidate.Title)?.Rows.Select(c => c.Title).ToList() ?? new List<string>();
+            var changed = probeAfter.Count(t => !before.Contains(t)) + before.Count(t => !probeAfter.Contains(t));
             File.AppendAllText(notes, "probe row=" + candidate.Title + " choice=" + to.Label + " changed=" + changed + Environment.NewLine);
             if (changed > bestChange) { bestChange = changed; bestTitle = candidate.Title; bestChoice = to.Label; }
         }
