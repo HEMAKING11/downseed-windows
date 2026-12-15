@@ -323,14 +323,17 @@
                           AutomationProperties.Name="{x:Bind RowAccessibleName, Mode=OneWay}"
                           PointerEntered="Card_PointerEntered" PointerExited="Card_PointerExited"
                           DoubleTapped="Card_DoubleTapped" RightTapped="Card_RightTapped">
-                  <Grid x:Name="RowGrid" Height="48" Padding="8,6" ColumnSpacing="12" Background="Transparent">
+                  <!-- 56, not 48: the second line is Arabic and Arabic needs the height. At 48 the state word and the
+                       reason lost their descenders - «في الانتظار» read as «في الانتظار» with its tail cut - which is a
+                       reading defect and not a density decision. The line heights below are the measured need at 16. -->
+                  <Grid x:Name="RowGrid" Height="56" Padding="8,6" ColumnSpacing="12" Background="Transparent">
                     <!-- Two lines, not ten columns on one: the title gets room to breathe, and the sentence that
                          says what the row is doing sits under it with the numbers. A one-line row had to cut
                          "متوقف مؤقتًا" to "متوقف مؤ…", and English is longer still. -->
                     <Grid.RowDefinitions>
-                      <RowDefinition Height="18" />
+                      <RowDefinition Height="20" />
                       <RowDefinition Height="2" />
-                      <RowDefinition Height="16" />
+                      <RowDefinition Height="22" />
                     </Grid.RowDefinitions>
                     <Grid.ColumnDefinitions>
                       <ColumnDefinition Width="16" />
@@ -375,7 +378,7 @@
                                AutomationProperties.Name="{x:Bind QualityName, Mode=OneWay}"
                                HorizontalAlignment="Right" VerticalAlignment="Center" />
 
-                    <TextBlock Grid.Row="2" Grid.Column="3" Text="{x:Bind SizeText, Mode=OneWay}" FontSize="16" LineHeight="16"
+                    <TextBlock Grid.Row="2" Grid.Column="3" Text="{x:Bind SizeText, Mode=OneWay}" FontSize="16" LineHeight="22"
                                TextWrapping="NoWrap" HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                Foreground="{StaticResource TextSecondary}" />
 
@@ -423,7 +426,7 @@
                          do next needs the width, and the row's height is fixed by the style system. It was given two
                          columns and a two-line allowance inside a one-line row, so it was cut mid-word on every row that
                          had a reason - measured 2026-12-15 at 1024, where the title column is at its floor. -->
-                    <TextBlock Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="5" Text="{x:Bind ReasonText, Mode=OneWay}" FontSize="16" LineHeight="16"
+                    <TextBlock Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="5" Text="{x:Bind ReasonText, Mode=OneWay}" FontSize="16" LineHeight="22"
                                MaxLines="2" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
                                ToolTipService.ToolTip="{x:Bind ReasonText, Mode=OneWay}"
                                Visibility="{x:Bind HasReasonRegion, Mode=OneWay, Converter={StaticResource BoolToVis}}"
@@ -435,10 +438,10 @@
                          showing one number in two shapes is what a person actually notices. -->
                     <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right"
                                 VerticalAlignment="Center">
-                      <TextBlock Text="{x:Bind PercentWord, Mode=OneWay}" FontSize="16" LineHeight="16" TextWrapping="NoWrap"
+                      <TextBlock Text="{x:Bind PercentWord, Mode=OneWay}" FontSize="16" LineHeight="22" TextWrapping="NoWrap"
                                  HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="{StaticResource TextSecondary}"
                                  Visibility="{x:Bind HasPercentWord, Mode=OneWay, Converter={StaticResource BoolToVis}}" />
-                      <TextBlock Text="{x:Bind PercentOrEmpty, Mode=OneWay}" FontSize="16" LineHeight="16"
+                      <TextBlock Text="{x:Bind PercentOrEmpty, Mode=OneWay}" FontSize="16" LineHeight="22"
                                  TextWrapping="NoWrap" FlowDirection="LeftToRight" HorizontalAlignment="Right" VerticalAlignment="Center"
                                  Visibility="{x:Bind HasPercent, Mode=OneWay, Converter={StaticResource BoolToVis}}"
                                  Foreground="{StaticResource TextPrimary}" />
@@ -447,28 +450,28 @@
                     <!-- The live count beside the speed: a policy the person can see working, not a sentence about it. -->
                     <!-- Row 0, not row 1: row 1 is the two-pixel rule between the two lines, so the count was being
                          measured inside a two-pixel band and trimmed to three dots. It sits above the speed. -->
-                    <TextBlock Grid.Row="0" Grid.Column="6" Text="{x:Bind ConnectionsText, Mode=OneWay}" FontSize="16" LineHeight="16"
+                    <TextBlock Grid.Row="0" Grid.Column="6" Text="{x:Bind ConnectionsText, Mode=OneWay}" FontSize="16" LineHeight="22"
                                HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                Visibility="{x:Bind HasConnections, Mode=OneWay, Converter={StaticResource BoolToVis}}"
                                Foreground="{StaticResource TextMuted}" />
 
-                    <TextBlock Grid.Row="2" Grid.Column="6" Text="{x:Bind SpeedText, Mode=OneWay}" FontSize="16" LineHeight="16"
+                    <TextBlock Grid.Row="2" Grid.Column="6" Text="{x:Bind SpeedText, Mode=OneWay}" FontSize="16" LineHeight="22"
                                TextWrapping="NoWrap" HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                Visibility="{x:Bind HasSpeed, Mode=OneWay, Converter={StaticResource BoolToVis}}"
                                Foreground="{StaticResource TextSecondary}" />
 
                     <!-- Set in code, not bound: the words that say a row is paused have to appear the moment it
                          pauses, and a binding that missed its update left the row wordless in the films. -->
-                    <TextBlock Grid.Row="2" x:Name="StateWordText" Grid.Column="1" Grid.ColumnSpan="2" FontSize="16" LineHeight="16" TextWrapping="NoWrap"
+                    <TextBlock Grid.Row="2" x:Name="StateWordText" Grid.Column="1" Grid.ColumnSpan="2" FontSize="16" LineHeight="22" TextWrapping="NoWrap"
                                HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                Visibility="Collapsed" Foreground="{StaticResource TextSecondary}" />
 
-                    <TextBlock Grid.Row="2" Grid.Column="7" Text="{x:Bind EtaText, Mode=OneWay}" FontSize="16" LineHeight="16"
+                    <TextBlock Grid.Row="2" Grid.Column="7" Text="{x:Bind EtaText, Mode=OneWay}" FontSize="16" LineHeight="22"
                                TextWrapping="NoWrap" HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                Visibility="{x:Bind HasEta, Mode=OneWay, Converter={StaticResource BoolToVis}}"
                                Foreground="{StaticResource TextMuted}" />
 
-                    <TextBlock Grid.Row="2" Grid.Column="5" Text="{x:Bind VerifyingText, Mode=OneWay}" FontSize="16" LineHeight="16"
+                    <TextBlock Grid.Row="2" Grid.Column="5" Text="{x:Bind VerifyingText, Mode=OneWay}" FontSize="16" LineHeight="22"
                                HorizontalAlignment="Right" VerticalAlignment="Center"
                                Visibility="{x:Bind HasVerifyingText, Mode=OneWay, Converter={StaticResource BoolToVis}}"
                                Foreground="{StaticResource TextPrimary}" />

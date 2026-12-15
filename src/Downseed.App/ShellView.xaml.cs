@@ -1361,6 +1361,11 @@ public sealed partial class ShellView : UserControl
             sprite.Shadow = shadow;
             sprite.Size = new System.Numerics.Vector2(
                 (float)Math.Max(1.0, item.ActualWidth), (float)Math.Max(1.0, item.ActualHeight));
+            // What the halo is made of, in numbers: the frame showed it reaching about 120 pixels into the content at
+            // 1024, and a shadow of radius 18 on a box the size of the item cannot do that on its own. The line says the
+            // item's own box, the blur and the opacity, so the next frame can be explained instead of re-guessed.
+            Diag.Log("nav halo: itemW=" + Math.Round(item.ActualWidth) + " itemH=" + Math.Round(item.ActualHeight)
+                     + " blur=" + shadow.BlurRadius + " opacity=" + shadow.Opacity + " offsetY=" + shadow.Offset.Y);
             Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.SetElementChildVisual(item, sprite);
         }
         catch (Exception ex)
@@ -5166,6 +5171,27 @@ public sealed partial class ShellView : UserControl
         RefreshEmptyState();
         await Task.Delay(400);
         await CaptureAsync(Path.Combine(dir, "04-empty.png"));
+
+        // The row's own geometry at this width, for the two cuts the 1024 frame shows: what the state column gives a
+        // long state word, and what the reason line gets. Measured, not assumed.
+        try
+        {
+            foreach (var vm in _rows.Take(3))
+            {
+                if (RowsList.ContainerFromItem(vm) is not ListViewItem c || c.ContentTemplateRoot is not Border b || b.Child is not Grid g) continue;
+                var state = g.ColumnDefinitions.Count > 8 ? g.ColumnDefinitions[8].ActualWidth : 0;
+                var reason = g.Children.OfType<TextBlock>().FirstOrDefault(t => Grid.GetRow(t) == 2 && Grid.GetColumnSpan(t) > 1);
+                var line = "row geometry: stateCol=" + Math.Round(state)
+                           + " reasonSpan=" + (reason is null ? -1 : Grid.GetColumnSpan(reason))
+                           + " reasonW=" + Math.Round(reason?.ActualWidth ?? 0)
+                           + " reasonWant=" + Math.Round(reason?.DesiredSize.Width ?? 0)
+                           + " rowH=" + Math.Round(g.ActualHeight);
+                Diag.Log(line);
+                File.AppendAllText(Path.Combine(dir, "shots-notes.txt"), line + Environment.NewLine);
+                break;
+            }
+        }
+        catch (Exception ex) { Diag.Log("row geometry failed " + ex.GetType().Name); }
 
         ShowPage("settings");
         await Task.Delay(400);

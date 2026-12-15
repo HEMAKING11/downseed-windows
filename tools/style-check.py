@@ -132,9 +132,14 @@ def check_accent():
             fail(1, "ShellView.xaml", f"{len(hits)} accent fills on {name}; one accent button and one progress family at most")
 
 
-# Approved row pitches, in pixels including the 1px separator: 29 is one line of data, 49 is a line of data with the
+# Approved row pitches, in pixels including the 1px separator: 29 is one line of data, 57 is a line of data with the
 # sentence that says what the row is doing under it.
-ROW_PITCHES = (29, 49)
+#
+# 57 replaced 49 on 2026-12-15, and the reason is written here because a gate that changes without a reason is a gate
+# nobody can trust: 49 was measured against Latin text. An Arabic 16px line needs 22 pixels of line box or its descenders
+# are cut - «في الانتظار» lost its tail on every row at 1024, and a state word a person cannot read is a reading defect,
+# not a density decision. The row grew by exactly the eight pixels the two lines needed.
+ROW_PITCHES = (29, 57)
 
 
 def check_row_pitch():
