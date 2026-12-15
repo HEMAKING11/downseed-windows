@@ -190,7 +190,7 @@ function Get-RowReason($window) {
     # The state and the reason the row is showing, as the row words them, so "when did it say the connection stopped"
     # is a timestamp and not an impression.
     foreach ($word in (Get-RowWords $window)) {
-        if ($word -match 'واقف|بيحاول|ملغي|اتلغى|استنى|خطأ|فشل') { return $word }
+        if ($word -match 'واقف|بيحاول|بنحاول|ملغي|اتلغى|استنى|خطأ|فشل|رفض|النت قطع') { return $word }
     }
     return ''
 }
@@ -270,13 +270,9 @@ try {
     # SendKeys, and a missing type there must not end the run before the rest of it.
     $cancelled = $false
     try {
-    foreach ($b in (Get-Rows $window)[0].FindAll($TS::Descendants, (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, $CT::Button)))) {
-        try {
-            if ($b.Current.IsOffscreen) { continue }
-            if ($b.Current.Name -match 'إلغاء|وقّف|ايقاف|مسح|احذف|حذف|شيل|Cancel|Remove|Delete') { if (Invoke-Element $b) { $cancelled = $true; Log ('cancel: pressed "' + $b.Current.Name + '" on the row'); break } }
-        } catch { }
-    }
-    if (-not $cancelled) {
+    # The row's own inline button is «وقّف», which pauses. Searching the row for a cancel found that and reported a
+    # cancel that was a pause, so the row's buttons are left alone: the cancel lives in the menu and nowhere else.
+    if ($true) {
         $rows = Get-Rows $window
         if ($rows.Count -gt 0) {
             try { $rows[0].GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select(); $rows[0].SetFocus() } catch { }
@@ -407,7 +403,7 @@ try {
     $server = Start-TestServer $OutDir $BytesPerSecond $cutPort
     Log ('network restored at ' + $server.Url)
     Start-Sleep -Seconds 2
-    for ($i = 1; $i -le 15; $i++) {
+    for ($i = 1; $i -le 40; $i++) {
         Start-Sleep -Seconds 1
         $now = Get-AppBytes 'file?i='
         Log ('restored +' + $i + 's: bytes ' + $now + ', fromServer ' + (Get-FromServer $appLog) + ', row reason "' + (Get-RowReason $window) + '"')
