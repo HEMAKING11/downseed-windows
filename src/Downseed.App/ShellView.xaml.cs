@@ -2329,6 +2329,10 @@ public sealed partial class ShellView : UserControl
         // The first row this batch puts in the list, so the view can be taken to it: on a machine that has
         // downloaded before, the new rows land under a long history and the press looks like it did nothing.
         var firstNewRow = _rows.Count;
+        // One guard for the batch, not one per episode: the site's refusal is about this client, and paying for it
+        // once per episode is how eight episodes became sixty-eight page requests.
+        var guard = new Downseed.Site.BatchGuard();
+        var stoppedBySite = false;
         foreach (var pick in picks)
         {
             var episodeUrl = pick.Episode.Url;
@@ -2340,11 +2344,21 @@ public sealed partial class ShellView : UserControl
             if (link is null || directUrl.Length > 0)
             {
                 var episode = await _site.ScanAsync(episodeUrl);
-                for (var attempt = 1; (!episode.Ok || episode.Result is null) && attempt <= 2; attempt++)
+                // Whether another try can help is the answer's own to give: a timeout or a dropped connection is worth
+                // asking again, and a refusal is not - the site is refusing this client, and it will refuse the next
+                // one too. Measured 2026-12-15: eight episodes became sixty-eight page requests because every failure
+                // was retried twice and nothing counted the refusals for the batch.
+                for (var attempt = 1; (!episode.Ok || episode.Result is null) && episode.RetryHelps && attempt <= 2; attempt++)
                 {
                     Diag.Log("series: episode scan retry " + attempt + " of 2 episode=" + episodeNumber + " kind=" + episode.Kind);
                     await Task.Delay(attempt == 1 ? 700 : 1400);
                     episode = await _site.ScanAsync(episodeUrl);
+                }
+                if (guard.Register(episode))
+                {
+                    Diag.Log("series: the site refused this batch twice, so the rest of it is not asked for; stopped at episode=" + episodeNumber);
+                    stoppedBySite = true;
+                    break;
                 }
                 Diag.Log("series: episode scan ok=" + episode.Ok + " kind=" + episode.Kind + " why=" + episode.Message);
                 if (!episode.Ok || episode.Result is null)

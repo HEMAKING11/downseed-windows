@@ -177,4 +177,70 @@ public class SeriesHardeningTests
         Assert.True(row.Numbered);
         Assert.Equal("https://m.myseed.tv/مسلسل-بيت-بابا-الحلقة-1-الاولى/", row.Url);
     }
+
+    // ---- a film is a film ----------------------------------------------------------------
+
+    /// <summary>
+    /// Measured 2026-12-15: a run classified a film page as a series of eight episodes and queued all eight. The
+    /// theme renders an episodes section on single posts, so a "related episodes" strip of other shows sits on a
+    /// film page, and the guessed-list fallback read it as the film's own list.
+    /// </summary>
+    [Fact]
+    public void A_film_page_with_a_related_episodes_strip_is_not_a_series()
+    {
+        var doc = Html.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures",
+            "clayface.film-with-related-episodes-2026-12-15.html")));
+
+        Assert.False(SeriesPage.LooksLikeSeries(doc));
+        var series = SeriesPage.Parse(doc, "https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-clayface-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/");
+        Assert.Empty(series.Episodes);
+    }
+
+    [Fact]
+    public void The_saved_film_page_is_not_a_series()
+    {
+        var doc = Html.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "clayface.film-download.html")));
+
+        Assert.False(SeriesPage.LooksLikeSeries(doc));
+        Assert.Empty(SeriesPage.Parse(doc, "https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-clayface-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/").Episodes);
+    }
+
+    [Fact]
+    public void A_real_series_page_still_reads_its_episodes()
+    {
+        var series = Read("series-boston-blue-s2-2026-12-12.html", "https://m.myseed.tv/selary/boston-blue/");
+
+        Assert.True(series.Episodes.Count > 0);
+        Assert.NotEmpty(series.Seasons);
+    }
+
+    // ---- a refused batch stops --------------------------------------------------------------
+
+    [Fact]
+    public void A_refusal_is_an_answer_and_is_not_worth_retrying()
+    {
+        var challenged = ScanOutcome.Fail("blocked by the site's anti-bot challenge", SiteFailureKind.Refused, challenged: true);
+        var moved = ScanOutcome.Fail("the page moved", SiteFailureKind.Moved);
+        var markup = ScanOutcome.Fail("markup changed", SiteFailureKind.MarkupChanged);
+        var timeout = ScanOutcome.Fail("timeout", SiteFailureKind.Timeout, transient: true);
+
+        Assert.False(challenged.RetryHelps);
+        Assert.False(moved.RetryHelps);
+        Assert.False(markup.RetryHelps);
+        Assert.True(timeout.RetryHelps);
+    }
+
+    [Fact]
+    public void Two_refusals_stop_the_batch_instead_of_one_per_episode()
+    {
+        var guard = new BatchGuard();
+        var challenged = ScanOutcome.Fail("blocked by the site's anti-bot challenge", SiteFailureKind.Refused, challenged: true);
+        var ok = ScanOutcome.Success(new ScanResult("t", "", "https://m.myseed.tv/x/", Array.Empty<QualityLink>(), Array.Empty<string>()));
+
+        Assert.False(guard.Register(ok));
+        Assert.False(guard.Register(challenged));
+        Assert.True(guard.Register(challenged));
+        Assert.True(guard.Stop);
+        Assert.Equal(2, guard.Challenges);
+    }
 }

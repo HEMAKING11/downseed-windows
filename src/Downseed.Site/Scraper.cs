@@ -46,6 +46,14 @@ public sealed record ScanResult(
 
 public sealed record ScanOutcome(bool Ok, ScanResult? Result, string Message, SiteFailureKind Kind, bool Transient, bool Challenged = false)
 {
+    /// <summary>
+    /// Whether asking the same page again can plausibly answer differently. A challenge, a moved page and a page the
+    /// site no longer has are answers, not glitches: retrying them costs a request per episode and changes nothing.
+    /// Measured 2026-12-15: a batch of eight episodes spent sixty-eight page requests because every episode was
+    /// retried twice while the site was refusing automated access.
+    /// </summary>
+    public bool RetryHelps => Kind is SiteFailureKind.Timeout or SiteFailureKind.NoConnection;
+
     public static ScanOutcome Success(ScanResult result) => new(true, result, "", SiteFailureKind.None, false);
     public static ScanOutcome Fail(string message, SiteFailureKind kind, bool transient = false, bool challenged = false)
         => new(false, null, message, kind, transient, challenged);

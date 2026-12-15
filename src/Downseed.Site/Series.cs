@@ -127,6 +127,10 @@ public static partial class SeriesPage
 {
     private static readonly string[] SeasonWords = { "الموسم", "موسم", "Season", "season" };
     private static readonly string[] EpisodeWords = { "الحلقة", "حلقة", "Episode", "episode" };
+    /// <summary>The words the site uses for a series itself. A film is never worded this way.</summary>
+    private static readonly string[] SeriesWords = { "مسلسل", "المسلسل", "series", "Series" };
+    /// <summary>The words the site uses for a film. A page worded this way is a film, whatever else it carries.</summary>
+    private static readonly string[] FilmWords = { "فيلم", "أفلام", "film", "Film" };
 
     /// <summary>The season numbers the site words out instead of writing as digits.</summary>
     private static readonly (string Word, int Number)[] Ordinals =
@@ -144,9 +148,21 @@ public static partial class SeriesPage
 
     /// <summary>True when the page carries any of the shapes a series page is made of.</summary>
     public static bool LooksLikeSeries(IDocument doc)
-        => doc.QuerySelector("#seasons__list") is not null
-           || doc.QuerySelector("ul.episodes__list") is not null
-           || doc.QuerySelector("section.episodes__section") is not null;
+    {
+        // A page that words itself as a film is a film, whatever sections the theme put around it. This is the
+        // cheapest rule and the one that would have stopped a film being read as an eight-episode series.
+        if (TitleNamesFilm(doc)) return false;
+        if (doc.QuerySelector("#seasons__list") is not null) return true;
+        var hasEpisodeMarkup = doc.QuerySelector("ul.episodes__list") is not null
+                               || doc.QuerySelector("section.episodes__section") is not null;
+        if (!hasEpisodeMarkup) return false;
+        // The theme styles an episodes section for single posts as well, films included (measured 2026-12-15: the
+        // film page carries the rules for it), so the markup alone is not proof. It counts when the page words
+        // itself as a series. The cost of being wrong this way is one download instead of a batch; the cost of the
+        // other way was a film read as an eight-episode series.
+        var title = Html.Collapse(doc.QuerySelector("title")?.TextContent ?? "");
+        return SeriesWords.Any(w => title.Contains(w, StringComparison.OrdinalIgnoreCase));
+    }
 
     public static SeriesResult Parse(string html, string pageUrl) => Parse(Html.Parse(html), pageUrl);
 
@@ -259,6 +275,13 @@ public static partial class SeriesPage
 
     // ---- episodes -------------------------------------------------------------------------
 
+    /// <summary>True when the page's own title words it as a film.</summary>
+    private static bool TitleNamesFilm(IDocument doc)
+    {
+        var title = Html.Collapse(doc.QuerySelector("title")?.TextContent ?? "");
+        return title.Length > 0 && FilmWords.Any(w => title.Contains(w, StringComparison.OrdinalIgnoreCase));
+    }
+
     private static bool HasEpisodeRows(IDocument doc, string pageUrl)
     {
         foreach (var anchor in doc.QuerySelectorAll("ul.episodes__list a[href]"))
@@ -270,6 +293,9 @@ public static partial class SeriesPage
 
     private static List<EpisodeInfo> ReadEpisodes(IDocument doc, string pageUrl, IReadOnlyList<SeasonInfo> seasons, string stated)
     {
+        // Same rule as LooksLikeSeries, applied where the list is actually built: a film page has no episodes of its
+        // own, and every list around it belongs to some other show.
+        if (TitleNamesFilm(doc)) return new List<EpisodeInfo>();
         var selected = seasons.FirstOrDefault(s => s.Selected) ?? (seasons.Count == 1 ? seasons[0] : null);
         var fallbackIndex = selected?.Index ?? 0;
         var fallbackLabel = selected is not null && selected.Name.Length > 0 ? selected.Name : stated;
@@ -318,7 +344,11 @@ public static partial class SeriesPage
             }
             if (items.Count < 3) continue;
             if (numbers.Distinct().Count() != numbers.Count) continue;
-            if (numbers.Max() - numbers.Min() > 2 * numbers.Count + 5) continue;
+            // A season's rows run together: 1..n, or a run with a gap or two. Rows numbered 3, 5, 12, 8 are rows
+            // from different shows, which is exactly what a "related episodes" strip carries.
+            if (numbers.Max() - numbers.Min() + 1 > numbers.Count + 2) continue;
+            // And they have to be this page's rows: a strip of other shows' episodes belongs to those shows.
+            if (!RowsBelongToPage(items, pageUrl)) continue;
             if (best is null || items.Count > best.Count) best = items;
         }
 
@@ -338,6 +368,40 @@ public static partial class SeriesPage
     }
 
     /// <summary>True when the element or an ancestor is page furniture or a recommendation strip.</summary>
+    /// <summary>
+    /// True when every row is this page's own: same show key as the page. The key is the first two words of the
+    /// address with digits and episode words removed, so a season page and its episodes share it and a strip of
+    /// another show's episodes does not.
+    /// </summary>
+    private static bool RowsBelongToPage(List<IElement> items, string pageUrl)
+    {
+        var page = SlugKey(pageUrl);
+        if (page.Length < 3) return false;
+        foreach (var li in items)
+        {
+            var anchor = li.QuerySelector("a[href]");
+            if (anchor is null) return false;
+            var url = UrlUtils.Resolve(pageUrl, anchor.GetAttribute("href") ?? "");
+            if (!SlugKey(url).StartsWith(page, StringComparison.OrdinalIgnoreCase)) return false;
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// The page's own slug with digits and episode words removed: "show-x" for both <c>/selary/show-x/</c> and
+    /// <c>/show-x-ep-3/</c>, and a different key for another show's episode. The last path segment is the name the
+    /// site gives the thing, so it is the one that has to match.
+    /// </summary>
+    private static string SlugKey(string url)
+    {
+        var path = Uri.UnescapeDataString(UrlUtils.Path(url)).TrimEnd('/');
+        var slug = path.Split('/').LastOrDefault() ?? "";
+        slug = DigitRun.Replace(slug, " ");
+        foreach (var word in EpisodeWords) slug = slug.Replace(word, " ", StringComparison.OrdinalIgnoreCase);
+        var parts = slug.Split(new[] { '-', '_', ' ' }, StringSplitOptions.RemoveEmptyEntries);
+        return string.Join("-", parts).ToLowerInvariant();
+    }
+
     private static bool Furniture(IElement element)
     {
         for (var node = element; node is not null; node = node.ParentElement)
