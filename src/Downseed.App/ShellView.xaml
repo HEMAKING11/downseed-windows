@@ -208,7 +208,8 @@
             <!-- The focused underline is drawn by the field's own template from keys this element resolves locally, and
                  the theme dictionary's copy did not reach it - the line stayed the system's blue. The brushes are declared
                  on the control itself, which is the lookup that cannot be missed. -->
-            <AutoSuggestBox x:Name="LinkBox" AutomationProperties.Name="رابط الحلقة أو الفيلم" Grid.Column="0" Height="38" CornerRadius="8" FontSize="{StaticResource Downseed.Size.Label}"
+            <Grid Grid.Column="0">
+            <AutoSuggestBox x:Name="LinkBox" AutomationProperties.Name="رابط الحلقة أو الفيلم" Height="38" CornerRadius="8" FontSize="{StaticResource Downseed.Size.Label}"
                             Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}"
                             TextChanged="LinkBox_TextChanged" QuerySubmitted="LinkBox_QuerySubmitted"
                             SuggestionChosen="LinkBox_SuggestionChosen" GotFocus="LinkBox_GotFocus">
@@ -220,6 +221,17 @@
                 <SolidColorBrush x:Key="SystemControlHighlightAccentBrush" Color="{StaticResource AccentRimColor}" />
               </AutoSuggestBox.Resources>
             </AutoSuggestBox>
+            <!-- Level 1 on the command field: the box owns its own 1px border, so the highlight is drawn over the box,
+                 one pixel down, inside that border. Two rows of one pixel, because a margin of one is not on the
+                 spacing scale and the row grid is where a pixel can be named without inventing a spacing value. -->
+            <Grid VerticalAlignment="Top" Height="2" IsHitTestVisible="False">
+              <Grid.RowDefinitions>
+                <RowDefinition Height="1" />
+                <RowDefinition Height="1" />
+              </Grid.RowDefinitions>
+              <Rectangle Grid.Row="1" Fill="{StaticResource InnerTopHighlight}" Margin="8,0,8,0" />
+            </Grid>
+            </Grid>
             <Button x:Name="ScanButton" AutomationProperties.Name="هات الجودات" Grid.Column="1" Height="38" MinWidth="96" CornerRadius="8"
                     Style="{StaticResource PrimaryButton}" Click="ScanButton_Click" />
             <!-- The chevron lists every quality with its size, so one press can carry the recommended one. -->
@@ -603,6 +615,8 @@
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
                       </Grid.ColumnDefinitions>
+                      <!-- Level 1: the hairline is the edge, this is the light on it. -->
+                      <Rectangle Grid.ColumnSpan="99" Style="{StaticResource InnerTopHighlightRect}" />
                       <StackPanel Orientation="Horizontal" Spacing="12">
                         <!-- The same placeholder the feed's cards use, so a row with no artwork still reads as a film
                              rather than as a gap where a picture should be. -->
@@ -686,6 +700,9 @@
               <TextBlock x:Name="SettingsTitle" FontSize="{StaticResource Downseed.Size.Title}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
 
               <Border Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="8" Padding="16,8,16,8">
+                <Grid>
+                <!-- Level 1: the hairline is the edge, this is the light on it. -->
+                <Rectangle Style="{StaticResource InnerTopHighlightRect}" />
                 <StackPanel>
 
                   <Grid ColumnSpacing="24" Padding="0,16,0,16">
@@ -747,6 +764,7 @@
                   </StackPanel>
 
                 </StackPanel>
+                </Grid>
               </Border>
             </StackPanel>
           </ScrollViewer>

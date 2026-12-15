@@ -173,6 +173,13 @@
       <SolidColorBrush x:Key="Surface" Color="#14161B" />
       <SolidColorBrush x:Key="SurfaceHover" Color="#191C22" />
       <SolidColorBrush x:Key="Line" Color="#22262E" />
+      <!-- Level 1 is a hairline on four sides plus a 1px inner top highlight: the light comes from above. The
+           highlight is a filled 1px rectangle, not a gradient across one pixel - a gradient over 1px renders at half
+           the value it names, and the style director's number is 7%. -->
+      <SolidColorBrush x:Key="InnerTopHighlight" Color="#12FFFFFF" />
+      <!-- Level 2 is a floating surface, and its hairline is one step lighter than a card's so an edge that sits over
+           the page reads as being over it. -->
+      <SolidColorBrush x:Key="LineFloating" Color="#2A2F38" />
       <SolidColorBrush x:Key="RowLine" Color="#1A1E25" />
       <SolidColorBrush x:Key="TextPrimary" Color="#EDEEF1" />
       <SolidColorBrush x:Key="TextQuality" Color="#B0B7C0" />
@@ -198,6 +205,32 @@
       <SolidColorBrush x:Key="TrackFill" Color="#353A44" />
       <!-- The one progress fill. A row and a group draw the same bar, and the colour it fills with is chosen once,
            here, so a third place cannot decide on a slightly different red. -->
+      <!-- The Level 1 highlight, as a child of a surface: the content area of a card starts inside its 1px hairline,
+           so a 1px rectangle at the top of it is exactly the inner top edge. The 8 of margin keeps it clear of the
+           corner radius, where a straight line would poke out of the curve. -->
+      <Style x:Key="InnerTopHighlightRect" TargetType="Rectangle">
+        <Setter Property="Height" Value="1" />
+        <Setter Property="VerticalAlignment" Value="Top" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="Margin" Value="8,0,8,0" />
+        <Setter Property="Fill" Value="{StaticResource InnerTopHighlight}" />
+        <Setter Property="IsHitTestVisible" Value="False" />
+      </Style>
+
+      <!-- A tooltip is a floating surface at Level 2: the app's own opaque surface, the floating hairline, and the same
+           radius as a menu, so a tip and a menu read as the same material. The system default was a light box with
+           Windows' own blue-grey edge in a dark red app. -->
+      <Style TargetType="ToolTip">
+        <Setter Property="Background" Value="{StaticResource Surface}" />
+        <Setter Property="BorderBrush" Value="{StaticResource LineFloating}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="6" />
+        <Setter Property="Padding" Value="8,6" />
+        <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
+        <Setter Property="FontFamily" Value="{StaticResource AppText}" />
+        <Setter Property="FontSize" Value="{StaticResource Downseed.Size.Body}" />
+      </Style>
+
       <Style x:Key="ProgressFill" TargetType="Border">
         <Setter Property="Background" Value="{StaticResource Accent}" />
         <Setter Property="CornerRadius" Value="2" />

@@ -3651,10 +3651,16 @@ public sealed partial class ShellView : UserControl
     {
         var presenter = new Style(typeof(MenuFlyoutPresenter));
         presenter.Setters.Add(new Setter(Control.BackgroundProperty, (Brush)Application.Current.Resources["Surface"]));
-        presenter.Setters.Add(new Setter(Control.BorderBrushProperty, (Brush)Application.Current.Resources["Line"]));
+        // Level 2: a floating surface's hairline is one step lighter than a card's, and it floats above the page.
+        presenter.Setters.Add(new Setter(Control.BorderBrushProperty, (Brush)Application.Current.Resources["LineFloating"]));
         presenter.Setters.Add(new Setter(Control.BorderThicknessProperty, new Thickness(1)));
         presenter.Setters.Add(new Setter(Control.CornerRadiusProperty, new CornerRadius(8)));
         presenter.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(4)));
+        // A menu is above the page and has to look it. The platform's shadow is the one a popup can cast without a
+        // compositor layer of its own; its blur is the system's, not the 24 the style sheet names, and that is the one
+        // number in the sheet this app cannot set.
+        // A ThemeShadow's depth is its own 32 by default, which is the elevation the style sheet calls Level 2.
+        presenter.Setters.Add(new Setter(UIElement.ShadowProperty, new Microsoft.UI.Xaml.Media.ThemeShadow()));
         menu.MenuFlyoutPresenterStyle = presenter;
     }
 
