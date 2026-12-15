@@ -69,3 +69,20 @@ only be answered by running this same probe on his machine.
 
 The honest conclusion to carry: this experiment cannot answer the question from here, and no session should be built on
 its silence. If it is to be answered, it is a diagnostic build on his own connection.
+
+## What was built instead, 15 Dec 2026, 05:20 (`6a39d6c`)
+
+The parent's call: no diagnostic build in the user's hands. The fallback is the app's own behaviour.
+
+- `Downseed.Site/ChallengeSession.cs` holds one solver and one answer per session.
+- `PageFetching.FetchAsync` asks for the check to be cleared only from the branch that has already seen the challenge
+  marker, retries that one request once carrying the cookie and the User-Agent, and otherwise returns the refusal.
+  An answer already earned is applied to every later fetch, so the browser runs once and not once per page.
+- `Downseed.App/WebViewChallengeSolver.cs` is the browser: 1 pixel, invisible, 45 seconds, cookie read through
+  CoreWebView2.CookieManager. It logs presence and length, never the value.
+- Three tests: answered once and carried; a failure is a refusal and is not asked twice; a normal page never asks.
+
+Green: shots run 49454021279 compiled it and the static gates passed.
+
+**Still unproven, and it cannot be proven from a runner:** that the check clears on the user's network, and that the
+cookie is enough there. The runner has no check to clear.
