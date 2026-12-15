@@ -2310,13 +2310,28 @@ public sealed partial class ShellView : UserControl
         }
         catch (Exception ex)
         {
+            // A throw is a failure of this read, and the person is told: silence is the worst of the three answers,
+            // and it was the one this path gave - the screen sat on «الصق رابط» for ninety seconds while the log had
+            // the reason. The technical line stays in the log; the sentence is the reason code's own.
             Diag.Log("series: scan threw " + ex.GetType().Name + " " + ex.Message);
-            return false;
+            await ShowMessageAsync(_text[SiteReason.For(SiteFailureKind.NoConnection)], _text["downloads.title"]);
+            return true;
         }
 
         var series = outcome.Result;
         Diag.Log("series: ok=" + outcome.Ok + " seasons=" + (series?.Seasons.Count ?? 0) + " episodes=" + (series?.Episodes.Count ?? 0) + " why=" + outcome.Message);
-        if (!outcome.Ok || series is null) return false;
+        if (!outcome.Ok || series is null)
+        {
+            // Not a series is not a failure: the page may be a film, and the scan that follows reads it as one. A
+            // failure is different, and it says so instead of falling through to a scan that will fail the same way.
+            var why = SiteReason.For(outcome.Kind);
+            if (why.Length > 0 && outcome.Kind != SiteFailureKind.None)
+            {
+                await ShowMessageAsync(_text[why], _text["downloads.title"]);
+                return true;
+            }
+            return false;
+        }
         if (series.Episodes.Count == 0 && series.Seasons.Count == 0) return false;
 
         // A season page can name only the season it shows, and its own HTML can carry a short list. Both are

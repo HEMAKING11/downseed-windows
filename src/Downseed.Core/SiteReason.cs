@@ -22,15 +22,26 @@ public static class SiteReason
     /// <summary>The site answered with something that is not the page we asked for.</summary>
     public const string Silent = "reason.site_silent";
 
+    /// <summary>The address moved: the site answered, and what it answered was a redirect we cannot follow.</summary>
+    public const string Moved = "reason.moved";
+
+    /// <summary>The page is not there: a 404 or a 410. Asking again will not change that.</summary>
+    public const string NotFound = "reason.not_found";
+
+    /// <summary>The page answered with markup this build does not read: the site changed, the app did not.</summary>
+    public const string Changed = "reason.changed";
+
     public static string For(SiteFailureKind kind) => kind switch
     {
         SiteFailureKind.None => None,
         SiteFailureKind.Refused => Refused,
         SiteFailureKind.NoConnection => Network,
         SiteFailureKind.Timeout => Network,
-        SiteFailureKind.Moved => Silent,
-        SiteFailureKind.NotFound => Silent,
-        SiteFailureKind.MarkupChanged => Silent,
+        // Three different answers, three different sentences. They used to share one that said the site did not answer
+        // - which is untrue for a 404, and it offered a retry that cannot help a page that moved or is gone.
+        SiteFailureKind.Moved => Moved,
+        SiteFailureKind.NotFound => NotFound,
+        SiteFailureKind.MarkupChanged => Changed,
         _ => Network,
     };
 }
