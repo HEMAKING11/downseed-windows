@@ -1363,8 +1363,17 @@ public sealed partial class ShellView : UserControl
         if (e.ClickedItem is CompletedRowVm row) OpenCompleted(row);
     }
 
-    private void OpenCompleted(CompletedRowVm row)
+    private async void OpenCompleted(CompletedRowVm row)
     {
+        // The disk is asked first. This screen builds its rows from the engine's record of finished files, so a file the
+        // person deleted outside the app was still listed and pressing it did nothing at all - the quietest kind of
+        // failure. The sentence is the one the queue's rows already carry for this.
+        if (row.Path.Length == 0 || !File.Exists(row.Path))
+        {
+            Diag.Log("files: open refused, not on disk");
+            await ShowMessageAsync(_text["reason.file_gone"]);
+            return;
+        }
         try
         {
             Process.Start(new ProcessStartInfo(row.Path) { UseShellExecute = true });
@@ -1372,6 +1381,7 @@ public sealed partial class ShellView : UserControl
         catch (Exception ex)
         {
             Diag.Log("files: open failed " + ex.GetType().Name);
+            await ShowMessageAsync(_text["reason.file_gone"]);
         }
     }
 
@@ -3343,17 +3353,25 @@ public sealed partial class ShellView : UserControl
         }
     }
 
-    private void OpenFile(DownloadRowVm vm)
+    private async void OpenFile(DownloadRowVm vm)
     {
+        var path = vm.Row.FinalPath;
+        if (path.Length == 0 || !File.Exists(path))
+        {
+            // The row already knows the file is gone and switches its own actions on it; this is the press that reaches
+            // the code anyway. It says the sentence rather than doing nothing.
+            Diag.Log("row: open refused, not on disk");
+            await ShowMessageAsync(_text["reason.file_gone"]);
+            return;
+        }
         try
         {
-            var path = vm.Row.FinalPath;
-            if (path.Length > 0 && File.Exists(path))
-                Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+            Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
         }
-        catch
+        catch (Exception ex)
         {
-            // A file that will not open is not worth a dialog over the row.
+            Diag.Log("row: open failed " + ex.GetType().Name);
+            await ShowMessageAsync(_text["reason.file_gone"]);
         }
     }
 
@@ -3975,6 +3993,9 @@ public sealed partial class ShellView : UserControl
     {
         _settings = _settings with { Folder = path };
         _saved = _saved with { Folder = path };
+        // The engine's own default moves with it. Nothing reads that default today, which is exactly why this went
+        // unnoticed: the first feature that asks the engine where to save would have used the folder he left.
+        _engine.ApplySettings(_settings);
         ReportSave(SettingsStore.Save(_saved));
         FolderText.Text = _settings.Folder;
         UpdateFolderLine();
