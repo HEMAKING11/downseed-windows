@@ -53,7 +53,7 @@ ARABIC = re.compile(r"[\u0600-\u06FF]")
 
 # The sentences a row can say. Not every catalogue string: the buttons, the titles and the empty states are not row
 # sentences, and a gate that reads them would be arguing about copy nobody asked it to check.
-ROW_KEY = re.compile(r'^\s*"(status\.[A-Za-z.]+|reason\.[a-z_0-9]+)"\s*=>\s*"((?:[^"\\]|\\.)*)"')
+ROW_KEY = re.compile(r'^\s*"(status\.[A-Za-z.]+|reason\.[a-z_0-9]+|sentence\.[a-z_0-9]+)"\s*=>\s*"((?:[^"\\]|\\.)*)"')
 
 
 def sentences():
