@@ -551,6 +551,9 @@ public sealed partial class ShellView : UserControl
         {
             _paintQueued = false;
             PaintRowWords();
+            // The first-run hint is a function of the list, and the list changes here. Every other path that could show
+            // or hide it is a guess about which one runs first; this is the paint that follows every change.
+            UpdateLinkHint();
         });
     }
 
@@ -3392,6 +3395,9 @@ public sealed partial class ShellView : UserControl
                     e.Handled = true;
                 }
             };
+        // The row's own name. The peer tree showed every row as "Downseed.Core.DownloadRowVm", which is what a screen
+        // reader read out for each of them: the container was never named, so it fell back to the data object's type.
+        AutomationProperties.SetName(container, vm.RowAccessibleName);
         container.GotFocus += (_, _) => SetRowFocus(container, true);
         container.LostFocus += (_, _) => SetRowFocus(container, false);
         ApplyLayoutTo(container);
