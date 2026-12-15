@@ -195,6 +195,33 @@ public sealed class SearchScreenView : UserControl
         }
 
         _more.Visibility = _pane.HasMore ? Visibility.Visible : Visibility.Collapsed;
+
+        // While a new word is being searched, what is on the screen is the answer to the old one: it stays, at 60% and
+        // out of reach, because a card that opens a title while its own search is still running is a press that
+        // answers a question the person has already moved on from. With nothing to keep, three cards of the right
+        // shape say the screen is working rather than blank.
+        var searching = _pane.Phase == SearchPhase.Searching;
+        _cards.Opacity = searching ? 0.6 : 1.0;
+        _cards.IsHitTestVisible = !searching;
+        if (searching && index == 0)
+        {
+            for (var i = 0; i < 3; i++)
+            {
+                if (_cards.RowDefinitions.Count == 0) _cards.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                var skeleton = new Border
+                {
+                    Width = CardWidth,
+                    Height = CardWidth * 1.5,
+                    CornerRadius = new CornerRadius(8),
+                    Background = (Brush)Application.Current.Resources["SurfaceHover"],
+                    Opacity = 0.6,
+                };
+                AutomationProperties.SetName(skeleton, _text["search.searching"].Replace("{0}", _pane.Query));
+                Grid.SetRow(skeleton, 0);
+                Grid.SetColumn(skeleton, i);
+                _cards.Children.Add(skeleton);
+            }
+        }
     }
 
     /// <summary>One card: poster, name, and the words the site gave about it. The press opens the title.</summary>
