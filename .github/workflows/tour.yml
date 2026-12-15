@@ -22,15 +22,18 @@ jobs:
       - name: Publish app (self-contained)
         run: dotnet publish src/Downseed.App/Downseed.App.csproj -c Release -r win-x64 -p:Platform=x64 -o publish --nologo
 
+      - name: Build the loopback server
+        run: dotnet build tests/Downseed.Scenarios/Downseed.Scenarios.csproj -c Release --nologo -o scenarios-bin
+
       - name: Walk it as someone who has never seen it
         shell: pwsh
         run: |
           powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File tests\Downseed.Usability\tour.ps1 -PublishDir publish -OutDir tour-out
 
-      - name: Then the search and the row states
+      - name: A real download from the loopback server, and the Library
         shell: pwsh
         run: |
-          powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File tests\Downseed.Usability\tour2.ps1 -PublishDir publish -OutDir tour2-out
+          powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File tests\Downseed.Usability\tour3.ps1 -PublishDir publish -OutDir tour3-out -ScenariosExe scenarios-bin\Downseed.Scenarios.exe
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -38,5 +41,5 @@ jobs:
           name: downseed-tour2
           path: |
             tour-out/**
-            tour2-out/**
+            tour3-out/**
           if-no-files-found: warn
