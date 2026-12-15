@@ -58,6 +58,9 @@ function Reset-AppState {
     }
     if (Test-Path $appFolder) { Remove-Item $appFolder -Recurse -Force -ErrorAction SilentlyContinue }
     New-Item -ItemType Directory -Force -Path $appFolder | Out-Null
+    # The log goes too. It used to be left in place, so each variant's copy held every earlier variant's lines as
+    # well and a count of picture fetches read 57, then 114, then 171 for four launches that each fetched 57.
+    Remove-Item (Join-Path $OutDir 'downseed-shot.log') -Force -ErrorAction SilentlyContinue
 }
 
 function Start-TestServer([string]$dir) {
