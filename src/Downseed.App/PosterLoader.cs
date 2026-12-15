@@ -24,11 +24,7 @@ public static class PosterLoader
             byte[] bytes;
             try
             {
-                // A stand-in in a shots run is a file on this machine, not an address: the art the site serves cannot be
-                // reached from a runner, and a frame whose cards are empty plates cannot answer what it was taken for.
-                bytes = Path.IsPathRooted(url) && File.Exists(url)
-                    ? await File.ReadAllBytesAsync(url).ConfigureAwait(false)
-                    : await Http.GetByteArrayAsync(url).ConfigureAwait(false);
+                bytes = await Http.GetByteArrayAsync(url).ConfigureAwait(false);
             }
             catch (Exception ex)
             {

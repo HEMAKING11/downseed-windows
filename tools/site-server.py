@@ -53,6 +53,15 @@ POSTS_BY_KEY = {
     ("/filter__posts/", "rating__imdb"): "filter__posts-films-rating__imdb-2026-12-14.json",
 }
 
+# The site's art. The saved pages name their posters at the site's own addresses, and a runner cannot fetch them
+# (403 to this machine and to the runner, measured 2026-12-15), so a card in a frame would draw an empty plate - and a
+# plate with nothing in it cannot answer what a card frame is taken for: whether a title band survives over a busy
+# picture. Every /wp-content/ address is answered from `media/` when that file was saved, and otherwise with one of the
+# stand-ins in `posters/`, chosen by the address so a card keeps the same picture between frames. The stand-ins are
+# generated, they are not the site's art, and `posters/README.md` says so; the frame carries the line as well.
+MEDIA_PREFIX = "/wp-content/"
+STANDINS = []
+
 FIXTURES = ""
 
 
@@ -98,8 +107,27 @@ class Handler(BaseHTTPRequestHandler):
             return
         self._send(200, body, ctype)
 
+    def _media(self, path):
+        saved = os.path.join(FIXTURES, "media", path[len(MEDIA_PREFIX):])
+        if os.path.isfile(saved):
+            with open(saved, "rb") as handle:
+                self._send(200, handle.read(), "image/jpeg")
+            return
+        if not STANDINS:
+            self._send(404, b"no art for this address", "text/plain; charset=utf-8")
+            return
+        digest = 0
+        for ch in path:
+            digest = (digest * 31 + ord(ch)) & 0x7FFFFFFF
+        with open(STANDINS[digest % len(STANDINS)], "rb") as handle:
+            self._send(200, handle.read(), "image/jpeg")
+
     def do_GET(self):
-        if self.path.split("?")[0] in ("/", ""):
+        bare = self.path.split("?")[0]
+        if bare.startswith(MEDIA_PREFIX):
+            self._media(bare)
+            return
+        if bare in ("/", ""):
             self._answer({"/": "feed-main-2026-12-14.html"}, "text/html; charset=utf-8")
             return
         self._answer(PAGES, "text/html; charset=utf-8")
@@ -163,6 +191,9 @@ def main():
     parser.add_argument("--key", required=True)
     args = parser.parse_args()
     FIXTURES = args.fixtures
+    posters = os.path.join(FIXTURES, "posters")
+    if os.path.isdir(posters):
+        STANDINS.extend(sorted(os.path.join(posters, n) for n in os.listdir(posters) if n.endswith(".jpg")))
 
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.load_cert_chain(args.cert, args.key)
