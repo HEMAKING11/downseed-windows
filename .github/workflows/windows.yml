@@ -399,6 +399,50 @@ jobs:
           try { $server | Stop-Process -Force } catch { }
           Write-Host ("[mem] idle peak {0:0.0} MiB, during a download {1:0.0} MiB, difference {2:0.0} MiB" -f ($idlePeak / 1MB), ($busyPeak / 1MB), (($busyPeak - $idlePeak) / 1MB))
 
+      - name: The full app - eighty-four rows, a browse page, then a download
+        shell: pwsh
+        run: |
+          # The QA lane's shape, not mine: the app they measured had eighty-four rows loaded and its WebView2 up.
+          # My direct-link run never started a renderer at all, so it cannot answer the question - this one can.
+          $exe = (Resolve-Path publish\Downseed.exe).Path
+          $harness = (Resolve-Path publish\downseed-engine.exe).Path
+          $port = 8101
+          $server = Start-Process -FilePath $harness -PassThru -RedirectStandardOutput seed-server.log -RedirectStandardError seed-server.err `
+            -ArgumentList @('serve', '--bytes', '1048576', '--rate', '67108864', '--port', "$port", '--seconds', '900')
+          for ($i = 0; $i -lt 40; $i++) { Start-Sleep -Milliseconds 500; try { $r = Invoke-WebRequest -Uri "http://127.0.0.1:$port/file.bin" -Headers @{ Range = 'bytes=0-9' } -TimeoutSec 3; if ($r.StatusCode -eq 206) { break } } catch { } }
+          $seed = Join-Path $env:RUNNER_TEMP 'seed'
+          New-Item -ItemType Directory -Force -Path $seed | Out-Null
+          $queue = Join-Path $env:LOCALAPPDATA 'Downseed\queue.json'
+          New-Item -ItemType Directory -Force -Path (Split-Path $queue) | Out-Null
+          # Eighty-four finished rows, made by the engine itself rather than hand-written JSON, so the list is the
+          # shape the app really restores.
+          for ($n = 1; $n -le 84; $n++) {
+            & $harness run "http://127.0.0.1:$port/file.bin" --out $seed --queue $queue --title ("episode-{0:D2}.mp4" -f $n) --timeout 60 | Out-Null
+          }
+          $rows = & $harness list --queue $queue | Measure-Object | Select-Object -ExpandProperty Count
+          Write-Host "[full] seeded rows in the queue: $rows"
+          try { $server | Stop-Process -Force } catch { }
+
+          # Now the app on top of that list, and a page opened so the renderer exists.
+          $app = Start-Process -FilePath $exe -PassThru -ArgumentList @('--film-one', 'http://127.0.0.1:8101/page/film')
+          Start-Sleep -Seconds 10
+          $peak = @{}
+          $deadline = (Get-Date).AddSeconds(45)
+          while ((Get-Date) -lt $deadline) {
+            $procs = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -match '^(Downseed|msedgewebview2)' })
+            foreach ($p in $procs) {
+              $key = "$($p.ProcessName)#$($p.Id)"
+              if (-not $peak.ContainsKey($key) -or $p.WorkingSet64 -gt $peak[$key]) { $peak[$key] = $p.WorkingSet64 }
+            }
+            Start-Sleep -Milliseconds 1000
+          }
+          $total = 0; foreach ($v in $peak.Values) { $total += $v }
+          Write-Host ("[full] {0} processes, peak total {1:0.0} MiB" -f $peak.Count, ($total / 1MB))
+          foreach ($k in ($peak.Keys | Sort-Object)) { Write-Host ("[full]   {0}: peak {1:0.0} MiB" -f $k, ($peak[$k] / 1MB)) }
+          $web = @($peak.Keys | Where-Object { $_ -like 'msedgewebview2*' })
+          Write-Host ("[full] renderer processes: {0}" -f $web.Count)
+          try { Stop-Process -Id $app.Id -Force } catch { }
+
   shots:
     # The design stills and nothing else: the app renders itself, so this is the page as it is drawn.
     if: ${{ inputs.mode == 'shots' }}
