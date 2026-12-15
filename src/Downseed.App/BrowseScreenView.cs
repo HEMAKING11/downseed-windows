@@ -173,6 +173,12 @@ public sealed class BrowseScreenView : UserControl
         return host;
     }
 
+    /// <summary>
+    /// The back button belongs to a page that was opened from somewhere: on the home it says "go back" on the screen a
+    /// person has just arrived at, which is a button that can only undo their own arrival.
+    /// </summary>
+    public void ShowBack(bool show) => _back.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+
     /// <summary>Puts a block above the feed's first row, or removes it. Used by the home for its hero and its panel.</summary>
     public void SetHeader(UIElement? header)
     {

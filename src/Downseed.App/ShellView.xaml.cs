@@ -999,6 +999,7 @@ public sealed partial class ShellView : UserControl
         await pane.LoadAsync(url);
         // The home is the one destination with a top of its own: the hero over his own panel. The feed underneath is
         // the same feed every other destination gets.
+        view.ShowBack(_dest != "home");
         if (_dest == "home") view.SetHeader(HomeHeader.Build(
             _text,
             pane.Rows,
