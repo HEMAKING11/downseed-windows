@@ -37,7 +37,7 @@ public sealed class BrowseScreenView : UserControl
     private UIElement? _header;
     private StackPanel? _body;
     /// <summary>Every chip strip the last paint built, so the harness can measure them instead of guessing.</summary>
-    private readonly List<(string Row, Grid Host, ScrollViewer Scroll, StackPanel Strip)> _strips = new();
+    private readonly List<(string Row, Grid Host, WrapPanel Strip)> _strips = new();
     private readonly ScrollViewer _scroll = new();
     private readonly Button _more = new() { Visibility = Visibility.Collapsed };
     private readonly Button _back = new();
@@ -359,7 +359,9 @@ public sealed class BrowseScreenView : UserControl
     private UIElement? Chips(Downseed.Core.BrowseRowView row)
     {
         if (row.Choices.Count == 0) return null;
-        var strip = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        // Wraps instead of scrolling sideways: the strip measured 1848 wide in a 1106 column, so a third of the
+        // filters sat behind an edge nobody could see and the chip at that edge was sliced mid-word.
+        var strip = new WrapPanel { Spacing = 8, RowSpacing = 8 };
         var chosenFlags = row.Choices
             .Select(c => row.ChosenLabel.Length > 0 ? c.Label == row.ChosenLabel : c.Selected)
             .ToList();
@@ -440,23 +442,11 @@ public sealed class BrowseScreenView : UserControl
             };
             strip.Children.Add(chip);
         }
-        var sideways = new ScrollViewer
-        {
-            Content = strip,
-            // A scrollbar, because a strip that is clipped with nothing to say so reads as a cut word rather than as a
-            // row with more in it.
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
-            HorizontalScrollMode = ScrollMode.Auto,
-            VerticalScrollMode = ScrollMode.Disabled,
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-        };
-        // A Grid the width of the content area, holding the strip. A StackPanel measures its children with the width it
-        // has, but a child that asks for more still draws past it - which is how thirteen chips ran off both edges of
-        // the content area. A Grid clips its child to its own bounds by construction, so the strip cannot escape it.
+        // The panel wraps inside the column it is given, so there is nothing to scroll and nothing to clip: every
+        // filter is on the screen at once, and the strip cannot be wider than the row that holds it.
         var host = new Grid { HorizontalAlignment = HorizontalAlignment.Stretch };
-        host.Children.Add(sideways);
-        _strips.Add((row.Title, host, sideways, strip));
+        host.Children.Add(strip);
+        _strips.Add((row.Title, host, strip));
         return host;
     }
 
@@ -470,12 +460,12 @@ public sealed class BrowseScreenView : UserControl
     {
         if (_strips.Count == 0) return "chips: no strip on this page";
         var parts = new List<string> { "chips: viewport=" + _scroll.ActualWidth.ToString("0") };
-        foreach (var (title, host, scroll, strip) in _strips)
+        foreach (var (title, host, strip) in _strips)
         {
             parts.Add(title + " host=" + host.ActualWidth.ToString("0")
-                      + " scroll=" + scroll.ActualWidth.ToString("0")
                       + " strip=" + strip.ActualWidth.ToString("0")
-                      + "/" + strip.DesiredSize.Width.ToString("0"));
+                      + "/" + strip.DesiredSize.Width.ToString("0")
+                      + " h=" + strip.ActualHeight.ToString("0"));
         }
         return string.Join(" | ", parts);
     }
