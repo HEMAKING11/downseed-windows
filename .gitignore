@@ -18,4 +18,4 @@ __pycache__/
 
 # His own typeface. The files are materialised at build time from repository secrets, never committed: the tree is
 # public and the licence for the font does not allow publishing it.
-src/Downseed.App/Assets/Fonts/
+src/Downseed.App/Assets/Fonts/cima_now_*.ttf

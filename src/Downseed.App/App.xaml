@@ -68,6 +68,12 @@
            bottom, and a hairline edge that is lit at one end. -->
       <!-- The page. Opaque, and everything that carries text sits on an opaque surface: the ratio is a number against a
            known colour, never against whatever wallpaper the person happens to have. -->
+      <!-- One family per script, through one resource each, so a future change is one line. Arabic is a face built for the
+           script and bundled under the OFL: Cima Now carries Arabic codepoints but has no GSUB or GPOS table, so DirectWrite
+           draws its letters unjoined and in the wrong order - the mobile lane rendered both to prove it. The brand face
+           stays for the Latin and the digits, which is where the brand lives on this screen anyway. -->
+      <FontFamily x:Key="AppText">ms-appx:///Assets/Fonts/#Noto Sans Arabic</FontFamily>
+      <FontFamily x:Key="AppTextBold">ms-appx:///Assets/Fonts/NotoSansArabic-SemiBold.ttf#Noto Sans Arabic</FontFamily>
       <SolidColorBrush x:Key="AppBackground" Color="#0B0C0F" />
       <LinearGradientBrush x:Key="GlassFill" StartPoint="0,0" EndPoint="0,1">
         <GradientStop Color="#24FFFFFF" Offset="0" />
