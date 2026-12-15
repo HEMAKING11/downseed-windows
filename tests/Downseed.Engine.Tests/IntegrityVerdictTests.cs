@@ -62,7 +62,7 @@ public sealed class IntegrityVerdictTests
         // Ending three: nobody pressed anything, and the row stopped and named the folder to change.
         var third = await WaitFor(manager, row.Id, r => r.ReasonCode == "readback_failed_thrice", deadline);
         Assert.Equal(DownloadState.Paused, third.State);
-        Assert.Contains("فولدر تاني", third.ReasonArabic);
+        Assert.Contains("مجلد تاني", third.ReasonArabic);
         Assert.Empty(third.NoteValues);
         Assert.DoesNotContain("{", third.ReasonArabic);
         Assert.True(calls >= 3, "the readback was not reached once per ending: " + calls);

@@ -386,6 +386,16 @@ internal sealed class Job
     [JsonIgnore] public int WholeFileAnswers;
 
     /// <summary>
+    /// 1 once one connection has decided to finish the file from a single whole body. A host that answers a range
+    /// with 200 starts every answer at byte zero, so a per-chunk plan pays for the file once per chunk; one body
+    /// written from zero pays for it once. The claim is what keeps two connections from doing it at the same time.
+    /// </summary>
+    [JsonIgnore] public int WholeBodyClaim;
+
+    /// <summary>Set while that connection is writing the file from one body; every other worker stops at its next block.</summary>
+    [JsonIgnore] public int TakingOver;
+
+    /// <summary>
     /// Set by a worker when a row's first bytes land, and cleared by the loop when it has saved them. A kill inside
     /// the first save interval used to leave a record with no bytes at all, so the person lost everything the first
     /// second had fetched; the first bytes are now written down as soon as they are on the disk.
