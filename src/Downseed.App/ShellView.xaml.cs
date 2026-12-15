@@ -1031,6 +1031,16 @@ public sealed partial class ShellView : UserControl
         NavDownloads.Background = downloads ? accent : clear;
         NavLibrary.Background = files ? accent : clear;
         NavSettings.Background = settings ? accent : clear;
+        // The halo: the accent as a soft light under the item the person is on, and the only coloured shadow in the app.
+        // It is a compositor drop shadow rather than a shadow in the template, so it costs nothing until the selection
+        // moves and it never sits under a row inside a scrolling list.
+        ApplyNavHalo(NavHome, feed);
+        ApplyNavHalo(NavFilms, browse && _dest == "films");
+        ApplyNavHalo(NavSeries, browse && _dest == "series");
+        ApplyNavHalo(NavCategories, categories);
+        ApplyNavHalo(NavDownloads, downloads);
+        ApplyNavHalo(NavLibrary, files);
+        ApplyNavHalo(NavSettings, settings);
         NavHome.BorderBrush = feed ? marker : clear;
         NavFilms.BorderBrush = browse && _dest == "films" ? marker : clear;
         NavSeries.BorderBrush = browse && _dest == "series" ? marker : clear;
@@ -1175,6 +1185,38 @@ public sealed partial class ShellView : UserControl
         // no rows, so every later visit used to do nothing and the tab stayed dead for the whole session; a category
         // opened into the films pane left the films tab showing a category with no way back to its own feed.
         if (pane.Url.Length == 0 || (pane.Rows.Count == 0 && !pane.Busy)) _ = OpenBrowseAsync(UrlOf(dest));
+    }
+
+    /// <summary>
+    /// The accent halo under the active navigation item, or nothing. Coloured light is reserved for exactly this one place,
+    /// so the person's eye is told where they are and nothing else in the window competes for the red.
+    /// </summary>
+    private static void ApplyNavHalo(Button item, bool on)
+    {
+        try
+        {
+            if (!on)
+            {
+                Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.SetElementChildVisual(item, null);
+                return;
+            }
+            var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(item);
+            var compositor = visual.Compositor;
+            var shadow = compositor.CreateDropShadow();
+            shadow.Color = Windows.UI.Color.FromArgb(255, 239, 44, 44);
+            shadow.Opacity = 0.40f;
+            shadow.BlurRadius = 18f;
+            shadow.Offset = new System.Numerics.Vector3(0, 5, 0);
+            var sprite = compositor.CreateSpriteVisual();
+            sprite.Shadow = shadow;
+            sprite.Size = new System.Numerics.Vector2(
+                (float)Math.Max(1.0, item.ActualWidth), (float)Math.Max(1.0, item.ActualHeight));
+            Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.SetElementChildVisual(item, sprite);
+        }
+        catch (Exception ex)
+        {
+            Diag.Log("nav halo failed " + ex.GetType().Name);
+        }
     }
 
     /// <summary>The three feed tabs, with the selected one marked by the same 2px accent line the sidebar uses.</summary>
