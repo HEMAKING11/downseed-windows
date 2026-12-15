@@ -42,13 +42,17 @@ public sealed class BrowseScreenView : UserControl
     // The cards whose picture is waiting for them to come near the screen, by card.
     private readonly Dictionary<Border, string> _waiting = new();
     private long _lastWaitCheck;
+    private bool _waitScheduled;
     private readonly Button _more = new() { Visibility = Visibility.Collapsed };
     private readonly Button _back = new();
     private readonly Dictionary<string, UIElement> _rowBlocks = new(StringComparer.Ordinal);
     // Every card drawn in a row track, with the width the row is currently fitted to. The eighth card was being cut
     // off at 1366 because a card was a fixed 132 and eight of them plus their gaps are wider than the space the rows
     // have: the row now takes a whole number of cards and every card takes an equal share of what is left over.
-    private readonly List<(StackPanel Box, Border Poster)> _cards = new();
+    // The card's button and the plate inside it. The plate is the button's content, not a StackPanel: the old check
+    // looked for a StackPanel and never matched, so this list was empty for every page - FitCards could not size a
+    // card, and the fill line could not see one. Both were blind for as long as that check was wrong.
+    private readonly List<(Button Box, Border Poster)> _cards = new();
     private double _cardFit;
 
     private Text _text;
@@ -188,6 +192,9 @@ public sealed class BrowseScreenView : UserControl
         _rows.Children.Clear();
         _rowBlocks.Clear();
         _cards.Clear();
+        // A card from the page before is not a card on this page: it can never come near the screen again, and leaving it
+        // here made the wait list grow to 770 entries across one session's pages.
+        _waiting.Clear();
         // Nothing yet and a read in flight is not an empty feed: the screen fills with the shape of what is coming, so
         // the page does not jump from nothing to everything when the answer lands.
         if (_pane.Rows.Count == 0 && _pane.Busy)
@@ -566,11 +573,7 @@ public sealed class BrowseScreenView : UserControl
     private Button Card(SearchHitRow card, string rowTitle = "")
     {
         var button = Look.Card(card, hit => CardOpened?.Invoke(this, hit), LoadPoster, _cardFit, rowTitle);
-        if (button.Content is StackPanel box)
-        {
-            var poster = box.Children.OfType<Border>().FirstOrDefault();
-            if (poster is not null) _cards.Add((box, poster));
-        }
+        if (button.Content is Border plate) _cards.Add((button, plate));
         return button;
     }
 
@@ -655,7 +658,19 @@ public sealed class BrowseScreenView : UserControl
         // Layout fires far more often than a person's eye moves, and a geometry read per waiting card per pass is
         // work the frame pays for. Ten times a second is faster than anyone can notice a plate fill.
         var now = Environment.TickCount64;
-        if (now - _lastWaitCheck < 100) return;
+        if (now - _lastWaitCheck < 100)
+        {
+            // A dropped pass is not a delayed pass. On f5143e9 the scroll viewer's one event arrived inside the throttle
+            // window and was thrown away, so nothing ever looked again and a row of cards stayed empty for good.
+            if (_waitScheduled) return;
+            _waitScheduled = true;
+            var timer = DispatcherQueue.CreateTimer();
+            timer.Interval = TimeSpan.FromMilliseconds(120);
+            timer.IsRepeating = false;
+            timer.Tick += (_, _) => { _waitScheduled = false; LoadWaiting(); };
+            timer.Start();
+            return;
+        }
         _lastWaitCheck = now;
         foreach (var pair in _waiting.ToArray())
         {
