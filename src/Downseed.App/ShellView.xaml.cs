@@ -26,6 +26,8 @@ public sealed partial class ShellView : UserControl
     private Text _text;
     private AppSettings _saved = SettingsStore.Load();
     private bool _dialogOpen;
+    /// <summary>True when a screen change closed a picker the person had opened. The press it belongs to is parked, not lost.</summary>
+    private bool _pressParked;
     // What could not be said while a dialog was open, in the order it arrived.
     private readonly Queue<(string Message, string? Title, string? Url)> _queuedMessages = new();
     private readonly IDownloadEngine _engine;
@@ -1010,6 +1012,9 @@ public sealed partial class ShellView : UserControl
 
     private void ShowPage(string page)
     {
+        // Leaving the screen while a picker is open closes the picker, and a closed picker answers "no choice". That is
+        // not the person saying no: it is the screen going away, and the press they made has to survive it.
+        if (_dialogOpen && _pendingVm is not null) _pressParked = true;
         var downloads = page == "downloads";
         var files = page == "files";
         var browse = page == "browse";
@@ -1737,7 +1742,22 @@ public sealed partial class ShellView : UserControl
             // same number when he picks. The row stays where it is - it is the row the download will use.
             PauseClock(pending);
             var picked = await PickQualityAsync(outcome.Result);
-            if (picked is null) { EndResolving(); return; }
+            if (picked is null)
+            {
+                if (_pressParked)
+                {
+                    // The screen went away under the picker. The row stays, the scan stays, and the next press on the
+                    // field's button opens the picker again on the same page without reading it a second time.
+                    _pressParked = false;
+                    ResumeClock(pending, Resolving.Phase.Looking);
+                    ShowPending();
+                    Diag.Log("press: parked, the screen changed under the picker");
+                    return;
+                }
+                EndResolving();
+                return;
+            }
+            _pressParked = false;
             ResumeClock(pending, Resolving.Phase.Extracting);
 
             await EnqueueAsync(RequestFor(outcome.Result, picked));
