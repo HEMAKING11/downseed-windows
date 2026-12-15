@@ -77,7 +77,7 @@ public static class PosterLoader
     // the app keeps fetching and decoding posters for about a minute after it opens, at roughly three hundred and forty
     // per cent of one core. These numbers either confirm that or refute it, and either way they are what the next change
     // is judged against.
-    private static int _fetches, _decodes, _fails, _asks, _hits;
+    private static int _fetches, _decodes, _fails, _asks, _hits, _transcodes;
     // Which addresses were asked for. A total that counts repeats cannot say whether the cache works or whether the
     // same card is being built again: one number beside the total answers that, and it was the first question the
     // 821-fetch line raised. Bounded like the cache, because a set of every address a long session has seen is a leak
@@ -98,6 +98,7 @@ public static class PosterLoader
                + " hits=" + Volatile.Read(ref _hits)
                + " fetches=" + Volatile.Read(ref _fetches)
                + " decodes=" + Volatile.Read(ref _decodes)
+               + " transcodes=" + Volatile.Read(ref _transcodes)
                + " fails=" + Volatile.Read(ref _fails)
                + " decodeMs=" + Volatile.Read(ref _decodeMs)
                + " pngMB=" + Math.Round(Volatile.Read(ref _pngBytes) / 1048576.0, 1)
@@ -165,6 +166,20 @@ public static class PosterLoader
             Mark();
             Diag.Log("poster: fetch ok bytes=" + bytes.Length + " ms=" + clock.ElapsedMilliseconds);
 
+            // A picture Windows already decodes needs nothing from this class. Decoding it here and re-encoding it as
+            // png was pure cost: the stand-ins a frame draws are 348 by 522 jpeg, and the measurement of 2026-12-15
+            // read 71 ms per picture for the round trip, which is the twenty seconds the app stayed busy after it
+            // opened. The transcode exists for webp, which a clean Windows cannot decode, and it stays for that.
+            if (IsWindowsDecodable(bytes))
+            {
+                Interlocked.Increment(ref _decodes);
+                Interlocked.Add(ref _pngBytes, bytes.Length);
+                Mark();
+                Remember(url, bytes);
+                return bytes;
+            }
+
+            Interlocked.Increment(ref _transcodes);
             byte[] png;
             var decodeClock = System.Diagnostics.Stopwatch.StartNew();
             try
@@ -202,6 +217,20 @@ public static class PosterLoader
         {
             Gate.Release();
         }
+    }
+
+    /// <summary>
+    /// Whether Windows decodes these bytes itself, judged by the first bytes and nothing else: png, jpeg, gif and bmp
+    /// all start with a signature, and a poster is one of those or webp.
+    /// </summary>
+    private static bool IsWindowsDecodable(byte[] b)
+    {
+        if (b.Length < 4) return false;
+        if (b[0] == 0x89 && b[1] == 0x50 && b[2] == 0x4E && b[3] == 0x47) return true;   // png
+        if (b[0] == 0xFF && b[1] == 0xD8 && b[2] == 0xFF) return true;                     // jpeg
+        if (b[0] == 0x47 && b[1] == 0x49 && b[2] == 0x46) return true;                     // gif
+        if (b[0] == 0x42 && b[1] == 0x4D) return true;                                     // bmp
+        return false;
     }
 
     private static void Remember(string url, byte[]? png)
