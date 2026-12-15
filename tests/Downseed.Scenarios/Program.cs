@@ -247,6 +247,9 @@ public static class Program
         int bytesPerSecond = int.Parse(args[5]);
         var payload = Scenarios.Payload(megabytes * 1024 * 1024);
         using var server = new TestServer(payload, behavior, bytesPerSecond);
+        // The seventh argument is a folder of saved pages: with it, /page/<name> answers with that file. The picker
+        // is measured against a page nobody can change under it.
+        if (args.Length > 6 && args[6].Length > 0) server.PagesDir = args[6];
         File.WriteAllText(portFile, server.Port.ToString());
         File.WriteAllText(shaFile, Scenarios.Sha256Of(payload));
         // Every request, written out as it is answered. The app's own log says how many pictures it thinks it asked

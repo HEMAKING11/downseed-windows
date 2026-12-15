@@ -300,7 +300,7 @@ jobs:
         shell: pwsh
         run: |
           $exe = (Resolve-Path 'tests\Downseed.Scenarios\bin\Release\net8.0\Downseed.Scenarios.exe').Path
-          & 'tests\Downseed.Scenarios\picker-probe.ps1' -PublishDir 'publish' -OutDir 'scenario-out'
+          & 'tests\Downseed.Scenarios\picker-probe.ps1' -PublishDir 'publish' -ScenariosExe $exe -OutDir 'scenario-out' -PagesDir 'tests\Downseed.Site.Tests\Fixtures'
 
       - name: The baseline the visual layer will be measured against
         # One head, one run, in the order the numbers have to be read: what the app costs to start (its CPU, per

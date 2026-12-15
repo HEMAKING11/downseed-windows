@@ -149,6 +149,9 @@ public sealed class TestServer : IDisposable
     }
 
     public byte[] Payload { get; }
+    /// <summary>Where saved pages live, when the caller wants /page/&lt;name&gt; to answer with one. Empty means the
+    /// route is not there at all, so a scenario that does not use it cannot accidentally get a page.</summary>
+    public string PagesDir { get; set; } = "";
     public Behavior Mode { get; set; }
     public int BytesPerSecond { get; set; }
     public int Port { get; }
@@ -198,6 +201,34 @@ public sealed class TestServer : IDisposable
         string retryAfterSent = "";
         try
         {
+            // A saved page, served from disk at a loopback address: the picker's timing has to be a property of the
+            // app, not of whether the site answers 500 or decides today that a film is a series of eight episodes.
+            if (path.StartsWith("/page/", StringComparison.Ordinal) && PagesDir.Length > 0)
+            {
+                var name = path.Substring("/page/".Length);
+                name = Path.GetFileName(Uri.UnescapeDataString(name));
+                var file = Path.Combine(PagesDir, name);
+                if (File.Exists(file))
+                {
+                    var page = File.ReadAllBytes(file);
+                    status = 200;
+                    res.StatusCode = 200;
+                    res.ContentType = "text/html; charset=utf-8";
+                    res.ContentLength64 = page.Length;
+                    await res.OutputStream.WriteAsync(page, ct).ConfigureAwait(false);
+                    body = page.Length;
+                    return;
+                }
+                status = 404;
+                res.StatusCode = 404;
+                res.ContentType = "text/plain";
+                var missing = Encoding.UTF8.GetBytes("no saved page called " + name);
+                res.ContentLength64 = missing.Length;
+                await res.OutputStream.WriteAsync(missing, ct).ConfigureAwait(false);
+                body = missing.Length;
+                return;
+            }
+
             // A picture a row can point at. The deferral that fetches a card's picture when it comes near the screen
             // can only be measured against rows that have one, and the seeder writes no picture address.
             if (path.StartsWith("/poster/", StringComparison.Ordinal))

@@ -1,18 +1,21 @@
-# Paste a link, press scan, and photograph whatever is on screen when the quality sheet does not come.
+# Paste a link, press scan, and record what the app does with two pages nobody can change under it.
 #
-# The perf pass reports the picker as "no quality sheet appeared within 60 s" and that is all it says. On this head
-# the app's own log explains it: the same film page that used to resolve with no episodes resolved as a series of
-# eight, and the app walked them - 68 page requests in a minute - without ever showing a sheet. Whether that is the
-# app or the site is the question this probe answers, by doing the one thing and nothing else: it pastes the page,
-# presses scan, and then records every five seconds what is on screen, what the app is saying, and when the sheet
-# finally appears if it does at all.
+# The picker could not be measured against the live site: the same address answered 500 once and came back as a
+# series of eight episodes twenty minutes later, so a timing taken there is a reading of the site's mood. These are
+# two pages saved from the site itself and served from a loopback address by the test server, so the only thing that
+# varies between runs is the app:
+#
+#   film    the clayface film page: it must be read as a film, and the quality sheet must come
+#   series  an episode page: it is a series, and what the app does while it walks the episodes is the measurement -
+#           how many pages it asks for, how long it takes, and whether the person is told anything while it works
 #
 # Nothing here touches app code.
 param(
     [Parameter(Mandatory = $true)][string]$PublishDir,
+    [Parameter(Mandatory = $true)][string]$ScenariosExe,
     [string]$OutDir = 'scenario-out',
-    [string]$PageUrl = 'https://m.myseed.tv/%d9%81%d9%8a%d9%84%d9%85-clayface-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/',
-    [int]$WaitSeconds = 180
+    [string]$PagesDir = 'tests\Downseed.Site.Tests\Fixtures',
+    [int]$WaitSeconds = 90
 )
 
 $ErrorActionPreference = 'Stop'
@@ -24,11 +27,11 @@ New-Item -ItemType Directory -Force -Path $shotDir | Out-Null
 
 $exe = Join-Path (Resolve-Path $PublishDir).Path 'Downseed.exe'
 $appRoot = Join-Path $env:LOCALAPPDATA 'Downseed'
-$appQueue = Join-Path $appRoot 'queue.json'
 $appFolder = Join-Path $env:USERPROFILE 'Downloads\Downseed'
 $appLog = Join-Path $OutDir 'downseed-shot.log'
 $env:DOWNSEED_DIAG = $OutDir
 $lines = New-Object System.Collections.ArrayList
+$results = New-Object System.Collections.ArrayList
 
 function Log([string]$line) {
     $stamp = (Get-Date -Format 'HH:mm:ss.fff')
@@ -56,6 +59,16 @@ function Reset-AppState {
     if (Test-Path $appFolder) { Remove-Item $appFolder -Recurse -Force -ErrorAction SilentlyContinue }
     New-Item -ItemType Directory -Force -Path $appFolder | Out-Null
     Remove-Item $appLog -Force -ErrorAction SilentlyContinue
+}
+
+function Start-TestServer([string]$dir, [string]$pages) {
+    $portFile = Join-Path $dir 'port.txt'
+    $shaFile = Join-Path $dir 'sha.txt'
+    Remove-Item $portFile, $shaFile -Force -ErrorAction SilentlyContinue
+    Remove-Item ($portFile + '.requests.txt') -Force -ErrorAction SilentlyContinue
+    $proc = Start-Process -FilePath $ScenariosExe -ArgumentList @('--serve', $portFile, $shaFile, 'Segmented', '1', '200000', $pages) -PassThru -WindowStyle Hidden
+    if (-not (Wait-Until { (Test-Path $portFile) -and (Test-Path $shaFile) } 60 300)) { throw 'the test server did not start' }
+    return [pscustomobject]@{ Process = $proc; Url = 'http://127.0.0.1:' + (Get-Content $portFile -Raw).Trim(); Requests = ($portFile + '.requests.txt') }
 }
 
 Add-Type -AssemblyName UIAutomationClient
@@ -130,8 +143,9 @@ function Find-LinkBox($window) {
 }
 
 function Get-SheetState($window) {
-    # The sheet is recognised by its title or by a quality it offers, so a renamed title does not read as a sheet
-    # that never came. What it says is recorded either way.
+    # The sheet is recognised by its title or by a quality it offers. A quality is a resolution or a size and nothing
+    # else: the navigation tab «التحميلات» matched the word for download and reported a sheet at 207 ms that was not
+    # one.
     $title = Find-ByName $window 'اختار الجودة' $CT::Text
     if ($null -eq $title) { $title = Find-ByName $window 'Choose the quality' $CT::Text }
     $quality = $null
@@ -140,18 +154,23 @@ function Get-SheetState($window) {
         foreach ($b in $window.FindAll($TS::Descendants, $cond)) {
             try {
                 if ($b.Current.IsOffscreen) { continue }
-                # Not the word «تحميل» on its own: the nav button «التحميلات» matched it and reported a sheet at
-                # 207 ms that was the downloads tab. A quality is a resolution or a size, and nothing else.
                 if ($b.Current.Name -match 'التحميلات|Downloads') { continue }
                 if ($b.Current.Name -match '\d{3,4}p|ميجا|جيجا|\d+(\.\d+)?\s*(MB|GB)') { $quality = $b; break }
             } catch { }
         }
         if ($null -ne $quality) { break }
     }
+    # The app's own way of saying the page could not be read: a dialog with a retry. It is not a sheet and it is not
+    # silence, so it gets its own answer.
+    $errorSeen = $false
+    foreach ($word in (Get-VisibleWords $window)) {
+        if ($word -match 'معرفتش أقرأ الصفحة|مشكلة') { $errorSeen = $true; break }
+    }
     return [pscustomobject]@{
         TitleSeen = ($null -ne $title)
         QualitySeen = ($null -ne $quality)
         QualityName = $(if ($null -ne $quality) { $quality.Current.Name } else { '' })
+        ErrorSeen = $errorSeen
     }
 }
 
@@ -176,86 +195,103 @@ function Save-Frame($window, [string]$path) {
 }
 
 function Get-LogFacts([string]$logPath) {
-    $facts = [ordered]@{ PageRequests = 0; Series = ''; Quality = ''; Sheet = ''; Press = '' }
+    $facts = [ordered]@{ PageRequests = 0; Series = ''; Quality = ''; Scan = ''; Press = '' }
     if (-not (Test-Path $logPath)) { return [pscustomobject]$facts }
     try {
         $text = Get-Content $logPath -Raw
         $facts.PageRequests = ([regex]::Matches($text, 'wire req=page')).Count
-        $m = [regex]::Matches($text, 'series: [^\r\n]*')
-        if ($m.Count -gt 0) { $facts.Series = $m[$m.Count - 1].Value }
-        $m = [regex]::Matches($text, 'quality: [^\r\n]*')
-        if ($m.Count -gt 0) { $facts.Quality = $m[$m.Count - 1].Value }
-        $m = [regex]::Matches($text, 'sheet[^\r\n]*')
-        if ($m.Count -gt 0) { $facts.Sheet = $m[$m.Count - 1].Value }
-        $m = [regex]::Matches($text, 'press: [^\r\n]*')
-        if ($m.Count -gt 0) { $facts.Press = $m[$m.Count - 1].Value }
+        foreach ($pair in @(@('series', 'series: [^\r\n]*'), @('quality', 'quality: [^\r\n]*'), @('scan', 'scan failed[^\r\n]*'), @('press', 'press: [^\r\n]*'))) {
+            $m = [regex]::Matches($text, $pair[1])
+            if ($m.Count -gt 0) { $facts[$pair[0]] = $m[$m.Count - 1].Value }
+        }
     } catch { }
     return [pscustomobject]$facts
 }
 
-# ---- the run ----------------------------------------------------------------------------------
-
-$app = $null
-$timeline = New-Object System.Collections.ArrayList
-try {
-    Log ('app: ' + $exe)
-    Log ('page: ' + $PageUrl)
+function Invoke-PickerCase($case, $server) {
+    # One page, one launch: the app is started clean for each case so the second case cannot inherit the first one's
+    # in-flight work.
+    $pageUrl = $server.Url + '/page/' + $case.File
     Reset-AppState
     $app = Start-Process -FilePath $exe -PassThru
-    $window = Get-AppWindow $app.Id
-    if ($null -eq $window) { throw 'UI Automation could not attach to the app window' }
-    Start-Sleep -Seconds 3
-
-    $box = Find-LinkBox $window
-    if ($null -eq $box) { throw 'the link box was not found, on any page' }
-    if (-not (Set-Text $box $PageUrl)) { throw 'the link box refused the value' }
-    Start-Sleep -Milliseconds 400
-    $press = $null
-    foreach ($label in @('فحص الرابط', 'هات الجودات', 'جيب الجودات', 'Get qualities', 'Scan')) {
-        $press = Find-ByName $window $label $CT::Button
-        if ($null -ne $press) { break }
-    }
-    if ($null -eq $press) { throw 'no scan button was found' }
-    Log ('pressed: ' + $press.Current.Name)
-
-    $clock = [System.Diagnostics.Stopwatch]::StartNew()
-    [void](Invoke-Element $press)
-    $appearedAt = -1
-    $nextShot = 5
-    while ($clock.Elapsed.TotalSeconds -lt $WaitSeconds) {
-        $sheet = Get-SheetState $window
-        if ($sheet.TitleSeen -or $sheet.QualitySeen) { $appearedAt = [math]::Round($clock.Elapsed.TotalMilliseconds, 0); break }
-        $elapsed = [math]::Round($clock.Elapsed.TotalSeconds, 1)
-        if ($elapsed -ge $nextShot) {
-            # A frame every five seconds: the sixty-second one is the one that matters, because that is where the
-            # perf pass gave up and there was nothing to look at.
-            $facts = Get-LogFacts $appLog
-            $words = @(Get-VisibleWords $window)
-            $say = (($words | Where-Object { $_ -match 'جودة|جودات|ميجا|جيجا|MB|GB|\d{3,4}p|خطأ|فشل|استنى|انتظر' } | Select-Object -First 5) -join ' | ')
-            [void]$timeline.Add([pscustomobject]@{ At = $elapsed; PageRequests = $facts.PageRequests; Series = $facts.Series; Say = $say })
-            Log ('at ' + $elapsed + ' s: no sheet yet; ' + $facts.PageRequests + ' page requests so far; the app says "' + $facts.Series + '"; on screen: ' + $say)
-            [void](Save-Frame $window (Join-Path $shotDir ('picker-' + ('{0:000}' -f [int]$elapsed) + 's.png')))
-            $nextShot = $elapsed + 5
+    try {
+        $window = Get-AppWindow $app.Id
+        if ($null -eq $window) { throw 'UI Automation could not attach to the app window' }
+        Start-Sleep -Seconds 3
+        $box = Find-LinkBox $window
+        if ($null -eq $box) { throw 'the link box was not found, on any page' }
+        if (-not (Set-Text $box $pageUrl)) { throw 'the link box refused the value' }
+        Start-Sleep -Milliseconds 400
+        $press = $null
+        foreach ($label in @('فحص الرابط', 'هات الجودات', 'جيب الجودات', 'Get qualities', 'Scan')) {
+            $press = Find-ByName $window $label $CT::Button
+            if ($null -ne $press) { break }
         }
-        Start-Sleep -Milliseconds 100
+        if ($null -eq $press) { throw 'no scan button was found' }
+        Log ($case.Name + ': page ' + $pageUrl + ', pressed ' + $press.Current.Name)
+
+        $clock = [System.Diagnostics.Stopwatch]::StartNew()
+        [void](Invoke-Element $press)
+        $sheetAt = -1
+        $errorAt = -1
+        $nextShot = 5
+        while ($clock.Elapsed.TotalSeconds -lt $WaitSeconds) {
+            $state = Get-SheetState $window
+            $elapsed = [math]::Round($clock.Elapsed.TotalSeconds, 1)
+            if ($state.TitleSeen -or $state.QualitySeen) { $sheetAt = [math]::Round($clock.Elapsed.TotalMilliseconds, 0); break }
+            if ($errorAt -lt 0 -and $state.ErrorSeen) { $errorAt = [math]::Round($clock.Elapsed.TotalMilliseconds, 0) }
+            if ($elapsed -ge $nextShot) {
+                $facts = Get-LogFacts $appLog
+                $words = @(Get-VisibleWords $window)
+                $say = (($words | Where-Object { $_ -match 'جودة|جودات|ميجا|جيجا|MB|GB|\d{3,4}p|مشكلة|جرّب|استنى|انتظر' } | Select-Object -First 5) -join ' | ')
+                Log ($case.Name + ' at ' + $elapsed + ' s: no sheet; ' + $facts.PageRequests + ' page requests; app says "' + $facts.Series + '"; on screen: ' + $say)
+                [void](Save-Frame $window (Join-Path $shotDir ('picker-' + $case.Name + '-' + ('{0:000}' -f [int]$elapsed) + 's.png')))
+                $nextShot = $elapsed + 5
+            }
+            Start-Sleep -Milliseconds 100
+        }
+        $clock.Stop()
+        $final = Get-LogFacts $appLog
+        $state = Get-SheetState $window
+        if ($sheetAt -ge 0) {
+            [void](Save-Frame $window (Join-Path $shotDir ('picker-' + $case.Name + '-sheet.png')))
+            Log ($case.Name + ': the sheet came at ' + $sheetAt + ' ms and offers "' + $state.QualityName + '"; ' + $final.PageRequests + ' page requests; app says "' + $final.Series + '"')
+        } else {
+            [void](Save-Frame $window (Join-Path $shotDir ('picker-' + $case.Name + '-never.png')))
+            Log ($case.Name + ': no sheet in ' + $WaitSeconds + ' s; ' + $final.PageRequests + ' page requests; app says "' + $final.Series + '"; last scan line: "' + $final.Scan + '"; error dialog ' + $(if ($errorAt -ge 0) { 'shown at ' + $errorAt + ' ms' } else { 'never shown' }))
+        }
+        [void]$results.Add([pscustomobject]@{
+            Case = $case.Name; Page = $case.File; Url = $pageUrl
+            SheetAtMs = $sheetAt; ErrorDialogAtMs = $errorAt
+            PageRequests = $final.PageRequests; SeriesLine = $final.Series
+            Quality = $state.QualityName; LastScan = $final.Scan
+        })
+        try { Copy-Item $appLog (Join-Path $OutDir ('picker-' + $case.Name + '.log')) -Force } catch { }
+    } finally {
+        Stop-Hard $app
     }
-    $clock.Stop()
-    $final = Get-LogFacts $appLog
-    if ($appearedAt -ge 0) {
-        $sheet = Get-SheetState $window
-        [void](Save-Frame $window (Join-Path $shotDir 'picker-sheet.png'))
-        Log ('the sheet came at ' + $appearedAt + ' ms; it offers "' + $sheet.QualityName + '"; by then ' + $final.PageRequests + ' page requests had been made; the app says "' + $final.Series + '"')
-    } else {
-        [void](Save-Frame $window (Join-Path $shotDir 'picker-never.png'))
-        Log ('no sheet in ' + $WaitSeconds + ' s; ' + $final.PageRequests + ' page requests; the app says "' + $final.Series + '"; last press line: "' + $final.Press + '"; last quality line: "' + $final.Quality + '"')
+}
+
+# ---- the run ----------------------------------------------------------------------------------
+
+$server = $null
+try {
+    $pagesFull = (Resolve-Path $PagesDir).Path
+    Log ('saved pages: ' + $pagesFull)
+    $server = Start-TestServer $OutDir $pagesFull
+    Log ('test server: ' + $server.Url)
+    foreach ($case in @(
+            @{ Name = 'film'; File = 'clayface.film-download.html' },
+            @{ Name = 'series'; File = '6shohour-s-ep1.page.html' }
+        )) {
+        try { Invoke-PickerCase $case $server } catch { Log ($case.Name + ' threw: ' + $_) }
     }
 } catch {
     Log ('the picker probe threw: ' + $_)
 } finally {
-    Stop-Hard $app
-    try { Copy-Item $appLog (Join-Path $OutDir 'picker-app.log') -Force } catch { }
+    Stop-Hard $server
     Set-Content -Path (Join-Path $OutDir 'picker-probe.txt') -Value $lines -Encoding UTF8
-    $doc = @{ startedAt = (Get-Date).ToString('o'); machine = $env:COMPUTERNAME; page = $PageUrl; timeline = @($timeline) }
+    $doc = @{ startedAt = (Get-Date).ToString('o'); machine = $env:COMPUTERNAME; results = @($results) }
     $doc | ConvertTo-Json -Depth 6 | Set-Content -Path (Join-Path $OutDir 'picker-probe.json') -Encoding UTF8
     Get-Content (Join-Path $OutDir 'picker-probe.json') -Raw | Write-Host
     exit 0
