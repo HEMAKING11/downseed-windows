@@ -2173,6 +2173,9 @@ jobs:
           New-Item -ItemType Directory -Force -Path $seed | Out-Null
           $queue = Join-Path $env:LOCALAPPDATA 'Downseed\queue.json'
           New-Item -ItemType Directory -Force -Path (Split-Path $queue) | Out-Null
+          # The step above ran the app on the same queue, so its rows are still there: the seed read as 85 rows
+          # against the eighty-four the QA lane measured. The count is the shape being compared, so it starts clean.
+          Remove-Item $queue -ErrorAction SilentlyContinue
           # Eighty-four finished rows, made by the engine itself rather than hand-written JSON, so the list is the
           # shape the app really restores.
           for ($n = 1; $n -le 84; $n++) {
