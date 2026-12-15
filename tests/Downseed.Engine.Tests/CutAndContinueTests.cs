@@ -127,10 +127,10 @@ public sealed class CutAndContinueTests
     public async Task A_server_that_answers_200_and_dies_costs_every_byte_already_written()
     {
         // The other shape, and the one the QA lane saw: the answer to a range request is a 200 - the whole file - and
-        // then the socket goes after a few megabytes. The engine reads that as "this server does not honour ranges",
-        // switches to one connection and starts the file again from nothing. The person watches the count go back to
-        // zero and pays for the bytes twice. This test records today's behaviour with the number, so the change that
-        // fixes it has something to fail against.
+        // then the socket goes. That used to read as "this server does not honour ranges", which switched the row to
+        // one connection and started the file again from nothing: 1.75x the file on the wire, and the count the person
+        // was watching fell back to zero. One such answer is now retried with the bytes kept, and only a second in a
+        // row takes the single-connection path.
         long size = 64L * 1024 * 1024;
         long cutAfter = 48L * 1024 * 1024;
         var body = TestMedia.Mp4(mediaBytes: (int)size);
@@ -182,9 +182,11 @@ public sealed class CutAndContinueTests
         Assert.Equal(body.Length, new FileInfo(done.FinalPath).Length);
         // Today's number, recorded so a fix can fail against it: more than a whole file went down the wire for a
         // single file, which is the bytes already written being paid for twice.
-        Assert.True(served > body.Length * 1.6,
-            $"the wire carried only {served / (double)body.Length:0.00}x the file - if this is now a continue, the "
-            + "engine has been fixed and this test should assert the new number instead");
+        // The fix: one 200 to a range request is retried with the bytes kept, so the wire carries the file once plus
+        // the chunks that were in flight when the socket went. A start from zero was 1.75x here.
+        Assert.True(served <= body.Length * 1.10,
+            $"the wire carried {served / (double)body.Length:0.00}x the file: a 200 to a range request still starts the "
+            + "download over");
     }
 
     /// <summary>A clock the test can jump, so the ladder's waits do not have to be sat through.</summary>

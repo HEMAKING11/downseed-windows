@@ -331,6 +331,14 @@ internal sealed class Job
     [JsonIgnore] public long LastFlushedBytes;
 
     /// <summary>
+    /// How many times in a row this attempt has been answered with the whole file to a range request. One such answer
+    /// is retried: an edge that says 200 once and then serves ranges again is a bad answer, not a server that cannot
+    /// continue a file, and starting over on it costs the person every byte already written. The second in a row is
+    /// the server's real position, and the row takes the single-connection path it always took.
+    /// </summary>
+    [JsonIgnore] public int WholeFileAnswers;
+
+    /// <summary>
     /// Set by a worker when a row's first bytes land, and cleared by the loop when it has saved them. A kill inside
     /// the first save interval used to leave a record with no bytes at all, so the person lost everything the first
     /// second had fetched; the first bytes are now written down as soon as they are on the disk.
@@ -450,7 +458,12 @@ internal sealed class Job
         if (Mode == JobMode.Segmented && Chunks.Count > 0 && RangeClient.IsStrongEtag(Etag)) return ResumeState.Possible;
         // A single-connection row with a date from the server can be continued: If-Range carries the date and a
         // changed file comes back whole. Without a date there is nothing to guard the join, so it stays impossible.
-        if (Mode == JobMode.Single && LastModified.Length > 0 && BytesDone > 0) return ResumeState.Possible;
+        // A strong validator is enough, and it does not have to be a date. If-Range takes an entity tag as readily as
+        // it takes a date, and a server that sends a strong ETag but no Last-Modified is common: without this a row
+        // on such a server could not continue at all, and a connection cut at 48 MB of 64 re-fetched the whole file
+        // (1.75x on the wire, measured).
+        if (Mode == JobMode.Single && (LastModified.Length > 0 || RangeClient.IsStrongEtag(Etag)) && BytesDone > 0)
+            return ResumeState.Possible;
         if (Mode == JobMode.Single) return ResumeState.Impossible;
         if (BytesDone > 0 && Chunks.Count == 0) return ResumeState.Impossible;
         return ResumeState.Unknown;

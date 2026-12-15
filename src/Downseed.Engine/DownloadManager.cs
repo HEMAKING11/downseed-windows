@@ -2418,9 +2418,22 @@ public sealed class DownloadManager : IDownloadEngine
                 long? offered = resp.Content.Headers.ContentLength;
                 if (offered is null or <= 0)
                     throw new DroppedException("the server answered a range with 200 and no body: the connection was cut");
+                // A 200 to a range request is the server saying it will not do ranges - but one such answer is not
+                // proof. A server that answers 200 once and then serves ranges again is a bad answer from an edge,
+                // and treating it as "this file cannot be continued" throws away every byte already written: measured
+                // at 1.75x the file on the wire for a single 64 MB download cut at 48 MB. So the first answer is
+                // retried with the bytes kept, and only a second one in a row takes the single-connection path.
+                if (job.BytesDone > 0 && RangeClient.IsStrongEtag(job.Etag) && job.WholeFileAnswers == 0)
+                {
+                    job.WholeFileAnswers++;
+                    Diag(job, "range", "answered 200 to a range request; asking again with the bytes kept ("
+                                       + job.BytesDone + ")");
+                    throw new DroppedException("the server answered the whole file to a range request");
+                }
                 throw new RangeLostException("the server answered a range request with the whole file");
             }
             if (RangeClient.IsChallenge(resp)) throw new ChallengeException(status);
+            if (status == 206) job.WholeFileAnswers = 0;
             if (status is 429 or 503)
             {
                 // A busy edge is a moment, not a measurement: it lowers this session's count and is not written
@@ -2575,10 +2588,16 @@ public sealed class DownloadManager : IDownloadEngine
             req.Headers.TryAddWithoutValidation("Referer", job.Referer);
             req.Headers.TryAddWithoutValidation("Accept", "*/*");
             req.Headers.TryAddWithoutValidation("Accept-Encoding", "identity");
-            if (have > 0 && job.LastModified.Length > 0)
+            // The validator is the date when there is one, and the entity tag when there is not: either makes the
+            // server answer a changed file with the whole body instead of a part, which is the whole safety of this
+            // request. Requiring a date here meant a server that sends only a strong ETag could never be continued.
+            string validator = job.LastModified.Length > 0
+                ? job.LastModified
+                : (RangeClient.IsStrongEtag(job.Etag) ? job.Etag : "");
+            if (have > 0 && validator.Length > 0)
             {
                 req.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(have, null);
-                req.Headers.TryAddWithoutValidation("If-Range", job.LastModified);
+                req.Headers.TryAddWithoutValidation("If-Range", validator);
             }
             return req;
         }, TimeSpan.FromSeconds(45), ct).ConfigureAwait(false);
