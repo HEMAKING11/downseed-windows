@@ -1868,13 +1868,16 @@ public sealed partial class ShellView : UserControl
         // the session, so a "not enough space" sentence sat under a folder line after a download that went through
         // fine, and the screen was saying two things at once.
         ClearBatchNote();
-        var url = LinkValue();
-        if (url.Length == 0 || _scanning) return;
-        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || (uri.Scheme != "http" && uri.Scheme != "https"))
+        if (_scanning) return;
+        // One rule, in Core, for what a pasted link is: it reads the address the person meant - a bare host, a link a
+        // chat app wrapped in quotes, a sentence's trailing comma - and refuses only what is not a link at all.
+        var url = Downseed.Core.LinkShape.Read(LinkValue()) ?? "";
+        if (url.Length == 0)
         {
-            await ShowMessageAsync(_text["paste.invalid"]);
+            if (LinkValue().Trim().Length > 0) await ShowMessageAsync(_text["paste.invalid"]);
             return;
         }
+        SetLink(url);
 
         if (_pendingScan is { } waiting)
         {

@@ -1,3 +1,4 @@
+using Downseed.Core;
 using Xunit;
 
 namespace Downseed.Core.Tests;
@@ -17,21 +18,19 @@ namespace Downseed.Core.Tests;
 /// </summary>
 public class LinkShapeTests
 {
-    /// <summary>The shell's rule as it stands today, which is what the contract below is measured against.</summary>
-    private static bool AcceptedByTheWindowToday(string text)
-    {
-        var url = text.Trim();
-        if (url.Length == 0) return false;
-        return Uri.TryCreate(url, UriKind.Absolute, out var uri) && (uri.Scheme == "http" || uri.Scheme == "https");
-    }
+    /// <summary>The rule, wherever it lives. It moved into Core on 2026-12-15, and this is the contract it meets.</summary>
+    private static bool AcceptedByTheWindowToday(string text) => LinkShape.Read(text) is not null;
 
-    [Theory(Skip = "The paste rule is inline in the window; this is the contract for moving it into Core.")]
+    [Theory]
     [InlineData("https://m.myseed.tv/movie/123", true)]
     [InlineData("  https://m.myseed.tv/movie/123  ", true)]
     [InlineData("https://m.myseed.tv/movie/123\n", true)]
     [InlineData("m.myseed.tv/movie/123", true)]              // no scheme: what a browser's address bar shows
     [InlineData("www.myseed.tv/movie/123", true)]
-    [InlineData("https://m.myseed.tv/movie/123,", false)]     // a trailing comma from a sentence
+    // A trailing comma is stripped, not refused: main's rule is that the field reads the link the person meant, and
+    // the link he meant is the one before the comma. Accepting the comma fetched an address that does not exist;
+    // refusing it would be the other wrong answer.
+    [InlineData("https://m.myseed.tv/movie/123,", true)]
     [InlineData("\"https://m.myseed.tv/movie/123\"", true)]   // quoted by the chat app it was copied from
     [InlineData("<https://m.myseed.tv/movie/123>", true)]
     [InlineData("https://m.myseed.tv/مسلسل/123", true)]        // Arabic in the path
