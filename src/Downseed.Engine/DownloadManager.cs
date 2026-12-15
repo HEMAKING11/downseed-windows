@@ -1258,26 +1258,58 @@ public sealed class DownloadManager : IDownloadEngine
     /// </summary>
     public Task<BulkResult> ClearFinishedAsync()
     {
-        var gone = new List<Job>();
+        var gone = new List<(int Index, Job Job)>();
         lock (_lock)
         {
-            foreach (var job in _jobs.ToList())
+            for (var i = _jobs.Count - 1; i >= 0; i--)
             {
+                var job = _jobs[i];
                 if (job.State is DownloadState.Done or DownloadState.Canceled or DownloadState.Failed)
                 {
-                    _jobs.Remove(job);
-                    gone.Add(job);
+                    _jobs.RemoveAt(i);
+                    gone.Add((i, job));
                 }
             }
+            gone.Reverse();
+            // The rows the last clear took away, with the place each one held. A clear touches no file, so the one
+            // press that removes several rows at once is the one action that can be given back whole.
+            _clearedFinished = gone;
         }
         int parts = 0;
-        foreach (var job in gone)
+        foreach (var (_, job) in gone)
         {
             if (job.PartPath.Length > 0 && File.Exists(job.PartPath)) parts++;
             RowRemoved?.Invoke(this, job.Id);
         }
         if (gone.Count > 0) SaveNow(flush: true);
         return Task.FromResult(new BulkResult(gone.Count, PartsKept: parts));
+    }
+
+    /// <summary>The rows the last clear removed, in the order they held, for the one press that puts them back.</summary>
+    private List<(int Index, Job Job)>? _clearedFinished;
+
+    /// <summary>
+    /// Puts back the rows the last «مسح المنتهية» removed, at the places they held. Only the most recent clear is
+    /// undoable, and undoing it twice is nothing: the list is dropped the moment it is used, so a second press
+    /// cannot duplicate a row.
+    /// </summary>
+    public Task<BulkResult> UndoClearFinishedAsync()
+    {
+        List<(int Index, Job Job)> back;
+        lock (_lock)
+        {
+            back = _clearedFinished ?? new List<(int, Job)>();
+            _clearedFinished = null;
+            foreach (var (index, job) in back)
+            {
+                if (_jobs.Any(j => j.Id == job.Id)) continue;
+                _jobs.Insert(Math.Clamp(index, 0, _jobs.Count), job);
+            }
+        }
+        if (back.Count == 0) return Task.FromResult(new BulkResult(0));
+        foreach (var (_, job) in back) RowAdded?.Invoke(this, job.Snapshot(Now()));
+        SaveNow(flush: true);
+        return Task.FromResult(new BulkResult(back.Count));
     }
 
     /// <summary>Whether this row's bytes survive a pause: a single-connection transfer starts again from zero.</summary>

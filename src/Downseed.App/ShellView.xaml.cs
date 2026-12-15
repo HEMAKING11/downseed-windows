@@ -3071,6 +3071,9 @@ public sealed partial class ShellView : UserControl
         dialog.BorderBrush = (Brush)Application.Current.Resources["Line"];
         dialog.BorderThickness = new Thickness(1);
         dialog.PrimaryButtonStyle = (Style)Application.Current.Resources["PrimaryButton"];
+        // Every button the dialog can draw, not only two of the three: a dialog that carries a middle answer fell
+        // back to the system style for it, which is how a blue button got into a product that has no blue.
+        dialog.SecondaryButtonStyle = (Style)Application.Current.Resources["QuietButton"];
         dialog.CloseButtonStyle = (Style)Application.Current.Resources["QuietButton"];
         dialog.Resources["ContentDialogBackground"] = Application.Current.Resources["Surface"];
         dialog.Resources["ContentDialogBorderBrush"] = Application.Current.Resources["Line"];
@@ -4181,7 +4184,38 @@ public sealed partial class ShellView : UserControl
                 ? string.Format(_text["bulk.clearedParts"], result.Affected, result.PartsKept)
                 : string.Format(_text["bulk.cleared"], result.Affected);
         SayLine(sentence);
+        // The way back, offered while the sentence that says what happened is still on the screen. A clear never
+        // touches a file, so this is the action that gets forgiveness instead of a question.
+        ShowUndoClear(result.Affected > 0);
     }
+
+    private async void UndoClearButton_Click(object sender, RoutedEventArgs e)
+    {
+        var result = await _engine.UndoClearFinishedAsync();
+        Diag.Log("bulk: undo-clear affected=" + result.Affected);
+        SayLine(result.Affected > 0 ? string.Format(_text["bulk.undone"], result.Affected) : _text["bulk.nothing"]);
+        ShowUndoClear(false);
+    }
+
+    /// <summary>
+    /// Shows or hides the undo press beside the batch line, and takes it away after a while: an undo that stays on
+    /// the screen for ever is a control that means nothing, because the engine only remembers the last clear.
+    /// </summary>
+    private void ShowUndoClear(bool show)
+    {
+        UndoClearButton.Content = _text["bulk.undo"];
+        AutomationProperties.SetName(UndoClearButton, _text["bulk.undo"]);
+        UndoClearButton.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        _undoClearTimer?.Stop();
+        if (!show) return;
+        _undoClearTimer ??= DispatcherQueue.CreateTimer();
+        _undoClearTimer.Interval = TimeSpan.FromSeconds(20);
+        _undoClearTimer.IsRepeating = false;
+        _undoClearTimer.Tick += (_, _) => UndoClearButton.Visibility = Visibility.Collapsed;
+        _undoClearTimer.Start();
+    }
+
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _undoClearTimer;
 
     private void ReportBulk(BulkResult result, string plainKey, string skippedKey)
     {
@@ -4289,6 +4323,10 @@ public sealed partial class ShellView : UserControl
                 CloseButtonText = _text["common.close"],
                 DefaultButton = ContentDialogButton.Close,
             };
+            // The one dialog that was built without the app's own button styles, so its buttons came from the
+            // system's defaults and the only control in the product painted with a colour the app does not own
+            // was the one asking about a delete.
+            StyleDialog(dialog);
             var answer = await dialog.ShowAsync();
             if (answer == ContentDialogResult.Primary)
             {

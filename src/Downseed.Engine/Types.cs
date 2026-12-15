@@ -1,4 +1,4 @@
-﻿namespace Downseed.Engine;
+namespace Downseed.Engine;
 
 /// <summary>
 /// The states a row can be in. These are the engine's, not the window's: a row is never derived from a
@@ -426,6 +426,8 @@ public interface IDownloadEngine : IAsyncDisposable
     /// window can say how many stayed.
     /// </summary>
     Task<BulkResult> ClearFinishedAsync();
+    /// <summary>Puts back the rows the last clear removed. Undoable once, and only the last clear.</summary>
+    Task<BulkResult> UndoClearFinishedAsync();
 
     /// <summary>Flush the queue, stop every worker, keep the part files.</summary>
     Task ShutdownAsync();

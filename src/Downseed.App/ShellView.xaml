@@ -177,9 +177,17 @@
             </Button>
             <!-- An episode whose page did not answer is said here, under the folder line, and the queue keeps
                  moving: the press starts downloads and nothing stops it to talk. -->
-            <TextBlock x:Name="BatchNote" FontSize="16" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"
-                       HorizontalAlignment="Right" MaxWidth="720" Visibility="Collapsed"
-                       AutomationProperties.LiveSetting="Polite" />
+            <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Right">
+              <TextBlock x:Name="BatchNote" FontSize="16" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"
+                         MaxWidth="720" Visibility="Collapsed"
+                         AutomationProperties.LiveSetting="Polite" />
+              <!-- The way back from a bulk clear. It never touches a file, so a question would be friction and the
+                   press that removes several rows would be the only one that asks nothing - an undo is the answer
+                   the other two defects pointed at. -->
+              <Button x:Name="UndoClearButton" Style="{StaticResource QuietButton}" Height="28" Padding="12,0"
+                      CornerRadius="6" VerticalAlignment="Center" Visibility="Collapsed"
+                      Click="UndoClearButton_Click" />
+            </StackPanel>
           </StackPanel>
 
           <Grid x:Name="LinkBar" Grid.Row="1" Margin="0,16,0,0" ColumnSpacing="8" AllowDrop="True"
