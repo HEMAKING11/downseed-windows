@@ -26,6 +26,10 @@ public sealed class SearchScreenView : UserControl
     private Text _text;
 
     private readonly TextBlock _line = new() { FontSize = 16, TextWrapping = TextWrapping.Wrap, Foreground = null };
+    // The line under the sentence: what the search does, or what to do when it found nothing. Muted, because the
+    // sentence above it is the thing being said and this is the thing being explained.
+    private readonly TextBlock _help = new() { FontSize = 14, TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
+    private bool _retryMode;
     private readonly TextBlock _heading = new() { FontSize = 20, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold };
     private readonly TextBlock _count = new() { FontSize = 16 };
     private readonly Button _again = new() { Visibility = Visibility.Collapsed };
@@ -79,8 +83,16 @@ public sealed class SearchScreenView : UserControl
         head.Children.Add(_heading);
         head.Children.Add(_count);
         head.Children.Add(_line);
+        _help.Foreground = (Brush)Application.Current.Resources["TextMuted"];
+        head.Children.Add(_help);
         // The way to change a query that found nothing is a press, not a walk back to the box and a retype.
-        _again.Click += (_, _) => SearchAgainRequested?.Invoke(this, EventArgs.Empty);
+        // The same press means two things: change the word when nothing was found, and try the same word again when
+        // the search did not come back. One button, because two buttons for one moment is a choice nobody wants.
+        _again.Click += (_, _) =>
+        {
+            if (_retryMode) _ = _pane.RetryAsync();
+            else SearchAgainRequested?.Invoke(this, EventArgs.Empty);
+        };
         _again.CornerRadius = new CornerRadius(6);
         _again.Height = 32;
         _again.HorizontalAlignment = HorizontalAlignment.Left;
@@ -115,7 +127,7 @@ public sealed class SearchScreenView : UserControl
         {
             message = _pane.Phase switch
             {
-                SearchPhase.Searching => _text["search.searching"],
+                SearchPhase.Searching => _text["search.searching"].Replace("{0}", _pane.Query),
                 SearchPhase.Failed => _text["search.failed"],
                 _ when _pane.Query.Length == 0 => _text["search.prompt"],
                 _ => "",
@@ -145,9 +157,20 @@ public sealed class SearchScreenView : UserControl
             _line.Visibility = Visibility.Visible;
             AutomationProperties.SetName(_line, _line.Text);
         }
-        _again.Content = _text["search.empty.again"];
-        AutomationProperties.SetName(_again, _text["search.empty.again"]);
-        _again.Visibility = nothing ? Visibility.Visible : Visibility.Collapsed;
+        // The line under the sentence: what search does before a word is typed, and what to do about a word that
+        // found nothing. A failed search explains nothing and offers the press that repeats it.
+        var prompt = _pane.Phase != SearchPhase.Searching && _pane.Query.Length == 0 && _line.Text.Length > 0;
+        var failed = _pane.Phase == SearchPhase.Failed;
+        var help = nothing ? _text["search.empty.help"] : prompt ? _text["search.prompt.help"] : "";
+        _help.Text = help;
+        _help.Visibility = help.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        AutomationProperties.SetName(_help, help);
+
+        _retryMode = failed;
+        var press = failed ? _text["search.failed.again"] : _text["search.empty.again"];
+        _again.Content = press;
+        AutomationProperties.SetName(_again, press);
+        _again.Visibility = nothing || failed ? Visibility.Visible : Visibility.Collapsed;
 
         // The site sends tabs with its results, and the pane has no way to switch them: a tab that cannot be pressed
         // is worse than no tab, because the person presses it, nothing happens, and the program looks broken. They
