@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 
 // The project is Downseed.Copy rather than Downseed.Text because a namespace named Text would shadow this type in
 // every consumer of it: CS0118, 'Text' is a namespace but is used like a type. Downseed.Copy.csproj says the rest.
@@ -322,7 +322,7 @@ public sealed partial class Text
         "status.done" => "اكتمل التحميل",
         "status.failed" => "فشل التحميل",
         "status.canceled" => "اتلغى",
-        "speed.perSecond" => "{0}/s",
+        "speed.perSecond" => "{0}",
         "eta.left" => "باقي {0}",
         "common.close" => "إغلاق",
         "list.separator" => "، ",
@@ -706,7 +706,7 @@ public sealed partial class Text
         "status.done" => "Download complete",
         "status.failed" => "Download failed",
         "status.canceled" => "Canceled",
-        "speed.perSecond" => "{0}/s",
+        "speed.perSecond" => "{0}",
         "eta.left" => "{0} left",
         "common.close" => "Close",
         "list.separator" => ", ",

@@ -1,4 +1,4 @@
-﻿using System.ComponentModel;
+using System.ComponentModel;
 using Downseed.Copy;
 using Downseed.Core;
 using Microsoft.UI.Xaml;
@@ -79,6 +79,13 @@ internal sealed class GroupHeaderVm : INotifyPropertyChanged
     /// </summary>
     public Visibility HeaderVisibility => Group.Members.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
     public string LineText => _line;
+
+    /// <summary>
+    /// What the header says in the automation tree: the series and the line under it, joined the way the rest of the
+    /// screen joins two facts. The header container had no name of its own, so the tree read the view model's type
+    /// name - "Downseed.App.GroupHeaderVm" - which is what a screen reader was being told the group was called.
+    /// </summary>
+    public string AccessibleName => _line.Length > 0 ? Title + " · " + _line : Title;
     public string ControlText => _control;
     public double ProgressPercent => _percent;
 

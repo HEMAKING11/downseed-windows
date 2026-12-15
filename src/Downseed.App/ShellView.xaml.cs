@@ -1,4 +1,4 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
 using System.Diagnostics;
 using Downseed.Core;
 using Downseed.Copy;
@@ -620,6 +620,30 @@ public sealed partial class ShellView : UserControl
         {
             var again = _rows.FirstOrDefault(r => r.Id == selectedId);
             if (again is not null) RowsList.SelectedItem = again;
+        }
+    }
+
+    /// <summary>
+    /// Names the header's own container, not just the panel inside it.
+    ///
+    /// A grouped list exposes one element per group, and that element is the ListViewHeaderItem. Setting a name on the
+    /// template's root leaves the container without one, and an element with no name reports its data object's type
+    /// name: the tree said the group was called "Downseed.App.GroupHeaderVm". The template root carries the name for
+    /// the panel; this carries it up to the element a screen reader actually lands on.
+    /// </summary>
+    private void GroupHeader_Loaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement root || root.DataContext is not GroupHeaderVm header) return;
+        AutomationProperties.SetName(root, header.AccessibleName);
+        DependencyObject? node = root;
+        for (var depth = 0; depth < 8 && node is not null; depth++)
+        {
+            node = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(node);
+            if (node is ListViewHeaderItem item)
+            {
+                AutomationProperties.SetName(item, header.AccessibleName);
+                return;
+            }
         }
     }
 

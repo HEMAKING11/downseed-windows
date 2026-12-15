@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <UserControl
     x:Class="Downseed.App.ShellView"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -270,7 +270,8 @@
                       <!-- The header's own name, or the automation tree reads the view model's type name: the dump of the
                            tree showed exactly that, "Downseed.App.GroupHeaderVm", as what a screen reader would hear. -->
                       <StackPanel Margin="0,8,0,4" Spacing="4" Visibility="{Binding HeaderVisibility}"
-                                  AutomationProperties.Name="{Binding Title}">
+                                  Loaded="GroupHeader_Loaded"
+                                  AutomationProperties.Name="{Binding AccessibleName}">
                         <Grid ColumnSpacing="12">
                           <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
@@ -387,8 +388,10 @@
                     <Grid Grid.Column="4" Height="6" VerticalAlignment="Center"
                           Visibility="{x:Bind ShowWaitingBar, Mode=OneWay, Converter={StaticResource BoolToVis}}">
                       <Border Background="{StaticResource TrackFill}" CornerRadius="2" />
+                      <!-- A bar with no length has no percent to read out. The name is the state the row is in,
+                           not a position it does not have. -->
                       <ProgressBar IsIndeterminate="True" Height="6" BorderThickness="0" CornerRadius="2"
-                                   AutomationProperties.Name="{x:Bind ProgressAutomationName, Mode=OneWay}"
+                                   AutomationProperties.Name="{x:Bind StatusText, Mode=OneWay}"
                                    Foreground="{StaticResource AccentRim}" Background="Transparent" />
                     </Grid>
 
@@ -397,7 +400,7 @@
                           Visibility="{x:Bind ShowVerifyingBar, Mode=OneWay, Converter={StaticResource BoolToVis}}">
                       <Border Background="{StaticResource TrackFill}" CornerRadius="2" />
                       <ProgressBar IsIndeterminate="True" Height="6" BorderThickness="0" CornerRadius="2"
-                                   AutomationProperties.Name="{x:Bind ProgressAutomationName, Mode=OneWay}"
+                                   AutomationProperties.Name="{x:Bind StatusText, Mode=OneWay}"
                                    Foreground="{StaticResource AccentRim}" Background="Transparent" />
                     </Grid>
 
