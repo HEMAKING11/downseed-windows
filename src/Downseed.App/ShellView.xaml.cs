@@ -917,31 +917,58 @@ public sealed partial class ShellView : UserControl
     /// left to right, and the sentence a screen reader reads is built from the same pieces.
     /// </summary>
     private void PaintQueueLine(IReadOnlyList<QueuePiece> pieces)
+        => PaintPieces(PageSummaryRow, pieces, 16, "TextSecondary");
+
+    /// <summary>
+    /// Paints a line of pieces into a panel. One function for both places a queue line is drawn - the page summary
+    /// under the title and a group's header - because two painters is how the same fact came out two ways: the summary
+    /// read «1.5 GB» and the group beside it read «GB 1.3», both on the frame of 2026-12-15.
+    /// </summary>
+    internal static void PaintPieces(StackPanel target, IReadOnlyList<QueuePiece> pieces, double fontSize, string foregroundKey)
     {
-        PageSummaryRow.Children.Clear();
+        var separator = (Brush)Application.Current.Resources["TextMuted"];
+        var foreground = (Brush)Application.Current.Resources[foregroundKey];
+        target.Children.Clear();
         for (var i = 0; i < pieces.Count; i++)
         {
             var piece = pieces[i];
-            if (i > 0 && !piece.Glue) PageSummaryRow.Children.Add(new TextBlock
+            if (i > 0 && !piece.Glue) target.Children.Add(new TextBlock
             {
                 Text = "·",
-                FontSize = 16,
-                Foreground = (Brush)Application.Current.Resources["TextMuted"],
+                FontSize = fontSize,
+                Foreground = separator,
                 Margin = new Thickness(6, 0, 6, 0),
                 VerticalAlignment = VerticalAlignment.Center,
             });
-            PageSummaryRow.Children.Add(new TextBlock
+            target.Children.Add(new TextBlock
             {
                 Text = piece.Text,
-                FontSize = 16,
-                Foreground = (Brush)Application.Current.Resources["TextSecondary"],
+                FontSize = fontSize,
+                Foreground = foreground,
                 VerticalAlignment = VerticalAlignment.Center,
                 FlowDirection = piece.Pinned ? FlowDirection.LeftToRight : FlowDirection.RightToLeft,
                 Margin = piece.Glue ? new Thickness(4, 0, 0, 0) : new Thickness(0),
             });
         }
-        var line = string.Join(" · ", pieces.Select(p => p.Text));
-        AutomationProperties.SetName(PageSummaryRow, line);
+        AutomationProperties.SetName(target, string.Join(" · ", pieces.Select(p => p.Text)));
+    }
+
+    /// <summary>
+    /// The header's own line of numbers. The header lives in a template, so its panel arrives after the view model was
+    /// built: it registers itself here and the view model repaints it whenever the numbers change, which is the paint
+    /// the list was already doing.
+    /// </summary>
+    private void GroupLine_Loaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is not StackPanel panel || panel.DataContext is not GroupHeaderVm header) return;
+        header.LineHost = panel;
+        PaintPieces(panel, header.LinePieces, 15, "TextMuted");
+    }
+
+    private void GroupLine_Unloaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is StackPanel panel && panel.DataContext is GroupHeaderVm header && ReferenceEquals(header.LineHost, panel))
+            header.LineHost = null;
     }
 
     /// <summary>

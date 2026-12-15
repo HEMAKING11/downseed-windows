@@ -113,6 +113,19 @@ internal sealed class GroupHeaderVm : INotifyPropertyChanged
     public string LineText => _line;
 
     /// <summary>
+    /// The same line as the pieces it is drawn from, which is what the header paints. A size is a number and a Latin
+    /// unit, and joined into one Arabic sentence the paragraph put the unit first: the group header read «GB 1.3» on a
+    /// frame of 2026-12-15 while the page summary above it read «1.5 GB». A bidi isolate does not survive this
+    /// renderer, measured on the same build, so the number and its unit travel as one element of their own.
+    /// </summary>
+    public IReadOnlyList<QueuePiece> LinePieces => Receipt
+        ? _text.SeasonReceiptPieces(Group.Count, Group.BytesTotal)
+        : _text.QueuePieces(Group.Totals);
+
+    /// <summary>The panel the template draws <see cref="LinePieces"/> into, set when the header's template loads.</summary>
+    internal Microsoft.UI.Xaml.Controls.StackPanel? LineHost { get; set; }
+
+    /// <summary>
     /// What the header says in the automation tree: the series and the line under it, joined the way the rest of the
     /// screen joins two facts. The header container had no name of its own, so the tree read the view model's type
     /// name - "Downseed.App.GroupHeaderVm" - which is what a screen reader was being told the group was called.
@@ -148,6 +161,8 @@ internal sealed class GroupHeaderVm : INotifyPropertyChanged
         _control = control;
         _percent = percent;
         _bar = bar;
+        if (LineHost is { } host)
+            ShellView.PaintPieces(host, LinePieces, 15, "TextMuted");
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(LineText)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ControlText)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ProgressPercent)));

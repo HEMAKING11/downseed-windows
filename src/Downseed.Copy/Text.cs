@@ -117,6 +117,21 @@ public sealed partial class Text
         ? "خلص الموسم · " + EpisodeCount(episodes) + (bytes > 0 ? " · " + Fmt.Size(bytes, Language) : "")
         : "Season finished · " + EpisodeCount(episodes) + (bytes > 0 ? " · " + Fmt.Size(bytes, Language) : "");
 
+    /// <summary>
+    /// The same receipt as the pieces it is drawn from. The size is pinned left to right for the reason the queue line
+    /// is: joined into one Arabic sentence, «3.4 GB» came out «GB 3.4» on a frame of 2026-12-15.
+    /// </summary>
+    public IReadOnlyList<QueuePiece> SeasonReceiptPieces(int episodes, long bytes)
+    {
+        var parts = new List<QueuePiece>
+        {
+            new(IsArabic ? "خلص الموسم" : "Season finished"),
+            new(EpisodeCount(episodes)),
+        };
+        if (bytes > 0) parts.Add(new QueuePiece(Fmt.Size(bytes, Language), Pinned: true));
+        return parts;
+    }
+
     /// <summary>Episodes, in the form the number takes: two is a dual, and from eleven the noun goes singular.</summary>
     public string EpisodeCount(int count) => IsArabic
         ? count switch
