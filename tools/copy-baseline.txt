@@ -24,9 +24,3 @@ status.verifying
 # Still held, and why: the reviewer's sentence for these drops values the engine still sends (a size, a count, a
 # path, a reason). They land when the engine stops sending a raw number for the row and sends it already said in
 # Arabic - the same decision that took the count off all_mirrors_tried.
-reason.bad_copy_kept
-reason.bad_file_stuck
-reason.give_up
-reason.name_no_room
-reason.no_space
-reason.save_slow

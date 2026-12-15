@@ -917,7 +917,7 @@ public sealed class DownloadManager : IDownloadEngine
                 // the row says what is wrong and what to change; throwing out of AddAsync lost both.
                 job.PartPath = "";
                 job.FolderBlocked = true;
-                job.SetNote("name_no_room", Arabic.Say("name_no_room", ("folder", folder)));
+                job.SetNote("name_no_room", Arabic.Say("name_no_room"));
                 job.NoteWhy = folder;
                 job.State = DownloadState.Paused;
             }
@@ -1871,7 +1871,7 @@ public sealed class DownloadManager : IDownloadEngine
         catch (IOException io) when (IsDiskFull(io))
         {
             throw new FolderException("no_space",
-                Arabic.Sentence("no_space", ("folder", job.DestDir), ("need", ""), ("free", "0B")),
+                Arabic.Sentence("no_space", ("folder", job.DestDir)),
                 ("folder", job.DestDir), ("need", ""), ("free", "0B"));
         }
         catch (IOException)
@@ -1895,7 +1895,7 @@ public sealed class DownloadManager : IDownloadEngine
         DirectoryNotFoundException => new FolderException("folder_missing",
             Arabic.Sentence("folder_missing", ("folder", job.DestDir)), ("folder", job.DestDir)),
         IOException io when IsDiskFull(io) => new FolderException("no_space",
-            Arabic.Sentence("no_space", ("folder", job.DestDir), ("need", FormatBytes(job.Total ?? 0)), ("free", "0B")),
+            Arabic.Sentence("no_space", ("folder", job.DestDir)),
             ("folder", job.DestDir), ("need", FormatBytes(job.Total ?? 0)), ("free", "0B")),
         IOException io => new DroppedException(io.Message),
         HttpRequestException http => new DroppedException(http.Message),
@@ -1970,7 +1970,7 @@ public sealed class DownloadManager : IDownloadEngine
         if (free >= needed + Math.Min(DiskHeadroom, Math.Max(0, needed / 100)))
             return;
         throw new FolderException("no_space",
-            Arabic.Sentence("no_space", ("folder", job.DestDir), ("need", FormatBytes(needed)), ("free", FormatBytes(free))));
+            Arabic.Sentence("no_space", ("folder", job.DestDir)));
     }
 
     /// <summary>
@@ -3219,7 +3219,7 @@ public sealed class DownloadManager : IDownloadEngine
         catch (IOException e) when (IsDiskFull(e))
         {
             throw new FolderException("no_space",
-                Arabic.Sentence("no_space", ("folder", job.DestDir), ("need", FormatBytes(job.Total ?? 0)), ("free", "0B")));
+                Arabic.Sentence("no_space", ("folder", job.DestDir)));
         }
         catch (IOException e)
         {
@@ -3380,7 +3380,7 @@ public sealed class DownloadManager : IDownloadEngine
         if ((now - job.LastProgressAt).TotalSeconds >= RetryLadder.GiveUpAfterSeconds)
         {
             job.State = DownloadState.Paused;
-            job.SetNote("give_up", Arabic.Say("give_up", ("hours", ((long)(RetryLadder.GiveUpAfterSeconds / 3600)).ToString(System.Globalization.CultureInfo.InvariantCulture))));
+            job.SetNote("give_up", Arabic.Say("give_up"));
             job.NoteWhy = why;
             job.UserPaused = false;
             job.AutoAt = default;
@@ -3702,7 +3702,7 @@ public sealed class DownloadManager : IDownloadEngine
             // and the values are set in the same call, which is what keeps a filled sentence from drifting from the
             // values the window would fill on its own. The cause is also kept on the job for the log.
             job.NoteWhy = e.Why;
-            job.SetNote("bad_copy_kept", Arabic.Say("bad_copy_kept", ("why", e.Why), ("folder", job.DestDir)));
+            job.SetNote("bad_copy_kept", Arabic.Say("bad_copy_kept"));
             job.AutoAt = default;
             job.UserPaused = false;
             Notify(job);
