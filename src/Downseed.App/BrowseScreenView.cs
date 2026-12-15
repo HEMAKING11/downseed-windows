@@ -253,7 +253,9 @@ public sealed class BrowseScreenView : UserControl
                 CornerRadius = new CornerRadius(6),
                 Style = (Style)Application.Current.Resources["QuietButton"],
             };
-            AutomationProperties.SetName(more, _text["browse.more"] + " · " + row.Title);
+            // Section first, then the action: "الأفلام · المزيد" is how a person says it, and the other order made the
+            // button announce itself before it said what it was for.
+            AutomationProperties.SetName(more, row.Title + " · " + _text["browse.more"]);
             var target = row.MoreUrl;
             more.Click += (_, _) => AddressOpened?.Invoke(this, target);
             head.Children.Add(more);
