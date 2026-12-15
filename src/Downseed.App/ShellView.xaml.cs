@@ -6136,7 +6136,9 @@ public sealed partial class ShellView : UserControl
         // «بيفحص الرابط…» and no seconds at all, and a counter that exists in the code and is never drawn is the defect
         // this app has already paid for once.
         {
-            var scanUrl = "https://myseed.tv/main/";
+            // The slow path exists for this frame and only for it: a local server answers in milliseconds, so a scan
+            // would finish before the first second and the counter would never be on the screen to photograph.
+            var scanUrl = "https://myseed.tv/slow/";
             SetLink(scanUrl);
             ShowPage("downloads");
             await Task.Delay(300);

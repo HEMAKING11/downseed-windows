@@ -18,6 +18,7 @@ nothing here is invented and nothing here is on the internet.
 import argparse
 import os
 import ssl
+import time
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote
@@ -124,6 +125,13 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         bare = self.path.split("?")[0]
+        # A page that takes its time, for the one thing a still cannot prove on a fast local server: that the scan line
+        # counts while a scan is running. Without it a scan finishes inside the first second and the counter is never
+        # on the screen long enough to photograph, which is a measurement that cannot come out true.
+        if bare.startswith("/slow/"):
+            time.sleep(4)
+            self._answer({"/": "feed-main-2026-12-14.html"}, "text/html; charset=utf-8")
+            return
         if bare.startswith(MEDIA_PREFIX):
             self._media(bare)
             return
