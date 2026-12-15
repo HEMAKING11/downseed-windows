@@ -22,14 +22,14 @@ jobs:
       - name: Publish app (self-contained)
         run: dotnet publish src/Downseed.App/Downseed.App.csproj -c Release -r win-x64 -p:Platform=x64 -o publish --nologo
 
-      - name: Back and dead buttons pass
+      - name: Escape pass
         shell: pwsh
         run: |
-          powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File tests\Downseed.Usability\tour22.ps1 -PublishDir publish -OutDir tour22-out
+          powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File tests\Downseed.Usability\tour23.ps1 -PublishDir publish -OutDir tour23-out
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: downseed-tour22
-          path: tour22-out/**
+          name: downseed-tour23
+          path: tour23-out/**
           if-no-files-found: warn
