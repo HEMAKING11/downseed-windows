@@ -1,4 +1,5 @@
 using SixLabors.ImageSharp;
+using SixLabors.ImageSharp.Processing;
 
 namespace Downseed.App;
 
@@ -149,6 +150,14 @@ public static class PosterLoader
             try
             {
                 using var image = Image.Load(bytes);
+                // A poster is drawn at 174 logical pixels at most (Look.CardWidth), which is 348 device pixels on the
+                // largest display this app is aimed at; anything wider is detail no screen here can show. The site's
+                // pictures arrive several times that, and the first measurement of this line (2026-12-15) counted
+                // 303.9 MB of png for 821 pictures and 40.7 s of decode inside a 16.1 s window: that is the twenty
+                // seconds the app stayed busy after opening. Resizing here pays for one picture instead of for every
+                // pixel of it, and the bytes handed to the BitmapImage are then small enough to decode in a frame.
+                const int MaxPosterWidth = 320;
+                if (image.Width > MaxPosterWidth) image.Mutate(x => x.Resize(MaxPosterWidth, 0));
                 using var output = new MemoryStream();
                 await image.SaveAsPngAsync(output).ConfigureAwait(false);
                 png = output.ToArray();

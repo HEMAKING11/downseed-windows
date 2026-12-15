@@ -676,12 +676,15 @@ public sealed partial class ShellView : UserControl
         // A header's numbers are read from its rows on the same paint that writes a row's words, so the two cannot
         // disagree about how far the group has got.
         foreach (var group in _groups) group.Refresh();
-        for (var i = 0; i < _rows.Count; i++)
+        // Only the rows the list has actually built. This walked every row in the list and asked the ListView for each
+        // one's container - O(all rows) on every paint - and every realized row asks for a paint as it scrolls in, so a
+        // scroll of a hundred and forty-six rows paid a hundred and forty-six lookups per frame. Measured by QA
+        // 2026-12-15: the cost of one scroll notch grew with the number of rows, not with what was in them.
+        foreach (var container in RealizedRows())
         {
-            if (RowsList.ContainerFromItem(_rows[i]) is not ListViewItem container) continue;
+            if (container.Content is not DownloadRowVm vm) continue;
             if (container.ContentTemplateRoot is not Border border || border.Child is not Grid grid) continue;
             if (grid.ColumnDefinitions.Count < 10) continue;
-            var vm = _rows[i];
             var paused = vm.Row.State is DownloadState.Paused or DownloadState.Pausing;
             // A row that is moving bytes is a row asking him to wait: it never claims he already has it. The
             // word belongs to a row that is not moving and whose page really is on disk.
@@ -715,6 +718,26 @@ public sealed partial class ShellView : UserControl
             text.Visibility = text.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             AutomationProperties.SetName(text, have is not null ? _text["series.have"] + " · " + have.Title : vm.StateWord);
             ToolTipService.SetToolTip(text, have is not null ? have.Path : vm.StateWord);
+        }
+    }
+
+    /// <summary>
+    /// The row containers the list has built, and only those. A grouped ListView nests them inside a group element, so
+    /// the walk goes through the panel tree rather than assuming one level.
+    /// </summary>
+    private IEnumerable<ListViewItem> RealizedRows()
+    {
+        if (RowsList.ItemsPanelRoot is not Panel panel) yield break;
+        foreach (var row in RealizedIn(panel)) yield return row;
+    }
+
+    private static IEnumerable<ListViewItem> RealizedIn(Panel panel)
+    {
+        foreach (var child in panel.Children)
+        {
+            if (child is ListViewItem row) yield return row;
+            else if (child is Panel nested)
+                foreach (var inner in RealizedIn(nested)) yield return inner;
         }
     }
 
