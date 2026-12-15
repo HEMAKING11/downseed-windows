@@ -295,6 +295,10 @@ def check_colour(root):
         # boundary and it is measured here; the fill is measured only when nothing rims it. Measuring the fill anyway
         # would push the fill lighter than the label allows, which is the failure this gate exists to catch.
         edge = pal.get("AccentRim", pal["Accent"])
+        # Say which element was measured. A green run that silently measured something other than the fill reads, to the
+        # next person, as a fill that passed at a number it does not have.
+        print("   K1 contrast: accent boundary measured on %s %s (the rim), fill %s is the label's ground only"
+              % ("AccentRim" if "AccentRim" in pal else "Accent", edge, pal["Accent"]))
         for bg in ("Surface", "AppBackground"):
             if bg in pal and contrast(edge, pal[bg]) < UI:
                 fail("K1 contrast", "src/Downseed.App/App.xaml",
