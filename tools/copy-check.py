@@ -88,6 +88,28 @@ def long_words(value):
     return found
 
 
+# A preposition glued to the word after it: «منغير» instead of «من غير». The length rule above cannot see this - a
+# glued pair is short - so this reads the shape instead: a word that begins with a preposition and whose remainder is
+# a word the copy already uses on its own. A real word that happens to start with those letters is not reported
+# unless its tail is a word by itself, which is what makes this safe to run on every sentence.
+GLUE = ("من", "على", "في", "الى", "إلى", "عن", "مع")
+
+
+def glued_words(value, known):
+    found = []
+    for word in words(value):
+        bare = word.strip(".,:;!?()[]«»\"'\u060C\u061B")
+        if not ARABIC_LETTERS.match(bare) or len(bare) < 5:
+            continue
+        for prefix in GLUE:
+            if bare.startswith(prefix):
+                rest = bare[len(prefix):]
+                if len(rest) >= 3 and rest in known:
+                    found.append((bare, prefix, rest))
+                    break
+    return found
+
+
 def excused():
     try:
         held = set()
@@ -141,6 +163,23 @@ def main():
         print("%s: %s" % (key, "; ".join(problems)))
         print("    %s" % value)
     excused_pairs = excused()
+    # A word the copy uses anywhere is a word: the catalogue and the engine's own Arabic table both count, because a
+    # fallback sentence is still a sentence a person can read.
+    known = set()
+    for _key, _value in sentences():
+        known |= set(re.findall(r"[\u0600-\u06FF]+", _value))
+    engine_table = os.path.join(ROOT, "src", "Downseed.Engine", "Arabic.cs")
+    try:
+        known |= set(re.findall(r"[\u0600-\u06FF]+", open(engine_table, encoding="utf-8").read()))
+    except OSError:
+        pass
+    for key, value in sentences():
+        for word, prefix, rest in glued_words(value, known):
+            if (key, word) in excused_pairs:
+                continue
+            bad += 1
+            print("%s: «%s» is «%s» and «%s» with no space between them - fix it, or write it in "
+                  "tools/copy-long-words.txt with the reason" % (key, word, prefix, rest))
     for key, value in sentences():
         for word in long_words(value):
             if (key, word) in excused_pairs:
