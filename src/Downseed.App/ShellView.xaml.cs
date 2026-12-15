@@ -5287,6 +5287,7 @@ public sealed partial class ShellView : UserControl
                          + " changed=" + (after is not null && before.Length > 0 && (after.Rows.Count == 0 || after.Rows[0].Title != before))
                          + Environment.NewLine);
                 await CaptureAsync(Path.Combine(dir, "14c-chips-after.png"));
+                Diag.Log("shots: " + homeView.DescribeStripWidths());
             }
         }
         catch (Exception ex)

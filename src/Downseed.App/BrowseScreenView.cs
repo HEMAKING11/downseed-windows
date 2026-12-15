@@ -1,4 +1,4 @@
-﻿using Downseed.Copy;
+using Downseed.Copy;
 using Downseed.Core;
 using Downseed.Site;
 using Microsoft.UI.Xaml;
@@ -36,6 +36,8 @@ public sealed class BrowseScreenView : UserControl
     // they say, so the feed's own rendering stays one function.
     private UIElement? _header;
     private StackPanel? _body;
+    /// <summary>Every chip strip the last paint built, so the harness can measure them instead of guessing.</summary>
+    private readonly List<(string Row, Grid Host, ScrollViewer Scroll, StackPanel Strip)> _strips = new();
     private readonly ScrollViewer _scroll = new();
     private readonly Button _more = new() { Visibility = Visibility.Collapsed };
     private readonly Button _back = new();
@@ -120,6 +122,7 @@ public sealed class BrowseScreenView : UserControl
     /// <summary>Paints the pane. One function, so a state cannot be half drawn.</summary>
     private void Render()
     {
+        _strips.Clear();
         _title.Text = _pane.Title.Length > 0
             ? _pane.Title
             : FallbackTitle.Length > 0 ? FallbackTitle : _text["browse.title"];
@@ -449,9 +452,29 @@ public sealed class BrowseScreenView : UserControl
         // the content area. A Grid clips its child to its own bounds by construction, so the strip cannot escape it.
         var host = new Grid { HorizontalAlignment = HorizontalAlignment.Stretch };
         host.Children.Add(sideways);
+        _strips.Add((row.Title, host, sideways, strip));
         return host;
     }
 
+
+    /// <summary>
+    /// The three widths that decide whether a chip strip is cut: the page's viewport, the strip's own container, and
+    /// the strip itself. A strip wider than its container is a strip the container is not holding, whatever the
+    /// layout was meant to do - and a log line answers that in one run instead of a third guess.
+    /// </summary>
+    public string DescribeStripWidths()
+    {
+        if (_strips.Count == 0) return "chips: no strip on this page";
+        var parts = new List<string> { "chips: viewport=" + _scroll.ActualWidth.ToString("0") };
+        foreach (var (title, host, scroll, strip) in _strips)
+        {
+            parts.Add(title + " host=" + host.ActualWidth.ToString("0")
+                      + " scroll=" + scroll.ActualWidth.ToString("0")
+                      + " strip=" + strip.ActualWidth.ToString("0")
+                      + "/" + strip.DesiredSize.Width.ToString("0"));
+        }
+        return string.Join(" | ", parts);
+    }
 
     /// <summary>
     /// Brings one row into view. A frame captured at the top of a long feed shows the rows above the one that was
