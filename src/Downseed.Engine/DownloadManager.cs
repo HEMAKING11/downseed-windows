@@ -1,4 +1,4 @@
-﻿using System.Collections.Concurrent;
+using System.Collections.Concurrent;
 using System.Security.Cryptography;
 
 namespace Downseed.Engine;
@@ -625,8 +625,8 @@ public sealed class DownloadManager : IDownloadEngine
                     var orphan = job.PartPath;
                     job.PartPath = "";
                     job.Chunks = new List<Chunk>();
-                    job.BytesDone = 0;
-                    job.RecordedBytes = 0;
+                    job.ForgetBytes();
+                    Diag(job, "bytes-given-up", "the recorded part belongs to another row's file");
                     // And the old file goes with it: a part nothing owns is a file that would sit in his folder
                     // for ever, holding the space of a download that will never continue.
                     TryDelete(orphan);
@@ -698,8 +698,8 @@ public sealed class DownloadManager : IDownloadEngine
         job.PartDurable = r.Durable;
         if (!r.Durable)
         {
-            job.RecordedBytes = 0;
-            job.BytesDone = 0;
+            job.ForgetBytes();
+            Diag(job, "bytes-given-up", "the record was not flushed to the disk, so its bytes are not trusted");
             job.Chunks = new List<Chunk>();
             job.LastGoneUrl = "";
             job.LastGoneStatus = 0;
@@ -2239,10 +2239,10 @@ public sealed class DownloadManager : IDownloadEngine
                 // than discover it when the progress jumps back. A row that is continuing does not need it.
                 job.SetNote("single_no_resume");
                 job.NoteWhy = "the server does not support resuming this file";
-                job.BytesDone = 0;
                 // The part is about to be written from byte zero, so what the record remembered is no longer on the
                 // disk. Dropping the number here, and only here on this path, is what keeps it from outliving the bytes.
-                job.RecordedBytes = 0;
+                job.ForgetBytes();
+                Diag(job, "bytes-given-up", "the server does not support resuming, so the part starts from zero");
             }
             job.LastModified = probe.LastModified;
             Notify(job);
@@ -2264,8 +2264,8 @@ public sealed class DownloadManager : IDownloadEngine
         job.SizeKnown = true;
         job.TotalEstimated = false;
         job.Chunks = ChunkPlan.Plan(total!.Value, job.Connections);
-        job.BytesDone = 0;
-        job.RecordedBytes = 0;   // a fresh preallocated part: the bytes the record remembered are gone with it
+        job.ForgetBytes();   // a fresh preallocated part: the bytes the record remembered are gone with it
+        Diag(job, "bytes-given-up", "a fresh segmented part: the old bytes are gone with it");
         if (job.PartPath.Length == 0) job.PartPath = PartFileName(job);
         return OpenPart(job, truncate: true, length: total.Value);
     }
@@ -2293,10 +2293,10 @@ public sealed class DownloadManager : IDownloadEngine
     private void DiscardChunks(Job job)
     {
         job.Chunks = new List<Chunk>();
-        job.BytesDone = 0;
         // Called only where the bytes themselves are being given up on - a part that belongs to a version the
         // server no longer has, or a person asking to start over. The record's number goes with them.
-        job.RecordedBytes = 0;
+        job.ForgetBytes();
+        Diag(job, "bytes-given-up", "the part is being discarded");
         job.ChunkHashes.Clear();
     }
 
@@ -2670,8 +2670,8 @@ public sealed class DownloadManager : IDownloadEngine
         {
             // The file moved under the row: this is the whole body of a different file, not the rest of the old
             // one. The part starts again from zero, and the sentence names why the progress went back.
-            job.BytesDone = 0;
-            job.RecordedBytes = 0;
+            job.ForgetBytes();
+            Diag(job, "bytes-given-up", "the file changed on the server: a whole body replaced the part");
             startAt = 0;
             part.SetLength(0);
             // Its own code, not range_lost: that sentence promises the bytes are kept, and this path has just

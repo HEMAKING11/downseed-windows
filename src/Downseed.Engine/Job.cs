@@ -1,4 +1,4 @@
-﻿using System.Security.Cryptography;
+using System.Security.Cryptography;
 using System.Text.Json.Serialization;
 
 namespace Downseed.Engine;
@@ -109,7 +109,44 @@ internal sealed class Job
     public string ContentType { get; set; } = "";
     public JobMode Mode { get; set; } = JobMode.Pending;
     public List<Chunk> Chunks { get; set; } = new();
-    public long BytesDone { get; set; }
+
+    private long _bytesDone;
+    public long BytesDone
+    {
+        get => _bytesDone;
+        set
+        {
+            _bytesDone = value;
+            if (value > HighWater) HighWater = value;
+        }
+    }
+
+    /// <summary>
+    /// The most this row has ever had done in its part, and the floor under the number it shows.
+    ///
+    /// A download screen's worst moment is a number that goes backwards on a transfer that is fine. Measured
+    /// 2026-12-15: a row walked 196 MB, 200 MB, then 0% and 2% while the wire carried the file exactly once - the
+    /// plan was being rebuilt and the row took its progress from the new plan instead of from the bytes it already
+    /// had. So the shown number is the high-water mark, and it falls only where the bytes themselves are given up:
+    /// <see cref="ForgetBytes"/>. Every path that throws the part away calls it, so the number cannot outlive the
+    /// bytes it names, and no path that merely re-plans can make the row walk backwards.
+    /// </summary>
+    public long HighWater { get; private set; }
+
+    /// <summary>The number this row shows: what it has done, never less than it had done before a re-plan.</summary>
+    public long BytesShown => IsTerminal ? _bytesDone : Math.Max(_bytesDone, HighWater);
+
+    /// <summary>
+    /// Gives up the bytes this row claims, for the one kind of path that really does: the part is deleted, cut
+    /// short, or started again from zero. The record's number goes with them, because a record that outlives its
+    /// part promises a continuation from a file that is not there.
+    /// </summary>
+    public void ForgetBytes()
+    {
+        _bytesDone = 0;
+        HighWater = 0;
+        RecordedBytes = 0;
+    }
     /// <summary>
     /// How far this download is known to have got, as the queue record remembers it. Separate from
     /// <see cref="BytesDone"/> on purpose: the record is the only memory of where a download got to, and a row
@@ -504,11 +541,11 @@ internal sealed class Job
             retryInSeconds = leftSeconds <= 0 ? 0 : (int)Math.Ceiling(leftSeconds);
         }
 
-        double progress = Total is > 0 ? Math.Clamp((double)BytesDone / Total.Value, 0, 1) : double.NaN;
+        double progress = Total is > 0 ? Math.Clamp((double)BytesShown / Total.Value, 0, 1) : double.NaN;
         TimeSpan? eta = null;
         if (State == DownloadState.Running && Speed > 0 && Total is > 0)
         {
-            long left = Math.Max(0, Total.Value - BytesDone);
+            long left = Math.Max(0, Total.Value - BytesShown);
             eta = TimeSpan.FromSeconds(left / Speed);
         }
 
@@ -520,7 +557,7 @@ internal sealed class Job
             State = State,
             StatusKey = StatusKey,
             TotalBytes = Total ?? 0,
-            BytesDone = BytesDone,
+            BytesDone = BytesShown,
             BytesFromServer = BytesFromServer,
             SizeKnown = SizeKnown && Total is not null,
             BytesPerSecond = State == DownloadState.Running ? Speed : 0,
