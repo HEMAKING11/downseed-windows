@@ -83,6 +83,12 @@
            bar looked like it hung in the air; #353A44 is the value that reads as a track. -->
       <SolidColorBrush x:Key="TrackEmpty" Color="#353A44" />
       <SolidColorBrush x:Key="TrackFill" Color="#353A44" />
+      <!-- The one progress fill. A row and a group draw the same bar, and the colour it fills with is chosen once,
+           here, so a third place cannot decide on a slightly different red. -->
+      <Style x:Key="ProgressFill" TargetType="Border">
+        <Setter Property="Background" Value="{StaticResource Accent}" />
+        <Setter Property="CornerRadius" Value="2" />
+      </Style>
 
       <Style TargetType="TextBlock">
         <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI" />

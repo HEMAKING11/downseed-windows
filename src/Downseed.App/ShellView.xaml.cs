@@ -31,6 +31,9 @@ public sealed partial class ShellView : UserControl
     private readonly ISiteClient _site = new SiteClient();
     private readonly ISeriesClient _series = new SeriesClient();
     private readonly ObservableCollection<DownloadRowVm> _rows = new();
+    // What the list is bound to: one entry per group, each carrying its members.
+    private readonly ObservableCollection<GroupHeaderVm> _groups = new();
+    private readonly CollectionViewSource _groupView = new();
 
     /// <summary>
     /// The row the press made, while the app is still finding the file. It is the window's own until an engine row takes
@@ -112,10 +115,17 @@ public sealed partial class ShellView : UserControl
         Root.Loaded += (_, _) => SizeWindow();
         RememberWindowSize();
 
-        RowsList.ItemsSource = _rows;
+        // The list is fed by groups, not by rows: a series is one card with one control and a film is a card of one,
+        // and the members keep their own rows under it. The grouping rule is Core's, tested there; this only says how
+        // the list is arranged.
+        _groupView.Source = _groups;
+        _groupView.IsSourceGrouped = true;
+        _groupView.ItemsPath = new PropertyPath("Members");
+        RowsList.ItemsSource = _groupView.View;
         RowsList.ContainerContentChanging += RowsList_ContainerContentChanging;
         _rows.CollectionChanged += (_, _) =>
         {
+            RebuildGroups();
             RefreshEmptyState();
             UpdateSidebarStats();
             UpdateLinkBarVisibility();
@@ -482,8 +492,31 @@ public sealed partial class ShellView : UserControl
         });
     }
 
+    /// <summary>
+    /// Rebuilds the groups from the rows, keeping the list's own order rule: a group takes the position of its first
+    /// member, so a series does not jump to the top when its second episode starts.
+    /// </summary>
+    private void RebuildGroups()
+    {
+        _groups.Clear();
+        foreach (var group in QueueGrouping.Of(_rows)) _groups.Add(new GroupHeaderVm(group, _text));
+    }
+
+    /// <summary>The one control a group carries: it acts on every member of that group and nothing else.</summary>
+    private async void GroupControl_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement element || element.DataContext is not GroupHeaderVm header) return;
+        var action = header.ControlAction;
+        // Copied first: each press changes the rows, and a group's member list is rebuilt from them.
+        foreach (var member in header.Members.ToList()) await RunActionAsync(member, action);
+        RebuildGroups();
+    }
+
     private void PaintRowWords()
     {
+        // A header's numbers are read from its rows on the same paint that writes a row's words, so the two cannot
+        // disagree about how far the group has got.
+        foreach (var group in _groups) group.Refresh();
         for (var i = 0; i < _rows.Count; i++)
         {
             if (RowsList.ContainerFromItem(_rows[i]) is not ListViewItem container) continue;

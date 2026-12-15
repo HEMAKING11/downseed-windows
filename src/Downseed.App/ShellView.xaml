@@ -224,6 +224,45 @@
                   <Setter Property="AutomationProperties.Name" Value="{Binding RowAccessibleName}" />
                 </Style>
               </ListView.ItemContainerStyle>
+              <!-- One header per group: its title, its byte-weighted line, a 3px bar and the one control that acts on
+                   the whole group. The members keep their own rows under it, with their own state words. -->
+              <ListView.GroupStyle>
+                <GroupStyle>
+                  <GroupStyle.HeaderTemplate>
+                    <DataTemplate>
+                      <StackPanel Margin="0,8,0,4" Spacing="4">
+                        <Grid ColumnSpacing="12">
+                          <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                          </Grid.ColumnDefinitions>
+                          <StackPanel Spacing="2" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding Title}" FontSize="13" LineHeight="18" FontWeight="SemiBold"
+                                       Foreground="{StaticResource TextPrimary}" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{Binding LineText}" FontSize="11" LineHeight="16"
+                                       Foreground="{StaticResource TextMuted}" TextTrimming="CharacterEllipsis" />
+                          </StackPanel>
+                          <Button Grid.Column="1" Content="{Binding ControlText}" Height="28" Padding="12,0" CornerRadius="6"
+                                  Style="{StaticResource QuietButton}" VerticalAlignment="Center" Click="GroupControl_Click"
+                                  AutomationProperties.Name="{Binding ControlText}" />
+                        </Grid>
+                        <!-- The same bar the rows draw, not the ProgressBar control: one progress family on the
+                             screen, and the group's reading is the same object as a row's reading. -->
+                        <Grid Height="3" Visibility="{Binding BarVisibility}">
+                          <Border Background="{StaticResource TrackFill}" CornerRadius="2" />
+                          <Grid>
+                            <Grid.ColumnDefinitions>
+                              <ColumnDefinition Width="{Binding BarFraction, Converter={StaticResource BarLength}}" />
+                              <ColumnDefinition Width="{Binding BarFraction, Converter={StaticResource BarLengthRest}}" />
+                            </Grid.ColumnDefinitions>
+                            <Border Style="{StaticResource ProgressFill}" />
+                          </Grid>
+                        </Grid>
+                      </StackPanel>
+                    </DataTemplate>
+                  </GroupStyle.HeaderTemplate>
+                </GroupStyle>
+              </ListView.GroupStyle>
               <ListView.ItemTemplate>
                 <DataTemplate x:DataType="core:DownloadRowVm">
                   <!-- One line, 28px, fixed columns: a queue is text, and twenty of these fit where six cards did. -->
@@ -294,7 +333,7 @@
                           <ColumnDefinition Width="{x:Bind BarFraction, Mode=OneWay, Converter={StaticResource BarLength}}" />
                           <ColumnDefinition Width="{x:Bind BarFraction, Mode=OneWay, Converter={StaticResource BarLengthRest}}" />
                         </Grid.ColumnDefinitions>
-                        <Border Grid.Column="0" Background="{StaticResource Accent}" CornerRadius="2" />
+                        <Border Grid.Column="0" Style="{StaticResource ProgressFill}" />
                       </Grid>
                     </Grid>
 
