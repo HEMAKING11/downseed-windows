@@ -1,4 +1,4 @@
-namespace Downseed.App;
+﻿namespace Downseed.App;
 
 /// <summary>One line per step of a headless run, so a runner that shows no window still leaves a trail.</summary>
 internal static class Diag
@@ -28,15 +28,41 @@ internal static class Diag
         return Path.Combine(Path.GetTempPath(), "downseed-shot.log");
     }
 
+    // A log that grows without a ceiling is a file that fills a disk on a machine left running for a month. Four
+    // megabytes is far more than any session writes, so a rotation means something has gone wrong and is worth
+    // keeping: the live file starts empty and the one before it stays beside it as .1, one file, not a pile.
+    private const long MaxBytes = 4L * 1024 * 1024;
+    private static int _writes;
+
     public static void Log(string message)
     {
         try
         {
-            lock (Gate) File.AppendAllText(LogPath, DateTimeOffset.Now.ToString("HH:mm:ss.fff") + " " + message + Environment.NewLine);
+            lock (Gate)
+            {
+                // The size is only asked for every so often: a stat on every line is a cost paid on the download
+                // path for a check that matters once in thousands of lines.
+                if (++_writes % 200 == 0) Rotate();
+                File.AppendAllText(LogPath, DateTimeOffset.Now.ToString("HH:mm:ss.fff") + " " + message + Environment.NewLine);
+            }
         }
         catch
         {
             // A log that cannot be written must never be the reason the app stops.
+        }
+    }
+
+    private static void Rotate()
+    {
+        try
+        {
+            var live = new FileInfo(LogPath);
+            if (!live.Exists || live.Length < MaxBytes) return;
+            File.Move(LogPath, LogPath + ".1", overwrite: true);
+        }
+        catch
+        {
+            // A rotation that cannot happen leaves the log growing, which is better than an app that stops.
         }
     }
 }

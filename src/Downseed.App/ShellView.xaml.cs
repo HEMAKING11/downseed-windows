@@ -25,6 +25,8 @@ public sealed partial class ShellView : UserControl
     private Text _text;
     private AppSettings _saved = SettingsStore.Load();
     private bool _dialogOpen;
+    // What could not be said while a dialog was open, in the order it arrived.
+    private readonly Queue<(string Message, string? Title, string? Url)> _queuedMessages = new();
     private readonly IDownloadEngine _engine;
     private readonly ISiteClient _site = new SiteClient();
     private readonly ISeriesClient _series = new SeriesClient();
@@ -827,6 +829,14 @@ public sealed partial class ShellView : UserControl
         NavDownloads.BorderThickness = new Thickness(downloads ? 2 : 0, 0, 0, 0);
         NavLibrary.BorderThickness = new Thickness(files ? 2 : 0, 0, 0, 0);
         NavSettings.BorderThickness = new Thickness(settings ? 2 : 0, 0, 0, 0);
+
+        // The downloads screen is the one screen whose first move is typing, so the cursor starts in the field when
+        // there is nothing in it. Landing on a screen with a dead button and no cursor made the app look like it was
+        // waiting for something the person could not see.
+        if (downloads && LinkBox.Text.Trim().Length == 0 && LinkBox.IsEnabled)
+        {
+            LinkBox.Focus(FocusState.Programmatic);
+        }
     }
 
     private void NavDownloads_Click(object sender, RoutedEventArgs e) => ShowPage("downloads");
@@ -1281,6 +1291,10 @@ public sealed partial class ShellView : UserControl
 
     private async void ScanButton_Click(object sender, RoutedEventArgs e)
     {
+        // The note under the folder line belongs to the press that wrote it. It used to stay on screen for the rest of
+        // the session, so a "not enough space" sentence sat under a folder line after a download that went through
+        // fine, and the screen was saying two things at once.
+        ClearBatchNote();
         var url = LinkValue();
         if (url.Length == 0 || _scanning) return;
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || (uri.Scheme != "http" && uri.Scheme != "https"))
@@ -1621,12 +1635,19 @@ public sealed partial class ShellView : UserControl
     /// and counts the seconds. The dialog only opens once the episodes are in, so a sentence inside it
     /// explains a wait nobody can see.
     /// </summary>
+    /// <summary>The one way the batch note goes away: the next press, and the next batch.</summary>
+    private void ClearBatchNote()
+    {
+        if (BatchNote.Text.Length == 0 && BatchNote.Visibility == Visibility.Collapsed) return;
+        BatchNote.Text = "";
+        BatchNote.Visibility = Visibility.Collapsed;
+    }
+
     private void BeginScanWait()
     {
         _scanSeconds = 0;
         // The last batch's note is about the last batch: it goes when the next one starts.
-        BatchNote.Text = "";
-        BatchNote.Visibility = Visibility.Collapsed;
+        ClearBatchNote();
         ScanStatus.Text = string.Format(_text["series.fetching"], _scanSeconds);
         ScanStatus.Visibility = Visibility.Visible;
         _scanTicker ??= new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
@@ -2569,7 +2590,15 @@ public sealed partial class ShellView : UserControl
 
     private async Task ShowMessageAsync(string message, string? title = null, string? openUrl = null)
     {
-        if (_dialogOpen) return;
+        // A message that arrives while a dialog is open used to be dropped on the floor: the person pressed something,
+        // the app had an answer for it, and the answer was never said. It waits its turn now and is said when the
+        // dialog in front of it closes.
+        if (_dialogOpen)
+        {
+            if (_queuedMessages.Count < 4) _queuedMessages.Enqueue((message, title, openUrl));
+            else Diag.Log("message dropped: four already waiting behind a dialog");
+            return;
+        }
         var dialog = new ContentDialog
         {
             XamlRoot = Root.XamlRoot,
@@ -2592,6 +2621,11 @@ public sealed partial class ShellView : UserControl
         finally
         {
             _dialogOpen = false;
+        }
+        if (_queuedMessages.Count > 0)
+        {
+            var next = _queuedMessages.Dequeue();
+            await ShowMessageAsync(next.Message, next.Title, next.Url);
         }
     }
 
@@ -3414,6 +3448,23 @@ public sealed partial class ShellView : UserControl
     }
 
     private async Task RunActionAsync(DownloadRowVm vm, string action)
+    {
+        // A press that throws is the quietest failure in the app: the click handler is async void, so the exception
+        // leaves the row looking alive and the person presses again and again. It is caught here, written to the log
+        // with the action's name, and the row is put back the way it was so the next press is not a second attempt at
+        // a half-done action.
+        try
+        {
+            await RunActionCoreAsync(vm, action);
+        }
+        catch (Exception ex)
+        {
+            Diag.Log("row action failed action=" + action + " " + ex.GetType().Name + " " + ex.Message);
+            QueuePaint();
+        }
+    }
+
+    private async Task RunActionCoreAsync(DownloadRowVm vm, string action)
     {
         switch (action)
         {

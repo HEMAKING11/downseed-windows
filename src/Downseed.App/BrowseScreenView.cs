@@ -159,7 +159,33 @@ public sealed class BrowseScreenView : UserControl
         if (chips is not null) block.Children.Add(chips);
 
         var track = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
-        foreach (var card in row.Rows) track.Children.Add(Card(card));
+        var cards = row.Rows.Select(Card).ToList();
+        for (var i = 0; i < cards.Count; i++)
+        {
+            var card = cards[i];
+            var at = i;
+            // A row of cards is one stop, like a row of chips: measured 2026-12-15, a row of twenty-four cards was
+            // twenty-four tab stops, so a keyboard user pressed Tab forty times to walk one screen. The arrows move
+            // inside the row, Enter opens the card the keyboard is on (the button does that by itself), and up and
+            // down are left alone so they carry the keyboard out of the row.
+            card.IsTabStop = i == 0;
+            card.KeyDown += (_, e) =>
+            {
+                var key = ChipNav.KeyOf(
+                    left: e.Key == Windows.System.VirtualKey.Left,
+                    right: e.Key == Windows.System.VirtualKey.Right,
+                    home: e.Key == Windows.System.VirtualKey.Home,
+                    end: e.Key == Windows.System.VirtualKey.End);
+                if (key == ChipKey.None) return;
+                e.Handled = true;
+                var to = ChipNav.Move(at, cards.Count, key);
+                if (to < 0 || to == at) return;
+                card.IsTabStop = false;
+                cards[to].IsTabStop = true;
+                cards[to].Focus(FocusState.Keyboard);
+            };
+            track.Children.Add(card);
+        }
         var sideways = new ScrollViewer
         {
             Content = track,

@@ -3512,7 +3512,13 @@ public sealed class DownloadManager : IDownloadEngine
                         ? "refused_pasted"
                         : job.LastRefusalCode > 0 ? "refused_expired" : "refused";
             else
-                finalCode = string.IsNullOrEmpty(job.PageUrl) ? "refused_pasted" : "no_file";
+                // Not every failure that reaches here carries a status. A 400, a 401, a 403, a connection that died
+                // mid-answer: none of those means the file is missing, and the old line said "there is no file at this
+                // link" for all of them, which sends the person looking for a wrong thing. The exception's own code is
+                // used when it has one - a page that carries no link is still a no_file - and a refusal otherwise.
+                finalCode = string.IsNullOrEmpty(job.PageUrl)
+                    ? "refused_pasted"
+                    : e.Code is { Length: > 0 } ? e.Code : "refused";
             job.SetNote(finalCode, Arabic.Say(finalCode, ("code", e.Why)));
             job.NoteWhy = e.Why;
             job.WaitingOn = Ladder.Link;
