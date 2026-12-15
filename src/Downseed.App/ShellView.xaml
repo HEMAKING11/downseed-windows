@@ -206,7 +206,7 @@
                 <SolidColorBrush x:Key="SystemControlHighlightAccentBrush" Color="{StaticResource AccentRimColor}" />
               </TextBox.Resources>
             </TextBox>
-            <Button x:Name="PasteButton" AutomationProperties.Name="لصق من الحافظة" Grid.Column="1" Height="38" MinWidth="44" CornerRadius="8" Style="{StaticResource RowIconButton}"
+            <Button x:Name="PasteButton" AutomationProperties.Name="لصق من الحافظة" AutomationProperties.HelpText="لصق من الحافظة" ToolTipService.ToolTip="لصق من الحافظة" Grid.Column="1" Height="38" MinWidth="44" CornerRadius="8" Style="{StaticResource RowIconButton}"
                     Click="PasteButton_Click">
               <FontIcon Glyph="&#xE77F;" FontSize="14" />
             </Button>

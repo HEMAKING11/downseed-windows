@@ -345,7 +345,11 @@ public sealed class BrowseScreenView : UserControl
                 BorderThickness = new Thickness(0, 0, 0, chosen ? 2 : 0),
                 BorderBrush = (Brush)Application.Current.Resources["Accent"],
             };
-            AutomationProperties.SetName(chip, choice.Label + " · " + row.Title);
+            // The chip is the filter, not the section: a chip inside «احدث الحلقات» that announces the section again says
+            // the same words twice and buries the one word that differs between chips.
+            AutomationProperties.SetName(chip, choice.Label);
+            ToolTipService.SetToolTip(chip, choice.Label);
+            AutomationProperties.SetHelpText(chip, choice.Label);
             // Roving tab stop: exactly one chip of this row is in the tab order, and the arrows move inside it. Before
             // this, a row of thirteen chips was thirteen tab stops and a keyboard user walked every chip of every row
             // before reaching a card.

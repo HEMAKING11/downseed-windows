@@ -3430,6 +3430,7 @@ public sealed partial class ShellView : UserControl
             if (node is not Button button || button.Tag is not string action || action.Length == 0) continue;
             AutomationProperties.SetName(button, vm.PrimaryActionName);
             ToolTipService.SetToolTip(button, vm.PrimaryActionName);
+            AutomationProperties.SetHelpText(button, vm.PrimaryActionName);
         }
         DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => AttachPoster(container, vm));
         // Coalesced through the same queue as every other paint. This used to be one call per realised container, and
