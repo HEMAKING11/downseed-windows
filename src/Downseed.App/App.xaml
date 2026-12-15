@@ -77,6 +77,13 @@
         <GradientStop Color="#C80101" Offset="1" />
       </LinearGradientBrush>
       <SolidColorBrush x:Key="AccentRim" Color="#EF2C2C" />
+      <!-- The focus visuals and the text field's underline. The system accent is blue, and a blue underline under a
+           red app reads as a control from another program. -->
+      <SolidColorBrush x:Key="FocusVisualPrimaryBrush" Color="#EF2C2C" />
+      <SolidColorBrush x:Key="FocusVisualSecondaryBrush" Color="#EF2C2C" />
+      <SolidColorBrush x:Key="TextControlElevationBorderFocusedBrush" Color="#EF2C2C" />
+      <SolidColorBrush x:Key="TextControlFocusBorderBrush" Color="#EF2C2C" />
+      <SolidColorBrush x:Key="ControlElevationBorderFocusedBrush" Color="#EF2C2C" />
       <LinearGradientBrush x:Key="GlassTopEdge" StartPoint="0,0" EndPoint="0,1">
         <GradientStop Color="#2EFFFFFF" Offset="0" />
         <GradientStop Color="#00FFFFFF" Offset="1" />

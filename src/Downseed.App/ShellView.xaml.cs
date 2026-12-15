@@ -1489,8 +1489,12 @@ public sealed partial class ShellView : UserControl
         // A staged scan is pressable with an empty field: the press that starts a download carries the address the
         // scan already read, so the field being empty says nothing about it.
         ScanButton.IsEnabled = !_scanning && (!empty || _pendingScan is not null);
+        // A first-run hint, not permanent chrome: once there is a row in the list the sentence about pasting a link is
+        // talking to someone who has already done it.
         LinkHint.Text = _text["downloads.empty.body"];
-        LinkHint.Visibility = empty && _pendingScan is null ? Visibility.Visible : Visibility.Collapsed;
+        LinkHint.Visibility = empty && _pendingScan is null && _rows.Count == 0
+            ? Visibility.Visible
+            : Visibility.Collapsed;
     }
 
     private void LinkBox_KeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
