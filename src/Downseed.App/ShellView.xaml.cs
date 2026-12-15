@@ -99,6 +99,9 @@ public sealed partial class ShellView : UserControl
         _engine.Diagnostic += Engine_OnDiagnostic;
 
         Root.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler(Root_KeyDown), true);
+        // The field and the press it feeds are kept in step from one place, whatever filled the field: a paste, a
+        // drop, a card, or the person typing.
+        LinkBox.TextChanged += (_, _) => UpdateLinkHint();
         // The page follows the window: below CompactUnder the sidebar keeps its icons and drops its words, so a
         // narrow window is narrow rather than cut off.
         Root.SizeChanged += (_, e) => ApplySidebarWidth(e.NewSize.Width);
@@ -701,6 +704,7 @@ public sealed partial class ShellView : UserControl
         ToolTipService.SetToolTip(BulkClearFinished, _text["bulk.clearFinished"]);
         LinkBox.PlaceholderText = _text["paste.placeholder"];
         SetScanButton(_scanning ? _text["paste.scanning"] : _text["paste.scan"]);
+        UpdateLinkHint();
 
         EmptyTitle.Text = _text["downloads.empty.title"];
         EmptyBody.Text = _text["downloads.empty.body"];
@@ -1230,6 +1234,21 @@ public sealed partial class ShellView : UserControl
 
     // ---- paste and scan -----------------------------------------------------------------------------
 
+    /// <summary>
+    /// The press that reads a link is only pressable when there is a link to read. Measured 2026-12-15: with an empty
+    /// field the button looked alive and pressing it did nothing at all, which reads as a broken app rather than as an
+    /// empty field. The sentence under the field is the empty screen's own line, not a new one.
+    /// </summary>
+    private void UpdateLinkHint()
+    {
+        var empty = LinkBox.Text.Trim().Length == 0;
+        // A staged scan is pressable with an empty field: the press that starts a download carries the address the
+        // scan already read, so the field being empty says nothing about it.
+        ScanButton.IsEnabled = !_scanning && (!empty || _pendingScan is not null);
+        LinkHint.Text = _text["downloads.empty.body"];
+        LinkHint.Visibility = empty && _pendingScan is null ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     private void LinkBox_KeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
     {
         if (e.Key == Windows.System.VirtualKey.Enter) ScanButton_Click(sender, e);
@@ -1514,6 +1533,7 @@ public sealed partial class ShellView : UserControl
     {
         _scanning = scanning;
         ScanButton.IsEnabled = !scanning;
+        UpdateLinkHint();
         LinkBox.IsEnabled = !scanning;
         SetScanButton(scanning ? _text["paste.scanning"] : _text["paste.scan"]);
         if (!scanning && _pendingScan is not null) ShowPending();

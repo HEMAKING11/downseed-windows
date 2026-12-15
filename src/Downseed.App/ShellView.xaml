@@ -172,6 +172,10 @@
 
           <Grid x:Name="LinkBar" Grid.Row="1" Margin="0,16,0,0" ColumnSpacing="8" AllowDrop="True"
                 DragOver="LinkBar_DragOver" Drop="LinkBar_Drop">
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="*" />
               <ColumnDefinition Width="Auto" />
@@ -196,6 +200,12 @@
             <!-- A fetch that takes a minute says so here, beside the button that started it, and counts. -->
             <TextBlock x:Name="ScanStatus" Grid.Column="4" FontSize="11" VerticalAlignment="Center" Margin="4,0,0,0"
                        Foreground="{StaticResource TextSecondary}" Visibility="Collapsed"
+                       AutomationProperties.LiveSetting="Polite" />
+            <!-- One sentence while the field is empty, and the press that needs it is not pressable: the empty
+                 downloads screen already says this line, so the screen that has rows says it too rather than leaving
+                 a live-looking button over an empty field. -->
+            <TextBlock x:Name="LinkHint" Grid.Row="1" Grid.ColumnSpan="5" Margin="0,6,0,0" FontSize="11"
+                       TextWrapping="Wrap" Foreground="{StaticResource TextMuted}" Visibility="Collapsed"
                        AutomationProperties.LiveSetting="Polite" />
           </Grid>
 
