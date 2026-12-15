@@ -292,17 +292,23 @@ try {
             } catch { }
             Start-Sleep -Milliseconds 900
             Start-Sleep -Milliseconds 900
+            Start-Sleep -Milliseconds 700
             $menuNames = New-Object System.Collections.ArrayList
-            foreach ($type in @($CT::MenuItem, $CT::Button)) {
-                $cond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, $type)
-                foreach ($item in $window.FindAll($TS::Descendants, $cond)) {
-                    try { if (-not $item.Current.IsOffscreen -and $item.Current.Name.Length -gt 0) { [void]$menuNames.Add($item.Current.Name) } } catch { }
-                    try {
-                        if ($item.Current.IsOffscreen) { continue }
-                        if ($item.Current.Name -match 'إلغاء|وقّف|ايقاف|مسح|احذف|حذف|شيل|إزالة|Cancel|Remove|Delete') { if (Invoke-Element $item) { $cancelled = $true; Log ('cancel: pressed "' + $item.Current.Name + '" from the context menu'); break } }
-                    } catch { }
-                }
-                if ($cancelled) { break }
+            $cancelItem = $null
+            $condMenu = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, $CT::MenuItem)
+            foreach ($item in $window.FindAll($TS::Descendants, $condMenu)) {
+                try {
+                    if ($item.Current.IsOffscreen) { continue }
+                    $name = $item.Current.Name
+                    if ($name.Length -eq 0) { continue }
+                    [void]$menuNames.Add($name)
+                    # The cancel is the item the shell added for a moving row, and it is called «إلغاء». «وقّف» is a
+                    # stop that continues later and «مسح» refuses on a moving row on purpose, so neither is it.
+                    if ($null -eq $cancelItem -and $name -match '^\s*إلغاء\s*$') { $cancelItem = $item }
+                } catch { }
+            }
+            if ($null -ne $cancelItem) {
+                if (Invoke-Element $cancelItem) { $cancelled = $true; Log 'cancel: pressed the menu item «إلغاء»' }
             }
             $names = @($menuNames | Select-Object -Unique)
             $hasCancel = @($names | Where-Object { $_ -match 'إلغاء|ألغي|الغاء' }).Count -gt 0
@@ -343,7 +349,7 @@ try {
     # must not take the rest of the run with it.
     try {
     Stop-Hard $app; $app = $null
-    Stop-Hard $server
+    if ($null -ne $server) { Stop-Hard $server.Process }
     Reset-AppState
     # One port, held: a cut is only a cut if the same address goes away and comes back.
     $cutPort = 45777
@@ -365,7 +371,7 @@ try {
     $fromServerAtCut = Get-FromServer $appLog
     $cutUrl = $server.Url
     $cutPid = $server.Process.Id
-    Stop-Hard $server; $server = $null
+    if ($null -ne $server) { Stop-Hard $server.Process }; $server = $null
     # A real answer: connect to the host and port and see whether it answers. The last three runs asked with
     # ConnectAsync(Uri), which is for websocket addresses and threw on an http one - so the catch set dead=True
     # every time, on a server that was alive and still sending. Every "the counter kept climbing after the kill"
@@ -432,7 +438,7 @@ try {
     Log ('the cycle run threw: ' + $_)
 } finally {
     Stop-Hard $app
-    Stop-Hard $server
+    if ($null -ne $server) { Stop-Hard $server.Process }
     try { Copy-Item $appLog (Join-Path $OutDir 'cycle-app.log') -Force } catch { }
     Set-Content -Path (Join-Path $OutDir 'download-cycle.txt') -Value $lines -Encoding UTF8
     $doc = @{ startedAt = (Get-Date).ToString('o'); machine = $env:COMPUTERNAME; results = @($results) }
