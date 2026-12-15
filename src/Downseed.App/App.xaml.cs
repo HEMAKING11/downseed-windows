@@ -1,4 +1,4 @@
-﻿using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml;
 
 namespace Downseed.App;
 
@@ -69,6 +69,12 @@ public partial class App : Application
 
     /// <summary>Where the scroll measurement writes its numbers. Empty unless --scroll-perf was passed.</summary>
     public static string? ScrollPerfDir { get; private set; }
+
+    /// <summary>
+    /// Measure the same scroll with the row template stripped to a bare line. The difference between the two runs is
+    /// what the template costs per row per frame, which is the number that decides whether a motion recipe has room.
+    /// </summary>
+    public static bool ScrollPerfBare { get; private set; }
     public static string FilmOneUrl { get; private set; } = "";
     /// <summary>Set from the command line: --probe &lt;url&gt; reads one link as a series and as a page and logs every
     /// step, then exits. It exists so a link that works in a browser and not in the app can be answered in one run
@@ -94,6 +100,11 @@ public partial class App : Application
             if (commandLine[i] == "--scroll-perf" && i + 1 < commandLine.Length)
             {
                 ScrollPerfDir = commandLine[i + 1];
+            }
+            if (commandLine[i] == "--scroll-perf-bare" && i + 1 < commandLine.Length)
+            {
+                ScrollPerfDir = commandLine[i + 1];
+                ScrollPerfBare = true;
             }
             if (commandLine[i] == "--challenge-probe" && i + 1 < commandLine.Length)
             {

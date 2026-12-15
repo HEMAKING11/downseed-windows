@@ -4708,6 +4708,20 @@ public sealed partial class ShellView : UserControl
         SizeWindow();
         SeedStates();
         ShowPage("downloads");
+        if (App.ScrollPerfBare)
+        {
+            // The same list, the same scroll, with the template cut down to one line of text. The gap between this run
+            // and the full one is the template's own cost - per row, per frame - and it is the number that decides how
+            // much room a motion recipe has.
+            // A DataTemplate has no code constructor here, so it comes from markup: one line of text, the same font
+            // size, and nothing else.
+            const string bareMarkup =
+                "<DataTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'>" +
+                "<TextBlock Text='{Binding RowTitle}' FontSize='15' TextTrimming='CharacterEllipsis' Margin='8,6'/>" +
+                "</DataTemplate>";
+            RowsList.ItemTemplate = (DataTemplate)Microsoft.UI.Xaml.Markup.XamlReader.Load(bareMarkup);
+            RowsList.GroupStyle.Clear();
+        }
         await Task.Delay(1500);
 
         // 1. The sentence a finished picker leaves: text set, region marked, event raised.
@@ -5538,9 +5552,11 @@ public sealed partial class ShellView : UserControl
         Root.Width = 1366;
         Root.Height = 768;
 
-        // Sixty rows, real-looking, all the same shape: the measurement is about the list, not about the states.
+        // The row count the budget was measured at: 146 rows in a 512 viewport over a 14088 extent. The count matters
+        // more than the content - a list that is smooth at sixty and sticky at a hundred and fifty is the case a person
+        // actually has - so the measurement uses the number the floor was set with.
         var folder = _settings.Folder;
-        for (var i = 0; i < 60; i++)
+        for (var i = 0; i < 146; i++)
         {
             var mockTotal = 400_000_000L + (i * 7_000_000L);
             var done = mockTotal * (i % 9) / 10;
@@ -5570,7 +5586,8 @@ public sealed partial class ShellView : UserControl
             Note("no scroll viewer inside the list, so there is nothing to measure");
             return;
         }
-        Note("rows=" + _rows.Count + " viewport=" + (int)scroll.ViewportHeight + " extent=" + (int)scroll.ExtentHeight);
+        Note("mode=" + (App.ScrollPerfBare ? "bare-template" : "full-template")
+             + " rows=" + _rows.Count + " viewport=" + (int)scroll.ViewportHeight + " extent=" + (int)scroll.ExtentHeight);
 
         var stamps = new List<double>();
         var last = 0.0;

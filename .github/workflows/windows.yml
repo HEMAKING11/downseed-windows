@@ -510,6 +510,15 @@ jobs:
           if (-not $p.WaitForExit(180000)) { $p.Kill(); Write-Host 'the scroll measurement was killed at 180s' }
           $report = Join-Path $dir 'scroll-perf.txt'
           if (Test-Path $report) { Get-Content $report | Write-Host } else { Write-Host 'scroll perf: no report written' }
+          # The same list, the same scroll, with the row template stripped to one line. The gap between the two runs is
+          # what the template costs per row per frame - the number that decides how much room a motion recipe has.
+          $bare = Join-Path $env:GITHUB_WORKSPACE 'shots\scrollperf-bare'
+          New-Item -ItemType Directory -Force -Path $bare | Out-Null
+          $env:DOWNSEED_DIAG = $bare
+          $p2 = Start-Process -FilePath $exe -ArgumentList @('--scroll-perf-bare', $bare, '--lang', 'ar') -PassThru
+          if (-not $p2.WaitForExit(180000)) { $p2.Kill(); Write-Host 'the bare-template measurement was killed at 180s' }
+          $report2 = Join-Path $bare 'scroll-perf.txt'
+          if (Test-Path $report2) { Get-Content $report2 | Write-Host } else { Write-Host 'scroll perf bare: no report written' }
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -517,6 +526,7 @@ jobs:
           name: scroll-perf
           path: |
             shots/scrollperf/scroll-perf.txt
+            shots/scrollperf-bare/scroll-perf.txt
 
       - name: The grouped downloads list, as a proposal
         # A still for a decision, not a screen: the grouping is not wired, and the notes file says so.
