@@ -949,10 +949,15 @@ public sealed partial class ShellView : UserControl
         SettingsAppliesNote.Text = _text["settings.appliesNext"];
         SettingsConnectionsNote.Text = _text["settings.connectionsNote"];
         FillQualityModeBox();
-        AutomationProperties.SetName(QualityModeBox, _text["settings.qualityMode"]);
-        AutomationProperties.SetName(ConnectionsBox, _text["settings.connections"]);
-        ToolTipService.SetToolTip(QualityModeBox, _text["settings.qualityMode"]);
-        ToolTipService.SetToolTip(ConnectionsBox, _text["settings.connections"]);
+        // Each field takes its name from its own visible label instead of a copy of the words: a name written out a
+        // second time is a name that stops following the label the day the copy changes. No tooltip repeats a label -
+        // a tooltip reaches a screen reader as help text, so the same words twice is the label read twice on every focus.
+        AutomationProperties.SetLabeledBy(FilesBox, SettingsFilesLabel);
+        AutomationProperties.SetLabeledBy(ConnectionsBox, SettingsConnectionsLabel);
+        AutomationProperties.SetLabeledBy(QualityModeBox, SettingsQualityLabel);
+        AutomationProperties.SetLabeledBy(FolderButton, SettingsFolderLabel);
+        NameSpinner(FilesBox, SettingsFilesLabel);
+        NameSpinner(ConnectionsBox, SettingsConnectionsLabel);
         FolderButton.Content = _text["settings.folder.change"];
         AutomationProperties.SetName(NavDownloads, _text["nav.downloads"]);
         AutomationProperties.SetName(NavLibrary, _text["nav.files"]);
@@ -965,12 +970,9 @@ public sealed partial class ShellView : UserControl
         AutomationProperties.SetName(RowsList, _text["downloads.title"]);
         AutomationProperties.SetName(FolderLine, _text["folder.open"]);
         AutomationProperties.SetName(QualityBox, _text["quality.more"]);
-        NameSpinner(FilesBox, _text["settings.filesAtOnce"]);
-        NameSpinner(ConnectionsBox, _text["settings.connections"]);
         // The list follows the page's own direction. It was the one control on the row that did not: its text sat on the
         // left and its chevron on the right while the number beside it hugged the right edge.
         QualityModeBox.FlowDirection = arabic ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
-        AutomationProperties.SetName(FolderButton, _text["settings.folder.change"]);
         // The hover text is the same words as the name; both come from the catalogue, or an English
         // window shows Arabic on hover.
         AutomationProperties.SetName(ArabicButton, _text["a11y.lang.ar"]);
@@ -1172,10 +1174,11 @@ public sealed partial class ShellView : UserControl
     /// it, read out on every focus in an Arabic app. The name is the label and nothing else; the range belongs to the
     /// spinner's value pattern, which is where a screen reader looks for it.
     /// </summary>
-    private static void NameSpinner(NumberBox box, string name)
+    private static void NameSpinner(NumberBox box, TextBlock label)
     {
-        AutomationProperties.SetName(box, name);
+        // The inner text box has no label of its own to follow, so it takes the words of the one the spinner follows.
         box.ApplyTemplate();
+        var name = label.Text;
         foreach (var node in WalkTree(box))
             if (node is TextBox input)
             {
