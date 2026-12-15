@@ -3398,11 +3398,15 @@ public sealed class DownloadManager : IDownloadEngine
         }
 
         job.WaitingOn = Ladder.Retry;
-        job.SetNote(noteCode);
-        job.NoteWhy = why;
         // A site that answers with an empty page is blocking this request, and the answer to a block is not a longer
         // wait: it is a short wait and then the sentence that says what happened, so the person can act.
-        Wait(job, now, RetryLadder.ForReason(noteCode, job.Attempt - 1));
+        var waitFor = RetryLadder.ForReason(noteCode, job.Attempt - 1);
+        // The row says how long it is waiting, and the wait it says is the one the ladder just set: one number, read
+        // once, so the sentence and the clock cannot disagree.
+        job.SetNote(noteCode, Arabic.Say(noteCode,
+            ("countdown", ((long)Math.Round(waitFor.TotalSeconds)).ToString(System.Globalization.CultureInfo.InvariantCulture))));
+        job.NoteWhy = why;
+        Wait(job, now, waitFor);
         return false;
     }
 

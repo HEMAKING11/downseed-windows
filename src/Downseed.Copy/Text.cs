@@ -414,7 +414,7 @@ public sealed partial class Text
         "reason.range_lost" => "السيرفر مش بيكمّل الملف ده من المكان اللي وقفنا عنده، والبايتات محفوظة، والبدء من الأول بيحمّل الملف كله تاني",
         "reason.file_changed" => "الملف اتغير على السيرفر، فبدأنا من الأول",
         "reason.refused" => "الموقع رفض. بنجيب رابط جديد وبنحاول.",
-        "reason.network" => "النت قطع؛ بنحاول تاني لما يرجع",
+        "reason.network" => "مفيش نت. بنحاول تاني لوحدنا {countdown}.",
         "reason.bad_copy_kept" => "الملف اللي نزل مش سليم، بس محفوظ.",
         "reason.bad_copy_lost" => "الملف اللي نزل مش سليم، ومقدرناش نحفظه في {folder}؛ مسحناه، فمفيش حاجة نفحصها",
         "reason.readback_mismatch" => "جزء من الملف اتكتب غلط. بنحمّله تاني.",
@@ -451,7 +451,7 @@ public sealed partial class Text
         "reason.part_delete_failed" => "اتلغى، واللي نزل لسه في {folder} ومقدرناش نمسحه.",
         "reason.mirror_moved" => "سيرفر {from} مش شغال (الملف مش موجود عليه). بنكمّل نفس الملف على {to}.",
         "reason.all_mirrors_tried" => "وقفنا: جرّبنا كل حاجة ومفيش حاجة عندها الملف.",
-        "reason.site_silent" => "الموقع مردّش على طلب التحميل دلوقتي. جرّب تاني بعد شوية.",
+        "reason.site_silent" => "الموقع مردّش. بنحاول تاني {countdown}.",
         "reason.moved" => "الصفحة اتنقلت لعنوان تاني، والرابط القديم مبقاش بيوصّلها. افتح صفحة المسلسل واختار الحلقة من هناك.",
         "reason.not_found" => "الصفحة دي مش موجودة على الموقع. اتأكد من الرابط أو الصقه تاني.",
         "reason.changed" => "الصفحة شكلها اتغير، والنسخة دي مش عارفة تقراه. جرّب تاني، ولو فضلت المشكلة التطبيق محتاج تحديث.",
@@ -571,7 +571,14 @@ public sealed partial class Text
             // One table decides what every value becomes. A placeholder with no rule is not pasted raw: the sentence
             // falls back, because a value nobody converted is how "wait 5400" reached the screen.
             if (!PlaceholderRules.TryGetValue(name, out var rule)) return null;
-            built.Append(rule.Convert(value, arabic));
+            var said = rule.Convert(value, arabic);
+            if (said.Length == 0)
+            {
+                // The placeholder said nothing, so the space in front of it goes with it: «بنحاول تاني {countdown}.»
+                // with no countdown must read «بنحاول تاني.», not «بنحاول تاني .».
+                if (built.Length > 0 && built[^1] == ' ') built.Length--;
+            }
+            else built.Append(said);
             at = end + 1;
         }
         return built.ToString();
@@ -821,7 +828,7 @@ public sealed partial class Text
         "reason.ceiling_connection_dropped" => "The connection dropped before the file finished. What arrived is kept; carry on from where it stopped.",
         "reason.changed_at_end" => "The file changed on the server before it finished. The bytes are the old copy.",
         "reason.changed_at_end_twice" => "The file changed twice, so the app stops instead of downloading it a third time.",
-        "reason.dropped" => "The connection dropped. It retries on its own.",
+        "reason.dropped" => "The connection dropped. It tries again {countdown}.",
         "reason.file_locked" => "Another program is using this file. Close it.",
         "reason.flush_unsupported" => "The file system in this folder cannot guarantee a flush to disk. The file was saved without that guarantee.",
         "reason.folder_unchecked" => "Could not confirm the save folder accepts files. The download is kept.",
@@ -835,9 +842,9 @@ public sealed partial class Text
         "reason.newer_state" => "The queue was saved by a newer version of the app. It was left alone, and this version will not save its own list over it.",
         "reason.no_file" => "There is no file at this link.",
         "reason.quality_gone" => "The page lists no server for that quality, so there is no link to download from it.",
-        "reason.no_link" => "The page carries no download link yet. The app asks it again on its own.",
-        "reason.page_unreadable" => "The page that carries the link could not be read. The app retries on its own.",
-        "reason.site_silent" => "The site did not answer the download request just now. Try again in a while.",
+        "reason.no_link" => "The page has no link yet. It asks again {countdown}.",
+        "reason.page_unreadable" => "The page will not open. It tries again {countdown}.",
+        "reason.site_silent" => "The site did not answer. It tries again {countdown}.",
         "reason.moved" => "The page has moved to another address, and the old link no longer reaches it.",
         "reason.not_found" => "This page is not on the site.",
         "reason.changed" => "The page has changed shape, and this build cannot read it.",
@@ -871,7 +878,7 @@ public sealed partial class Text
         // and there is no filled English one to hand, so the English line says the same thing without the values.
         "reason.needs_the_person" => "Not direct from here; open the link and download it yourself.",
         "reason.refused" => "The site refused the request.",
-        "reason.network" => "The connection dropped.",
+        "reason.network" => "There is no connection. It tries again {countdown}.",
         "reason.bad_copy_kept" => "Stopped: the file that came down is not sound, but it is kept.",
         "reason.bad_copy_lost" => "The file that arrived is not sound, and it could not be kept in {folder}; it was removed, so there is nothing to check.",
         "reason.readback_mismatch" => "The file arrived, but one part of it was written wrong. Try again and it fetches just that part.",
@@ -953,8 +960,10 @@ public static class Fmt
     /// </summary>
     public static string Countdown(string value, bool arabic)
     {
+        // Unknown is empty, not the raw value and not a guess: a sentence that cannot say the wait says only what it
+        // knows - «بنحاول تاني» - rather than printing a stray word after it.
         if (!long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var seconds) || seconds < 0)
-            return value;
+            return "";
         if (!arabic)
             return seconds == 0 ? "now" : seconds == 1 ? "in 1 second" : "in " + seconds + " seconds";
         if (seconds == 0) return "دلوقتي";

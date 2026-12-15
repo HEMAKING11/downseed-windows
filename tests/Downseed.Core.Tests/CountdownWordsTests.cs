@@ -47,9 +47,35 @@ public sealed class CountdownWordsTests
     }
 
     [Fact]
-    public void A_value_that_is_not_a_number_is_left_alone()
+    public void A_value_that_is_not_a_number_says_nothing()
     {
+        // Not the raw value: a sentence that cannot say the wait says only what it knows.
         Assert.Equal("", Fmt.Countdown("", arabic: true));
-        Assert.Equal("soon", Fmt.Countdown("soon", arabic: true));
+        Assert.Equal("", Fmt.Countdown("soon", arabic: true));
+        Assert.Equal("", Fmt.Countdown("-4", arabic: true));
+        Assert.Equal("", Fmt.Countdown("soon", arabic: false));
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("1")]
+    [InlineData("2")]
+    [InlineData("3")]
+    [InlineData("10")]
+    [InlineData("11")]
+    [InlineData("90")]
+    [InlineData("")]
+    [InlineData("soon")]
+    public void The_sentence_reads_whole_with_every_value(string value)
+    {
+        // The shape the row actually uses: the value carries its own «بعد», so the sentence is the same for every
+        // wait - and with no wait at all it must lose the space that was in front of the placeholder.
+        var sentence = "بنحاول تاني {countdown}.";
+        var said = Fmt.Countdown(value, arabic: true);
+        var filled = said.Length == 0 ? "بنحاول تاني." : sentence.Replace("{countdown}", said);
+        Assert.DoesNotContain("  ", filled);
+        Assert.DoesNotContain(" .", filled);
+        Assert.DoesNotContain("{", filled);
+        Assert.StartsWith("بنحاول تاني", filled);
     }
 }
