@@ -1425,37 +1425,68 @@ public sealed class DownloadManager : IDownloadEngine
         }
     }
 
+    /// <summary>
+    /// Takes a row away. A row that is still writing is refused and says so, because removing it would orphan its
+    /// bytes. Every other row is stopped first and then dropped: the token is cancelled, the worker is awaited, and only
+    /// then does the row leave the queue. Dropping first is how a deleted row used to keep downloading in the
+    /// background and leave a part file behind with nothing pointing at it.
+    /// </summary>
     public async Task RemoveAsync(string id, bool keepFile)
     {
         Job? job;
         lock (_lock)
         {
             job = _jobs.FirstOrDefault(j => j.Id == id);
-            if (job is null) return;
+            if (job is null || job.Removed) return;
+            // Marked under the lock so the scheduler cannot start it while the removal is in flight, and so a second
+            // press on the same row does nothing rather than racing the first.
+            job.Removed = true;
         }
-        // Removing a row ends any turn it was holding to probe its host: the row will never ask again.
-        _breaker.ReleaseProbeIfHeld(HostOf(job.Url), job.Id);
-        if (job.State is DownloadState.Running or DownloadState.Verifying or DownloadState.Pausing)
+        try
         {
-            // Refused, and the row says why: removing a row that is still writing would orphan its bytes.
-            job.SetNote("remove_while_running");
-            Notify(job);
-            return;
-        }
-        if (!keepFile)
-        {
+            // Removing a row ends any turn it was holding to probe its host: the row will never ask again.
+            _breaker.ReleaseProbeIfHeld(HostOf(job.Url), job.Id);
+            if (job.State is DownloadState.Running or DownloadState.Verifying or DownloadState.Pausing)
+            {
+                // Refused, and the row says why: removing a row that is still writing would orphan its bytes.
+                job.Removed = false;
+                job.SetNote("remove_while_running");
+                Notify(job);
+                return;
+            }
+
             var worker = job.Worker;
+            job.Cts?.Cancel();
             if (worker is not null)
             {
                 try { await Task.WhenAny(worker, Task.Delay(TimeSpan.FromSeconds(15))).ConfigureAwait(false); }
                 catch { /* already reported on the row */ }
             }
-            DeletePartAndReport(job);
+
+            // The worker can have started in the gap between the check above and the cancel. If it did and it is still
+            // writing, the row stays and says why rather than being dropped under a live writer.
+            if (job.State is DownloadState.Running or DownloadState.Verifying)
+            {
+                job.Removed = false;
+                job.SetNote("remove_while_running");
+                Notify(job);
+                return;
+            }
+
+            if (!keepFile) DeletePartAndReport(job);
+            lock (_lock) _jobs.Remove(job);
+            RowRemoved?.Invoke(this, id);
+            SaveNow();
         }
-        lock (_lock) _jobs.Remove(job);
-        RowRemoved?.Invoke(this, id);
-        SaveNow();
-        await Task.CompletedTask.ConfigureAwait(false);
+        finally
+        {
+            // A removal that could not finish puts the row back in the scheduler's view; one that finished has already
+            // left the queue, so the flag costs nothing.
+            lock (_lock)
+            {
+                if (_jobs.Contains(job)) job.Removed = false;
+            }
+        }
     }
 
     // ---- the tick loop ---------------------------------------------------------------------
@@ -1525,6 +1556,7 @@ public sealed class DownloadManager : IDownloadEngine
         foreach (var job in SnapshotJobs())
         {
             if (job.State != DownloadState.Queued) continue;
+            if (job.Removed) continue;
             if (_running.ContainsKey(job.Id)) continue;
             if (HoldForNotBefore(job, now)) continue;
             if (_running.Count >= _filesAtOnce) break;

@@ -4,16 +4,18 @@ Applies to the WinUI 3 app from the next build. Replaces every size, gap, radius
 
 Dark theme only in v1. Arabic RTL is the source of truth; English is a mirror of the same layout, never a second layout.
 
+> **Revised 15 Dec 2026 for the premium direction.** Hema's instruction (a professional, premium UI with light, transparency, blur and motion) outranks v1 of this document. Sections 0.4, 3, 5 and 6 changed: light, glass, accent gradient, coloured halo and a wider motion set are now specified rather than banned. The skin is not invented here — it is the one he already approved in the QML build, translated to WinUI 3 in `downseed-visual-language.md` §8.7. Everything not changed by this revision still holds.
+
 **How to read this:** every number here is exact and final. If a value is not in this document it does not exist, and nobody adds one without changing this document first. "About 12" is not a value in this system.
 
 ---
 
 ## 0. The five rules
 
-1. **Restraint.** One accent, one primary action per screen, one elevation above the page.
+1. **Restraint.** One accent, one primary action per screen, and elevation only where section 3 names it.
 2. **One idea per screen.** The downloads screen is a queue. Nothing else lives on it.
 3. **Rhythm.** Everything sits on a 4px grid, and the same distance means the same thing everywhere.
-4. **Motion explains, never decorates.** Anything driven by data does not animate.
+4. **Motion and light explain.** Motion that cannot be explained in one sentence does not ship, and data never animates. Light may decorate only where it marks state: the active navigation item, the primary action, and a running transfer.
 5. **Typography carries hierarchy.** Six sizes, two weights, one color per role.
 
 Every rule below is one of these five, made checkable.
@@ -86,17 +88,25 @@ Current build uses 2, 3, 4, 6, 8, 10, 12, 14, 18, 20, 28 in one screen: eleven v
 
 ## 3. Elevation and borders
 
-Three levels. There is no fourth.
+Five levels. A shadow exists to separate a surface from the one behind it, and every level names where it is allowed and where it is not.
 
 **Level 0: page.** Nothing. No border, no shadow, no fill change. List rows, separators, chips, the list surface itself.
 
-**Level 1: surface.** A 1px hairline `Line #22262E` on all four sides. Cards, the command field, settings cards. The sidebar gets the hairline on its leading edge only.
+**Level 1: surface.** A 1px hairline `Line #22262E` on all four sides, plus a 1px inner top highlight `rgba(255,255,255,.07)` — the light source is above. Cards, the command field, settings cards. The sidebar gets the hairline on its leading edge only.
 
-**Level 2: floating.** `0 8px 24px rgba(0,0,0,0.45)` plus a 1px hairline `#2A2F38`. Dialogs, context menus, tooltips, flyouts. This is the only shadow in the app.
+**Level 1.5: lift.** `0 22px 55px rgba(0,0,0,0.55)` — the site's own hover shadow. **One element at a time**, only under the pointer, only on a card outside a scrolling viewport at rest.
+
+**Level 2: floating.** `0 8px 24px rgba(0,0,0,0.45)` plus a 1px hairline `#2A2F38`. Context menus, tooltips, flyouts.
+
+**Level 2h: accent halo.** `0 5px 18px rgba(239,44,44,0.40)` — a **coloured** shadow, permitted in exactly one place: under the active sidebar item. It is the only coloured shadow in the app.
+
+**Level 3: dialog.** `0 16px 48px rgba(0,0,0,0.50)` plus `0 4px 12px rgba(0,0,0,0.40)`. Dialogs only.
 
 Rules:
-- A shadow never appears on hover, on focus, or on a row.
-- No glow, no colored shadow, no gradient border, no double border, no inner shadow.
+- Two shadows stack only at Level 3. Everywhere else it is one.
+- A shadow may appear on hover (Level 1.5) and under the active navigation item (Level 2h). **Never on a row inside a scrolling list at rest** — six shadows in a scroll cost 3 to 5ms a frame and the list drops frames.
+- A glow is the accent halo and nothing else. No white glow, no glow on a button, no glow on a poster.
+- A gradient border is permitted only as the 1px inner top highlight, and only on a surface at Level 1 or above.
 - A hairline is 1px. A selected state is never a thicker border: that moves the layout by a pixel and makes the list twitch.
 - Between list rows, use a 1px inset separator `#1A1E25` and no fill change, so the list reads as one surface rather than a stack of objects.
 
@@ -136,19 +146,20 @@ The tokens are right. The roles are what changes.
 | ErrorSoft | `#1E1113` | A failed row's leading bar. |
 | ErrorText | `#F2A6A9` | Failure reason and failure status (9.31:1 on Surface). |
 
-### The accent: exactly five permitted uses
+### The accent: exactly six permitted uses
 
-1. **The one primary button on a screen.** Fill `#C93A3F`, white label (5.05:1).
+1. **The one primary button on a screen.** Vertical gradient `#DB1616` (top) → `#C80101` (bottom), 1px inner top rim `#EF2C2C`, white label. Measured: white on the top stop 5.07:1, on the bottom stop 6.07:1. The light end `#EF2C2C` never carries text — white on it is 4.14:1.
 2. **The progress fill of an active download** (downloading or verifying). 3px, radius 2.
 3. **The selection marker.** A 2px bar on the leading edge of the selected nav item, and the fill of a checked radio.
 4. **The keyboard focus ring.** 2px, inset 2, radius = control radius + 2. Keyboard focus only. Never on a pointer click.
 5. **The failed row's leading bar.** 2px, `ErrorSoft` behind it. The error *text* is `ErrorText`, never the accent.
+6. **The halo under the active sidebar item.** `0 5px 18px rgba(239,44,44,.40)`, one per screen. Approved at .24; raised to .40 because .24 composites to 1.13:1 over `#0B0C0F` and reads as nothing, and .40 measures 1.60:1.
 
 ### Banned outright
 
 - **Accent on metadata.** Quality, size, speed, percent, status text, chips. The build currently paints seven quality chips `AccentSoft` with `AccentText` labels; the tint carries no information (720p, 1080p and 2160p are the same red) so it is decoration, and on a failed row it fights the red error text 12px below it.
 - **A second accent button** in the same view.
-- **Accent gradients, glows, shadows, borders, outlines.**
+- **Accent gradients anywhere except the primary button**, and **any glow except the nav halo**. No accent gradient on a card, a chip, a row, a poster overlay or a border.
 - **Accent as hover or pressed state.** Hover is `SurfaceHover`. Pressed is `SurfaceHover` darkened 4%.
 - **System blue, anywhere.** The checked radio's default ring, the focus rect, hyperlinks, the indeterminate ring. Set `RadioButtonOuterEllipseCheckedStroke`, `RadioButtonOuterEllipseCheckedFill`, `RadioButtonOuterEllipseStroke` and the focus visual explicitly. Measured in the current quality dialog: the checked radio draws a light blue outer ring around the red dot.
 - **Error text in accent.** Use `ErrorText`.
@@ -168,7 +179,7 @@ The tokens are right. The roles are what changes.
 
 ## 6. Motion
 
-**Durations:** 90ms (state change), 150ms (reveal), 200ms (surface enter and exit). Nothing else. No 250, no 300, no 400.
+**Durations:** 90ms (press), 120ms (hover), 150ms (reveal), 200ms (surface enter and exit), 250ms (list item enter), 300ms (page to detail). Nothing else. No 400.
 
 **Curves:** enter `cubic-bezier(0.1, 0.9, 0.2, 1)`; exit `cubic-bezier(0.7, 0, 1, 0.5)`; move `cubic-bezier(0.2, 0, 0, 1)`.
 
@@ -181,6 +192,13 @@ The tokens are right. The roles are what changes.
 | Nav selection marker | x and width of the 2px bar | 150 |
 | Row insertion | opacity 0 to 1 only. The list does not push rows down | 150 |
 | Tooltip | opacity | 150 |
+| Card hover lift | translateY −2px, shadow to Level 1.5 | 120 |
+| Press | scale 0.99 | 90 |
+| List item enter | opacity 0 to 1 plus 8px rise, 40ms stagger, capped at 8 items | 250 |
+| List to detail | connected animation on the poster, fade for the rest | 300 |
+| Running transfer pulse | fill opacity 0.82 to 1.0, linear, forever | 1600 |
+
+**The pulse is the only looping animation in the app, and it is bounded:** running rows only (at most the concurrency limit), off when the window is not focused, off when `AnimationsEnabled` is false.
 
 **Never animate:** progress length (it follows received bytes, updates at most 10 per second, linear, no easing), any number, text color, the accent color, layout on window resize, scroll position, sidebar width, row height, the language switch.
 
@@ -328,7 +346,7 @@ Ten checks, all mechanical. A build that fails any of them is not done.
 
 ## 12. What this system refuses
 
-- Decoration that carries no information: a red chip that is red for every quality, a dot in the title bar, a gradient on a button, a poster that is empty on five rows out of seven.
+- Decoration that carries no information: a red chip that is red for every quality, a dot in the title bar, a gradient that is not the primary button, a poster that is empty on five rows out of seven.
 - Two objects of the same weight saying different things: a 12px live summary and a 12px subtitle 3px apart; a 12px status and a 12px size in the same row.
 - A modal that outranks the screen under it.
 - Motion that cannot be explained in one sentence to the person watching it.

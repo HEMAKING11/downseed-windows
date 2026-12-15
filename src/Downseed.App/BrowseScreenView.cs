@@ -182,6 +182,12 @@ public sealed class BrowseScreenView : UserControl
     /// <summary>Puts a block above the feed's first row, or removes it. Used by the home for its hero and its panel.</summary>
     public void SetHeader(UIElement? header)
     {
+        // The header handed in last time is taken out before the new one goes in. Without this every in-page navigation
+        // on the home inserted another hero and another panel above the feed, and every hero ever built kept its
+        // rotation running for the rest of the session.
+        if (_body is not null && _header is not null && !ReferenceEquals(_header, header)
+            && _body.Children.Contains(_header))
+            _body.Children.Remove(_header);
         _header = header;
         if (_body is null) return;
         if (_header is not null && !_body.Children.Contains(_header)) _body.Children.Insert(0, _header);

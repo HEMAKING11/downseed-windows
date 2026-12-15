@@ -462,7 +462,14 @@ public sealed partial class ShellView : UserControl
         if (existing is null)
         {
             if (_pendingVm is { } pending) { _pendingVm = null; pending.TakeOver(row); }
-            else _rows.Add(new DownloadRowVm(row, _text));
+            else
+            {
+                // A change for a row this list does not hold is not a row to add. Adding one here is how a deleted row
+                // came back: the engine's last change for it landed after the removal and the list rebuilt it. Rows
+                // arrive on RowAdded and nowhere else.
+                Diag.Log("row: change for an unknown id ignored " + row.Id);
+                return;
+            }
         }
         else existing.Apply(row);
 
@@ -1582,6 +1589,12 @@ public sealed partial class ShellView : UserControl
             await EnqueueAsync(RequestFor(outcome.Result, picked));
             LinkBox.Text = "";
             _pastedUrl = null;
+        }
+        catch (OperationCanceledException)
+        {
+            // The person's own cancel. It is not a fault: it is restored by the finally below, and it must not reach the
+            // app's unhandled handler, which would record the user's own press as a crash in every report after it.
+            Diag.Log("scan: cancelled by the person");
         }
         finally
         {

@@ -1,4 +1,4 @@
-using System.Security.Cryptography;
+﻿using System.Security.Cryptography;
 using System.Text.Json.Serialization;
 
 namespace Downseed.Engine;
@@ -313,6 +313,12 @@ internal sealed class Job
     // ---- runtime only, never written to the queue file -------------------------------------
     [JsonIgnore] public CancellationTokenSource? Cts { get; set; }
     [JsonIgnore] public Task? Worker { get; set; }
+    /// <summary>
+    /// Set the moment a removal begins. The scheduler skips it, so a row being taken away can never be started again
+    /// between the cancel and the drop - that is the window where a deleted row used to come back and write bytes
+    /// nobody owns.
+    /// </summary>
+    [JsonIgnore] public bool Removed { get; set; }
     /// <summary>The open .part file for this attempt. Held open so the queue file can flush a durable watermark.</summary>
     [JsonIgnore] public FileStream? Part { get; set; }
     /// <summary>(time, bytes) readings over the speed window, so the row's rate is an average, not a burst.</summary>

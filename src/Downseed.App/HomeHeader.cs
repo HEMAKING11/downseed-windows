@@ -198,9 +198,12 @@ internal static class HomeHeader
         }
 
         timer.Tick += (_, _) => Move(1);
-        // Hover and keyboard both stop it, and leaving starts it again only if nothing else stopped it.
+        // Hover and keyboard both stop it, and leaving starts it again only if nothing else stopped it. A hero that has
+        // left the tree never starts again: a replaced hero that keeps ticking is a timer nobody can see or stop.
+        var gone = false;
         void Hold() => timer.Stop();
-        void Release() { if (slides.Count > 1) timer.Start(); }
+        void Release() { if (!gone && slides.Count > 1) timer.Start(); }
+        hero.Unloaded += (_, _) => { gone = true; timer.Stop(); };
         hero.PointerEntered += (_, _) => Hold();
         hero.PointerExited += (_, _) => Release();
         // The border itself cannot take focus, so the stop is taken by the controls inside it: holding the keyboard
