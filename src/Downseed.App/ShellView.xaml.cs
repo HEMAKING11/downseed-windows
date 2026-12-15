@@ -5169,11 +5169,16 @@ public sealed partial class ShellView : UserControl
         try
         {
             var at = SettingsColumn.TransformToVisual(SettingsPage).TransformPoint(new Windows.Foundation.Point(0, 0));
-            Diag.Log("settings: alignment=" + SettingsColumn.HorizontalAlignment
-                     + " columnX=" + Math.Round(at.X) + " columnW=" + Math.Round(SettingsColumn.ActualWidth)
-                     + " pageW=" + Math.Round(SettingsPage.ActualWidth)
-                     + " flow=" + SettingsColumn.FlowDirection
-                     + " parentAlign=" + ((SettingsColumn.Parent as FrameworkElement)?.HorizontalAlignment.ToString() ?? "-"));
+            var line = "settings: alignment=" + SettingsColumn.HorizontalAlignment
+                       + " columnX=" + Math.Round(at.X) + " columnW=" + Math.Round(SettingsColumn.ActualWidth)
+                       + " pageW=" + Math.Round(SettingsPage.ActualWidth)
+                       + " flow=" + SettingsColumn.FlowDirection
+                       + " parentAlign=" + ((SettingsColumn.Parent as FrameworkElement)?.HorizontalAlignment.ToString() ?? "-")
+                       + " parentW=" + Math.Round((SettingsColumn.Parent as FrameworkElement)?.ActualWidth ?? 0);
+            Diag.Log(line);
+            // The artifact carries the notes file and only the tail of the app log, so a measurement written only to the
+            // log is a measurement that can be cut off before anyone reads it. This is the second time today.
+            File.AppendAllText(Path.Combine(dir, "shots-notes.txt"), line + Environment.NewLine);
         }
         catch (Exception ex)
         {
