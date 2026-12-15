@@ -599,7 +599,14 @@ public sealed class BrowseScreenView : UserControl
         {
             var png = await PosterLoader.LoadPngAsync(url);
             if (png is null) return;
-            var bitmap = new BitmapImage();
+            // Decoded at the size the card draws, not at the size the site serves. A card is 174 wide and the site's
+            // portrait is 467 by 700, so decoding at source cost about 1.3 MB of memory per card - and a browse screen
+            // keeps every card it has ever built. Measured 2026-12-15: idle memory on main was about 450 MB, and four
+            // visited pages of eighty-odd cards is where most of it can come from.
+            var bitmap = new BitmapImage
+            {
+                DecodePixelWidth = Math.Max(1, (int)Math.Round(holder.ActualWidth > 0 ? holder.ActualWidth : Look.CardWidth)),
+            };
             using var stream = new MemoryStream(png);
             await bitmap.SetSourceAsync(stream.AsRandomAccessStream());
             holder.Child = new Image { Source = bitmap, Stretch = Stretch.UniformToFill };

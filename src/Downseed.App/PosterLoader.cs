@@ -69,7 +69,12 @@ public static class PosterLoader
         var socket = inner as System.Net.Sockets.SocketException;
         return named + " inner=" + inner.GetType().Name + (socket is null ? "" : " socket=" + socket.SocketErrorCode);
     }
+    // Bounded, because an unbounded one is a leak with a friendly name: every poster the app has ever drawn stayed in
+    // memory for the life of the process. The cap is generous for a screen (two pages of cards) and small enough that a
+    // long session cannot grow it.
+    private const int CacheLimit = 160;
     private static readonly Dictionary<string, byte[]?> Cache = new(StringComparer.Ordinal);
+    private static readonly Queue<string> CacheOrder = new();
     private static readonly SemaphoreSlim Gate = new(4);
 
     public static async Task<byte[]?> LoadPngAsync(string url)
@@ -131,6 +136,15 @@ public static class PosterLoader
 
     private static void Remember(string url, byte[]? png)
     {
-        lock (Cache) Cache[url] = png;
+        lock (Cache)
+        {
+            if (!Cache.ContainsKey(url)) CacheOrder.Enqueue(url);
+            Cache[url] = png;
+            while (CacheOrder.Count > CacheLimit)
+            {
+                var oldest = CacheOrder.Dequeue();
+                Cache.Remove(oldest);
+            }
+        }
     }
 }
