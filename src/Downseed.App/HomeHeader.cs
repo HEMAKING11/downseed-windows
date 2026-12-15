@@ -240,18 +240,30 @@ internal static class HomeHeader
             });
         foreach (var row in mine)
         {
+            // A plate with the film's own first letter, not a camera glyph. A camera on an empty plate says the
+            // picture is broken; a letter says the picture has not arrived, and it is the same plate a card wears.
             var plate = new Border
             {
                 Width = 56,
                 Height = 84,
                 CornerRadius = new CornerRadius(8),
-                Background = (Brush)Application.Current.Resources["SurfaceHover"],
+                Background = new Microsoft.UI.Xaml.Media.LinearGradientBrush
+                {
+                    StartPoint = new Windows.Foundation.Point(0, 0),
+                    EndPoint = new Windows.Foundation.Point(0, 1),
+                    GradientStops =
+                    {
+                        new Microsoft.UI.Xaml.Media.GradientStop
+                        { Offset = 0, Color = Windows.UI.Color.FromArgb(255, 0x1A, 0x1E, 0x26) },
+                        new Microsoft.UI.Xaml.Media.GradientStop
+                        { Offset = 1, Color = Windows.UI.Color.FromArgb(255, 0x14, 0x16, 0x1B) },
+                    },
+                },
                 Child = new TextBlock
                 {
-                    Text = "\uE714",
-                    FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"),
-                    FontSize = 17,
-                    Opacity = 0.35,
+                    Text = row.Title.Length > 0 ? row.Title[..1] : "",
+                    FontSize = 20,
+                    Opacity = 0.30,
                     HorizontalAlignment = HorizontalAlignment.Center,
                     VerticalAlignment = VerticalAlignment.Center,
                     Foreground = (Brush)Application.Current.Resources["TextSecondary"],

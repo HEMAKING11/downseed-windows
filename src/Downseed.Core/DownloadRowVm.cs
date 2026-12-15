@@ -218,7 +218,8 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     /// zero for the moment between parts, so the line stays where it is and the number drops instead of the line
     /// disappearing and coming back - a flicker reads as a fault.
     /// </summary>
-    public string ConnectionsText => _row.State is DownloadState.Running or DownloadState.Paused or DownloadState.Retrying
+    public string ConnectionsText => _row.ActiveConnections > 0
+        && _row.State is DownloadState.Running or DownloadState.Paused or DownloadState.Retrying
         ? string.Format(_text["row.connectionsNow"], _row.ActiveConnections)
         : "";
 

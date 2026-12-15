@@ -1805,7 +1805,7 @@ public sealed partial class ShellView : UserControl
         var empty = LinkBox.Text.Trim().Length == 0;
         // A staged scan is pressable with an empty field: the press that starts a download carries the address the
         // scan already read, so the field being empty says nothing about it.
-        ScanButton.IsEnabled = !_scanning && (!empty || _pendingScan is not null);
+        ScanButton.IsEnabled = !empty || _pendingScan is not null;
         // A first-run hint, not permanent chrome: once there is a row in the list the sentence about pasting a link is
         // talking to someone who has already done it.
         LinkHint.Text = _text["downloads.empty.body"];
@@ -1888,8 +1888,11 @@ public sealed partial class ShellView : UserControl
             _pendingMark = Resolving.ServerMark(_text.IsArabic, server.Index, server.Count, server.Label);
             // The same report in the line beside the button: a scan that is walking its mirrors says which one it is on,
             // so a person waiting can see that the app is still moving and not hung. The label is the host.
-            if (_scanning && ScanStatus.Visibility == Visibility.Visible)
+            if (_scanning && ScanCount.Visibility == Visibility.Visible)
+            {
                 ScanStatus.Text = string.Format(_text["scan.stage"], server.Index, server.Count, server.Label);
+                ScanStatus.Visibility = Visibility.Visible;
+            }
         });
         _scanProgress = progress;
         try
@@ -2147,7 +2150,10 @@ public sealed partial class ShellView : UserControl
     private void SetScanning(bool scanning)
     {
         _scanning = scanning;
-        ScanButton.IsEnabled = !scanning;
+        // The press keeps its focus. Disabling the button dropped the focus at the moment a long fetch began, and the
+        // only way out of that fetch arrives three seconds later at the end of the tab order, so a keyboard user was
+        // left with nothing focused and then had to walk the page from the top. The click handler already ignores a
+        // press while a scan runs, so the button can stay reachable and inert instead of being taken away.
         UpdateLinkHint();
         LinkBox.IsEnabled = !scanning;
         SetScanButton(scanning ? _text["paste.scanning"] : _text["paste.scan"]);
@@ -2253,8 +2259,10 @@ public sealed partial class ShellView : UserControl
         _scanSeconds = 0;
         // The last batch's note is about the last batch: it goes when the next one starts.
         ClearBatchNote();
-        ScanStatus.Text = string.Format(_text["series.fetching"], _scanSeconds);
-        ScanStatus.Visibility = Visibility.Visible;
+        ScanCount.Text = string.Format(_text["series.fetching"], _scanSeconds);
+        ScanCount.Visibility = Visibility.Visible;
+        ScanStatus.Text = "";
+        ScanStatus.Visibility = Visibility.Collapsed;
         ScanCancel.Visibility = Visibility.Collapsed;
         _scanTicker ??= new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         _scanTicker.Tick -= ScanTick;
@@ -2265,7 +2273,7 @@ public sealed partial class ShellView : UserControl
     private void ScanTick(object? sender, object e)
     {
         _scanSeconds++;
-        ScanStatus.Text = string.Format(_text["series.fetching"], _scanSeconds);
+        ScanCount.Text = string.Format(_text["series.fetching"], _scanSeconds);
         // The way out arrives with the third second: before that a scan is usually done, and a press that appears and
         // disappears inside a second is a flicker rather than an exit.
         if (_scanSeconds >= 3 && ScanCancel.Visibility != Visibility.Visible)
@@ -2288,6 +2296,8 @@ public sealed partial class ShellView : UserControl
         _scanTicker?.Stop();
         ScanStatus.Text = "";
         ScanStatus.Visibility = Visibility.Collapsed;
+        ScanCount.Text = "";
+        ScanCount.Visibility = Visibility.Collapsed;
         ScanCancel.Visibility = Visibility.Collapsed;
     }
 
@@ -3373,7 +3383,11 @@ public sealed partial class ShellView : UserControl
         Diag.Log("fast: started " + link.Quality);
         _pendingScan = null;
         SetScanButton(_text["paste.scan"]);
+        // The combo is about to be taken off the screen. If the keyboard was inside it, the focus goes somewhere that
+        // still exists rather than to nothing: the field the person came from.
+        var hadFocus = QualityBox.FocusState != FocusState.Unfocused;
         QualityBox.Visibility = Visibility.Collapsed;
+        if (hadFocus) LinkBox.Focus(FocusState.Keyboard);
         LinkBox.Text = "";
         _pastedUrl = null;
         UpdateLinkBarVisibility();
@@ -3738,8 +3752,17 @@ public sealed partial class ShellView : UserControl
         // The row's own name. The peer tree showed every row as "Downseed.Core.DownloadRowVm", which is what a screen
         // reader read out for each of them: the container was never named, so it fell back to the data object's type.
         AutomationProperties.SetName(container, vm.RowAccessibleName);
-        container.GotFocus += (_, _) => SetRowFocus(container, true);
-        container.LostFocus += (_, _) => SetRowFocus(container, false);
+        // The ring is the row's own, and GotFocus bubbles: a press on the row's pause or open button raised this too,
+        // so the row drew its edge while the button drew the system visual, two rectangles with neither of them on the
+        // control the keyboard is actually on. The row rings when the row itself has the focus.
+        container.GotFocus += (_, e) =>
+        {
+            if (ReferenceEquals(e.OriginalSource, container)) SetRowFocus(container, true);
+        };
+        container.LostFocus += (_, e) =>
+        {
+            if (ReferenceEquals(e.OriginalSource, container)) SetRowFocus(container, false);
+        };
         ApplyLayoutTo(container);
 
         // The one button on a row has to say what it does, in words, and say it differently per state.

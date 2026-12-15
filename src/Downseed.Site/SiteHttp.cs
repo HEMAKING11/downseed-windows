@@ -276,8 +276,32 @@ public sealed class SiteHttp : ISiteHttp, IDisposable
                 var textual = ctType.Length == 0 || ctType.Contains("html") || ctType.Contains("text") || ctType.Contains("xml") || ctType.Contains("json");
                 if (textual)
                 {
-                    await using var stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
-                    (body, truncated) = await ReadCappedAsync(stream, ct).ConfigureAwait(false);
+                    // A body that stops before the length it declared is the connection ending, not a page: the client
+                    // raises HttpIOException, which is an IOException and not an HttpRequestException, so the two catches
+                    // above never saw it. Measured 2026-12-15 against a local server that declared 2,036 bytes and sent
+                    // 500: it arrived here as "unexpected error: HttpIOException" - the generic sentence, no retry, and
+                    // no wire line at all, because the trace is written after the body. The film page is 164,510 bytes
+                    // and its first download block starts at 79,766, so a body cut short is a page with no download
+                    // link in it, reported as an unreadable page. It is a dropped connection and it is worth one more ask.
+                    try
+                    {
+                        await using var stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+                        (body, truncated) = await ReadCappedAsync(stream, ct).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+                    {
+                        // The client's own timeout can fire while the body is still arriving. That is not the person
+                        // pressing cancel, and letting it out as one ends the scan with no line on the screen at all.
+                        Downseed.Engine.WireTrace.Line("wire page-read host=" + (trace?.Host ?? "") + " path=" + Downseed.Engine.WireTrace.PathOf(trace?.ToString() ?? "")
+                            + " status=" + status + " result=timeout-in-body read=" + body.Length);
+                        throw new SiteHttpException("the page was still arriving when the wait ran out", SiteFailureKind.Timeout);
+                    }
+                    catch (IOException ex)
+                    {
+                        Downseed.Engine.WireTrace.Line("wire page-read host=" + (trace?.Host ?? "") + " path=" + Downseed.Engine.WireTrace.PathOf(trace?.ToString() ?? "")
+                            + " status=" + status + " result=short-body read=" + body.Length + " why=" + ex.GetType().Name);
+                        throw new SiteHttpException("the page ended before it arrived whole", SiteFailureKind.NoConnection);
+                    }
                 }
                 else
                 {

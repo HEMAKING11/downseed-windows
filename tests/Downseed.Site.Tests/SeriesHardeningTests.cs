@@ -243,4 +243,51 @@ public class SeriesHardeningTests
         Assert.True(guard.Stop);
         Assert.Equal(2, guard.Challenges);
     }
+
+    // ---- the edges of "film or series" ------------------------------------------------------
+
+    [Fact]
+    public void A_series_with_one_episode_is_still_a_series()
+    {
+        var doc = Html.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures",
+            "series-one-episode-2026-12-15.html")));
+
+        Assert.True(SeriesPage.LooksLikeSeries(doc));
+        var series = SeriesPage.Parse(doc, "https://m.myseed.tv/selary/one-ep/");
+        Assert.Single(series.Episodes);
+        Assert.Equal(1, series.Episodes[0].Number);
+    }
+
+    [Fact]
+    public void A_season_page_names_its_season_and_its_episodes()
+    {
+        var doc = Html.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures",
+            "series-episode-titles-2026-12-12.html")));
+
+        Assert.True(SeriesPage.LooksLikeSeries(doc));
+        var series = SeriesPage.Parse(doc, "https://m.myseed.tv/selary/tajriba/");
+        Assert.NotEmpty(series.Episodes);
+        Assert.Contains("الثاني", series.SeasonName);
+    }
+
+    [Fact]
+    public void A_series_page_that_shows_no_episodes_is_not_a_film()
+    {
+        var doc = Html.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures",
+            "series-empty-2026-12-12.html")));
+
+        // It is still a series: its episodes come from the season request, and reading it as a film would queue one
+        // download of the series page itself.
+        Assert.True(SeriesPage.LooksLikeSeries(doc));
+        Assert.Empty(SeriesPage.Parse(doc, "https://m.myseed.tv/selary/jadid/").Episodes);
+    }
+
+    [Fact]
+    public void An_episode_page_belongs_to_its_series()
+    {
+        var doc = Html.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "6shohour-s-ep1.page.html")));
+
+        Assert.True(SeriesPage.LooksLikeSeries(doc));
+        Assert.NotEmpty(SeriesPage.Parse(doc, "https://m.myseed.tv/selary/6shohour/").Episodes);
+    }
 }

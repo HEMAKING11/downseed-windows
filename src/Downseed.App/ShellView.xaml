@@ -232,9 +232,17 @@
                  press appears with the third second: before that a scan is usually done, and a button that comes and
                  goes in under a second is a flicker, not a way out. -->
             <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="4,0,0,0">
+              <!-- Two lines, because they are two facts with two different clocks. The stage changes once per
+                   server and is what a reader should hear; the seconds tick once a second, and a polite live region
+                   that rewrites itself every second interrupts whatever the reader was saying. It also overwrote the
+                   stage within a second of it arriving, so the one sentence that said where the scan had got to was
+                   never on screen long enough to read. The counter is Raw: visible, never announced. -->
               <TextBlock x:Name="ScanStatus" FontSize="16" VerticalAlignment="Center"
                          Foreground="{StaticResource TextSecondary}" Visibility="Collapsed"
                          AutomationProperties.LiveSetting="Polite" />
+              <TextBlock x:Name="ScanCount" FontSize="16" VerticalAlignment="Center"
+                         Foreground="{StaticResource TextSecondary}" Visibility="Collapsed"
+                         AutomationProperties.AccessibilityView="Raw" />
               <Button x:Name="ScanCancel" Height="30" Padding="12,0" CornerRadius="6" FontSize="16"
                       Style="{StaticResource QuietButton}" Click="ScanCancel_Click" Visibility="Collapsed" />
             </StackPanel>
@@ -247,7 +255,7 @@
           </Grid>
 
           <Grid Grid.Row="2" Margin="0,16,0,0">
-            <ListView x:Name="RowsList" AutomationProperties.Name="قائمة التحميلات" SelectionMode="Single" IsItemClickEnabled="True" ItemClick="RowsList_ItemClick" KeyDown="RowsList_KeyDown" SelectionChanged="RowsList_SelectionChanged" SizeChanged="RowsList_SizeChanged" Padding="0,0,0,8"
+            <ListView x:Name="RowsList" AutomationProperties.Name="قائمة التحميلات" SelectionMode="Single" IsItemClickEnabled="True" ItemClick="RowsList_ItemClick" KeyDown="RowsList_KeyDown" SelectionChanged="RowsList_SelectionChanged" SizeChanged="RowsList_SizeChanged" Padding="0,0,0,16"
                       Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollMode="Disabled">
               <ListView.ItemContainerStyle>
                 <Style TargetType="ListViewItem">

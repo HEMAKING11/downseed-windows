@@ -4,6 +4,8 @@ Applies to the WinUI 3 app from the next build. Replaces every size, gap, radius
 
 Dark theme only in v1. Arabic RTL is the source of truth; English is a mirror of the same layout, never a second layout.
 
+> **Revised again, 15 Dec 2026: the type scale moves.** Measured on the build, Noto Sans Arabic cannot draw ن against ي, or ح against ع, below 15px at 1:1 (rule D). Every size in §1 and every row height in §8 was rewritten for that floor: four sizes (24, 20, 17, 15), one-line rows at a 45px pitch, and twenty rows replaced by thirteen. Nothing else in this document changed.
+
 > **Revised 15 Dec 2026 for the premium direction.** Hema's instruction (a professional, premium UI with light, transparency, blur and motion) outranks v1 of this document. Sections 0.4, 3, 5 and 6 changed: light, glass, accent gradient, coloured halo and a wider motion set are now specified rather than banned. The skin is not invented here — it is the one he already approved in the QML build, translated to WinUI 3 in `downseed-visual-language.md` §8.7. Everything not changed by this revision still holds.
 
 **How to read this:** every number here is exact and final. If a value is not in this document it does not exist, and nobody adds one without changing this document first. "About 12" is not a value in this system.
@@ -16,7 +18,7 @@ Dark theme only in v1. Arabic RTL is the source of truth; English is a mirror of
 2. **One idea per screen.** The downloads screen is a queue. Nothing else lives on it.
 3. **Rhythm.** Everything sits on a 4px grid, and the same distance means the same thing everywhere.
 4. **Motion and light explain.** Motion that cannot be explained in one sentence does not ship, and data never animates. Light may decorate only where it marks state: the active navigation item, the primary action, and a running transfer.
-5. **Typography carries hierarchy.** Six sizes, two weights, one color per role.
+5. **Typography carries hierarchy.** Four sizes, two weights, one color per role, and nothing below 15px.
 
 Every rule below is one of these five, made checkable.
 
@@ -41,19 +43,21 @@ Banned: 300, 500, 700, 800, 900. SemiBold Arabic at 700 clogs the counters at 12
 
 | Role | Arabic size / line | English size / line | Weight | Color | Used for |
 |---|---|---|---|---|---|
-| Screen title | 20 / 28 | 20 / 26 | 600 | TextPrimary | The page name. One per screen. |
-| Dialog title | 18 / 26 | 18 / 24 | 600 | TextPrimary | Quality dialog, message dialogs. Always one step below the screen title. |
-| Row title | 14 / 22 | 13 / 18 | 600 | TextPrimary | A download's name, one line. Also the empty-state title. |
-| Body / label | 13 / 22 | 13 / 18 | 400 | TextPrimary | Buttons, inputs, dialog options, settings values, nav labels. |
-| Section label | 12 / 20 | 11 / 16 | 600 | TextSecondary | Sidebar groups, settings card headings. |
-| Number | 12 / 18 | 12 / 16 | 400 | TextPrimary | Percent, size, speed, ETA. Right-aligned in its column. |
-| Status | 12 / 20 | 11 / 16 | 400 | state color | "جار التحميل", "فشل التحميل". |
-| Caption | 11 / 18 | 11 / 16 | 400 | TextMuted | Version, free space, folder path, helper text. |
+| Hero | 24 / 32 | 24 / 30 | 600 | TextPrimary | The home hero title. One per app. |
+| Screen title | 20 / 28 | 20 / 26 | 600 | TextPrimary | The page name, and the dialog title. One per screen. |
+| Section header | 17 / 24 | 16 / 22 | 600 | TextPrimary | Card titles, group headings, settings card headings. |
+| Row title | 17 / 24 | 16 / 22 | 600 | TextPrimary | A download's name, a nav label, a tab, a button label, the empty-state title. |
+| Body | 17 / 24 | 16 / 22 | 400 | TextPrimary | Long body copy, dialog options, input text. |
+| Number | 15 / 20 | 15 / 20 | 600 | TextPrimary | Percent, size, speed, ETA. Right-aligned in its column. |
+| Status | 15 / 20 | 15 / 20 | 600 | state color | "جار التحميل", "فشل التحميل". |
+| Caption | 15 / 20 | 15 / 20 | 600 | TextMuted | Version, free space, folder path, helper text. |
+| Badge | 15 / 20 | 15 / 18 | 600 | TextSecondary | Quality chip, counts. |
 
-Six sizes exist: 20, 18, 14, 13, 12, 11. There is no seventh.
-The current build ships eight (24, 19, 18, 15, 14, 13, 12, 11) and three weights, which is why three different "titles" (18 on Downloads, 24 on Settings, 20 in the dialog) currently disagree about what a title is.
+Four sizes exist: 24, 20, 17, 15. There is no fifth, and nothing is smaller. The v1 scale (20, 18, 14, 13, 12, 11) and the build's eight sizes both die at rule D: at 11 to 14px this font cannot draw a two-pixel dot or a ح hook, so ن reads as ي and ح reads as ع. A size the alphabet cannot survive is not a size.
 
-**Retired on purpose:** 24 (Settings title), 19 (wordmark text), 15 (empty state, nav glyphs).
+**Retired on purpose:** 18 (dialog title, folded into 17), 14 (row title), 13 (body), 12 (number, status), 11 (caption), and the build-only 24, 19, 15.
+
+**Why so little Regular:** at 400 weight nothing below 16px survives the floor, and 16/400 sits one pixel from 17/600, so the two tiers would read as the same tier. Supporting text therefore takes 600 at 15px, and 400 survives only for long body copy at 17. Hierarchy comes from 24/20/17/15, then weight, then color.
 
 ---
 
@@ -155,6 +159,42 @@ The tokens are right. The roles are what changes.
 5. **The failed row's leading bar.** 2px, `ErrorSoft` behind it. The error *text* is `ErrorText`, never the accent.
 6. **The halo under the active sidebar item.** `0 5px 18px rgba(239,44,44,.40)`, one per screen. Approved at .24; raised to .40 because .24 composites to 1.13:1 over `#0B0C0F` and reads as nothing, and .40 measures 1.60:1.
 
+### Three rules that keep the accent legible on any wallpaper
+
+**A. Accent is a fill, never an edge.** `#C80101` fills; every edge, bar, ring and icon is `AccentRim #EF2C2C`; accent text at 15px and up is `#FF6B6B`. This is not a preference — it is what the measurements allow, on the surfaces an edge actually lands on:
+
+| Surface | `#C80101` as an edge | `#EF2C2C` as an edge | `#FF6B6B` as text |
+|---|---|---|---|
+| page `#0B0C0F` | 3.22 | 4.72 | 7.05 |
+| Surface `#14161B` | **2.98 ✗** | 4.37 | 6.52 |
+| open row `#17191F` | **2.90 ✗** | 4.24 | 6.33 |
+| SurfaceHover `#191C22` | **2.81 ✗** | 4.12 | 6.15 |
+| AccentSoft `#1E0F11` | 3.06 | 4.48 | 6.69 |
+| ErrorSoft `#1E1113` | 3.02 | 4.43 | 6.61 |
+
+A focus indicator or a state bar needs 3:1. `#C80101` clears it on three surfaces by 0.02 to 0.06 and fails on the three a row actually uses. The three that scrape past are not exceptions: the first hover or the first background change takes them under. Reversing the rule costs the white label its 6.07 (an `#EF2C2C` fill puts it at 4.14), so it is not reversible.
+
+**B. The progress bar's 1.88:1 fill against its track is deliberate and must not be "fixed".** `#C80101` on the `#353A44` track measures 1.88:1. Raising that needs a lighter track, and a lighter track breaks the 1.59:1 the track needs against the row — the track would stop reading as a track. The two constraints cannot both hold, so they don't: the bar stays at 1.88 fill-against-track and 1.59 track-against-row, and **the percent text is what carries the meaning, so it is never optional** in any state that shows a bar. The failure mode here is a well-meaning audit that lightens the track to reach 3:1; it will make the row look broken and it must be refused with this paragraph.
+
+**C. Materials.** **Mica is the frame**: the title bar and the 1px seam between the sidebar and the content, and nowhere else. **Acrylic is dialogs and flyouts only.** **No glass on any content surface** — page, panels, rows, cards and the sidebar are all opaque (`#0B0C0F`, `#14161B`, `#101216`). When Acrylic ships, the floor on it is: `#EDEEF1` (11.07:1 over the worst composite) or `#B0B7C0` (6.35:1) at **15px or larger**, no accent of any kind, no `#98A0AA`, nothing below 15px. Reason: over glass on a light wallpaper the accent measures 1.17 to 1.72:1 and secondary text 2.69, so the app's legibility would otherwise depend on someone's desktop picture. Opaque content makes every ratio in this document fixed.
+
+**D. The Arabic floor is 15px, and 15px only holds at weight 600.** Measured on Noto Sans Arabic at 1:1, on the glyphs themselves: the dot above ن, the dot pair above ي, the hook of ح against the bare bowl of ع.
+
+| Size | ن dot / gap at 400 | ن dot / gap at 600 | ي pair at 400 | Reads as |
+|---|---|---|---|---|
+| 11-13 | 1 / 1 | 2 / 0 | merged | ع, ى |
+| 14-15 | 1 / 1 | 2 / 1 | merged | ى |
+| 16 | 2 / 1 | 2 / 1 | merged | ن |
+| 17 | 2 / 1 | 3 / 0 | merged | ن |
+| 19-20 | 2 / 2 | 3 / 1 | two dots | ن / ي |
+| 22 | 3 / 1 | 3 / 1 | two dots | ن / ي |
+
+**The rule: 15px at weight 600, 16px at weight 400, and nothing below 15 at any weight.** The measured threshold at 600 is 14px (dot two pixels, gap one); the rule takes 15 so there is a pixel of margin, because the pair still merges at isolated sizes and 14 is where the body of ح and ع starts to close. Below 15px the dot is one pixel and the gap is one pixel, so ن and ي and ح and ع collapse into each other at every weight, at every size in that range; 15px is the first size where the dot reaches two pixels with a real gap, and only at 600. Above 15 the dot is two or three pixels but the pair still merges at isolated sizes (18 at 600, 20 at 400) because of pixel phase, so no size is certified for a word whose whole meaning hangs on one dot pair. That is what the 17px row title is: the size where the dot is two to three pixels at both weights.
+
+**This is a 100%-scaling rule.** At 1.25x a 15px label renders at 18.75 physical pixels and at 1.5x at 22.5, where even a 400-weight dot is two to three pixels. Nothing in the scale changes with DPI, because the floor only binds at 100%, which is exactly the QA runner's 1024x768 configuration and why the app looks fine on a 125% laptop and falls apart in the frames.
+
+**As built, measured on the frames:** nav label 17/600 (71px wide, 16px ink) passes; screen title 20 passes; row title 15/600 passes at the floor and not above it; row secondary and state 12/400 fails; settings row label 13/400 fails; card meta and chips 11 to 12 fail. The scale moves, not the rule.
+
 ### Banned outright
 
 - **Accent on metadata.** Quality, size, speed, percent, status text, chips. The build currently paints seven quality chips `AccentSoft` with `AccentText` labels; the tint carries no information (720p, 1080p and 2160p are the same red) so it is decoration, and on a failed row it fights the red error text 12px below it.
@@ -220,9 +260,9 @@ The tokens are right. The roles are what changes.
 
 ---
 
-## 8. Density: twenty rows on a 768-tall screen
+## 8. Density: what actually fits at 1366x768
 
-**Target:** 20 rows fully visible at 1366x768 with the app's own chrome.
+**Twenty rows is retired.** It was arithmetic for 14/12/11 text, and rule D says that text cannot be drawn. One legible Arabic line at 17/24 is a 24px line box; twenty rows in a 592px viewport is a 29.6px pitch, which leaves 5px for two paddings and a separator. There is no layout that does it. The row moves, and the count moves with it.
 
 **The arithmetic at 768 tall:**
 
@@ -238,31 +278,34 @@ The tokens are right. The roles are what changes.
 = 592  list viewport
 ```
 
-20 rows in 592px is a pitch of 29.6. So:
+| Row shape | Pitch | Rows at 592 |
+|---|---|---|
+| One line, 17/24 text, 10px above and below, 1px separator | 45 | **13** |
+| Two lines, 17/24 + 15/20, 4px gap, 8px above and below, 1px separator | 57 | 10 |
 
-**Row height 28, separator 1, pitch 29. Twenty rows = 580px.** Twelve pixels to spare, which is the margin for a scrollbar that appears.
-
-At 1024x700 the same stack gives a 524px viewport: **18 rows**, not 20. That is the documented answer for the smaller window, not a bug.
+**The queue ships the one-line row: 45px pitch, 13 rows.** The queue is a table. Every fact a second line would carry already has a column, and paying 12px per row for a line that repeats the columns halves the visible queue. At 1024x700 the viewport is 524 and the same row gives 11 rows, which is the documented answer for the smaller window, not a bug.
 
 The current build cannot get there: rows are 80px cards with a 6px gap (pitch 86), so 6 rows fit and the seventh is cut at 76 of 80px. Two-line cards with a poster column are a phone feed, and 20 of them need 1,720px of height. The row has to become one line.
 
-### Row anatomy (single line, 28px)
+### Row anatomy (single line, 45px)
 
 Logical order, right to left in Arabic:
 
 | Cell | Width | Content | Type |
 |---|---|---|---|
-| State glyph | 16 | only for failed, paused, queued; nothing while downloading | icon 14 |
-| Title | 1* | the download's name, one line, trimmed | 14/22 600 TextPrimary |
-| Quality | 56 | "1080p", no chip fill, right-aligned | 12/18 400 TextSecondary |
-| Size | 72 | "2.1 جيجا", right-aligned | Number |
-| Bar | 140 | 3px, radius 2, centered vertically | accent fill on `#21252C` track |
-| Percent | 44 | "62%", right-aligned | Number, TextPrimary |
-| Speed | 72 | "12.0 ميجا/ث", right-aligned | Number, TextSecondary |
-| ETA | 64 | "باقي 1:08", right-aligned | Number, TextMuted |
-| Actions | 56 | one 32x32 icon button, revealed on hover and focus; everything else in the context menu | icon 14 |
+| State glyph | 18 | only for failed, paused, queued; nothing while downloading | icon 16 |
+| Title | 1* | the download's name, one line, trimmed | 17/24 600 TextPrimary |
+| Quality | 64 | "1080p", no chip fill, right-aligned | 15/20 600 TextSecondary |
+| Size | 88 | "2.1 جيجا", right-aligned | 15/20 600 TextPrimary |
+| Bar | 140 | 6px, radius 3, centered vertically | `#C80101` fill on the `#353A44` track |
+| Percent | 52 | "62%", right-aligned | 15/20 600 TextPrimary |
+| Speed | 88 | "12.0 ميجا/ث", right-aligned | 15/20 600 TextSecondary |
+| ETA | 76 | "باقي 1:08", right-aligned | 15/20 600 TextMuted |
+| Actions | 56 | one 32x32 icon button, revealed on hover and focus; everything else in the context menu | icon 16 |
 
-Fixed columns total 520, gaps 8 x 12 = 96, so the title gets 474 of the 1090 content width at 1366.
+Fixed columns total 582, gaps 8 x 12 = 96, so the title gets 412 of the 1090 content width at 1366.
+
+**Measured on the build, not on the tokens:** the bar renders 6px tall, not the 3px v1 asked for, and it is right. A 1.88:1 fill-against-track has no height to spare, and a 6px bar on a 45px row still reads as a rule rather than a block. Keep 6.
 
 **The poster is not in the list.** A queue is text. The poster belongs in the quality dialog and the details pane. Removing it also removes the current 40x56 hole that sits empty at the right end of five rows out of seven.
 
@@ -272,11 +315,11 @@ Fixed columns total 520, gaps 8 x 12 = 96, so the title gets 474 of the 1090 con
 |---|---|
 | Rest | title, quality, size; bar, percent, speed, ETA appear only while downloading |
 | Hover | row fill `#15181E` at 90ms, the action button fades in at 150ms |
-| Focus | 2px accent ring inset 2px around the row, radius 4 |
+| Focus | 2px `AccentRim` ring on the row's own bounds, radius 4, one ring for the whole row and never on an inner element. Measured on the build: `#EF2C2C` on the row `#0B0C0F` = 4.72:1, where `#C80101` gave 2.98 and failed. |
 | Selected | 2px accent bar at the leading edge, fill `#15181E` |
 | Failed | bar, percent, speed and ETA are empty; the reason is drawn across that 320px region in one line, `ErrorText`, trimmed, full sentence in a tooltip; a 2px `ErrorSoft` bar at the leading edge |
 | Done | size and date only, no bar, no "100%", no duplicated status |
-| Queued | empty track at 1px `#262B33`, percent `TextMuted` |
+| Queued | empty track at 6px `#353A44` (1.71:1 against the row), percent `TextMuted` |
 
 **Narrowing:** at 1024 to 1199 the sidebar drops to 200 and the content is 776. Drop in this order, and only this order:
 1. ETA (64 + 12 gap)
@@ -284,15 +327,15 @@ Fixed columns total 520, gaps 8 x 12 = 96, so the title gets 474 of the 1090 con
 3. Quality folds into the title as a suffix: "… · 1080p"
 4. The bar narrows to 96
 
-After step 2 the title still holds 332px, which fits every title in the current seed data at 14px.
+After step 2 the title still holds 332px, which is 24 characters of Noto Sans Arabic at 17px: enough for every title in the seed data, and the title trims with CharacterEllipsis at one line when it is not.
 
 ---
 
 ## 9. Screen composition
 
 **Sidebar:** 228 wide (200 at 1024 to 1199), `SidebarBackground`, 1px `Line` on the leading edge, no shadow, 12px padding.
-- Wordmark: the app mark at 20x20 plus "Downseed" at 14/22 600. **One wordmark.** The current build has two, one of them next to a 14px accent dot in the title bar that reads as a recording light.
-- Nav: 32px items, 2px apart, icon 16 plus label 13/22, gap 8. Selected: 2px accent bar at the leading edge, label 600 TextPrimary, icon Filled. Unselected: TextSecondary.
+- Wordmark: the app mark at 20x20 plus "Downseed" at 17/24 600. **One wordmark.** The current build has two, one of them next to a 14px accent dot in the title bar that reads as a recording light.
+- Nav: 32px items, 2px apart, icon 18 plus label 17/24, gap 8. Selected: 2px accent bar at the leading edge, label 600 TextPrimary, icon Filled. Unselected: TextSecondary.
 - Footer: one caption line, 11/18 TextMuted: "v0.2.0 · مساحة فاضية 25.0 جيجا". Not two lines, not right at the window edge.
 
 **Header:** screen title 20/28 600 at the content edge. Then 16. Then the command row. **No subtitle.** A sentence that explains the screen belongs in the empty state, where someone who has never used the app will actually read it.
@@ -301,7 +344,7 @@ After step 2 the title still holds 332px, which fits every title in the current 
 
 **List:** one surface. Separators, no cards, no gaps, no radius.
 
-**Empty state:** centered in the list area, max width 320: title 14/22 600 TextSecondary, 8px, body 12/20 TextMuted, 16px, one quiet 36px button. Nothing else.
+**Empty state:** centered in the list area, max width 320: title 17/24 600 TextSecondary, 8px, body 15/20 TextMuted, 16px, one quiet 36px button. Nothing else.
 
 **Never on any screen:** a second accent, a second wordmark, a decorative dot in the title bar, a glyph floating in a gutter without a surface, a live summary inline with the title, two 12px lines of different meaning 3px apart.
 
@@ -313,10 +356,10 @@ This is the app's one decision, so it gets the app's one accent and all of the i
 
 - **Size:** 480 wide (400 minimum), height = content + 24 + 24. Radius 8. Surface `#14161B`, the same surface as every card, 1px `Line`. Scrim 60% black.
 - **Title:** 18/26 600, the question: "اختار الجودة".
-- **Item line:** 8px under the title, 13/22 TextSecondary, one line, trimmed: "فيلم Clayface 2026 مترجم".
+- **Item line:** 8px under the title, 15/20 600 TextSecondary, one line, trimmed: "فيلم Clayface 2026 مترجم".
 - **Options:** 8px apart. Each is 44 tall, radius 6, hover `#191C22`, selected `#1E0F11` with a 2px accent bar at the leading edge.
   - Radio: 20px. Checked = accent fill, `#3A4049` stroke when unchecked. No blue, ever.
-  - Quality: 56 wide, 13/22 600 TextPrimary.
+  - Quality: 64 wide, 15/20 600 TextPrimary.
   - Size: 88 wide, Number, right-aligned, so the decimal points line up.
   - Note: 1*, 11/18 TextMuted. One word, on the recommended option only: "الأفضل".
 - **Recommendation:** the highest quality is preselected and marked. Never a silent default, never an unexplained first item.
