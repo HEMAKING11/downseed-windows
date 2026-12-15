@@ -437,6 +437,65 @@ public sealed class CeilingTests
 
     // ---- the range ladder keeps what it has, and a silent server with nothing on disk has a real bound ----
 
+    /// <summary>
+    /// The range-lost handler, driven for real. The test above never reaches it: a host that answers a ranged request
+    /// with the whole body is retried once with the bytes kept, and that retry succeeds. A host that answers 416 to a
+    /// part it had already named is the refusal the handler was written for, and this walks it - the row is read from
+    /// its own log of state changes, so nothing here is a race against a poll.
+    /// </summary>
+    [Fact]
+    public async Task A_host_that_refuses_to_continue_the_part_reaches_the_range_lost_handler()
+    {
+        var body = TestMedia.Mp4(mediaBytes: 1024 * 1024);
+        await using var server = new FakeFileServer(body) { ThrottleBytesPerSecond = 400 * 1024 };
+        var folder = NewFolder();
+        var queue = Path.Combine(folder, "queue.json");
+        await using var manager = new DownloadManager(new EngineSettings { Folder = folder, QueueFile = queue }, queue);
+        using var warp = new Warp(manager, secondsPerStep: 0.5);
+        await manager.StartAsync();
+
+        // 416 for every part request once the flag is on: the status a host answers when it will not serve the range
+        // it was asked for, which is a different refusal from "here is the whole file instead".
+        var refuse = new long[] { -1 };
+        server.Intercept = (req, res) =>
+        {
+            var range = req.Headers["Range"] ?? "";
+            if (range.Length == 0 || range.StartsWith("bytes=0-0", StringComparison.Ordinal)) return false;
+            if (Interlocked.Read(ref refuse[0]) < 0) return false;
+            res.StatusCode = 416;
+            res.ContentLength64 = 0;
+            res.Close();
+            return true;
+        };
+
+        var row = await manager.AddAsync(new DownloadRequest { Url = server.UrlFor("film.mp4"), Title = "film", Folder = folder });
+        await WaitFor(manager, row.Id, r => r.BytesDone > 256 * 1024, 60);
+
+        server.Dead = true;
+        await WaitFor(manager, row.Id, r => r.State is DownloadState.Retrying or DownloadState.Paused, 30);
+        server.Dead = false;
+        Interlocked.Exchange(ref refuse[0], 1);
+        warp.Advance(2);
+        await WaitFor(manager, row.Id, r => r.State is DownloadState.Paused or DownloadState.Done or DownloadState.Failed, 30);
+
+        Interlocked.Exchange(ref refuse[0], -1);
+        warp.Advance(120);
+        var done = await WaitFor(manager, row.Id, r => r.State is DownloadState.Done or DownloadState.Failed, 90);
+
+        var job = JobOf(manager, row.Id);
+        var log = (IReadOnlyList<Job.Transition>)job.GetType().GetMethod("Transitions")!.Invoke(job, null)!;
+        var walked = string.Join(" | ", log.Select(t => t.State + ":" + t.Code + ":" + t.Bytes));
+        Assert.Contains(log, t => t.Code == "range_lost");
+        // What the code decides, said out loud: the first refusal keeps the bytes (the sentence on the row is
+        // range_lost, "the site refused to continue; what arrived is kept"), and the row says so in its own log.
+        var lost = log.First(t => t.Code == "range_lost");
+        Assert.True(lost.Bytes > 0, "the range-lost handler threw the bytes away: " + walked);
+        Assert.Equal(DownloadState.Done, done.State);
+        var landed = await File.ReadAllBytesAsync(done.FinalPath);
+        Assert.Equal(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(body)),
+                     Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(landed)));
+    }
+
     [Fact]
     public async Task The_first_range_lost_keeps_every_byte_it_had()
     {
