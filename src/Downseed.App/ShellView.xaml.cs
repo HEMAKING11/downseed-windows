@@ -1516,7 +1516,7 @@ public sealed partial class ShellView : UserControl
         if (args.ItemContainer is null) return;
         var container = args.ItemContainer;
         // Same rule as the queue's rows: one handler per container, reading the row it holds now.
-        if (_menuWired.Add(container))
+        if (_menuWired.TryGetValue(container, out _) == false && _menuWired.Add(container, container) is not null)
             container.ContextRequested += (_, e) =>
             {
                 if (container.DataContext is CompletedRowVm current)
@@ -3351,8 +3351,13 @@ public sealed partial class ShellView : UserControl
         }
     }
 
-    /// <summary>The containers whose context menu has already been wired. A recycled container is wired once, not once per bind.</summary>
-    private readonly HashSet<object> _menuWired = new();
+    /// <summary>
+    /// The containers whose context menu has already been wired. Weak on purpose: a HashSet of containers keeps every
+    /// container that has ever been through the list alive, and a grouped list rebuilds them, so the set grew with the
+    /// queue and pinned the recycled ones - memory that only ever goes up. This one lets a container go when the list
+    /// does.
+    /// </summary>
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, object> _menuWired = new();
 
     private void RowsList_ContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
     {
@@ -3364,7 +3369,7 @@ public sealed partial class ShellView : UserControl
         // per bind on every recycled container, so a right-click after scrolling opened several menus and the one on top
         // could belong to a row the person had scrolled past - delete or restart then acted on a row he was not looking
         // at while the row he meant stayed where it was.
-        if (_menuWired.Add(container))
+        if (_menuWired.TryGetValue(container, out _) == false && _menuWired.Add(container, container) is not null)
             container.ContextRequested += (_, e) =>
             {
                 // The keyboard route to a row's commands (Shift+F10 or the menu key) and the pointer's right-click both
