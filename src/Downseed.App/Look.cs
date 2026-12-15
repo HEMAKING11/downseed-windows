@@ -79,6 +79,9 @@ internal static class Look
             Foreground = (Brush)Application.Current.Resources["TextSecondary"],
         });
         var image = new Image { Stretch = Stretch.UniformToFill };
+        // Raw: the picture is decoration inside a card that names itself. Without this a screen reader announced every
+        // card as an unnamed image, seven times over, and the film's name was nowhere in the tree.
+        AutomationProperties.SetAccessibilityView(image, AccessibilityView.Raw);
         plate.Children.Add(image);
 
         // The scrim: without it a title reads on a light poster once and a dark one the next time, and the contrast
@@ -137,10 +140,12 @@ internal static class Look
             {
                 HorizontalAlignment = HorizontalAlignment.Right,
                 VerticalAlignment = VerticalAlignment.Top,
-                Margin = new Thickness(8),
+                // The card's own padding, not the card's edge: at eight pixels the badge's first letter was clipped by the
+                // corner it sat against, so "WEB-DL" read "VEB-DL" on every card in the row.
+                Margin = new Thickness(12, 10, 12, 10),
                 Background = new SolidColorBrush(Windows.UI.Color.FromArgb(184, 11, 12, 15)),
                 CornerRadius = new CornerRadius(6),
-                Padding = new Thickness(6, 4, 6, 4),
+                Padding = new Thickness(8, 4, 8, 4),
                 Child = new TextBlock
                 {
                     Text = hit.Quality,
@@ -168,6 +173,8 @@ internal static class Look
         var button = new Button
         {
             Content = poster,
+            // One element that names the film and carries its action, rather than an image plus loose text.
+            AutomationProperties.Name = hit.Quality.Length > 0 ? hit.Title + " · " + hit.Quality : hit.Title,
             Padding = new Thickness(0),
             Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
             BorderThickness = new Thickness(0),
