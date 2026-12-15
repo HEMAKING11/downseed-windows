@@ -24,8 +24,12 @@ on:
         description: 'temporary experiment switch for a chain run: no-cookies, or fresh-connection; empty for none'
         default: ''
 
+# The group carries the mode as well as the ref. Every lane pushes to main and every lane wants a run, and with one group
+# per ref the newest dispatch cancelled whatever was in flight - so a shots run somebody needed was thrown away by an
+# engine test nobody was waiting on. A second run of the same mode still replaces the first, which is what the group is
+# for: two identical builds of the same commit are one build.
 concurrency:
-  group: windows-${{ github.ref }}
+  group: windows-${{ github.ref }}-${{ inputs.mode || 'default' }}
   cancel-in-progress: true
 
 jobs:
