@@ -184,11 +184,13 @@ public sealed class SearchScreenView : UserControl
             _line.Visibility = Visibility.Visible;
             AutomationProperties.SetName(_line, _line.Text);
         }
-        // The line under the sentence: what search does before a word is typed, and what to do about a word that
-        // found nothing. A failed search explains nothing and offers the press that repeats it.
+        // The line under the sentence: what search does before a word is typed. A word that found nothing used to carry
+        // a second line here («جرّب اسم تاني، أو ابدأ من الجديد»), and the press under it said the same words twice once
+        // the press became the field press the review ruled. A failed search explains nothing and offers the press that
+        // repeats it.
         var prompt = _pane.Phase != SearchPhase.Searching && _pane.Query.Length == 0 && _line.Text.Length > 0;
         var failed = _pane.Phase == SearchPhase.Failed;
-        var help = nothing ? _text["search.empty.help"] : prompt ? _text["search.prompt.help"] : "";
+        var help = prompt ? _text["search.prompt.help"] : "";
         _help.Text = help;
         _help.Visibility = help.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         AutomationProperties.SetName(_help, help);
@@ -238,8 +240,10 @@ public sealed class SearchScreenView : UserControl
         // answers a question the person has already moved on from. With nothing to keep, three cards of the right
         // shape say the screen is working rather than blank.
         // The empty screen is centred in the space it has, not stuck to the ceiling with half the window blank under
-        // it: when there is nothing but the sentence and the chips, their row takes the free height and centres.
-        var empty = _pane.Query.Length == 0 && _pane.Results.Count == 0 && !_pane.Busy;
+        // it: when there is nothing but a sentence and a press, their row takes the free height and centres. The frame
+        // of the no-results state showed the sentence just under the field with 570 pixels of nothing below it, because
+        // this condition only ever counted the state before a word is typed.
+        var empty = _pane.Results.Count == 0 && !_pane.Busy;
         _root.RowDefinitions[0].Height = empty ? new GridLength(1, GridUnitType.Star) : GridLength.Auto;
         // The results row gives up its share while there is nothing in it, or the empty state centres inside half the
         // window and still sits high.
