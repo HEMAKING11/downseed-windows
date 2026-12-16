@@ -618,8 +618,33 @@ jobs:
           $server = Start-Process -FilePath python -PassThru -RedirectStandardOutput site-server.log -RedirectStandardError site-server.err `
               -ArgumentList @('-u','tools/site-server.py','--port','443','--fixtures','tests/Downseed.Site.Tests/Fixtures','--cert','site-cert.pem','--key','site-key.pem')
           Set-Content -Path site-server.pid -Value $server.Id
-          Start-Sleep -Seconds 4
-          $probe = Invoke-WebRequest -Uri 'https://myseed.tv/main/' -UseBasicParsing
+          # The server is watched, not assumed. It is started detached, so its exit code and its stderr are the only
+          # evidence of why it died - and this step threw both away and reported a refused connection, which names the
+          # symptom and not the cause. A run on 62a1db2 failed here in three minutes with nothing else to read.
+          # Paths are redacted from everything printed: this log is public.
+          $probe = $null
+          for ($i = 0; $i -lt 15; $i++) {
+            if ($server.HasExited) {
+              Write-Host ("harness: the server exited before it listened, exit code {0}" -f $server.ExitCode)
+              break
+            }
+            try {
+              $probe = Invoke-WebRequest -Uri 'https://myseed.tv/main/' -UseBasicParsing -TimeoutSec 5
+              break
+            } catch {
+              Start-Sleep -Seconds 2
+            }
+          }
+          if ($null -eq $probe) {
+            foreach ($f in @('site-server.err','site-server.log')) {
+              if (-not (Test-Path $f)) { Write-Host ("harness: no {0}" -f $f); continue }
+              $lines = Get-Content $f -TotalCount 20
+              if ($lines.Count -eq 0) { Write-Host ("harness: {0} is empty" -f $f); continue }
+              $said = ($lines -join ' / ') -replace '[A-Za-z]:\\[^\s"]*', '<path>'
+              Write-Host ("harness: {0}: {1}" -f $f, $said)
+            }
+            throw 'the site server never listened'
+          }
           Write-Host ("saved answer at the site's own address: {0} bytes" -f $probe.RawContentLength)
           $row = (Invoke-WebRequest -Uri 'https://myseed.tv/series/' -UseBasicParsing).RawContentLength
           Write-Host ("second page: {0} bytes" -f $row)
