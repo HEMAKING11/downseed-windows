@@ -3856,18 +3856,19 @@ public sealed partial class ShellView : UserControl
     /// width is set here, from the page's own width, so the cap is a cap and the edge is the edge.
     /// </summary>
     /// <summary>
-    /// The focus ring the app rules: one pixel of the focus red on the control itself.
+    /// The focus ring: one pixel of the app's own light, drawn here because the system's could not be recoloured.
     ///
-    /// The system focus visual is drawn by Windows with its own brushes, and overriding the framework's focus resource
-    /// keys twice did not change it - the still of 741f12e still shows a white ring around «تغيير». So the visual is
-    /// turned off for these controls and the ring is drawn here, from the app's own colour.
+    /// The ring is picked by contrast, not by brand. Measured against the card surface (#14161B): the accent red
+    /// #EF2C2C is 4.37:1 and TextPrimary #EDEEF1 is 15.44:1. Both clear the 3:1 that WCAG 2.4.11 and 1.4.11 ask of a
+    /// focus indicator, and the light ring is the one a keyboard user can find first, so the ring is TextPrimary and
+    /// the accent stays where it carries state rather than visibility.
     /// </summary>
     private static void WireFocusRing(Control control)
     {
         control.UseSystemFocusVisuals = false;
         control.GotFocus += (_, _) =>
         {
-            control.BorderBrush = (Brush)Application.Current.Resources["Downseed.Color.Focus"];
+            control.BorderBrush = (Brush)Application.Current.Resources["TextPrimary"];
             control.BorderThickness = new Thickness(1);
         };
         control.LostFocus += (_, _) =>
