@@ -81,10 +81,10 @@ pairing inside a control.
 | LAY-2 | Every page starts its content at the same edge. | 24 from the window edge on the content side, at every size | Frame. Settings at 32 and Search at 8 both fail against the other pages at 24. |
 | LAY-3 | In a table, every cell of a column shares one edge in every state, including empty, failed and done. | 0px deviation | Frame, all states. A column that vanishes at a width is a failure of this rule, not a feature. |
 | LAY-4 | The scroll extent ends at a real element, not at a spacer. | No spacer taller than 32 | Source and frame. A 300px bottom margin is a broken extent, not padding. |
-| LAY-5 | One alignment model per page. A page is leading-aligned or it is one centered column, never both, and never a third. | One model | Frame. |
+| LAY-5 | One alignment model per page, and it is leading. A page may cap its measure (settings 720) but the cap starts at the leading edge; a centered column is not an alignment model, it is a second one. | One model, leading | Frame. |
 | LAY-6 | Nothing overlaps and nothing clips at 900 wide in either language. | 0 overlaps, 0 clipped glyphs | Frame at 900x480, 1024x700, 1366x768. |
-| LAY-7 | Row heights are tokens: queue row 45, settings row with a helper 52, list row 48. | Exact | Source. |
-| LAY-8 | A breakpoint never makes the content narrower when the window gets wider. | Content width is monotonic in window width | Arithmetic from the breakpoint constants. The sidebar goes from 212 to 64 at `CompactUnder = 1100` (ShellView.xaml.cs:4797), so content drops 147px when the window grows by 1px. |
+| LAY-7 | Row heights are tokens: queue row 51, queue row carrying a one-line sentence 51 and a two-line sentence 69, settings row 52 with a helper line and 48 without. | Exact | Source. See sections 23.1 and 23.5 for the arithmetic. |
+| LAY-8 | The sidebar has one width, 220, at every window size, and no icon-only mode. Content width is therefore monotonic in window width. | 220 at every size | Source, plus section 23.2 for what the row does with the width it has. |
 | LAY-9 | The documented drop order is the only drop order. | Columns leave in the named sequence | Source and frame. |
 | LAY-10 | No element is positioned by a magic number. | Every offset is a token or arithmetic from one | Source. |
 
@@ -107,6 +107,7 @@ section 5 D).
 | TYP-6 | A number and its unit never split across lines, and live numbers sit right-aligned in a fixed column. | Column edge shared; no wrap | Frame and source. |
 | TYP-7 | Truncation is one line with an ellipsis and the full text in a tooltip. A sentence that is an instruction wraps and is never cut mid-word. | Named per element | Frame. |
 | TYP-8 | No letter spacing, no italics, no uppercase in English. | 0 | Source. |
+| TYP-9 | The queue row's title is 17/24 at 600 on its own line, with the numbers on the second line. | Exact | Source and frame. Ruling 2, 16 Dec. |
 
 ---
 
@@ -119,7 +120,7 @@ section 5 D).
 | COL-3 | Non-text contrast for anything that carries state or boundary: focus ring, selection marker, control edge, state bar. | ≥ 3:1 against both adjacent colours | Formula. `#C80101` measures 2.98:1 on Surface `#14161B`, 2.81:1 on hover `#191C22`, so accent edges use `#EF2C2C` (4.37:1). |
 | COL-4 | One accent per screen: one filled primary action, one progress family, one selection marker. | Count = 1 each | Frame. |
 | COL-5 | The accent is a fill, never an edge below 24px and never text below 15px. | Named uses only | Source. |
-| COL-6 | Three text roles are three distinct values. Primary, secondary and muted must be distinguishable from each other on the same surface. | 3 distinct values, each ≥ 4.5:1 on Surface | Source and formula. `TextMuted` and `TextSecondary` are both `#98A0AA` today (App.xaml), so the third tier does not exist. |
+| COL-6 | Three text roles are three distinct values: primary `#EDEEF1`, secondary `#98A0AA`, muted `#8A929C`. | 3 distinct values, each ≥ 4.5:1 on Surface | Source and formula. Muted measures 5.75:1 on Surface and 6.21:1 on the page. The build sets muted and secondary to the same `#98A0AA` (`App.xaml:186-187`), so the third tier does not exist yet. |
 | COL-7 | No colour carries meaning alone. State is a word and a colour; progress is a percent and a bar. | Every state has words | Frame and tree. |
 | COL-8 | No colour literal outside `App.xaml`. | 0 literals | Grep `Color.FromArgb`, `#` in the app files. |
 | COL-9 | A separator may be quieter than 3:1 only when it is not the only thing carrying a boundary. | Justified in writing | The 1px `#1A1E25` separator measures 1.17:1 on the page; it is allowed because row grouping is also carried by alignment, not because it is a component. |
@@ -163,7 +164,7 @@ Every surface has five states. A screen that has not been designed in all five i
 |---|---|---|---|
 | STA-1 | Five states exist: loading, empty, no results, failed, ready. | 5 of 5 | Frame per screen. |
 | STA-2 | Loading appears within 300ms and shows the shape of what is coming. | ≤ 300ms, shape matches the final layout | Frame and log. |
-| STA-3 | An empty state says what the surface is for and offers the one action that fills it. | Title, one sentence, one press | Frame. |
+| STA-3 | An empty state is a title, one sentence and one press. Every screen with an empty state has all three, including the library. | 3 parts | Frame. |
 | STA-4 | A failure says what happened, what still works, and offers one press that retries. | 3 parts | Frame. |
 | STA-5 | "Nothing found" is not a failure and is never dressed as one. | Different words, no error colour | Frame. |
 | STA-6 | Old content is either visibly stale (dimmed and unpressable) or gone. It never looks current while a new answer is coming. | One of the two, and the code agrees with the words | Frame and source. |
@@ -191,7 +192,7 @@ Every surface has five states. A screen that has not been designed in all five i
 | FRM-1 | A field says what it wants before the first press, not after a failure. | Visible label or placeholder | Frame. |
 | FRM-2 | Bad input is rejected before the network is touched. | 0 round trips for a local error | Source. |
 | FRM-3 | A destructive press asks, or is undoable. | One of the two, proven | Source and frame. |
-| FRM-4 | A default is never silent: the chosen option is marked and named in one word. | Marked + named | Frame. |
+| FRM-4 | A default is never silent: the chosen option is marked and named in one word. When a control's label names where a press will take you (a language switch, a view toggle), the current state is named in the helper line, because the label has already spent its words on the destination. | Marked + named | Frame. |
 | FRM-5 | The field remembers what the person typed and never loses it on a failure. | History survives a failed scan | Source. |
 | FRM-6 | A setting that changes behaviour says what it does in one line under its label. | 1 helper line per non-obvious setting | Frame. |
 
@@ -275,7 +276,7 @@ The app is Arabic first. English is the mirror of the same layout, never a secon
 | DLG-2 | Option numbers align: a size is right-aligned in a column of its own, in every row. | Shared right edge | Frame. |
 | DLG-3 | The default is marked and explained in one word. | Marked + 1 word | Frame. |
 | DLG-4 | Esc closes, and the second answer is a quiet close. | Both | Keyboard walk. |
-| DLG-5 | The dialog never grows past its content and scrolls at six options. | ≤ 6 rows before scroll | Frame. |
+| DLG-5 | The dialog never grows past its content and scrolls at six options. The quality dialog is 480 wide (400 minimum) with 44px options, the quality at 64 and the size at 88 right-aligned. | Exact | Frame and source. |
 | DLG-6 | A dialog never outranks the screen under it: same surface colour, same type scale, one level of elevation. | Named tokens | Frame. |
 
 ---
@@ -338,28 +339,123 @@ audit file with the reason.
 
 ---
 
-## 21. Where the existing documents disagree with this standard
+## 21. Rulings
 
-These are the conflicts a person has to rule on. I have not silently picked a side: each one is a real
-disagreement between `docs/STYLE.md`, `docs/search-and-settings-spec.md` and the build, with my
-recommendation and the reason.
+Settled by the parent on 16 Dec 2026. These are decisions, not recommendations: the build follows them and
+this document records them.
 
-| # | Conflict | STYLE.md says | Build / spec says | Recommendation |
-|---|---|---|---|---|
-| C1 | The check list in STYLE.md section 11 is stale | Sizes "20, 18, 14, 13, 12, 11"; 20 rows at 1366; row pitch 29 | Section 1 of the same document says four sizes 24/20/17/15 and section 8 says 45px pitch, 13 rows | Rewrite section 11 to match sections 1 and 8. A document that contradicts itself cannot be used as a gate. This is the first edit, not a design question. |
-| C2 | Row title size | 17/24 at 600 (section 8, one-line row) | 15/600 on a two-line 45px row (ShellView.xaml:433) | Adopt 17 on its own line with the numbers on the second line, and let a row be 49px when it carries a sentence. 17 is the size at which the Arabic dot pair is certified; 15 is the floor, not the target. |
-| C3 | Sidebar width | 228, 200 between 1024 and 1199 | 212, and 64 below 1100 (ShellView.xaml.cs:4951) | Keep one width per breakpoint and make it monotonic: 228 above 1200, 200 from 900 to 1199, and no icon-only mode, because icon-only removes the words that say where you are. |
-| C4 | Command row | 36 tall, radius 6, paste button inside the field | 38 tall, radius 8, an AutoSuggestBox with history instead of a paste button | Accept the control set (history is better than a paste button), change the numbers to 36 and 6, and record the AutoSuggestBox in STYLE.md section 9. |
-| C5 | Muted text | `#8A929C` | `#98A0AA`, the same as secondary | Restore `#8A929C` (5.9:1 on Surface) so three text tiers exist. Today captions, paths, ETA and secondary values are one colour. |
-| C6 | Radii | 2, 4, 6, 8; "999 never"; 10 banned | 12 on cards, 16 on the hero, 17 on the hero button, 16 on search chips | Declare 12 for poster-shaped surfaces only, bring the hero to 12 and the hero button and chips to 8. A radius set is a family: five values with a reason, not nine without one. |
-| C7 | Weights | 400 and 600 | 700 on card titles (Look.cs:149) and the hero title (HomeHeader.cs:81) | 600 everywhere. Bold Arabic at 17 clogs the counters, which is the reason the rule exists. |
-| C8 | Empty states | Title, one sentence, one quiet button (section 9) | Downloads shows a mark and a title; Library shows a title and a body and no button | Adopt the three-part empty state as a rule (STA-3) and write the words for each screen. |
-| C9 | Settings rows | `Row.Tall = 52` for rows with a helper line | Four rows, three with no helper line, heights from padding | Adopt 52 and give every non-obvious setting its one line (FRM-6). |
-| C10 | Quality dialog | A designed dialog: 480 wide, 44px options, size right-aligned, "الأفضل" on the recommendation, the destination path, a primary that names the outcome | A stock `ContentDialog` with radio labels joined by spaces and a dot, a generic "تحميل" | Build the designed dialog. This is the app's one decision and it currently cannot be compared. |
+| # | Question | Ruling | Where it lands |
+|---|---|---|---|
+| R1 | STYLE.md section 11 contradicts sections 1 and 8 | Rewrite section 11 first | Section 22 is the replacement text |
+| R2 | Row title 17 or 15 | 17 on its own line, numbers on the second line, 51 when the row carries a sentence and 69 when that sentence needs two lines | TYP-9, LAY-7, section 23.1 |
+| R3 | Sidebar width and icon-only mode | One width, 220, at every size, no icon-only mode | LAY-8, section 23.2 |
+| R4 | Command row | 36 tall, radius 8 | Section 23.3 |
+| R5 | Text tiers | Three, with `TextMuted` at `#8A929C` | COL-6 |
+| R6 | Radii | 12 for posters only, 8 everywhere else, no pills | Section 23.3 |
+| R7 | Weights | 600 is the ceiling | TYP-3 |
+| R8 | Empty states | Title, one sentence, one press; the library gets its press | STA-3 |
+| R9 | Row heights | 52 with a helper line, 48 without. 44 closes only with a 20px label line, and the label is 17/24 | LAY-7, 23.5 |
+| R10 | Quality dialog | Built as designed, not kept stock | DLG-1 to DLG-5, section 23.4 |
+
+**R2 was confirmed at 51 on 16 Dec.** The 49 alternative is closed: with a 17/24 title the row is
+24 + 1 + 18 + 8 = 51, and 49 would need a 22px line that nothing else in the app uses. Section 23.1 carries
+the arithmetic.
 
 ---
 
-## 22. What this standard does not cover
+## 22. The check list that replaces STYLE.md section 11
 
-Product direction, brand, feature scope, the engine, and anything about the Android app. It also does not
-decide the open questions in section 21; a person does.
+Twelve checks, all mechanical, each with the thing that proves it. A build that fails any of them is not done.
+This is the text that replaces the stale list in STYLE.md section 11, which still asks for sizes 20, 18, 14,
+13, 12 and 11 and twenty rows at a 29px pitch.
+
+| # | Check | Pass mark | Proof |
+|---|---|---|---|
+| 1 | Type sizes | FontSize ∈ {15,17,20,24} | Grep every `FontSize` in the app |
+| 2 | Line heights | Every text element sets one, ≥ 1.15x its size | Grep `LineHeight` |
+| 3 | Weights | 400 and 600 only | Grep `Bold`, `Light`, `FontWeights` |
+| 4 | Spacing | Values ∈ {2,4,8,12,16,24,32} | Grep `Margin`, `Padding`, `Spacing`, `RowSpacing`, `ColumnSpacing` |
+| 5 | Radii | 2, 4, 8, and 12 on poster-shaped surfaces only | Grep `CornerRadius` |
+| 6 | Colour literals | None outside `App.xaml` | Grep `#` and `Color.FromArgb` |
+| 7 | Contrast | Text ≥ 4.5:1; focus ring, selection marker and state bar ≥ 3:1 | Formula on every pair |
+| 8 | Targets | ≥ 32 in rows and bars, ≥ 40 for nav, ≥ 24 absolute | Source and frame |
+| 9 | Row pitch | 51 queue, 52 and 44 settings | Source and frame |
+| 10 | Row count at 1366x768 | 11 at the 51 pitch (592px viewport), stated, not guessed | Frame |
+| 11 | Direction | No hardcoded `FlowDirection`; both languages checked | Grep and frame |
+| 12 | States | Loading, empty, no results, failed and ready exist on every surface | Frame per screen |
+
+---
+
+## 23. The numbers the rulings settle
+
+### 23.1 The queue row
+
+| Line | Height |
+|---|---|
+| Title, 17/24 at 600 | 24 |
+| Rule | 1 |
+| Numbers, 15/18 | 18 |
+| Padding above and below | 4 + 4 |
+| **Row** | **51** |
+
+A row that carries a sentence needs two lines for it: 24 + 1 + 36 + 8 = **69**. A row whose sentence fits on
+one line stays **51**. There is no fifth line height: 51 and 69 are the only two sentence-row heights.
+
+### 23.2 What the row does with the width it has, at a 220 sidebar
+
+Content width is the window minus 220 (sidebar) minus 48 (24px page padding on each side).
+
+| Window | Content | What fits |
+|---|---|---|
+| 900 | 632 | ETA, speed and the quality column all folded: the row's minimum becomes 584 |
+| 1024 | 756 | ETA drops: the row's minimum becomes 752 |
+| 1160 | 892 | The full row fits: minimum 860 |
+| 1366 | 1098 | Full row, 238px of spare width for the title |
+
+The row's minimum with every column present is 860: fixed columns 16 + 48 + 72 + 96 + 96 + 40 + 16 = 384,
+star minimums 240 + 104 + 36 = 380, and eight 12px gaps = 96. Dropping ETA (96 and its gap) gives 752.
+Dropping speed as well gives 644. Folding quality into the title (48 and its gap) gives 584. That is the drop
+order, and it is the only one.
+
+### 23.3 Radii and the command row
+
+| Value | Use |
+|---|---|
+| 2 | Progress track and fill |
+| 4 | Checkbox, poster thumbnail |
+| 8 | Every control and every surface: buttons, inputs, nav items, chips, cards, panels, dialogs |
+| 12 | Poster-shaped surfaces only: the feed card, the hero's poster plate |
+| 17, 16, 10, 6 | Retired. No pills anywhere. |
+
+The command row is 36 tall with radius 8: the field, the primary button and the quality combo.
+
+### 23.4 The quality dialog
+
+480 wide (400 minimum), options 44 tall, quality at 64 on the leading edge, size at 88 right-aligned, the
+recommendation marked with one word, the destination path in the footer, the primary naming its outcome
+(«تحميل 1080p · 1.6 جيجا»), and a scroll at six options.
+
+---
+
+### 23.5 The settings row
+
+| Line | Height |
+|---|---|
+| Label, 17/24 at 600 | 24 |
+| Helper, 15/20 | 20 |
+| Gap between them | 4 |
+| Padding above and below | 4 + 4 |
+| **Row with a helper** | **52** |
+| **Row without a helper** | **48** (24 + 12 + 12) |
+
+The label is 17/24 and the helper is 15/20. At 15 for both, the label and the helper are the same size and the
+same weight and the hierarchy rests on colour alone, which is the failure COL-6 exists to prevent. With a
+17/24 label the row without a helper is 48, not 44: 44 would need a 20px label line, which no other label in
+the app uses.
+
+---
+
+## 24. What this standard does not cover
+
+Product direction, brand, feature scope, the engine, and anything about the Android app. Section 21 records
+the rulings; a person makes them, not this document.
