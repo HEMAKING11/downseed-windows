@@ -12,6 +12,8 @@ Two rules, both of them about the same defect:
   2. Every ToggleSwitch and NumberBox names the keys its template uses in its own Resources, and every ToggleSwitch
      carries no OnContent or OffContent of its own: the framework's words are English in an Arabic app, and a switch
      in a row already means on or off.
+  3. A checkbox or radio button built in code is built by the factory that paints it, never with new, because those two
+     controls are created in a loop and have no XAML element to hang Resources on.
 
 Plant a failure before trusting it: delete one brush from a toggle's Resources and this must say so.
 """
@@ -64,6 +66,27 @@ def element_body(text, start, tag, self_closing):
     return text[start:end] if end > 0 else ""
 
 
+METHOD = re.compile(r"^\s*(?:private|internal|public|protected)\s[^;{]*\b(?P<name>[A-Za-z_][A-Za-z0-9_]*)\s*\(")
+CREATED = re.compile(r"new\s+(CheckBox|RadioButton)\b")
+
+
+def code_problems():
+    """A control created in code cannot carry XAML Resources, so it goes through the factory that paints it."""
+    problems = []
+    for path in sorted(ROOT.glob("src/**/*.cs")):
+        current = ""
+        for n, line in enumerate(path.read_text(encoding="utf-8", errors="ignore").splitlines(), 1):
+            m = METHOD.match(line)
+            if m:
+                current = m.group("name")
+            for hit in CREATED.finditer(line):
+                if not current.startswith("Accent"):
+                    problems.append("%s:%d: %s is created with new outside an Accent factory; use the factory, "
+                                    "which names the template's brushes on the control"
+                                    % (path.relative_to(ROOT), n, hit.group(1)))
+    return problems
+
+
 def main():
     problems = []
     checked = 0
@@ -99,6 +122,8 @@ def main():
                 for word in ("OnContent", "OffContent"):
                     if not re.search(r'\b%s=""' % word, attrs):
                         problems.append("%s: ToggleSwitch still carries the framework's %s words" % (where, word))
+
+    problems.extend(code_problems())
 
     for line in problems:
         print("FAIL " + line)

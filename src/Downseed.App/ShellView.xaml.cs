@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
+using System.Linq;
 using Downseed.Core;
 using Downseed.Copy;
 using Downseed.Engine;
@@ -1156,6 +1157,8 @@ public sealed partial class ShellView : UserControl
         AutomationProperties.SetName(FilesBox, _text["settings.filesAtOnce"]);
         AutomationProperties.SetName(QualityModeBox, _text["settings.qualityMode"]);
         AutomationProperties.SetName(FolderButton, _text["settings.folder.change"]);
+        More = _text["settings.filesAtOnce.more"];
+        Less = _text["settings.filesAtOnce.less"];
         NameSpinner(FilesBox, SettingsFilesLabel);
         // One column in a wide window sits on the rail side, and the value that puts it there is Left in both languages.
         //
@@ -1401,7 +1404,42 @@ public sealed partial class ShellView : UserControl
     /// it, read out on every focus in an Arabic app. The name is the label and nothing else; the range belongs to the
     /// spinner's value pattern, which is where a screen reader looks for it.
     /// </summary>
-    private static void NameSpinner(NumberBox box, TextBlock label)
+    /// <summary>
+    /// A radio button or a checkbox painted with the app's accent. Both draw their checked state from the system accent,
+    /// because a control template reads its brushes inside itself and an application-level value never reaches that
+    /// lookup - the same defect the switches had on the a0c1116 still. The keys are named on the control, and the two
+    /// factories are the only places either control is created, so a new one cannot be made without them.
+    /// </summary>
+    private static RadioButton AccentRadio()
+    {
+        var radio = new RadioButton();
+        radio.Resources["RadioButtonOuterEllipseCheckedFill"] = AccentFill();
+        radio.Resources["RadioButtonOuterEllipseCheckedStroke"] = AccentFill();
+        return radio;
+    }
+
+    private static CheckBox AccentBox()
+    {
+        var box = new CheckBox();
+        box.Resources["CheckBoxCheckBackgroundFillChecked"] = AccentFill();
+        box.Resources["CheckBoxCheckBackgroundFillCheckedPointerOver"] = AccentFill("Downseed.Color.Accent.Top.Value");
+        box.Resources["CheckBoxCheckBackgroundFillCheckedPressed"] = AccentFill("Downseed.Color.Accent.Pressed.Value");
+        box.Resources["CheckBoxCheckBackgroundStrokeChecked"] = AccentFill();
+        box.Resources["CheckBoxCheckBackgroundStrokeCheckedPointerOver"] = AccentFill("Downseed.Color.Accent.Top.Value");
+        box.Resources["CheckBoxCheckGlyphForegroundChecked"] = AccentFill("Downseed.Color.OnAccent.Value");
+        return box;
+    }
+
+    /// <summary>One of the app's accent colours as a brush, for a control that needs its own copy.</summary>
+    private static SolidColorBrush AccentFill(string key = "Downseed.Color.Accent.Value")
+        => new SolidColorBrush((Windows.UI.Color)Application.Current.Resources[key]);
+
+    /// <summary>The two words the spinner's buttons carry. The framework's own are in the machine's language, not this
+    /// app's, so the catalogue names them and the buttons are renamed from it.</summary>
+    private string More = string.Empty;
+    private string Less = string.Empty;
+
+    private void NameSpinner(NumberBox box, TextBlock label)
     {
         // The inner text box has no label of its own to follow, so it takes the words of the one the spinner follows.
         box.ApplyTemplate();
@@ -1412,13 +1450,20 @@ public sealed partial class ShellView : UserControl
                 AutomationProperties.SetName(input, name);
                 break;
             }
-        // The two spin buttons are the framework's, and the words a screen reader says for them come from the framework's
-        // own resources in the machine's language, not the app's. Written down rather than assumed: this is what a
-        // screen reader in an Arabic app would hear, and the catalogue has no words to give them yet.
-        foreach (var node in WalkTree(box))
-            if (node is Microsoft.UI.Xaml.Controls.Primitives.ButtonBase spin)
-                Diag.Log("number box spin button: name="
-                         + (AutomationProperties.GetName(spin) is { Length: > 0 } said ? said : "(none)"));
+        // The two spin buttons are the framework's, and the words it gives them come from its own resources in the
+        // machine's language: an Arabic app on an English machine said Increase and Decrease. They are named here from
+        // the catalogue, and the order is read off the tree rather than assumed - the button nearer the top of the box
+        // is the one that adds, in either flow direction, because the pair is stacked vertically.
+        var spins = WalkTree(box).OfType<Microsoft.UI.Xaml.Controls.Primitives.ButtonBase>().ToList();
+        if (spins.Count >= 2)
+        {
+            var top = spins.OrderBy(spin => spin.TransformToVisual(box)
+                .TransformPoint(new Windows.Foundation.Point(0, 0)).Y).ToList();
+            AutomationProperties.SetName(top[0], More);
+            AutomationProperties.SetName(top[1], Less);
+            foreach (var spin in top)
+                Diag.Log("number box spin button: name=" + AutomationProperties.GetName(spin));
+        }
     }
 
     private static IEnumerable<DependencyObject> WalkTree(DependencyObject root)
@@ -2402,7 +2447,11 @@ public sealed partial class ShellView : UserControl
             var label = link.Quality;
             var size = link.SizeBytes > 0 ? Fmt.Size(link.SizeBytes, _text.Language) : link.SizeText;
             if (size.Length > 0 && !size.Equals("Unknown", StringComparison.OrdinalIgnoreCase)) label += "   ·   " + size;
-            var radio = new RadioButton { Content = label, Tag = link, GroupName = "quality", FontSize = 16 };
+            var radio = AccentRadio();
+            radio.Content = label;
+            radio.Tag = link;
+            radio.GroupName = "quality";
+            radio.FontSize = 16;
             radios.Add(radio);
             panel.Children.Add(radio);
         }
@@ -3219,16 +3268,14 @@ public sealed partial class ShellView : UserControl
                 if (episode.Title.Length > 0 && episode.Numbered) label += " · " + episode.Title;
                 // The number and the words live inside the box, so the whole row is the hit target: a person
                 // clicking «حلقة 1» expects the box to tick, and a 20px square is a target to miss.
-                var box = new CheckBox
-                {
-                    Content = label,
-                    FontSize = 16,
-                    Tag = episode,
-                    MinHeight = 28,
-                    VerticalAlignment = VerticalAlignment.Center,
-                    HorizontalAlignment = HorizontalAlignment.Stretch,
-                    HorizontalContentAlignment = HorizontalAlignment.Left,
-                };
+                var box = AccentBox();
+                box.Content = label;
+                box.FontSize = 16;
+                box.Tag = episode;
+                box.MinHeight = 28;
+                box.VerticalAlignment = VerticalAlignment.Center;
+                box.HorizontalAlignment = HorizontalAlignment.Stretch;
+                box.HorizontalContentAlignment = HorizontalAlignment.Left;
                 // The name carries the episode and the season: twenty boxes all called «حلقة» tell a person
                 // tabbing through them nothing, because the number is painted in a column the reader never
                 // hears. The visible words stay as they are; the name is what distinguishes one from another.

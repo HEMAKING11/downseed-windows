@@ -12,14 +12,6 @@
 
       <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Default">
-          <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillChecked" Color="#C80101" />
-          <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPointerOver" Color="#DB1616" />
-          <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPressed" Color="#A30101" />
-          <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeChecked" Color="#C80101" />
-          <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeCheckedPointerOver" Color="#DB1616" />
-          <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundChecked" Color="#FFFFFF" />
-          <SolidColorBrush x:Key="RadioButtonOuterEllipseCheckedFill" Color="#C80101" />
-          <SolidColorBrush x:Key="RadioButtonOuterEllipseCheckedStroke" Color="#C80101" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="Dark">
           <!-- The focus visuals and the text field's underline, inside the theme dictionary: a resource declared outside
@@ -39,14 +31,10 @@
           <SolidColorBrush x:Key="TextControlElevationBorderFocusedBrush" Color="#EF2C2C" />
           <SolidColorBrush x:Key="TextControlFocusBorderBrush" Color="#EF2C2C" />
           <SolidColorBrush x:Key="ControlElevationBorderFocusedBrush" Color="#EF2C2C" />
-          <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillChecked" Color="#C80101" />
-          <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPointerOver" Color="#DB1616" />
-          <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPressed" Color="#A30101" />
-          <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeChecked" Color="#C80101" />
-          <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeCheckedPointerOver" Color="#DB1616" />
-          <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundChecked" Color="#FFFFFF" />
-          <SolidColorBrush x:Key="RadioButtonOuterEllipseCheckedFill" Color="#C80101" />
-          <SolidColorBrush x:Key="RadioButtonOuterEllipseCheckedStroke" Color="#C80101" />
+          <!-- The checkbox and radio button keys that used to sit here are gone, not moved: neither control is used
+               anywhere in the app, and a value in this position is a trap - it looks like a fix and a control template
+               never sees it. Whoever adds the first checkbox names its keys in the control's own Resources, the way the
+               switches and the spinner do now, and control-accent-check will ask for them. -->
           <!-- The toggle switch's on-state brushes were here, in all three theme dictionaries, and the switch was
                still the system's accent on the a0c1116 still: its fill was the accent brush and its knob the framework's
                on-accent colour, both of which are the framework's own values, not the ones named below them. A value
@@ -56,14 +44,6 @@
                is used anywhere in the app yet, so neither has been measured. -->
         </ResourceDictionary>
         <ResourceDictionary x:Key="Light">
-          <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillChecked" Color="#C80101" />
-          <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPointerOver" Color="#DB1616" />
-          <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPressed" Color="#A30101" />
-          <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeChecked" Color="#C80101" />
-          <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeCheckedPointerOver" Color="#DB1616" />
-          <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundChecked" Color="#FFFFFF" />
-          <SolidColorBrush x:Key="RadioButtonOuterEllipseCheckedFill" Color="#C80101" />
-          <SolidColorBrush x:Key="RadioButtonOuterEllipseCheckedStroke" Color="#C80101" />
         </ResourceDictionary>
       </ResourceDictionary.ThemeDictionaries>
 
@@ -198,10 +178,6 @@
       <SolidColorBrush x:Key="TextMuted" Color="#8A929C" />
       <SolidColorBrush x:Key="Accent" Color="{StaticResource Downseed.Color.Accent.Value}" />
       <!-- A ticked box is the app's accent, not Windows blue: one accent, everywhere. -->
-      <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillChecked" Color="#C80101" />
-      <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPointerOver" Color="#DB1616" />
-      <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPressed" Color="#A30101" />
-      <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundChecked" Color="#FFFFFF" />
 
       <!-- The same brushes again, inside theme dictionaries. A control asks for these keys in its own theme scope,
            and the copy inside XamlControlsResources wins over a plain app-level key - which is why eleven boxes

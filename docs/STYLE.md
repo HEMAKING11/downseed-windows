@@ -388,6 +388,7 @@ The rule that replaced it is `docs/UX-STANDARD.md` section 22, and the gates poi
 | Bindings resolve | `tools/bind-check.py` |
 | Names, live regions, label associations | `tools/a11y-check.py` |
 | The window's own C# compiles against the WinUI surface | `tools/api-check.sh` |
+| A framework control names its own template brushes, and no switch carries the framework's words | `tools/control-accent-check.py` |
 
 All of them, in one command: `sh tools/gates.sh`.
 
@@ -400,3 +401,26 @@ All of them, in one command: `sh tools/gates.sh`.
 - A modal that outranks the screen under it.
 - Motion that cannot be explained in one sentence to the person watching it.
 - Any number in this document replaced by a feeling.
+
+---
+
+## 13. A framework control's colours belong on the control
+
+A WinUI control template resolves its own brushes inside itself. A value declared in `App.xaml`'s theme dictionaries
+does not reach that lookup, and the control then paints with the system accent while every gate here stays green,
+because the key exists and nothing asks where it was declared. Measured twice in one day: the text field's underline,
+and then the toggle switch, whose fill was the system's accent and whose knob the framework's on-accent colour on the
+a0c1116 still.
+
+So the rule is a location, not a value:
+
+- **A key a control template uses is named in that control's own `Resources`**, in XAML, or through the factory that
+  creates the control in code. `tools/control-accent-check.py` refuses both shapes of the mistake: a template key
+  declared at application level, and a checkbox or radio button built with `new` instead of its factory.
+- **The switch carries no `OnContent` or `OffContent`.** The framework's words are English in an Arabic screen, and a
+  switch in a row already means on or off. Its name for a screen reader comes from the catalogue.
+- **A framework control's built-in strings are in the machine's language, not the app's.** The number field's two
+  buttons are named from the catalogue for that reason; anything else the framework names itself needs the same
+  treatment the first time it appears on a screen.
+
+The same rule covers the focus ring and the text field's underline, which is where it was learned first.
