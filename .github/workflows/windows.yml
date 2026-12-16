@@ -1136,7 +1136,9 @@ jobs:
     # Fifty rows from a loopback server, timed. Fixtures only: no site, no network. The job asserts that all fifty
     # finish and prints the numbers; it does not assert a duration, because a time on a hosted runner is not a promise.
     needs: gates
-    if: ${{ inputs.mode == 'perf' }}
+    # Its own mode since 16 Dec: `perf` is the two-step measurement in the shots job (two minutes), and this
+    # fifty-row run is a different question that costs six.
+    if: ${{ inputs.mode == 'perf-rows' }}
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
@@ -2115,7 +2117,7 @@ jobs:
     # build never ran it and every "all green" that night was a green over an empty room. This job makes the empty
     # room visible without opening eleven job pages.
     if: ${{ always() }}
-    needs: [gates, engine-tests, engine-timing, soak-tests, shots, package, announce, retry-tone, perf, chain, pages, build]
+    needs: [gates, engine-tests-a, engine-tests-b, engine-timing, soak-tests, shots, package, announce, retry-tone, perf, chain, pages, build]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -2128,12 +2130,13 @@ jobs:
             echo ""
             echo "| job | result |"
             echo "| --- | --- |"
-            for name in gates engine-tests engine-timing soak-tests shots package announce retry-tone perf chain pages build repeat; do
+            for name in gates engine-tests-a engine-tests-b engine-timing soak-tests shots package announce retry-tone perf chain pages build repeat; do
               key=$(echo "$name" | tr '-' '_')
               value=""
               case "$name" in
                 gates) value="${{ needs.gates.result }}" ;;
-                engine-tests) value="${{ needs.engine-tests.result }}" ;;
+                engine-tests-a) value="${{ needs.engine-tests-a.result }}" ;;
+                engine-tests-b) value="${{ needs.engine-tests-b.result }}" ;;
                 soak-tests) value="${{ needs.soak-tests.result }}" ;;
                 shots) value="${{ needs.shots.result }}" ;;
                 package) value="${{ needs.package.result }}" ;;
@@ -2157,10 +2160,11 @@ jobs:
           # And out loud in the log, because a summary is easy to not open.
           echo "jobs skipped by condition, not run:" 
           skipped=0
-          for name in gates engine-tests engine-timing soak-tests shots package announce retry-tone perf chain pages build repeat; do
+          for name in gates engine-tests-a engine-tests-b engine-timing soak-tests shots package announce retry-tone perf chain pages build repeat; do
             case "$name" in
               gates) value="${{ needs.gates.result }}" ;;
-              engine-tests) value="${{ needs.engine-tests.result }}" ;;
+              engine-tests-a) value="${{ needs.engine-tests-a.result }}" ;;
+              engine-tests-b) value="${{ needs.engine-tests-b.result }}" ;;
               soak-tests) value="${{ needs.soak-tests.result }}" ;;
               shots) value="${{ needs.shots.result }}" ;;
               package) value="${{ needs.package.result }}" ;;
