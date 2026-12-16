@@ -4983,8 +4983,9 @@ public sealed partial class ShellView : UserControl
     private void ScheduleStart_Changed(object? sender, TimePickerValueChangedEventArgs e)
     {
         if (_fillingSchedule) return;
-        var at = e.NewTime ?? ScheduleStartPicker.SelectedTime;
-        _saved = _saved with { ScheduleStart = at is { } t ? t.ToString(@"hh\:mm", System.Globalization.CultureInfo.InvariantCulture) : "" };
+        // TimePickerValueChangedEventArgs.NewTime is a TimeSpan, not a nullable one: the event only fires with a time.
+        var at = e.NewTime;
+        _saved = _saved with { ScheduleStart = at.ToString(@"hh\:mm", System.Globalization.CultureInfo.InvariantCulture) };
         ReportSave(SettingsStore.Save(_saved));
         ShowTomorrowLines();
         Diag.Log("settings: schedule start=" + _saved.ScheduleStart);
@@ -4993,8 +4994,8 @@ public sealed partial class ShellView : UserControl
     private void ScheduleStop_Changed(object? sender, TimePickerValueChangedEventArgs e)
     {
         if (_fillingSchedule) return;
-        var at = e.NewTime ?? ScheduleStopPicker.SelectedTime;
-        _saved = _saved with { ScheduleStop = at is { } t ? t.ToString(@"hh\:mm", System.Globalization.CultureInfo.InvariantCulture) : "" };
+        var at = e.NewTime;
+        _saved = _saved with { ScheduleStop = at.ToString(@"hh\:mm", System.Globalization.CultureInfo.InvariantCulture) };
         ReportSave(SettingsStore.Save(_saved));
         ShowTomorrowLines();
         Diag.Log("settings: schedule stop=" + _saved.ScheduleStop);
