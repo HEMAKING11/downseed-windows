@@ -1175,8 +1175,6 @@ public sealed partial class ShellView : UserControl
         AutomationProperties.SetName(FilesBox, _text["settings.filesAtOnce"]);
         AutomationProperties.SetName(QualityModeBox, _text["settings.qualityMode"]);
         AutomationProperties.SetName(FolderButton, _text["settings.folder.change"]);
-        More = _text["settings.filesAtOnce.more"];
-        Less = _text["settings.filesAtOnce.less"];
         NameSpinner(FilesBox, SettingsFilesLabel);
         // One column in a wide window sits on the rail side, and the value that puts it there is Left in both languages.
         //
@@ -1452,11 +1450,6 @@ public sealed partial class ShellView : UserControl
     private static SolidColorBrush AccentFill(string key = "Downseed.Color.Accent.Value")
         => new SolidColorBrush((Windows.UI.Color)Application.Current.Resources[key]);
 
-    /// <summary>The two words the spinner's buttons carry. The framework's own are in the machine's language, not this
-    /// app's, so the catalogue names them and the buttons are renamed from it.</summary>
-    private string More = string.Empty;
-    private string Less = string.Empty;
-
     private void NameSpinner(NumberBox box, TextBlock label)
     {
         // The inner text box has no label of its own to follow, so it takes the words of the one the spinner follows.
@@ -1477,8 +1470,10 @@ public sealed partial class ShellView : UserControl
         {
             var top = spins.OrderBy(spin => spin.TransformToVisual(box)
                 .TransformPoint(new Windows.Foundation.Point(0, 0)).Y).ToList();
-            AutomationProperties.SetName(top[0], More);
-            AutomationProperties.SetName(top[1], Less);
+            // Read from the catalogue here rather than from fields filled at init: after a language switch the fields
+            // held one language's word beside the other's, and the log of b6b56f4 shows «قلّل» next to "Decrease".
+            AutomationProperties.SetName(top[0], _text["settings.filesAtOnce.more"]);
+            AutomationProperties.SetName(top[1], _text["settings.filesAtOnce.less"]);
             foreach (var spin in top)
                 Diag.Log("number box spin button: name=" + AutomationProperties.GetName(spin));
         }

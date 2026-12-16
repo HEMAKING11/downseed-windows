@@ -557,7 +557,10 @@
                                Visibility="{x:Bind HasVerifyingText, Mode=OneWay, Converter={StaticResource BoolToVis}}"
                                Foreground="{StaticResource TextPrimary}" />
 
-                    <Button Grid.Column="8" Style="{StaticResource RowIconButton}" Width="32" Height="32"
+                    <!-- The press spans the row's three bands and centres in them. It used to sit in the first band,
+                         and once the bands became Auto a 32px button in an 18px band set the height of every row: the
+                         still of b6b56f4 measured 61 for a row whose sentence is one line, where the design says 45. -->
+                    <Button Grid.Column="8" Grid.RowSpan="3" Style="{StaticResource RowIconButton}" Width="32" Height="32"
                             AutomationProperties.Name="{x:Bind PrimaryActionName, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind PrimaryActionName, Mode=OneWay}" Tag="{x:Bind PrimaryAction, Mode=OneWay}"
                             Click="PrimaryAction_Click"
                             Visibility="{x:Bind HasPrimaryAction, Mode=OneWay, Converter={StaticResource BoolToVis}}">
