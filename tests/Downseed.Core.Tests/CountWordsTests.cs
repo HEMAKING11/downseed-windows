@@ -106,3 +106,42 @@ public class SeasonReceiptTests
         Assert.Equal("خلص الموسم · 12 حلقة", line);
     }
 }
+
+/// <summary>
+/// The library's top line is its own state, not its page name: the sidebar already says which page this is. The count
+/// takes Arabic's four shapes, and the size is what a person with a full drive is asking about.
+/// </summary>
+public class LibraryTitleTests
+{
+    private static readonly Text Ar = new(UiLanguage.Arabic);
+    private static readonly Text En = new(UiLanguage.English);
+
+    [Fact]
+    public void TheLineSaysHowManyFilesAndHowMuchDisk()
+    {
+        var line = Ar.LibraryTitle(12, 4L * 1024 * 1024 * 1024);
+        Assert.StartsWith("12 ملف", line);
+        Assert.Contains("GB", line);
+        Assert.Contains(" · ", line);
+        // The word it replaced: the page's own name, which the sidebar already carries.
+        Assert.DoesNotContain("المكتبة", line);
+    }
+
+    [Theory]
+    [InlineData(0, "مفيش ملفات")]
+    [InlineData(1, "ملف واحد")]
+    [InlineData(2, "ملفين")]
+    [InlineData(3, "3 ملفات")]
+    [InlineData(10, "10 ملفات")]
+    [InlineData(11, "11 ملف")]
+    public void ArabicFileCountsTakeTheRightForm(int count, string phrase)
+        => Assert.Equal(phrase, Ar.LibraryTitle(count, 0));
+
+    [Fact]
+    public void EnglishCountsAndNoSize()
+    {
+        Assert.Equal("1 file", En.LibraryTitle(1, 0));
+        Assert.Equal("12 files", En.LibraryTitle(12, 0));
+        Assert.Equal("no files", En.LibraryTitle(0, 0));
+    }
+}

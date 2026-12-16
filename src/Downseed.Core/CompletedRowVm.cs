@@ -30,6 +30,9 @@ public sealed class CompletedRowVm
 
     public bool HasDetail => Detail.Length > 0;
 
+    /// <summary>The size in bytes, for a total the page adds up: the printed size is a rounded string and cannot be summed.</summary>
+    public long Size => _file.Size;
+
     public string SizeText => Fmt.Size(_file.Size, _text.Language);
 
     public string WhenText => _file.CompletedAt.ToLocalTime().ToString("yyyy-MM-dd");

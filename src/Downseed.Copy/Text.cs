@@ -136,6 +136,32 @@ public sealed partial class Text
         return parts;
     }
 
+    /// <summary>
+    /// The library's own state, in the line that used to be its page name. The sidebar already says which page this is,
+    /// so the one line at the top says how much is here: how many files, and how much disk they take. A count with no
+    /// size would be a number without a cost, and the size is what a person with a full drive is asking about.
+    /// </summary>
+    public string LibraryTitle(int count, long bytes)
+    {
+        var size = bytes > 0 ? Fmt.Size(bytes, Language) : "";
+        var files = IsArabic
+            ? count switch
+            {
+                0 => "مفيش ملفات",
+                1 => "ملف واحد",
+                2 => "ملفين",
+                <= 10 => count.ToString(CultureInfo.InvariantCulture) + " ملفات",
+                _ => count.ToString(CultureInfo.InvariantCulture) + " ملف",
+            }
+            : count switch
+            {
+                0 => "no files",
+                1 => "1 file",
+                _ => count.ToString(CultureInfo.InvariantCulture) + " files",
+            };
+        return size.Length > 0 ? files + " · " + size : files;
+    }
+
     /// <summary>Episodes, in the form the number takes: two is a dual, and from eleven the noun goes singular.</summary>
     public string EpisodeCount(int count) => IsArabic
         ? count switch
@@ -280,8 +306,7 @@ public sealed partial class Text
         "downloads.subtitle" => "كل تحميل بينزل في مجلده جوه مجلد التحميل.",
         "downloads.empty.title" => "الصق رابط الحلقة أو الفيلم فوق",
         "files.title" => "المكتبة",
-        "files.empty.title" => "مفيش ملفات محفوظة",
-        "files.empty.body" => "كل تحميل يخلص هتلاقيه هنا، تفتحه أو تفتح مكانه.",
+        "files.empty.title" => "مفيش ملفات لسه — التحميل اللي يخلص بيظهر هنا",
         "files.open" => "افتح الملف",
         "files.openFolder" => "افتح المجلد",
         "files.copyPath" => "انسخ المسار",
@@ -380,7 +405,6 @@ public sealed partial class Text
         "row.cancel" => "إلغاء",
         "row.attempt" => "محاولة {0} من {1}",
         "row.unknownSize" => "الحجم لسه مش معروف",
-        "settings.title" => "الإعدادات",
         "settings.folder" => "مجلد التحميل",
         "settings.folder.change" => "تغيير",
         "settings.language" => "اللغة",
@@ -388,14 +412,12 @@ public sealed partial class Text
         "settings.qualityMode" => "الجودة الافتراضية",
         "settings.quality.highest" => "أعلى جودة متاحة",
         "settings.quality.lowest" => "أقل جودة متاحة",
-        "settings.appliesNext" => "التغيير بيسري على التحميلات اللي هتبدأ بعده، واللي شغال دلوقتي بيكمّل زي ما هو.",
         "settings.posterCache" => "صور الأغلفة على الجهاز",
         "settings.posterCache.note" => "بنسيب صور الأغلفة اللي نزّلناها على الجهاز عشان الفتحة الجاية ماتنزّلهاش تاني. بتاخد {mb} ميجا، وأول ما تعدّي 60 ميجا بنمسح الأقدم.",
         "settings.posterCache.clear" => "امسح صور الأغلفة",
         "settings.posterCache.cleared" => "مسحنا {mb} ميجا من صور الأغلفة. التطبيق هينزّلها تاني لما تفتح الصفحات.",
         "settings.save" => "حفظ",
         "settings.advanced" => "متقدم",
-        "settings.advancedWarning" => "الافتراضي كفاية: اتصالات أكتر من اللي الموقع بيحبها بتخلي التحميل أبطأ، مش أسرع.",
         "settings.saveFailed" => "مش قادر أحفظ الإعدادات. اتأكد إن مجلد البرنامج بيتكتب فيه وجرّب تاني.",
         "settings.saved" => "اتحفظ",
         // The row's one sentence, one per state, before any reason code is added. The reviewer's table of 2026-12-15:
@@ -773,8 +795,7 @@ public sealed partial class Text
         "downloads.subtitle" => "Each download lands in its own folder inside your downloads folder.",
         "downloads.empty.title" => "Paste an episode or movie link above",
         "files.title" => "Library",
-        "files.empty.title" => "No saved files yet",
-        "files.empty.body" => "Every download that finishes shows up here, ready to open or to reveal.",
+        "files.empty.title" => "No files yet. A download that finishes shows up here.",
         "files.open" => "Open file",
         "files.openFolder" => "Open folder",
         "files.copyPath" => "Copy path",
@@ -860,7 +881,6 @@ public sealed partial class Text
         "row.cancel" => "Cancel",
         "row.attempt" => "Attempt {0} of {1}",
         "row.unknownSize" => "Size not known yet",
-        "settings.title" => "Settings",
         "settings.folder" => "Download folder",
         "settings.folder.change" => "Change",
         "settings.language" => "Language",
@@ -868,14 +888,12 @@ public sealed partial class Text
         "settings.qualityMode" => "Quality for a one-press download",
         "settings.quality.highest" => "Highest available",
         "settings.quality.lowest" => "Lowest available",
-        "settings.appliesNext" => "A change applies to downloads that start after it; anything already moving carries on as it is.",
         "settings.posterCache" => "Poster images on this device",
         "settings.posterCache.note" => "The pictures the app has fetched stay on the device so the next launch does not fetch them again. They take {mb} MB; past 60 MB the oldest go first.",
         "settings.posterCache.clear" => "Clear poster images",
         "settings.posterCache.cleared" => "Cleared {mb} MB of poster images. The app will fetch them again as you open pages.",
         "settings.save" => "Save",
         "settings.advanced" => "Advanced",
-        "settings.advancedWarning" => "The default is enough: more connections than the server likes makes the download slower, not faster.",
         "settings.saveFailed" => "The settings could not be written to this machine.",
         "settings.saved" => "Saved",
         "sentence.queued" => "Waiting its turn.",

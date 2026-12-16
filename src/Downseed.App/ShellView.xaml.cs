@@ -989,8 +989,6 @@ public sealed partial class ShellView : UserControl
         Root.FlowDirection = arabic ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
 
         SidebarTagline.Text = _text["sidebar.tagline"];
-        var version = typeof(ShellView).Assembly.GetName().Version;
-        SidebarFooter.Text = (version is null ? "0.2.0" : version.ToString(3)) + " · Windows";
         UpdateSidebarStats();
 
         SearchBox.PlaceholderText = _text["search.placeholder"];
@@ -1040,12 +1038,10 @@ public sealed partial class ShellView : UserControl
 
         EmptyTitle.Text = _text["downloads.empty.title"];
 
-        SettingsTitle.Text = _text["settings.title"];
         SettingsFolderLabel.Text = _text["settings.folder"];
         SettingsLanguageLabel.Text = _text["settings.language"];
         SettingsFilesLabel.Text = _text["settings.filesAtOnce"];
         SettingsQualityLabel.Text = _text["settings.qualityMode"];
-        SettingsAppliesNote.Text = _text["settings.appliesNext"];
         FillQualityModeBox();
         // Each field takes its name from its own visible label instead of a copy of the words: a name written out a
         // second time is a name that stops following the label the day the copy changes. No tooltip repeats a label -
@@ -1069,14 +1065,6 @@ public sealed partial class ShellView : UserControl
         // the second witness. So Left is the rail side in Arabic, and Left is the rail side in English too, because there
         // the rail is on the left.
         SettingsColumn.HorizontalAlignment = HorizontalAlignment.Left;
-        // A sentence lays itself out in its own direction, and a wrapped Arabic line broken by an inherited left-to-right
-        // paragraph puts its punctuation at the start of the next line. The three notes under the settings rows own
-        // their direction and their alignment for the same reason the column does.
-        foreach (var note in new FrameworkElement[] { AdvancedWarning, SettingsAppliesNote })
-        {
-            note.FlowDirection = arabic ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
-            note.HorizontalAlignment = HorizontalAlignment.Left;   // the start edge, mirrored by the flow
-        }
         FolderButton.Content = _text["settings.folder.change"];
         AutomationProperties.SetName(NavDownloads, _text["nav.downloads"]);
         AutomationProperties.SetName(NavLibrary, _text["nav.files"]);
@@ -1093,14 +1081,17 @@ public sealed partial class ShellView : UserControl
         QualityModeBox.FlowDirection = arabic ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
         // The hover text is the same words as the name; both come from the catalogue, or an English
         // window shows Arabic on hover.
-        AutomationProperties.SetName(ArabicButton, _text["a11y.lang.ar"]);
-        AutomationProperties.SetName(EnglishButton, _text["a11y.lang.en"]);
+        // The button's own label is the language it switches to, so its name is that label: a screen reader hears
+        // "English" and pressing it gets English, in both directions. Both names come from the catalogue like every other
+        // word on the screen, and each language names itself in its own script.
+        var other = arabic ? _text["a11y.lang.en"] : _text["a11y.lang.ar"];
+        LanguageButton.Content = other;
+        AutomationProperties.SetName(LanguageButton, other);
         UpdateFolderLine();
         AboutLine.Text = VersionLine();
         // The same line into the log, so a job can compare it with the commit it checked out instead of trusting
         // a picture of the settings page.
         Diag.Log("about: " + AboutLine.Text);
-        AdvancedWarning.Text = _text["settings.advancedWarning"];
         FolderText.Text = _settings.Folder;
         UpdateFolderLine();
         FilesBox.Value = _settings.FilesAtOnce;
@@ -1108,20 +1099,14 @@ public sealed partial class ShellView : UserControl
         // showed a control with nothing in it beside a label that said what it was for. A person reading it cannot
         // tell whether that means "unset" or "broken".
 
-        ArabicButton.Content = "العربية";
-        EnglishButton.Content = "English";
-        ArabicButton.Background = arabic ? (Brush)Application.Current.Resources["Accent"] : (Brush)Application.Current.Resources["SurfaceHover"];
-        ArabicButton.Foreground = arabic ? new SolidColorBrush(Microsoft.UI.Colors.White) : (Brush)Application.Current.Resources["TextPrimary"];
-        EnglishButton.Background = arabic ? (Brush)Application.Current.Resources["SurfaceHover"] : (Brush)Application.Current.Resources["Accent"];
-        EnglishButton.Foreground = arabic ? (Brush)Application.Current.Resources["TextPrimary"] : new SolidColorBrush(Microsoft.UI.Colors.White);
 
         foreach (var row in _rows) row.SetText(_text);
     }
 
-    private void LanguageChoice_Click(object sender, RoutedEventArgs e)
+    private void LanguageButton_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is not Button button) return;
-        var language = (button.Tag as string) == "en" ? UiLanguage.English : UiLanguage.Arabic;
+        // One press, one result: the button names the other language, so pressing it is the switch.
+        var language = _text.IsArabic ? UiLanguage.English : UiLanguage.Arabic;
         _saved = _saved with { Language = language == UiLanguage.English ? "en" : "ar" };
         ReportSave(SettingsStore.Save(_saved));
         _text = new Text(language);
@@ -1720,9 +1705,8 @@ public sealed partial class ShellView : UserControl
         var empty = Completed.Count == 0;
         FilesEmpty.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
         FilesList.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
-        FilesTitle.Text = _text["files.title"];
+        FilesTitle.Text = _text.LibraryTitle(Completed.Count, Completed.Sum(r => r.Size));
         FilesEmptyTitle.Text = _text["files.empty.title"];
-        FilesEmptyBody.Text = _text["files.empty.body"];
         AutomationProperties.SetName(FilesList, _text["files.title"]);
     }
 
@@ -1743,14 +1727,6 @@ public sealed partial class ShellView : UserControl
         var path = button.Tag as string ?? "";
         var row = Completed.FirstOrDefault(r => string.Equals(r.Path, path, StringComparison.OrdinalIgnoreCase));
         if (row is not null) OpenCompleted(row);
-    }
-
-    private void FileRow_OpenFolder_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is not Button button) return;
-        var path = button.Tag as string ?? "";
-        if (path.Length == 0) return;
-        OpenFolderPath(System.IO.Path.GetDirectoryName(path) ?? "");
     }
 
     private async void OpenCompleted(CompletedRowVm row)
@@ -4985,7 +4961,6 @@ public sealed partial class ShellView : UserControl
         var words = compact ? Visibility.Collapsed : Visibility.Visible;
         SidebarBrand.Visibility = words;
         SidebarTagline.Visibility = words;
-        SidebarFooter.Visibility = words;
         foreach (var label in new[] { NavHomeText, NavFilmsText, NavSeriesText, NavCategoriesText,
                                       NavDownloadsText, NavLibraryText, NavSettingsText })
             label.Visibility = words;
@@ -5418,9 +5393,8 @@ public sealed partial class ShellView : UserControl
             Size = 320_000_000,
             CompletedAt = now.AddDays(-1),
         }, _text));
-        FilesTitle.Text = _text["files.title"];
+        FilesTitle.Text = _text.LibraryTitle(Completed.Count, Completed.Sum(r => r.Size));
         FilesEmptyTitle.Text = _text["files.empty.title"];
-        FilesEmptyBody.Text = _text["files.empty.body"];
         FilesEmpty.Visibility = Visibility.Collapsed;
         FilesList.Visibility = Visibility.Visible;
     }

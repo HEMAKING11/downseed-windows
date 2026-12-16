@@ -112,8 +112,6 @@
                 <TextBlock x:Name="NavSettingsText" FontSize="{StaticResource Downseed.Size.Label}" VerticalAlignment="Center" />
               </StackPanel>
             </Button>
-            <Border Height="1" Background="{StaticResource Line}" Margin="0,6,0,6" />
-            <TextBlock x:Name="SidebarFooter" FontSize="{StaticResource Downseed.Size.Body}" Foreground="{StaticResource TextMuted}" />
           </StackPanel>
         </Grid>
       </Border>
@@ -584,8 +582,7 @@
 
           <Grid Grid.Row="1">
             <StackPanel x:Name="FilesEmpty" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="8">
-              <TextBlock x:Name="FilesEmptyTitle" FontSize="{StaticResource Downseed.Size.Label}" Foreground="{StaticResource TextSecondary}" HorizontalAlignment="Center" />
-              <TextBlock x:Name="FilesEmptyBody" FontSize="{StaticResource Downseed.Size.Body}" Foreground="{StaticResource TextMuted}" HorizontalAlignment="Center" TextAlignment="Center" MaxWidth="420" TextWrapping="Wrap" />
+              <TextBlock x:Name="FilesEmptyTitle" FontSize="{StaticResource Downseed.Size.Label}" Foreground="{StaticResource TextSecondary}" HorizontalAlignment="Center" MaxWidth="420" TextAlignment="Center" TextWrapping="Wrap" />
             </StackPanel>
 
             <ListView x:Name="FilesList" ItemsSource="{x:Bind Completed, Mode=OneWay}" SelectionMode="None"
@@ -615,35 +612,25 @@
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
                       </Grid.ColumnDefinitions>
-                      <StackPanel Orientation="Horizontal" Spacing="12">
-                        <!-- The same placeholder the feed's cards use, so a row with no artwork still reads as a film
-                             rather than as a gap where a picture should be. -->
-                        <Border Width="34" Height="48" CornerRadius="6" Background="{StaticResource SurfaceHover}" VerticalAlignment="Center">
-                          <FontIcon Glyph="&#xE714;" FontSize="{StaticResource Downseed.Size.Icon}" Opacity="0.35" Foreground="{StaticResource TextSecondary}"
-                                    AutomationProperties.AccessibilityView="Raw" />
-                        </Border>
-                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                      <!-- The row is a file, not a card: a finished download has no artwork to wait for, and the plate
+                           was a poster-shaped placeholder for a picture that never arrives. The name starts at the edge
+                           and the row is as tall as its two lines. -->
+                      <StackPanel Spacing="2" VerticalAlignment="Center">
                         <TextBlock Text="{x:Bind Title}" FontSize="{StaticResource Downseed.Size.Label}" Foreground="{StaticResource TextPrimary}" TextTrimming="CharacterEllipsis" />
                         <TextBlock Text="{x:Bind Detail}" FontSize="{StaticResource Downseed.Size.Body}" Foreground="{StaticResource TextMuted}" Visibility="{x:Bind HasDetail, Converter={StaticResource BoolToVis}}" />
-                        </StackPanel>
                       </StackPanel>
                       <!-- Size and date are two different facts and they were reading as one run at the edge: the
                            size keeps a column of its own and the date is pushed to the far edge. -->
                       <TextBlock Grid.Column="1" Text="{x:Bind SizeText}" FontSize="{StaticResource Downseed.Size.Body}" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" HorizontalAlignment="Left" FlowDirection="LeftToRight" LineHeight="16" LineStackingStrategy="BlockLineHeight" />
                       <TextBlock Grid.Column="2" Text="{x:Bind WhenText}" FontSize="{StaticResource Downseed.Size.Body}" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center" Margin="24,0,0,0" LineHeight="16" LineStackingStrategy="BlockLineHeight" />
-                      <!-- The two actions the empty state promises: open it, or open where it is. A finished row is the
-                           one row in the app that says it can be used and gave nothing to press, so a person reading it
-                           with a keyboard had to right-click for a menu he was never told about. -->
-                      <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" Margin="16,0,0,0">
-                        <Button Style="{StaticResource RowIconButton}" Width="32" Height="30" Tag="{x:Bind Path}" Click="FileRow_Open_Click"
-                                AutomationProperties.Name="{x:Bind OpenActionName}" ToolTipService.ToolTip="{x:Bind OpenActionName}">
-                          <FontIcon Glyph="&#xE8E5;" FontSize="{StaticResource Downseed.Size.Icon}" />
-                        </Button>
-                        <Button Style="{StaticResource RowIconButton}" Width="32" Height="30" Tag="{x:Bind Path}" Click="FileRow_OpenFolder_Click"
-                                AutomationProperties.Name="{x:Bind FolderActionName}" ToolTipService.ToolTip="{x:Bind FolderActionName}">
-                          <FontIcon Glyph="&#xE838;" FontSize="{StaticResource Downseed.Size.Icon}" />
-                        </Button>
-                      </StackPanel>
+                      <!-- One visible action, and it is the one a finished file is for: open it. Opening its folder is a
+                           press on the row's own menu, where the row's other verbs already are, and a second button on
+                           every row bought a toolbar the screen did not need. -->
+                      <Button Grid.Column="3" Style="{StaticResource RowIconButton}" Width="32" Height="30" VerticalAlignment="Center" Margin="16,0,0,0"
+                              Tag="{x:Bind Path}" Click="FileRow_Open_Click"
+                              AutomationProperties.Name="{x:Bind OpenActionName}" ToolTipService.ToolTip="{x:Bind OpenActionName}">
+                        <FontIcon Glyph="&#xE8E5;" FontSize="{StaticResource Downseed.Size.Icon}" />
+                      </Button>
                     </Grid>
                     </Grid>
                   </Border>
@@ -686,7 +673,6 @@
         <Grid x:Name="SettingsPage" Grid.Row="1" Padding="32,24,32,16" Visibility="Collapsed">
           <Grid.RowDefinitions>
             <RowDefinition Height="*" />
-            <RowDefinition Height="Auto" />
           </Grid.RowDefinitions>
           <!-- Vertical only. With horizontal scrolling left on, a ScrollViewer measures its content with an infinite
                width, so the column's own alignment means nothing and a 780 column sat at the far edge from the rail
@@ -696,8 +682,6 @@
             <!-- An explicit width, not a maximum: with only a maximum, an element aligned to one edge sizes to its own
                  content, which is how the column shrank to 581 and stopped being the width the style director set. -->
             <StackPanel x:Name="SettingsColumn" Spacing="24" Width="780" HorizontalAlignment="Stretch">
-              <TextBlock x:Name="SettingsTitle" FontSize="{StaticResource Downseed.Size.Title}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
-
               <!-- The padding is on the content, not on the card: a Border pads its child, so a highlight drawn as the
                    child's first pixel landed 8px inside the top edge instead of on it - measured on the settings still of
                    2026-12-15, where the 7% line sat at y=113 under a hairline at y=104. -->
@@ -726,10 +710,7 @@
                       <ColumnDefinition Width="*" />
                       <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <StackPanel Spacing="4" VerticalAlignment="Center">
-                      <TextBlock x:Name="SettingsFilesLabel" FontSize="{StaticResource Downseed.Size.Body}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
-                      <TextBlock x:Name="AdvancedWarning" FontSize="{StaticResource Downseed.Size.Body}" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" MaxWidth="520" HorizontalAlignment="Left" />
-                    </StackPanel>
+                    <TextBlock x:Name="SettingsFilesLabel" FontSize="{StaticResource Downseed.Size.Body}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center" />
                     <NumberBox AutomationProperties.Name="عدد الملفات في نفس الوقت" FontFamily="Segoe UI Variable Text, Segoe UI" x:Name="FilesBox" Minimum="1" Maximum="5" SpinButtonPlacementMode="Inline" Width="150" Grid.Column="1" VerticalAlignment="Center" ValueChanged="AdvancedSetting_Changed" />
                   </Grid>
 
@@ -752,18 +733,24 @@
                       <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <TextBlock x:Name="SettingsLanguageLabel" FontSize="{StaticResource Downseed.Size.Body}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center" />
-                    <StackPanel Orientation="Horizontal" Spacing="8" Grid.Column="1" VerticalAlignment="Center">
-                      <Button x:Name="ArabicButton" AutomationProperties.Name="العربية" Tag="ar" Height="32" MinWidth="104" CornerRadius="6" Click="LanguageChoice_Click" />
-                      <Button x:Name="EnglishButton" AutomationProperties.Name="English" Tag="en" Height="32" MinWidth="104" CornerRadius="6" Click="LanguageChoice_Click" />
-                    </StackPanel>
+                    <!-- One button that names the language it switches to: two buttons meant one of them was always the
+                         language you already had, and pressing it did nothing. -->
+                    <Button x:Name="LanguageButton" Grid.Column="1" Height="32" MinWidth="104" CornerRadius="6" VerticalAlignment="Center" Click="LanguageButton_Click" />
                   </Grid>
 
                   <Border Height="1" Background="{StaticResource Line}" />
 
                   <StackPanel Spacing="6" Padding="0,12,0,16">
-                    <TextBlock x:Name="SettingsAppliesNote" FontSize="{StaticResource Downseed.Size.Body}" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" MaxWidth="660" HorizontalAlignment="Left" />
                     <TextBlock x:Name="SavedNote" AutomationProperties.AccessibilityView="Raw" FontSize="{StaticResource Downseed.Size.Body}" Foreground="{StaticResource TextSecondary}" Visibility="Collapsed" TextWrapping="Wrap" />
                   </StackPanel>
+
+                  <Border Height="1" Background="{StaticResource Line}" />
+
+                  <!-- What this build is, read from the assembly the CI stamped rather than written by hand. It used to
+                       float under the card and the rail carried a second copy of the version; the card's last row is the
+                       one place, and the commit stays for a job that reads the log. -->
+                  <TextBlock x:Name="AboutLine" FontSize="{StaticResource Downseed.Size.Body}" Margin="0,12,0,4" HorizontalAlignment="Left"
+                             Foreground="{StaticResource TextMuted}" FlowDirection="LeftToRight" />
 
                 </StackPanel>
                 </Grid>
@@ -771,10 +758,6 @@
             </StackPanel>
           </ScrollViewer>
 
-          <!-- What this build is, read from the assembly the CI stamped rather than written by hand. The version is
-               for the person; the commit is for a job, and a job reads it in the log. -->
-          <TextBlock Grid.Row="1" x:Name="AboutLine" FontSize="{StaticResource Downseed.Size.Body}" Margin="0,12,0,0" HorizontalAlignment="Left"
-                     Foreground="{StaticResource TextMuted}" FlowDirection="LeftToRight" />
         </Grid>
       </Grid>
     </Grid>
