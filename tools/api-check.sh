@@ -68,7 +68,10 @@ fi
 # CS0111 and CS0102 are the same class of breakage as the two above: a member or a type defined twice in one class.
 # They cannot come from XAML generation either, and on 2026-12-15 a duplicated method reached main and came back as a
 # red shots job: this list did not name the error, so the pass that exists to catch a broken window called it clean.
-real=$(printf '%s' "$syntax" | grep -E "error CS(0102|0111|0234|0246|1[0-9]{3})" || true)
+# CS0176 (a static member reached through an instance) is the newest member of this list: on 2026-12-16 it reached the
+# runner as a red windows build while this pass called the window clean. XAML generation cannot produce it - it is
+# about how a member that exists is called - so it belongs with the others.
+real=$(printf '%s' "$syntax" | grep -E "error CS(0102|0111|0176|0234|0246|1[0-9]{3})" || true)
 if [ -n "$real" ]; then
   printf '%s\n' "$real" | head -10
   exit 1

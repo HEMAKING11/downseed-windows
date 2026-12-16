@@ -5044,7 +5044,7 @@ public sealed partial class ShellView : UserControl
         _doneBurstTimer?.Stop();
         if (!_doneBurst.IsOpen) return;
         var items = _doneBurst.Take();
-        var total = Downseed.Copy.Fmt.Size(_doneBurst.TotalBytesFor(items), _text.Language);
+        var total = Downseed.Copy.Fmt.Size(Downseed.Core.DoneBurst.TotalBytesFor(items), _text.Language);
         if (items.Count == 1)
         {
             var size = items[0].Bytes > 0 ? Downseed.Copy.Fmt.Size(items[0].Bytes, _text.Language) : "";
