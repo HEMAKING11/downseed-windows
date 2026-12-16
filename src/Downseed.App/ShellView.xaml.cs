@@ -6726,7 +6726,9 @@ public sealed partial class ShellView : UserControl
 
             // The state a person meets when the site has nothing: the fourth of the four, and the one no frame has ever
             // shown. The words come from the catalogue, but a sentence in a catalogue is not a state on a screen.
-            await RunSearchAsync("zzzznothinghere");
+            // The word the saved-answer workflow answers with nothing, because the site answers a nonsense word with
+            // five hits and the empty state would otherwise never appear on a runner.
+            await RunSearchAsync("no-such-title");
             await Task.Delay(2000);
             File.AppendAllText(Path.Combine(dir, "shots-notes.txt"),
                 "search no-results: phase=" + (_search?.Phase.ToString() ?? "none")

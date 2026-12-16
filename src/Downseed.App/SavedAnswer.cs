@@ -82,8 +82,21 @@ internal sealed class SavedAnswerWorkflow : ISiteWorkflow
         return Task.FromResult(FeedCards.Read(html, pageUrl));
     }
 
-    public Task<SearchOutcome> SearchAsync(string word, string type = "", int page = 1, CancellationToken ct = default) =>
-        _real.SearchAsync(word, type, page, ct);
+    /// <summary>
+    /// The word a shot run uses to reach the empty state: "no-such-title". The site's own search answers a nonsense word
+    /// with five hits - measured on b87d3db, where «zzzznothinghere» came back with five - so the state a person meets on
+    /// a real typo has no route into a frame unless the harness produces the answer the site would give for a word it has
+    /// never heard of. The harness names the same word; this class is compiled only in a shots build, which is why the
+    /// two cannot share a constant.
+    /// </summary>
+    private const string EmptyWord = "no-such-title";
+
+    public Task<SearchOutcome> SearchAsync(string word, string type = "", int page = 1, CancellationToken ct = default)
+        => string.Equals(word, EmptyWord, StringComparison.Ordinal)
+            ? Task.FromResult(SearchOutcome.Success(new SearchResult(
+                word, "", "https://myseed.tv/find/?word=" + Uri.EscapeDataString(word), 1, type,
+                Array.Empty<SearchTab>(), Array.Empty<SearchHit>())))
+            : _real.SearchAsync(word, type, page, ct);
 
     public Task<SearchOutcome> NextSearchPageAsync(SearchOutcome current, CancellationToken ct = default) =>
         _real.NextSearchPageAsync(current, ct);
