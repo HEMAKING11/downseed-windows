@@ -511,6 +511,24 @@ jobs:
           }
           Write-Host 'tray probe: the shell accepted the icon'
 
+      - name: The notification identity and a toast that the shell accepts
+        # An unpackaged app has no AUMID unless the process sets one, and a toast from an app with no identity is
+        # dropped in silence: registration succeeds and nothing appears. So the run proves the identity and the send.
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:GITHUB_WORKSPACE 'shots\notify'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $env:DOWNSEED_DIAG = $dir
+          $exe = (Resolve-Path publish\Downseed.exe).Path
+          $p = Start-Process -FilePath $exe -ArgumentList @('--notify-probe') -PassThru
+          if (-not $p.WaitForExit(60000)) { $p.Kill(); throw 'the notification probe did not finish' }
+          $log = Join-Path $dir 'downseed-shot.log'
+          if (-not (Test-Path $log)) { throw 'the notification probe wrote no log' }
+          Get-Content $log -Tail 20
+          if (-not (Select-String -Path $log -Pattern 'notify: aumid=' -Quiet)) { throw 'no notification identity was set' }
+          if (-not (Select-String -Path $log -Pattern 'notify: registered' -Quiet)) { throw 'registration was refused' }
+          Write-Host 'notify probe: identity set and registered'
+
       - name: The site's own saved answers, at the site's own addresses
         if: ${{ inputs.mode != 'perf' }}
         # The browse and home screens cannot be photographed without a site, and a Windows runner does not get one.

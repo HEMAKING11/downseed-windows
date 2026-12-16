@@ -15,6 +15,46 @@ internal static class Notifier
     private static bool _registered;
     private static bool _registrationFailed;
 
+    /// <summary>
+    /// The identity a toast is delivered under. An unpackaged app has no manifest and therefore no AUMID, and a toast
+    /// from an app with no identity is dropped by the shell without a word - which is the failure mode that makes a
+    /// notification feature look finished and do nothing. The value is set on the process before anything registers,
+    /// and it is the same value the installer's Start Menu shortcut carries.
+    /// </summary>
+    public const string Aumid = "HEMAKING11.Downseed";
+
+    [System.Runtime.InteropServices.DllImport("shell32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern int GetCurrentProcessExplicitAppUserModelID(out IntPtr appId);
+
+    [System.Runtime.InteropServices.DllImport("shell32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern int SetCurrentProcessExplicitAppUserModelID(string appId);
+
+    /// <summary>The identity this process is running under, after making sure it has one.</summary>
+    public static string EnsureAumid()
+    {
+        try
+        {
+            var hr = GetCurrentProcessExplicitAppUserModelID(out var existing);
+            if (hr == 0 && existing != IntPtr.Zero)
+            {
+                var current = System.Runtime.InteropServices.Marshal.PtrToStringUni(existing) ?? "";
+                if (current.Length > 0)
+                {
+                    Diag.Log("notify: aumid=" + current + " source=process");
+                    return current;
+                }
+            }
+            var set = SetCurrentProcessExplicitAppUserModelID(Aumid);
+            Diag.Log("notify: aumid=" + Aumid + " source=set hr=" + set);
+            return Aumid;
+        }
+        catch (Exception ex)
+        {
+            Diag.Log("notify: aumid failed " + ex.GetType().Name + " " + ex.Message);
+            return "";
+        }
+    }
+
     /// <summary>Set by the window: the tray balloon, used when a toast cannot be shown.</summary>
     public static Action<string, string>? Fallback { get; set; }
 
@@ -23,6 +63,8 @@ internal static class Notifier
 
     public static void Register()
     {
+        // Identity first: registering without one succeeds and delivers nothing.
+        EnsureAumid();
         try
         {
             Microsoft.Windows.AppNotifications.AppNotificationManager.Default.Register();

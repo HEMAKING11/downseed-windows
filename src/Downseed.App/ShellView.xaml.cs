@@ -596,10 +596,15 @@ public sealed partial class ShellView : UserControl
             // Said once per row, and only when the window is not in front: a notification for something a person is
             // already looking at is noise. The body is the row's own sentence from the catalogue, not a second wording
             // of the same event.
-            // The body is the row's own rendered sentence: the catalogue's sentence.done carries a placeholder, and a
-            // template read raw is the defect this app already paid for once.
-            var said = _rows.FirstOrDefault(r => r.Id == row.Id)?.SentenceText ?? "";
-            if (said.Length > 0) Notifier.Show(_text["tray.hint.title"], said);
+            // The toast's own template, not the row's sentence: a row sentence is written for a whole line at a known
+            // width and ends with the folder, which is the least useful thing in a notification Windows truncates.
+            var vm = _rows.FirstOrDefault(r => r.Id == row.Id);
+            if (vm is not null)
+            {
+                var body = string.Format(_text["toast.done.one"], vm.Title,
+                    row.TotalBytes > 0 ? Downseed.Copy.Fmt.Size(row.TotalBytes, _text.Language) : "");
+                Notifier.Show(_text["toast.done.title"], body);
+            }
         }
         if (row.State is DownloadState.Done or DownloadState.Failed or DownloadState.Canceled) QueuePaint(force: true);
         else QueuePaint();

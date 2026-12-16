@@ -19,6 +19,12 @@ public partial class App : Application
     /// </summary>
     public static bool TrayProbe { get; private set; }
 
+    /// <summary>
+    /// --notify-probe: set the identity, register, show one toast and say what happened. Registration that silently
+    /// delivers nothing is the failure this proves against.
+    /// </summary>
+    public static bool NotifyProbe { get; private set; }
+
     /// <summary>Held for the life of the process, so the next launch knows this one is running.</summary>
     private static System.Threading.Mutex? InstanceMutex;
 
@@ -140,6 +146,7 @@ public partial class App : Application
             if (commandLine[i] == "--shot" && i + 1 < commandLine.Length) ShotPath = commandLine[i + 1];
             if (commandLine[i] == "--lang" && i + 1 < commandLine.Length) ShotLanguage = commandLine[i + 1];
             if (commandLine[i] == "--tray-probe") TrayProbe = true;
+            if (commandLine[i] == "--notify-probe") NotifyProbe = true;
             if (commandLine[i] == "--size" && i + 1 < commandLine.Length)
                 SizeOverride = commandLine[i + 1];
             if (commandLine[i] == "--shots" && i + 1 < commandLine.Length) ShotsDir = commandLine[i + 1];
