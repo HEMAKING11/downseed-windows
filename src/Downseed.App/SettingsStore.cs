@@ -38,8 +38,8 @@ public sealed record AppSettings
     /// <summary>"HH:mm" or empty: when everything running stops itself.</summary>
     public string ScheduleStop { get; init; } = "";
 
-    /// <summary>Shut the machine down a minute after the last download finishes. Off unless asked for.</summary>
-    public bool ShutdownWhenDone { get; init; }
+    // ShutdownWhenDone is deliberately not here: ruling 12 makes it off at every launch, so it lives on the window for
+    // the session and is never written to disk.
 
     /// <summary>
     /// The last few links that were scanned, newest first. The field offers them back, which is what the paste

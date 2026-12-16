@@ -622,6 +622,7 @@ public sealed partial class ShellView : UserControl
         // left «مساحة فاضية» unchanged through a whole download. Once a second while anything moves, and once
         // more the moment a row settles.
         var settled = row.State is DownloadState.Done or DownloadState.Failed or DownloadState.Canceled;
+        if (settled) RefreshScheduleRows();
         var now = DateTimeOffset.UtcNow;
         if (settled || now - _lastSpacePaint > TimeSpan.FromSeconds(1))
         {
@@ -902,6 +903,8 @@ public sealed partial class ShellView : UserControl
         var pieces = totals.HasWork
             ? _text.QueuePieces(totals).ToList()
             : new List<QueuePiece> { new(_text.DownloadCount(total)) };
+        if (_shutdownThisSession)
+            pieces.Add(new QueuePiece(_text["queue.shutdownMark"]));
         if (_settings.SpeedLimitBytesPerSecond > 0)
         {
             // Two pieces, glued: the word, then the number with its unit as one run, so the unit cannot be pushed
@@ -4975,9 +4978,10 @@ public sealed partial class ShellView : UserControl
         _fillingSchedule = true;
         if (Downseed.Core.Schedule.TryRead(_saved.ScheduleStart, out var start)) ScheduleStartPicker.SelectedTime = start;
         if (Downseed.Core.Schedule.TryRead(_saved.ScheduleStop, out var stop)) ScheduleStopPicker.SelectedTime = stop;
-        ShutdownToggle.IsOn = _saved.ShutdownWhenDone;
+        ShutdownToggle.IsOn = _shutdownThisSession;
         _fillingSchedule = false;
         ShowTomorrowLines();
+        RefreshScheduleRows();
     }
 
     private void ScheduleStart_Changed(object? sender, TimePickerValueChangedEventArgs e)
@@ -5001,12 +5005,54 @@ public sealed partial class ShellView : UserControl
         Diag.Log("settings: schedule stop=" + _saved.ScheduleStop);
     }
 
+    /// <summary>
+    /// Off at every launch, per ruling 12: a switch that fires in a later session unasked is the worst version of this
+    /// feature. So it is a field on the window, never a saved setting.
+    /// </summary>
+    private bool _shutdownThisSession;
+
     private void ShutdownToggle_Toggled(object sender, RoutedEventArgs e)
     {
         if (_fillingSchedule) return;
-        _saved = _saved with { ShutdownWhenDone = ShutdownToggle.IsOn };
-        ReportSave(SettingsStore.Save(_saved));
-        Diag.Log("settings: shutdown when done=" + ShutdownToggle.IsOn);
+        _shutdownThisSession = ShutdownToggle.IsOn;
+        Diag.Log("settings: shutdown when done=" + _shutdownThisSession);
+        RefreshScheduleRows();
+    }
+
+    /// <summary>
+    /// The shutdown row's state, from audit 20.4: off, armed, waiting on paused rows with the count, waiting on the
+    /// queue, counting with its press, refused because there is no channel, or refused because a stop time is set -
+    /// which would pause the queue and block the shutdown the person is waiting for.
+    /// </summary>
+    private void RefreshScheduleRows()
+    {
+        if (SettingsShutdownLabel is null) return;
+        var stopSet = Downseed.Core.Schedule.TryRead(_saved.ScheduleStop, out _);
+        var paused = _rows.Count(r => r.Row.State == DownloadState.Paused);
+        var queued = _rows.Count(r => r.Row.State is DownloadState.Queued or DownloadState.Retrying);
+        var running = _rows.Any(r => r.Row.State is DownloadState.Running or DownloadState.Verifying);
+
+        if (stopSet)
+        {
+            // Ruling 5: the two cannot both be on, because the stop pauses the queue and a paused row blocks the
+            // shutdown - the person would leave believing it would fire.
+            _shutdownThisSession = false;
+            ShutdownToggle.IsOn = false;
+            ShutdownToggle.IsEnabled = false;
+            SettingsShutdownHelper.Text = _text["shutdown.conflict"];
+            return;
+        }
+        ShutdownToggle.IsEnabled = true;
+        if (!_shutdownThisSession)
+        {
+            SettingsShutdownHelper.Text = _text["shutdown.body"];
+            return;
+        }
+        SettingsShutdownHelper.Text = paused > 0
+            ? string.Format(_text["shutdown.waiting"], paused.ToString(System.Globalization.CultureInfo.InvariantCulture))
+            : queued > 0 ? _text["shutdown.queued"]
+            : running ? _text["shutdown.armed"]
+            : _text["shutdown.body"];
     }
 
     /// <summary>A time that has already passed today fires tomorrow, and the row says so instead of leaving it implied.</summary>
