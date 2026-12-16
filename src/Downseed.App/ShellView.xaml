@@ -779,7 +779,25 @@
                         <TextBlock x:Name="SettingsShutdownLabel" FontSize="{StaticResource Downseed.Size.Label}" LineHeight="{StaticResource Downseed.Size.Label.Line}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
                         <TextBlock x:Name="SettingsShutdownHelper" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" />
                       </StackPanel>
-                      <ToggleSwitch x:Name="ShutdownToggle" Grid.Column="1" VerticalAlignment="Center" Toggled="ShutdownToggle_Toggled" />
+                      <!-- The switch carries no words of its own: the framework's are English, and a switch in a row
+                           already means on or off. Its name for a screen reader is set in code from the catalogue. -->
+                      <ToggleSwitch x:Name="ShutdownToggle" Grid.Column="1" VerticalAlignment="Center" Toggled="ShutdownToggle_Toggled" OnContent="" OffContent="">
+                        <ToggleSwitch.Resources>
+                          <!-- A control template looks these up inside itself, and a value named in the application's theme dictionaries
+                               does not reach that lookup: on the a0c1116 still the switch was the system's accent with the framework's
+                               knob, so the four keys the template uses are named here, on the control, where nothing can go past them.
+                               White on the accent is 6.07 to 1, measured the same way as the focus ring. -->
+                          <SolidColorBrush x:Key="ToggleSwitchFillOn" Color="{StaticResource Downseed.Color.Accent.Value}" />
+                          <SolidColorBrush x:Key="ToggleSwitchFillOnPointerOver" Color="{StaticResource Downseed.Color.Accent.Top.Value}" />
+                          <SolidColorBrush x:Key="ToggleSwitchFillOnPressed" Color="{StaticResource Downseed.Color.Accent.Pressed.Value}" />
+                          <SolidColorBrush x:Key="ToggleSwitchStrokeOn" Color="{StaticResource Downseed.Color.Accent.Value}" />
+                          <SolidColorBrush x:Key="ToggleSwitchStrokeOnPointerOver" Color="{StaticResource Downseed.Color.Accent.Top.Value}" />
+                          <SolidColorBrush x:Key="ToggleSwitchStrokeOnPressed" Color="{StaticResource Downseed.Color.Accent.Pressed.Value}" />
+                          <SolidColorBrush x:Key="ToggleSwitchKnobFillOn" Color="{StaticResource Downseed.Color.OnAccent.Value}" />
+                          <SolidColorBrush x:Key="ToggleSwitchKnobFillOnPointerOver" Color="{StaticResource Downseed.Color.OnAccent.Value}" />
+                          <SolidColorBrush x:Key="ToggleSwitchKnobFillOnPressed" Color="{StaticResource Downseed.Color.OnAccent.Value}" />
+                        </ToggleSwitch.Resources>
+                      </ToggleSwitch>
                     </Grid>
                   </StackPanel>
                 </Grid>
@@ -824,7 +842,23 @@
                           <Button x:Name="NotificationsOpenSettings" Height="32" CornerRadius="8" VerticalAlignment="Center" Click="NotificationsOpenSettings_Click" />
                         </StackPanel>
                       </StackPanel>
-                      <ToggleSwitch x:Name="NotificationsToggle" Grid.Column="1" VerticalAlignment="Center" Toggled="NotificationsToggle_Toggled" />
+                      <ToggleSwitch x:Name="NotificationsToggle" Grid.Column="1" VerticalAlignment="Center" Toggled="NotificationsToggle_Toggled" OnContent="" OffContent="">
+                        <ToggleSwitch.Resources>
+                          <!-- A control template looks these up inside itself, and a value named in the application's theme dictionaries
+                               does not reach that lookup: on the a0c1116 still the switch was the system's accent with the framework's
+                               knob, so the four keys the template uses are named here, on the control, where nothing can go past them.
+                               White on the accent is 6.07 to 1, measured the same way as the focus ring. -->
+                          <SolidColorBrush x:Key="ToggleSwitchFillOn" Color="{StaticResource Downseed.Color.Accent.Value}" />
+                          <SolidColorBrush x:Key="ToggleSwitchFillOnPointerOver" Color="{StaticResource Downseed.Color.Accent.Top.Value}" />
+                          <SolidColorBrush x:Key="ToggleSwitchFillOnPressed" Color="{StaticResource Downseed.Color.Accent.Pressed.Value}" />
+                          <SolidColorBrush x:Key="ToggleSwitchStrokeOn" Color="{StaticResource Downseed.Color.Accent.Value}" />
+                          <SolidColorBrush x:Key="ToggleSwitchStrokeOnPointerOver" Color="{StaticResource Downseed.Color.Accent.Top.Value}" />
+                          <SolidColorBrush x:Key="ToggleSwitchStrokeOnPressed" Color="{StaticResource Downseed.Color.Accent.Pressed.Value}" />
+                          <SolidColorBrush x:Key="ToggleSwitchKnobFillOn" Color="{StaticResource Downseed.Color.OnAccent.Value}" />
+                          <SolidColorBrush x:Key="ToggleSwitchKnobFillOnPointerOver" Color="{StaticResource Downseed.Color.OnAccent.Value}" />
+                          <SolidColorBrush x:Key="ToggleSwitchKnobFillOnPressed" Color="{StaticResource Downseed.Color.OnAccent.Value}" />
+                        </ToggleSwitch.Resources>
+                      </ToggleSwitch>
                     </Grid>
                   </StackPanel>
                 </Grid>
@@ -845,7 +879,19 @@
                         <TextBlock x:Name="SettingsFilesLabel" FontSize="{StaticResource Downseed.Size.Label}" LineHeight="{StaticResource Downseed.Size.Label.Line}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
                         <TextBlock x:Name="SettingsFilesHelper" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" />
                       </StackPanel>
-                      <NumberBox AutomationProperties.Name="عدد الملفات في نفس الوقت" FontFamily="Segoe UI Variable Text, Segoe UI" x:Name="FilesBox" Minimum="1" Maximum="6" SpinButtonPlacementMode="Inline" Width="140" Grid.Column="1" VerticalAlignment="Center" ValueChanged="AdvancedSetting_Changed" />
+                      <!-- The spinner is the second framework control on this page, and it has the same two problems:
+                           its focus edge and its caret come from the system accent, and its two buttons carry the
+                           framework's own English words. The edge is named here; the words need two from the catalogue
+                           and are not invented here. -->
+                      <NumberBox AutomationProperties.Name="عدد الملفات في نفس الوقت" FontFamily="Segoe UI Variable Text, Segoe UI" x:Name="FilesBox" Minimum="1" Maximum="6" SpinButtonPlacementMode="Inline" Width="140" Grid.Column="1" VerticalAlignment="Center" ValueChanged="AdvancedSetting_Changed">
+                        <NumberBox.Resources>
+                          <SolidColorBrush x:Key="TextControlElevationBorderFocusedBrush" Color="{StaticResource AccentRimColor}" />
+                          <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="{StaticResource AccentRimColor}" />
+                          <SolidColorBrush x:Key="TextControlFocusBorderBrush" Color="{StaticResource AccentRimColor}" />
+                          <SolidColorBrush x:Key="ControlElevationBorderFocusedBrush" Color="{StaticResource AccentRimColor}" />
+                          <SolidColorBrush x:Key="SystemControlHighlightAccentBrush" Color="{StaticResource AccentRimColor}" />
+                        </NumberBox.Resources>
+                      </NumberBox>
                     </Grid>
 
                     <Border Height="1" Background="{StaticResource Line}" />

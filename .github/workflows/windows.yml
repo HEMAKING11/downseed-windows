@@ -60,6 +60,14 @@ jobs:
           # The row copy: the critic's forbidden words and the twelve-word limit, on every Arabic sentence a row can
           # say. New copy passes it or does not land; the baseline is the copy that was already there.
           python3 tools/copy-check.py
+          # These three were in tools/gates.sh, the list a developer runs, and in no job here. A gate that only exists
+          # in the local script is the phantom gate this workflow has already paid for twice: it passes every time it
+          # is not run. resource-check catches a key the XAML asks for and nothing defines; handler-check the event
+          # signature a Windows-only generator refuses; control-accent-check the framework control that paints itself
+          # with the system accent because its brushes were named somewhere a template cannot see.
+          python3 tools/resource-check.py
+          python3 tools/control-accent-check.py
+          python3 tools/handler-check.py
 
   dotnet-gates:
     # Everything here needs the .NET SDK, and every other job needs only the python gates above. They were one job,
@@ -645,7 +653,10 @@ jobs:
             catch { Write-Host 'saved-answer server: still not answering, and the stills will say so' }
           } else { Write-Host 'saved-answer server: already answering' }
           $p = Start-Process -FilePath $exe -ArgumentList @('--shots', $dir, '--lang', 'ar', '--size', $size, '--saved-answers', $saved) -PassThru
-          if (-not $p.WaitForExit(300000)) { $p.Kill(); Write-Host 'the shot run was killed at 300s' }
+          # The kill is expected, and it is not a failure: the shot run writes every still and then does not exit, so
+          # this watchdog ends it at 300 seconds. Twenty-eight stills written and this line in the log is a clean pass.
+          # Read the count on the next line, not the exit code.
+          if (-not $p.WaitForExit(300000)) { $p.Kill(); Write-Host 'the shot run was killed at 300s, after its stills - expected' }
           Write-Host ("exit code: {0}" -f $p.ExitCode)
           Write-Host ("stills written: {0}" -f (Get-ChildItem $dir -Filter *.png).Count)
 

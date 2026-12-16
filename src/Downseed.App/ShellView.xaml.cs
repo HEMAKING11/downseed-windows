@@ -1412,6 +1412,13 @@ public sealed partial class ShellView : UserControl
                 AutomationProperties.SetName(input, name);
                 break;
             }
+        // The two spin buttons are the framework's, and the words a screen reader says for them come from the framework's
+        // own resources in the machine's language, not the app's. Written down rather than assumed: this is what a
+        // screen reader in an Arabic app would hear, and the catalogue has no words to give them yet.
+        foreach (var node in WalkTree(box))
+            if (node is Microsoft.UI.Xaml.Controls.Primitives.ButtonBase spin)
+                Diag.Log("number box spin button: name="
+                         + (AutomationProperties.GetName(spin) is { Length: > 0 } said ? said : "(none)"));
     }
 
     private static IEnumerable<DependencyObject> WalkTree(DependencyObject root)
@@ -6091,6 +6098,8 @@ public sealed partial class ShellView : UserControl
             Native.Foreground(hwndKeys);
             await Task.Delay(300);
             var qualityName = AutomationProperties.GetName(QualityModeBox);
+            var notifName = AutomationProperties.GetName(NotificationsToggle);
+            var boxName = AutomationProperties.GetName(FilesBox);
             var walk = new List<string>();
             var opened = "no";
             for (var i = 0; i < 12; i++)
@@ -6112,6 +6121,30 @@ public sealed partial class ShellView : UserControl
             }
             File.AppendAllText(Path.Combine(dir, "shots-notes.txt"),
                 "settings tab walk=" + string.Join(" | ", walk) + " qualityListOpenedBySpace=" + opened + Environment.NewLine);
+
+            // The two controls the framework paints for itself: the switch, whose fill was the system's accent on the
+            // a0c1116 still, and the spinner, whose focus edge comes from the same place. Both are photographed with the
+            // focus on them, because a colour that is right until something touches it is not right.
+            var sawSwitch = "no";
+            var sawBox = "no";
+            for (var i = 0; i < 24 && sawBox == "no"; i++)
+            {
+                Native.SendTab();
+                await Task.Delay(160);
+                var name = FocusedName();
+                if (name == notifName && sawSwitch == "no")
+                {
+                    sawSwitch = "yes";
+                    await CaptureAsync(Path.Combine(dir, "05f-settings-switch.png"));
+                }
+                else if (name == boxName)
+                {
+                    sawBox = "yes";
+                    await CaptureAsync(Path.Combine(dir, "05g-settings-spinner.png"));
+                }
+            }
+            File.AppendAllText(Path.Combine(dir, "shots-notes.txt"),
+                "settings walk to the switch and the spinner: switch=" + sawSwitch + " spinner=" + sawBox + Environment.NewLine);
         }
         catch (Exception ex)
         {

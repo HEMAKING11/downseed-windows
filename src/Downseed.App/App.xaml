@@ -20,10 +20,6 @@
           <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundChecked" Color="#FFFFFF" />
           <SolidColorBrush x:Key="RadioButtonOuterEllipseCheckedFill" Color="#C80101" />
           <SolidColorBrush x:Key="RadioButtonOuterEllipseCheckedStroke" Color="#C80101" />
-          <SolidColorBrush x:Key="ToggleSwitchFillOn" Color="#C80101" />
-          <SolidColorBrush x:Key="ToggleSwitchFillOnPointerOver" Color="#DB1616" />
-          <SolidColorBrush x:Key="ToggleSwitchFillOnPressed" Color="#A30101" />
-          <SolidColorBrush x:Key="ToggleSwitchStrokeOn" Color="#C80101" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="Dark">
           <!-- The focus visuals and the text field's underline, inside the theme dictionary: a resource declared outside
@@ -51,10 +47,13 @@
           <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundChecked" Color="#FFFFFF" />
           <SolidColorBrush x:Key="RadioButtonOuterEllipseCheckedFill" Color="#C80101" />
           <SolidColorBrush x:Key="RadioButtonOuterEllipseCheckedStroke" Color="#C80101" />
-          <SolidColorBrush x:Key="ToggleSwitchFillOn" Color="#C80101" />
-          <SolidColorBrush x:Key="ToggleSwitchFillOnPointerOver" Color="#DB1616" />
-          <SolidColorBrush x:Key="ToggleSwitchFillOnPressed" Color="#A30101" />
-          <SolidColorBrush x:Key="ToggleSwitchStrokeOn" Color="#C80101" />
+          <!-- The toggle switch's on-state brushes were here, in all three theme dictionaries, and the switch was
+               still the system's accent on the a0c1116 still: its fill was the accent brush and its knob the framework's
+               on-accent colour, both of which are the framework's own values, not the ones named below them. A value
+               declared in the application's theme dictionaries does not reach a control template's internal lookups, so
+               the switch carries these keys in its own Resources in the shell, and control-accent-check keeps it there.
+               The checkbox and radio button keys above are in the same position and have the same doubt: neither control
+               is used anywhere in the app yet, so neither has been measured. -->
         </ResourceDictionary>
         <ResourceDictionary x:Key="Light">
           <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillChecked" Color="#C80101" />
@@ -65,10 +64,6 @@
           <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundChecked" Color="#FFFFFF" />
           <SolidColorBrush x:Key="RadioButtonOuterEllipseCheckedFill" Color="#C80101" />
           <SolidColorBrush x:Key="RadioButtonOuterEllipseCheckedStroke" Color="#C80101" />
-          <SolidColorBrush x:Key="ToggleSwitchFillOn" Color="#C80101" />
-          <SolidColorBrush x:Key="ToggleSwitchFillOnPointerOver" Color="#DB1616" />
-          <SolidColorBrush x:Key="ToggleSwitchFillOnPressed" Color="#A30101" />
-          <SolidColorBrush x:Key="ToggleSwitchStrokeOn" Color="#C80101" />
         </ResourceDictionary>
       </ResourceDictionary.ThemeDictionaries>
 
@@ -149,6 +144,7 @@
       <Color x:Key="Downseed.Color.Focus.Value">#EF2C2C</Color>
       <Color x:Key="Downseed.Color.Error.Value">#F2A6A9</Color>
       <Color x:Key="Downseed.Color.Error.Soft.Value">#1E1113</Color>
+      <Color x:Key="Downseed.Color.OnAccent.Value">#FFFFFF</Color>
 
       <SolidColorBrush x:Key="Downseed.Color.Accent" Color="{StaticResource Downseed.Color.Accent.Value}" />
       <SolidColorBrush x:Key="Downseed.Color.Focus" Color="{StaticResource Downseed.Color.Focus.Value}" />
