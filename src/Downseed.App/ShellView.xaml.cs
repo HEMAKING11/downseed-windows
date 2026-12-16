@@ -4265,6 +4265,13 @@ public sealed partial class ShellView : UserControl
         }
     }
 
+    /// <summary>The second press on a finished row: its folder. Same path the menu uses, so the two cannot drift.</summary>
+    private void SecondaryAction_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button button || button.DataContext is not DownloadRowVm vm) return;
+        if ((button.Tag as string ?? vm.SecondaryAction) == "openfolder") OpenFolder(vm);
+    }
+
     private async void PrimaryAction_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button button || button.DataContext is not DownloadRowVm vm) return;

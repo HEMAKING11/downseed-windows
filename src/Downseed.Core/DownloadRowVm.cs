@@ -606,6 +606,20 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     public void RaiseTone() => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(PrimaryGlyphTone)));
 
     /// <summary>The primary button's accessible name, from the same catalogue as its tooltip.</summary>
+    /// <summary>
+    /// A finished row's second press: open the folder the file went to. It was in the row's menu and nowhere else, so the
+    /// commonest thing a person does after a download - go and find the file - was two presses deep. Empty on every other
+    /// row, and on a finished row whose file has gone, because there is nothing to open.
+    /// </summary>
+    public string SecondaryAction => _row.State == DownloadState.Done && !FileGone ? "openfolder" : "";
+
+    public bool HasSecondaryAction => SecondaryAction.Length > 0;
+
+    public string SecondaryActionName => _text["row.openFolder"];
+
+    /// <summary>The folder mark, drawn from the icon font like every other glyph in the row.</summary>
+    public string SecondaryGlyph => "\uE8B7";
+
     public string PrimaryActionName => _text[PrimaryAction switch
     {
         "pause" => "row.pause",
@@ -815,7 +829,7 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         nameof(Title), nameof(RowTitle), nameof(Marker), nameof(HasMarker), nameof(Quality), nameof(SizeText), nameof(ProgressValue), nameof(PercentText),
         nameof(SpeedText), nameof(EtaText), nameof(HasSpeed), nameof(HasEta), nameof(StatusText), nameof(StatusTone),
         nameof(ShowPause), nameof(ShowResume), nameof(ShowRetry), nameof(ShowCancel), nameof(ShowOpenFolder),
-        nameof(ShowProgressBar), nameof(ShowEmptyTrack), nameof(HasReasonRegion), nameof(ShowSize), nameof(BarFraction), nameof(IsActive), nameof(AttemptText), nameof(HasAttempt), nameof(ReasonText), nameof(HasReason),
+        nameof(ShowProgressBar), nameof(ShowEmptyTrack), nameof(HasReasonRegion), nameof(ShowSize), nameof(BarFraction), nameof(SecondaryAction), nameof(HasSecondaryAction), nameof(SecondaryActionName), nameof(SecondaryGlyph), nameof(IsActive), nameof(AttemptText), nameof(HasAttempt), nameof(ReasonText), nameof(HasReason),
         nameof(ReasonTone), nameof(PosterUrl), nameof(HasPoster), nameof(PosterLetter), nameof(EpisodeLabel), nameof(HasEpisodeLabel), nameof(Folder),
         nameof(PrimaryAction), nameof(HasPrimaryAction), nameof(CanPickAnotherQuality), nameof(IsPauseAction), nameof(IsRetryAction), nameof(PrimaryGlyphTone), nameof(PrimaryGlyph), nameof(StateGlyph), nameof(HasStateGlyph), nameof(ShowPausedBars), nameof(StateGlyphTone), nameof(PercentOrEmpty), nameof(HasPercent), nameof(PercentWord), nameof(HasPercentWord), nameof(PrimaryActionName), nameof(ProgressAutomationName), nameof(ShowVerifyingBar), nameof(ShowWaitingBar), nameof(VerifyingText), nameof(FileGone), nameof(HasVerifyingText), nameof(DoneClock), nameof(HasDoneClock), nameof(MetaLine), nameof(RowAccessibleName), nameof(ServerMark), nameof(HasServerMark), nameof(RetryText), nameof(HasRetryCountdown), nameof(RetrySecondsLeft),
     };

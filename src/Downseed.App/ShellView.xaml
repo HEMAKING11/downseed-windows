@@ -557,6 +557,16 @@
                                Visibility="{x:Bind HasVerifyingText, Mode=OneWay, Converter={StaticResource BoolToVis}}"
                                Foreground="{StaticResource TextPrimary}" />
 
+                    <!-- A finished row's second press: the folder. Beside the open-file press, because after a download
+                         the next thing a person does is go and look at what arrived. -->
+                    <Button Grid.Column="8" Grid.RowSpan="3" Style="{StaticResource RowIconButton}" Width="32" Height="32" Margin="0,0,4,0"
+                            AutomationProperties.Name="{x:Bind SecondaryActionName, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind SecondaryActionName, Mode=OneWay}"
+                            Tag="{x:Bind SecondaryAction, Mode=OneWay}" Click="SecondaryAction_Click"
+                            Visibility="{x:Bind HasSecondaryAction, Mode=OneWay, Converter={StaticResource BoolToVis}}">
+                      <FontIcon Glyph="{x:Bind SecondaryGlyph, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Icon}"
+                                Foreground="{StaticResource TextSecondary}" />
+                    </Button>
+
                     <!-- The press spans the row's three bands and centres in them. It used to sit in the first band,
                          and once the bands became Auto a 32px button in an 18px band set the height of every row: the
                          still of b6b56f4 measured 61 for a row whose sentence is one line, where the design says 45. -->
