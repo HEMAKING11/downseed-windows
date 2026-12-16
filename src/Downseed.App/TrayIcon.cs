@@ -1,0 +1,124 @@
+using System;
+using System.Runtime.InteropServices;
+
+namespace Downseed.App;
+
+/// <summary>
+/// The tray icon: the app keeps downloading with its window closed, so it needs a place to be while it is closed.
+///
+/// Written against Shell_NotifyIcon directly. An unpackaged WinUI app has no tray of its own, and the alternative - a
+/// dependency that brings a whole windowing framework for one icon - is more than this needs. The icon owns a hidden
+/// window that receives its clicks; the menu is built on demand.
+/// </summary>
+internal sealed class TrayIcon : IDisposable
+{
+    private const int WM_APP = 0x8000;
+    public const int WM_TRAY = WM_APP + 1;
+    private const int NIM_ADD = 0, NIM_MODIFY = 1, NIM_DELETE = 2;
+    private const int NIF_MESSAGE = 0x1, NIF_ICON = 0x2, NIF_TIP = 0x4;
+    private const int WM_LBUTTONUP = 0x0202, WM_RBUTTONUP = 0x0205;
+    private const int MF_STRING = 0x0, MF_SEPARATOR = 0x800;
+    private const int TPM_RIGHTBUTTON = 0x2, TPM_RETURNCMD = 0x100;
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct NOTIFYICONDATA
+    {
+        public int cbSize;
+        public IntPtr hWnd;
+        public uint uID;
+        public uint uFlags;
+        public uint uCallbackMessage;
+        public IntPtr hIcon;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string szTip;
+    }
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    private static extern bool Shell_NotifyIcon(int message, ref NOTIFYICONDATA data);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr LoadImage(IntPtr instance, string name, uint type, int cx, int cy, uint load);
+
+    [DllImport("user32.dll")] private static extern bool DestroyIcon(IntPtr icon);
+    [DllImport("user32.dll")] private static extern IntPtr CreatePopupMenu();
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern bool AppendMenu(IntPtr menu, int flags, IntPtr id, string text);
+    [DllImport("user32.dll")] private static extern bool DestroyMenu(IntPtr menu);
+    [DllImport("user32.dll")] private static extern int TrackPopupMenu(IntPtr menu, int flags, int x, int y, int reserved, IntPtr hWnd, IntPtr rect);
+    [DllImport("user32.dll")] private static extern bool GetCursorPos(out POINT point);
+    [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hWnd);
+    [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr hWnd, uint message, IntPtr wParam, IntPtr lParam);
+
+    [StructLayout(LayoutKind.Sequential)] private struct POINT { public int X, Y; }
+
+    private const uint IMAGE_ICON = 1, LR_LOADFROMFILE = 0x10, LR_DEFAULTSIZE = 0x40;
+
+    private readonly IntPtr _window;
+    private readonly uint _callback;
+    private IntPtr _icon;
+    private bool _added;
+
+    /// <summary>The menu's three commands, as ids the caller switches on.</summary>
+    public const int CommandOpen = 1;
+    public const int CommandPauseAll = 2;
+    public const int CommandExit = 3;
+
+    public TrayIcon(IntPtr window, uint callbackMessage, string tip, string iconPath)
+    {
+        _window = window;
+        _callback = callbackMessage;
+        if (iconPath.Length > 0) _icon = LoadImage(IntPtr.Zero, iconPath, IMAGE_ICON, 0, 0, LR_LOADFROMFILE | LR_DEFAULTSIZE);
+        var data = new NOTIFYICONDATA
+        {
+            hWnd = window,
+            uID = 1,
+            uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP,
+            uCallbackMessage = callbackMessage,
+            hIcon = _icon,
+            szTip = tip,
+            cbSize = Marshal.SizeOf<NOTIFYICONDATA>(),
+        };
+        _added = Shell_NotifyIcon(NIM_ADD, ref data);
+        Diag.Log("tray: added=" + _added + " icon=" + (_icon != IntPtr.Zero) + " window=" + (window != IntPtr.Zero));
+    }
+
+    /// <summary>
+    /// The menu, shown at the cursor. Returns the command the person chose, or 0 for nothing.
+    /// </summary>
+    public int ShowMenu(string open, string pauseAll, string exit)
+    {
+        var menu = CreatePopupMenu();
+        if (menu == IntPtr.Zero) return 0;
+        try
+        {
+            AppendMenu(menu, MF_STRING, (IntPtr)CommandOpen, open);
+            AppendMenu(menu, MF_STRING, (IntPtr)CommandPauseAll, pauseAll);
+            AppendMenu(menu, MF_SEPARATOR, IntPtr.Zero, "");
+            AppendMenu(menu, MF_STRING, (IntPtr)CommandExit, exit);
+            GetCursorPos(out var at);
+            // The window has to be in front for the menu to close when a person clicks away from it: a menu owned by a
+            // window that is not foreground stays on screen after the click, which reads as a stuck menu.
+            SetForegroundWindow(_window);
+            var chosen = TrackPopupMenu(menu, TPM_RIGHTBUTTON | TPM_RETURNCMD, at.X, at.Y, 0, _window, IntPtr.Zero);
+            PostMessage(_window, 0, IntPtr.Zero, IntPtr.Zero);   // WM_NULL: lets the menu go
+            return chosen;
+        }
+        finally
+        {
+            DestroyMenu(menu);
+        }
+    }
+
+    /// <summary>True when the shell accepted the icon. False means there is no tray to hide into.</summary>
+    public bool Added => _added;
+
+    public void Dispose()
+    {
+        if (_added)
+        {
+            var data = new NOTIFYICONDATA { hWnd = _window, uID = 1, cbSize = Marshal.SizeOf<NOTIFYICONDATA>() };
+            Shell_NotifyIcon(NIM_DELETE, ref data);
+            _added = false;
+        }
+        if (_icon != IntPtr.Zero) { DestroyIcon(_icon); _icon = IntPtr.Zero; }
+    }
+}

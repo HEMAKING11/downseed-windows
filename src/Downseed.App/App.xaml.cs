@@ -6,6 +6,19 @@ public partial class App : Application
 {
     private Window? _window;
 
+    /// <summary>
+    /// True when the app is really closing. Closing the window hides it into the tray - a queue that keeps downloading
+    /// with its window closed is the point - so the window's own Closing event has to know the difference between a
+    /// person dismissing the window and a person quitting.
+    /// </summary>
+    public static bool Exiting { get; set; }
+
+    /// <summary>
+    /// --tray-probe: add the tray icon, say whether the shell accepted it, and exit. A tray icon is the one thing a
+    /// screenshot cannot show, so the run has to say it in words a job can check.
+    /// </summary>
+    public static bool TrayProbe { get; private set; }
+
     /// <summary>Held for the life of the process, so the next launch knows this one is running.</summary>
     private static System.Threading.Mutex? InstanceMutex;
 
@@ -126,6 +139,7 @@ public partial class App : Application
         {
             if (commandLine[i] == "--shot" && i + 1 < commandLine.Length) ShotPath = commandLine[i + 1];
             if (commandLine[i] == "--lang" && i + 1 < commandLine.Length) ShotLanguage = commandLine[i + 1];
+            if (commandLine[i] == "--tray-probe") TrayProbe = true;
             if (commandLine[i] == "--size" && i + 1 < commandLine.Length)
                 SizeOverride = commandLine[i + 1];
             if (commandLine[i] == "--shots" && i + 1 < commandLine.Length) ShotsDir = commandLine[i + 1];

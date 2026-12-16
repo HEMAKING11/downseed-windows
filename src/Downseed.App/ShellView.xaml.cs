@@ -4618,6 +4618,14 @@ public sealed partial class ShellView : UserControl
         BulkClearFinished.Visibility = finished ? Visibility.Visible : Visibility.Collapsed;
     }
 
+    /// <summary>The tray's own words, from the same catalogue as the command row's.</summary>
+    public string TrayOpen => _text["tray.open"];
+    public string TrayPauseAll => _text["bulk.pauseAll"];
+    public string TrayExit => _text["tray.exit"];
+
+    /// <summary>Pause everything, from the tray: the same press the command row makes, without the window.</summary>
+    public void PauseEverything() => BulkPauseAll_Click(this, new RoutedEventArgs());
+
     private async void BulkPauseAll_Click(object sender, RoutedEventArgs e)
     {
         // A row whose server cannot resume is left running, and the line names it: a pause that silently threw a

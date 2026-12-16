@@ -51,7 +51,18 @@ public sealed partial class MainWindow : Window
             Diag.Log("window icon failed " + ex.GetType().Name);
         }
         ApplyGeometry();
-        AppWindow.Closing += (_, _) => SaveGeometry();
+        // Closing the window hides it: a download that keeps running is the whole reason to close the window, and a
+        // queue that stops because the window went away is a queue that cannot be left alone. Quitting is the tray's
+        // own command, and that is the one that closes the process.
+        AppWindow.Closing += (_, e) =>
+        {
+            SaveGeometry();
+            if (App.Exiting || _tray is null) return;
+            e.Cancel = true;
+            AppWindow.Hide();
+            Diag.Log("window: hidden to the tray");
+        };
+        WireTray();
 
         // Keep the custom title bar out from under the caption buttons, in either flow direction.
         if (Shell.TitleBarHost is Grid bar)
@@ -122,4 +133,91 @@ public sealed partial class MainWindow : Window
             Diag.Log("window geometry save failed " + ex.GetType().Name);
         }
     }
+
+    private TrayIcon? _tray;
+
+    /// <summary>
+    /// The tray icon and its menu. Added after the window exists, because the icon's clicks arrive as messages to the
+    /// window's own handle: without a handle there is nowhere for the shell to send them.
+    /// </summary>
+    private void WireTray()
+    {
+        try
+        {
+            var handle = Microsoft.UI.Win32Interop.GetWindowFromWindowId(AppWindow.Id);
+            var icon = System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "downseed.ico");
+            _tray = new TrayIcon(handle, TrayIcon.WM_TRAY, "Downseed", System.IO.File.Exists(icon) ? icon : "");
+            if (!_tray.Added)
+            {
+                // No tray to hide into: then closing must keep closing, or the app disappears with no way back.
+                Diag.Log("tray: unavailable, the window will close for real");
+                _tray.Dispose();
+                _tray = null;
+                return;
+            }
+            _trayProc = TrayProc;
+            SetWindowSubclass(handle, _trayProc, (IntPtr)1, IntPtr.Zero);
+            Diag.Log("tray: messages hooked");
+            if (App.TrayProbe)
+            {
+                Diag.Log("tray probe: added=True hooked=True");
+                _tray.Dispose();
+                Application.Current.Exit();
+            }
+        }
+        catch (Exception ex)
+        {
+            Diag.Log("tray: failed " + ex.GetType().Name + " " + ex.Message);
+            _tray = null;
+        }
+    }
+
+    private delegate IntPtr SubclassProc(IntPtr hWnd, uint message, IntPtr wParam, IntPtr lParam, IntPtr id, IntPtr data);
+
+    [System.Runtime.InteropServices.DllImport("comctl32.dll")]
+    private static extern bool SetWindowSubclass(IntPtr hWnd, SubclassProc proc, IntPtr id, IntPtr data);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+    // Held in a field: a delegate the shell calls must not be collected while the window still has it.
+    private SubclassProc? _trayProc;
+
+    private IntPtr TrayProc(IntPtr hWnd, uint message, IntPtr wParam, IntPtr lParam, IntPtr id, IntPtr data)
+    {
+        if (message == TrayIcon.WM_TRAY && _tray is { } tray)
+        {
+            var code = (int)(lParam.ToInt64() & 0xFFFF);
+            if (code == 0x0202) { ShowFromTray(); return IntPtr.Zero; }   // left click: open
+            if (code == 0x0205)
+            {
+                var chosen = tray.ShowMenu(Shell.TrayOpen, Shell.TrayPauseAll, Shell.TrayExit);
+                if (chosen == TrayIcon.CommandOpen) ShowFromTray();
+                else if (chosen == TrayIcon.CommandPauseAll) Shell.PauseEverything();
+                else if (chosen == TrayIcon.CommandExit) QuitFromTray();
+                return IntPtr.Zero;
+            }
+        }
+        return DefWindowProc(hWnd, message, wParam, lParam);
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern IntPtr DefWindowProc(IntPtr hWnd, uint message, IntPtr wParam, IntPtr lParam);
+
+    private void ShowFromTray()
+    {
+        AppWindow.Show();
+        SetForegroundWindow(Microsoft.UI.Win32Interop.GetWindowFromWindowId(AppWindow.Id));
+        Diag.Log("tray: shown from the tray");
+    }
+
+    private void QuitFromTray()
+    {
+        Diag.Log("tray: quit");
+        App.Exiting = true;
+        _tray?.Dispose();
+        _tray = null;
+        Application.Current.Exit();
+    }
+
 }

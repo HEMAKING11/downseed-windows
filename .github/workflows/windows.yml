@@ -492,6 +492,25 @@ jobs:
         # all, which is the only way to be sure a release build cannot reach it.
         run: dotnet publish src/Downseed.App/Downseed.App.csproj -c Release -r win-x64 -p:Platform=x64 -p:ShotsHarness=true -o publish --nologo
 
+      - name: The tray icon is accepted by the shell
+        # A tray icon is the one thing a screenshot cannot show, so the run says it in words a job can check. It runs
+        # in the shots job because that is the job that publishes and then launches this build.
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:GITHUB_WORKSPACE 'shots\tray'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $env:DOWNSEED_DIAG = $dir
+          $exe = (Resolve-Path publish\Downseed.exe).Path
+          $p = Start-Process -FilePath $exe -ArgumentList @('--tray-probe') -PassThru
+          if (-not $p.WaitForExit(60000)) { $p.Kill(); throw 'the tray probe did not finish' }
+          $log = Join-Path $dir 'downseed-shot.log'
+          if (-not (Test-Path $log)) { throw 'the tray probe wrote no log' }
+          if (-not (Select-String -Path $log -Pattern 'tray probe: added=True' -Quiet)) {
+            Get-Content $log -Tail 20
+            throw 'the shell did not accept the tray icon'
+          }
+          Write-Host 'tray probe: the shell accepted the icon'
+
       - name: The site's own saved answers, at the site's own addresses
         if: ${{ inputs.mode != 'perf' }}
         # The browse and home screens cannot be photographed without a site, and a Windows runner does not get one.
@@ -937,6 +956,21 @@ jobs:
               if (Test-Path $path) { Remove-Item $path -Force; Write-Host ("dropped {0} from {1}" -f $dll, $dir) }
             }
           }
+
+      - name: The tray icon is accepted by the shell
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:GITHUB_WORKSPACE 'shots\tray'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $env:DOWNSEED_DIAG = $dir
+          $exe = (Resolve-Path publish\Downseed.exe).Path
+          $p = Start-Process -FilePath $exe -ArgumentList @('--tray-probe') -PassThru
+          if (-not $p.WaitForExit(60000)) { $p.Kill(); throw 'the tray probe did not finish' }
+          $log = Join-Path $dir 'downseed-shot.log'
+          if (-not (Test-Path $log)) { throw 'the tray probe wrote no log' }
+          $line = Select-String -Path $log -Pattern 'tray probe: added=True' -SimpleMatch:$false
+          if (-not $line) { throw 'the shell did not accept the tray icon' }
+          Write-Host 'tray probe: the shell accepted the icon'
 
       - name: The stripped build still starts and draws
         shell: pwsh
