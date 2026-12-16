@@ -881,14 +881,13 @@ public sealed partial class ShellView : UserControl
         var version = assembly.GetName().Version is { } v ? v.Major + "." + v.Minor + "." + v.Build : "0.0.0";
         var info = System.Reflection.CustomAttributeExtensions
             .GetCustomAttribute<System.Reflection.AssemblyInformationalVersionAttribute>(assembly)?.InformationalVersion ?? "";
-        // The version is the person's; the commit is a job's, and it goes to the log instead of the page. A footer that
-        // reads "Downseed 0.2.0 · 0fd1cf4" is a line for whoever wrote the build, sitting where a person looks for the
-        // name of the thing they are running.
+        // The commit is on the line: a still of this screen has to say which build it is, and a hash that only ever
+        // reaches the log cannot answer that from a picture.
         var plus = info.IndexOf('+');
         var head = plus >= 0 && plus + 1 < info.Length ? info[(plus + 1)..] : "";
         if (head.Length > 7) head = head[..7];
         if (head.Length > 0) Diag.Log("build: " + head);
-        return "Downseed " + version;
+        return head.Length > 0 ? "Downseed " + version + " · " + head : "Downseed " + version;
     }
 
     /// <summary>The free bytes on the folder a download would land in, or null when it cannot be read.</summary>
@@ -1042,6 +1041,16 @@ public sealed partial class ShellView : UserControl
         SettingsLanguageLabel.Text = _text["settings.language"];
         SettingsFilesLabel.Text = _text["settings.filesAtOnce"];
         SettingsQualityLabel.Text = _text["settings.qualityMode"];
+        // The card names, and the helper line under every row: a label at 17 and a helper at 15, both at 600, so the
+        // hierarchy between them is size and never colour alone.
+        SettingsDownloadCardTitle.Text = _text["settings.card.download"];
+        SettingsAppCardTitle.Text = _text["settings.card.app"];
+        SettingsAdvancedCardTitle.Text = _text["settings.advanced"];
+        SettingsFolderHelper.Text = _text["settings.folder.helper"];
+        SettingsQualityHelper.Text = _text["settings.quality.helper"];
+        SettingsFilesHelper.Text = _text["settings.files.helper"];
+        // FRM-4: the helper names the language in force instead of leaving it to be inferred from the button.
+        SettingsLanguageHelper.Text = _text["settings.language.now"];
         FillQualityModeBox();
         // Each field takes its name from its own visible label instead of a copy of the words: a name written out a
         // second time is a name that stops following the label the day the copy changes. No tooltip repeats a label -
@@ -4786,7 +4795,8 @@ public sealed partial class ShellView : UserControl
         SavedNote.Foreground = saved
             ? (Brush)Application.Current.Resources["TextSecondary"]
             : (Brush)Application.Current.Resources["ErrorText"];
-        SavedNote.Visibility = Visibility.Visible;
+        // The line is in space that is already held: clearing it empties the text, never the row, so a save does not
+        // push the cards down and pull them back.
         AutomationProperties.SetAccessibilityView(SavedNote, AccessibilityView.Content);
         AutomationProperties.SetLiveSetting(SavedNote, AutomationLiveSetting.Polite);
         // Setting the live setting alone never speaks: the event has to be raised, and only a reader that is listening
@@ -4801,7 +4811,6 @@ public sealed partial class ShellView : UserControl
     {
         await Task.Delay(2600);
         if (gen != _savedNoteGen) return;      // a newer save owns the line now
-        SavedNote.Visibility = Visibility.Collapsed;
         SavedNote.Text = "";
         AutomationProperties.SetLiveSetting(SavedNote, AutomationLiveSetting.Off);
         AutomationProperties.SetAccessibilityView(SavedNote, AccessibilityView.Raw);

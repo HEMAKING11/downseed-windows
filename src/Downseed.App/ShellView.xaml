@@ -666,98 +666,113 @@
           <StackPanel x:Name="CategoriesList" Spacing="8" MaxWidth="720" HorizontalAlignment="Center" />
         </ScrollViewer>
 
-        <!-- Settings is a desktop page, not a phone column: one content column at 780, each setting a row whose label
-             sits on the leading edge and whose control sits on the trailing edge, so the width is used and the eye has
-             one line to follow. Every setting is visible on arrival - nothing that changes how the app downloads goes
-             behind a word that does not say downloading, and a collapsed group is a wall for anyone on a keyboard. -->
-        <Grid x:Name="SettingsPage" Grid.Row="1" Padding="32,24,32,16" Visibility="Collapsed">
+        <!-- Settings is a desktop page, not a phone column: content starts at 24 from the content edge like every
+             other page, capped at 720 from the leading edge so lines do not run across a wide screen, and every
+             setting is a row whose label sits on the leading edge and whose control sits on the trailing edge.
+             Three cards, because a notification switch is not a download setting and a card holding one switch is a
+             card that looks empty: everything that changes how a download behaves is in one card, the app settings
+             are in the second, and the things nobody opens are in the third. -->
+        <Grid x:Name="SettingsPage" Grid.Row="1" Padding="24,24,24,16" Visibility="Collapsed">
           <Grid.RowDefinitions>
             <RowDefinition Height="*" />
           </Grid.RowDefinitions>
-          <!-- Vertical only. With horizontal scrolling left on, a ScrollViewer measures its content with an infinite
-               width, so the column's own alignment means nothing and a 780 column sat at the far edge from the rail
-               instead of against it. -->
           <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto"
                         HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
-            <!-- An explicit width, not a maximum: with only a maximum, an element aligned to one edge sizes to its own
-                 content, which is how the column shrank to 581 and stopped being the width the style director set. -->
-            <StackPanel x:Name="SettingsColumn" Spacing="24" Width="780" HorizontalAlignment="Stretch">
-              <!-- The padding is on the content, not on the card: a Border pads its child, so a highlight drawn as the
-                   child's first pixel landed 8px inside the top edge instead of on it - measured on the settings still of
-                   2026-12-15, where the 7% line sat at y=113 under a hairline at y=104. -->
+            <!-- A maximum that starts at the leading edge, not a fixed width and not a centred column: the column
+                 grows with the window up to 720 and stays against the rail. Left in WinUI is flow-relative, so this
+                 is the leading edge in Arabic and in English. -->
+            <StackPanel x:Name="SettingsColumn" Spacing="16" MaxWidth="720" HorizontalAlignment="Left">
+
               <Border Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="8">
                 <Grid>
-                <!-- Level 1: the hairline is the edge, this is the light on it. -->
-                <Rectangle Style="{StaticResource InnerTopHighlightRect}" />
-                <StackPanel Margin="16,8,16,8">
+                  <Rectangle Style="{StaticResource InnerTopHighlightRect}" />
+                  <StackPanel Margin="16,8,16,8">
+                    <TextBlock x:Name="SettingsDownloadCardTitle" FontSize="{StaticResource Downseed.Size.Label}" LineHeight="{StaticResource Downseed.Size.Label.Line}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" Margin="0,8,0,4" />
 
-                  <Grid ColumnSpacing="24" Padding="0,16,0,16">
-                    <Grid.ColumnDefinitions>
-                      <ColumnDefinition Width="*" />
-                      <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <StackPanel Spacing="6" VerticalAlignment="Center">
-                      <TextBlock x:Name="SettingsFolderLabel" FontSize="{StaticResource Downseed.Size.Body}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
-                      <TextBlock x:Name="FolderText" FlowDirection="LeftToRight" FontSize="{StaticResource Downseed.Size.Body}" Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis" />
-                    </StackPanel>
-                    <Button x:Name="FolderButton" AutomationProperties.Name="تغيير مجلد التحميل" Grid.Column="1" Height="32" CornerRadius="6" VerticalAlignment="Center" Click="FolderButton_Click" />
-                  </Grid>
+                    <Grid MinHeight="88" ColumnSpacing="24" Padding="0,4,0,4">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                      </Grid.ColumnDefinitions>
+                      <StackPanel VerticalAlignment="Center">
+                        <TextBlock x:Name="SettingsFolderLabel" FontSize="{StaticResource Downseed.Size.Label}" LineHeight="{StaticResource Downseed.Size.Label.Line}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
+                        <TextBlock x:Name="SettingsFolderHelper" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" />
+                        <TextBlock x:Name="FolderText" FlowDirection="LeftToRight" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis" Margin="0,4,0,0" />
+                      </StackPanel>
+                      <Button x:Name="FolderButton" AutomationProperties.Name="تغيير مجلد التحميل" Grid.Column="1" Height="32" CornerRadius="8" VerticalAlignment="Bottom" Click="FolderButton_Click" />
+                    </Grid>
 
-                  <Border Height="1" Background="{StaticResource Line}" />
+                    <Border Height="1" Background="{StaticResource Line}" />
 
-                  <Grid ColumnSpacing="24" Padding="0,16,0,16">
-                    <Grid.ColumnDefinitions>
-                      <ColumnDefinition Width="*" />
-                      <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <TextBlock x:Name="SettingsFilesLabel" FontSize="{StaticResource Downseed.Size.Body}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center" />
-                    <NumberBox AutomationProperties.Name="عدد الملفات في نفس الوقت" FontFamily="Segoe UI Variable Text, Segoe UI" x:Name="FilesBox" Minimum="1" Maximum="5" SpinButtonPlacementMode="Inline" Width="150" Grid.Column="1" VerticalAlignment="Center" ValueChanged="AdvancedSetting_Changed" />
-                  </Grid>
-
-                  <Border Height="1" Background="{StaticResource Line}" />
-
-                  <Grid ColumnSpacing="24" Padding="0,16,0,16">
-                    <Grid.ColumnDefinitions>
-                      <ColumnDefinition Width="*" />
-                      <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <TextBlock x:Name="SettingsQualityLabel" FontSize="{StaticResource Downseed.Size.Body}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center" />
-                    <ComboBox AutomationProperties.Name="الجودة الافتراضية" x:Name="QualityModeBox" FontSize="{StaticResource Downseed.Size.Label}" MinWidth="220" Grid.Column="1" VerticalAlignment="Center" SelectionChanged="QualityMode_Changed" />
-                  </Grid>
-
-                  <Border Height="1" Background="{StaticResource Line}" />
-
-                  <Grid ColumnSpacing="24" Padding="0,16,0,16">
-                    <Grid.ColumnDefinitions>
-                      <ColumnDefinition Width="*" />
-                      <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <TextBlock x:Name="SettingsLanguageLabel" FontSize="{StaticResource Downseed.Size.Body}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center" />
-                    <!-- One button that names the language it switches to: two buttons meant one of them was always the
-                         language you already had, and pressing it did nothing. -->
-                    <Button x:Name="LanguageButton" Grid.Column="1" Height="32" MinWidth="104" CornerRadius="6" VerticalAlignment="Center" Click="LanguageButton_Click" />
-                  </Grid>
-
-                  <Border Height="1" Background="{StaticResource Line}" />
-
-                  <StackPanel Spacing="6" Padding="0,12,0,16">
-                    <TextBlock x:Name="SavedNote" AutomationProperties.AccessibilityView="Raw" FontSize="{StaticResource Downseed.Size.Body}" Foreground="{StaticResource TextSecondary}" Visibility="Collapsed" TextWrapping="Wrap" />
+                    <Grid MinHeight="52" ColumnSpacing="24" Padding="0,4,0,4">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                      </Grid.ColumnDefinitions>
+                      <StackPanel VerticalAlignment="Center">
+                        <TextBlock x:Name="SettingsQualityLabel" FontSize="{StaticResource Downseed.Size.Label}" LineHeight="{StaticResource Downseed.Size.Label.Line}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
+                        <TextBlock x:Name="SettingsQualityHelper" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" />
+                      </StackPanel>
+                      <ComboBox AutomationProperties.Name="الجودة الافتراضية" x:Name="QualityModeBox" FontSize="{StaticResource Downseed.Size.Body}" MinWidth="180" Grid.Column="1" VerticalAlignment="Center" SelectionChanged="QualityMode_Changed" />
+                    </Grid>
                   </StackPanel>
+                </Grid>
+              </Border>
 
-                  <Border Height="1" Background="{StaticResource Line}" />
+              <!-- The saved line lives in space that is already held, so a save does not push the page down. -->
+              <TextBlock x:Name="SavedNote" AutomationProperties.AccessibilityView="Raw" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}" Height="20" TextWrapping="NoWrap" />
 
-                  <!-- What this build is, read from the assembly the CI stamped rather than written by hand. It used to
-                       float under the card and the rail carried a second copy of the version; the card's last row is the
-                       one place, and the commit stays for a job that reads the log. -->
-                  <TextBlock x:Name="AboutLine" FontSize="{StaticResource Downseed.Size.Body}" Margin="0,12,0,4" HorizontalAlignment="Left"
-                             Foreground="{StaticResource TextMuted}" FlowDirection="LeftToRight" />
+              <Border Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="8">
+                <Grid>
+                  <Rectangle Style="{StaticResource InnerTopHighlightRect}" />
+                  <StackPanel Margin="16,8,16,8">
+                    <TextBlock x:Name="SettingsAppCardTitle" FontSize="{StaticResource Downseed.Size.Label}" LineHeight="{StaticResource Downseed.Size.Label.Line}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" Margin="0,8,0,4" />
 
-                </StackPanel>
+                    <Grid MinHeight="52" ColumnSpacing="24" Padding="0,4,0,4">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                      </Grid.ColumnDefinitions>
+                      <StackPanel VerticalAlignment="Center">
+                        <TextBlock x:Name="SettingsLanguageLabel" FontSize="{StaticResource Downseed.Size.Label}" LineHeight="{StaticResource Downseed.Size.Label.Line}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
+                        <!-- The helper names the language in force; the button names the one it switches to. -->
+                        <TextBlock x:Name="SettingsLanguageHelper" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" />
+                      </StackPanel>
+                      <Button x:Name="LanguageButton" Grid.Column="1" Height="32" MinWidth="104" CornerRadius="8" VerticalAlignment="Center" Click="LanguageButton_Click" />
+                    </Grid>
+                  </StackPanel>
+                </Grid>
+              </Border>
+
+              <Border Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="8">
+                <Grid>
+                  <Rectangle Style="{StaticResource InnerTopHighlightRect}" />
+                  <StackPanel Margin="16,8,16,8">
+                    <TextBlock x:Name="SettingsAdvancedCardTitle" FontSize="{StaticResource Downseed.Size.Label}" LineHeight="{StaticResource Downseed.Size.Label.Line}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" Margin="0,8,0,4" />
+
+                    <Grid MinHeight="52" ColumnSpacing="24" Padding="0,4,0,4">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                      </Grid.ColumnDefinitions>
+                      <StackPanel VerticalAlignment="Center">
+                        <TextBlock x:Name="SettingsFilesLabel" FontSize="{StaticResource Downseed.Size.Label}" LineHeight="{StaticResource Downseed.Size.Label.Line}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
+                        <TextBlock x:Name="SettingsFilesHelper" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" />
+                      </StackPanel>
+                      <NumberBox AutomationProperties.Name="عدد الملفات في نفس الوقت" FontFamily="Segoe UI Variable Text, Segoe UI" x:Name="FilesBox" Minimum="1" Maximum="6" SpinButtonPlacementMode="Inline" Width="140" Grid.Column="1" VerticalAlignment="Center" ValueChanged="AdvancedSetting_Changed" />
+                    </Grid>
+
+                    <Border Height="1" Background="{StaticResource Line}" />
+
+                    <!-- What this build is, read from the assembly the CI stamped rather than written by hand: the last
+                         row of Advanced, not a line floating under the page, and the commit stays in it. -->
+                    <TextBlock x:Name="AboutLine" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" FontWeight="SemiBold" MinHeight="48" Padding="0,12,0,0" HorizontalAlignment="Left"
+                               Foreground="{StaticResource TextMuted}" FlowDirection="LeftToRight" />
+                  </StackPanel>
                 </Grid>
               </Border>
             </StackPanel>
           </ScrollViewer>
-
         </Grid>
       </Grid>
     </Grid>

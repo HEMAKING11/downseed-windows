@@ -420,6 +420,12 @@ public sealed partial class Text
         "settings.advanced" => "متقدم",
         "settings.saveFailed" => "مش قادر أحفظ الإعدادات. اتأكد إن مجلد البرنامج بيتكتب فيه وجرّب تاني.",
         "settings.saved" => "اتحفظ",
+        "settings.card.download" => "التحميل",
+        "settings.card.app" => "التطبيق",
+        "settings.folder.helper" => "كل تحميل بينزل في فولدر جوه الفولدر ده.",
+        "settings.quality.helper" => "الجودة اللي بتتختار لك أول ما تلزق لينك.",
+        "settings.files.helper" => "كام تحميل يشتغلوا مع بعض؛ الباقي بيستنى دوره.",
+        "settings.language.now" => "التطبيق دلوقتي بالعربي.",
         // The row's one sentence, one per state, before any reason code is added. The reviewer's table of 2026-12-15:
         // the sentence says what the row is doing and nothing else - no action (that is the button beside it), no
         // second cause, no count on a row that will never try again.
@@ -896,6 +902,12 @@ public sealed partial class Text
         "settings.advanced" => "Advanced",
         "settings.saveFailed" => "The settings could not be written to this machine.",
         "settings.saved" => "Saved",
+        "settings.card.download" => "Downloads",
+        "settings.card.app" => "App",
+        "settings.folder.helper" => "Every download lands in a folder inside this one.",
+        "settings.quality.helper" => "The quality picked for you the moment you paste a link.",
+        "settings.files.helper" => "How many downloads run together; the rest wait their turn.",
+        "settings.language.now" => "The app is in English.",
         "sentence.queued" => "Waiting its turn.",
         "sentence.downloading" => "Downloading.",
         "sentence.verifying" => "Downloading. Checking the file is whole.",
