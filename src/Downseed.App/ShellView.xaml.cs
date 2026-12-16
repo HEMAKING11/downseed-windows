@@ -4063,8 +4063,12 @@ public sealed partial class ShellView : UserControl
         // The collapse is about the window a person has, not the list's own width: at a 1024 window the list is about
         // 860, which would drop columns the row has room for.
         var columns = Downseed.Core.RowColumns.For(Root.ActualWidth);
+        // A second press only where every column is present. Below that the row has one press and the folder stays in
+        // the menu: at 1024 the folder mark was not drawn at all, which is the clipped-press case main ruled on.
+        var roomForTwo = Downseed.Core.RowColumns.Content(Root.ActualWidth) >= Downseed.Core.RowColumns.FullMinimum;
         for (var i = 0; i < _rows.Count; i++)
         {
+            _rows[i].AllowSecondary(roomForTwo);
             if (RowsList.ContainerFromItem(_rows[i]) is not ListViewItem container) continue;
             if (container.ContentTemplateRoot is not Border border || border.Child is not Grid grid) continue;
             if (grid.ColumnDefinitions.Count < columns.Length) continue;

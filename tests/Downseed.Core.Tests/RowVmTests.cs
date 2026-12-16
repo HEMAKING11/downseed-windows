@@ -269,6 +269,20 @@ public class RowMenuTests
     }
 
     [Fact]
+    public void A_narrow_window_takes_the_folder_press_out_of_the_row()
+    {
+        // At 1024 the folder mark was not drawn at all: the row had one column for two presses. The row carries one
+        // press there and the folder stays in the menu, which is where it lived before the row had it.
+        var vm = Vm(DownloadState.Done, 1000);
+        Assert.True(vm.HasSecondaryAction);
+        vm.AllowSecondary(false);
+        Assert.False(vm.HasSecondaryAction);
+        Assert.Contains("folder", vm.MenuActions().Select(e => e.Action));
+        vm.AllowSecondary(true);
+        Assert.True(vm.HasSecondaryAction);
+    }
+
+    [Fact]
     public void A_stopped_row_with_no_bytes_does_not_offer_them_at_all()
     {
         var actions = Vm(DownloadState.Paused, 0).MenuActions().Select(e => e.Action).ToList();

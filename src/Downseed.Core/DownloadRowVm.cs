@@ -626,7 +626,22 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     /// </summary>
     public string SecondaryAction => _row.State == DownloadState.Done && !FileGone ? "openfolder" : "";
 
-    public bool HasSecondaryAction => SecondaryAction.Length > 0;
+    /// <summary>
+    /// Whether the row has room for the second press. The window decides: below the width where every column is present
+    /// the row carries one press and the folder stays in the menu, which is where it was before this existed. A press
+    /// that is drawn but clipped is worse than a press that is not drawn, and at 1024 the still showed exactly that -
+    /// the folder mark simply was not there.
+    /// </summary>
+    public bool SecondaryAllowed { get; private set; } = true;
+
+    public void AllowSecondary(bool allow)
+    {
+        if (SecondaryAllowed == allow) return;
+        SecondaryAllowed = allow;
+        Raise(nameof(HasSecondaryAction));
+    }
+
+    public bool HasSecondaryAction => SecondaryAction.Length > 0 && SecondaryAllowed;
 
     public string SecondaryActionName => _text["row.openFolder"];
 
