@@ -132,7 +132,11 @@ public sealed partial class ShellView : UserControl
         };
         // The page follows the window: below CompactUnder the sidebar keeps its icons and drops its words, so a
         // narrow window is narrow rather than cut off.
-        Root.SizeChanged += (_, e) => ApplySidebarWidth(e.NewSize.Width);
+        Root.SizeChanged += (_, e) =>
+        {
+            ApplySidebarWidth(e.NewSize.Width);
+            SizeSettingsColumn(e.NewSize.Width);
+        };
         HookWindowMinimum();
         // Every launch opens on a size that fits the screen it is on, not on a number written into the code.
         Root.Loaded += (_, _) => SizeWindow();
@@ -1091,6 +1095,7 @@ public sealed partial class ShellView : UserControl
         // the second witness. So Left is the rail side in Arabic, and Left is the rail side in English too, because there
         // the rail is on the left.
         SettingsColumn.HorizontalAlignment = HorizontalAlignment.Left;
+        SizeSettingsColumn(Root.ActualWidth);
         FolderButton.Content = _text["settings.folder.change"];
         AutomationProperties.SetName(NavDownloads, _text["nav.downloads"]);
         AutomationProperties.SetName(NavLibrary, _text["nav.files"]);
@@ -3810,6 +3815,21 @@ public sealed partial class ShellView : UserControl
     /// never brought the rate and the time back for the rest of the session. One list with two column sets is what that
     /// produced, at exactly the 1092 logical width of a 1366 laptop at 125%.
     /// </summary>
+    /// <summary>
+    /// The settings column is 720 at most and starts at the leading edge.
+    ///
+    /// A maximum with one-edge alignment is not enough: an element aligned to an edge and given only a maximum sizes to
+    /// its own content, which is how this column came out 503 wide on the still of 8988677 and 581 before that. The
+    /// width is set here, from the page's own width, so the cap is a cap and the edge is the edge.
+    /// </summary>
+    private void SizeSettingsColumn(double windowWidth)
+    {
+        if (SettingsPage is null) return;
+        var page = windowWidth - Downseed.Core.RowColumns.Sidebar;
+        var width = Math.Min(720, Math.Max(320, page - 48));
+        if (Math.Abs(SettingsColumn.Width - width) > 0.5) SettingsColumn.Width = width;
+    }
+
     private void ApplyRowLayout()
     {
         // The collapse is about the window a person has, not the list's own width: at a 1024 window the list is about

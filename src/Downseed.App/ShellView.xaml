@@ -686,7 +686,7 @@
             <!-- A maximum that starts at the leading edge, not a fixed width and not a centred column: the column
                  grows with the window up to 720 and stays against the rail. Left in WinUI is flow-relative, so this
                  is the leading edge in Arabic and in English. -->
-            <StackPanel x:Name="SettingsColumn" Spacing="16" MaxWidth="720" HorizontalAlignment="Left">
+            <StackPanel x:Name="SettingsColumn" Spacing="16" HorizontalAlignment="Left">
 
               <Border Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="8">
                 <Grid>
