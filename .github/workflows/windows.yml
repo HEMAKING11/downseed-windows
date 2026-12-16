@@ -558,9 +558,9 @@ jobs:
           Write-Host ("stills written: {0}" -f (Get-ChildItem $dir -Filter *.png).Count)
 
       - name: What the app's own page requests did, as counts and its own structured lines
-        if: ${{ inputs.mode != 'perf' }}
         # Counts and my own `shots:` fields only: no addresses, no page bodies, no free-form detail. The harness log
-        # says whether a request ever arrived at all, which is the question a still cannot answer.
+        # says whether a request ever arrived at all, which is the question a still cannot answer. Kept in perf mode:
+        # a count line is the cheapest part of the job and it says whether the app reached the page at all.
         if: always()
         shell: pwsh
         run: |
