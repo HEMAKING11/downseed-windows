@@ -149,7 +149,8 @@ public class RowVmTests
         var when = new DateTimeOffset(2026, 12, 14, 7, 13, 0, TimeSpan.Zero);
         var done = Row(DownloadState.Done, progress: 1) with { CompletedAt = when };
         var vm = new DownloadRowVm(done, new Text(UiLanguage.Arabic));
-        Assert.Equal("اكتمل", vm.StateWord);
+        // The sentence is the row's one line, and a finished row with no folder name says it plainly.
+        Assert.Equal("خلص.", vm.SentenceText);
         // The clock is the person's own clock, so the expectation is computed the same way the row does it.
         Assert.Equal(when.ToLocalTime().ToString("HH:mm"), vm.DoneClock);
         Assert.True(vm.HasDoneClock);
@@ -244,7 +245,9 @@ public class RowTitleTests
     }
 }
 
-public class RowStateWordTests
+/// <summary>What the row's one line says in each state. These used to assert a second field that nothing drew, so the
+/// suite was green on words nobody saw; every assertion here is now on the sentence the row paints.</summary>
+public class RowSentenceTests
 {
     private static DownloadRowVm Vm(DownloadState state, long bytesDone) => new(new DownloadRow
     {
@@ -272,16 +275,16 @@ public class RowStateWordTests
     }
 
     [Fact]
-    public void AQueuedRowSaysItIsWaiting()
-        => Assert.Equal("في الانتظار", Vm(DownloadState.Queued, 0).StateWord);
+    public void AQueuedRowSaysItIsWaitingItsTurn()
+        => Assert.Equal("مستني دوره في القائمة.", Vm(DownloadState.Queued, 0).SentenceText);
 
     [Fact]
     public void ARunningRowWithNoBytesSaysItIsStarting()
-        => Assert.Equal("قيد البدء", Vm(DownloadState.Running, 0).StateWord);
+        => Assert.Equal("قيد البدء", Vm(DownloadState.Running, 0).SentenceText);
 
     [Fact]
-    public void ARunningRowWithBytesSaysNothing()
-        => Assert.Equal("", Vm(DownloadState.Running, 500).StateWord);
+    public void ARunningRowWithBytesSaysItIsDownloading()
+        => Assert.Equal("بيتحمّل.", Vm(DownloadState.Running, 500).SentenceText);
 
     [Fact]
     public void ThePauseIsDrawnNotTakenFromTheFont()
@@ -328,7 +331,8 @@ public class StoppedWithReasonTests
         var vm = Vm(DownloadState.Paused, "save_path_blocked", "تعذّر إنشاء مجلد الحفظ");
         Assert.True(vm.HasReasonRegion);
         Assert.Equal("تعذّر إنشاء مجلد الحفظ", vm.ReasonText);
-        Assert.Equal("", vm.StateWord);
+        // One field now: the sentence is the reason, and nothing beside it says something else.
+        Assert.Equal(vm.ReasonText, vm.SentenceText);
     }
 
     [Fact]
@@ -371,7 +375,7 @@ public class StoppedWithReasonTests
     {
         var vm = Vm(DownloadState.Paused, "", "");
         Assert.False(vm.HasReasonRegion);
-        Assert.NotEqual("", vm.StateWord);
+        Assert.Equal("وقّفته. هيكمّل من مكانه.", vm.SentenceText);
     }
 
     [Fact]
@@ -466,7 +470,8 @@ public class RowThreeStatesTests
             TotalBytes = 1000, BytesDone = 500, Progress = 0.5, StatusKey = "downloading", Stalled = true, CanPause = true, CanCancel = true,
         }, new Text(UiLanguage.Arabic));
         Assert.True(stalled.IsStalled);
-        Assert.Equal("الاتصال واقف، بيحاول تاني", stalled.StateWord);
+        // The state nobody could see: the row used to say «بيتحمّل.» with an empty speed beside it.
+        Assert.Equal("الاتصال واقف، بيحاول تاني", stalled.SentenceText);
     }
 
     [Fact]
@@ -478,8 +483,11 @@ public class RowThreeStatesTests
             TotalBytes = 1000, BytesDone = 500, Progress = 0.5, StatusKey = "paused", ReasonCode = "interrupted", CanResume = true, CanRetry = true,
         }, new Text(UiLanguage.Arabic));
         Assert.True(interrupted.IsInterrupted);
-        // The reason is the sentence: the state word stays out of its way and the engine's own line says it.
-        Assert.Equal("", interrupted.StateWord);
+        // The engine's own sentence for "interrupted" is not on the row yet, so the row falls back to the paused
+        // sentence - which is the wrong words for a row the app stopped, and is owed. What this pins is that it says one
+        // thing and not two, and that the press is a resume either way.
+        Assert.Equal(interrupted.ReasonText.Length == 0 ? "وقّفته. هيكمّل من مكانه." : interrupted.ReasonText,
+            interrupted.SentenceText);
         // The press it waits for is the same one a pause waits for.
         Assert.Equal("resume", interrupted.PrimaryAction);
 
@@ -501,7 +509,7 @@ public class RowThreeStatesTests
         }, new Text(UiLanguage.Arabic));
         Assert.True(vm.IsComingBack);
         Assert.False(vm.IsInterrupted);
-        Assert.Equal("هيرجع لوحده", vm.StateWord);
+        Assert.Equal("هيرجع لوحده", vm.SentenceText);
     }
 
     [Fact]
@@ -570,8 +578,8 @@ public class RowThreeStatesTests
         vm.MarkPending();
         vm.SetResolving(Resolving.Working(arabic: true, workSeconds: 12, server: Resolving.ServerMark(arabic: true, 1, 3, "")));
 
-        // The words are the row's state, in the state column, ticking with the clock.
-        Assert.Equal("السيرفر 1 من 3 · بندوّر على الرابط… 12 ثانية", vm.StateWord);
+        // The words are the row's sentence, ticking with the clock.
+        Assert.Equal("السيرفر 1 من 3 · بندوّر على الرابط… 12 ثانية", vm.SentenceText);
         // Cancel is the only press: a pause during the walk would silently cancel it.
         Assert.Equal("cancel", vm.PrimaryAction);
         Assert.Equal(text["row.cancel"], vm.PrimaryActionName);

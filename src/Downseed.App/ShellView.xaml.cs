@@ -2324,8 +2324,8 @@ public sealed partial class ShellView : UserControl
     /// <summary>Stops a row's clock for good. A cancelled row that keeps counting is the same defect in a costume.</summary>
     /// <summary>
     /// The clock stops and the words it was writing go with it. They used to stay: a row that settled kept the last
-    /// sentence the ticker wrote («بيبدأ… 15 ثانية») for the rest of its life, because StateWord reads the resolving
-    /// text first and nothing ever emptied it. So a finished row said it was starting, beside the clock that only a
+    /// sentence the ticker wrote («بيبدأ… 15 ثانية») for the rest of its life, because the row's sentence reads the
+    /// resolving text first and nothing ever emptied it. So a finished row said it was starting, beside the clock that only a
     /// finished row has.
     /// </summary>
     private void StopClock(DownloadRowVm vm)
@@ -5789,7 +5789,7 @@ public sealed partial class ShellView : UserControl
             }
             var pausedRow = _rows.FirstOrDefault(r => r.Id == second.Id);
             var pausedWords = pausedRow is null ? "missing" : WordsOf(pausedRow);
-            Diag.Log("chain: paused+have words='" + pausedWords + "' expect='" + (pausedRow?.StateWord ?? "") + "' ok=" + (pausedRow is not null && pausedWords == pausedRow.StateWord));
+            Diag.Log("chain: paused+have words='" + pausedWords + "' expect='" + (pausedRow?.SentenceText ?? "") + "' ok=" + (pausedRow is not null && pausedWords == pausedRow.SentenceText));
             await CaptureAsync(Path.Combine("shots", "chain-paused-have.png"));
             Diag.Log("chain: paused frame written");
         }
@@ -5801,7 +5801,7 @@ public sealed partial class ShellView : UserControl
     /// <summary>The words a row is showing, read the way the row reads them.</summary>
     private string WordsOf(DownloadRowVm vm)
     {
-        if (vm.Row.State is DownloadState.Paused or DownloadState.Pausing) return vm.StateWord;
+        if (vm.Row.State is DownloadState.Paused or DownloadState.Pausing) return vm.SentenceText;
         if (vm.Row.State is DownloadState.Running or DownloadState.Queued or DownloadState.Retrying or DownloadState.Verifying) return "";
         var have = OnDisk(vm.Row.PageUrl, vm.Row.Episode);
         if (have is null) return "";

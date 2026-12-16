@@ -94,7 +94,8 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         _resolving = words ?? "";
         Raise(nameof(ResolvingText));
         Raise(nameof(IsResolving));
-        Raise(nameof(StateWord));
+        Raise(nameof(SentenceText));
+        Raise(nameof(HasSentence));
         Raise(nameof(PrimaryAction));
         Raise(nameof(HasPrimaryAction));
         Raise(nameof(PrimaryActionName));
@@ -263,7 +264,22 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     {
         get
         {
+            // The state the row is in wins over everything below it, and these four were in a second field that nothing
+            // drew: a transfer with a dead connection said «بيتحمّل.» with no speed and no time left, a row the engine
+            // parked said «وقّفته» when the person had not touched it, and a row being resolved said it was waiting its
+            // turn while the clock beside the button counted. The field is gone and these are its cases, first.
+            if (_resolving.Length > 0) return _resolving;
+            // Waiting on its next try, with the seconds and which try it is: "in a moment" is not a thing to plan around.
+            if (RetryText.Length > 0) return RetryText;
+            // The connection is held and nothing is arriving. A bar that has not moved for a minute is the same pixels
+            // whether the transfer is slow or dead, so the row says which.
+            if (IsStalled) return _text["row.stalled"];
             if (HasReasonRaw) return ReasonText;
+            // The engine is bringing the row back by itself: no press is needed and the row must not ask for one.
+            if (_row.WaitingOnClock) return _text["row.comingBack"];
+            // Started but nothing on disk yet: the downloading sentence beside an empty track says nothing happened.
+            if (_row.State is DownloadState.Running or DownloadState.Retrying && _row.BytesDone <= 0)
+                return _text["status.starting"];
             var key = _row.State switch
             {
                 DownloadState.Queued => "sentence.queued",
@@ -347,7 +363,8 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         Raise(nameof(RetrySecondsLeft));
         Raise(nameof(RetryText));
         Raise(nameof(StatusText));
-        Raise(nameof(StateWord));
+        Raise(nameof(SentenceText));
+        Raise(nameof(HasSentence));
         Raise(nameof(RowAccessibleName));
     }
 
@@ -708,43 +725,6 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     public bool HasVerifyingText => VerifyingText.Length > 0;
 
     /// <summary>
-    /// A paused row that prints only a percentage does not say it is waiting for a press. The state word
-    /// belongs on the row, next to the number.
-    /// </summary>
-    /// <summary>
-    /// A paused row says so in words, in the space its time left behind. A frozen bar and a play glyph are not
-    /// a state a person reads at a glance, and a row that came back paused after a restart would look exactly
-    /// like one that is stuck.
-    /// </summary>
-    public string StateWord =>
-        // While the app is finding the file there is nothing else to say: the clock and the verb are the state.
-        _resolving.Length > 0 ? _resolving
-        // A row waiting on its next try says how long, and which try it is: "in a moment" is not something a person
-        // can plan around, and the engine published the number.
-        : RetryText.Length > 0 ? RetryText
-        : IsStalled ? _text["row.stalled"]
-        // A reason of any kind is the sentence, so the state word stays out of its way.
-        : _row.State is DownloadState.Paused or DownloadState.Pausing && _row.ReasonCode.Length > 0 ? ""
-        : _row.WaitingOnClock ? _text["row.comingBack"]
-        : _row.State switch
-    {
-        // With a reason, the reason is the sentence: a generic "paused" beside it would be the only thing seen.
-        DownloadState.Paused or DownloadState.Pausing when _row.ReasonCode.Length > 0 => "",
-        DownloadState.Paused or DownloadState.Pausing => _text["row.pausedNote"],
-        // A queued row used to say nothing at all: a title, a size and an empty track. Waiting is a state and
-        // it has a word.
-        DownloadState.Queued => _text["status.queued"],
-        // Started but nothing on disk yet: an empty state column beside a moving row says nothing happened.
-        DownloadState.Running or DownloadState.Retrying when _row.BytesDone <= 0 => _text["status.starting"],
-        // A finished row says it finished. It used to fall through to the server mark, which is empty for a row that
-        // never walked, so a completed row with a note of its own showed a size and no state at all.
-        DownloadState.Done => _text["status.done"],
-        // The engine moved this row to another server: the column is empty while bytes arrive, so the walk mark goes
-        // there. It is the page's own name for the server, never one worked back out of an address.
-        _ => ServerMark,
-    };
-
-    /// <summary>
     /// The connection is held and nothing is arriving. The engine knows this; the row says it, because a bar that
     /// has not moved for a minute is the same pixels whether the transfer is slow or dead.
     /// </summary>
@@ -763,8 +743,6 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     /// A row inside the retry ladder keeps its countdown, which the engine's own status line already carries.
     /// </summary>
     public bool IsComingBack => _row.State == DownloadState.Retrying || _row.WaitingOnClock;
-
-    public bool HasStateWord => StateWord.Length > 0;
 
     /// <summary>Size and completion time for a finished row; empty otherwise.</summary>
     /// <summary>
@@ -831,7 +809,7 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         nameof(Title), nameof(RowTitle), nameof(Marker), nameof(HasMarker), nameof(Quality), nameof(SizeText), nameof(ProgressValue), nameof(PercentText),
         nameof(SpeedText), nameof(EtaText), nameof(HasSpeed), nameof(HasEta), nameof(StatusText), nameof(StatusTone),
         nameof(ShowPause), nameof(ShowResume), nameof(ShowRetry), nameof(ShowCancel), nameof(ShowOpenFolder),
-        nameof(ShowProgressBar), nameof(ShowEmptyTrack), nameof(HasReasonRegion), nameof(ShowSize), nameof(StateWord), nameof(HasStateWord), nameof(BarFraction), nameof(IsActive), nameof(AttemptText), nameof(HasAttempt), nameof(ReasonText), nameof(HasReason),
+        nameof(ShowProgressBar), nameof(ShowEmptyTrack), nameof(HasReasonRegion), nameof(ShowSize), nameof(BarFraction), nameof(IsActive), nameof(AttemptText), nameof(HasAttempt), nameof(ReasonText), nameof(HasReason),
         nameof(ReasonTone), nameof(PosterUrl), nameof(HasPoster), nameof(PosterLetter), nameof(EpisodeLabel), nameof(HasEpisodeLabel), nameof(Folder),
         nameof(PrimaryAction), nameof(HasPrimaryAction), nameof(CanPickAnotherQuality), nameof(IsPauseAction), nameof(IsRetryAction), nameof(PrimaryGlyphTone), nameof(PrimaryGlyph), nameof(StateGlyph), nameof(HasStateGlyph), nameof(ShowPausedBars), nameof(StateGlyphTone), nameof(PercentOrEmpty), nameof(HasPercent), nameof(PercentWord), nameof(HasPercentWord), nameof(PrimaryActionName), nameof(ProgressAutomationName), nameof(ShowVerifyingBar), nameof(ShowWaitingBar), nameof(VerifyingText), nameof(FileGone), nameof(HasVerifyingText), nameof(DoneClock), nameof(HasDoneClock), nameof(MetaLine), nameof(RowAccessibleName), nameof(ServerMark), nameof(HasServerMark), nameof(RetryText), nameof(HasRetryCountdown), nameof(RetrySecondsLeft),
     };

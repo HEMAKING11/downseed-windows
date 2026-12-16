@@ -63,13 +63,16 @@ public sealed class SentenceTextTests
     }
 
     [Theory]
-    [InlineData(DownloadState.Queued, "مستني دوره في القائمة.")]
-    [InlineData(DownloadState.Running, "بيتحمّل.")]
-    [InlineData(DownloadState.Verifying, "بيتحمّل. بيتأكد إن الملف سليم.")]
-    [InlineData(DownloadState.Paused, "وقّفته. هيكمّل من مكانه.")]
-    public void Each_state_says_its_own_sentence(DownloadState state, string expected)
+    [InlineData(DownloadState.Queued, 0L, "مستني دوره في القائمة.")]
+    // A running row with nothing on disk has not started downloading, and says so: «بيتحمّل.» beside an empty track was
+    // the sentence for a row that had not begun.
+    [InlineData(DownloadState.Running, 0L, "قيد البدء")]
+    [InlineData(DownloadState.Running, 4096L, "بيتحمّل.")]
+    [InlineData(DownloadState.Verifying, 4096L, "بيتحمّل. بيتأكد إن الملف سليم.")]
+    [InlineData(DownloadState.Paused, 4096L, "وقّفته. هيكمّل من مكانه.")]
+    public void Each_state_says_its_own_sentence(DownloadState state, long bytes, string expected)
     {
-        Assert.Equal(expected, Row(state).SentenceText);
+        Assert.Equal(expected, Row(state, bytes: bytes).SentenceText);
     }
 
     [Fact]
