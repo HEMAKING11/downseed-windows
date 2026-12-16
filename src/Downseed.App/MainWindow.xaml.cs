@@ -67,6 +67,7 @@ public sealed partial class MainWindow : Window
             }
             e.Cancel = true;
             AppWindow.Hide();
+            IsHidden = true;
             Diag.Log("window: hidden to the tray, work running");
             // Said once per install, never again: a window that vanishes with no word reads as an app that will not
             // close, and the second time it is already known.
@@ -150,6 +151,9 @@ public sealed partial class MainWindow : Window
 
     private TrayIcon? _tray;
 
+    /// <summary>True while the window is hidden in the tray: the only time a notification is worth showing.</summary>
+    public bool IsHidden { get; private set; }
+
     /// <summary>
     /// The tray icon and its menu. Added after the window exists, because the icon's clicks arrive as messages to the
     /// window's own handle: without a handle there is nowhere for the shell to send them.
@@ -221,6 +225,7 @@ public sealed partial class MainWindow : Window
     private void ShowFromTray()
     {
         AppWindow.Show();
+        IsHidden = false;
         SetForegroundWindow(Microsoft.UI.Win32Interop.GetWindowFromWindowId(AppWindow.Id));
         Diag.Log("tray: shown from the tray");
     }

@@ -455,7 +455,27 @@ the app uses.
 
 ---
 
-## 24. What this standard does not cover
+## 24. Notifications (NOT)
+
+The tray balloon, the completion toast and the tray menu are surfaces a person meets when the window is not in
+front of them. They follow the same rules as everything else, plus seven of their own.
+
+| ID | Rule | Threshold | Check |
+|---|---|---|---|
+| NOT-1 | A notification is a courtesy, never the record. The queue row, the library and the window title carry the fact; the notification repeats it. | 0 facts that exist only in a notification | Source and frame. |
+| NOT-2 | Every sentence comes from the catalogue, in both languages. No literal in code, including a menu item. | 0 literals | Grep the app for quoted Arabic and quoted English. |
+| NOT-3 | At most one notification per event and per burst: completions inside a 3 second window are one notification. | 1 | Source and log. |
+| NOT-4 | A notification respects quiet time and the OS setting, and never fights Do Not Disturb. | 100% | Source. |
+| NOT-5 | The app never claims it notified. If the OS dropped it, the app says so once, in Settings, and nowhere else. | 1 place | Frame and source. |
+| NOT-6 | A notification carries at most two actions, and clicking its body opens the app at the thing it is about. | ≤ 2 actions, 1 destination | Frame. |
+| NOT-7 | A notification is never the only way to learn something. Every fact it carries is visible in the app without it. | 100% | Frame. |
+
+A notification surface is scored on the six families that apply to it (states, feedback, copy, semantics,
+consistency, motion), not on the twelve used for screens.
+
+---
+
+## 25. What this standard does not cover
 
 Product direction, brand, feature scope, the engine, and anything about the Android app. Section 21 records
 the rulings; a person makes them, not this document.

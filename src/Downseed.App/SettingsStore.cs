@@ -29,6 +29,9 @@ public sealed record AppSettings
     /// </summary>
     public bool TrayHintShown { get; init; }
 
+    /// <summary>Tell the person when a download finishes while they are not in the app. On by default, per the spec.</summary>
+    public bool Notifications { get; init; } = true;
+
     /// <summary>
     /// The last few links that were scanned, newest first. The field offers them back, which is what the paste
     /// button's slot was standing in for: Ctrl+V in the field (or anywhere on the page) is the paste, and this is the

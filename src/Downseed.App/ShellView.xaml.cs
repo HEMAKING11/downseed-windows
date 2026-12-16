@@ -590,6 +590,17 @@ public sealed partial class ShellView : UserControl
         // Done update, the queued paint then runs with the old row, and no further tick ever comes - so the row kept
         // the word it had while it was starting, beside the clock that only a finished row has. «بيبدأ · 07:13» on a
         // completed row is worse than a truncated word: it says something false.
+        if (row.State == DownloadState.Done && _saved.Notifications && _notified.Add(row.Id)
+            && Host is MainWindow { IsHidden: true })
+        {
+            // Said once per row, and only when the window is not in front: a notification for something a person is
+            // already looking at is noise. The body is the row's own sentence from the catalogue, not a second wording
+            // of the same event.
+            // The body is the row's own rendered sentence: the catalogue's sentence.done carries a placeholder, and a
+            // template read raw is the defect this app already paid for once.
+            var said = _rows.FirstOrDefault(r => r.Id == row.Id)?.SentenceText ?? "";
+            if (said.Length > 0) Notifier.Show(_text["tray.hint.title"], said);
+        }
         if (row.State is DownloadState.Done or DownloadState.Failed or DownloadState.Canceled) QueuePaint(force: true);
         else QueuePaint();
         // Free space is a fact about the disk, and the disk changes as bytes land: painting it once at start
@@ -1083,6 +1094,17 @@ public sealed partial class ShellView : UserControl
         WireFocusRing(QualityModeBox);
         WireFocusRing(SpeedCapBox);
         WireFocusRing(FilesBox);
+        SettingsNotificationsLabel.Text = _text["settings.notifications"];
+        SettingsNotificationsHelper.Text = _text["settings.notifications.helper"];
+        NotificationsBlockedText.Text = _text["notif.blocked.app"];
+        NotificationsOpenSettings.Content = _text["notif.openWindows"];
+        AutomationProperties.SetName(NotificationsOpenSettings, _text["notif.openWindows"]);
+        AutomationProperties.SetName(NotificationsToggle, _text["settings.notifications"]);
+        AutomationProperties.SetLabeledBy(NotificationsToggle, SettingsNotificationsLabel);
+        NotificationsToggle.IsOn = _saved.Notifications;
+        // Windows has the last word on whether a notification can be shown at all: if it refused, the row says so
+        // instead of leaving a switch that looks on.
+        NotificationsBlockedRow.Visibility = Notifier.Available ? Visibility.Collapsed : Visibility.Visible;
         SettingsSpeedCapLabel.Text = _text["settings.speedCap"];
         SettingsSpeedCapHelper.Text = _text["settings.speedCap.helper"];
         AutomationProperties.SetName(SpeedCapBox, _text["settings.speedCap"]);
@@ -4931,6 +4953,22 @@ public sealed partial class ShellView : UserControl
         _fillingSpeedCap = false;
     }
 
+    private void NotificationsToggle_Toggled(object sender, RoutedEventArgs e)
+    {
+        var on = NotificationsToggle.IsOn;
+        if (_saved.Notifications == on) return;
+        _saved = _saved with { Notifications = on };
+        ReportSave(SettingsStore.Save(_saved));
+        Diag.Log("settings: notifications=" + on);
+    }
+
+    private async void NotificationsOpenSettings_Click(object sender, RoutedEventArgs e)
+    {
+        // The system's own notifications page, where the switch that actually refuses them lives.
+        try { await Windows.System.Launcher.LaunchUriAsync(new Uri("ms-settings:notifications")); }
+        catch (Exception ex) { Diag.Log("notify: open settings failed " + ex.GetType().Name); }
+    }
+
     private void SpeedCap_Changed(object sender, SelectionChangedEventArgs e)
     {
         if (_fillingSpeedCap) return;
@@ -4950,6 +4988,9 @@ public sealed partial class ShellView : UserControl
 
     /// <summary>Which save the line on screen belongs to, so a later one does not get cleared by an earlier one's clock.</summary>
     private int _savedNoteGen;
+
+    /// <summary>Rows already announced, so a repaint does not say the same thing twice.</summary>
+    private readonly HashSet<string> _notified = new();
 
     private void ReportSave(bool saved)
     {

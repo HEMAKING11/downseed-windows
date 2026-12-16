@@ -759,6 +759,26 @@
                       </StackPanel>
                       <Button x:Name="LanguageButton" Grid.Column="1" Height="32" MinWidth="104" CornerRadius="8" VerticalAlignment="Center" Click="LanguageButton_Click" />
                     </Grid>
+
+                    <Border Height="1" Background="{StaticResource Line}" />
+
+                    <Grid MinHeight="52" ColumnSpacing="24" Padding="0,4,0,4">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                      </Grid.ColumnDefinitions>
+                      <StackPanel VerticalAlignment="Center">
+                        <TextBlock x:Name="SettingsNotificationsLabel" FontSize="{StaticResource Downseed.Size.Label}" LineHeight="{StaticResource Downseed.Size.Label.Line}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
+                        <TextBlock x:Name="SettingsNotificationsHelper" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" />
+                        <!-- Windows refused: a switch that looks on while the system has them off is a lie, so the
+                             state is said in words and the way to fix it is one press away. -->
+                        <StackPanel x:Name="NotificationsBlockedRow" Orientation="Horizontal" Spacing="8" Visibility="Collapsed" Margin="0,4,0,0">
+                          <TextBlock x:Name="NotificationsBlockedText" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" FontWeight="SemiBold" Foreground="{StaticResource Error}" VerticalAlignment="Center" />
+                          <Button x:Name="NotificationsOpenSettings" Height="32" CornerRadius="8" VerticalAlignment="Center" Click="NotificationsOpenSettings_Click" />
+                        </StackPanel>
+                      </StackPanel>
+                      <ToggleSwitch x:Name="NotificationsToggle" Grid.Column="1" VerticalAlignment="Center" Toggled="NotificationsToggle_Toggled" />
+                    </Grid>
                   </StackPanel>
                 </Grid>
               </Border>
