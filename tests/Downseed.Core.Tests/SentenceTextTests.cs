@@ -40,6 +40,16 @@ public sealed class SentenceTextTests
         }, new Text(UiLanguage.Arabic));
 
     [Fact]
+    public void A_cancelled_row_with_no_bytes_does_not_print_an_empty_size()
+    {
+        // A cancelled row is restored without its note, and one cancelled before its first byte read
+        // «اتلغى. اللي نزل فضل على الجهاز (—).» after a restart.
+        var row = Row(DownloadState.Canceled, bytes: 0);
+        Assert.Equal("اتلغى. ومفيش حاجة نزلت.", row.SentenceText);
+        Assert.DoesNotContain("—", row.SentenceText);
+    }
+
+    [Fact]
     public void A_cancelled_row_says_it_was_cancelled_and_nothing_about_retrying()
     {
         // The exact defect: a cancelled row carried the retrying sentence of the moment it was cancelled.

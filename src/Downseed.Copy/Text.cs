@@ -490,6 +490,8 @@ public sealed partial class Text
         // made. Saying «وقّفته» there tells them they did something they did not do.
         "sentence.interrupted" => "وقف لما البرنامج اتقفل. اضغط كمّل وهيكمّل من مكانه.",
         "sentence.canceled" => "اتلغى. اللي نزل فضل على الجهاز ({size}).",
+        // Nothing arrived, so nothing stayed: the sentence that names the bytes printed a dash in the bracket.
+        "sentence.canceled.none" => "اتلغى. ومفيش حاجة نزلت.",
         "sentence.done" => "خلص. الملف في {folderName}.",
         "sentence.done.plain" => "خلص.",
         "sentence.failed" => "وقفنا.",
@@ -1025,6 +1027,7 @@ public sealed partial class Text
         "sentence.paused" => "Paused by you. It picks up where it stopped.",
         "sentence.interrupted" => "Stopped when the app closed. Press resume and it picks up where it stopped.",
         "sentence.canceled" => "Cancelled. What arrived stays on the machine ({size}).",
+        "sentence.canceled.none" => "Cancelled. Nothing had arrived yet.",
         "sentence.done" => "Done. The file is in {folderName}.",
         "sentence.done.plain" => "Done.",
         "sentence.failed" => "Stopped.",

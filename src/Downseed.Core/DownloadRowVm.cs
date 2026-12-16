@@ -298,6 +298,9 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
             // the plain sentence: a row that ends in a long path is the cut this screen was just cured of.
             var folder = _row.FolderName;
             if (key == "sentence.done" && (folder.Length == 0 || folder.Length > 24)) key = "sentence.done.plain";
+            // A cancelled row that never received a byte has no bytes to name: the sentence with the size in it printed
+            // «(—)» where a number belongs, and a restored cancelled row is exactly that case.
+            if (key == "sentence.canceled" && _row.BytesDone <= 0) key = "sentence.canceled.none";
             var args = new Dictionary<string, string>(StringComparer.Ordinal)
             {
                 ["folderName"] = folder,
