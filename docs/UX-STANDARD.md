@@ -1,0 +1,365 @@
+# Downseed UX standard v1
+
+Written 16 Dec 2026 against head `b4dbd3d`. This is the document every critic, every reviewer and every
+implementer measures the Windows app against. It does not replace `docs/STYLE.md` (the visual system) or
+`docs/search-and-settings-spec.md` (search states and settings behaviour). It folds them in, adds the rules
+they leave unstated, and records where the three disagree in section 21.
+
+A rule in this document is checkable by someone who did not write it. If a rule cannot be checked, it is
+not a rule and it is not in this document.
+
+---
+
+## 0. The one rule
+
+**Every clause carries a number, a way to measure it, and a pass mark.** A finding without a measurement is
+an opinion and is not accepted in a review. "Feels cramped", "looks unprofessional", "too small" are not
+findings. "Body text is 14px, the floor is 15px, `SearchScreenView.cs:31`" is a finding.
+
+**A frame from the screenshot harness is evidence of the harness, not of the app.** The harness calls
+functions the app may not call in the same order, at sizes the app may not open at. A layout claim is proven
+on a frame from the launched window at a shipping size (1366x768 and 1024x700), in Arabic and in English.
+`ShellView.xaml.cs` carries two layout functions that disagree today (`ApplyLayoutTo` at 3731 and
+`ApplyRowLayout` at 3753); the harness called the second before every still, so the stills showed the layout
+the app does not have. This rule exists because of that.
+
+---
+
+## 1. What this standard is built on
+
+The rules are not taste. Each family below implements a named principle. When a rule and a principle
+disagree in a review, the principle wins and the rule gets amended here.
+
+| Principle | Source | What it decides in this app |
+|---|---|---|
+| Visibility of system status | Nielsen 1 | Feedback, progress, loading, the current location |
+| Match to the real world | Nielsen 2 | Copy: the words a person uses, not the engine's words |
+| User control and freedom | Nielsen 3 | Undo, Esc, cancel, back, no trap |
+| Consistency and standards | Nielsen 4 | One card, one row, one button family, platform convention |
+| Error prevention | Nielsen 5 | Validate before the network, mark the default, ask before destroying |
+| Recognition over recall | Nielsen 6 | The current location, named controls, visible shortcuts, helper lines |
+| Flexibility and efficiency | Nielsen 7 | Keyboard path for every pointer path, roving tab stops |
+| Aesthetic and minimalist design | Nielsen 8 | One accent, one primary action, nothing decorative that carries no fact |
+| Help users recover from errors | Nielsen 9 | Every failure names the cause and offers one press |
+| Help and documentation | Nielsen 10 | Empty states teach, the shortcut list exists |
+| Proximity, similarity, common region, continuity | Gestalt | Spacing rhythm, grouping by surface, column alignment |
+| Contrast: 1.4.3 text, 1.4.11 non-text | WCAG 2.2 AA | Colour rules, focus ring, state markers |
+| Reflow and no loss at 200% / small window | WCAG 2.2 AA 1.4.10 | Layout at 900x480 and 1024x700 |
+| Pause, stop, hide | WCAG 2.2 AA 2.2.2 | The hero's auto advance |
+| Target size: 24x24 minimum | WCAG 2.2 AA 2.5.8 | Every pressable control |
+| Focus visible, focus order | WCAG 2.2 AA 2.4.3, 2.4.7 | Focus ring, tab order |
+| Keyboard operable | WCAG 2.2 AA 2.1.1 | Every action |
+| Error identification and suggestion | WCAG 2.2 AA 3.3.1, 3.3.3 | Field and scan failures |
+| Fitts's law | Fitts 1954 | Targets in bars, at edges, in lists |
+| Choice count | Hick 1952 | Navigation depth and item counts |
+| Progressive disclosure | Nielsen, Cooper | What appears now and what waits |
+| Response times 0.1s / 1s / 10s | Nielsen, Card et al. | Feedback thresholds and launch budget |
+
+---
+
+## 2. How a claim is measured
+
+| ID | Rule | Pass mark |
+|---|---|---|
+| MS-1 | A layout claim names a frame from the launched app, the window size, and the language. | Frame exists, is attached, and its window size is recorded. |
+| MS-2 | A source claim names the file and the line, and the number is arithmetic from that source (a token, a constant, a literal). | File:line and the number. |
+| MS-3 | A contrast claim names both colours and computes WCAG relative luminance. No eyeballing. | Ratio to two decimals. |
+| MS-4 | A claim about behaviour names the code path, not the screen: which function runs, and when. | Function name and line. |
+| MS-5 | Every screen is checked in Arabic and English. | Both. |
+| MS-6 | Every screen is checked at 1366x768 and at 1024x700 (the smallest window the app allows is 900 wide, `MinClientWidth`, ShellView.xaml.cs:4794). | Both. |
+
+---
+
+## 3. Layout and rhythm (LAY)
+
+The base unit is 4. Allowed distances, all of them: **2, 4, 8, 12, 16, 24, 32**. 2 exists only for optical
+pairing inside a control.
+
+| ID | Rule | Threshold | Check |
+|---|---|---|---|
+| LAY-1 | Every spacing value is on the grid. | Value ∈ {2,4,8,12,16,24,32} | Grep `Margin=`, `Padding=`, `Spacing=`, `RowSpacing=`, `ColumnSpacing=`, and the code equivalents. Any other number fails. |
+| LAY-2 | Every page starts its content at the same edge. | 24 from the window edge on the content side, at every size | Frame. Settings at 32 and Search at 8 both fail against the other pages at 24. |
+| LAY-3 | In a table, every cell of a column shares one edge in every state, including empty, failed and done. | 0px deviation | Frame, all states. A column that vanishes at a width is a failure of this rule, not a feature. |
+| LAY-4 | The scroll extent ends at a real element, not at a spacer. | No spacer taller than 32 | Source and frame. A 300px bottom margin is a broken extent, not padding. |
+| LAY-5 | One alignment model per page. A page is leading-aligned or it is one centered column, never both, and never a third. | One model | Frame. |
+| LAY-6 | Nothing overlaps and nothing clips at 900 wide in either language. | 0 overlaps, 0 clipped glyphs | Frame at 900x480, 1024x700, 1366x768. |
+| LAY-7 | Row heights are tokens: queue row 45, settings row with a helper 52, list row 48. | Exact | Source. |
+| LAY-8 | A breakpoint never makes the content narrower when the window gets wider. | Content width is monotonic in window width | Arithmetic from the breakpoint constants. The sidebar goes from 212 to 64 at `CompactUnder = 1100` (ShellView.xaml.cs:4797), so content drops 147px when the window grows by 1px. |
+| LAY-9 | The documented drop order is the only drop order. | Columns leave in the named sequence | Source and frame. |
+| LAY-10 | No element is positioned by a magic number. | Every offset is a token or arithmetic from one | Source. |
+
+---
+
+## 4. Typography (TYP)
+
+The app ships four sizes: **24, 20, 17, 15**. Nothing else, in XAML or in code. The reason is measured, not
+chosen: Noto Sans Arabic cannot draw the dot above ن apart from the dot pair above ي below 15px at weight
+600, so 11 to 14px is not a smaller version of the app, it is a different and unreadable one (STYLE.md
+section 5 D).
+
+| ID | Rule | Threshold | Check |
+|---|---|---|---|
+| TYP-1 | Four sizes only. | FontSize ∈ {15,17,20,24} | Grep every `FontSize`. Any 14 or 16 fails. |
+| TYP-2 | Nothing below 15px at any weight; 400 weight is never below 16px. | 15 at 600, 16 at 400 | Source. |
+| TYP-3 | Two weights: 400 and 600. | No 700, no 300 | Grep `Bold`, `Light`, `FontWeights`. |
+| TYP-4 | Every text element sets its line height, and the line height is at least 1.15x its size for Arabic. | ≥18 at 15, ≥20 at 17, ≥28 at 20, ≥32 at 24 | Source. A 16px line on 16px text is a failure. |
+| TYP-5 | One family for Arabic, set once. A control that overrides `FontFamily` with a system face fails. | 0 overrides | Grep `FontFamily`. |
+| TYP-6 | A number and its unit never split across lines, and live numbers sit right-aligned in a fixed column. | Column edge shared; no wrap | Frame and source. |
+| TYP-7 | Truncation is one line with an ellipsis and the full text in a tooltip. A sentence that is an instruction wraps and is never cut mid-word. | Named per element | Frame. |
+| TYP-8 | No letter spacing, no italics, no uppercase in English. | 0 | Source. |
+
+---
+
+## 5. Colour and contrast (COL)
+
+| ID | Rule | Threshold | Check |
+|---|---|---|---|
+| COL-1 | Body text contrast. | ≥ 4.5:1 | Formula, both colours named. |
+| COL-2 | Large text (24px, or 20px at 600) contrast. | ≥ 3:1 | Formula. |
+| COL-3 | Non-text contrast for anything that carries state or boundary: focus ring, selection marker, control edge, state bar. | ≥ 3:1 against both adjacent colours | Formula. `#C80101` measures 2.98:1 on Surface `#14161B`, 2.81:1 on hover `#191C22`, so accent edges use `#EF2C2C` (4.37:1). |
+| COL-4 | One accent per screen: one filled primary action, one progress family, one selection marker. | Count = 1 each | Frame. |
+| COL-5 | The accent is a fill, never an edge below 24px and never text below 15px. | Named uses only | Source. |
+| COL-6 | Three text roles are three distinct values. Primary, secondary and muted must be distinguishable from each other on the same surface. | 3 distinct values, each ≥ 4.5:1 on Surface | Source and formula. `TextMuted` and `TextSecondary` are both `#98A0AA` today (App.xaml), so the third tier does not exist. |
+| COL-7 | No colour carries meaning alone. State is a word and a colour; progress is a percent and a bar. | Every state has words | Frame and tree. |
+| COL-8 | No colour literal outside `App.xaml`. | 0 literals | Grep `Color.FromArgb`, `#` in the app files. |
+| COL-9 | A separator may be quieter than 3:1 only when it is not the only thing carrying a boundary. | Justified in writing | The 1px `#1A1E25` separator measures 1.17:1 on the page; it is allowed because row grouping is also carried by alignment, not because it is a component. |
+
+---
+
+## 6. Targets and pointer (TGT)
+
+| ID | Rule | Threshold | Check |
+|---|---|---|---|
+| TGT-1 | Absolute minimum target. | 24x24 (WCAG 2.5.8) | Source and frame. Nothing ships below this. |
+| TGT-2 | A control inside a list row, a chip strip or a command bar. | 32x32 | Source. |
+| TGT-3 | A navigation item and anything on the window edge. | 40x40, full width for the nav | Source. |
+| TGT-4 | Space between adjacent targets. | ≥ 8px | Frame. |
+| TGT-5 | Fitts: a control that is pressed often sits at an edge or a corner, and nothing it needs sits more than 24px away from its own centre. | Named per screen | Frame. |
+| TGT-6 | Every icon-only control has an accessible name and a tooltip, and the tooltip names its shortcut when it has one. | 100% | Source and tree. |
+| TGT-7 | No hover-only action: anything the pointer can reach is also in the context menu and in the keyboard path. | 100% | Source. |
+| TGT-8 | A destructive control is never first in a cluster and never shares the cluster's colour. | Named | Frame. |
+
+---
+
+## 7. Navigation and information architecture (NAV)
+
+| ID | Rule | Threshold | Check |
+|---|---|---|---|
+| NAV-1 | One destination, one name, one place. A word that appears in two navigations leads to the same page from both. | 0 duplicates with different targets | Source and frame. A "Home" tab inside Films is a second name for the sidebar's Home. |
+| NAV-2 | The current location is always visible and always matches what is on the screen. | Exactly one marked item, and it names the page | Frame. |
+| NAV-3 | A page load never retargets a different destination. Only navigation sets the destination. | 0 | Source. |
+| NAV-4 | Seven or fewer top level items, and no sub-level repeats a top level name. | ≤ 7, 0 repeats | Frame. |
+| NAV-5 | Back exists on every pushed page, and does the same thing as Alt+Left. | 100% | Source and frame. |
+| NAV-6 | A state reachable from two entry points shows the same content and the same title from both. | Identical | Frame. |
+| NAV-7 | No dead end: every screen offers at least one way forward that is not the sidebar. | ≥ 1 | Frame. |
+
+---
+
+## 8. States (STA)
+
+Every surface has five states. A screen that has not been designed in all five is not finished.
+
+| ID | Rule | Threshold | Check |
+|---|---|---|---|
+| STA-1 | Five states exist: loading, empty, no results, failed, ready. | 5 of 5 | Frame per screen. |
+| STA-2 | Loading appears within 300ms and shows the shape of what is coming. | ≤ 300ms, shape matches the final layout | Frame and log. |
+| STA-3 | An empty state says what the surface is for and offers the one action that fills it. | Title, one sentence, one press | Frame. |
+| STA-4 | A failure says what happened, what still works, and offers one press that retries. | 3 parts | Frame. |
+| STA-5 | "Nothing found" is not a failure and is never dressed as one. | Different words, no error colour | Frame. |
+| STA-6 | Old content is either visibly stale (dimmed and unpressable) or gone. It never looks current while a new answer is coming. | One of the two, and the code agrees with the words | Frame and source. |
+| STA-7 | A skeleton lands where the content will land, in both languages. | 0px jump | Frame, both languages. |
+
+---
+
+## 9. Feedback and latency (FBK)
+
+| ID | Rule | Threshold | Check |
+|---|---|---|---|
+| FBK-1 | Every press answers within 100ms; work over 1s shows progress; work over 10s shows a way out. | 100ms / 1s / 10s | Frame and log. |
+| FBK-2 | Every status change a sighted person sees is announced once: a polite live region on the one element that changes, and the element is visible when it changes. | 1 announcement per change | Tree dump with a UIA client. |
+| FBK-3 | A counter is not announced every tick. A live region that updates once a second is a region that talks over everything else. | Announce at start, at a change of stage, and at the end | Tree dump. |
+| FBK-4 | Progress is shown as a percent and a bar. The bar is never the only reading. | Both | Frame. |
+| FBK-5 | A refusal is not silent. A press that cannot act says why, in the row or beside the control. | 100% | Source. |
+| FBK-6 | The app never claims success it has not verified. | 0 claims | Source and copy. |
+
+---
+
+## 10. Forms and input (FRM)
+
+| ID | Rule | Threshold | Check |
+|---|---|---|---|
+| FRM-1 | A field says what it wants before the first press, not after a failure. | Visible label or placeholder | Frame. |
+| FRM-2 | Bad input is rejected before the network is touched. | 0 round trips for a local error | Source. |
+| FRM-3 | A destructive press asks, or is undoable. | One of the two, proven | Source and frame. |
+| FRM-4 | A default is never silent: the chosen option is marked and named in one word. | Marked + named | Frame. |
+| FRM-5 | The field remembers what the person typed and never loses it on a failure. | History survives a failed scan | Source. |
+| FRM-6 | A setting that changes behaviour says what it does in one line under its label. | 1 helper line per non-obvious setting | Frame. |
+
+---
+
+## 11. Keyboard and focus (KBD)
+
+| ID | Rule | Threshold | Check |
+|---|---|---|---|
+| KBD-1 | Every action is reachable by keyboard, in an order that follows the visual order. | 100% | Walk with Tab only. |
+| KBD-2 | Focus is always visible: a 2px ring at ≥ 3:1 on the element's own background. | Every focused element | Frame. |
+| KBD-3 | Esc leaves the current surface from anywhere on it, not only from a text field. | Works with focus anywhere on the screen | Keyboard walk. |
+| KBD-4 | One entry point per shortcut. A second handler for the same key is a defect. | 1 | Source. |
+| KBD-5 | A row of many items is one tab stop with arrow keys inside it. | 1 stop per row | Keyboard walk. |
+| KBD-6 | Shortcuts are discoverable: a key list exists in the app, and every tooltip that has a key names it. | List exists, 100% of tooltips | Frame and source. |
+| KBD-7 | Nothing that holds the keyboard is disabled by a state change, unless focus moves somewhere deliberate. | 0 focus losses | Keyboard walk. |
+
+---
+
+## 12. Semantics and screen readers (SEM)
+
+| ID | Rule | Threshold | Check |
+|---|---|---|---|
+| SEM-1 | Every control's accessible name is its visible words. | 100% | Tree dump. |
+| SEM-2 | Every list and table has a name, and every row's name starts with the row's own title. | 100% | Tree dump. |
+| SEM-3 | No type name, class name or empty name in the tree. | 0 | Tree dump. |
+| SEM-4 | Decoration is Raw; data is not. A picture that carries no fact is not in the tree. | 100% | Tree dump. |
+| SEM-5 | Every state change a sighted person sees is available to a reader, by live region or by a property change event. | 100% | Tree dump. |
+
+---
+
+## 13. RTL and bidi (RTL)
+
+The app is Arabic first. English is the mirror of the same layout, never a second layout.
+
+| ID | Rule | Threshold | Check |
+|---|---|---|---|
+| RTL-1 | Direction follows the language, never hardcoded. A control that sets `FlowDirection="RightToLeft"` fails in English. | 0 hardcoded directions | Grep `FlowDirection`. |
+| RTL-2 | A grid mirrors through the layout engine. If a column is computed by arithmetic on the index, the arithmetic is conditional on the language and is tested in both. | 0 unconditional arithmetic | Source, both languages. |
+| RTL-3 | A skeleton or placeholder lands where the content will land. | 0px jump between skeleton and first result | Frame, both languages. |
+| RTL-4 | Numbers, units, times, paths and file names are pinned left to right inside RTL text. | 100% | Frame. |
+| RTL-5 | A title's paragraph direction comes from its first strong character, and the runs inside it keep their own order. | Named function, both cases tested | Source and frame. |
+| RTL-6 | Directional icons mirror (chevron, back). Meaning icons do not (play, download, folder). | 100% | Frame. |
+| RTL-7 | The title bar, the window controls and the taskbar progress never mirror. | 100% | Frame. |
+| RTL-8 | Arabic-Indic digits are used consistently, and a number is never reordered against its unit. | 100% | Frame. |
+
+---
+
+## 14. Copy (CPY)
+
+| ID | Rule | Threshold | Check |
+|---|---|---|---|
+| CPY-1 | One sentence per state, in the words a person would use. | 1 | Copy review. |
+| CPY-2 | No template appends a unit to a placeholder that already carries one. | 0 | Grep every `{0}s` and every placeholder that receives a formatted quantity. |
+| CPY-3 | No word is said twice by composition ("بعد" + "بعد ١٧ ثانية"). | 0 | Grep every template that embeds a phrase that begins with the same word. |
+| CPY-4 | No "…" in text that carries information. | 0 | Grep the catalogue. |
+| CPY-5 | Numbers use the catalogue's Arabic forms (dual, singular from eleven). | 100% | Copy review. |
+| CPY-6 | A button names its outcome, not its mechanism. | 100% | Frame. |
+| CPY-7 | The same fact is worded the same way on every screen. | 0 variants | Grep the catalogue for one fact. |
+| CPY-8 | No raw engine word, reason code, HTTP status or exception name reaches the screen. | 0 | Source. |
+
+---
+
+## 15. Motion (MOT)
+
+| ID | Rule | Threshold | Check |
+|---|---|---|---|
+| MOT-1 | Durations from the set 90, 120, 150, 200, 250, 300ms. | 0 outside the set | Source. |
+| MOT-2 | Every animation has a static equivalent under reduced motion. | 100% | Source, `Motion.Enabled`. |
+| MOT-3 | Nothing auto-advances for more than 5s without a pause control that a keyboard and a reader can reach (WCAG 2.2.2). | A real pause control exists | Frame and tree. |
+| MOT-4 | Motion never moves what the person is reading: no layout shift on hover, no list push on insert. | 0px shift | Frame. |
+| MOT-5 | One looping animation in the app, and it is the running transfer. | 1 | Frame. |
+
+---
+
+## 16. Dialogs (DLG)
+
+| ID | Rule | Threshold | Check |
+|---|---|---|---|
+| DLG-1 | A dialog is one question with one primary answer, and the primary names the outcome. | Named outcome | Frame. |
+| DLG-2 | Option numbers align: a size is right-aligned in a column of its own, in every row. | Shared right edge | Frame. |
+| DLG-3 | The default is marked and explained in one word. | Marked + 1 word | Frame. |
+| DLG-4 | Esc closes, and the second answer is a quiet close. | Both | Keyboard walk. |
+| DLG-5 | The dialog never grows past its content and scrolls at six options. | ≤ 6 rows before scroll | Frame. |
+| DLG-6 | A dialog never outranks the screen under it: same surface colour, same type scale, one level of elevation. | Named tokens | Frame. |
+
+---
+
+## 17. Performance as UX (PRF)
+
+A slow app is a UX defect, not an engineering one. These are the budgets a person feels.
+
+| ID | Rule | Threshold | Check |
+|---|---|---|---|
+| PRF-1 | Cold open to a useful first screen. | ≤ 2.0s on the CI runner, measured from process start to the first painted content | Log line and frame. |
+| PRF-2 | A screen change paints within 300ms of the press. | ≤ 300ms | Log. |
+| PRF-3 | The window is never blank and never white. | First frame shows the app surface | Frame. |
+| PRF-4 | A list of 100 cards scrolls without a dropped frame at 1366x768. | Measured, not asserted | Harness measurement plus a launched-app frame. |
+| PRF-5 | No work on the UI thread over 16ms per frame. | ≤ 16ms | Measurement. |
+| PRF-6 | A picture is decoded at the size it is drawn and stored in a format that does not cost what it does not need. | Decode ≤ draw size, cache in a lossy format for opaque art | Source and log. |
+
+---
+
+## 18. Consistency (CON)
+
+| ID | Rule | Threshold | Check |
+|---|---|---|---|
+| CON-1 | One card, one row, one button family, one dialog. A screen that invents its own anatomy fails. | 1 implementation each | Source. |
+| CON-2 | One implementation per behaviour. Two functions that both set the same layout are a defect even when they agree today. | 1 | Source. |
+| CON-3 | A layout claim is proven on the launched app, not the harness. | See MS-1 | Frame provenance. |
+| CON-4 | The same fact has the same shape everywhere: size, date, quality, percent. | 0 variants | Frame. |
+| CON-5 | A control that looks like a label must not be a button, and a button must not look like a label. | 100% | Frame. |
+
+---
+
+## 19. The scorecard
+
+Twelve checks, one per family, each scored **pass (1)**, **partial (0.5)** or **fail (0)**. A screen's score
+is out of 12. A screen under 9 is not shippable.
+
+| # | Check | Family |
+|---|---|---|
+| 1 | Layout and rhythm | LAY |
+| 2 | Typography | TYP |
+| 3 | Colour and contrast | COL |
+| 4 | Targets and pointer | TGT |
+| 5 | Navigation and IA | NAV |
+| 6 | States | STA |
+| 7 | Feedback and latency | FBK |
+| 8 | Keyboard and focus | KBD |
+| 9 | Semantics | SEM |
+| 10 | RTL and bidi | RTL |
+| 11 | Copy | CPY |
+| 12 | Consistency and performance | CON, PRF, MOT |
+
+---
+
+## 20. Definition of done for a screen
+
+A screen is done when all twelve checks pass at 1366x768 and 1024x700, in Arabic and English, from a frame
+of the launched app, with the tree dump attached, and every rule that the screen touches has a pass line in
+the audit file. Nothing ships on a partial. A partial is a named, dated, owned exception, recorded in the
+audit file with the reason.
+
+---
+
+## 21. Where the existing documents disagree with this standard
+
+These are the conflicts a person has to rule on. I have not silently picked a side: each one is a real
+disagreement between `docs/STYLE.md`, `docs/search-and-settings-spec.md` and the build, with my
+recommendation and the reason.
+
+| # | Conflict | STYLE.md says | Build / spec says | Recommendation |
+|---|---|---|---|---|
+| C1 | The check list in STYLE.md section 11 is stale | Sizes "20, 18, 14, 13, 12, 11"; 20 rows at 1366; row pitch 29 | Section 1 of the same document says four sizes 24/20/17/15 and section 8 says 45px pitch, 13 rows | Rewrite section 11 to match sections 1 and 8. A document that contradicts itself cannot be used as a gate. This is the first edit, not a design question. |
+| C2 | Row title size | 17/24 at 600 (section 8, one-line row) | 15/600 on a two-line 45px row (ShellView.xaml:433) | Adopt 17 on its own line with the numbers on the second line, and let a row be 49px when it carries a sentence. 17 is the size at which the Arabic dot pair is certified; 15 is the floor, not the target. |
+| C3 | Sidebar width | 228, 200 between 1024 and 1199 | 212, and 64 below 1100 (ShellView.xaml.cs:4951) | Keep one width per breakpoint and make it monotonic: 228 above 1200, 200 from 900 to 1199, and no icon-only mode, because icon-only removes the words that say where you are. |
+| C4 | Command row | 36 tall, radius 6, paste button inside the field | 38 tall, radius 8, an AutoSuggestBox with history instead of a paste button | Accept the control set (history is better than a paste button), change the numbers to 36 and 6, and record the AutoSuggestBox in STYLE.md section 9. |
+| C5 | Muted text | `#8A929C` | `#98A0AA`, the same as secondary | Restore `#8A929C` (5.9:1 on Surface) so three text tiers exist. Today captions, paths, ETA and secondary values are one colour. |
+| C6 | Radii | 2, 4, 6, 8; "999 never"; 10 banned | 12 on cards, 16 on the hero, 17 on the hero button, 16 on search chips | Declare 12 for poster-shaped surfaces only, bring the hero to 12 and the hero button and chips to 8. A radius set is a family: five values with a reason, not nine without one. |
+| C7 | Weights | 400 and 600 | 700 on card titles (Look.cs:149) and the hero title (HomeHeader.cs:81) | 600 everywhere. Bold Arabic at 17 clogs the counters, which is the reason the rule exists. |
+| C8 | Empty states | Title, one sentence, one quiet button (section 9) | Downloads shows a mark and a title; Library shows a title and a body and no button | Adopt the three-part empty state as a rule (STA-3) and write the words for each screen. |
+| C9 | Settings rows | `Row.Tall = 52` for rows with a helper line | Four rows, three with no helper line, heights from padding | Adopt 52 and give every non-obvious setting its one line (FRM-6). |
+| C10 | Quality dialog | A designed dialog: 480 wide, 44px options, size right-aligned, "الأفضل" on the recommendation, the destination path, a primary that names the outcome | A stock `ContentDialog` with radio labels joined by spaces and a dot, a generic "تحميل" | Build the designed dialog. This is the app's one decision and it currently cannot be compared. |
+
+---
+
+## 22. What this standard does not cover
+
+Product direction, brand, feature scope, the engine, and anything about the Android app. It also does not
+decide the open questions in section 21; a person does.

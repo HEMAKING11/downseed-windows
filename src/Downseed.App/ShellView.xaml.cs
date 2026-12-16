@@ -4948,26 +4948,18 @@ public sealed partial class ShellView : UserControl
     }
 
     /// <summary>
-    /// The sidebar's own two shapes. Below <see cref="CompactUnder"/> the words go and the icons stay: a cut-off
-    /// sidebar is worse than a narrow one, because the cut half is the half that says where you are.
+    /// One width, 220, in every window. There used to be a second shape below 1100 that hid the words and kept the
+    /// icons; two layouts for one rail is two things to keep correct, and the icon-only one had already drifted from
+    /// the words it stood for. The rail keeps its labels at every width.
     /// </summary>
     private void ApplySidebarWidth(double width)
     {
-        bool compact = width < CompactUnder;
-        if (compact == _sidebarCompact && SidebarColumn.Width.Value > 0) return;
-        _sidebarCompact = compact;
-        SidebarColumn.Width = new GridLength(compact ? 64 : 212);
-        SidebarInner.Padding = compact ? new Thickness(8, 8, 8, 12) : new Thickness(16, 8, 16, 12);
-        var words = compact ? Visibility.Collapsed : Visibility.Visible;
-        SidebarBrand.Visibility = words;
-        SidebarTagline.Visibility = words;
-        foreach (var label in new[] { NavHomeText, NavFilmsText, NavSeriesText, NavCategoriesText,
-                                      NavDownloadsText, NavLibraryText, NavSettingsText })
-            label.Visibility = words;
-        var align = compact ? HorizontalAlignment.Center : HorizontalAlignment.Left;
-        foreach (var item in new[] { NavHome, NavFilms, NavSeries, NavCategories, NavDownloads, NavLibrary, NavSettings })
-            item.HorizontalContentAlignment = align;
+        if (SidebarColumn.Width.Value == SidebarWidth) return;
+        SidebarColumn.Width = new GridLength(SidebarWidth);
     }
+
+    /// <summary>The rail's one width, written once.</summary>
+    private const double SidebarWidth = 220;
 
     /// <summary>
     /// The picker's success sentence, raised once and not again on a refresh. A screen reader hears this only if
