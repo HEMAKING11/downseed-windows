@@ -55,6 +55,24 @@ internal static class Notifier
         }
     }
 
+    /// <summary>
+    /// Whether Windows would refuse a notification right now: full-screen, presentation mode, quiet hours or a
+    /// focus session. The shell knows and this app does not, so it is asked rather than assumed - and the answer is
+    /// what the Settings row says instead of leaving a switch that looks on.
+    /// </summary>
+    [System.Runtime.InteropServices.DllImport("shell32.dll")]
+    private static extern int SHQueryUserNotificationState(out int state);
+
+    /// <summary>1 not present, 2 busy, 3 full-screen, 4 presentation, 5 accepts, 6 quiet hours, 7 app.</summary>
+    public static int NotificationState()
+    {
+        try { return SHQueryUserNotificationState(out var state) == 0 ? state : -1; }
+        catch { return -1; }
+    }
+
+    /// <summary>True when the system would drop a notification right now.</summary>
+    public static bool Quiet => NotificationState() is 1 or 2 or 3 or 4 or 6;
+
     /// <summary>Set by the window: the tray balloon, used when a toast cannot be shown.</summary>
     public static Action<string, string>? Fallback { get; set; }
 

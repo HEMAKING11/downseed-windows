@@ -1109,7 +1109,14 @@ public sealed partial class ShellView : UserControl
         NotificationsToggle.IsOn = _saved.Notifications;
         // Windows has the last word on whether a notification can be shown at all: if it refused, the row says so
         // instead of leaving a switch that looks on.
-        NotificationsBlockedRow.Visibility = Notifier.Available ? Visibility.Collapsed : Visibility.Visible;
+        // Three refusals, three sentences: the app has notifications off, Windows has them off, or Windows would drop
+        // one right now. A switch that looks on through any of those is a lie about what will happen.
+        var refused = !Notifier.Available ? _text["notif.blocked.app"]
+            : Notifier.Quiet ? _text["notif.quiet"]
+            : "";
+        NotificationsBlockedRow.Visibility = refused.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        NotificationsBlockedText.Text = refused;
+        NotificationsOpenSettings.Visibility = !Notifier.Available ? Visibility.Visible : Visibility.Collapsed;
         SettingsSpeedCapLabel.Text = _text["settings.speedCap"];
         SettingsSpeedCapHelper.Text = _text["settings.speedCap.helper"];
         AutomationProperties.SetName(SpeedCapBox, _text["settings.speedCap"]);
@@ -4668,12 +4675,30 @@ public sealed partial class ShellView : UserControl
     public string TrayHintBody => _text["tray.hint.body"];
 
     /// <summary>The tray's own words, from the same catalogue as the command row's.</summary>
+    /// <summary>The queue in the tray's own words: the same pieces the page's summary line is built from.</summary>
+    public string TrayQueueLine
+    {
+        get
+        {
+            var totals = QueueMath.Of(_rows.Select(r => r.Row));
+            if (!totals.HasWork) return _text["tray.state.idle"];
+            return string.Join(" · ", _text.QueuePieces(totals).Select(p => p.Text));
+        }
+    }
+
+    public bool TrayAnyRunning => _rows.Any(r => r.Row.State is DownloadState.Running or DownloadState.Queued);
+    public bool TrayAnyPaused => _rows.Any(r => r.Row.State == DownloadState.Paused);
+
     public string TrayOpen => _text["tray.open"];
+    public string TrayResumeAll => _text["bulk.resumeAll"];
     public string TrayPauseAll => _text["bulk.pauseAll"];
-    public string TrayExit => _text["tray.exit"];
+    public string TrayExit => TrayAnyRunning ? _text["tray.exit.busy"] : _text["tray.exit"];
 
     /// <summary>Pause everything, from the tray: the same press the command row makes, without the window.</summary>
     public void PauseEverything() => BulkPauseAll_Click(this, new RoutedEventArgs());
+
+    /// <summary>Resume everything, from the tray: the same press the command row makes.</summary>
+    public void ResumeEverything() => BulkResumeAll_Click(this, new RoutedEventArgs());
 
     private async void BulkPauseAll_Click(object sender, RoutedEventArgs e)
     {

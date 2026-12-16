@@ -207,11 +207,18 @@ public sealed partial class MainWindow : Window
         {
             var code = (int)(lParam.ToInt64() & 0xFFFF);
             if (code == 0x0202) { ShowFromTray(); return IntPtr.Zero; }   // left click: open
+            // A click on the balloon itself is a different message from a click on the icon, and it was ignored: the
+            // person clicked the one thing that said a download finished and nothing happened.
+            if (code == 0x0405) { ShowFromTray(); return IntPtr.Zero; }   // NIN_BALLOONUSERCLICK
             if (code == 0x0205)
             {
-                var chosen = tray.ShowMenu(Shell.TrayOpen, Shell.TrayPauseAll, Shell.TrayExit);
+                var chosen = tray.ShowMenu(Shell.TrayQueueLine, Shell.TrayOpen,
+                    Shell.TrayAnyRunning, Shell.TrayPauseAll,
+                    Shell.TrayAnyPaused, Shell.TrayResumeAll,
+                    Shell.TrayExit);
                 if (chosen == TrayIcon.CommandOpen) ShowFromTray();
                 else if (chosen == TrayIcon.CommandPauseAll) Shell.PauseEverything();
+                else if (chosen == TrayIcon.CommandResumeAll) Shell.ResumeEverything();
                 else if (chosen == TrayIcon.CommandExit) QuitFromTray();
                 return IntPtr.Zero;
             }

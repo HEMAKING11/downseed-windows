@@ -17,7 +17,7 @@ internal sealed class TrayIcon : IDisposable
     private const int NIM_ADD = 0, NIM_MODIFY = 1, NIM_DELETE = 2;
     private const int NIF_MESSAGE = 0x1, NIF_ICON = 0x2, NIF_TIP = 0x4, NIF_INFO = 0x10;
     private const int WM_LBUTTONUP = 0x0202, WM_RBUTTONUP = 0x0205;
-    private const int MF_STRING = 0x0, MF_SEPARATOR = 0x800;
+    private const int MF_STRING = 0x0, MF_SEPARATOR = 0x800, MF_GRAYED = 0x1;
     private const int TPM_RIGHTBUTTON = 0x2, TPM_RETURNCMD = 0x100;
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
@@ -64,6 +64,7 @@ internal sealed class TrayIcon : IDisposable
     public const int CommandOpen = 1;
     public const int CommandPauseAll = 2;
     public const int CommandExit = 3;
+    public const int CommandResumeAll = 4;
 
     public TrayIcon(IntPtr window, uint callbackMessage, string tip, string iconPath)
     {
@@ -86,15 +87,24 @@ internal sealed class TrayIcon : IDisposable
 
     /// <summary>
     /// The menu, shown at the cursor. Returns the command the person chose, or 0 for nothing.
+    ///
+    /// The first line is the queue, in the same words the page uses, and it is disabled because it is a statement and
+    /// not a command - so the tray and the page cannot disagree about what the queue is doing. Pause is only there
+    /// when something runs or waits, resume only when something is paused, and the quit line says whether quitting
+    /// stops a download.
     /// </summary>
-    public int ShowMenu(string open, string pauseAll, string exit)
+    public int ShowMenu(string queueLine, string open, bool canPause, string pauseAll,
+                        bool canResume, string resumeAll, string exit)
     {
         var menu = CreatePopupMenu();
         if (menu == IntPtr.Zero) return 0;
         try
         {
+            AppendMenu(menu, MF_STRING | MF_GRAYED, IntPtr.Zero, queueLine);
+            AppendMenu(menu, MF_SEPARATOR, IntPtr.Zero, "");
             AppendMenu(menu, MF_STRING, (IntPtr)CommandOpen, open);
-            AppendMenu(menu, MF_STRING, (IntPtr)CommandPauseAll, pauseAll);
+            if (canPause) AppendMenu(menu, MF_STRING, (IntPtr)CommandPauseAll, pauseAll);
+            if (canResume) AppendMenu(menu, MF_STRING, (IntPtr)CommandResumeAll, resumeAll);
             AppendMenu(menu, MF_SEPARATOR, IntPtr.Zero, "");
             AppendMenu(menu, MF_STRING, (IntPtr)CommandExit, exit);
             GetCursorPos(out var at);
