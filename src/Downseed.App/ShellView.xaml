@@ -773,7 +773,7 @@
                         <!-- Windows refused: a switch that looks on while the system has them off is a lie, so the
                              state is said in words and the way to fix it is one press away. -->
                         <StackPanel x:Name="NotificationsBlockedRow" Orientation="Horizontal" Spacing="8" Visibility="Collapsed" Margin="0,4,0,0">
-                          <TextBlock x:Name="NotificationsBlockedText" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" FontWeight="SemiBold" Foreground="{StaticResource Error}" VerticalAlignment="Center" />
+                          <TextBlock x:Name="NotificationsBlockedText" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" FontWeight="SemiBold" Foreground="{StaticResource Downseed.Color.Error}" VerticalAlignment="Center" />
                           <Button x:Name="NotificationsOpenSettings" Height="32" CornerRadius="8" VerticalAlignment="Center" Click="NotificationsOpenSettings_Click" />
                         </StackPanel>
                       </StackPanel>
