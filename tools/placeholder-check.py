@@ -48,13 +48,27 @@ def app_codes():
 RAW_REASON = re.compile(r'_text\[\s*SiteReason\.For\(')
 
 
-def raw_reason_reads():
-    """Any view file that reads a reason template without its values."""
+LITERAL_REASON = re.compile(r'_text\[\s*"reason\.([a-z0-9_]+)"\s*\]')
+
+
+def raw_reason_reads(with_values):
+    """Any view file that reads a reason template without its values.
+
+    Two ways in, one rule: `_text[SiteReason.For(...)]` hands out a key whose code may carry a value, and a literal
+    `_text["reason.<code>"]` is only a problem when that code actually carries one. Both print the template or the key
+    itself on the screen, which is what the network window did and what «reason.not_found» under the folder line did.
+    """
     problems = []
     for path in sorted((ROOT / "src").rglob("*.cs")):
         for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
             if RAW_REASON.search(line):
                 problems.append(f"{path.relative_to(ROOT)}:{number}: a reason template read through the indexer")
+                continue
+            for m in LITERAL_REASON.finditer(line):
+                if with_values.get(m.group(1)):
+                    problems.append(
+                        f"{path.relative_to(ROOT)}:{number}: reason.{m.group(1)} carries "
+                        f"{sorted(with_values[m.group(1)])} and is read without them")
     return problems
 
 
@@ -78,7 +92,7 @@ def main():
                 problems.append(f"{code} [{language}]: missing {sorted(missing)} (the engine supplies {sorted(want)})")
             if extra:
                 problems.append(f"{code} [{language}]: has {sorted(extra)}, which the engine never supplies")
-    for line in raw_reason_reads():
+    for line in raw_reason_reads(engine):
         problems.append(line)
     for line in problems:
         print("FAIL " + line)

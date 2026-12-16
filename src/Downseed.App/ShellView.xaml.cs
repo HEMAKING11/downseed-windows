@@ -2429,9 +2429,7 @@ public sealed partial class ShellView : UserControl
             // and it was the one this path gave - the screen sat on «الصق رابط» for ninety seconds while the log had
             // the reason. The technical line stays in the log; the sentence is the reason code's own.
             Diag.Log("series: scan threw " + ex.GetType().Name + " " + ex.Message);
-            SayInPlace(_text.Reason(SiteReason.For(SiteFailureKind.NoConnection),
-                new Dictionary<string, string> { ["countdown"] = Fmt.Countdown("0", _text.IsArabic) },
-                Arabic.Sentence(SiteReason.For(SiteFailureKind.NoConnection))));
+            SayInPlace(ReasonText(SiteReason.For(SiteFailureKind.NoConnection)));
             return true;
         }
 
@@ -2446,9 +2444,7 @@ public sealed partial class ShellView : UserControl
             {
                 // A hiccup on one link is a line above the list, not a window over every screen. The window said
                 // «مفيش نت. بنحاول تاني لوحدنا {countdown}» with the token in it, and stayed open over Settings.
-                SayInPlace(_text.Reason(why,
-                    new Dictionary<string, string> { ["countdown"] = Fmt.Countdown("0", _text.IsArabic) },
-                    Arabic.Sentence(why)));
+                SayInPlace(ReasonText(why));
                 return true;
             }
             return false;
@@ -3411,6 +3407,20 @@ public sealed partial class ShellView : UserControl
     /// for a few seconds. A window for a network hiccup follows the person to every screen and covers the thing they
     /// were doing.
     /// </summary>
+    /// <summary>
+    /// A reason sentence from a catalogue key. SiteReason hands out full keys ("reason.network") while Text.Reason
+    /// takes the bare code, and the difference is not cosmetic: asking for "reason.reason.network" found nothing, and
+    /// the fallback for a code the engine does not carry is the code itself - which is how «reason.not_found» reached
+    /// the screen under the folder line on the still of 19b5ff3.
+    /// </summary>
+    private string ReasonText(string key)
+    {
+        var code = key.StartsWith("reason.", StringComparison.Ordinal) ? key["reason.".Length..] : key;
+        return _text.Reason(code,
+            new Dictionary<string, string> { ["countdown"] = Fmt.Countdown("0", _text.IsArabic) },
+            Arabic.Sentence(code));
+    }
+
     private void SayInPlace(string sentence)
     {
         if (sentence.Length == 0) return;
