@@ -734,6 +734,50 @@
                       </StackPanel>
                       <ComboBox x:Name="SpeedCapBox" FontSize="{StaticResource Downseed.Size.Body}" MinWidth="180" Grid.Column="1" VerticalAlignment="Center" SelectionChanged="SpeedCap_Changed" />
                     </Grid>
+
+                    <Border Height="1" Background="{StaticResource Line}" />
+
+                    <Grid MinHeight="52" ColumnSpacing="24" Padding="0,4,0,4">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                      </Grid.ColumnDefinitions>
+                      <StackPanel VerticalAlignment="Center">
+                        <TextBlock x:Name="SettingsScheduleStartLabel" FontSize="{StaticResource Downseed.Size.Label}" LineHeight="{StaticResource Downseed.Size.Label.Line}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
+                        <TextBlock x:Name="SettingsScheduleStartHelper" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" />
+                        <TextBlock x:Name="ScheduleStartTomorrow" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" Visibility="Collapsed" />
+                      </StackPanel>
+                      <TimePicker x:Name="ScheduleStartPicker" Grid.Column="1" VerticalAlignment="Center" ClockIdentifier="24HourClock" TimeChanged="ScheduleStart_Changed" />
+                    </Grid>
+
+                    <Border Height="1" Background="{StaticResource Line}" />
+
+                    <Grid MinHeight="52" ColumnSpacing="24" Padding="0,4,0,4">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                      </Grid.ColumnDefinitions>
+                      <StackPanel VerticalAlignment="Center">
+                        <TextBlock x:Name="SettingsScheduleStopLabel" FontSize="{StaticResource Downseed.Size.Label}" LineHeight="{StaticResource Downseed.Size.Label.Line}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
+                        <TextBlock x:Name="SettingsScheduleStopHelper" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" />
+                        <TextBlock x:Name="ScheduleStopTomorrow" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" Visibility="Collapsed" />
+                      </StackPanel>
+                      <TimePicker x:Name="ScheduleStopPicker" Grid.Column="1" VerticalAlignment="Center" ClockIdentifier="24HourClock" TimeChanged="ScheduleStop_Changed" />
+                    </Grid>
+
+                    <Border Height="1" Background="{StaticResource Line}" />
+
+                    <Grid MinHeight="52" ColumnSpacing="24" Padding="0,4,0,4">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                      </Grid.ColumnDefinitions>
+                      <StackPanel VerticalAlignment="Center">
+                        <TextBlock x:Name="SettingsShutdownLabel" FontSize="{StaticResource Downseed.Size.Label}" LineHeight="{StaticResource Downseed.Size.Label.Line}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
+                        <TextBlock x:Name="SettingsShutdownHelper" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" />
+                      </StackPanel>
+                      <ToggleSwitch x:Name="ShutdownToggle" Grid.Column="1" VerticalAlignment="Center" Toggled="ShutdownToggle_Toggled" />
+                    </Grid>
                   </StackPanel>
                 </Grid>
               </Border>

@@ -1122,6 +1122,19 @@ public sealed partial class ShellView : UserControl
         // Windows has the last word on whether a notification can be shown at all: if it refused, the row says so
         // instead of leaving a switch that looks on.
         RefreshNotificationState();
+        SettingsScheduleStartLabel.Text = _text["schedule.start.label"];
+        SettingsScheduleStartHelper.Text = _text["schedule.start.helper"];
+        SettingsScheduleStopLabel.Text = _text["schedule.stop.label"];
+        SettingsScheduleStopHelper.Text = _text["schedule.stop.helper"];
+        SettingsShutdownLabel.Text = _text["schedule.shutdown.label"];
+        SettingsShutdownHelper.Text = _text["schedule.shutdown.helper"];
+        AutomationProperties.SetName(ScheduleStartPicker, _text["schedule.start.label"]);
+        AutomationProperties.SetName(ScheduleStopPicker, _text["schedule.stop.label"]);
+        AutomationProperties.SetName(ShutdownToggle, _text["schedule.shutdown.label"]);
+        AutomationProperties.SetLabeledBy(ScheduleStartPicker, SettingsScheduleStartLabel);
+        AutomationProperties.SetLabeledBy(ScheduleStopPicker, SettingsScheduleStopLabel);
+        AutomationProperties.SetLabeledBy(ShutdownToggle, SettingsShutdownLabel);
+        FillSchedule();
         SettingsSpeedCapLabel.Text = _text["settings.speedCap"];
         SettingsSpeedCapHelper.Text = _text["settings.speedCap.helper"];
         AutomationProperties.SetName(SpeedCapBox, _text["settings.speedCap"]);
@@ -4949,6 +4962,62 @@ public sealed partial class ShellView : UserControl
         NotificationsBlockedRow.Visibility = refused.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         NotificationsBlockedText.Text = refused;
         NotificationsOpenSettings.Visibility = !Notifier.Available ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>
+    /// The two clock times, read from the settings as "HH:mm". A time that is not set has no picker value to show, so
+    /// the picker keeps its own default and the row says nothing until a person sets one.
+    /// </summary>
+    private bool _fillingSchedule;
+
+    private void FillSchedule()
+    {
+        _fillingSchedule = true;
+        if (Downseed.Core.Schedule.TryRead(_saved.ScheduleStart, out var start)) ScheduleStartPicker.SelectedTime = start;
+        if (Downseed.Core.Schedule.TryRead(_saved.ScheduleStop, out var stop)) ScheduleStopPicker.SelectedTime = stop;
+        ShutdownToggle.IsOn = _saved.ShutdownWhenDone;
+        _fillingSchedule = false;
+        ShowTomorrowLines();
+    }
+
+    private void ScheduleStart_Changed(object sender, TimePickerSelectedValueChangedEventArgs e)
+    {
+        if (_fillingSchedule) return;
+        var at = e.NewTime ?? ScheduleStartPicker.SelectedTime;
+        _saved = _saved with { ScheduleStart = at is { } t ? t.ToString(@"hh\:mm", System.Globalization.CultureInfo.InvariantCulture) : "" };
+        ReportSave(SettingsStore.Save(_saved));
+        ShowTomorrowLines();
+        Diag.Log("settings: schedule start=" + _saved.ScheduleStart);
+    }
+
+    private void ScheduleStop_Changed(object sender, TimePickerSelectedValueChangedEventArgs e)
+    {
+        if (_fillingSchedule) return;
+        var at = e.NewTime ?? ScheduleStopPicker.SelectedTime;
+        _saved = _saved with { ScheduleStop = at is { } t ? t.ToString(@"hh\:mm", System.Globalization.CultureInfo.InvariantCulture) : "" };
+        ReportSave(SettingsStore.Save(_saved));
+        ShowTomorrowLines();
+        Diag.Log("settings: schedule stop=" + _saved.ScheduleStop);
+    }
+
+    private void ShutdownToggle_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_fillingSchedule) return;
+        _saved = _saved with { ShutdownWhenDone = ShutdownToggle.IsOn };
+        ReportSave(SettingsStore.Save(_saved));
+        Diag.Log("settings: shutdown when done=" + ShutdownToggle.IsOn);
+    }
+
+    /// <summary>A time that has already passed today fires tomorrow, and the row says so instead of leaving it implied.</summary>
+    private void ShowTomorrowLines()
+    {
+        var now = DateTimeOffset.Now.TimeOfDay;
+        var start = Downseed.Core.Schedule.TryRead(_saved.ScheduleStart, out var s) && s <= now;
+        var stop = Downseed.Core.Schedule.TryRead(_saved.ScheduleStop, out var t) && t <= now;
+        ScheduleStartTomorrow.Text = start ? string.Format(_text["schedule.tomorrow"], _saved.ScheduleStart) : "";
+        ScheduleStartTomorrow.Visibility = start ? Visibility.Visible : Visibility.Collapsed;
+        ScheduleStopTomorrow.Text = stop ? string.Format(_text["schedule.tomorrow.stop"], _saved.ScheduleStop) : "";
+        ScheduleStopTomorrow.Visibility = stop ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void NotificationsToggle_Toggled(object sender, RoutedEventArgs e)
