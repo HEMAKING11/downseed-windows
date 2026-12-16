@@ -274,6 +274,9 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
             // The connection is held and nothing is arriving. A bar that has not moved for a minute is the same pixels
             // whether the transfer is slow or dead, so the row says which.
             if (IsStalled) return _text["row.stalled"];
+            // A row the app stopped is not a row the person paused, and the sentence says which. It used to fall
+            // through to the pause, which told a person they had done something they had not.
+            if (IsInterrupted) return _text["sentence.interrupted"];
             if (HasReasonRaw) return ReasonText;
             // The engine is bringing the row back by itself: no press is needed and the row must not ask for one.
             if (_row.WaitingOnClock) return _text["row.comingBack"];

@@ -2455,7 +2455,14 @@ public sealed partial class ShellView : UserControl
             radios.Add(radio);
             panel.Children.Add(radio);
         }
-        radios[0].IsChecked = true;
+        // The saved default quality decides which one starts ticked. It did not: the first link the site listed was
+        // preselected, so the setting did nothing on the one screen where quality is chosen. Manual means the person
+        // has not chosen a default, and the first link is the site's own order, which is the best answer there is then.
+        var pick = AutoQuality.Pick(result.Links.Select(l => l.Quality), SavedQualityMode);
+        var chosen = pick.Chosen is { Length: > 0 }
+            ? result.Links.Select((link, index) => (link, index)).FirstOrDefault(p => p.link.Quality == pick.Chosen).index
+            : 0;
+        radios[Math.Clamp(chosen, 0, radios.Count - 1)].IsChecked = true;
 
         if (_dialogOpen) return null;
         var dialog = new ContentDialog
@@ -6033,6 +6040,25 @@ public sealed partial class ShellView : UserControl
                            + " eta=" + Place(eta) + " has=" + vm.HasEta;
                 Diag.Log(line);
                 File.AppendAllText(notesPath, line + Environment.NewLine);
+                break;
+            }
+
+            // The failed row's own height, because the change that made a row grow is a change to a number and a frame
+            // alone cannot say whether it grew or was already that tall. The sentence block is measured with it: two
+            // lines of text inside an 18px band was the defect, and one line of text in a 45px row is the old shape.
+            foreach (var vm in _rows)
+            {
+                if (vm.Row.State != DownloadState.Failed || vm.Row.ReasonCode.Length == 0) continue;
+                if (RowsList.ContainerFromItem(vm) is not ListViewItem failed || failed.ContentTemplateRoot is not Border box || box.Child is not Grid grid) continue;
+                var sentence = FindInGrid(grid, "SentenceTextBlock") as TextBlock;
+                var measured = "failed row: rowH=" + Math.Round(grid.ActualHeight)
+                               + " sentenceH=" + Math.Round(sentence?.ActualHeight ?? 0)
+                               + " sentenceW=" + Math.Round(sentence?.ActualWidth ?? 0)
+                               + " sentenceLines=" + (sentence is null || sentence.LineHeight <= 0 ? 0 : Math.Round(sentence.ActualHeight / sentence.LineHeight))
+                               + " floor=45 sentence=" + (sentence?.Text ?? "");
+                Diag.Log(measured);
+                File.AppendAllText(notesPath, measured + Environment.NewLine);
+                await CaptureAsync(Path.Combine(dir, "01c-failed-row.png"));
                 break;
             }
         }

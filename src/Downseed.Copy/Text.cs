@@ -486,6 +486,9 @@ public sealed partial class Text
         "sentence.downloading" => "بيتحمّل.",
         "sentence.verifying" => "بيتحمّل. بيتأكد إن الملف سليم.",
         "sentence.paused" => "وقّفته. هيكمّل من مكانه.",
+        // The row the app stopped - a shutdown, a queue restored after the process died - is not a pause the person
+        // made. Saying «وقّفته» there tells them they did something they did not do.
+        "sentence.interrupted" => "وقف لما البرنامج اتقفل. اضغط كمّل وهيكمّل من مكانه.",
         "sentence.canceled" => "اتلغى. اللي نزل فضل على الجهاز ({size}).",
         "sentence.done" => "خلص. الملف في {folderName}.",
         "sentence.done.plain" => "خلص.",
@@ -1020,6 +1023,7 @@ public sealed partial class Text
         "sentence.downloading" => "Downloading.",
         "sentence.verifying" => "Downloading. Checking the file is whole.",
         "sentence.paused" => "Paused by you. It picks up where it stopped.",
+        "sentence.interrupted" => "Stopped when the app closed. Press resume and it picks up where it stopped.",
         "sentence.canceled" => "Cancelled. What arrived stays on the machine ({size}).",
         "sentence.done" => "Done. The file is in {folderName}.",
         "sentence.done.plain" => "Done.",

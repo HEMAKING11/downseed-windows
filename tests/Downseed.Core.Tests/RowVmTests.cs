@@ -483,11 +483,9 @@ public class RowThreeStatesTests
             TotalBytes = 1000, BytesDone = 500, Progress = 0.5, StatusKey = "paused", ReasonCode = "interrupted", CanResume = true, CanRetry = true,
         }, new Text(UiLanguage.Arabic));
         Assert.True(interrupted.IsInterrupted);
-        // The engine's own sentence for "interrupted" is not on the row yet, so the row falls back to the paused
-        // sentence - which is the wrong words for a row the app stopped, and is owed. What this pins is that it says one
-        // thing and not two, and that the press is a resume either way.
-        Assert.Equal(interrupted.ReasonText.Length == 0 ? "وقّفته. هيكمّل من مكانه." : interrupted.ReasonText,
-            interrupted.SentenceText);
+        // Its own sentence, and not the pause's: the row says the app stopped it and names the press that continues.
+        Assert.Equal("وقف لما البرنامج اتقفل. اضغط كمّل وهيكمّل من مكانه.", interrupted.SentenceText);
+        Assert.DoesNotContain("وقّفته", interrupted.SentenceText);
         // The press it waits for is the same one a pause waits for.
         Assert.Equal("resume", interrupted.PrimaryAction);
 
