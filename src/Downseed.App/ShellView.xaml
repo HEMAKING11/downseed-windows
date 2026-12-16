@@ -737,7 +737,10 @@
 
                     <Border Height="1" Background="{StaticResource Line}" />
 
-                    <Grid MinHeight="52" ColumnSpacing="24" Padding="0,4,0,4">
+                    <!-- The three schedule rows are built and hidden until the engine acts on them: a row that changes
+                         nothing is a stub, and this project does not ship one. The state list for the shutdown arrives
+                         from the standards lane before they appear. -->
+                    <Grid x:Name="ScheduleStartRow" Visibility="Collapsed" MinHeight="52" ColumnSpacing="24" Padding="0,4,0,4">
                       <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
@@ -752,7 +755,7 @@
 
                     <Border Height="1" Background="{StaticResource Line}" />
 
-                    <Grid MinHeight="52" ColumnSpacing="24" Padding="0,4,0,4">
+                    <Grid x:Name="ScheduleStopRow" Visibility="Collapsed" MinHeight="52" ColumnSpacing="24" Padding="0,4,0,4">
                       <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
@@ -767,7 +770,7 @@
 
                     <Border Height="1" Background="{StaticResource Line}" />
 
-                    <Grid MinHeight="52" ColumnSpacing="24" Padding="0,4,0,4">
+                    <Grid x:Name="ShutdownRow" Visibility="Collapsed" MinHeight="52" ColumnSpacing="24" Padding="0,4,0,4">
                       <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />

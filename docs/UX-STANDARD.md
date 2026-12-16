@@ -475,7 +475,27 @@ consistency, motion), not on the twelve used for screens.
 
 ---
 
-## 25. What this standard does not cover
+## 25. Acts on the machine (ACT)
+
+Shutting the computer down, restarting it, signing out or sleeping it are the highest-stakes sentences this
+app can say. They are not settings; they are acts, and they get their own rules. Ruled 16 Dec 2026.
+
+| ID | Rule | Threshold | Check |
+|---|---|---|---|
+| ACT-1 | An act on the machine names its scope in words, where the person turns it on: the whole computer, not the app. | Named in the row and in the countdown | Frame. |
+| ACT-2 | It has a cancel the app owns end to end and that the operating system cannot refuse, visible with the window closed. If that channel is unavailable, the act does not fire, and the control says why. | 1 app-owned channel, proven with notifications off | Source and frame. |
+| ACT-3 | It counts down at least 60 seconds, and the countdown is announced at 60, 30, 10 and zero, never every second. | 4 announcements | Source and tree dump. |
+| ACT-4 | It is per session and off at launch, every launch. A machine-level act is never inherited by a later run. | Off at every launch | Source. |
+| ACT-5 | The app never claims it happened. The outcome is recorded, and the next launch says what happened to the work it interrupted. | 1 record, 1 sentence | Source and frame. |
+| ACT-6 | Work that arrives during the countdown cancels it, because the condition that justified it is no longer true. | 1 rule, and it says so | Source and frame. |
+| ACT-7 | An act on the machine is never a toggle's silent side effect: the control's own words carry the consequence, and a contradictory control is refused with its reason rather than half-honoured. | 0 contradictions | Frame and source. |
+| ACT-8 | A failed row is not a finished one. The sentence names the failure instead of claiming that everything finished. | 0 false claims | Copy and frame. |
+| ACT-9 | A control that is armed but waiting says waiting, with the count of what it waits for, not "on". | Named per state | Frame. |
+| ACT-10 | A scheduled action with nothing to act on says so, rather than reading as though it has already happened. | Named per state | Frame. |
+
+---
+
+## 26. What this standard does not cover
 
 Product direction, brand, feature scope, the engine, and anything about the Android app. Section 21 records
 the rulings; a person makes them, not this document.
