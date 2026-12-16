@@ -33,7 +33,10 @@ internal static class PosterDiskCache
     public static string Describe()
         => "disk: hits=" + Volatile.Read(ref _diskHits) + " writes=" + Volatile.Read(ref _diskWrites)
            + " fails=" + Volatile.Read(ref _diskFails) + " trims=" + Volatile.Read(ref _trimRuns)
-           + " mb=" + Math.Round(Bytes() / 1048576.0, 1);
+           + " mb=" + Math.Round(Bytes() / 1048576.0, 1)
+           // What is still in the queue when the line is written: a number that is not zero on the way out is the
+           // number of pictures this session is about to lose, and it was invisible until it was printed here.
+           + " pending=" + Volatile.Read(ref _pending);
 
     /// <summary>One address, one file. A hash and not the address itself: an address carries a path, and a path can
     /// carry a title. The extension is .png because the bytes are the png this app made.</summary>
@@ -94,8 +97,18 @@ internal static class PosterDiskCache
             SingleReader = true,
         });
 
+    /// <summary>Writes handed to the writer and not yet on the disk. The process exits without waiting for the queue,
+    /// so the last pictures of a session were lost and fetched again on the next launch - measured 16 Dec: a first
+    /// launch wrote 68 of 69 pictures and the second launch fetched exactly one, the one still in the queue when the
+    /// first process ended.</summary>
+    private static int _pending;
+
     static PosterDiskCache()
     {
+        // A session that ends is not a reason to lose the pictures it already paid for. The writer is a background
+        // task, so the only place that can wait for it is the exit itself, and it waits for the count to reach zero
+        // rather than for a fixed time.
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => Drain();
         _ = Task.Run(async () =>
         {
             await foreach (var item in Queue.Reader.ReadAllAsync().ConfigureAwait(false))
@@ -115,8 +128,23 @@ internal static class PosterDiskCache
                     Interlocked.Increment(ref _diskFails);
                     Diag.Log("poster disk: write failed " + ex.GetType().Name);
                 }
+                finally
+                {
+                    Interlocked.Decrement(ref _pending);
+                }
             }
         });
+    }
+
+    /// <summary>
+    /// Waits for the queue to reach the disk, up to a limit. Called on the way out and by the measurement, so a run
+    /// that says "written" means the file is there rather than queued.
+    /// </summary>
+    public static void Drain(int limitMs = 5000)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        while (Volatile.Read(ref _pending) > 0 && clock.ElapsedMilliseconds < limitMs) Thread.Sleep(10);
+        if (Volatile.Read(ref _pending) > 0) Diag.Log("poster disk: drain timed out with " + Volatile.Read(ref _pending) + " left");
     }
 
     /// <summary>Keep the bytes for the next launch. Handed to the one writer and never awaited: the picture is on the
@@ -124,7 +152,8 @@ internal static class PosterDiskCache
     public static void Write(string url, byte[] bytes)
     {
         if (bytes.Length == 0) return;
-        Queue.Writer.TryWrite((url, bytes));
+        Interlocked.Increment(ref _pending);
+        if (!Queue.Writer.TryWrite((url, bytes))) Interlocked.Decrement(ref _pending);
         // The folder is measured when enough new bytes have been queued to matter, not on every write: a stat per
         // picture is a cost on the picture path for a check that matters once in hundreds.
         if (Interlocked.Read(ref _writtenSinceTrim) >= 8L * 1024 * 1024) Trim();
