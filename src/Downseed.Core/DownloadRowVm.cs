@@ -6,15 +6,6 @@ using Downseed.Copy;
 namespace Downseed.Core;
 
 /// <summary>
-/// A switch that exists for one thing: a before/after still pair from the same run. With it set, the row draws
-/// the retry glyph in the colour it had before the change, so the two frames differ in nothing else.
-/// </summary>
-public static class RowTone
-{
-    public static bool Suppressed { get; set; }
-}
-
-/// <summary>
 /// One downloads row on screen. It copies an engine snapshot and never derives a state from counters:
 /// the state comes from <see cref="DownloadRow.State"/>, the status words from StatusLine (Arabic) or StatusKey (English).
 /// </summary>
@@ -567,13 +558,28 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     /// </summary>
     public bool IsRetryAction => PrimaryAction == "retry";
 
-    public string PrimaryGlyphTone => IsRetryAction && !RowTone.Suppressed ? "primary" : "";
+    public string PrimaryGlyphTone => IsRetryAction && !ToneSuppressed ? "primary" : "";
 
     /// <summary>
-    /// Re-raise the tone binding. <see cref="RowTone.Suppressed"/> is a static the row cannot observe, so a still
-    /// pair that flips it has to tell each row to read it again - without this the after frame was drawn with the
-    /// same brush as the before frame and the pair was identical to the pixel.
+    /// A switch that exists for one thing: a before/after still pair from the same run, where the two frames must
+    /// differ in nothing else. It is the row's own property, not a static: a static that changes what a row draws is
+    /// production state that the harness can reach into, and the row cannot observe it - the pair once came out
+    /// identical to the pixel because nothing told the rows to read it again.
     /// </summary>
+    public bool ToneSuppressed
+    {
+        get => _toneSuppressed;
+        set
+        {
+            if (_toneSuppressed == value) return;
+            _toneSuppressed = value;
+            RaiseTone();
+        }
+    }
+
+    private bool _toneSuppressed;
+
+    /// <summary>Re-raise the tone binding when the row's own switch changes.</summary>
     public void RaiseTone() => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(PrimaryGlyphTone)));
 
     /// <summary>The primary button's accessible name, from the same catalogue as its tooltip.</summary>

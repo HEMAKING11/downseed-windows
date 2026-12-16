@@ -5538,13 +5538,11 @@ public sealed partial class ShellView : UserControl
         ShowPage("downloads");
         await Task.Delay(2500);
 
-        RowTone.Suppressed = true;
-        foreach (var r in _rows) r.RaiseTone();
+        foreach (var r in _rows) r.ToneSuppressed = true;
         await Task.Delay(400);
         await CaptureAsync(Path.Combine(dir, "retry-tone-before.png"));
 
-        RowTone.Suppressed = false;
-        foreach (var r in _rows) r.RaiseTone();
+        foreach (var r in _rows) r.ToneSuppressed = false;
         await Task.Delay(400);
         await CaptureAsync(Path.Combine(dir, "retry-tone-after.png"));
 
