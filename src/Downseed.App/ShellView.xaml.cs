@@ -1793,7 +1793,16 @@ public sealed partial class ShellView : UserControl
     {
         if (_search is null)
         {
-            _search = new SearchPane(new Downseed.Site.SiteWorkflow(_site, _series, new Downseed.Site.SearchClient()));
+            // The same saved-answer wrapper the browse screens get, for the same reason and by the same rule: a shots
+            // run has no route to the site, and one word - "no-such-title" - has to reach the empty state or that state
+            // is never photographed. The search pane built its own workflow and so bypassed the wrapper entirely, which
+            // is why the first attempt at this still searched the fixture server and came back with five hits.
+            Downseed.Site.ISiteWorkflow searchFlow = new Downseed.Site.SiteWorkflow(_site, _series, new Downseed.Site.SearchClient());
+#if DOWNSEED_SHOTS
+            if (App.SavedAnswers is { Length: > 0 } savedDir && System.IO.Directory.Exists(savedDir))
+                searchFlow = new SavedAnswerWorkflow(searchFlow, savedDir);
+#endif
+            _search = new SearchPane(searchFlow);
             _searchView = new SearchScreenView(_search, _text);
             _searchView.CardOpened += async (_, hit) => await OpenBrowseCardAsync(hit.Url, hit.Title, hit.Quality);
             // The empty state's own press: the caret goes back into the field with the query selected, so one press and
