@@ -6723,6 +6723,16 @@ public sealed partial class ShellView : UserControl
             File.AppendAllText(Path.Combine(dir, "shots-notes.txt"),
                 "search history chips=" + (_search?.History.Count ?? 0) + Environment.NewLine);
             await CaptureAsync(Path.Combine(dir, "18-search-chips.png"));
+
+            // The state a person meets when the site has nothing: the fourth of the four, and the one no frame has ever
+            // shown. The words come from the catalogue, but a sentence in a catalogue is not a state on a screen.
+            await RunSearchAsync("zzzznothinghere");
+            await Task.Delay(2000);
+            File.AppendAllText(Path.Combine(dir, "shots-notes.txt"),
+                "search no-results: phase=" + (_search?.Phase.ToString() ?? "none")
+                + " results=" + (_search?.Results.Count ?? -1)
+                + " reason=" + (_search?.ReasonCode ?? "") + Environment.NewLine);
+            await CaptureAsync(Path.Combine(dir, "18b-search-empty.png"));
         }
         catch (Exception ex)
         {
