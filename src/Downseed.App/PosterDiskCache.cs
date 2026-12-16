@@ -39,12 +39,17 @@ internal static class PosterDiskCache
            + " pending=" + Volatile.Read(ref _pending);
 
     /// <summary>One address, one file. A hash and not the address itself: an address carries a path, and a path can
-    /// carry a title. The extension is .png because the bytes are the png this app made.</summary>
-    private static string PathOf(string url)
+    /// carry a title. The extension is .jpg because the bytes are the jpeg this app made - the file used to be named
+    /// .png while holding whatever the site served.</summary>
+    private static string PathOf(string url, string extension = ".jpg")
     {
         var hash = SHA256.HashData(Encoding.UTF8.GetBytes(url));
-        return Path.Combine(Folder, Convert.ToHexString(hash, 0, 16).ToLowerInvariant() + ".png");
+        return Path.Combine(Folder, Convert.ToHexString(hash, 0, 16).ToLowerInvariant() + extension);
     }
+
+    /// <summary>The file this address had before the format changed, so a cache written by an older build still
+    /// answers instead of being fetched again.</summary>
+    private static string LegacyPathOf(string url) => PathOf(url, ".png");
 
     /// <summary>The bytes this address already produced, or null. Never throws: a cache that can fail a screen is not
     /// a cache.</summary>
@@ -53,7 +58,11 @@ internal static class PosterDiskCache
         try
         {
             var path = PathOf(url);
-            if (!File.Exists(path)) return null;
+            if (!File.Exists(path))
+            {
+                path = LegacyPathOf(url);
+                if (!File.Exists(path)) return null;
+            }
             var bytes = await File.ReadAllBytesAsync(path).ConfigureAwait(false);
             // An empty or half-written file is not a picture: it is a write that was interrupted, and handing it to the
             // window is a broken image where a poster should be.

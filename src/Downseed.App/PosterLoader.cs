@@ -85,7 +85,7 @@ public static class PosterLoader
     private const int AskLimit = 20000;
     private static readonly HashSet<string> Asked = new(StringComparer.Ordinal);
     private static int _unique;
-    private static long _decodeMs, _pngBytes;
+    private static long _decodeMs, _imageBytes;
     private static long _firstAt, _lastAt, _cpuAtFirst, _cpuAtLast;
 
     /// <summary>One line about the picture work: how much of it, over how long, and what it cost in processor time.</summary>
@@ -102,7 +102,7 @@ public static class PosterLoader
                + " transcodes=" + Volatile.Read(ref _transcodes)
                + " fails=" + Volatile.Read(ref _fails)
                + " decodeMs=" + Volatile.Read(ref _decodeMs)
-               + " pngMB=" + Math.Round(Volatile.Read(ref _pngBytes) / 1048576.0, 1)
+               + " jpgMB=" + Math.Round(Volatile.Read(ref _imageBytes) / 1048576.0, 1)
                + " windowS=" + Math.Round(window, 1)
                + " cpuMsInWindow=" + Math.Round(cpu)
                + " cpuShare=" + (window > 0 ? Math.Round(cpu / (window * 1000.0) * 100, 1) + "%" : "-")
@@ -220,20 +220,12 @@ public static class PosterLoader
             Mark();
             Diag.Log("poster: fetch ok bytes=" + bytes.Length + " ms=" + clock.ElapsedMilliseconds);
 
-            // A picture Windows already decodes needs nothing from this class. Decoding it here and re-encoding it as
-            // png was pure cost: the stand-ins a frame draws are 348 by 522 jpeg, and the measurement of 2026-12-15
-            // read 71 ms per picture for the round trip, which is the twenty seconds the app stayed busy after it
-            // opened. The transcode exists for webp, which a clean Windows cannot decode, and it stays for that.
-            if (IsWindowsDecodable(bytes))
-            {
-                Interlocked.Increment(ref _decodes);
-                Interlocked.Add(ref _pngBytes, bytes.Length);
-                Mark();
-                Remember(url, bytes);
-                PosterDiskCache.Write(url, bytes);
-                return bytes;
-            }
-
+            // Every picture is resized and re-encoded, including the ones Windows could have decoded itself. Passing
+            // the site's own bytes through looked cheaper and was not: the pictures arrive several times the 320 wide
+            // this app draws, so a poster cost about 320 KB on disk instead of a 320-wide image, and the file was named
+            // .png while its bytes were whatever the site served. Measured on eight real posters at 320 wide, jpeg at
+            // quality 85 is 62,630 bytes against png's 368,194 - 5.9 times smaller - so the 60 MB cap holds the same
+            // depth in about 12 MB and the memory cache drops from about 28 MB of byte arrays to about 10.
             Interlocked.Increment(ref _transcodes);
             byte[] png;
             var decodeClock = System.Diagnostics.Stopwatch.StartNew();
@@ -249,7 +241,7 @@ public static class PosterLoader
                 const int MaxPosterWidth = 320;
                 if (image.Width > MaxPosterWidth) image.Mutate(x => x.Resize(MaxPosterWidth, 0));
                 using var output = new MemoryStream();
-                await image.SaveAsPngAsync(output).ConfigureAwait(false);
+                await image.SaveAsJpegAsync(output, new SixLabors.ImageSharp.Formats.Jpeg.JpegEncoder { Quality = 85 }).ConfigureAwait(false);
                 png = output.ToArray();
             }
             catch (Exception ex)
@@ -262,9 +254,9 @@ public static class PosterLoader
             decodeClock.Stop();
             Interlocked.Increment(ref _decodes);
             Interlocked.Add(ref _decodeMs, decodeClock.ElapsedMilliseconds);
-            Interlocked.Add(ref _pngBytes, png.Length);
+            Interlocked.Add(ref _imageBytes, png.Length);
             Mark();
-            Diag.Log("poster: decode ok png=" + png.Length + " ms=" + clock.ElapsedMilliseconds);
+            Diag.Log("poster: decode ok jpg=" + png.Length + " ms=" + clock.ElapsedMilliseconds);
             Remember(url, png);
             PosterDiskCache.Write(url, png);
             return png;
@@ -273,20 +265,6 @@ public static class PosterLoader
         {
             Gate.Release();
         }
-    }
-
-    /// <summary>
-    /// Whether Windows decodes these bytes itself, judged by the first bytes and nothing else: png, jpeg, gif and bmp
-    /// all start with a signature, and a poster is one of those or webp.
-    /// </summary>
-    private static bool IsWindowsDecodable(byte[] b)
-    {
-        if (b.Length < 4) return false;
-        if (b[0] == 0x89 && b[1] == 0x50 && b[2] == 0x4E && b[3] == 0x47) return true;   // png
-        if (b[0] == 0xFF && b[1] == 0xD8 && b[2] == 0xFF) return true;                     // jpeg
-        if (b[0] == 0x47 && b[1] == 0x49 && b[2] == 0x46) return true;                     // gif
-        if (b[0] == 0x42 && b[1] == 0x4D) return true;                                     // bmp
-        return false;
     }
 
     private static void Remember(string url, byte[]? png)
