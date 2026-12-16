@@ -3606,6 +3606,33 @@ public sealed partial class ShellView : UserControl
         Diag.Log("said in place: " + sentence);
     }
 
+    /// <summary>
+    /// A question with two answers, for the one press in the app that removes data. Its own helper rather than a
+    /// parameter on the message box: a message box says something, and this one has to be answered.
+    /// </summary>
+    private async Task<bool> ConfirmAsync(string question)
+    {
+        if (_dialogOpen) return false;
+        _dialogOpen = true;
+        try
+        {
+            var dialog = new ContentDialog
+            {
+                XamlRoot = Root.XamlRoot,
+                FlowDirection = Root.FlowDirection,
+                Content = new TextBlock { Text = question, FontSize = 15, TextWrapping = TextWrapping.Wrap, Foreground = (Brush)Application.Current.Resources["TextPrimary"] },
+                PrimaryButtonText = _text["common.yes"],
+                CloseButtonText = _text["common.no"],
+                DefaultButton = ContentDialogButton.Close,
+            };
+            return await dialog.ShowAsync() == ContentDialogResult.Primary;
+        }
+        finally
+        {
+            _dialogOpen = false;
+        }
+    }
+
     private async Task ShowMessageAsync(string message, string? title = null, string? openUrl = null, bool retry = false)
     {
         // A message that arrives while a dialog is open used to be dropped on the floor: the person pressed something,
@@ -4663,6 +4690,18 @@ public sealed partial class ShellView : UserControl
                 }
                 await _engine.CancelAsync(vm.Id, deleteBytes: false);
                 break;
+            case "cancelkeep":
+                // Stopped, and the bytes stay: the same call the cancel above makes, said in the words that name it.
+                await _engine.CancelAsync(vm.Id, deleteBytes: false);
+                break;
+            case "cancelwipe":
+            {
+                // The one press in the app that destroys data, so it asks first and names what it is about to remove.
+                var size = Fmt.Size(vm.Row.BytesDone, _text.Language);
+                if (!await ConfirmAsync(string.Format(_text["row.cancelWipe.confirm"], size))) break;
+                await _engine.CancelAsync(vm.Id, deleteBytes: true);
+                break;
+            }
             case "folder":
                 OpenFolder(vm);
                 break;

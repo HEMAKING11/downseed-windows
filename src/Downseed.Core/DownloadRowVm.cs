@@ -534,7 +534,17 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
             entries.Add(new("cancel", "row.cancel", _row.CanCancel, SeparatorBefore: true));
             return entries;
         }
-        entries.Add(new("delete", "row.delete", true, SeparatorBefore: true));
+        // A stopped row that has bytes on the disk: «مسح» took the row away and left the bytes with nothing pointing at
+        // them, and no control in the app ever wiped a part file though the engine has always been able to. The two
+        // answers are named instead of implied, and the one that removes data asks first.
+        var hasBytes = _row.BytesDone > 0
+                       && _row.State is DownloadState.Paused or DownloadState.Pausing or DownloadState.Failed;
+        if (hasBytes)
+        {
+            entries.Add(new("cancelkeep", "row.cancelKeep", true, SeparatorBefore: true));
+            entries.Add(new("cancelwipe", "row.cancelWipe", true));
+        }
+        entries.Add(new("delete", "row.delete", true, SeparatorBefore: !hasBytes));
         return entries;
     }
 
