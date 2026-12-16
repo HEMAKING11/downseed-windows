@@ -81,6 +81,7 @@ internal sealed class TrayIcon : IDisposable
             szTip = tip,
             cbSize = Marshal.SizeOf<NOTIFYICONDATA>(),
         };
+        Diag.Log("tray: adding icon for window=" + (window != IntPtr.Zero) + " icon=" + (iconPath.Length > 0));
         _added = Shell_NotifyIcon(NIM_ADD, ref data);
         Diag.Log("tray: added=" + _added + " icon=" + (_icon != IntPtr.Zero) + " window=" + (window != IntPtr.Zero));
     }

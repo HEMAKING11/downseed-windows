@@ -44,6 +44,7 @@ internal static class Notifier
                     return current;
                 }
             }
+            Diag.Log("notify: setting aumid=" + Aumid);
             var set = SetCurrentProcessExplicitAppUserModelID(Aumid);
             Diag.Log("notify: aumid=" + Aumid + " source=set hr=" + set);
             return Aumid;
@@ -83,6 +84,7 @@ internal static class Notifier
     {
         // Identity first: registering without one succeeds and delivers nothing.
         EnsureAumid();
+        Diag.Log("notify: registering");
         try
         {
             Microsoft.Windows.AppNotifications.AppNotificationManager.Default.Register();
@@ -106,6 +108,7 @@ internal static class Notifier
             Fallback?.Invoke(title, body);
             return;
         }
+        Diag.Log("notify: showing");
         try
         {
             var xml = "<toast><visual><binding template=\"ToastGeneric\"><text>"
