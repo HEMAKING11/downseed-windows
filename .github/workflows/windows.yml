@@ -28,6 +28,9 @@ on:
 # per ref the newest dispatch cancelled whatever was in flight - so a shots run somebody needed was thrown away by an
 # engine test nobody was waiting on. A second run of the same mode still replaces the first, which is what the group is
 # for: two identical builds of the same commit are one build.
+# A new dispatch on the same ref and mode cancels the run already in flight. That is right for a push, where the newer
+# head is the one worth testing, and it is why a shots run that had been going for twenty minutes was cancelled twice
+# on 2026-12-16: another dispatch was started while it was in the stills. Whoever dispatches reads this line first.
 concurrency:
   group: windows-${{ github.ref }}-${{ inputs.mode || 'default' }}
   cancel-in-progress: true
