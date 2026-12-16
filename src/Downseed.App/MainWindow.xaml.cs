@@ -155,6 +155,9 @@ public sealed partial class MainWindow : Window
 
     private TrayIcon? _tray;
 
+    /// <summary>The tray's tooltip, which carries the countdown while one is running.</summary>
+    public void SetTrayTip(string tip) => _tray?.SetTip(tip);
+
     /// <summary>True while the window is hidden in the tray: the only time a notification is worth showing.</summary>
     public bool IsHidden { get; private set; }
 
@@ -267,10 +270,12 @@ public sealed partial class MainWindow : Window
                 var chosen = tray.ShowMenu(Shell.TrayQueueLine, Shell.TrayOpen,
                     Shell.TrayAnyRunning, Shell.TrayPauseAll,
                     Shell.TrayAnyPaused, Shell.TrayResumeAll,
-                    Shell.TrayExit);
+                    Shell.TrayExit,
+                    Shell.ShutdownCounting ? Shell.TrayStayOn : null);
                 if (chosen == TrayIcon.CommandOpen) ShowFromTray();
                 else if (chosen == TrayIcon.CommandPauseAll) Shell.PauseEverything();
                 else if (chosen == TrayIcon.CommandResumeAll) Shell.ResumeEverything();
+                else if (chosen == TrayIcon.CommandStayOn) Shell.KeepMachineOn();
                 else if (chosen == TrayIcon.CommandExit) QuitFromTray();
                 return IntPtr.Zero;
             }

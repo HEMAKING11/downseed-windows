@@ -74,6 +74,37 @@ internal static class Notifier
     /// <summary>True when the system would drop a notification right now.</summary>
     public static bool Quiet => NotificationState() is 1 or 2 or 3 or 4 or 6;
 
+    /// <summary>Set by the window: the press that means "leave the machine on".</summary>
+    public static Action? KeepRequested { get; set; }
+
+    /// <summary>
+    /// The countdown toast, with the one press that stops it. The tray carries the same press, because the toast is a
+    /// channel the OS can refuse and the tray is the one this app owns.
+    /// </summary>
+    public static void ShowStay(string title, string body, string stayLabel)
+    {
+        if (!Available)
+        {
+            Fallback?.Invoke(title, body);
+            return;
+        }
+        try
+        {
+            var xml = "<toast><visual><binding template=\"ToastGeneric\"><text>"
+                      + System.Security.SecurityElement.Escape(title) + "</text><text>"
+                      + System.Security.SecurityElement.Escape(body) + "</text></binding></visual><actions><action content=\""
+                      + System.Security.SecurityElement.Escape(stayLabel) + "\" arguments=\"keepon|\"/></actions></toast>";
+            Microsoft.Windows.AppNotifications.AppNotificationManager.Default.Show(
+                new Microsoft.Windows.AppNotifications.AppNotification(xml));
+            Diag.Log("notify: countdown shown");
+        }
+        catch (Exception ex)
+        {
+            Diag.Log("notify: countdown failed " + ex.GetType().Name);
+            Fallback?.Invoke(title, body);
+        }
+    }
+
     /// <summary>Set by the window: the tray balloon, used when a toast cannot be shown.</summary>
     public static Action<string, string>? Fallback { get; set; }
 
@@ -168,6 +199,7 @@ internal static class Notifier
         try
         {
             var (verb, target) = Resolve(arguments);
+            if (verb == "keepon") { KeepRequested?.Invoke(); return; }
             Diag.Log("notify: action=" + verb + " len=" + target.Length);
             if (target.Length == 0) return;
             System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(target) { UseShellExecute = true });

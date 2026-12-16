@@ -65,6 +65,7 @@ internal sealed class TrayIcon : IDisposable
     public const int CommandPauseAll = 2;
     public const int CommandExit = 3;
     public const int CommandResumeAll = 4;
+    public const int CommandStayOn = 5;
 
     public TrayIcon(IntPtr window, uint callbackMessage, string tip, string iconPath)
     {
@@ -95,12 +96,19 @@ internal sealed class TrayIcon : IDisposable
     /// stops a download.
     /// </summary>
     public int ShowMenu(string queueLine, string open, bool canPause, string pauseAll,
-                        bool canResume, string resumeAll, string exit)
+                        bool canResume, string resumeAll, string exit, string? stayWhileCounting = null)
     {
         var menu = CreatePopupMenu();
         if (menu == IntPtr.Zero) return 0;
         try
         {
+            // While a shutdown counts down the first item is the press that stops it, and it is enabled: a cancel that
+            // cannot be reached is the hole ruling 1 closed.
+            if (stayWhileCounting is { Length: > 0 })
+            {
+                AppendMenu(menu, MF_STRING, (IntPtr)CommandStayOn, stayWhileCounting);
+                AppendMenu(menu, MF_SEPARATOR, IntPtr.Zero, "");
+            }
             AppendMenu(menu, MF_STRING | MF_GRAYED, IntPtr.Zero, queueLine);
             AppendMenu(menu, MF_SEPARATOR, IntPtr.Zero, "");
             AppendMenu(menu, MF_STRING, (IntPtr)CommandOpen, open);
@@ -140,6 +148,20 @@ internal sealed class TrayIcon : IDisposable
         var ok = Shell_NotifyIcon(NIM_MODIFY, ref data);
         Diag.Log("tray: balloon=" + ok);
         return ok;
+    }
+
+    /// <summary>The tooltip, changed while a shutdown counts down: the tray is the channel the app owns.</summary>
+    public bool SetTip(string tip)
+    {
+        var data = new NOTIFYICONDATA
+        {
+            hWnd = _window,
+            uID = 1,
+            uFlags = NIF_TIP,
+            szTip = tip,
+            cbSize = Marshal.SizeOf<NOTIFYICONDATA>(),
+        };
+        return Shell_NotifyIcon(NIM_MODIFY, ref data);
     }
 
     /// <summary>True when the shell accepted the icon. False means there is no tray to hide into.</summary>

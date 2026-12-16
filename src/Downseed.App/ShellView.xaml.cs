@@ -622,7 +622,7 @@ public sealed partial class ShellView : UserControl
         // left «مساحة فاضية» unchanged through a whole download. Once a second while anything moves, and once
         // more the moment a row settles.
         var settled = row.State is DownloadState.Done or DownloadState.Failed or DownloadState.Canceled;
-        if (settled) RefreshScheduleRows();
+        if (settled) { RefreshScheduleRows(); ArmShutdownIfOwed(); }
         var now = DateTimeOffset.UtcNow;
         if (settled || now - _lastSpacePaint > TimeSpan.FromSeconds(1))
         {
@@ -4666,6 +4666,7 @@ public sealed partial class ShellView : UserControl
     public string TrayResumeAll => _text["bulk.resumeAll"];
     public string TrayPauseAll => _text["bulk.pauseAll"];
     public string TrayExit => TrayAnyRunning ? _text["tray.exit.busy"] : _text["tray.exit"];
+    public string TrayStayOn => _text["shutdown.stay"];
 
     /// <summary>Pause everything, from the tray: the same press the command row makes, without the window.</summary>
     public void PauseEverything() => BulkPauseAll_Click(this, new RoutedEventArgs());
@@ -5019,6 +5020,108 @@ public sealed partial class ShellView : UserControl
         RefreshScheduleRows();
     }
 
+    private readonly Downseed.Core.ShutdownWatch _shutdownWatch = new();
+    private DispatcherTimer? _shutdownTimer;
+    private int _announced = -1;
+
+    /// <summary>The countdown in flight, if any, and how many seconds are left.</summary>
+    public bool ShutdownCounting => _shutdownWatch.Armed;
+    public int ShutdownSecondsLeft => (int)Math.Ceiling(_shutdownWatch.Remaining(DateTimeOffset.UtcNow).TotalSeconds);
+
+    /// <summary>
+    /// Arm the shutdown: a minute, a toast that offers the press, and the tray item and tooltip that offer it again on
+    /// the channel the app owns. Called when the queue drains with the switch on.
+    /// </summary>
+    public void ArmShutdownIfOwed()
+    {
+        if (!_shutdownThisSession || _shutdownWatch.Armed) return;
+        var owed = new Downseed.Core.QueueOwed(
+            _rows.Any(r => r.Row.State is DownloadState.Running or DownloadState.Verifying),
+            _rows.Any(r => r.Row.State == DownloadState.Queued),
+            _rows.Any(r => r.Row.State == DownloadState.Paused),
+            _rows.Any(r => r.Row.State == DownloadState.Retrying));
+        if (owed.Any) return;
+        var failed = _rows.Count(r => r.Row.State == DownloadState.Failed);
+        _shutdownWatch.Arm(DateTimeOffset.UtcNow);
+        _announced = -1;
+        _shutdownTimer ??= new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        if (!_shutdownTimer.IsEnabled)
+        {
+            _shutdownTimer.Tick += (_, _) => ShutdownTick();
+            _shutdownTimer.Start();
+        }
+        var body = failed > 0
+            ? string.Format(_text["shutdown.body.failed"], failed.ToString(System.Globalization.CultureInfo.InvariantCulture))
+            : _text["shutdown.body.done"];
+        Notifier.KeepRequested = KeepMachineOn;
+        Notifier.ShowStay(_text["shutdown.label"], body, _text["shutdown.stay"]);
+        Diag.Log("shutdown: armed fails=" + failed);
+        RefreshScheduleRows();
+    }
+
+    /// <summary>The press that says "not now": cancels, and turns the switch off so it does not try again.</summary>
+    public void KeepMachineOn()
+    {
+        if (!_shutdownWatch.Cancel()) return;
+        _shutdownThisSession = false;
+        _fillingSchedule = true;
+        ShutdownToggle.IsOn = false;
+        _fillingSchedule = false;
+        _shutdownTimer?.Stop();
+        Notifier.Show(_text["shutdown.label"], _text["shutdown.cancelled"]);
+        Diag.Log("shutdown: cancelled by the person");
+        RefreshScheduleRows();
+        UpdateSidebarStats();
+    }
+
+    private void ShutdownTick()
+    {
+        if (!_shutdownWatch.Armed) { _shutdownTimer?.Stop(); return; }
+        var now = DateTimeOffset.UtcNow;
+        var left = ShutdownSecondsLeft;
+        // Announced at sixty, thirty, ten and zero, never every second.
+        foreach (var mark in new[] { 60, 30, 10, 0 })
+        {
+            if (left <= mark && _announced != mark)
+            {
+                _announced = mark;
+                Diag.Log("shutdown: " + mark + "s left");
+            }
+        }
+        RefreshScheduleRows();
+        (Host as MainWindow)?.SetTrayTip(string.Format(_text["shutdown.tooltip"], left.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        var owed = new Downseed.Core.QueueOwed(
+            _rows.Any(r => r.Row.State is DownloadState.Running or DownloadState.Verifying),
+            _rows.Any(r => r.Row.State == DownloadState.Queued),
+            _rows.Any(r => r.Row.State == DownloadState.Paused),
+            _rows.Any(r => r.Row.State == DownloadState.Retrying));
+        if (owed.Any)
+        {
+            // New work during the countdown cancels it, and says so.
+            _shutdownWatch.Cancel();
+            _shutdownTimer?.Stop();
+            _shutdownThisSession = false;
+            Notifier.Show(_text["shutdown.label"], _text["shutdown.cancelled.work"]);
+            Diag.Log("shutdown: cancelled by new work");
+            RefreshScheduleRows();
+            return;
+        }
+        if (!_shutdownWatch.MayFire(now, owed)) return;
+        _shutdownTimer?.Stop();
+        _shutdownWatch.Cancel();
+        Diag.Log("shutdown: firing");
+        try
+        {
+            var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("shutdown", "/s /t 0") { UseShellExecute = false, CreateNoWindow = true });
+            p?.WaitForExit(10000);
+            Diag.Log("shutdown: exit=" + (p?.ExitCode.ToString() ?? "none"));
+        }
+        catch (Exception ex)
+        {
+            Diag.Log("shutdown: failed " + ex.GetType().Name);
+        }
+    }
+
     /// <summary>
     /// The shutdown row's state, from audit 20.4: off, armed, waiting on paused rows with the count, waiting on the
     /// queue, counting with its press, refused because there is no channel, or refused because a stop time is set -
@@ -5046,6 +5149,12 @@ public sealed partial class ShellView : UserControl
         if (!_shutdownThisSession)
         {
             SettingsShutdownHelper.Text = _text["shutdown.body"];
+            return;
+        }
+        if (_shutdownWatch.Armed)
+        {
+            SettingsShutdownHelper.Text = string.Format(_text["shutdown.countdown"],
+                ShutdownSecondsLeft.ToString(System.Globalization.CultureInfo.InvariantCulture));
             return;
         }
         SettingsShutdownHelper.Text = paused > 0
