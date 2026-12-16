@@ -2410,7 +2410,9 @@ public sealed partial class ShellView : UserControl
             // and it was the one this path gave - the screen sat on «الصق رابط» for ninety seconds while the log had
             // the reason. The technical line stays in the log; the sentence is the reason code's own.
             Diag.Log("series: scan threw " + ex.GetType().Name + " " + ex.Message);
-            await ShowMessageAsync(_text[SiteReason.For(SiteFailureKind.NoConnection)], _text["downloads.title"]);
+            SayInPlace(_text.Reason(SiteReason.For(SiteFailureKind.NoConnection),
+                new Dictionary<string, string> { ["countdown"] = Fmt.Countdown("0", _text.IsArabic) },
+                Arabic.Sentence(SiteReason.For(SiteFailureKind.NoConnection))));
             return true;
         }
 
@@ -2423,7 +2425,11 @@ public sealed partial class ShellView : UserControl
             var why = SiteReason.For(outcome.Kind);
             if (why.Length > 0 && outcome.Kind != SiteFailureKind.None)
             {
-                await ShowMessageAsync(_text[why], _text["downloads.title"]);
+                // A hiccup on one link is a line above the list, not a window over every screen. The window said
+                // «مفيش نت. بنحاول تاني لوحدنا {countdown}» with the token in it, and stayed open over Settings.
+                SayInPlace(_text.Reason(why,
+                    new Dictionary<string, string> { ["countdown"] = Fmt.Countdown("0", _text.IsArabic) },
+                    Arabic.Sentence(why)));
                 return true;
             }
             return false;
@@ -3381,6 +3387,20 @@ public sealed partial class ShellView : UserControl
         };
     }
 
+    /// <summary>
+    /// A sentence that belongs to the work in front of the person, said where that work is: the line above the list,
+    /// for a few seconds. A window for a network hiccup follows the person to every screen and covers the thing they
+    /// were doing.
+    /// </summary>
+    private void SayInPlace(string sentence)
+    {
+        if (sentence.Length == 0) return;
+        BatchNote.Text = sentence;
+        BatchNote.Visibility = Visibility.Visible;
+        Say(BatchNote);
+        Diag.Log("said in place: " + sentence);
+    }
+
     private async Task ShowMessageAsync(string message, string? title = null, string? openUrl = null, bool retry = false)
     {
         // A message that arrives while a dialog is open used to be dropped on the floor: the person pressed something,
@@ -3773,14 +3793,14 @@ public sealed partial class ShellView : UserControl
                 grid.ColumnDefinitions[6].Width, grid.ColumnDefinitions[7].Width,
             };
             var widths = _rowColumnWidths;
-            // The countdown is the one column that still goes, and it goes last: at 1024 the row's minimum is 872
-            // against 896 of room, so the rate and the time left both fit, and they are the two numbers a person
-            // watches while something downloads. Below 1000 the room is 872 or less and the countdown is what leaves.
-            // The bar stays at every width the app allows: it is a star column with a floor, so it is the part of the
-            // row that gives way by itself.
+            // The drop order the standard rules, and it is the opposite of what this did: at 1024 the time left goes,
+            // and at 900 the time left, the rate and the quality all go. The rate and the time are what a person
+            // watches while something downloads, so they are the last to leave, and the bar is a star column with a
+            // floor - it gives way by itself before anything has to be taken away.
             grid.ColumnDefinitions[4].Width = widths[1];
-            grid.ColumnDefinitions[6].Width = widths[2];
-            grid.ColumnDefinitions[7].Width = width < 1000 ? new GridLength(0) : widths[3];
+            grid.ColumnDefinitions[7].Width = width < 1024 ? new GridLength(0) : widths[3];
+            grid.ColumnDefinitions[6].Width = width < 900 ? new GridLength(0) : widths[2];
+            grid.ColumnDefinitions[2].Width = width < 900 ? new GridLength(0) : new GridLength(48);
         }
     }
 

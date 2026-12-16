@@ -41,6 +41,23 @@ def app_codes():
     return found
 
 
+# A catalogue reason entry is a template: `reason.network` carries `{countdown}`. Reading one through the plain
+# indexer prints the token on the screen, which is exactly what the network window did: «مفيش نت. بنحاول تاني
+# لوحدنا {countdown}» over the downloads list and then over Settings. A reason is read through Text.Reason, which
+# takes the values, or it is not read.
+RAW_REASON = re.compile(r'_text\[\s*SiteReason\.For\(')
+
+
+def raw_reason_reads():
+    """Any view file that reads a reason template without its values."""
+    problems = []
+    for path in sorted((ROOT / "src").rglob("*.cs")):
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            if RAW_REASON.search(line):
+                problems.append(f"{path.relative_to(ROOT)}:{number}: a reason template read through the indexer")
+    return problems
+
+
 def main():
     engine = engine_codes()
     app = app_codes()
@@ -61,6 +78,8 @@ def main():
                 problems.append(f"{code} [{language}]: missing {sorted(missing)} (the engine supplies {sorted(want)})")
             if extra:
                 problems.append(f"{code} [{language}]: has {sorted(extra)}, which the engine never supplies")
+    for line in raw_reason_reads():
+        problems.append(line)
     for line in problems:
         print("FAIL " + line)
     print(f"placeholder-check: {checked} codes carry a value, {len(problems)} problem(s)")
