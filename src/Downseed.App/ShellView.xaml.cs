@@ -815,8 +815,10 @@ public sealed partial class ShellView : UserControl
             var have = moving ? null : OnDisk(vm.Row.PageUrl, vm.Row.Episode);
             var words = paused || have is not null;
             _ = words;
+            // The paused bars are retired: two bars that only ever said "paused" beside a state glyph that already says
+            // it. The panel stays in the template, collapsed, rather than being deleted from it in the same change.
             if (FindInGrid(grid, "PausedBars") is StackPanel pausedBars)
-                pausedBars.Visibility = vm.ShowPausedBars ? Visibility.Visible : Visibility.Collapsed;
+                pausedBars.Visibility = Visibility.Collapsed;
             if (FindInGrid(grid, "StateGlyphIcon") is FontIcon glyph)
             {
                 glyph.Glyph = vm.StateGlyph;
@@ -1119,14 +1121,7 @@ public sealed partial class ShellView : UserControl
         NotificationsToggle.IsOn = _saved.Notifications;
         // Windows has the last word on whether a notification can be shown at all: if it refused, the row says so
         // instead of leaving a switch that looks on.
-        // Three refusals, three sentences: the app has notifications off, Windows has them off, or Windows would drop
-        // one right now. A switch that looks on through any of those is a lie about what will happen.
-        var refused = !Notifier.Available ? _text["notif.blocked.app"]
-            : Notifier.Quiet ? _text["notif.quiet"]
-            : "";
-        NotificationsBlockedRow.Visibility = refused.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        NotificationsBlockedText.Text = refused;
-        NotificationsOpenSettings.Visibility = !Notifier.Available ? Visibility.Visible : Visibility.Collapsed;
+        RefreshNotificationState();
         SettingsSpeedCapLabel.Text = _text["settings.speedCap"];
         SettingsSpeedCapHelper.Text = _text["settings.speedCap.helper"];
         AutomationProperties.SetName(SpeedCapBox, _text["settings.speedCap"]);
@@ -1242,6 +1237,7 @@ public sealed partial class ShellView : UserControl
         var categories = page == "categories";
         var search = page == "search";
         var settings = !downloads && !files && !browse && !categories && !search;
+        if (settings) RefreshNotificationState();
         DownloadsPage.Visibility = downloads ? Visibility.Visible : Visibility.Collapsed;
         FilesPage.Visibility = files ? Visibility.Visible : Visibility.Collapsed;
         FilmsPage.Visibility = browse ? Visibility.Visible : Visibility.Collapsed;
@@ -4186,19 +4182,6 @@ public sealed partial class ShellView : UserControl
     }
 
 
-    private void OpenPath(string? path)
-    {
-        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) return;
-        try
-        {
-            Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
-        }
-        catch
-        {
-            // A file that will not open is not worth a dialog over the row.
-        }
-    }
-
     private async void OpenFile(DownloadRowVm vm)
     {
         var path = vm.Row.FinalPath;
@@ -4993,6 +4976,22 @@ public sealed partial class ShellView : UserControl
         _fillingSpeedCap = false;
     }
 
+    /// <summary>
+    /// Which of the three refusals applies right now: the app has notifications off, Windows has them off, or Windows
+    /// would drop one at this moment (full-screen, presentation, quiet hours). Asked again every time the page is
+    /// shown, because the answer changes while the app runs and a line that never updates is a line that lies.
+    /// </summary>
+    private void RefreshNotificationState()
+    {
+        if (NotificationsBlockedRow is null) return;
+        var refused = !Notifier.Available ? _text["notif.blocked.app"]
+            : Notifier.Quiet ? _text["notif.quiet"]
+            : "";
+        NotificationsBlockedRow.Visibility = refused.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        NotificationsBlockedText.Text = refused;
+        NotificationsOpenSettings.Visibility = !Notifier.Available ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     private void NotificationsToggle_Toggled(object sender, RoutedEventArgs e)
     {
         var on = NotificationsToggle.IsOn;
@@ -5111,8 +5110,6 @@ public sealed partial class ShellView : UserControl
 
     /// <summary>Under this width the sidebar drops its words and keeps its icons.</summary>
     private const double CompactUnder = 1100;
-
-    private bool _sidebarCompact;
 
     private void SizeWindow()
     {
@@ -7296,22 +7293,6 @@ public sealed partial class ShellView : UserControl
             }
         }
         return "";
-    }
-
-    private string FindQualityComboName()
-    {
-        foreach (var tree in Trees())
-        {
-            foreach (var node in Walk(tree))
-            {
-                if (node is ComboBox combo)
-                {
-                    var name = AutomationProperties.GetName(combo);
-                    if (name.Length > 0) return name;
-                }
-            }
-        }
-        return _text["series.quality"];
     }
 
     private string FindQualityItemName()
