@@ -176,11 +176,25 @@ public sealed partial class MainWindow : Window
             _trayProc = TrayProc;
             SetWindowSubclass(handle, _trayProc, (IntPtr)1, IntPtr.Zero);
             Diag.Log("tray: messages hooked");
+            // The notification surface is wired here, beside the tray, because its fallback is the tray's balloon:
+            // when Windows refuses a toast the same sentence goes out from the icon, through a path that runs anyway.
+            Notifier.Fallback = (title, body) => _tray?.Notify(title, body);
+            Notifier.Register();
             if (App.TrayProbe)
             {
                 Diag.Log("tray probe: added=True hooked=True");
                 _tray.Dispose();
-                Application.Current.Exit();
+                Environment.Exit(0);
+            }
+            if (App.NotifyProbe)
+            {
+                // Each step says so before it runs: the probe hung for a minute on the runner with nothing in the log,
+                // and a probe that cannot say where it stopped is the same defect as a test that prints nothing.
+                Diag.Log("notify probe: start");
+                Notifier.Show(Shell.TrayHintTitle, Shell.TrayHintBody);
+                Diag.Log("notify probe: available=" + Notifier.Available + " aumid=" + Notifier.Aumid);
+                _tray.Dispose();
+                Environment.Exit(0);
             }
         }
         catch (Exception ex)
