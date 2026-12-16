@@ -101,6 +101,66 @@ internal static class Notifier
     /// <summary>
     /// One notification. Never throws: a message that cannot be delivered must not break the row that finished.
     /// </summary>
+    /// <summary>
+    /// The actions on a finished download's toast: open the file, or the folder it landed in. The arguments carry the
+    /// path, so the handler does not have to guess which row the toast was about.
+    /// </summary>
+    public static void ShowDone(string title, string body, string filePath, string folderPath, string openFile, string openFolder)
+    {
+        if (!Available)
+        {
+            Fallback?.Invoke(title, body);
+            return;
+        }
+        Diag.Log("notify: showing done");
+        try
+        {
+            var actions = "";
+            if (filePath.Length > 0 && openFile.Length > 0)
+                actions += "<action content=\"" + System.Security.SecurityElement.Escape(openFile)
+                           + "\" arguments=\"openfile|" + System.Security.SecurityElement.Escape(filePath) + "\"/>";
+            if (folderPath.Length > 0 && openFolder.Length > 0)
+                actions += "<action content=\"" + System.Security.SecurityElement.Escape(openFolder)
+                           + "\" arguments=\"openfolder|" + System.Security.SecurityElement.Escape(folderPath) + "\"/>";
+            var xml = "<toast><visual><binding template=\"ToastGeneric\"><text>"
+                      + System.Security.SecurityElement.Escape(title) + "</text><text>"
+                      + System.Security.SecurityElement.Escape(body) + "</text></binding></visual>"
+                      + (actions.Length > 0 ? "<actions>" + actions + "</actions>" : "")
+                      + "</toast>";
+            Microsoft.Windows.AppNotifications.AppNotificationManager.Default.Show(
+                new Microsoft.Windows.AppNotifications.AppNotification(xml));
+            Diag.Log("notify: done shown");
+        }
+        catch (Exception ex)
+        {
+            Diag.Log("notify: done failed " + ex.GetType().Name + " " + ex.Message);
+            Fallback?.Invoke(title, body);
+        }
+    }
+
+    /// <summary>
+    /// What a press on a toast's action does. The path comes from the toast's own arguments, so a press opens the file
+    /// that finished and not whatever row happens to be selected now.
+    /// </summary>
+    public static void Handle(string arguments)
+    {
+        try
+        {
+            var at = arguments.IndexOf('|');
+            if (at < 0) { Diag.Log("notify: action without a path"); return; }
+            var verb = arguments[..at];
+            var path = arguments[(at + 1)..];
+            Diag.Log("notify: action=" + verb + " len=" + path.Length);
+            if (path.Length == 0) return;
+            var target = verb == "openfolder" ? System.IO.Path.GetDirectoryName(path) ?? path : path;
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(target) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            Diag.Log("notify: action failed " + ex.GetType().Name + " " + ex.Message);
+        }
+    }
+
     public static void Show(string title, string body)
     {
         if (!Available)

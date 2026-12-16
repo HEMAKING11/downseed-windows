@@ -180,6 +180,24 @@ public sealed partial class MainWindow : Window
             // when Windows refuses a toast the same sentence goes out from the icon, through a path that runs anyway.
             Notifier.Fallback = (title, body) => _tray?.Notify(title, body);
             Notifier.Register();
+            try
+            {
+                Microsoft.Windows.AppNotifications.AppNotificationManager.Default.NotificationInvoked += (_, e) =>
+                {
+                    // Raised on a background thread: the log line and the launch are both safe there, and nothing here
+                    // touches a XAML object.
+                    // The action's own arguments arrive as a dictionary keyed by the argument name; the path is the
+                    // value of the one argument the toast carries.
+                    var said = e.Arguments.TryGetValue("action", out var direct) ? direct
+                        : e.Arguments.Count == 1 ? e.Arguments.Values.First() : "";
+                    Notifier.Handle(said);
+                };
+                Diag.Log("notify: invoked handler wired");
+            }
+            catch (Exception ex)
+            {
+                Diag.Log("notify: invoked handler failed " + ex.GetType().Name);
+            }
             if (App.TrayProbe)
             {
                 Diag.Log("tray probe: added=True hooked=True");

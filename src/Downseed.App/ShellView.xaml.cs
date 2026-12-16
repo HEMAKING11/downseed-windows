@@ -603,6 +603,7 @@ public sealed partial class ShellView : UserControl
             var vm = _rows.FirstOrDefault(r => r.Id == row.Id);
             if (vm is not null)
             {
+                _lastDonePath = row.FinalPath;
                 if (_doneBurst.Add(new Downseed.Core.DoneItem(vm.Title, row.TotalBytes), DateTimeOffset.UtcNow))
                 {
                     if (_doneBurstTimer is null)
@@ -5029,6 +5030,8 @@ public sealed partial class ShellView : UserControl
     private int _savedNoteGen;
 
     private readonly Downseed.Core.DoneBurst _doneBurst = new();
+    /// <summary>The file the most recent finish produced, for the toast's own actions.</summary>
+    private string _lastDonePath = "";
     private DispatcherTimer? _doneBurstTimer;
 
     /// <summary>
@@ -5045,7 +5048,11 @@ public sealed partial class ShellView : UserControl
         if (items.Count == 1)
         {
             var size = items[0].Bytes > 0 ? Downseed.Copy.Fmt.Size(items[0].Bytes, _text.Language) : "";
-            Notifier.Show(_text["toast.done.title"], string.Format(_text["toast.done.one"], items[0].Title, size));
+            // The two actions ride on the toast, and the path comes from the row the toast is about: a press opens the
+            // file that finished, not whatever row happens to be selected when it is pressed.
+            Notifier.ShowDone(_text["toast.done.title"], string.Format(_text["toast.done.one"], items[0].Title, size),
+                _lastDonePath, _lastDonePath.Length > 0 ? System.IO.Path.GetDirectoryName(_lastDonePath) ?? "" : "",
+                _text["toast.openFile"], _text["toast.openFolder"]);
             return;
         }
         var n = items.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
