@@ -287,7 +287,13 @@ A focus indicator or a state bar needs 3:1. `#C80101` clears it on three surface
 
 The current build cannot get there: rows are 80px cards with a 6px gap (pitch 86), so 6 rows fit and the seventh is cut at 76 of 80px. Two-line cards with a poster column are a phone feed, and 20 of them need 1,720px of height. The row has to become one line.
 
-### Row anatomy (single line, 45px)
+### Row anatomy (one line at 45, growing to two when the row has a sentence)
+
+**Revised 16 Dec 2026: the row's height is a floor, not a height.** A row was a fixed 45 with the sentence allowed two
+lines inside an 18px band, so the instruction on a failed row - the longest sentence a row ever carries, and the one that
+says what to do next - was the part that got cut. The row now has `Height="Auto"` and a `MinHeight` of the 45 token: a
+state with one line of sentence is still 45, a failure with two is about 63, and nothing grows past two lines. The gate
+(`tools/style-check.py`, check 2) requires the floor and refuses a fixed height.
 
 Logical order, right to left in Arabic:
 

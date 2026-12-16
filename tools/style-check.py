@@ -180,45 +180,34 @@ def check_accent():
             fail(1, "ShellView.xaml", f"{len(hits)} accent fills on {name}; one accent button and one progress family at most")
 
 
-# Approved row pitches, in pixels including the 1px separator: 29 is one line of data, 57 is a line of data with the
-# sentence that says what the row is doing under it.
+# The row's floor, and why it is a floor and not a height.
 #
-# 57 replaced 49 on 2026-12-15, and the reason is written here because a gate that changes without a reason is a gate
-# nobody can trust: 49 was measured against Latin text. An Arabic 16px line needs 22 pixels of line box or its descenders
-# are cut - «في الانتظار» lost its tail on every row at 1024, and a state word a person cannot read is a reading defect,
-# not a density decision. The row grew by exactly the eight pixels the two lines needed.
-ROW_PITCHES = (29, 57)
+# A row was a fixed 45 with the sentence allowed two lines inside an 18px band, so every failure's instruction - the part
+# that says what to do next, and always the longest sentence on the row - was the part that got cut. The row grows to two
+# lines now, and no further: Height is Auto and the token is its MinHeight. A row with no floor would collapse on a state
+# with no sentence, which is why the token is still required and still 45.
+ROW_FLOOR = 45
 
 
 def check_row_pitch():
     path = os.path.join(XAML, "ShellView.xaml")
     text = open(path, encoding="utf-8").read()
-    # The height may be a literal or the row token: after the tokens went in, the row's height is named once in the
-    # dictionary, and a gate that only accepts a literal would fail on the token it asked for.
-    row = re.search(r'<Grid x:Name="RowGrid" Height="(\d+)"', text)
-    if not row:
-        row = re.search(r'<Grid x:Name="RowGrid" Height="(\{StaticResource [^}]+\})"', text)
-        if row:
-            value = TOKENS.get(row.group(1))
-            if value is None:
-                fail(2, "ShellView.xaml", f"the row grid's height token {row.group(1)} is not defined")
-            elif value not in (45, 44, 46):
-                fail(2, "ShellView.xaml", f"the row grid is {value}px, and the one-line pitch is 45")
-            return
-    if not row:
-        fail(2, "ShellView.xaml", "the row grid has no fixed height")
+    # Height is Auto and the token is the floor. The height may be a literal or the row token: after the tokens went in,
+    # the row's floor is named once in the dictionary, and a gate that only accepts a literal would fail on the token it
+    # asked for.
+    floor = re.search(r'<Grid x:Name="RowGrid" Height="Auto" MinHeight="(\{StaticResource ([^}]+)\}|(\d+))"', text)
+    if not floor:
+        fail(2, "ShellView.xaml", "the row grid has no floor: it needs Height=\"Auto\" and MinHeight of the row token")
         return
-    height = int(row.group(1))
-    sep = re.search(r'<Setter Property="BorderThickness" Value="0,0,0,1" />', text)
-    pitch = height + (1 if sep else 0)
-    # The row's pitch is one of the sizes the system approves, not one number. It was 29 while a row was a single
-    # line of data; a row that carries its state sentence needs a second line, and that is a decision with a size,
-    # not a break. A pitch outside the list is still a failure: the next change to the row is a decision too.
-    if pitch not in ROW_PITCHES:
-        fail(2, "ShellView.xaml",
-             f"row pitch is {pitch} (height {height} + separator); the system approves {sorted(ROW_PITCHES)}")
-
-
+    if floor.group(3):
+        value = int(floor.group(3))
+    else:
+        value = TOKENS.get(floor.group(1))
+        if value is None:
+            fail(2, "ShellView.xaml", f"the row grid's floor token {floor.group(1)} is not defined")
+            return
+    if value != ROW_FLOOR:
+        fail(2, "ShellView.xaml", f"the row grid's floor is {value}px, and one line is {ROW_FLOOR}")
 def check_columns():
     path = os.path.join(XAML, "ShellView.xaml")
     text = open(path, encoding="utf-8").read()

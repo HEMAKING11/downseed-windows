@@ -371,7 +371,10 @@
                   <!-- 45 = 18 + 1 + 18 of text and rule, plus 4 above and 4 below, from the token block. It was 56
                        (20 + 2 + 22 at FontSize 16); the type floor moves both lines to 15/18, and 18 is the smallest
                        line that still draws the tail of «في الانتظار» at 15 - the reason 48 was rejected before. -->
-                  <Grid x:Name="RowGrid" Height="{StaticResource Downseed.Size.Row}" Padding="{StaticResource Downseed.Size.Row.Pad}" ColumnSpacing="12" Background="Transparent">
+                  <!-- A row is at least one line, and grows to two when it has something to say. It was a fixed 45 with
+                       the sentence allowed two lines inside an 18px band, so every failure's instruction - the part that
+                       says what to do next, and always the longest sentence on the row - was the part that got cut. -->
+                  <Grid x:Name="RowGrid" Height="Auto" MinHeight="{StaticResource Downseed.Size.Row}" Padding="{StaticResource Downseed.Size.Row.Pad}" ColumnSpacing="12" Background="Transparent">
                     <!-- Two lines, not ten columns on one: the title gets room to breathe, and the sentence that
                          says what the row is doing sits under it with the numbers. A one-line row had to cut
                          "متوقف مؤقتًا" to "متوقف مؤ…", and English is longer still. -->
@@ -379,9 +382,9 @@
                       <!-- 18 / 1 / 18 are Downseed.Size.Row.Line twice and the 1px rule: 18+1+18+8 of padding is
                            exactly Downseed.Size.Row. GridLength is not a double, so these stay literal and the
                            token above is what keeps them honest. -->
-                      <RowDefinition Height="18" />
+                      <RowDefinition Height="Auto" MinHeight="18" />
                       <RowDefinition Height="1" />
-                      <RowDefinition Height="18" />
+                      <RowDefinition Height="Auto" MinHeight="18" />
                     </Grid.RowDefinitions>
                     <Grid.ColumnDefinitions>
                       <ColumnDefinition Width="16" />
