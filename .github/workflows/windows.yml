@@ -474,7 +474,11 @@ jobs:
     # costs two minutes instead of six. The film and still steps below are guarded on the mode.
     if: ${{ inputs.mode == 'shots' || inputs.mode == 'perf' }}
     runs-on: windows-latest
-    timeout-minutes: 25
+    # 25 was the budget before this job carried the tray, notification and action probes as well as every still. The
+    # job was cancelled at exactly 25 minutes twice on 2026-12-16, after the probes had passed and while the stills were
+    # still being drawn - so the budget was the thing that failed, not the app. The probes move to their own job next;
+    # until then this is the honest number.
+    timeout-minutes: 40
     needs: gates
     steps:
       - uses: actions/checkout@v4
