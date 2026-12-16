@@ -3707,11 +3707,14 @@ public sealed partial class ShellView : UserControl
             if (RowsList.ContainerFromItem(_rows[i]) is not ListViewItem container) continue;
             if (container.ContentTemplateRoot is not Border border) continue;
             var selected = container.IsSelected;
-            border.BorderBrush = (Brush)Application.Current.Resources["AccentRim"];
-            border.BorderThickness = selected ? new Thickness(2) : new Thickness(0);
-            border.Margin = selected ? new Thickness(2) : new Thickness(0);
+            // The selection is drawn inside the row, on the bar the template already has. It used to be a border and a
+            // margin, so every selection narrowed the row by four pixels and moved its text - a table where clicking a
+            // row nudges it. Nothing here changes the layout any more.
             if (border.Child is Grid grid && FindInGrid(grid, "SelectBar") is Border bar)
+            {
                 bar.Visibility = selected ? Visibility.Visible : Visibility.Collapsed;
+                bar.Background = (Brush)Application.Current.Resources["AccentRim"];
+            }
         }
     }
 
@@ -3723,9 +3726,13 @@ public sealed partial class ShellView : UserControl
     {
         if (container.ContentTemplateRoot is not Border border) return;
         if (container.IsSelected) return;
-        border.BorderBrush = (Brush)Application.Current.Resources["AccentRim"];
-        border.BorderThickness = focused ? new Thickness(2) : new Thickness(0);
-        border.Margin = focused ? new Thickness(2) : new Thickness(0);
+        // Keyboard focus is the same bar in the muted tone: a person can see where they are, and the row does not move
+        // to say it.
+        if (border.Child is Grid grid && FindInGrid(grid, "SelectBar") is Border bar)
+        {
+            bar.Visibility = focused ? Visibility.Visible : Visibility.Collapsed;
+            bar.Background = (Brush)Application.Current.Resources["TextMuted"];
+        }
     }
 
     private void ApplyLayoutTo(Microsoft.UI.Xaml.Controls.Primitives.SelectorItem container)

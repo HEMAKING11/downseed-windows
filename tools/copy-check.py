@@ -82,6 +82,19 @@ def engine_sentences():
             yield "arabic." + match.group(1), match.group(2)
 
 
+ALL_KEYS = re.compile(r'^\s*"([a-zA-Z0-9_.]+)"\s*=>\s*"((?:[^"\\]|\\.)*)"')
+
+
+def every_catalogue_string():
+    """Every key, not only the row's sentences: the unit rule is about the sentence a template builds, and the scan
+    line is the one that carried it. A rule that reads only the row keys would have missed the only case there is."""
+    text = open(TEXT, encoding="utf-8").read()
+    for line in text.splitlines():
+        match = ALL_KEYS.search(line)
+        if match and match.group(2).strip():
+            yield match.group(1), match.group(2)
+
+
 def words(value):
     return [w for w in re.split(r"\s+", value.strip()) if w]
 
@@ -150,6 +163,16 @@ def numbers_excused():
                 if line.strip() and not line.startswith("#")}
     except OSError:
         return set()
+
+
+# A template that appends a unit to a placeholder which already carries one. SecondsWord returns "5s" in English and
+# «5 ثوان» in Arabic, so a template adding its own "s" reads "5ss" - and the person sees it on the scan line, which is
+# the one line that is on screen for a minute.
+UNIT_AFTER_PLACEHOLDER = re.compile(r"\{[0-9]+\}\s*(?:s|ث|ثانية|ثوان|دقيقة|دقايق|MB|GB|KB)")
+
+
+def unit_after_placeholder(value):
+    return bool(UNIT_AFTER_PLACEHOLDER.search(value))
 
 
 def excused():
@@ -242,6 +265,10 @@ def main():
             bad += 1
             print("%s: «%s» is «%s» and «%s» with no space between them - fix it, or write it in "
                   "tools/copy-long-words.txt with the reason" % (key, word, prefix, rest))
+    for key, value in list(every_catalogue_string()) + list(engine_sentences()):
+        if unit_after_placeholder(value):
+            bad += 1
+            print("%s: the template appends a unit to a placeholder that already carries one: «%s»" % (key, value))
     excused_numbers = numbers_excused()
     for key, value in sentences():
         if key in excused_numbers or not numbers_without_an_action(value):

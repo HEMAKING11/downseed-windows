@@ -135,7 +135,9 @@ public sealed class SearchPane : INotifyPropertyChanged
         ReasonCode = SiteReason.None;
         HasMore = false;
         _page = null;
-        _results.Clear();
+        // The old answer is kept until the new one lands: clearing here emptied the screen before the searching state
+        // could dim anything, so what a person saw was their results vanishing and placeholders appearing. Apply
+        // clears when it has something to put in their place.
         _tabs.Clear();
         RaiseAll();
 

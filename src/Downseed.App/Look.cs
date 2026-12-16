@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Shapes;
 
 namespace Downseed.App;
 
@@ -14,6 +15,21 @@ namespace Downseed.App;
 /// </summary>
 internal static class Look
 {
+    /// <summary>
+    /// The Level 1 lit edge: a 1px line inside the hairline at the top of a surface, because the light comes from
+    /// above. The XAML surfaces had it and the code-built ones did not, so a home card and a library card - the same
+    /// Level 1 surface at the same radius - read as two different materials. The 8 of side margin keeps the line clear
+    /// of the corner radius, where a straight line pokes out of the curve.
+    /// </summary>
+    internal static Rectangle InnerTopHighlight() => new()
+    {
+        Height = 1,
+        VerticalAlignment = VerticalAlignment.Top,
+        HorizontalAlignment = HorizontalAlignment.Stretch,
+        Margin = new Thickness(8, 0, 8, 0),
+        Fill = (Brush)Application.Current.Resources["InnerTopHighlight"],
+        IsHitTestVisible = false,
+    };
     // The visual language's own numbers: the poster is 2:3 at 174 wide, so 261 high, and the corner is 12. The card is
     // the poster - the title and the metadata sit inside it on a scrim - because a poster with a caption under it is a
     // table row with a picture, and a poster with its name on it is a cover.

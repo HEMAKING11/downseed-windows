@@ -2,6 +2,7 @@
 using Downseed.Core;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
@@ -84,6 +85,11 @@ public sealed class SearchScreenView : UserControl
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
 
         _line.Foreground = (Brush)Application.Current.Resources["TextSecondary"];
+        // The sentence is the answer to a press: searching, nothing found, the search failed. Nothing on this screen
+        // spoke before, so a reader was told a query had started and never told how it ended. Polite, so it waits for
+        // the reader to finish the word it is saying.
+        AutomationProperties.SetLiveSetting(_line, AutomationLiveSetting.Polite);
+        AutomationProperties.SetLiveSetting(_count, AutomationLiveSetting.Polite);
         _heading.Foreground = (Brush)Application.Current.Resources["TextPrimary"];
         _count.Foreground = (Brush)Application.Current.Resources["TextSecondary"];
         _heading.Visibility = Visibility.Collapsed;
@@ -156,6 +162,9 @@ public sealed class SearchScreenView : UserControl
         _heading.Visibility = answered && found > 0 ? Visibility.Visible : Visibility.Collapsed;
         // Arabic counts three to ten with one word and eleven up with another; «5 نتيجة» reads as a count that was
         // never said properly, and the frame showed it before this line existed.
+        // Shown first, then written: a live region announces a change on a line that is on screen, and a count
+        // written while it is still collapsed announces nothing.
+        _count.Visibility = answered && found > 0 ? Visibility.Visible : Visibility.Collapsed;
         _count.Text = found switch
         {
             1 => _text["search.count.one"],
@@ -163,7 +172,6 @@ public sealed class SearchScreenView : UserControl
             >= 3 and <= 10 => _text["search.count.few"].Replace("{0}", found.ToString(System.Globalization.CultureInfo.InvariantCulture)),
             _ => _text["search.count.many"].Replace("{0}", found.ToString(System.Globalization.CultureInfo.InvariantCulture)),
         };
-        _count.Visibility = answered && found > 0 ? Visibility.Visible : Visibility.Collapsed;
         AutomationProperties.SetName(_heading, _heading.Text);
         AutomationProperties.SetName(_count, _count.Text);
 
@@ -197,8 +205,11 @@ public sealed class SearchScreenView : UserControl
         _tabs.Visibility = Visibility.Collapsed;
 
         // The grid's own flow, not only its parent's: a column grid that keeps LeftToRight puts the first result on
-        // the left of an Arabic window, under a heading that is on the right. The frame showed exactly that.
-        _cards.FlowDirection = FlowDirection.RightToLeft;
+        // the left of an Arabic window, under a heading that is on the right. The frame showed exactly that. The
+        // direction comes from the view rather than being written as RightToLeft, or an English window counts its
+        // columns from the right under a heading that is on the left - the same fault, mirrored.
+        var rtl = FlowDirection == FlowDirection.RightToLeft;
+        _cards.FlowDirection = FlowDirection;
         _cards.Children.Clear();
         _cards.ColumnDefinitions.Clear();
         for (var c = 0; c < Columns; c++) _cards.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(CardWidth) });
@@ -213,7 +224,7 @@ public sealed class SearchScreenView : UserControl
             Grid.SetRow(card, row);
             // Columns counted from the right, by hand: the grid's own FlowDirection did not mirror the assignment, and
             // the frame still showed the first result on the left under a heading on the right.
-            Grid.SetColumn(card, Columns - 1 - (index % Columns));
+            Grid.SetColumn(card, rtl ? Columns - 1 - (index % Columns) : index % Columns);
             _cards.Children.Add(card);
             index++;
         }
@@ -237,7 +248,16 @@ public sealed class SearchScreenView : UserControl
 
         var searching = _pane.Phase == SearchPhase.Searching;
         _cards.Opacity = searching ? 0.6 : 1.0;
+        // Enabled, not hit-test-visible: IsHitTestVisible stops the pointer and leaves the keyboard, so the cards of
+        // the old query stayed in the tab order while their own search ran - the press this is meant to refuse was
+        // still available to anyone on a keyboard. Nothing in the grid can hold the focus at this point (the press
+        // that started the search came from the field, a chip or the more button), so disabling it costs no focus.
+        // A Grid has no IsEnabled, so the two halves are set where they live: the pointer through hit testing on the
+        // grid, and the tab order on the cards themselves - each one stops being a tab stop while its own search runs,
+        // so a keyboard cannot open a title the person has already moved past.
         _cards.IsHitTestVisible = !searching;
+        foreach (var child in _cards.Children)
+            if (child is Button old) old.IsTabStop = !searching;
         if (searching && index == 0)
         {
             for (var i = 0; i < 3; i++)
@@ -253,7 +273,7 @@ public sealed class SearchScreenView : UserControl
                 };
                 AutomationProperties.SetName(skeleton, _text["search.searching"].Replace("{0}", _pane.Query));
                 Grid.SetRow(skeleton, 0);
-                Grid.SetColumn(skeleton, i);
+                Grid.SetColumn(skeleton, rtl ? Columns - 1 - i : i);
                 _cards.Children.Add(skeleton);
             }
         }

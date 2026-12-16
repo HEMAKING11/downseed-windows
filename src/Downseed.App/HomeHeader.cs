@@ -135,6 +135,7 @@ internal static class HomeHeader
         grid.Children.Add(new Border { Background = scrim });
         grid.Children.Add(words);
         grid.Children.Add(dots);
+        grid.Children.Add(Look.InnerTopHighlight());
 
         var hero = new Border
         {
@@ -342,6 +343,9 @@ internal static class HomeHeader
         grid.Children.Add(tiles);
         Grid.SetColumn(right, 1);
         grid.Children.Add(right);
+        var lit = Look.InnerTopHighlight();
+        Grid.SetColumnSpan(lit, grid.ColumnDefinitions.Count);
+        grid.Children.Add(lit);
 
         return new Border
         {

@@ -73,7 +73,10 @@ public sealed partial class MainWindow : Window
     private void ApplyGeometry()
     {
         var saved = SettingsStore.Load();
-        var width = saved.WindowWidth >= 640 ? saved.WindowWidth : 1160;
+        // 1240, not 1160: the row drops its connections column below 1200, so the default window opened with a
+        // column missing on the first launch of a fresh install - every row without the count that says the policy
+        // is working. The default and the threshold now agree.
+        var width = saved.WindowWidth >= 640 ? saved.WindowWidth : 1240;
         var height = saved.WindowHeight >= 480 ? saved.WindowHeight : 726;
         // Zero is the record's own word for "never saved": a first run has no rectangle to come back to.
         var known = saved.WindowWidth > 0 && saved.WindowHeight > 0 && (saved.WindowX != 0 || saved.WindowY != 0);

@@ -733,7 +733,7 @@ public sealed partial class Text
         "series.downloadCount" => "Download {0}",
         "series.again" => "Download again",
         "series.loadingSeason" => "Fetching this season's episodes…",
-        "scan.looking" => "Looking for a working link… {0}s",
+        "scan.looking" => "Looking for a working link… {0}",
         "scan.cancel" => "Cancel",
         "series.needQuality" => "choose the quality first",
         "series.retry" => "Try again",
