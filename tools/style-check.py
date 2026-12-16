@@ -99,6 +99,23 @@ def check_radii():
                         fail(6, f"{os.path.relpath(path, ROOT)}:{n}", f'CornerRadius="{value}" uses {part}, not one of {sorted(RADII)}')
 
 
+# The same rule in code. The most-seen corner in the product was Look.CardRadius = 12 and no gate could see it, because
+# the radius check only read XAML. 12 is legal for one thing - a poster-shaped surface, UX-STANDARD 23.3 - so it is
+# allowed here and every other number is not.
+RADII_CS = {0, 2, 4, 6, 8, 12}
+
+
+def check_radii_cs():
+    for path in files(".cs"):
+        for n, line in enumerate(open(path, encoding="utf-8"), 1):
+            for m in re.finditer(r'new CornerRadius\(\s*([0-9.]+)\s*\)', line):
+                if float(m.group(1)) not in RADII_CS:
+                    fail(6, f"{os.path.relpath(path, ROOT)}:{n}", f"CornerRadius({m.group(1)}) is not one of {sorted(RADII_CS)}")
+            for m in re.finditer(r'const\s+double\s+\w*Radius\s*=\s*([0-9.]+)', line):
+                if float(m.group(1)) not in RADII_CS:
+                    fail(6, f"{os.path.relpath(path, ROOT)}:{n}", f"a radius constant of {m.group(1)} is not one of {sorted(RADII_CS)}")
+
+
 def check_colors():
     for suffix in (".xaml", ".cs"):
         for path in files(suffix):
@@ -290,6 +307,7 @@ def main():
     check_sizes()
     check_spacing()
     check_radii()
+    check_radii_cs()
     check_colors()
     check_icons()
     check_title_floor()

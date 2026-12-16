@@ -305,7 +305,7 @@ public sealed class SearchScreenView : UserControl
             foreach (var word in _pane.History)
             {
                 var said = word;
-                var chip = new Button { Content = said, Height = 32, CornerRadius = new CornerRadius(16), Padding = new Thickness(12, 0, 12, 0) };
+                var chip = new Button { Content = said, Height = 32, CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 0, 12, 0) };
                 AutomationProperties.SetName(chip, said);
                 chip.Click += (_, _) => _ = _pane.SearchAsync(said);
                 _chips.Children.Add(chip);
@@ -316,7 +316,7 @@ public sealed class SearchScreenView : UserControl
         // Nothing searched yet: the three places a person can start from, which is more use than an empty line.
         foreach (var (key, dest) in new[] { ("nav.films", "films"), ("nav.series", "series"), ("nav.categories", "home") })
         {
-            var chip = new Button { Content = _text[key], Height = 32, CornerRadius = new CornerRadius(16), Padding = new Thickness(12, 0, 12, 0) };
+            var chip = new Button { Content = _text[key], Height = 32, CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 0, 12, 0) };
             AutomationProperties.SetName(chip, _text[key]);
             var target = dest;
             chip.Click += (_, _) => CategoryRequested?.Invoke(this, target);

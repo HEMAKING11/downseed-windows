@@ -68,7 +68,8 @@ internal static class HomeHeader
     /// </summary>
     private static UIElement Hero(Text text, IReadOnlyList<SearchHitRow> slides, Action<string> open, Action<Border, string> loadPoster, List<Button> dotsOut)
     {
-        var backdrop = new Border { CornerRadius = new CornerRadius(16) };
+        // The hero plate is poster-shaped, which is the one place 12 is allowed: UX-STANDARD 23.3.
+        var backdrop = new Border { CornerRadius = new CornerRadius(12) };
         var poster = new Border
         {
             Width = 240,
@@ -104,7 +105,7 @@ internal static class HomeHeader
             Content = text["series.downloadNeutral"],
             Height = 34,
             Padding = new Thickness(16, 0, 16, 0),
-            CornerRadius = new CornerRadius(17),
+            CornerRadius = new CornerRadius(8),
             Style = (Style)Application.Current.Resources["PrimaryButton"],
             HorizontalAlignment = HorizontalAlignment.Left,
         };
@@ -140,7 +141,7 @@ internal static class HomeHeader
         var hero = new Border
         {
             Height = HeroHeight,
-            CornerRadius = new CornerRadius(16),
+            CornerRadius = new CornerRadius(12),
             Clip = new Microsoft.UI.Xaml.Media.RectangleGeometry { Rect = new Windows.Foundation.Rect(0, 0, 4000, HeroHeight) },
             Child = grid,
             Background = (Brush)Application.Current.Resources["Surface"],
