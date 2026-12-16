@@ -2,7 +2,9 @@
 # Compile the WinUI surface the shell uses, against the real SDK. The packaging step needs Windows binaries,
 # so this fails only on a C# error (error CS...) and ignores the packaging tool it cannot run here.
 set -e
-cd "$(dirname "$0")/api-check"
+# Where this script lives, captured before the cd below: the stub writer and the file it writes are named relative to it.
+HERE="$(cd "$(dirname "$0")" && pwd)"
+cd "$HERE/api-check"
 # A gate that cannot find its compiler must say so and fail. It used to fall back to a path that does not exist on
 # every machine, the build printed "not found", the error filter found no "error CS" in that, and the gate reported
 # the surface as compiled without compiling anything. A silent pass is worse than no gate.
@@ -21,6 +23,13 @@ if printf '%s' "$out" | grep -q "error CS"; then
   printf '%s\n' "$out" | grep "error CS" | head -20
   exit 1
 fi
+
+# The fields the XAML generator makes exist here too, typed from the element each one sits on. Without them a name the
+# generator would define is CS0103 on Linux, and a compiler that cannot type the left side of an expression stops
+# type-checking the right side: the ?? on RowsList was CS0019 on Windows and CS0103-and-nothing-else here. The stub file
+# is written beside the project for the length of this check and removed on every exit path, so no other build sees it.
+python3 "$HERE/xaml-stubs.py" || { echo "api-check: the XAML stubs were not written, so the window's C# would not be typed"; exit 1; }
+trap 'rm -f "$HERE/../src/Downseed.App/ApiCheckStubs.g.cs"' EXIT INT TERM
 
 # The API surface is not the shell, so this pass compiles the App's own sources too. That needs the XAML-generated
 # fields and methods, which only the Windows toolchain produces, so a clean Linux build of the window always ends
