@@ -134,8 +134,12 @@ public sealed partial class ShellView : UserControl
         // narrow window is narrow rather than cut off.
         Root.SizeChanged += (_, e) =>
         {
-            ApplySidebarWidth(e.NewSize.Width);
+            // The column is sized before anything else in this handler: the still of 5e4b51b reported
+            // columnWidthSet=nan and no "settings column:" line at all, so whatever runs first here is what decides
+            // whether the line is reached.
+            Diag.Log("root size: " + Math.Round(e.NewSize.Width) + "x" + Math.Round(e.NewSize.Height));
             SizeSettingsColumn(e.NewSize.Width);
+            ApplySidebarWidth(e.NewSize.Width);
             ClipSidebar();
         };
         SidebarPanel.SizeChanged += (_, _) => ClipSidebar();
@@ -143,6 +147,7 @@ public sealed partial class ShellView : UserControl
         // 76908b1 measured columnW=520 at both 1366 and 1028, which is the number this computed from a Root that had
         // not been laid out yet.
         SettingsPage.SizeChanged += (_, e) => SizeSettingsColumnFromPage(e.NewSize.Width);
+        SettingsPage.Loaded += (_, _) => SizeSettingsColumnFromPage(SettingsPage.ActualWidth);
         HookWindowMinimum();
         // Every launch opens on a size that fits the screen it is on, not on a number written into the code.
         Root.Loaded += (_, _) => SizeWindow();
@@ -3850,6 +3855,7 @@ public sealed partial class ShellView : UserControl
 
     private void SizeSettingsColumnFromPage(double pageWidth)
     {
+        Diag.Log("settings column asked: page=" + Math.Round(pageWidth));
         if (SettingsColumn is null || pageWidth <= 0) return;
         var width = Math.Min(720, Math.Max(320, pageWidth - 48));
         if (Math.Abs(SettingsColumn.Width - width) > 0.5)
