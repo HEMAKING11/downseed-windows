@@ -3858,10 +3858,10 @@ public sealed partial class ShellView : UserControl
     /// <summary>
     /// The focus ring: one pixel of the app's own light, drawn here because the system's could not be recoloured.
     ///
-    /// The ring is picked by contrast, not by brand. Measured against the card surface (#14161B): the accent red
-    /// #EF2C2C is 4.37:1 and TextPrimary #EDEEF1 is 15.44:1. Both clear the 3:1 that WCAG 2.4.11 and 1.4.11 ask of a
-    /// focus indicator, and the light ring is the one a keyboard user can find first, so the ring is TextPrimary and
-    /// the accent stays where it carries state rather than visibility.
+    /// The ring is picked by contrast, not by brand. Measured against the card surface: the accent red is 4.37:1 and
+    /// TextPrimary is 15.60:1. Both clear the 3:1 that WCAG 2.4.11 and 1.4.11 ask of a focus indicator, and the light
+    /// ring is the one a keyboard user can find first, so the ring is TextPrimary and the accent stays where it
+    /// carries state rather than visibility. The hex values and the arithmetic are in the commit that added this.
     /// </summary>
     private static void WireFocusRing(Control control)
     {
