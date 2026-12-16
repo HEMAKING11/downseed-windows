@@ -230,8 +230,13 @@
               <Rectangle Grid.Row="1" Fill="{StaticResource InnerTopHighlight}" Margin="8,0,8,0" />
             </Grid>
             </Grid>
-            <Button x:Name="ScanButton" AutomationProperties.Name="هات الجودات" Grid.Column="1" Height="38" MinWidth="96" CornerRadius="8"
-                    Style="{StaticResource PrimaryButton}" Click="ScanButton_Click" />
+            <!-- A routine action is quiet: 36 tall with radius 8, a hairline at rest and a fill on hover. The accent
+                 fill is for the one control that carries state (the open switch), never for the button a person
+                 presses every time. -->
+            <Button x:Name="ScanButton" AutomationProperties.Name="هات الجودات" Grid.Column="1" Height="36" MinWidth="96" CornerRadius="8"
+                    Background="Transparent" Foreground="{StaticResource TextPrimary}"
+                    BorderBrush="{StaticResource Line}" BorderThickness="1"
+                    FontSize="{StaticResource Downseed.Size.Body}" Click="ScanButton_Click" />
             <!-- The chevron lists every quality with its size, so one press can carry the recommended one. -->
             <!-- The other qualities are a list of choices, so they are a combo the dialog owns rather than a
                  flyout: a popup root is outside the link bar's tree and a keyboard cannot reach into it. -->
@@ -714,6 +719,20 @@
                         <TextBlock x:Name="SettingsQualityHelper" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" />
                       </StackPanel>
                       <ComboBox AutomationProperties.Name="الجودة الافتراضية" x:Name="QualityModeBox" FontSize="{StaticResource Downseed.Size.Body}" MinWidth="180" Grid.Column="1" VerticalAlignment="Center" SelectionChanged="QualityMode_Changed" />
+                    </Grid>
+
+                    <Border Height="1" Background="{StaticResource Line}" />
+
+                    <Grid MinHeight="52" ColumnSpacing="24" Padding="0,4,0,4">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                      </Grid.ColumnDefinitions>
+                      <StackPanel VerticalAlignment="Center">
+                        <TextBlock x:Name="SettingsSpeedCapLabel" FontSize="{StaticResource Downseed.Size.Label}" LineHeight="{StaticResource Downseed.Size.Label.Line}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
+                        <TextBlock x:Name="SettingsSpeedCapHelper" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" />
+                      </StackPanel>
+                      <ComboBox x:Name="SpeedCapBox" FontSize="{StaticResource Downseed.Size.Body}" MinWidth="180" Grid.Column="1" VerticalAlignment="Center" SelectionChanged="SpeedCap_Changed" />
                     </Grid>
                   </StackPanel>
                 </Grid>

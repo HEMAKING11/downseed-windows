@@ -104,6 +104,7 @@ public sealed partial class ShellView : UserControl
             // 0 lets the connection policy choose; anything else is a ceiling the engine still backs off from
             // when a host refuses. The saved default is 4, which is what the phone uses.
             ConnectionsPerFile = Math.Clamp(_saved.Connections, 0, 4),
+            SpeedLimitBytesPerSecond = _saved.SpeedLimit,
         };
         _engine = new DownloadManager(_settings);
         // The site's access check is cleared by the app's own browser, once per session, and only when a page actually
@@ -852,9 +853,19 @@ public sealed partial class ShellView : UserControl
         // The whole queue in one line: what is left, how fast, how long, and how far along - the question a queue
         // exists to answer. With nothing moving it falls back to the count, which is all there is to say.
         var totals = QueueMath.Of(_rows.Select(r => r.Row));
-        PaintQueueLine(totals.HasWork
-            ? _text.QueuePieces(totals)
-            : new[] { new QueuePiece(_text.DownloadCount(total)) });
+        // A cap that is on says so, in the line that answers what the queue is doing: a limit a person set and cannot
+        // see is a limit they will blame on the site.
+        var pieces = totals.HasWork
+            ? _text.QueuePieces(totals).ToList()
+            : new List<QueuePiece> { new(_text.DownloadCount(total)) };
+        if (_settings.SpeedLimitBytesPerSecond > 0)
+        {
+            // Two pieces, glued: the word, then the number with its unit as one run, so the unit cannot be pushed
+            // away from its number by the Arabic paragraph around it.
+            pieces.Add(new QueuePiece(_text["queue.speedCapPrefix"], Glue: false));
+            pieces.Add(new QueuePiece(Downseed.Copy.Fmt.Speed(_settings.SpeedLimitBytesPerSecond, _text.Language), Glue: true));
+        }
+        PaintQueueLine(pieces);
         // The title is the queue, not the page: the sidebar already says which page this is.
         DownloadsTitle.Text = _text.QueueTitle(totals.Done, total);
 
@@ -1051,7 +1062,12 @@ public sealed partial class ShellView : UserControl
         SettingsFilesHelper.Text = _text["settings.files.helper"];
         // FRM-4: the helper names the language in force instead of leaving it to be inferred from the button.
         SettingsLanguageHelper.Text = _text["settings.language.now"];
+        SettingsSpeedCapLabel.Text = _text["settings.speedCap"];
+        SettingsSpeedCapHelper.Text = _text["settings.speedCap.helper"];
+        AutomationProperties.SetName(SpeedCapBox, _text["settings.speedCap"]);
+        AutomationProperties.SetLabeledBy(SpeedCapBox, SettingsSpeedCapLabel);
         FillQualityModeBox();
+        FillSpeedCapBox();
         // Each field takes its name from its own visible label instead of a copy of the words: a name written out a
         // second time is a name that stops following the label the day the copy changes. No tooltip repeats a label -
         // a tooltip reaches a screen reader as help text, so the same words twice is the label read twice on every focus.
@@ -4775,6 +4791,41 @@ public sealed partial class ShellView : UserControl
         _saved = _saved with { QualityMode = QualityModeBox.SelectedIndex == 1 ? "lowest" : "highest" };
         ReportSave(SettingsStore.Save(_saved));
         Diag.Log("settings: quality mode=" + _saved.QualityMode);
+    }
+
+    /// <summary>
+    /// The cap, offered as the five numbers the spec names: no cap, and 1, 2, 5 and 10 MB/s. The engine holds the
+    /// limiter and applies a change to what is already running, so this row only has to say the number.
+    /// </summary>
+    private static readonly long[] SpeedCapChoices = { 0, 1L << 20, 2L << 20, 5L << 20, 10L << 20 };
+
+    private bool _fillingSpeedCap;
+
+    private void FillSpeedCapBox()
+    {
+        _fillingSpeedCap = true;
+        SpeedCapBox.Items.Clear();
+        foreach (var bytes in SpeedCapChoices)
+            // The rate is a number and a Latin unit, and this renderer does not keep them together inside an Arabic
+            // sentence, so the whole value is one string built by the app's own formatter.
+            SpeedCapBox.Items.Add(bytes == 0 ? _text["settings.speedCap.none"] : Downseed.Copy.Fmt.Speed(bytes, _text.Language));
+        var at = Array.IndexOf(SpeedCapChoices, _saved.SpeedLimit);
+        SpeedCapBox.SelectedIndex = at >= 0 ? at : 0;
+        _fillingSpeedCap = false;
+    }
+
+    private void SpeedCap_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (_fillingSpeedCap) return;
+        var at = SpeedCapBox.SelectedIndex;
+        if (at < 0 || at >= SpeedCapChoices.Length) return;
+        var bytes = SpeedCapChoices[at];
+        _saved = _saved with { SpeedLimit = bytes };
+        _settings = _settings with { SpeedLimitBytesPerSecond = bytes };
+        _engine.ApplySettings(_settings);
+        ReportSave(SettingsStore.Save(_saved));
+        UpdateSidebarStats();
+        Diag.Log("settings: speed cap=" + bytes);
     }
 
     /// <summary>The engine's own mode for the saved choice: Highest or Lowest, never a rank invented here.</summary>

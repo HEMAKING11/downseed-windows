@@ -18,6 +18,12 @@ public sealed record AppSettings
     public string QualityMode { get; init; } = "highest";
 
     /// <summary>
+    /// The most a download may use, in bytes per second, or 0 for no cap. The engine already owns the limiter and
+    /// applies a change to what is running; what was missing was a way for a person to say the number.
+    /// </summary>
+    public long SpeedLimit { get; init; }
+
+    /// <summary>
     /// The last few links that were scanned, newest first. The field offers them back, which is what the paste
     /// button's slot was standing in for: Ctrl+V in the field (or anywhere on the page) is the paste, and this is the
     /// way back to a film he scanned an hour ago without a trip to the site. Five is a field's memory, not a history.
