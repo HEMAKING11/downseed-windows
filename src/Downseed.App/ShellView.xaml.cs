@@ -6089,6 +6089,47 @@ public sealed partial class ShellView : UserControl
         await Task.Delay(3500);
         await CaptureAsync(Path.Combine(dir, "01-downloads-states.png"));
 
+        // The same page at the small window, because the question the big frame cannot answer is whether the presses a
+        // finished row carries still fit at 1024. Every 1024 still before this one came from the twenty-row list, where
+        // the finished row is below the fold, so no frame has ever shown a done row at that width.
+        try
+        {
+            Host?.AppWindow.ResizeClient(new Windows.Graphics.SizeInt32(1024, 720));
+            Root.Width = 1024;
+            Root.Height = 720;
+            Root.UpdateLayout();
+            await Task.Delay(700);
+            ApplyRowLayout();
+            Root.UpdateLayout();
+            await Task.Delay(200);
+            await CaptureAsync(Path.Combine(dir, "01d-states-1024.png"));
+            var doneRow = _rows.FirstOrDefault(r => r.Row.State == DownloadState.Done);
+            if (doneRow is not null && RowsList.ContainerFromItem(doneRow) is ListViewItem doneContainer
+                && doneContainer.ContentTemplateRoot is Border doneBorder && doneBorder.Child is Grid doneGrid)
+            {
+                var pressed = string.Join(",", doneGrid.Children.OfType<Button>()
+                    .Where(b => b.Visibility == Visibility.Visible)
+                    .Select(b => Math.Round(b.ActualWidth) + "@" + Math.Round(b.TransformToVisual(doneGrid).TransformPoint(new Windows.Foundation.Point(0, 0)).X)));
+                var said = "done row at 1024: rowH=" + Math.Round(doneGrid.ActualHeight)
+                           + " buttons=" + (pressed.Length == 0 ? "none" : pressed)
+                           + " titleW=" + Math.Round(doneGrid.ColumnDefinitions[1].ActualWidth);
+                Diag.Log(said);
+                File.AppendAllText(Path.Combine(dir, "shots-notes.txt"), said + Environment.NewLine);
+            }
+        }
+        catch (Exception ex) { Diag.Log("shots: 1024 states still failed " + ex.GetType().Name); }
+        // Back to the size the rest of the pass expects.
+        try
+        {
+            Host?.AppWindow.ResizeClient(new Windows.Graphics.SizeInt32(1366, 2400));
+            Root.Width = double.NaN;
+            Root.Height = double.NaN;
+            Root.UpdateLayout();
+            await Task.Delay(500);
+            ApplyRowLayout();
+        }
+        catch (Exception ex) { Diag.Log("shots: restore after the 1024 still failed " + ex.GetType().Name); }
+
         // The reason and the size share the second line, and they were drawn on top of each other. Measured here in
         // pixels rather than judged by eye: the two rectangles are written out for the first row that has a reason.
         {
