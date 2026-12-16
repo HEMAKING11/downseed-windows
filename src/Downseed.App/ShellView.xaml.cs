@@ -192,6 +192,21 @@ public sealed partial class ShellView : UserControl
     /// <summary>The window hosting this view, set before StartAsync.</summary>
     public Window? Host { get; set; }
 
+    /// <summary>
+    /// The queue on the taskbar button. The class was written, and nothing called Attach or Show, so the app had no
+    /// taskbar progress at all - a feature that exists in a file and not on a screen. It is attached once the window
+    /// exists and fed from UpdateSidebarStats, which already computes the same totals the sidebar prints, so the bar
+    /// and the line cannot disagree.
+    /// </summary>
+    private readonly TaskbarProgress _taskbar = new();
+
+    public void AttachTaskbar()
+    {
+        if (Host is null) return;
+        _taskbar.Attach(WinRT.Interop.WindowNative.GetWindowHandle(Host));
+        Diag.Log("taskbar: attached to the window");
+    }
+
     public FrameworkElement TitleBarHost => TitleBar;
 
     public Task StartAsync() => InitializeAsync();
@@ -914,6 +929,9 @@ public sealed partial class ShellView : UserControl
             pieces.Add(new QueuePiece(Downseed.Copy.Fmt.Speed(_settings.SpeedLimitBytesPerSecond, _text.Language), Glue: true));
         }
         PaintQueueLine(pieces);
+        // The same numbers on the taskbar button: a person who has the window behind something else still sees how far
+        // the queue is, and a failure only turns the button red when nothing is moving.
+        _taskbar.Show(totals, _rows.Count(r => r.Row.State == DownloadState.Failed));
         // The title is the queue, not the page: the sidebar already says which page this is.
         DownloadsTitle.Text = _text.QueueTitle(totals.Done, total);
 

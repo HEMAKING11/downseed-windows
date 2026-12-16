@@ -538,6 +538,15 @@
                                Visibility="{x:Bind HasSpeed, Mode=OneWay, Converter={StaticResource BoolToVis}}"
                                Foreground="{StaticResource TextSecondary}" />
 
+                    <!-- A finished row's own clock, in the numbers zone the other rows use for speed and time left: it
+                         sat in a field nothing bound, so the row that says «خلص» never said when. Pinned left to right
+                         for the same reason the size and the speed are: a bare clock inside an Arabic line is reordered. -->
+                    <TextBlock Grid.Row="2" x:Name="DoneClockTextBlock" Grid.Column="7" Text="{x:Bind DoneClock, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Row.Line}"
+                               TextWrapping="NoWrap" FlowDirection="LeftToRight" HorizontalAlignment="Right" VerticalAlignment="Center"
+                               Visibility="{x:Bind HasDoneClock, Mode=OneWay, Converter={StaticResource BoolToVis}}"
+                               AutomationProperties.Name="{x:Bind DoneClock, Mode=OneWay}"
+                               Foreground="{StaticResource TextSecondary}" />
+
                     <TextBlock Grid.Row="2" x:Name="EtaTextBlock" Grid.Column="7" Text="{x:Bind EtaText, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Row.Line}"
                                TextWrapping="NoWrap" HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                Visibility="{x:Bind HasEta, Mode=OneWay, Converter={StaticResource BoolToVis}}"

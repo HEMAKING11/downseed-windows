@@ -93,6 +93,9 @@ public sealed partial class MainWindow : Window
 
         Diag.Log("main window ready");
         Shell.Host = this;
+        // After the window exists, before anything is queued: the taskbar bar needs an hwnd and the first paint has
+        // nothing to say yet.
+        Shell.AttachTaskbar();
         _ = Shell.StartAsync();
     }
 
