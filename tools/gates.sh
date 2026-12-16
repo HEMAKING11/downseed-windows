@@ -13,6 +13,7 @@ echo "== copy-check";       python3 tools/copy-check.py
 echo "== placeholder-check"; python3 tools/placeholder-check.py
 echo "== bind-check";       python3 tools/bind-check.py
 echo "== resource-check";   python3 tools/resource-check.py
+echo "== handler-check";    python3 tools/handler-check.py
 echo "== api-check";        sh tools/api-check.sh 2>&1 | grep -q "api-check: the C# compiles" || { echo "api-check failed"; exit 1; }
 echo "== core tests";       "$HOME/dotnet/dotnet" test tests/Downseed.Core.Tests --nologo
 echo "== site tests";       "$HOME/dotnet/dotnet" test tests/Downseed.Site.Tests --nologo

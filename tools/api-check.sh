@@ -71,7 +71,7 @@ fi
 # CS0176 (a static member reached through an instance) is the newest member of this list: on 2026-12-16 it reached the
 # runner as a red windows build while this pass called the window clean. XAML generation cannot produce it - it is
 # about how a member that exists is called - so it belongs with the others.
-real=$(printf '%s' "$syntax" | grep -E "error CS(0102|0111|0176|0234|0246|1[0-9]{3})" || true)
+real=$(printf '%s' "$syntax" | grep -E "error CS(0102|0111|0123|0176|0234|0246|1[0-9]{3})" || true)
 if [ -n "$real" ]; then
   printf '%s\n' "$real" | head -10
   exit 1

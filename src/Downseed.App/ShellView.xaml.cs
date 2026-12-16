@@ -4980,7 +4980,7 @@ public sealed partial class ShellView : UserControl
         ShowTomorrowLines();
     }
 
-    private void ScheduleStart_Changed(object sender, TimePickerSelectedValueChangedEventArgs e)
+    private void ScheduleStart_Changed(object? sender, TimePickerValueChangedEventArgs e)
     {
         if (_fillingSchedule) return;
         var at = e.NewTime ?? ScheduleStartPicker.SelectedTime;
@@ -4990,7 +4990,7 @@ public sealed partial class ShellView : UserControl
         Diag.Log("settings: schedule start=" + _saved.ScheduleStart);
     }
 
-    private void ScheduleStop_Changed(object sender, TimePickerSelectedValueChangedEventArgs e)
+    private void ScheduleStop_Changed(object? sender, TimePickerValueChangedEventArgs e)
     {
         if (_fillingSchedule) return;
         var at = e.NewTime ?? ScheduleStopPicker.SelectedTime;
