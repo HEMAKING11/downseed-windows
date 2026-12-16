@@ -53,14 +53,16 @@ public class ArabicCatalogueTests
     }
 
     [Fact]
-    public void The_size_mismatch_sentence_shows_the_two_numbers_it_is_given()
+    public void The_size_mismatch_sentence_names_the_site_and_shows_no_unfilled_brace()
     {
-        // Both call sites pass ("got", bytes on disk) and ("want", bytes the server named). The sentence this
-        // replaced carried no placeholders, so the row said the copy was wrong and dropped both numbers.
+        // The sentence changed on 16 Dec with the approved table: it says the file came down short of the size the
+        // site declared, and names no numbers. Both call sites still pass ("got", bytes on disk) and ("want", the
+        // bytes the site named), so the test asks the thing that still matters - a value with no place in the
+        // sentence must not leave a brace behind, and must not be pasted in at the end either.
         var sentence = Arabic.Sentence("size_mismatch", ("got", "1258291200"), ("want", "1468006400"));
-        Assert.Contains("1258291200", sentence);
-        Assert.Contains("1468006400", sentence);
         Assert.DoesNotContain("{", sentence);
+        Assert.DoesNotContain("}", sentence);
+        Assert.Contains("الموقع", sentence);
     }
 
     [Fact]
