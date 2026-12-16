@@ -211,7 +211,9 @@ public sealed class SearchScreenView : UserControl
             if (row >= _cards.RowDefinitions.Count) _cards.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             var card = Card(hit);
             Grid.SetRow(card, row);
-            Grid.SetColumn(card, index % Columns);
+            // Columns counted from the right, by hand: the grid's own FlowDirection did not mirror the assignment, and
+            // the frame still showed the first result on the left under a heading on the right.
+            Grid.SetColumn(card, Columns - 1 - (index % Columns));
             _cards.Children.Add(card);
             index++;
         }
@@ -228,6 +230,9 @@ public sealed class SearchScreenView : UserControl
         // it: when there is nothing but the sentence and the chips, their row takes the free height and centres.
         var empty = _pane.Query.Length == 0 && _pane.Results.Count == 0 && !_pane.Busy;
         _root.RowDefinitions[0].Height = empty ? new GridLength(1, GridUnitType.Star) : GridLength.Auto;
+        // The results row gives up its share while there is nothing in it, or the empty state centres inside half the
+        // window and still sits high.
+        _root.RowDefinitions[2].Height = empty ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
         _head.VerticalAlignment = empty ? VerticalAlignment.Center : VerticalAlignment.Top;
 
         var searching = _pane.Phase == SearchPhase.Searching;
