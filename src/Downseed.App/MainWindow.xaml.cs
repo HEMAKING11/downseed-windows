@@ -57,7 +57,11 @@ public sealed partial class MainWindow : Window
         AppWindow.Closing += (_, e) =>
         {
             SaveGeometry();
-            if (App.Exiting || _tray is null) return;
+            // A harness run closes its window to end the process: hiding there would leave a process with no window
+            // and nothing to do, and the run would wait for an exit that never comes.
+            var harness = App.ShotsDir is { Length: > 0 } || App.ShotPath is { Length: > 0 }
+                          || App.FilmDir is { Length: > 0 } || App.ChainUrl is { Length: > 0 };
+            if (App.Exiting || _tray is null || harness) return;
             // Hiding is only worth a surprise when there is something to keep alive. With nothing running the window
             // closes and the app ends, which is what closing a window means.
             if (!Shell.HasLiveWork)
