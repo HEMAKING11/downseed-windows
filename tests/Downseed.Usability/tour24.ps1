@@ -693,7 +693,7 @@ function Invoke-Pass([string]$lang) {
         $script:window = Get-AppWindow $script:app.Id
         if ($null -eq $script:window) { throw 'UI Automation could not find the window' }
         Start-Sleep -Seconds 3
-        Save-Save-Stop 'first-screen' 'what a person sees with nothing done yet'
+        Save-Stop 'first-screen' 'what a person sees with nothing done yet'
 
         # the paste path from the downloads screen
         [void](Press (BtnByName $script:window 'التحميلات') 'downloads')
