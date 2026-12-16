@@ -734,15 +734,6 @@ jobs:
             shots/scrollperf-120/scroll-perf.txt
             shots/scrollperf-400/scroll-perf.txt
 
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: scroll-perf
-          path: |
-            shots/scrollperf-60/scroll-perf.txt
-            shots/scrollperf-120/scroll-perf.txt
-            shots/scrollperf-400/scroll-perf.txt
-
       - name: The grouped downloads list, as a proposal
         if: ${{ inputs.mode != 'perf' }}
         # A still for a decision, not a screen: the grouping is not wired, and the notes file says so.
