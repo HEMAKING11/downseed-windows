@@ -468,18 +468,14 @@ jobs:
           path: |
             shots/challenge/challenge-notes.txt
 
-  shots:
-    # The design stills and nothing else: the app renders itself, so this is the page as it is drawn.
-    # `perf` runs this job for two steps only - the scroll timing and the second launch - so a measurement run
-    # costs two minutes instead of six. The film and still steps below are guarded on the mode.
-    if: ${{ inputs.mode == 'shots' || inputs.mode == 'perf' }}
+  probes:
+    # The three things a screenshot cannot show, in their own job: the shell accepts the tray icon, the app has a
+    # notification identity and a toast it will deliver, and a press on that toast resolves to the file and the folder
+    # it names. They publish the same build the shots job does, which costs a couple of minutes and keeps both jobs
+    # inside a budget that reflects the work each one actually does.
+    if: ${{ inputs.mode == 'shots' }}
     runs-on: windows-latest
-    # 25 was the budget before this job carried the tray, notification and action probes as well as every still. The
-    # job was cancelled at exactly 25 minutes twice on 2026-12-16, after the probes had passed and while the stills were
-    # still being drawn - so the budget was the thing that failed, not the app. The probes move to their own job next;
-    # until then this is the honest number.
-    timeout-minutes: 40
-    needs: gates
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
 
@@ -494,9 +490,10 @@ jobs:
           key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj') }}
           restore-keys: nuget-${{ runner.os }}-
 
+      - name: Restore
+        run: dotnet restore src/Downseed.App/Downseed.App.csproj -p:Platform=x64
+
       - name: Publish app
-        # ShotsHarness=true is what compiles the saved-answer pane in. Without it that file is not part of the app at
-        # all, which is the only way to be sure a release build cannot reach it.
         run: dotnet publish src/Downseed.App/Downseed.App.csproj -c Release -r win-x64 -p:Platform=x64 -p:ShotsHarness=true -o publish --nologo
 
       - name: The tray icon is accepted by the shell
@@ -554,6 +551,38 @@ jobs:
             throw 'a press on the toast does not resolve to the file and the folder'
           }
           if ($p.ExitCode -ne 0) { throw "the action probe exited $($p.ExitCode)" }
+
+
+  shots:
+    # The design stills and nothing else: the app renders itself, so this is the page as it is drawn.
+    # `perf` runs this job for two steps only - the scroll timing and the second launch - so a measurement run
+    # costs two minutes instead of six. The film and still steps below are guarded on the mode.
+    if: ${{ inputs.mode == 'shots' || inputs.mode == 'perf' }}
+    runs-on: windows-latest
+    # 25 was the budget before this job carried the tray, notification and action probes as well as every still. The
+    # job was cancelled at exactly 25 minutes twice on 2026-12-16, after the probes had passed and while the stills were
+    # still being drawn - so the budget was the thing that failed, not the app. The probes move to their own job next;
+    # until then this is the honest number.
+    timeout-minutes: 40
+    needs: gates
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Cache NuGet
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Publish app
+        # ShotsHarness=true is what compiles the saved-answer pane in. Without it that file is not part of the app at
+        # all, which is the only way to be sure a release build cannot reach it.
+        run: dotnet publish src/Downseed.App/Downseed.App.csproj -c Release -r win-x64 -p:Platform=x64 -p:ShotsHarness=true -o publish --nologo
 
       - name: The site's own saved answers, at the site's own addresses
         if: ${{ inputs.mode != 'perf' }}
