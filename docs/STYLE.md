@@ -372,18 +372,24 @@ Measured in the current dialog: 320 wide, 298 tall, a 20px title (larger than th
 
 ## 11. How to check a build
 
-Ten checks, all mechanical. A build that fails any of them is not done.
+This section used to prescribe a retired scale - sizes 20/18/14/13/12/11, a row pitch of 29, radii up to 6 - and
+contradicted sections 1 and 8 of this same file. It is gone rather than kept in step, because two scales in one
+document is how the wrong one gets built.
 
-1. **Accent count:** at most one accent button and one accent progress family per screen, plus the selection marker. Count the pixels if you have to.
-2. **Row pitch:** 29. Two rows at the same percent draw bars of the same length.
-3. **Column edges:** every cell in a column shares one right edge, in every row, in every state, including rows with no poster and rows with no speed.
-4. **Sizes:** only 20, 18, 14, 13, 12, 11. Search the XAML for `FontSize="` and fail on anything else.
-5. **Spacing:** only 2, 4, 8, 12, 16, 24, 32. Search `Spacing=`, `Margin=`, `Padding=` and fail on anything else.
-6. **Radii:** only 2, 4, 6, 8. Search `CornerRadius`.
-7. **Density:** 20 rows visible at 1366x768, 18 at 1024x700.
-8. **Color literals:** none outside `App.xaml`.
-9. **No system blue:** check the checked radio, the focus rect and the indeterminate bar.
-10. **Icons:** every glyph at 14, 16 or 20; every icon-only button at least 28x28 with a name and a tooltip.
+The rule that replaced it is `docs/UX-STANDARD.md` section 22, and the gates point there:
+
+| Check | Gate |
+|---|---|
+| Sizes 24/20/17/15 only, two weights, line heights | `tools/style-check.py` |
+| Spacing, radii, colour literals | `tools/style-check.py` |
+| Copy: forbidden words, units, glued text, long words | `tools/copy-check.py` |
+| Reason templates carry their values | `tools/placeholder-check.py` |
+| Every resource a XAML file asks for exists | `tools/resource-check.py` |
+| Bindings resolve | `tools/bind-check.py` |
+| Names, live regions, label associations | `tools/a11y-check.py` |
+| The window's own C# compiles against the WinUI surface | `tools/api-check.sh` |
+
+All of them, in one command: `sh tools/gates.sh`.
 
 ---
 
