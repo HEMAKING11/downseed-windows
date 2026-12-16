@@ -6125,7 +6125,8 @@ public sealed partial class ShellView : UserControl
             // that moves because of what sits beside it is the same defect as a row whose height is set by its button.
             {
                 var seen = 0;
-                foreach (var child in RowsList.ItemsPanelRoot?.Children ?? new List<UIElement>().AsReadOnly())
+                var panel = RowsList.ItemsPanelRoot;
+                foreach (var child in panel is null ? new List<UIElement>() : panel.Children.ToList())
                 {
                     if (seen++ >= 6) break;
                     var kind = child.GetType().Name;
