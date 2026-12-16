@@ -6221,6 +6221,14 @@ public sealed partial class ShellView : UserControl
                         .Where(g => g.Visibility == Visibility.Visible && Grid.GetColumn(g) == 4)
                         .OrderByDescending(g => g.ActualHeight).FirstOrDefault();
                     var grid = WalkTree(container).OfType<Grid>().FirstOrDefault(g => g.Name == "RowGrid");
+                    // A header has no RowGrid and its bar is its own Grid inside the header template, so the row-shaped
+                    // query above reports nothing for it. This finds the header's bar by shape - a Grid whose height is
+                    // the bar's and which holds a border - and reports it the same way, so the two can be compared.
+                    if (bar is null && kind == "ListViewHeaderItem")
+                        bar = WalkTree(container).OfType<Grid>()
+                            .Where(g => g.Visibility == Visibility.Visible && g.ActualHeight > 0 && g.ActualHeight <= 8
+                                        && g.Children.OfType<Border>().Any())
+                            .OrderByDescending(g => g.ActualWidth).FirstOrDefault();
                     var bounds = bar is null ? default
                         : bar.TransformToVisual(container).TransformBounds(new Windows.Foundation.Rect(0, 0, bar.ActualWidth, bar.ActualHeight));
                     var anatomy = "row anatomy: kind=" + kind + " h=" + Math.Round(container.ActualHeight)

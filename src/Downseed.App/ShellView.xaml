@@ -341,8 +341,11 @@
                                   AutomationProperties.Name="{Binding ControlText}" />
                         </Grid>
                         <!-- The same bar the rows draw, not the ProgressBar control: one progress family on the
-                             screen, and the group's reading is the same object as a row's reading. -->
-                        <Grid Height="3" Visibility="{Binding BarVisibility}">
+                             screen, and the group's reading is the same object as a row's reading. Six, because that is
+                             what a row's bar measures - the note in STYLE.md section 8 records the bar arriving at 6px
+                             and staying there, and this one kept the 3px the rows had abandoned. Measured on the
+                             b87d3db frames: a row's bar is 6 tall at offset 11, and the header's was 3. -->
+                        <Grid Height="6" Visibility="{Binding BarVisibility}">
                           <Border Background="{StaticResource TrackFill}" CornerRadius="2" />
                           <Grid>
                             <Grid.ColumnDefinitions>
