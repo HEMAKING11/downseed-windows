@@ -34,8 +34,10 @@
                primary brush was already red and the outer stroke is the white one, which nothing here had set. -->
           <SolidColorBrush x:Key="FocusVisualPrimaryBrush" Color="#EF2C2C" />
           <SolidColorBrush x:Key="FocusVisualSecondaryBrush" Color="#0B0C0F" />
-          <SolidColorBrush x:Key="FocusVisualWhiteStrokeColor" Color="#EF2C2C" />
-          <SolidColorBrush x:Key="FocusVisualBlackStrokeColor" Color="#0B0C0F" />
+          <!-- These two are Colors in the framework's own dictionary, not brushes: declared as brushes they resolve to
+               nothing and the ring stays the system's white. -->
+          <Color x:Key="FocusVisualWhiteStrokeColor">#EF2C2C</Color>
+          <Color x:Key="FocusVisualBlackStrokeColor">#0B0C0F</Color>
           <SolidColorBrush x:Key="SystemControlFocusVisualPrimaryBrush" Color="#EF2C2C" />
           <SolidColorBrush x:Key="SystemControlFocusVisualSecondaryBrush" Color="#0B0C0F" />
           <SolidColorBrush x:Key="TextControlElevationBorderFocusedBrush" Color="#EF2C2C" />

@@ -3852,7 +3852,12 @@ public sealed partial class ShellView : UserControl
     {
         if (SettingsColumn is null || pageWidth <= 0) return;
         var width = Math.Min(720, Math.Max(320, pageWidth - 48));
-        if (Math.Abs(SettingsColumn.Width - width) > 0.5) SettingsColumn.Width = width;
+        if (Math.Abs(SettingsColumn.Width - width) > 0.5)
+        {
+            SettingsColumn.Width = width;
+            Diag.Log("settings column: page=" + Math.Round(pageWidth) + " width=" + width
+                     + " applied=" + Math.Round(SettingsColumn.Width));
+        }
     }
 
     private void ApplyRowLayout()
@@ -5860,6 +5865,7 @@ public sealed partial class ShellView : UserControl
         File.AppendAllText(Path.Combine(dir, "shots-notes.txt"),
             "settings at 1028: columnX=" + Math.Round(SettingsColumn.TransformToVisual(SettingsPage).TransformPoint(new Windows.Foundation.Point(0, 0)).X)
             + " columnW=" + Math.Round(SettingsColumn.ActualWidth)
+            + " columnWidthSet=" + (double.IsNaN(SettingsColumn.Width) ? "nan" : Math.Round(SettingsColumn.Width).ToString())
             + " pageW=" + Math.Round(SettingsPage.ActualWidth) + Environment.NewLine);
         await CaptureAsync(Path.Combine(dir, "13b-settings-1028.png"));
         Host?.AppWindow.ResizeClient(new Windows.Graphics.SizeInt32(1366, 768));
