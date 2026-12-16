@@ -14,6 +14,18 @@ namespace Downseed.Engine.Tests;
 /// </summary>
 public class ArabicCatalogueTests
 {
+    [Fact]
+    public void A_countdown_is_filled_with_the_phrase_and_not_with_a_bare_number()
+    {
+        // The sentences say «بنحاول تاني» and nothing else before the placeholder, so a bare number read
+        // «بنحاول تاني 17»: a count with no word to stand on. The phrase belongs to the catalogue, which is why it is
+        // built here and not in each sentence.
+        var said = Arabic.Sentence("busy", ("countdown", "17"));
+        Assert.Contains("بعد 17 ثانية", said);
+        Assert.DoesNotContain(" 17", said.Replace("بعد 17", ""));
+        Assert.Contains("بعد ثانيتين", Arabic.Sentence("dropped", ("countdown", "2")));
+    }
+
     private static string RepoRoot()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);

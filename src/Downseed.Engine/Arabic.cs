@@ -229,6 +229,11 @@ public static class Arabic
             // the placeholder was filled and still wrong, which no gate that checks for missing placeholders sees.
             if (key == "wait" && long.TryParse(filled, NumberStyles.Integer, CultureInfo.InvariantCulture, out long waitSeconds))
                 filled = Duration(waitSeconds);
+            // A countdown is published the same way - a bare number of seconds - and the sentences that carry it say only
+            // «بنحاول تاني» before it. Filled bare, the row read «بنحاول تاني 17»: a number with no word to stand on. The
+            // phrase belongs here, beside the duration, so every catalogue prints it in its own language.
+            if (key == "countdown" && long.TryParse(filled, NumberStyles.Integer, CultureInfo.InvariantCulture, out long countdownSeconds))
+                filled = "بعد " + Seconds(countdownSeconds);
             text = text.Replace("{" + key + "}", filled, StringComparison.Ordinal);
         }
         return text;
