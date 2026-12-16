@@ -1969,6 +1969,16 @@ public sealed partial class ShellView : UserControl
         }
         SetLink(url);
 
+        // The door, not the scan: a link from a site this app does not read is refused before anything is created,
+        // so no row, no pending scan and no window follow it. A file address from anywhere is still a download - the
+        // engine fetches it directly - so only a page from an unknown site is turned away.
+        if (!Downseed.Core.Door.Allowed(url))
+        {
+            Diag.Log("door: refused host family, len=" + url.Length);
+            SayInPlace(_text[Downseed.Core.Door.Refused]);
+            return;
+        }
+
         if (_pendingScan is { } waiting)
         {
             // The press carries the quality: nothing downloads until this press, and this press downloads. A staged
