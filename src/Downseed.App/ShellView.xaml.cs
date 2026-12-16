@@ -4745,8 +4745,18 @@ public sealed partial class ShellView : UserControl
             case "cancelwipe":
             {
                 // The one press in the app that destroys data, so it asks first and names what it is about to remove.
+                // Filled through the catalogue's own placeholders: the entry carries {size}, and string.Format read it
+                // as a broken format item and threw, so this press did nothing at all in either language.
                 var size = Fmt.Size(vm.Row.BytesDone, _text.Language);
-                if (!await ConfirmAsync(string.Format(_text["row.cancelWipe.confirm"], size))) break;
+                var question = _text.Say("row.cancelWipe.confirm", ("size", size));
+                if (question.Length == 0)
+                {
+                    // No sentence, no question - and a question nobody can read must not be the one that decides a
+                    // delete, so the bytes stay where they are.
+                    Diag.Log("press: the delete question did not fill, so nothing was deleted");
+                    break;
+                }
+                if (!await ConfirmAsync(question)) break;
                 await _engine.CancelAsync(vm.Id, deleteBytes: true);
                 break;
             }
@@ -5224,8 +5234,11 @@ public sealed partial class ShellView : UserControl
             _shutdownTimer.Start();
         }
         var body = failed > 0
-            ? string.Format(_text["shutdown.body.failed"], failed.ToString(System.Globalization.CultureInfo.InvariantCulture))
+            ? _text.Say("shutdown.body.failed", ("fails", _text.DownloadCount(failed)))
             : _text["shutdown.body.done"];
+        // The failure count is the extra detail; the sentence that says the downloads finished is still true without
+        // it, so that is what an unfilled body falls back to rather than a hole where the count should be.
+        if (body.Length == 0) body = _text["shutdown.body.done"];
         Notifier.KeepRequested = KeepMachineOn;
         Notifier.ShowStay(_text["shutdown.label"], body, _text["shutdown.stay"]);
         Diag.Log("shutdown: armed fails=" + failed);
@@ -5262,7 +5275,8 @@ public sealed partial class ShellView : UserControl
             }
         }
         RefreshScheduleRows();
-        (Host as MainWindow)?.SetTrayTip(string.Format(_text["shutdown.tooltip"], left.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        var tip = _text.Say("shutdown.tooltip", ("n", left.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        if (tip.Length > 0) (Host as MainWindow)?.SetTrayTip(tip);
         var owed = new Downseed.Core.QueueOwed(
             _rows.Any(r => r.Row.State is DownloadState.Running or DownloadState.Verifying),
             _rows.Any(r => r.Row.State == DownloadState.Queued),
@@ -5326,12 +5340,12 @@ public sealed partial class ShellView : UserControl
         }
         if (_shutdownWatch.Armed)
         {
-            SettingsShutdownHelper.Text = string.Format(_text["shutdown.countdown"],
-                ShutdownSecondsLeft.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            SettingsShutdownHelper.Text = _text.Say("shutdown.countdown",
+                ("n", ShutdownSecondsLeft.ToString(System.Globalization.CultureInfo.InvariantCulture)));
             return;
         }
         SettingsShutdownHelper.Text = paused > 0
-            ? string.Format(_text["shutdown.waiting"], paused.ToString(System.Globalization.CultureInfo.InvariantCulture))
+            ? _text.Say("shutdown.waiting", ("n", paused.ToString(System.Globalization.CultureInfo.InvariantCulture)))
             : queued > 0 ? _text["shutdown.queued"]
             : running ? _text["shutdown.armed"]
             : _text["shutdown.body"];
@@ -5343,9 +5357,9 @@ public sealed partial class ShellView : UserControl
         var now = DateTimeOffset.Now.TimeOfDay;
         var start = Downseed.Core.Schedule.TryRead(_saved.ScheduleStart, out var s) && s <= now;
         var stop = Downseed.Core.Schedule.TryRead(_saved.ScheduleStop, out var t) && t <= now;
-        ScheduleStartTomorrow.Text = start ? string.Format(_text["schedule.next.tomorrow"], _saved.ScheduleStart) : "";
+        ScheduleStartTomorrow.Text = start ? _text.Say("schedule.next.tomorrow", ("time", _saved.ScheduleStart)) : "";
         ScheduleStartTomorrow.Visibility = start ? Visibility.Visible : Visibility.Collapsed;
-        ScheduleStopTomorrow.Text = stop ? string.Format(_text["schedule.stop.tomorrow"], _saved.ScheduleStop) : "";
+        ScheduleStopTomorrow.Text = stop ? _text.Say("schedule.stop.tomorrow", ("time", _saved.ScheduleStop)) : "";
         ScheduleStopTomorrow.Visibility = stop ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -5406,16 +5420,16 @@ public sealed partial class ShellView : UserControl
             var size = items[0].Bytes > 0 ? Downseed.Copy.Fmt.Size(items[0].Bytes, _text.Language) : "";
             // The two actions ride on the toast, and the path comes from the row the toast is about: a press opens the
             // file that finished, not whatever row happens to be selected when it is pressed.
-            Notifier.ShowDone(_text["toast.done.title"], string.Format(_text["toast.done.one"], items[0].Title, size),
+            Notifier.ShowDone(_text["toast.done.title"], _text.Say("toast.done.one", ("title", items[0].Title), ("size", size)),
                 _lastDonePath, _lastDonePath.Length > 0 ? System.IO.Path.GetDirectoryName(_lastDonePath) ?? "" : "",
                 _text["toast.openFile"], _text["toast.openFolder"]);
             return;
         }
         var n = items.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
         var title = items.Count == 2 ? _text["toast.done.two"]
-            : items.Count <= 10 ? string.Format(_text["toast.done.few"], n)
-            : string.Format(_text["toast.done.many"], n);
-        Notifier.Show(title, string.Format(_text["toast.done.total"], total));
+            : items.Count <= 10 ? _text.Say("toast.done.few", ("n", n))
+            : _text.Say("toast.done.many", ("n", n));
+        Notifier.Show(title, _text.Say("toast.done.total", ("size", total)));
     }
 
     /// <summary>Rows already announced, so a repaint does not say the same thing twice.</summary>
@@ -6149,17 +6163,26 @@ public sealed partial class ShellView : UserControl
         try
         {
             var withBytes = _rows.FirstOrDefault(r => r.Row.State == DownloadState.Paused && r.Row.BytesDone > 0);
-            if (withBytes is null) File.AppendAllText(Path.Combine(dir, "shots-notes.txt"), "byte delete: no stopped row with bytes" + Environment.NewLine);
+            var notePath = Path.Combine(dir, "shots-notes.txt");
+            if (withBytes is null) File.AppendAllText(notePath, "byte delete: no stopped row with bytes" + Environment.NewLine);
             else
             {
+                var size = Fmt.Size(withBytes.Row.BytesDone, _text.Language);
                 _ = RunActionAsync(withBytes, "cancelwipe");
-                await Task.Delay(900);
+                // A frame of the dialog is the whole point, so the pass waits for the dialog's own safe button before
+                // it photographs anything, and writes whether it came. The first version of this wrote "dialog shown"
+                // whether or not one opened, and the frame it wrote had none in it: the press was throwing before the
+                // dialog existed, because the sentence carries {size} and the call site filled it with string.Format.
+                var shown = await WaitForButtonAsync(_text["common.no"], 8000);
                 await CaptureAsync(Path.Combine(dir, "19-byte-delete-dialog.png"));
-                File.AppendAllText(Path.Combine(dir, "shots-notes.txt"),
-                    "byte delete: dialog shown for bytes=" + withBytes.Row.BytesDone
-                    + " size=" + Fmt.Size(withBytes.Row.BytesDone, _text.Language) + Environment.NewLine);
-                ClickByName(_text["common.no"]);
-                await Task.Delay(500);
+                File.AppendAllText(notePath,
+                    "byte delete: bytes=" + withBytes.Row.BytesDone + " size=" + size
+                    + " dialog=" + (shown ? "shown" : "NOT SHOWN") + Environment.NewLine);
+                if (shown)
+                {
+                    ClickByName(_text["common.no"]);
+                    await Task.Delay(500);
+                }
             }
         }
         catch (Exception ex) { Diag.Log("shots: byte delete dialog failed " + ex.GetType().Name); }

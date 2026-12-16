@@ -244,8 +244,7 @@ public sealed partial class Text
         "search.count.many" => "{0} نتيجة",
         "search.count.few" => "{0} نتايج",
         "search.empty" => "مفيش حاجة اسمها «{0}» على الموقع.",
-        "search.empty.help" => "جرّب اسم تاني، أو ابدأ من الجديد.",
-        "search.empty.again" => "شوف الأفلام الجديدة",
+        "search.empty.again" => "جرّب اسم تاني",
         "search.failed.again" => "جرّب تاني",
         "nav.home" => "الرئيسية",
         "nav.films" => "أفلام",
@@ -633,6 +632,18 @@ public sealed partial class Text
         return Fill(text, args, IsArabic) ?? "";
     }
 
+    /// <summary>
+    /// The same fill for a call site that already holds its values, so the sentence reads at the place that says it
+    /// instead of through a dictionary built one line above it. Named placeholders only: an entry whose values are
+    /// positional is filled with <see cref="string.Format"/> by the call site that owns the positions.
+    /// </summary>
+    public string Say(string key, params (string Key, string Value)[] values)
+    {
+        var args = new Dictionary<string, string>(values.Length, StringComparer.Ordinal);
+        foreach (var (name, value) in values) args[name] = value;
+        return Say(key, args);
+    }
+
     public string Reason(string code, string arabicFallback)
         => Reason(code, null, arabicFallback);
 
@@ -709,6 +720,17 @@ public sealed partial class Text
             ["from"] = new((value, _) => value, "raw: a server's name, as the page words it"),
             ["to"] = new((value, _) => value, "raw: a server's name, as the page words it"),
             ["reason"] = new((value, _) => value, "raw: a sentence already assembled by the engine"),
+            // A count whose sentence already names the thing counted: «هيبدأ بعد {n} دقيقة», «هيقفل بعد {n} ثانية».
+            // The sentence owns the noun, so the value is the digits and nothing else.
+            ["n"] = new((value, _) => value, "raw: a count of minutes or seconds, printed with Latin digits"),
+            // A clock time the person set themselves, kept in the setting's own form so the row matches the box it
+            // came from and nothing here rewords a time into words.
+            ["time"] = new((value, _) => value, "raw: a time the person set, shown in the form the setting stores"),
+            // A download's own title, as the site words it. A title is never reworded for a sentence.
+            ["title"] = new((value, _) => value, "raw: the download's own title, as the site words it"),
+            // How many downloads failed, in the sentence «التحميل خلص، بس فيه {fails}». The sentence names the failure,
+            // so the value is the count with its noun: DownloadCount, which knows Arabic's dual and plural.
+            ["fails"] = new((value, _) => value, "raw: a count with its noun, from Text.DownloadCount"),
             // Positional placeholders: the call site passes finished text for these.
             ["0"] = new((value, _) => value, "raw: the call site passes finished text or a Latin-digit count"),
             ["1"] = new((value, _) => value, "raw: the call site passes finished text or a Latin-digit count"),
@@ -793,8 +815,7 @@ public sealed partial class Text
         "search.count.many" => "{0} results",
         "search.count.few" => "{0} results",
         "search.empty" => "Nothing called «{0}» on the site.",
-        "search.empty.help" => "Try another name, or start from what is new.",
-        "search.empty.again" => "Show the new films",
+        "search.empty.again" => "Try another name",
         "search.failed.again" => "Try again",
         "nav.home" => "Home",
         "nav.films" => "Films",

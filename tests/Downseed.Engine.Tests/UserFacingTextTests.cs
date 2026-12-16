@@ -29,6 +29,7 @@ public class UserFacingTextTests
         ["need"] = "5 GB", ["free"] = "1 GB", ["secs"] = "12", ["reason"] = "HTTP 403", ["tried"] = "3",
         ["have"] = "2", ["times"] = "5", ["mb"] = "12", ["countdown"] = "بعد 3 ثوان",
         ["size"] = "12 MB", ["folderName"] = "Downloads",
+        ["n"] = "3", ["time"] = "22:30", ["title"] = "Clayface 2026", ["fails"] = "3 تحميلات",
     };
 
     private static void AssertReadable(string where, string sentence)
@@ -223,6 +224,54 @@ public class UserFacingTextTests
             AssertReadable("ar " + key, Fill(arabic[key]));
             AssertReadable("en " + key, Fill(english[key]));
         }
+    }
+
+    [Fact]
+    public void No_sentence_with_a_named_placeholder_is_filled_positionally()
+    {
+        // The class of defect this catches, seen on the runner: an entry written with {size} handed to string.Format,
+        // which reads a format item as a number and throws on anything else. The throw happened inside a press, so the
+        // app's only destructive command did nothing at all in either language and no test noticed, because no test
+        // runs the shell. Eleven call sites were doing it: the byte-delete question, the shutdown countdown, the tray
+        // tip, the two "tomorrow" lines and every completion toast.
+        //
+        // The rule, read off the two catalogues rather than a list kept by hand: a sentence filled positionally must
+        // carry only positional placeholders, and a sentence filled by name must carry only names. Either mismatch is
+        // a sentence that throws or prints a brace, and both are caught here before they reach a screen.
+        var arabic = new Text(UiLanguage.Arabic);
+        var english = new Text(UiLanguage.English);
+        var named = new Regex(@"\{[a-zA-Z_][a-zA-Z0-9_]*\}");
+        var positional = new Regex(@"\{\d+\}");
+        var checkedSites = 0;
+        foreach (var file in new[] { "src/Downseed.App/ShellView.xaml.cs", "src/Downseed.Core/DownloadRowVm.cs" })
+        {
+            var source = File.ReadAllText(Path.Combine(RepoRoot(), file));
+            foreach (Match call in Regex.Matches(source, "string\\.Format\\(\\s*_text\\[\\s*\"([^\"]+)\"\\s*\\]"))
+            {
+                var key = call.Groups[1].Value;
+                foreach (var text in new[] { arabic, english })
+                {
+                    var sentence = text[key];
+                    Assert.True(sentence != key, file + ": string.Format fills " + key + " and the catalogue has no such entry");
+                    Assert.False(named.IsMatch(sentence),
+                        file + ": " + key + " is filled with string.Format and carries a named placeholder, which throws at the press");
+                }
+                checkedSites++;
+            }
+            foreach (Match call in Regex.Matches(source, "_text\\.Say\\(\\s*\"([^\"]+)\""))
+            {
+                var key = call.Groups[1].Value;
+                foreach (var text in new[] { arabic, english })
+                {
+                    var sentence = text[key];
+                    Assert.True(sentence != key, file + ": Say fills " + key + " and the catalogue has no such entry");
+                    Assert.False(positional.IsMatch(sentence),
+                        file + ": " + key + " is filled by name and carries a positional placeholder, which prints a brace");
+                }
+                checkedSites++;
+            }
+        }
+        Assert.True(checkedSites > 20, "the scan found " + checkedSites + " fill sites: the pattern stopped matching");
     }
 
     /// <summary>Every {placeholder} name in a catalogue's source, ignoring the prose in its comments.</summary>
