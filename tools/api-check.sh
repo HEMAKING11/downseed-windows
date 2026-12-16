@@ -24,6 +24,11 @@ if printf '%s' "$out" | grep -q "error CS"; then
   exit 1
 fi
 
+# The rule for the list below, in main's words: if this check starts failing on a name, fix the stub so the name exists
+# and is typed. Never widen the ignore list to make it pass, and if a widening ever looks genuinely right, bring the exact
+# line and the reason first. A gate that gets quieter to stay green is how three Windows-only breaks reached the runner in
+# one day.
+
 # The fields the XAML generator makes exist here too, typed from the element each one sits on. Without them a name the
 # generator would define is CS0103 on Linux, and a compiler that cannot type the left side of an expression stops
 # type-checking the right side: the ?? on RowsList was CS0019 on Windows and CS0103-and-nothing-else here. The stub file
