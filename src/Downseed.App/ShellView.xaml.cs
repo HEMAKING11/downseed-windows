@@ -1122,15 +1122,15 @@ public sealed partial class ShellView : UserControl
         // Windows has the last word on whether a notification can be shown at all: if it refused, the row says so
         // instead of leaving a switch that looks on.
         RefreshNotificationState();
-        SettingsScheduleStartLabel.Text = _text["schedule.start.label"];
-        SettingsScheduleStartHelper.Text = _text["schedule.start.helper"];
-        SettingsScheduleStopLabel.Text = _text["schedule.stop.label"];
-        SettingsScheduleStopHelper.Text = _text["schedule.stop.helper"];
-        SettingsShutdownLabel.Text = _text["schedule.shutdown.label"];
-        SettingsShutdownHelper.Text = _text["schedule.shutdown.helper"];
-        AutomationProperties.SetName(ScheduleStartPicker, _text["schedule.start.label"]);
-        AutomationProperties.SetName(ScheduleStopPicker, _text["schedule.stop.label"]);
-        AutomationProperties.SetName(ShutdownToggle, _text["schedule.shutdown.label"]);
+        SettingsScheduleStartLabel.Text = _text["schedule.start"];
+        SettingsScheduleStartHelper.Text = _text["schedule.start.empty"];
+        SettingsScheduleStopLabel.Text = _text["schedule.stop"];
+        SettingsScheduleStopHelper.Text = _text["schedule.stop.body"];
+        SettingsShutdownLabel.Text = _text["shutdown.label"];
+        SettingsShutdownHelper.Text = _text["shutdown.body"];
+        AutomationProperties.SetName(ScheduleStartPicker, _text["schedule.start"]);
+        AutomationProperties.SetName(ScheduleStopPicker, _text["schedule.stop"]);
+        AutomationProperties.SetName(ShutdownToggle, _text["shutdown.label"]);
         AutomationProperties.SetLabeledBy(ScheduleStartPicker, SettingsScheduleStartLabel);
         AutomationProperties.SetLabeledBy(ScheduleStopPicker, SettingsScheduleStopLabel);
         AutomationProperties.SetLabeledBy(ShutdownToggle, SettingsShutdownLabel);
@@ -5014,9 +5014,9 @@ public sealed partial class ShellView : UserControl
         var now = DateTimeOffset.Now.TimeOfDay;
         var start = Downseed.Core.Schedule.TryRead(_saved.ScheduleStart, out var s) && s <= now;
         var stop = Downseed.Core.Schedule.TryRead(_saved.ScheduleStop, out var t) && t <= now;
-        ScheduleStartTomorrow.Text = start ? string.Format(_text["schedule.tomorrow"], _saved.ScheduleStart) : "";
+        ScheduleStartTomorrow.Text = start ? string.Format(_text["schedule.next.tomorrow"], _saved.ScheduleStart) : "";
         ScheduleStartTomorrow.Visibility = start ? Visibility.Visible : Visibility.Collapsed;
-        ScheduleStopTomorrow.Text = stop ? string.Format(_text["schedule.tomorrow.stop"], _saved.ScheduleStop) : "";
+        ScheduleStopTomorrow.Text = stop ? string.Format(_text["schedule.stop.tomorrow"], _saved.ScheduleStop) : "";
         ScheduleStopTomorrow.Visibility = stop ? Visibility.Visible : Visibility.Collapsed;
     }
 
