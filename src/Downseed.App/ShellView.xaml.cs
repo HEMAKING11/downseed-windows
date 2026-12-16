@@ -1615,6 +1615,8 @@ public sealed partial class ShellView : UserControl
                 SearchBox.Focus(FocusState.Programmatic);
                 SearchBox.SelectAll();
             };
+            // A category chip is a way into the same screen the navigation opens: one press, the same page.
+            _searchView.CategoryRequested += async (_, dest) => await OpenBrowseAsync(UrlOf(dest));
             SearchPage.Children.Clear();
             SearchPage.Children.Add(_searchView);
         }

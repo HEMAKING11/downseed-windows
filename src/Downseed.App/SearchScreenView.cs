@@ -37,6 +37,9 @@ public sealed class SearchScreenView : UserControl
     private readonly Grid _cards = new() { RowSpacing = 14, ColumnSpacing = 12 };
     private readonly ScrollViewer _scroll = new();
     private readonly Button _more = new() { Visibility = Visibility.Collapsed };
+    // The words already searched, or the three ways in when there are none. Chips, because a search that starts from
+    // a press is one tap, and retyping a word the app already knows is work it can do instead.
+    private readonly StackPanel _chips = new() { Orientation = Orientation.Horizontal, Spacing = 8, Visibility = Visibility.Collapsed };
 
     /// <summary>Raised when a card is opened: the shell scans the title's own page the way a pasted link does.</summary>
     public event EventHandler<SearchHitRow>? CardOpened;
@@ -46,6 +49,9 @@ public sealed class SearchScreenView : UserControl
 
     /// <summary>Raised when the person wants to change the query: the shell puts the caret back in the field.</summary>
     public event EventHandler? SearchAgainRequested;
+
+    /// <summary>Raised when a category chip is pressed: the shell opens that destination.</summary>
+    public event EventHandler<string>? CategoryRequested;
 
     public SearchScreenView(SearchPane pane, Text text)
     {
@@ -98,6 +104,7 @@ public sealed class SearchScreenView : UserControl
         _again.HorizontalAlignment = HorizontalAlignment.Left;
         _again.Margin = new Thickness(0, 4, 0, 0);
         head.Children.Add(_again);
+        head.Children.Add(_chips);
         root.Children.Add(head);
 
         _tabs.Visibility = Visibility.Collapsed;
@@ -194,6 +201,8 @@ public sealed class SearchScreenView : UserControl
             index++;
         }
 
+        PaintChips();
+
         _more.Visibility = _pane.HasMore ? Visibility.Visible : Visibility.Collapsed;
 
         // While a new word is being searched, what is on the screen is the answer to the old one: it stays, at 60% and
@@ -221,6 +230,51 @@ public sealed class SearchScreenView : UserControl
                 Grid.SetColumn(skeleton, i);
                 _cards.Children.Add(skeleton);
             }
+        }
+    }
+
+    /// <summary>
+    /// The chips under the field: the last three words searched, or the three ways in when nothing has been searched
+    /// yet. They are painted from the pane's own history, which is written when a search starts - a half-typed word
+    /// never reaches it.
+    /// </summary>
+    private void PaintChips()
+    {
+        _chips.Children.Clear();
+        var show = _pane.Query.Length == 0 && _pane.Phase != SearchPhase.Searching;
+        _chips.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        if (!show) return;
+
+        if (_pane.History.Count > 0)
+        {
+            var label = new TextBlock
+            {
+                Text = _text["search.recent"],
+                FontSize = 14,
+                VerticalAlignment = VerticalAlignment.Center,
+                Foreground = (Brush)Application.Current.Resources["TextMuted"],
+            };
+            AutomationProperties.SetName(label, _text["search.recent"]);
+            _chips.Children.Add(label);
+            foreach (var word in _pane.History)
+            {
+                var said = word;
+                var chip = new Button { Content = said, Height = 32, CornerRadius = new CornerRadius(16), Padding = new Thickness(12, 0, 12, 0) };
+                AutomationProperties.SetName(chip, said);
+                chip.Click += (_, _) => _ = _pane.SearchAsync(said);
+                _chips.Children.Add(chip);
+            }
+            return;
+        }
+
+        // Nothing searched yet: the three places a person can start from, which is more use than an empty line.
+        foreach (var (key, dest) in new[] { ("nav.films", "films"), ("nav.series", "series"), ("nav.categories", "home") })
+        {
+            var chip = new Button { Content = _text[key], Height = 32, CornerRadius = new CornerRadius(16), Padding = new Thickness(12, 0, 12, 0) };
+            AutomationProperties.SetName(chip, _text[key]);
+            var target = dest;
+            chip.Click += (_, _) => CategoryRequested?.Invoke(this, target);
+            _chips.Children.Add(chip);
         }
     }
 

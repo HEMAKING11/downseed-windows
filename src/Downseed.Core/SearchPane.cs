@@ -66,6 +66,25 @@ public sealed class SearchPane : INotifyPropertyChanged
 
     public SearchPane(ISiteWorkflow workflow) => _workflow = workflow;
 
+    /// <summary>
+    /// The last words searched, newest first, three at most. Written when a search starts - not on every keystroke,
+    /// which would fill it with the half-typed versions of one word - and a repeat moves the word up instead of
+    /// adding it twice.
+    /// </summary>
+    public IReadOnlyList<string> History => _history;
+
+    private readonly List<string> _history = new();
+
+    /// <summary>Three at most, and never the same word twice.</summary>
+    public const int HistoryLimit = 3;
+
+    private void Remember(string word)
+    {
+        _history.RemoveAll(w => string.Equals(w, word, StringComparison.OrdinalIgnoreCase));
+        _history.Insert(0, word);
+        while (_history.Count > HistoryLimit) _history.RemoveAt(_history.Count - 1);
+    }
+
     /// <summary>The word the results on screen came from. Empty before the first search.</summary>
     public string Query { get; private set; } = "";
 
@@ -109,6 +128,7 @@ public sealed class SearchPane : INotifyPropertyChanged
 
         var gen = Next();
         var token = _cts!.Token;
+        Remember(text);
         Query = text;
         Busy = true;
         Phase = SearchPhase.Searching;

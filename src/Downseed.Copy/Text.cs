@@ -207,6 +207,7 @@ public sealed partial class Text
         "search.searching" => "بندوّر على «{0}» في الموقع.",
         "search.failed" => "البحث مش راجع نتيجة دلوقتي. جرّب تاني.",
         "search.title" => "البحث",
+        "search.recent" => "آخر بحث",
         // Written for the empty result and the count, and flagged to Hema as mine rather than his: the words are his
         // lane and these are the two places a search screen has to speak.
         "search.results" => "نتايج البحث عن «{0}»",
@@ -686,6 +687,7 @@ public sealed partial class Text
         "search.searching" => "Looking for «{0}» on the site.",
         "search.failed" => "The search is not answering right now. Try again.",
         "search.title" => "Search",
+        "search.recent" => "Recent searches",
         "search.results" => "Results for «{0}»",
         "search.count.one" => "one result",
         "search.count.two" => "two results",
