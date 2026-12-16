@@ -706,75 +706,42 @@ jobs:
           Write-Host ("chips film: {0} bytes, {1}" -f (Get-Item $mp4).Length, $probe)
 
       - name: Scroll frame timing on the downloads list
-        # The number the premium layer has to leave alone: sixty rows, three seconds of scrolling, the frame times that
-        # came out. Taken before and after the same change on the same runner, which is the only comparison worth
-        # anything on a hosted machine.
+        # The number the premium layer has to leave alone, and the question the row work cannot answer: is the list
+        # virtualising? Sixty, a hundred and twenty and four hundred rows, the same scroll each time, with the count of
+        # rows that actually exist as elements in the same report. A virtualising list keeps that count near the
+        # viewport; a list that keeps every row grows with the collection, and the user's own list is 146 rows.
         continue-on-error: true
         shell: pwsh
         run: |
-          $dir = Join-Path $env:GITHUB_WORKSPACE 'shots\scrollperf'
-          New-Item -ItemType Directory -Force -Path $dir | Out-Null
-          $env:DOWNSEED_DIAG = $dir
           $exe = (Resolve-Path publish\Downseed.exe).Path
-          $p = Start-Process -FilePath $exe -ArgumentList @('--scroll-perf', $dir, '--lang', 'ar') -PassThru
-          if (-not $p.WaitForExit(180000)) { $p.Kill(); Write-Host 'the scroll measurement was killed at 180s' }
-          $report = Join-Path $dir 'scroll-perf.txt'
-          if (Test-Path $report) { Get-Content $report | Write-Host } else { Write-Host 'scroll perf: no report written' }
-          # The same list, the same scroll, with the row template stripped to one line. The gap between the two runs is
-          # what the template costs per row per frame - the number that decides how much room a motion recipe has.
-          $bare = Join-Path $env:GITHUB_WORKSPACE 'shots\scrollperf-bare'
-          New-Item -ItemType Directory -Force -Path $bare | Out-Null
-          $env:DOWNSEED_DIAG = $bare
-          $p2 = Start-Process -FilePath $exe -ArgumentList @('--scroll-perf-bare', $bare, '--lang', 'ar') -PassThru
-          if (-not $p2.WaitForExit(180000)) { $p2.Kill(); Write-Host 'the bare-template measurement was killed at 180s' }
-          $report2 = Join-Path $bare 'scroll-perf.txt'
-          if (Test-Path $report2) { Get-Content $report2 | Write-Host } else { Write-Host 'scroll perf bare: no report written' }
-          # The same bare list with a fifth of the rows. If the frame rate does not move, the cost is the compositor on a
-          # runner with no GPU; if it jumps, the cost is per row - realization and layout - and that is where the work is.
-          $short = Join-Path $env:GITHUB_WORKSPACE 'shots\scrollperf-short'
-          New-Item -ItemType Directory -Force -Path $short | Out-Null
-          $env:DOWNSEED_DIAG = $short
-          $p3 = Start-Process -FilePath $exe -ArgumentList @('--scroll-perf-bare', $short, '--lang', 'ar', '--scroll-rows', '20') -PassThru
-          if (-not $p3.WaitForExit(180000)) { $p3.Kill(); Write-Host 'the short-list measurement was killed at 180s' }
-          $report3 = Join-Path $short 'scroll-perf.txt'
-          if (Test-Path $report3) { Get-Content $report3 | Write-Host } else { Write-Host 'scroll perf short: no report written' }
-          # Four hundred rows, the full template. Twenty, a hundred and forty-six and four hundred in one job: if the
-          # processor time per frame does not move across those three, there is no per-row cost to find.
-          $long = Join-Path $env:GITHUB_WORKSPACE 'shots\scrollperf-long'
-          New-Item -ItemType Directory -Force -Path $long | Out-Null
-          $env:DOWNSEED_DIAG = $long
-          $p4 = Start-Process -FilePath $exe -ArgumentList @('--scroll-perf', $long, '--lang', 'ar', '--scroll-rows', '400') -PassThru
-          if (-not $p4.WaitForExit(180000)) { $p4.Kill(); Write-Host 'the long-list measurement was killed at 180s' }
-          $report4 = Join-Path $long 'scroll-perf.txt'
-          if (Test-Path $report4) { Get-Content $report4 | Write-Host } else { Write-Host 'scroll perf long: no report written' }
-
-      - name: The same scroll with the per-row words pass off
-        # The one experiment that decides where the scroll time goes. Same list, same scroll, same runner; the only
-        # difference is that PaintRowWords returns before it walks anything. If this report is faster, the cost is the
-        # three walks over each row's element tree on every paint and the fix is to keep the references instead of
-        # looking them up. If it is the same, the cost is the list's own layout and the walks are innocent.
-        continue-on-error: true
-        shell: pwsh
-        run: |
-          $dir = Join-Path $env:GITHUB_WORKSPACE 'shots\scrollperf-nopaint'
-          New-Item -ItemType Directory -Force -Path $dir | Out-Null
-          $env:DOWNSEED_DIAG = $dir
-          $exe = (Resolve-Path publish\Downseed.exe).Path
-          $p = Start-Process -FilePath $exe -ArgumentList @('--scroll-perf-nopaint', $dir, '--lang', 'ar') -PassThru
-          if (-not $p.WaitForExit(180000)) { $p.Kill(); Write-Host 'the no-paint measurement was killed at 180s' }
-          $report = Join-Path $dir 'scroll-perf.txt'
-          if (Test-Path $report) { Get-Content $report | Write-Host } else { Write-Host 'scroll perf nopaint: no report written' }
+          foreach ($rows in @(60, 120, 400)) {
+            $dir = Join-Path $env:GITHUB_WORKSPACE ("shots\scrollperf-" + $rows)
+            New-Item -ItemType Directory -Force -Path $dir | Out-Null
+            $env:DOWNSEED_DIAG = $dir
+            $p = Start-Process -FilePath $exe -ArgumentList @('--scroll-perf', $dir, '--lang', 'ar', '--scroll-rows', "$rows") -PassThru
+            if (-not $p.WaitForExit(180000)) { $p.Kill(); Write-Host ("the {0}-row measurement was killed at 180s" -f $rows) }
+            $report = Join-Path $dir 'scroll-perf.txt'
+            Write-Host ("--- {0} rows ---" -f $rows)
+            if (Test-Path $report) { Get-Content $report | Write-Host } else { Write-Host ("scroll perf {0}: no report written" -f $rows) }
+          }
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: scroll-perf
           path: |
-            shots/scrollperf/scroll-perf.txt
-            shots/scrollperf-bare/scroll-perf.txt
-            shots/scrollperf-short/scroll-perf.txt
-            shots/scrollperf-long/scroll-perf.txt
-            shots/scrollperf-nopaint/scroll-perf.txt
+            shots/scrollperf-60/scroll-perf.txt
+            shots/scrollperf-120/scroll-perf.txt
+            shots/scrollperf-400/scroll-perf.txt
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: scroll-perf
+          path: |
+            shots/scrollperf-60/scroll-perf.txt
+            shots/scrollperf-120/scroll-perf.txt
+            shots/scrollperf-400/scroll-perf.txt
 
       - name: The grouped downloads list, as a proposal
         if: ${{ inputs.mode != 'perf' }}

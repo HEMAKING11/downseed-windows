@@ -6104,6 +6104,11 @@ public sealed partial class ShellView : UserControl
         // the display's refresh interval, and it reads the same 16.42 ms for twenty rows and for a hundred and forty-six.
         // What the work costs is the process's own processor time across the same scroll, which includes the UI thread's
         // layout and the render thread's rasterisation. Both are reported, because they answer different questions.
+        // How many of the list's rows actually exist as elements. A virtualising list keeps this near the viewport
+        // whatever the collection holds; a list that keeps them all grows with the collection, and the user's own
+        // list is a hundred and forty-six rows long.
+        var realizedBefore = RealizedRows().Count();
+        var realizedPeak = realizedBefore;
         var me = System.Diagnostics.Process.GetCurrentProcess();
         var cpuBefore = me.TotalProcessorTime;
         var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -6111,6 +6116,7 @@ public sealed partial class ShellView : UserControl
         {
             scroll.ChangeView(null, step * i, null, true);
             await Task.Delay(33);
+            realizedPeak = Math.Max(realizedPeak, RealizedRows().Count());
         }
         Microsoft.UI.Xaml.Media.CompositionTarget.Rendering -= OnRendering;
         clock.Stop();
@@ -6133,6 +6139,7 @@ public sealed partial class ShellView : UserControl
              + " fps=" + Math.Round(1000.0 / (total / stamps.Count), 1));
         Note("median=" + Math.Round(At(0.5), 2) + "ms p95=" + Math.Round(At(0.95), 2) + "ms worst=" + Math.Round(stamps[^1], 2) + "ms");
         Note("frames over 16.7ms=" + stamps.Count(v => v > 16.7) + " over 33ms=" + stamps.Count(v => v > 33.3));
+        Note("realized before=" + realizedBefore + " peak=" + realizedPeak + " of rows=" + _rows.Count);
     }
 
     private static ScrollViewer? FindScroll(DependencyObject root)
