@@ -2510,6 +2510,12 @@ public sealed partial class ShellView : UserControl
         // The first row this batch puts in the list, so the view can be taken to it: on a machine that has
         // downloaded before, the new rows land under a long history and the press looks like it did nothing.
         var firstNewRow = _rows.Count;
+        // Free space is asked once for the whole batch, and only to warn: a batch that will not fit says so and
+        // starts anyway, because a wrong figure from a network drive must not stop a download that would have
+        // worked and a person may be about to free the space themselves.
+        var plannedBytes = picks.Sum(p => p.Link?.SizeBytes ?? 0);
+        var freeBytes = FreeBytes(_settings.Folder);
+        var spaceLow = SpaceCheck.Verdict(plannedBytes, freeBytes ?? -1) == SpaceVerdict.Low;
         // One guard for the batch, not one per episode: the site's refusal is about this client, and paying for it
         // once per episode is how eight episodes became sixty-eight page requests.
         var guard = new Downseed.Site.BatchGuard();
@@ -2612,9 +2618,10 @@ public sealed partial class ShellView : UserControl
         // that used to stand here also carried the picker's title over a failure sentence, which read as a
         // question when there was none.
         var skipped = _batchSkipped;
-        if (skipped.Count > 0 || dropped.Count > 0 || notQueued.Count > 0)
+        if (skipped.Count > 0 || dropped.Count > 0 || notQueued.Count > 0 || spaceLow)
         {
             var sentences = new List<string>();
+            if (spaceLow) sentences.Add(string.Format(_text["space.low"], Fmt.Size(freeBytes ?? 0, _text.Language), Fmt.Size(plannedBytes, _text.Language)));
             if (skipped.Count > 0) sentences.Add(string.Format(_text["series.skipped"], string.Join(_text["list.separator"], skipped)));
             if (dropped.Count > 0) sentences.Add(string.Format(_text["series.dropped"], string.Join(_text["list.separator"], dropped)));
             if (notQueued.Count > 0) sentences.Add(string.Format(_text["series.notQueued"], string.Join(_text["list.separator"], notQueued)));
@@ -2761,6 +2768,18 @@ public sealed partial class ShellView : UserControl
         var qualityItems = new List<string>();
         var settingQuality = false;
         var chosenQuality = "";
+
+        // What the season already holds, as one number: the per-row marks are only useful if a person can see,
+        // before ticking anything, that eleven of thirteen are already on the disk. Declared here because the
+        // season filler writes it, and added to the dialog further down.
+        var haveLine = new TextBlock
+        {
+            FontSize = 12,
+            TextWrapping = TextWrapping.Wrap,
+            Foreground = (Brush)Application.Current.Resources["TextSecondary"],
+            Visibility = Visibility.Collapsed,
+        };
+        AutomationProperties.SetLiveSetting(haveLine, AutomationLiveSetting.Polite);
         var qualityTouched = false;
 
         ContentDialog? dialog = null;
@@ -3060,12 +3079,16 @@ public sealed partial class ShellView : UserControl
 
         footerButton.Click += (_, _) => SetAll(ticked.Count < rows.Count(r => r.Box.IsEnabled));
 
-        void Fill(IReadOnlyList<EpisodeInfo> episodes, string emptyKey = "series.noEpisodes")
+        void Fill(IReadOnlyList<EpisodeInfo> episodes, string emptyKey = "series.noEpisodes", int seasonNumber = 0)
         {
             panel.Children.Clear();
             rows.Clear();
             ticked.Clear();
             all = episodes.ToList();
+            var counted = SeasonHave.Count(all.Select(e => e.Number), _engine.CompletedFiles, series.Title, seasonNumber);
+            haveLine.Text = counted.Total > 0 ? string.Format(_text["season.have"], counted.Have, counted.Total) : "";
+            haveLine.Visibility = counted.Total > 0 ? Visibility.Visible : Visibility.Collapsed;
+            Say(haveLine);
             if (episodes.Count == 0)
             {
                 panel.Children.Add(new TextBlock { Text = _text[emptyKey], FontSize = 16, TextWrapping = TextWrapping.Wrap });
@@ -3206,7 +3229,7 @@ public sealed partial class ShellView : UserControl
                 panel.Opacity = 1;
                 if (loaded.Ok || loaded.Load == SeasonLoad.Empty)
                 {
-                    Fill(loaded.Episodes);
+                    Fill(loaded.Episodes, seasonNumber: current.Number);
                     // Fill rebuilt the list and took the focused checkbox with it; without this the
                     // keyboard user is left with focus nowhere.
                     var first = rows.FirstOrDefault(r => r.Box.IsEnabled);
@@ -3232,6 +3255,7 @@ public sealed partial class ShellView : UserControl
             content.Children.Add(new TextBlock { Text = _text["series.namedOnly"], FontSize = 16, TextWrapping = TextWrapping.Wrap, Foreground = (Brush)Application.Current.Resources["TextSecondary"] });
         }
         content.Children.Add(seasonRow);
+        content.Children.Add(haveLine);
         content.Children.Add(qualityBox);
         content.Children.Add(new ScrollViewer { Content = panel, MaxHeight = 320, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
         content.Children.Add(footerButton);
