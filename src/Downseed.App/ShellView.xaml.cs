@@ -139,6 +139,10 @@ public sealed partial class ShellView : UserControl
             ClipSidebar();
         };
         SidebarPanel.SizeChanged += (_, _) => ClipSidebar();
+        // The page's own width, once it is measured. The window's width at construction is not the page's - the still of
+        // 76908b1 measured columnW=520 at both 1366 and 1028, which is the number this computed from a Root that had
+        // not been laid out yet.
+        SettingsPage.SizeChanged += (_, e) => SizeSettingsColumnFromPage(e.NewSize.Width);
         HookWindowMinimum();
         // Every launch opens on a size that fits the screen it is on, not on a number written into the code.
         Root.Loaded += (_, _) => SizeWindow();
@@ -3842,10 +3846,12 @@ public sealed partial class ShellView : UserControl
     /// width is set here, from the page's own width, so the cap is a cap and the edge is the edge.
     /// </summary>
     private void SizeSettingsColumn(double windowWidth)
+        => SizeSettingsColumnFromPage(windowWidth - Downseed.Core.RowColumns.Sidebar);
+
+    private void SizeSettingsColumnFromPage(double pageWidth)
     {
-        if (SettingsPage is null) return;
-        var page = windowWidth - Downseed.Core.RowColumns.Sidebar;
-        var width = Math.Min(720, Math.Max(320, page - 48));
+        if (SettingsColumn is null || pageWidth <= 0) return;
+        var width = Math.Min(720, Math.Max(320, pageWidth - 48));
         if (Math.Abs(SettingsColumn.Width - width) > 0.5) SettingsColumn.Width = width;
     }
 
