@@ -596,14 +596,23 @@ public sealed partial class ShellView : UserControl
             // Said once per row, and only when the window is not in front: a notification for something a person is
             // already looking at is noise. The body is the row's own sentence from the catalogue, not a second wording
             // of the same event.
-            // The toast's own template, not the row's sentence: a row sentence is written for a whole line at a known
-            // width and ends with the folder, which is the least useful thing in a notification Windows truncates.
+            // One notification for a burst, not one per file: a queue that finishes four files in the same second must
+            // not send four toasts. The toast's own template, not the row's sentence - a row sentence is written for a
+            // whole line at a known width and ends with the folder, which is the least useful thing in a notification
+            // Windows truncates.
             var vm = _rows.FirstOrDefault(r => r.Id == row.Id);
             if (vm is not null)
             {
-                var body = string.Format(_text["toast.done.one"], vm.Title,
-                    row.TotalBytes > 0 ? Downseed.Copy.Fmt.Size(row.TotalBytes, _text.Language) : "");
-                Notifier.Show(_text["toast.done.title"], body);
+                if (_doneBurst.Add(new Downseed.Core.DoneItem(vm.Title, row.TotalBytes), DateTimeOffset.UtcNow))
+                {
+                    if (_doneBurstTimer is null)
+                    {
+                        _doneBurstTimer = new DispatcherTimer { Interval = Downseed.Core.DoneBurst.Window };
+                        _doneBurstTimer.Tick += (_, _) => FlushDoneBurst();
+                    }
+                    _doneBurstTimer.Stop();
+                    _doneBurstTimer.Start();
+                }
             }
         }
         if (row.State is DownloadState.Done or DownloadState.Failed or DownloadState.Canceled) QueuePaint(force: true);
@@ -5018,6 +5027,33 @@ public sealed partial class ShellView : UserControl
 
     /// <summary>Which save the line on screen belongs to, so a later one does not get cleared by an earlier one's clock.</summary>
     private int _savedNoteGen;
+
+    private readonly Downseed.Core.DoneBurst _doneBurst = new();
+    private DispatcherTimer? _doneBurstTimer;
+
+    /// <summary>
+    /// The burst, said once. One finished file names itself and its size; two say «خلص تحميلين»; three to ten say the
+    /// count with the plural the catalogue gives; eleven and up take the many form. The body for more than one is the
+    /// total, because a list of names is a wall in a notification.
+    /// </summary>
+    private void FlushDoneBurst()
+    {
+        _doneBurstTimer?.Stop();
+        if (!_doneBurst.IsOpen) return;
+        var items = _doneBurst.Take();
+        var total = Downseed.Copy.Fmt.Size(_doneBurst.TotalBytesFor(items), _text.Language);
+        if (items.Count == 1)
+        {
+            var size = items[0].Bytes > 0 ? Downseed.Copy.Fmt.Size(items[0].Bytes, _text.Language) : "";
+            Notifier.Show(_text["toast.done.title"], string.Format(_text["toast.done.one"], items[0].Title, size));
+            return;
+        }
+        var n = items.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var title = items.Count == 2 ? _text["toast.done.two"]
+            : items.Count <= 10 ? string.Format(_text["toast.done.few"], n)
+            : string.Format(_text["toast.done.many"], n);
+        Notifier.Show(title, string.Format(_text["toast.done.total"], total));
+    }
 
     /// <summary>Rows already announced, so a repaint does not say the same thing twice.</summary>
     private readonly HashSet<string> _notified = new();
