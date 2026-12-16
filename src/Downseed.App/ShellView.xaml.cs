@@ -1062,6 +1062,10 @@ public sealed partial class ShellView : UserControl
     private void ApplyLanguage()
     {
         var arabic = _text.IsArabic;
+        // The switch path says when it ran and in which language. The spinner's buttons are named from the catalogue at
+        // the end of this method, so a log where the two disagree is a log that can be ordered against this line
+        // instead of guessed at: naming twice in one millisecond with two different states is the whole question.
+        Diag.Log("language: applying " + _text.Language + " (naming the spinner from here)");
         Root.FlowDirection = arabic ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
 
         SidebarTagline.Text = _text["sidebar.tagline"];

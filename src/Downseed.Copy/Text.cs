@@ -217,7 +217,7 @@ public sealed partial class Text
     {
         "app.name" => "Downseed",
         "nav.downloads" => "التحميلات",
-        "space.low" => "المساحة على القرص أقل من حجم اللي هيتنزّل ({0} فاضي، والمطلوب {1}). التحميل مش هيتوقف، بس ممكن يقف في النص.",
+        "space.low" => "المساحة مش كفاية: {0} فاضي والمطلوب {1}. التحميل مكمّل، وممكن يقف في النص.",
         "season.have" => "عندك {0} من {1}",
         "browse.title" => "أفلام",
         // The site-down state, and the sentence that keeps it from being a wall. Mine, not Hema's, and flagged to him.
@@ -769,7 +769,7 @@ public sealed partial class Text
     {
         "app.name" => "Downseed",
         "nav.downloads" => "Downloads",
-        "space.low" => "Free space is smaller than what this will download ({0} free, {1} needed). Nothing is blocked, but it may stop halfway.",
+        "space.low" => "Not enough space: {0} free, {1} needed. The download continues, but it may stop partway.",
         "season.have" => "You have {0} of {1}",
         "browse.title" => "Films",
         "browse.offline.title" => "The site is not answering",
