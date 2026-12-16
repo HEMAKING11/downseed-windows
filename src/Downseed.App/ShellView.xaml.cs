@@ -3858,7 +3858,9 @@ public sealed partial class ShellView : UserControl
         Diag.Log("settings column asked: page=" + Math.Round(pageWidth));
         if (SettingsColumn is null || pageWidth <= 0) return;
         var width = Math.Min(720, Math.Max(320, pageWidth - 48));
-        if (Math.Abs(SettingsColumn.Width - width) > 0.5)
+        // NaN is the "no width set" value, and every comparison with it is false - which is why the column stayed at
+        // its content width through three attempts: the guard said "already right" about a number that was never set.
+        if (double.IsNaN(SettingsColumn.Width) || Math.Abs(SettingsColumn.Width - width) > 0.5)
         {
             SettingsColumn.Width = width;
             Diag.Log("settings column: page=" + Math.Round(pageWidth) + " width=" + width
