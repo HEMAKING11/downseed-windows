@@ -367,7 +367,6 @@ public sealed partial class Text
         "press.alreadyPaused" => "التحميل ده متوقف من عندك. اضغط «كمّل» لما تحب تكمّل.",
         "press.noSpace" => "مفيش مساحة كفاية على الجهاز: الملف محتاج {0} والفاضي {1}.",
         "press.oldFolder" => "التحميل ده بيكمّل في المجلد اللي بدأ فيه، مش في المجلد الجديد.",
-        "press.retargetUnavailable" => "النسخة دي مش بتنقل تحميل بدأ في مجلد لمجلد تاني. تقدر تكمّله في المجلد القديم، أو تلغيه وتحمّله تاني في المجلد الجديد.",
         "quality.other" => "جودة تانية للحلقة دي",
         "quality.queued" => "اتضاف تحميل جديد بجودة {0}.",
         // MAIN'S WORDING, NOT HEMA'S: on the copy list for him to replace. The flow is built; the sentence may change.
@@ -598,6 +597,8 @@ public sealed partial class Text
         "reason.host_asked_long" => "السيرفر بيطلب استنى {wait}، وده أطول من اللي بنستنى. افتحه في المتصفح أو جرّب بعدين.",
         "reason.range_restart_cost" => "مش هينفع يكمّل من مكانه. البدء من الأول معناه تحميل {have} تاني. جرّب تاني.",
         "reason.retarget_folder_unusable" => "مقدرناش نستخدم المجلد {folder}: مش بنقدر ننشئه أو نكتب فيه؛ التحميل زي ما هو",
+        "reason.retarget_not_allowed" => "التغيير متاح بس لتحميل متوقف مجلده مش صالح، واللي ما نزّلش حاجة.",
+        "reason.retarget_not_saved" => "مقدرناش نحفظ قائمة التحميلات، فالمجلد ما اتغيرش.",
         _ => key,
     };
 
@@ -903,7 +904,6 @@ public sealed partial class Text
         "press.alreadyPaused" => "This download is paused by you. Press resume when you want it to continue.",
         "press.noSpace" => "There is not enough space on this machine: the file needs {0} and {1} is free.",
         "press.oldFolder" => "This download continues in the folder it started in, not the new one.",
-        "press.retargetUnavailable" => "This build cannot move a started download to another folder. Let it finish in the old folder, or cancel it and start it again in the new one.",
         "quality.other" => "Another quality for this episode",
         "quality.queued" => "A new download was added at {0}.",
         // MAIN'S WORDING, NOT HEMA'S: on the copy list for him to replace.

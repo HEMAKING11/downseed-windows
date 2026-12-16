@@ -4286,6 +4286,28 @@ public sealed partial class ShellView : UserControl
         Diag.Log("press: the row never appeared in the list");
     }
 
+    /// <summary>
+    /// Moves a row the engine blocked on its own folder into the folder the person asked for, and says what the engine
+    /// answered. The engine's RetargetAsync has been there all along; the window refused instead, with a sentence that
+    /// said the build could not move a started download - so the documented fallback never happened and the only way out
+    /// of a row blocked on its folder was to delete it and paste the link again.
+    /// </summary>
+    private async Task<DownloadRow?> RetargetAndSayAsync(DownloadRow row, string folder)
+    {
+        var moved = await _engine.RetargetAsync(row.Id, folder);
+        Diag.Log("press: retarget ok=" + moved.Ok + " code=" + moved.Code + " bytes=" + row.BytesDone);
+        var after = _engine.Get(row.Id) ?? row;
+        if (!moved.Ok)
+        {
+            // The engine's code, in the catalogue's words. Every code it can answer with has a sentence in both
+            // languages, and a code it grows later still says something true rather than nothing.
+            BatchNote.Text = _text.Reason(moved.Code, moved.ReasonArabic);
+            BatchNote.Visibility = Visibility.Visible;
+            Say(BatchNote);
+        }
+        return after;
+    }
+
     private async Task<DownloadRow?> EnqueueAsync(DownloadRequest request)
     {
         var wanted = string.IsNullOrWhiteSpace(request.Folder) ? _settings.Folder : request.Folder;
@@ -4326,14 +4348,7 @@ public sealed partial class ShellView : UserControl
                     BringIntoViewSoon(existing.Id);
                     return existing;
                 }
-                if (early == PressOutcome.Retarget)
-                {
-                    Diag.Log("press: retarget wanted, engine has no retarget call in this build; row left untouched");
-                    BatchNote.Text = _text["press.retargetUnavailable"];
-                    BatchNote.Visibility = Visibility.Visible;
-                    Say(BatchNote);
-                    return existing;
-                }
+                if (early == PressOutcome.Retarget) return await RetargetAndSayAsync(existing, wanted);
                 if (early == PressOutcome.KeepOldFolder)
                 {
                     Diag.Log("press: bytes exist in the row's own folder; keeping it. bytes=" + existing.BytesDone);
@@ -4394,17 +4409,7 @@ public sealed partial class ShellView : UserControl
             BatchNote.Visibility = Visibility.Visible;
             Say(BatchNote);
         }
-        if (outcome == PressOutcome.Retarget)
-        {
-            // The engine's retarget call is not in this build yet. The press asked for a different folder, so
-            // retrying in the old one would be doing something other than what was asked: the row is left exactly
-            // as it is and the line says why nothing happened.
-            Diag.Log("press: retarget wanted, engine has no retarget call in this build; row left untouched");
-            BatchNote.Text = _text["press.retargetUnavailable"];
-            BatchNote.Visibility = Visibility.Visible;
-            Say(BatchNote);
-            return row;
-        }
+        if (outcome == PressOutcome.Retarget) return await RetargetAndSayAsync(row, wanted);
         // Retry, never remove. The engine's restart clears the restore verdict, gives every budget back, keeps the
         // bytes already on disk and re-creates a folder that was blocked; removing the row instead would drop its
         // record - and with it the chunk state that is the only way those bytes are ever resumed - and leave the

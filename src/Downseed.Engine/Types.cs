@@ -427,6 +427,14 @@ public interface IDownloadEngine : IAsyncDisposable
     Task<RestartResult> RestartAsync(string id, bool keepBytes);
 
     /// <summary>
+    /// Move a row the engine blocked on its own folder into another one. The engine has done this since the row could
+    /// be blocked at all - AddAsync retargets the same row rather than creating a second - but the call was not on the
+    /// interface, so the window could not make it and refused the press instead with a sentence saying the build could
+    /// not move a download. That sentence was true only of the window.
+    /// </summary>
+    Task<RetargetResult> RetargetAsync(string id, string newFolder);
+
+    /// <summary>
     /// Pause everything a pause cannot hurt. A row running on a server that cannot resume is left alone, because
     /// pausing it throws its progress away; the first row left is named in the result. <paramref name="system"/>
     /// is the machine's own pause and takes every row, which come back as interrupted rather than as a pause.
