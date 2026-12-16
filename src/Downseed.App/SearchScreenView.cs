@@ -150,7 +150,15 @@ public sealed class SearchScreenView : UserControl
         var answered = _pane.Phase is SearchPhase.Results or SearchPhase.NoResults && _pane.Query.Length > 0;
         _heading.Text = _text["search.results"].Replace("{0}", _pane.Query);
         _heading.Visibility = answered && found > 0 ? Visibility.Visible : Visibility.Collapsed;
-        _count.Text = found switch { 1 => _text["search.count.one"], 2 => _text["search.count.two"], _ => _text["search.count.many"].Replace("{0}", found.ToString(System.Globalization.CultureInfo.InvariantCulture)) };
+        // Arabic counts three to ten with one word and eleven up with another; «5 نتيجة» reads as a count that was
+        // never said properly, and the frame showed it before this line existed.
+        _count.Text = found switch
+        {
+            1 => _text["search.count.one"],
+            2 => _text["search.count.two"],
+            >= 3 and <= 10 => _text["search.count.few"].Replace("{0}", found.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+            _ => _text["search.count.many"].Replace("{0}", found.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+        };
         _count.Visibility = answered && found > 0 ? Visibility.Visible : Visibility.Collapsed;
         AutomationProperties.SetName(_heading, _heading.Text);
         AutomationProperties.SetName(_count, _count.Text);
