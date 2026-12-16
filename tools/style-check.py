@@ -221,6 +221,18 @@ def check_row_pitch():
         fail(2, "ShellView.xaml", f"the row grid's floor is {value}px and its tokens compose to {composed}"
                                   f" (2 x line {int(line)} + 1 rule + {vertical} of padding)")
         return
+    # The second press's width is a token too, and the code has to read it by name: a value that exists only as a
+    # literal in a cell is a value no gate can see, which is how the row's height drifted from 45 to 49 unnoticed.
+    if "Downseed.Size.Row.SecondPress" not in app_text:
+        fail(2, "App.xaml", "the second press's width has no token, so a row with two presses is composed by hand")
+        return
+    shell_cs = open(os.path.join(XAML, "ShellView.xaml.cs"), encoding="utf-8").read()
+    if "Downseed.Size.Row.SecondPress" not in shell_cs or "+= SecondPressWidth" not in shell_cs:
+        fail(2, "ShellView.xaml.cs", "the second press's width is not composed from its token")
+        return
+    if "+=" in shell_cs and "value += 36" in shell_cs:
+        fail(2, "ShellView.xaml.cs", "the second press's width is written as a literal beside the token that names it")
+        return
     if composed != ROW_FLOOR:
         fail(2, "App.xaml", f"the row composes to {composed}px, and the approved one-line row is {ROW_FLOOR}")
 def check_columns():

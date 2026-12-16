@@ -4049,6 +4049,15 @@ public sealed partial class ShellView : UserControl
         }
     }
 
+    /// <summary>
+    /// The width a second press adds to the row's last column, from the token block rather than a number written here: a
+    /// row with two presses and a row with one are composed the same way, and style-check can see the token.
+    /// </summary>
+    private static double SecondPressWidth =>
+        Application.Current.Resources.TryGetValue("Downseed.Size.Row.SecondPress", out var width) && width is double value
+            ? value
+            : 0;
+
     private void ApplyRowLayout()
     {
         // The collapse is about the window a person has, not the list's own width: at a 1024 window the list is about
@@ -4065,7 +4074,7 @@ public sealed partial class ShellView : UserControl
                 // A finished row carries two presses in the last column and every other row carries one, so that one
                 // column is wider on that row and the title's star takes the difference. The alternative was a column
                 // wide enough for two on every row, which spends 32 pixels of every running row on nothing.
-                if (c == 8 && _rows[i].HasSecondaryAction) value += 36;
+                if (c == 8 && _rows[i].HasSecondaryAction) value += SecondPressWidth;
                 grid.ColumnDefinitions[c].Width = columns[c].Star
                     ? new GridLength(value, GridUnitType.Star)
                     : new GridLength(value);
