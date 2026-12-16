@@ -6059,6 +6059,33 @@ public sealed partial class ShellView : UserControl
             // The failed row's own height, because the change that made a row grow is a change to a number and a frame
             // alone cannot say whether it grew or was already that tall. The sentence block is measured with it: two
             // lines of text inside an 18px band was the defect, and one line of text in a 45px row is the old shape.
+            // The four kinds of row, measured against each other. The frame of b6b56f4 showed the progress bar at three
+            // different heights down the same list - the single row, the series header and the failed row - and a bar
+            // that moves because of what sits beside it is the same defect as a row whose height is set by its button.
+            {
+                var seen = 0;
+                foreach (var child in RowsList.ItemsPanelRoot?.Children ?? new List<UIElement>().AsReadOnly())
+                {
+                    if (seen++ >= 6) break;
+                    var kind = child.GetType().Name;
+                    if (child is not FrameworkElement container) continue;
+                    var bar = WalkTree(container).OfType<Grid>()
+                        .Where(g => g.Visibility == Visibility.Visible && Grid.GetColumn(g) == 4)
+                        .OrderByDescending(g => g.ActualHeight).FirstOrDefault();
+                    var grid = WalkTree(container).OfType<Grid>().FirstOrDefault(g => g.Name == "RowGrid");
+                    var bounds = bar is null ? default
+                        : bar.TransformToVisual(container).TransformBounds(new Windows.Foundation.Rect(0, 0, bar.ActualWidth, bar.ActualHeight));
+                    var anatomy = "row anatomy: kind=" + kind + " h=" + Math.Round(container.ActualHeight)
+                                  + " barTop=" + Math.Round(bounds.Y) + " barH=" + Math.Round(bounds.Height)
+                                  + " barW=" + Math.Round(bounds.Width)
+                                  + " pad=" + (grid is null ? "none" : grid.Padding.ToString())
+                                  + " containerPad=" + ((container as Control)?.Padding.ToString() ?? "-")
+                                  + " rowH=" + Math.Round(grid?.ActualHeight ?? 0);
+                    Diag.Log(anatomy);
+                    File.AppendAllText(notesPath, anatomy + Environment.NewLine);
+                }
+            }
+
             // Every failed row with a reason, not the first one: the seeded set now carries the longest instruction in
             // the catalogue beside a short one, and the question is which of them needs a second line.
             foreach (var vm in _rows)
