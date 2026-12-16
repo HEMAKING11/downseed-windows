@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'empty for the full build; engine-tests, soak, live, mem, shots, package, announce'
+        description: 'empty for the full build; engine-tests, soak, live, mem, shots, perf, perf-rows, package, announce'
         default: ''
       size:
         description: 'window size for a capture run, WxH - 1024x768 photographs the narrow layout'
