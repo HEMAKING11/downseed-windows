@@ -5928,6 +5928,31 @@ public sealed partial class ShellView : UserControl
             Diag.Log("shots: ctrlK shot failed " + ex.GetType().Name + ": " + ex.Message);
         }
 
+        // The search screen's own states, photographed rather than described: before a word is typed, after one has
+        // been searched, and the chips that carry that word forward when the field is empty again. The four states in
+        // the spec are only claims until a frame shows them.
+        try
+        {
+            await RunSearchAsync("");
+            await Task.Delay(700);
+            await CaptureAsync(Path.Combine(dir, "16-search-before-typing.png"));
+
+            await RunSearchAsync("clayface");
+            await Task.Delay(1500);
+            await CaptureAsync(Path.Combine(dir, "17-search-after-a-word.png"));
+
+            await RunSearchAsync("");
+            await Task.Delay(700);
+            File.AppendAllText(Path.Combine(dir, "shots-notes.txt"),
+                "search history chips=" + (_search?.History.Count ?? 0) + Environment.NewLine);
+            await CaptureAsync(Path.Combine(dir, "18-search-chips.png"));
+        }
+        catch (Exception ex)
+        {
+            File.AppendAllText(Path.Combine(dir, "shots-notes.txt"),
+                "search states failed " + ex.GetType().Name + Environment.NewLine);
+        }
+
         try
         {
             Host?.AppWindow.ResizeClient(new Windows.Graphics.SizeInt32(1366, 768));
