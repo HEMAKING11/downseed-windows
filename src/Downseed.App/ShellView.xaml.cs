@@ -3623,6 +3623,8 @@ public sealed partial class ShellView : UserControl
                 Content = new TextBlock { Text = question, FontSize = 15, TextWrapping = TextWrapping.Wrap, Foreground = (Brush)Application.Current.Resources["TextPrimary"] },
                 PrimaryButtonText = _text["common.yes"],
                 CloseButtonText = _text["common.no"],
+                // The safe answer is the default and the one that holds the focus: the destructive press has to be
+                // chosen, never arrived at by pressing Enter on a dialog that opened under the pointer.
                 DefaultButton = ContentDialogButton.Close,
             };
             return await dialog.ShowAsync() == ContentDialogResult.Primary;

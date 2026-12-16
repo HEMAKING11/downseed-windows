@@ -247,6 +247,36 @@ public class RowTitleTests
 
 /// <summary>What the row's one line says in each state. These used to assert a second field that nothing drew, so the
 /// suite was green on words nobody saw; every assertion here is now on the sentence the row paints.</summary>
+/// <summary>The row's menu: which entries a stopped row with bytes on the disk carries, and in what order.</summary>
+public class RowMenuTests
+{
+    private static DownloadRowVm Vm(DownloadState state, long bytes) => new(new DownloadRow
+    {
+        Id = "x", Title = "t", Quality = "1080p", State = state, SizeKnown = true, TotalBytes = 1000, BytesDone = bytes,
+        StatusKey = "paused", CanResume = true, CanRetry = true, CanCancel = true,
+    }, new Text(UiLanguage.Arabic));
+
+    [Fact]
+    public void A_stopped_row_with_bytes_offers_both_answers_and_the_destructive_one_is_not_last()
+    {
+        var menu = Vm(DownloadState.Paused, 500).MenuActions();
+        var actions = menu.Select(e => e.Action).ToList();
+        Assert.Contains("cancelkeep", actions);
+        Assert.Contains("cancelwipe", actions);
+        // The item that has always been last is still last: the press at the bottom of this menu is the same press.
+        Assert.Equal("delete", actions[^1]);
+        Assert.NotEqual("cancelwipe", actions[^1]);
+    }
+
+    [Fact]
+    public void A_stopped_row_with_no_bytes_does_not_offer_them_at_all()
+    {
+        var actions = Vm(DownloadState.Paused, 0).MenuActions().Select(e => e.Action).ToList();
+        Assert.DoesNotContain("cancelkeep", actions);
+        Assert.DoesNotContain("cancelwipe", actions);
+    }
+}
+
 public class RowSentenceTests
 {
     private static DownloadRowVm Vm(DownloadState state, long bytesDone) => new(new DownloadRow

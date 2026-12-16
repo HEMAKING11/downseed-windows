@@ -541,6 +541,9 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
                        && _row.State is DownloadState.Paused or DownloadState.Pausing or DownloadState.Failed;
         if (hasBytes)
         {
+            // The order is a rule, not a preference: the two answers sit above «مسح», so the item that has always been
+            // last is still last and a person who reaches the bottom of this menu by habit presses the same thing they
+            // pressed yesterday. The one that destroys bytes is never the last item, and it asks before it acts.
             entries.Add(new("cancelkeep", "row.cancelKeep", true, SeparatorBefore: true));
             entries.Add(new("cancelwipe", "row.cancelWipe", true));
         }

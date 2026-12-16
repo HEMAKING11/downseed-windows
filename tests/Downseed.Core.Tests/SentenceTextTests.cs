@@ -40,6 +40,24 @@ public sealed class SentenceTextTests
         }, new Text(UiLanguage.Arabic));
 
     [Fact]
+    public void A_row_with_a_countdown_draws_the_phrase_once_and_not_twice()
+    {
+        // The row is what a person reads, and the row is where the doubled word would have shown: the template said
+        // «بنحاول تاني بعد {countdown}» and the value it was handed already began with «بعد». A test that only read the
+        // templates would have passed on the catalogue and said nothing about the screen.
+        var row = new DownloadRowVm(new DownloadRow
+        {
+            Id = "r9", Title = "film.mp4", Quality = "1080p", State = DownloadState.Failed,
+            StatusKey = "failed", ReasonCode = "busy", ReasonArabic = "نص المحرك",
+            NoteValues = new Dictionary<string, string> { ["countdown"] = "17" },
+            SizeKnown = true, TotalBytes = 1000,
+        }, new Text(UiLanguage.Arabic));
+
+        Assert.Contains("بعد 17 ثانية", row.SentenceText);
+        Assert.DoesNotContain("بعد بعد", row.SentenceText);
+    }
+
+    [Fact]
     public void A_cancelled_row_with_no_bytes_does_not_print_an_empty_size()
     {
         // A cancelled row is restored without its note, and one cancelled before its first byte read
