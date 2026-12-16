@@ -10,6 +10,23 @@ internal static class Diag
     // and a run that wrote nothing and a run that wrote elsewhere look identical from the outside.
     public static string LogPath { get; } = ResolveLogPath();
 
+    /// <summary>
+    /// The log before this one goes a week after it stopped being written. Two capped files are the ceiling; a file
+    /// that nobody will read is not worth the disk it holds, and %TEMP% is not somewhere this app should accumulate.
+    /// </summary>
+    public static void SweepPrevious()
+    {
+        try
+        {
+            var previous = new FileInfo(LogPath + ".1");
+            if (previous.Exists && DateTime.UtcNow - previous.LastWriteTimeUtc > TimeSpan.FromDays(7)) previous.Delete();
+        }
+        catch
+        {
+            // A sweep that cannot run is not a reason to stop; the file is small and the next launch tries again.
+        }
+    }
+
     private static string ResolveLogPath()
     {
         var dir = Environment.GetEnvironmentVariable("DOWNSEED_DIAG");
@@ -31,7 +48,10 @@ internal static class Diag
     // A log that grows without a ceiling is a file that fills a disk on a machine left running for a month. Four
     // megabytes is far more than any session writes, so a rotation means something has gone wrong and is worth
     // keeping: the live file starts empty and the one before it stays beside it as .1, one file, not a pile.
-    private const long MaxBytes = 4L * 1024 * 1024;
+    // Two files of a megabyte each, and the older one is removed a week after it stopped being written. This file is
+    // written in ordinary use, not only by the harness, and nothing ever removed it: eight megabytes sat in %TEMP% on
+    // every machine that ran the app.
+    private const long MaxBytes = 1L * 1024 * 1024;
     private static int _writes;
 
     /// <summary>

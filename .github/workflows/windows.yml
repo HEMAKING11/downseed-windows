@@ -918,10 +918,12 @@ jobs:
         run: dotnet restore src/Downseed.App/Downseed.App.csproj -p:Platform=x64
 
       - name: Publish app (self-contained)
-        run: dotnet publish src/Downseed.App/Downseed.App.csproj -c Release -r win-x64 -p:Platform=x64 -o publish --nologo
+        # No pdb in the package: the symbols are for us, they are not read by the person who unzips this, and they are
+        # one to two megabytes in a download that is measured.
+        run: dotnet publish src/Downseed.App/Downseed.App.csproj -c Release -r win-x64 -p:Platform=x64 -p:DebugType=None -p:DebugSymbols=false -o publish --nologo
 
       - name: Publish app (framework-dependent)
-        run: dotnet publish src/Downseed.App/Downseed.App.csproj -c Release -r win-x64 -p:Platform=x64 -p:SelfContained=false -p:WindowsAppSDKSelfContained=false -o publish-fx --nologo
+        run: dotnet publish src/Downseed.App/Downseed.App.csproj -c Release -r win-x64 -p:Platform=x64 -p:DebugType=None -p:DebugSymbols=false -p:SelfContained=false -p:WindowsAppSDKSelfContained=false -o publish-fx --nologo
 
       - name: Drop the machine-learning runtimes the app never loads
         shell: pwsh

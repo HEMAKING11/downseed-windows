@@ -92,6 +92,7 @@ public sealed partial class ShellView : UserControl
 
     public ShellView()
     {
+        Diag.SweepPrevious();
         InitializeComponent();
 
         _text = new Text(App.ShotLanguage == "en" || _saved.Language == "en" ? UiLanguage.English : UiLanguage.Arabic);
