@@ -1474,8 +1474,17 @@ public sealed partial class ShellView : UserControl
             // held one language's word beside the other's, and the log of b6b56f4 shows «قلّل» next to "Decrease".
             AutomationProperties.SetName(top[0], _text["settings.filesAtOnce.more"]);
             AutomationProperties.SetName(top[1], _text["settings.filesAtOnce.less"]);
+            // The name alone could not say which button was which: a run on 3d00bd4 still logged «قلّل» beside
+            // "Decrease", so the log carries what the framework gave the button, its automation id and where it sits.
+            // The next run answers the question instead of another guess.
             foreach (var spin in top)
-                Diag.Log("number box spin button: name=" + AutomationProperties.GetName(spin));
+            {
+                var at = spin.TransformToVisual(box).TransformPoint(new Windows.Foundation.Point(0, 0));
+                Diag.Log("number box spin button: name=" + AutomationProperties.GetName(spin)
+                         + " id=" + AutomationProperties.GetAutomationId(spin)
+                         + " y=" + Math.Round(at.Y) + " h=" + Math.Round(spin.ActualHeight)
+                         + " lang=" + _text.Language);
+            }
         }
     }
 

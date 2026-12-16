@@ -186,7 +186,7 @@ def check_accent():
 # that says what to do next, and always the longest sentence on the row - was the part that got cut. The row grows to two
 # lines now, and no further: Height is Auto and the token is its MinHeight. A row with no floor would collapse on a state
 # with no sentence, which is why the token is still required and still 45.
-ROW_FLOOR = 45
+ROW_FLOOR = 49
 
 
 def check_row_pitch():
@@ -206,8 +206,23 @@ def check_row_pitch():
         if value is None:
             fail(2, "ShellView.xaml", f"the row grid's floor token {floor.group(1)} is not defined")
             return
-    if value != ROW_FLOOR:
-        fail(2, "ShellView.xaml", f"the row grid's floor is {value}px, and one line is {ROW_FLOOR}")
+    # The floor is composed from the tokens, not compared to a number written in a design note: a line box token of 20
+    # and the 1px rule plus the row's own padding is what a one-line row is, and a token changed without the floor
+    # following it fails here rather than on a still.
+    app_text = open(os.path.join(XAML, "App.xaml"), encoding="utf-8").read()
+    line = TOKENS.get("{StaticResource Downseed.Size.Row.Line}")
+    pad = re.search(r'<Thickness x:Key="Downseed\.Size\.Row\.Pad">(\d+),(\d+)</Thickness>', app_text)
+    if line is None or pad is None:
+        fail(2, "App.xaml", "the row's line box or padding token is missing, so its height cannot be composed")
+        return
+    vertical = 2 * int(pad.group(2))
+    composed = 2 * int(line) + 1 + vertical
+    if value != composed:
+        fail(2, "ShellView.xaml", f"the row grid's floor is {value}px and its tokens compose to {composed}"
+                                  f" (2 x line {int(line)} + 1 rule + {vertical} of padding)")
+        return
+    if composed != ROW_FLOOR:
+        fail(2, "App.xaml", f"the row composes to {composed}px, and the approved one-line row is {ROW_FLOOR}")
 def check_columns():
     path = os.path.join(XAML, "ShellView.xaml")
     text = open(path, encoding="utf-8").read()

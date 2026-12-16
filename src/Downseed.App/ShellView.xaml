@@ -368,9 +368,9 @@
                           AutomationProperties.Name="{x:Bind RowAccessibleName, Mode=OneWay}"
                           PointerEntered="Card_PointerEntered" PointerExited="Card_PointerExited"
                           DoubleTapped="Card_DoubleTapped" RightTapped="Card_RightTapped">
-                  <!-- 45 = 18 + 1 + 18 of text and rule, plus 4 above and 4 below, from the token block. It was 56
-                       (20 + 2 + 22 at FontSize 16); the type floor moves both lines to 15/18, and 18 is the smallest
-                       line that still draws the tail of «في الانتظار» at 15 - the reason 48 was rejected before. -->
+                  <!-- 49 = 20 + 1 + 20 of text and rule, plus 4 above and 4 below, from the token block. The line box
+                       is 20 because that is what the font draws at 15, measured on the still of 3d00bd4 where a
+                       one-line row came out at 49. -->
                   <!-- A row is at least one line, and grows to two when it has something to say. It was a fixed 45 with
                        the sentence allowed two lines inside an 18px band, so every failure's instruction - the part that
                        says what to do next, and always the longest sentence on the row - was the part that got cut. -->
@@ -379,12 +379,13 @@
                          says what the row is doing sits under it with the numbers. A one-line row had to cut
                          "متوقف مؤقتًا" to "متوقف مؤ…", and English is longer still. -->
                     <Grid.RowDefinitions>
-                      <!-- 18 / 1 / 18 are Downseed.Size.Row.Line twice and the 1px rule: 18+1+18+8 of padding is
-                           exactly Downseed.Size.Row. GridLength is not a double, so these stay literal and the
-                           token above is what keeps them honest. -->
-                      <RowDefinition Height="Auto" MinHeight="18" />
+                      <!-- 20 / 1 / 20 are Downseed.Size.Row.Line twice and the 1px rule: 20+1+20+8 of padding is
+                           exactly Downseed.Size.Row. GridLength is not a double, so these stay literal, the token is
+                           what keeps them honest, and style-check composes the floor from the tokens and refuses a row
+                           that does not match. -->
+                      <RowDefinition Height="Auto" MinHeight="20" />
                       <RowDefinition Height="1" />
-                      <RowDefinition Height="Auto" MinHeight="18" />
+                      <RowDefinition Height="Auto" MinHeight="20" />
                     </Grid.RowDefinitions>
                     <Grid.ColumnDefinitions>
                       <ColumnDefinition Width="16" />

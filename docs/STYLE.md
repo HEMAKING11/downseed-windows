@@ -287,13 +287,25 @@ A focus indicator or a state bar needs 3:1. `#C80101` clears it on three surface
 
 The current build cannot get there: rows are 80px cards with a 6px gap (pitch 86), so 6 rows fit and the seventh is cut at 76 of 80px. Two-line cards with a poster column are a phone feed, and 20 of them need 1,720px of height. The row has to become one line.
 
-### Row anatomy (one line at 45, growing to two when the row has a sentence)
+### Row anatomy (one line at 49, two lines at 69)
 
-**Revised 16 Dec 2026: the row's height is a floor, not a height.** A row was a fixed 45 with the sentence allowed two
-lines inside an 18px band, so the instruction on a failed row - the longest sentence a row ever carries, and the one that
-says what to do next - was the part that got cut. The row now has `Height="Auto"` and a `MinHeight` of the 45 token: a
-state with one line of sentence is still 45, a failure with two is about 63, and nothing grows past two lines. The gate
-(`tools/style-check.py`, check 2) requires the floor and refuses a fixed height.
+**Revised 16 Dec 2026, twice, and the second time is a measurement.** First the row's height became a floor rather than a
+height: it was a fixed 45 with the sentence allowed two lines inside an 18px band, so the instruction on a failed row -
+the longest sentence a row ever carries, and the one that says what to do next - was the part that got cut.
+
+Then the number itself was wrong. Measured on the still of 3d00bd4, where the harness prints the failed row's geometry:
+a one-line row came out at 49 and the sentence block's own height read 20 per line, not the 18 the token claimed. The
+font draws 20 at 15px. So the line box token is 20, the row token is 49, and a two-line row is 69 - measured, not
+predicted.
+
+| Row | Height | Composed from |
+|---|---|---|
+| One line of sentence | 49 | 20 + 1 rule + 20, plus 4 above and 4 below |
+| Two lines (a failure's instruction) | 69 | 20 + 1 rule + 40, plus 4 above and 4 below |
+
+Nothing grows past two lines. The gate (`tools/style-check.py`, check 2) composes the floor from the tokens themselves -
+twice the line box, plus the rule, plus the row's vertical padding - and refuses both a fixed height and a token changed
+without the floor following it.
 
 Logical order, right to left in Arabic:
 

@@ -85,10 +85,13 @@
       <x:Double x:Key="Downseed.Size.Label.Line">24</x:Double>
       <x:Double x:Key="Downseed.Size.Body">15</x:Double>
       <x:Double x:Key="Downseed.Size.Body.Line">20</x:Double>
-      <!-- The queue row: 18 + 1 + 18 of text and rule, plus 4 above and 4 below, is exactly 45. Two lines
-           at the floor size is what 45 buys; 56 was the same two lines with 6 of padding and 22 of line. -->
-      <x:Double x:Key="Downseed.Size.Row">45</x:Double>
-      <x:Double x:Key="Downseed.Size.Row.Line">18</x:Double>
+      <!-- The queue row: 20 + 1 + 20 of text and rule, plus 4 above and 4 below, is exactly 49. The line box was
+           written as 18 for months and the font draws 20: measured on the still of 3d00bd4, a one-line row came out at
+           49 and a two-line row at 69, with the sentence block's own height reading 20 per line. A token that says 18
+           while the text draws 20 is the same class as a gate that runs nowhere, so the token is the measured number
+           and the floor is what it composes to. -->
+      <x:Double x:Key="Downseed.Size.Row">49</x:Double>
+      <x:Double x:Key="Downseed.Size.Row.Line">20</x:Double>
       <Thickness x:Key="Downseed.Size.Row.Pad">8,4</Thickness>
       <!-- A glyph is not type. 16 is the icon size on the 4px grid and the Arabic floor does not govern it. -->
       <x:Double x:Key="Downseed.Size.Icon">16</x:Double>
