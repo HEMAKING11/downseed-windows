@@ -75,6 +75,12 @@ public partial class App : Application
     /// what the template costs per row per frame, which is the number that decides whether a motion recipe has room.
     /// </summary>
     public static bool ScrollPerfBare { get; private set; }
+    /// <summary>
+    /// The same scroll with the per-row words pass switched off. It is the one experiment that separates the two
+    /// suspects: if the frames improve with the pass off, the cost is the three walks over the row's element tree on
+    /// every paint; if they do not move, the cost is the list's own layout and the words pass is innocent.
+    /// </summary>
+    public static bool ScrollNoPaint { get; private set; }
 
     /// <summary>How many rows the scroll measurement builds. 146 is the count the floor was set at.</summary>
     public static int ScrollPerfRows { get; private set; } = 146;
@@ -114,6 +120,11 @@ public partial class App : Application
             {
                 ScrollPerfDir = commandLine[i + 1];
                 ScrollPerfBare = true;
+            }
+            if (commandLine[i] == "--scroll-perf-nopaint" && i + 1 < commandLine.Length)
+            {
+                ScrollPerfDir = commandLine[i + 1];
+                ScrollNoPaint = true;
             }
             if (commandLine[i] == "--challenge-probe" && i + 1 < commandLine.Length)
             {

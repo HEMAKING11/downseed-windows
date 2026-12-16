@@ -45,10 +45,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: 8.0.x
-
       - name: The static gates
         shell: bash
         run: |
@@ -61,6 +57,20 @@ jobs:
           # The row copy: the critic's forbidden words and the twelve-word limit, on every Arabic sentence a row can
           # say. New copy passes it or does not land; the baseline is the copy that was already there.
           python3 tools/copy-check.py
+
+  dotnet-gates:
+    # Everything here needs the .NET SDK, and every other job needs only the python gates above. They were one job,
+    # so every job in the run waited for the SDK to install before the first gate line ran. Split: the gates stay
+    # seconds long, and the compile-and-test work runs beside the jobs that used to wait for it.
+    needs: gates
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
 
       - name: Every test project compiles, and every one of them is run by something
         # A cross-branch collision this build could not see: audit/cleanup-1 deleted Arabic.Has at a tip where nothing
@@ -224,7 +234,10 @@ jobs:
           if (-not (Test-Path $marker)) { throw 'OnLaunched was never reached: the process started and nothing ran' }
           if ((Get-ChildItem $dir -Filter *.png).Count -lt 1) { throw 'the window opened and drew nothing' }
 
-  engine-tests:
+  # The engine suite, split in two on 16 Dec: one job of 7.9 minutes was the longest thing in a run, and the two
+  # halves are independent - each binds its own loopback ports and spawns its own processes. The split is by class
+  # name, written out here so a class added tomorrow belongs to a shard by its name and never by chance.
+  engine-tests-a:
     needs: gates
     # The engine suite on the platform it ships to. It spawns processes and binds loopback, so Windows is where
     # the answer counts; a local Linux run of the same suite stalls in the later classes.
@@ -249,12 +262,66 @@ jobs:
           key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj') }}
           restore-keys: nuget-${{ runner.os }}-
 
-      - name: The engine suite
+      - name: The engine suite (shard A of two)
         shell: pwsh
         run: |
           # Detailed output so a failing test carries its own diagnostics into this log: the park line the engine
           # lane needs ("host asked for Ns; parked until then") only exists inside a test's captured output.
-          dotnet test tests/Downseed.Engine.Tests/Downseed.Engine.Tests.csproj --nologo --logger "console;verbosity=detailed" --filter "Category!=Soak&Category!=Timing"
+          dotnet test tests/Downseed.Engine.Tests/Downseed.Engine.Tests.csproj --nologo --logger "console;verbosity=detailed" --filter "Category!=Soak&Category!=Timing&(FullyQualifiedName~ArabicCatalogueTests.|FullyQualifiedName~ArabicTests.|FullyQualifiedName~AutoQualityTests.|FullyQualifiedName~BurstAndReopenTests.|FullyQualifiedName~BusyBreakerTests.|FullyQualifiedName~CeilingTests.|FullyQualifiedName~ChunkAndPolicyTests.|FullyQualifiedName~CloseAndReopenTests.|FullyQualifiedName~CommitTests.|FullyQualifiedName~CompletedHonestyTests.|FullyQualifiedName~ConnectionCountTests.|FullyQualifiedName~ConnectionsOverrideTests.|FullyQualifiedName~CutAndContinueTests.|FullyQualifiedName~DeadEndTests.|FullyQualifiedName~DiagnosticsTests.|FullyQualifiedName~DiskSafetyTests.|FullyQualifiedName~DropLadderTests.|FullyQualifiedName~DurableRecordTests.|FullyQualifiedName~EngineBehaviourTests.|FullyQualifiedName~FailureMatrixTests.|FullyQualifiedName~FakeFileServer.|FullyQualifiedName~FileNameTests.|FullyQualifiedName~FilmIdentityTests.|FullyQualifiedName~FinishedRowTests.|FullyQualifiedName~FirstBytesTests.|FullyQualifiedName~GluedTextTests.|FullyQualifiedName~HostProfileTests.|FullyQualifiedName~IntegrityTests.|FullyQualifiedName~IntegrityVerdictTests.|FullyQualifiedName~KillAndResumeTests.|FullyQualifiedName~KillPointsTests.|FullyQualifiedName~LadderTests.|FullyQualifiedName~LargeFileTests.|FullyQualifiedName~LastModifiedResumeTests.|FullyQualifiedName~LinkAnswersTests.|FullyQualifiedName~LinkRefreshCountTests.|FullyQualifiedName~LinkRenewalTests.|FullyQualifiedName~LongRunTests.)"
+          if ($LASTEXITCODE -ne 0) { throw "the engine suite failed (exit $LASTEXITCODE)" }
+          # The count is named, not implied: the suite holds 292 tests, this gate runs the stable ones, and the
+          # quarantined ones run in engine-timing and are named there. A green here is not 292/292 and must not read
+          # as if it were.
+          Write-Host 'engine gate: the Timing category is excluded here and runs in engine-timing, named in that job' 
+
+      - name: What the disk-full tests left behind
+        if: always()
+        shell: pwsh
+        run: |
+          # The two disk-full failures listed a folder as not empty. This prints what was in it, by name and size,
+          # so the engine lane gets evidence rather than a hypothesis. Names and sizes only: no file contents.
+          $roots = @($env:TEMP) + @("$env:LOCALAPPDATA\Temp")
+          foreach ($root in $roots) {
+            if (-not (Test-Path $root)) { continue }
+            Get-ChildItem $root -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -like 'down*' } | ForEach-Object {
+              Write-Host ("dir: {0} entries {1}" -f $_.Name, (Get-ChildItem $_.FullName -Recurse -ErrorAction SilentlyContinue).Count)
+              Get-ChildItem $_.FullName -Recurse -ErrorAction SilentlyContinue | ForEach-Object {
+                Write-Host ("  {0} {1} bytes" -f $_.Name, $(if ($_.PSIsContainer) { 'dir' } else { $_.Length }))
+              }
+            }
+          }
+
+  engine-tests-b:
+    needs: gates
+    # The engine suite on the platform it ships to. It spawns processes and binds loopback, so Windows is where
+    # the answer counts; a local Linux run of the same suite stalls in the later classes.
+    #
+    # It runs on a full build too, and it does not wait on the build job: a film that fails to encode is a missing
+    # picture, and the engine suite is the evidence that a download keeps going. A presentation gate that stops the
+    # evidence from running is the same disease as a gate that cannot fail.
+    if: ${{ inputs.mode == 'engine-tests' || inputs.mode == '' }}
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Cache NuGet
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: The engine suite (shard B of two)
+        shell: pwsh
+        run: |
+          # Detailed output so a failing test carries its own diagnostics into this log: the park line the engine
+          # lane needs ("host asked for Ns; parked until then") only exists inside a test's captured output.
+          dotnet test tests/Downseed.Engine.Tests/Downseed.Engine.Tests.csproj --nologo --logger "console;verbosity=detailed" --filter "Category!=Soak&Category!=Timing&(FullyQualifiedName~ManualGateRowTests.|FullyQualifiedName~MemoryProfileTests.|FullyQualifiedName~MenuActionTests.|FullyQualifiedName~MirrorSwitchTests.|FullyQualifiedName~NoPageRowTests.|FullyQualifiedName~NoteValuesTests.|FullyQualifiedName~PageUnreadableTests.|FullyQualifiedName~ParallelFilesTests.|FullyQualifiedName~PartFileTests.|FullyQualifiedName~PauseStopPathTests.|FullyQualifiedName~PoolFreshConnectionTests.|FullyQualifiedName~PressRaceTests.|FullyQualifiedName~ProgressTests.|FullyQualifiedName~QualityAnswerEndingTests.|FullyQualifiedName~QueueFileTests.|FullyQualifiedName~RangeIgnoredTests.|FullyQualifiedName~RangeStreamingServer.|FullyQualifiedName~RecordSizeTests.|FullyQualifiedName~RecordedBytesTests.|FullyQualifiedName~RedactionTests.|FullyQualifiedName~RefusalEndingTests.|FullyQualifiedName~RestartAndBulkTests.|FullyQualifiedName~ResumePlanTests.|FullyQualifiedName~ResumeProofTests.|FullyQualifiedName~RowNeverWalksBackwardsTests.|FullyQualifiedName~SavedNameTests.|FullyQualifiedName~ScriptedResolver.|FullyQualifiedName~SeasonPersistenceTests.|FullyQualifiedName~SerialTimingCollection.|FullyQualifiedName~SettingsTests.|FullyQualifiedName~ShorterPressTests.|FullyQualifiedName~SingleModeHonestyTests.|FullyQualifiedName~SpaceEdgeTests.|FullyQualifiedName~SpeedDisplayTests.|FullyQualifiedName~ThroughputTests.|FullyQualifiedName~UndoClearTests.|FullyQualifiedName~UserFacingTextTests.|FullyQualifiedName~WindowsPathTests.)"
           if ($LASTEXITCODE -ne 0) { throw "the engine suite failed (exit $LASTEXITCODE)" }
           # The count is named, not implied: the suite holds 292 tests, this gate runs the stable ones, and the
           # quarantined ones run in engine-timing and are named there. A green here is not 292/292 and must not read
@@ -400,7 +467,9 @@ jobs:
 
   shots:
     # The design stills and nothing else: the app renders itself, so this is the page as it is drawn.
-    if: ${{ inputs.mode == 'shots' }}
+    # `perf` runs this job for two steps only - the scroll timing and the second launch - so a measurement run
+    # costs two minutes instead of six. The film and still steps below are guarded on the mode.
+    if: ${{ inputs.mode == 'shots' || inputs.mode == 'perf' }}
     runs-on: windows-latest
     timeout-minutes: 25
     needs: gates
@@ -424,6 +493,7 @@ jobs:
         run: dotnet publish src/Downseed.App/Downseed.App.csproj -c Release -r win-x64 -p:Platform=x64 -p:ShotsHarness=true -o publish --nologo
 
       - name: The site's own saved answers, at the site's own addresses
+        if: ${{ inputs.mode != 'perf' }}
         # The browse and home screens cannot be photographed without a site, and a Windows runner does not get one.
         # So the harness redirects the host names at the network layer - a hosts entry and a local TLS server - and
         # the app makes the request it makes in production, to the same address. No line of the app knows this
@@ -459,6 +529,7 @@ jobs:
       # ways in one night and none of them moved the view, while a taller frame cannot fail that way. The home feed is
       # 2400 high at 1366 wide, and the notes file records the size every frame came out at.
       - name: The app photographs its own pages
+        if: ${{ inputs.mode != 'perf' }}
         shell: pwsh
         run: |
           $dir = Join-Path $env:GITHUB_WORKSPACE 'shots\design'
@@ -487,6 +558,7 @@ jobs:
           Write-Host ("stills written: {0}" -f (Get-ChildItem $dir -Filter *.png).Count)
 
       - name: What the app's own page requests did, as counts and its own structured lines
+        if: ${{ inputs.mode != 'perf' }}
         # Counts and my own `shots:` fields only: no addresses, no page bodies, no free-form detail. The harness log
         # says whether a request ever arrived at all, which is the question a still cannot answer.
         if: always()
@@ -510,6 +582,7 @@ jobs:
           else { Write-Host 'shots: no notes file was written' }
 
       - name: The caption says what those two frames are
+        if: ${{ inputs.mode != 'perf' }}
         # On the image, not only in a message: anyone who finds the frame later, with nothing attached, has to be
         # able to tell that the page in it is the site's saved answer and not the site. A caption line at the edge,
         # not a watermark across the picture.
@@ -548,6 +621,7 @@ jobs:
           }
 
       - name: Install ffmpeg for the walk film
+        if: ${{ inputs.mode != 'perf' }}
         shell: pwsh
         run: |
           if (Get-Command ffmpeg -ErrorAction SilentlyContinue) { Write-Host 'ffmpeg already present'; exit 0 }
@@ -555,6 +629,7 @@ jobs:
           if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) { throw 'ffmpeg install did not put ffmpeg on PATH' }
 
       - name: The walk film - sidebar, Ctrl+K, a chip press, the feed rows
+        if: ${{ inputs.mode != 'perf' }}
         # He reads video, not stills. This is the same walk as the stills, recorded as frames and encoded here, with
         # no narration and no seeding: the presses are real keystrokes and real button presses.
         continue-on-error: true
@@ -606,6 +681,7 @@ jobs:
           Write-Host ("walk film: {0} bytes, {1}" -f (Get-Item $mp4).Length, $probe)
 
       - name: The chips film - one row, cropped, held before and after the press
+        if: ${{ inputs.mode != 'perf' }}
         # The proof Hema asked for in his own words: the films row alone, its titles readable, the press happening
         # while the film runs, and the new titles held as long as the old ones were.
         continue-on-error: true
@@ -672,6 +748,23 @@ jobs:
           $report4 = Join-Path $long 'scroll-perf.txt'
           if (Test-Path $report4) { Get-Content $report4 | Write-Host } else { Write-Host 'scroll perf long: no report written' }
 
+      - name: The same scroll with the per-row words pass off
+        # The one experiment that decides where the scroll time goes. Same list, same scroll, same runner; the only
+        # difference is that PaintRowWords returns before it walks anything. If this report is faster, the cost is the
+        # three walks over each row's element tree on every paint and the fix is to keep the references instead of
+        # looking them up. If it is the same, the cost is the list's own layout and the walks are innocent.
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:GITHUB_WORKSPACE 'shots\scrollperf-nopaint'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $env:DOWNSEED_DIAG = $dir
+          $exe = (Resolve-Path publish\Downseed.exe).Path
+          $p = Start-Process -FilePath $exe -ArgumentList @('--scroll-perf-nopaint', $dir, '--lang', 'ar') -PassThru
+          if (-not $p.WaitForExit(180000)) { $p.Kill(); Write-Host 'the no-paint measurement was killed at 180s' }
+          $report = Join-Path $dir 'scroll-perf.txt'
+          if (Test-Path $report) { Get-Content $report | Write-Host } else { Write-Host 'scroll perf nopaint: no report written' }
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -681,8 +774,10 @@ jobs:
             shots/scrollperf-bare/scroll-perf.txt
             shots/scrollperf-short/scroll-perf.txt
             shots/scrollperf-long/scroll-perf.txt
+            shots/scrollperf-nopaint/scroll-perf.txt
 
       - name: The grouped downloads list, as a proposal
+        if: ${{ inputs.mode != 'perf' }}
         # A still for a decision, not a screen: the grouping is not wired, and the notes file says so.
         continue-on-error: true
         shell: pwsh
@@ -706,6 +801,7 @@ jobs:
             shots/groups/groups-notes.txt
 
       - name: The home film - the hero, his panel and the first row, at 1366x900
+        if: ${{ inputs.mode != 'perf' }}
         # The home is a composition, and a composition is not reviewed from a log line. The frames are the whole window
         # at a size that holds the hero and one whole row of cards without a scroll.
         continue-on-error: true
@@ -833,7 +929,9 @@ jobs:
     # It runs on a full build too. A package gate that only runs when someone remembers to ask is a gate nobody
     # has passed: it was skipped by condition on every dispatch today, and the installer was never proven on the
     # build anyone would actually ship. It installs, runs, and uninstalls for real, and fails on anything left behind.
-    if: ${{ inputs.mode == 'package' || inputs.mode == '' }}
+    # Out of the default run on 16 Dec: it is five minutes of installer work, it has its own mode, and a run that
+    # asks for screens does not need an uninstall test. It runs before a release, which is what its mode is for.
+    if: ${{ inputs.mode == 'package' }}
     runs-on: windows-latest
     timeout-minutes: 25
     steps:

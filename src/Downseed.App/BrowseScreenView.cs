@@ -637,6 +637,9 @@ public sealed class BrowseScreenView : UserControl
             {
                 _firstCardDrawn = true;
                 Diag.Moment("first card built");
+                // One line for the whole first open: from the process starting to a card on the screen, in the app's
+                // own clock. The moments above say where the time went; this says how much there was to spend.
+                Diag.Log("open: t3 firstcard=" + Diag.SinceLaunchMs);
             }
         }
         return button;

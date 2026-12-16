@@ -750,6 +750,9 @@ public sealed partial class ShellView : UserControl
 
     private void PaintRowWords()
     {
+        // The measurement switch: the same list and the same scroll with this pass off. Nothing else changes, so the
+        // difference between the two reports is this pass's own cost and nothing else.
+        if (App.ScrollNoPaint) return;
         // A header's numbers are read from its rows on the same paint that writes a row's words, so the two cannot
         // disagree about how far the group has got.
         foreach (var group in _groups) group.Refresh();
