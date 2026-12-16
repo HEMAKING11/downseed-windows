@@ -1078,6 +1078,11 @@ public sealed partial class ShellView : UserControl
         SettingsFilesHelper.Text = _text["settings.files.helper"];
         // FRM-4: the helper names the language in force instead of leaving it to be inferred from the button.
         SettingsLanguageHelper.Text = _text["settings.language.now"];
+        WireFocusRing(FolderButton);
+        WireFocusRing(LanguageButton);
+        WireFocusRing(QualityModeBox);
+        WireFocusRing(SpeedCapBox);
+        WireFocusRing(FilesBox);
         SettingsSpeedCapLabel.Text = _text["settings.speedCap"];
         SettingsSpeedCapHelper.Text = _text["settings.speedCap.helper"];
         AutomationProperties.SetName(SpeedCapBox, _text["settings.speedCap"]);
@@ -3850,6 +3855,28 @@ public sealed partial class ShellView : UserControl
     /// its own content, which is how this column came out 503 wide on the still of 8988677 and 581 before that. The
     /// width is set here, from the page's own width, so the cap is a cap and the edge is the edge.
     /// </summary>
+    /// <summary>
+    /// The focus ring the app rules: one pixel of the focus red on the control itself.
+    ///
+    /// The system focus visual is drawn by Windows with its own brushes, and overriding the framework's focus resource
+    /// keys twice did not change it - the still of 741f12e still shows a white ring around «تغيير». So the visual is
+    /// turned off for these controls and the ring is drawn here, from the app's own colour.
+    /// </summary>
+    private static void WireFocusRing(Control control)
+    {
+        control.UseSystemFocusVisuals = false;
+        control.GotFocus += (_, _) =>
+        {
+            control.BorderBrush = (Brush)Application.Current.Resources["Downseed.Color.Focus"];
+            control.BorderThickness = new Thickness(1);
+        };
+        control.LostFocus += (_, _) =>
+        {
+            control.ClearValue(Control.BorderBrushProperty);
+            control.ClearValue(Control.BorderThicknessProperty);
+        };
+    }
+
     private void SizeSettingsColumn(double windowWidth)
         => SizeSettingsColumnFromPage(windowWidth - Downseed.Core.RowColumns.Sidebar);
 
