@@ -529,6 +529,25 @@ jobs:
           if (-not (Select-String -Path $log -Pattern 'notify: registered' -Quiet)) { throw 'registration was refused' }
           Write-Host 'notify probe: identity set and registered'
 
+      - name: A press on a toast resolves to the file and the folder it names
+        # The OS delivering the toast is proven by the step above; this proves the other half - that the argument string
+        # the toast carries resolves to the right file and the right folder - with the same BuildAction the toast uses.
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:GITHUB_WORKSPACE 'shots\action'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $env:DOWNSEED_DIAG = $dir
+          $exe = (Resolve-Path publish\Downseed.exe).Path
+          $p = Start-Process -FilePath $exe -ArgumentList @('--notify-action-probe') -PassThru
+          if (-not $p.WaitForExit(60000)) { $p.Kill(); throw 'the action probe did not finish' }
+          $log = Join-Path $dir 'downseed-shot.log'
+          if (-not (Test-Path $log)) { throw 'the action probe wrote no log' }
+          Get-Content $log -Tail 5
+          if (-not (Select-String -Path $log -Pattern 'notify action probe: file=True folder=True' -Quiet)) {
+            throw 'a press on the toast does not resolve to the file and the folder'
+          }
+          if ($p.ExitCode -ne 0) { throw "the action probe exited $($p.ExitCode)" }
+
       - name: The site's own saved answers, at the site's own addresses
         if: ${{ inputs.mode != 'perf' }}
         # The browse and home screens cannot be photographed without a site, and a Windows runner does not get one.

@@ -204,6 +204,22 @@ public sealed partial class MainWindow : Window
                 _tray.Dispose();
                 Environment.Exit(0);
             }
+            if (App.NotifyActionProbe)
+            {
+                // The file is made here, so the probe proves the resolution against a real path rather than a string
+                // that only looks like one.
+                var dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "downseed-action-probe");
+                System.IO.Directory.CreateDirectory(dir);
+                var file = System.IO.Path.Combine(dir, "probe.txt");
+                System.IO.File.WriteAllText(file, "probe");
+                var openFile = Notifier.Resolve(Notifier.BuildAction("openfile", file));
+                var openFolder = Notifier.Resolve(Notifier.BuildAction("openfolder", file));
+                var fileOk = openFile.Verb == "openfile" && openFile.Target == file;
+                var folderOk = openFolder.Verb == "openfolder" && openFolder.Target == dir;
+                Diag.Log("notify action probe: file=" + fileOk + " folder=" + folderOk
+                         + " fileVerb=" + openFile.Verb + " folderVerb=" + openFolder.Verb);
+                Environment.Exit(fileOk && folderOk ? 0 : 1);
+            }
             if (App.NotifyProbe)
             {
                 // Each step says so before it runs: the probe hung for a minute on the runner with nothing in the log,

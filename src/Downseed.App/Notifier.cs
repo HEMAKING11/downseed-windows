@@ -118,10 +118,10 @@ internal static class Notifier
             var actions = "";
             if (filePath.Length > 0 && openFile.Length > 0)
                 actions += "<action content=\"" + System.Security.SecurityElement.Escape(openFile)
-                           + "\" arguments=\"openfile|" + System.Security.SecurityElement.Escape(filePath) + "\"/>";
+                           + "\" arguments=\"" + System.Security.SecurityElement.Escape(BuildAction("openfile", filePath)) + "\"/>";
             if (folderPath.Length > 0 && openFolder.Length > 0)
                 actions += "<action content=\"" + System.Security.SecurityElement.Escape(openFolder)
-                           + "\" arguments=\"openfolder|" + System.Security.SecurityElement.Escape(folderPath) + "\"/>";
+                           + "\" arguments=\"" + System.Security.SecurityElement.Escape(BuildAction("openfolder", folderPath)) + "\"/>";
             var xml = "<toast><visual><binding template=\"ToastGeneric\"><text>"
                       + System.Security.SecurityElement.Escape(title) + "</text><text>"
                       + System.Security.SecurityElement.Escape(body) + "</text></binding></visual>"
@@ -142,17 +142,34 @@ internal static class Notifier
     /// What a press on a toast's action does. The path comes from the toast's own arguments, so a press opens the file
     /// that finished and not whatever row happens to be selected now.
     /// </summary>
+    /// <summary>
+    /// The argument string a toast action carries. One function, used by the toast that is shown and by the probe that
+    /// presses it: an argument the probe builds differently from the toast would prove nothing about the toast.
+    /// </summary>
+    public static string BuildAction(string verb, string path) => verb + "|" + path;
+
+    /// <summary>
+    /// What a press resolves to: the verb and the target it acts on. Separated from the launch so the decision can be
+    /// proven on a machine where launching a media file is not something a job should do.
+    /// </summary>
+    public static (string Verb, string Target) Resolve(string arguments)
+    {
+        var at = arguments.IndexOf('|');
+        if (at < 0) return ("", "");
+        var verb = arguments[..at];
+        var path = arguments[(at + 1)..];
+        if (path.Length == 0) return (verb, "");
+        var target = verb == "openfolder" ? System.IO.Path.GetDirectoryName(path) ?? path : path;
+        return (verb, target);
+    }
+
     public static void Handle(string arguments)
     {
         try
         {
-            var at = arguments.IndexOf('|');
-            if (at < 0) { Diag.Log("notify: action without a path"); return; }
-            var verb = arguments[..at];
-            var path = arguments[(at + 1)..];
-            Diag.Log("notify: action=" + verb + " len=" + path.Length);
-            if (path.Length == 0) return;
-            var target = verb == "openfolder" ? System.IO.Path.GetDirectoryName(path) ?? path : path;
+            var (verb, target) = Resolve(arguments);
+            Diag.Log("notify: action=" + verb + " len=" + target.Length);
+            if (target.Length == 0) return;
             System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(target) { UseShellExecute = true });
         }
         catch (Exception ex)

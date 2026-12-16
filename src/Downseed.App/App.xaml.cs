@@ -25,6 +25,12 @@ public partial class App : Application
     /// </summary>
     public static bool NotifyProbe { get; private set; }
 
+    /// <summary>
+    /// --notify-action-probe: build the argument string exactly as the toast does, resolve it the way a press does, and
+    /// say whether it lands on the file and the folder it should. The OS hop is the only part this cannot prove.
+    /// </summary>
+    public static bool NotifyActionProbe { get; private set; }
+
     /// <summary>Held for the life of the process, so the next launch knows this one is running.</summary>
     private static System.Threading.Mutex? InstanceMutex;
 
@@ -147,6 +153,7 @@ public partial class App : Application
             if (commandLine[i] == "--lang" && i + 1 < commandLine.Length) ShotLanguage = commandLine[i + 1];
             if (commandLine[i] == "--tray-probe") TrayProbe = true;
             if (commandLine[i] == "--notify-probe") NotifyProbe = true;
+            if (commandLine[i] == "--notify-action-probe") NotifyActionProbe = true;
             if (commandLine[i] == "--size" && i + 1 < commandLine.Length)
                 SizeOverride = commandLine[i + 1];
             if (commandLine[i] == "--shots" && i + 1 < commandLine.Length) ShotsDir = commandLine[i + 1];
