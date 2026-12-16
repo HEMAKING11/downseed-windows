@@ -58,9 +58,23 @@ public sealed partial class MainWindow : Window
         {
             SaveGeometry();
             if (App.Exiting || _tray is null) return;
+            // Hiding is only worth a surprise when there is something to keep alive. With nothing running the window
+            // closes and the app ends, which is what closing a window means.
+            if (!Shell.HasLiveWork)
+            {
+                Diag.Log("window: closed, nothing running");
+                return;
+            }
             e.Cancel = true;
             AppWindow.Hide();
-            Diag.Log("window: hidden to the tray");
+            Diag.Log("window: hidden to the tray, work running");
+            // Said once per install, never again: a window that vanishes with no word reads as an app that will not
+            // close, and the second time it is already known.
+            if (!Shell.TrayHintShown)
+            {
+                Shell.TrayHintShown = true;
+                _tray.Notify(Shell.TrayHintTitle, Shell.TrayHintBody);
+            }
         };
         WireTray();
 

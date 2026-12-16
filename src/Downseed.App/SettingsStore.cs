@@ -24,6 +24,12 @@ public sealed record AppSettings
     public long SpeedLimit { get; init; }
 
     /// <summary>
+    /// Whether the one-time tray hint has been shown. Hiding with work running is the one behaviour that can look like
+    /// the app refused to close, so it is said once per install and never again.
+    /// </summary>
+    public bool TrayHintShown { get; init; }
+
+    /// <summary>
     /// The last few links that were scanned, newest first. The field offers them back, which is what the paste
     /// button's slot was standing in for: Ctrl+V in the field (or anywhere on the page) is the paste, and this is the
     /// way back to a film he scanned an hour ago without a trip to the site. Five is a field's memory, not a history.

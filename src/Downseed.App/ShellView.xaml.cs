@@ -4618,6 +4618,28 @@ public sealed partial class ShellView : UserControl
         BulkClearFinished.Visibility = finished ? Visibility.Visible : Visibility.Collapsed;
     }
 
+    /// <summary>
+    /// Whether anything is still owed to the person: a row that is running, waiting or paused. Closing the window with
+    /// nothing left to do ends the app - hiding with nothing to keep alive is only a surprise.
+    /// </summary>
+    public bool HasLiveWork => _rows.Any(r => r.Row.State is DownloadState.Running or DownloadState.Queued
+        or DownloadState.Paused or DownloadState.Retrying or DownloadState.Verifying);
+
+    /// <summary>The one-time hint has been shown. Read and written by the window, saved here so it survives a launch.</summary>
+    public bool TrayHintShown
+    {
+        get => _saved.TrayHintShown;
+        set
+        {
+            if (_saved.TrayHintShown == value) return;
+            _saved = _saved with { TrayHintShown = value };
+            SettingsStore.Save(_saved);
+        }
+    }
+
+    public string TrayHintTitle => _text["tray.hint.title"];
+    public string TrayHintBody => _text["tray.hint.body"];
+
     /// <summary>The tray's own words, from the same catalogue as the command row's.</summary>
     public string TrayOpen => _text["tray.open"];
     public string TrayPauseAll => _text["bulk.pauseAll"];

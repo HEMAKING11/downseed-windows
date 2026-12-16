@@ -15,7 +15,7 @@ internal sealed class TrayIcon : IDisposable
     private const int WM_APP = 0x8000;
     public const int WM_TRAY = WM_APP + 1;
     private const int NIM_ADD = 0, NIM_MODIFY = 1, NIM_DELETE = 2;
-    private const int NIF_MESSAGE = 0x1, NIF_ICON = 0x2, NIF_TIP = 0x4;
+    private const int NIF_MESSAGE = 0x1, NIF_ICON = 0x2, NIF_TIP = 0x4, NIF_INFO = 0x10;
     private const int WM_LBUTTONUP = 0x0202, WM_RBUTTONUP = 0x0205;
     private const int MF_STRING = 0x0, MF_SEPARATOR = 0x800;
     private const int TPM_RIGHTBUTTON = 0x2, TPM_RETURNCMD = 0x100;
@@ -30,6 +30,9 @@ internal sealed class TrayIcon : IDisposable
         public uint uCallbackMessage;
         public IntPtr hIcon;
         [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string szTip;
+        public uint dwInfoFlags;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)] public string szInfo;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 64)] public string szInfoTitle;
     }
 
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
@@ -106,6 +109,26 @@ internal sealed class TrayIcon : IDisposable
         {
             DestroyMenu(menu);
         }
+    }
+
+    /// <summary>
+    /// One balloon from the icon. Used once per install, the first time the window is closed with work still running:
+    /// hiding without a word is how an app gets accused of not closing.
+    /// </summary>
+    public bool Notify(string title, string text)
+    {
+        var data = new NOTIFYICONDATA
+        {
+            hWnd = _window,
+            uID = 1,
+            uFlags = NIF_INFO,
+            szInfo = text,
+            szInfoTitle = title,
+            cbSize = Marshal.SizeOf<NOTIFYICONDATA>(),
+        };
+        var ok = Shell_NotifyIcon(NIM_MODIFY, ref data);
+        Diag.Log("tray: balloon=" + ok);
+        return ok;
     }
 
     /// <summary>True when the shell accepted the icon. False means there is no tray to hide into.</summary>
