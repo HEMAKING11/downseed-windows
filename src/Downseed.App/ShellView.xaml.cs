@@ -4061,9 +4061,14 @@ public sealed partial class ShellView : UserControl
             if (grid.ColumnDefinitions.Count < columns.Length) continue;
             for (var c = 0; c < columns.Length; c++)
             {
+                var value = columns[c].Value;
+                // A finished row carries two presses in the last column and every other row carries one, so that one
+                // column is wider on that row and the title's star takes the difference. The alternative was a column
+                // wide enough for two on every row, which spends 32 pixels of every running row on nothing.
+                if (c == 8 && _rows[i].HasSecondaryAction) value += 36;
                 grid.ColumnDefinitions[c].Width = columns[c].Star
-                    ? new GridLength(columns[c].Value, GridUnitType.Star)
-                    : new GridLength(columns[c].Value);
+                    ? new GridLength(value, GridUnitType.Star)
+                    : new GridLength(value);
             }
         }
     }
