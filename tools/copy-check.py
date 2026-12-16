@@ -126,6 +126,32 @@ def glued_words(value, known):
     return found
 
 
+# A number in a row sentence has to change what the person does: «بعد 12 ثانية» is a wait, and the wait is the
+# action. A number that only describes - a size, a count of something that already happened - belongs in the info
+# line, where the row's own numbers live. The rule reads the sentence, not the intent, so a sentence is either
+# rewritten or written into tools/copy-numbers.txt with the reason it keeps its number.
+NUMBER_ACTION = ("ثانية", "ثوان", "ثانيتين", "دقيقة", "دقايق", "محاولة", "مرة")
+
+
+def numbers_without_an_action(value):
+    if not re.search(r"[0-9]", value):
+        return False
+    if "{" in value:
+        return False   # a value the engine fills is checked where it is produced
+    return not any(word in value for word in NUMBER_ACTION)
+
+
+NUMBERS = os.path.join(ROOT, "tools", "copy-numbers.txt")
+
+
+def numbers_excused():
+    try:
+        return {line.split("\t")[0].strip() for line in open(NUMBERS, encoding="utf-8")
+                if line.strip() and not line.startswith("#")}
+    except OSError:
+        return set()
+
+
 def excused():
     try:
         held = set()
@@ -216,6 +242,13 @@ def main():
             bad += 1
             print("%s: «%s» is «%s» and «%s» with no space between them - fix it, or write it in "
                   "tools/copy-long-words.txt with the reason" % (key, word, prefix, rest))
+    excused_numbers = numbers_excused()
+    for key, value in sentences():
+        if key in excused_numbers or not numbers_without_an_action(value):
+            continue
+        bad += 1
+        print("%s: a number that changes nothing the person does - move it to the info line, or write it in "
+              "tools/copy-numbers.txt with the reason" % key)
     for key in sorted(held - seen):
         bad += 1
         print("%s: listed in the baseline and now passes - take it out of tools/copy-baseline.txt" % key)
