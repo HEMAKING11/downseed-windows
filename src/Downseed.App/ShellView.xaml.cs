@@ -6064,20 +6064,23 @@ public sealed partial class ShellView : UserControl
             // The failed row's own height, because the change that made a row grow is a change to a number and a frame
             // alone cannot say whether it grew or was already that tall. The sentence block is measured with it: two
             // lines of text inside an 18px band was the defect, and one line of text in a 45px row is the old shape.
+            // Every failed row with a reason, not the first one: the seeded set now carries the longest instruction in
+            // the catalogue beside a short one, and the question is which of them needs a second line.
             foreach (var vm in _rows)
             {
                 if (vm.Row.State != DownloadState.Failed || vm.Row.ReasonCode.Length == 0) continue;
                 if (RowsList.ContainerFromItem(vm) is not ListViewItem failed || failed.ContentTemplateRoot is not Border box || box.Child is not Grid grid) continue;
                 var sentence = FindInGrid(grid, "SentenceTextBlock") as TextBlock;
+                var lines = sentence is null || sentence.LineHeight <= 0 ? 0 : Math.Round(sentence.ActualHeight / sentence.LineHeight);
                 var measured = "failed row: rowH=" + Math.Round(grid.ActualHeight)
                                + " sentenceH=" + Math.Round(sentence?.ActualHeight ?? 0)
                                + " sentenceW=" + Math.Round(sentence?.ActualWidth ?? 0)
-                               + " sentenceLines=" + (sentence is null || sentence.LineHeight <= 0 ? 0 : Math.Round(sentence.ActualHeight / sentence.LineHeight))
-                               + " floor=45 sentence=" + (sentence?.Text ?? "");
+                               + " sentenceWant=" + Math.Round(sentence?.DesiredSize.Width ?? 0)
+                               + " sentenceLines=" + lines
+                               + " floor=45 code=" + vm.Row.ReasonCode;
                 Diag.Log(measured);
                 File.AppendAllText(notesPath, measured + Environment.NewLine);
-                await CaptureAsync(Path.Combine(dir, "01c-failed-row.png"));
-                break;
+                if (lines >= 2) await CaptureAsync(Path.Combine(dir, "01c-failed-row.png"));
             }
         }
 
@@ -8210,6 +8213,13 @@ public sealed partial class ShellView : UserControl
         _rows.Add(new DownloadRowVm(P("s5", "مسلسل The Reckoning", "480p", DownloadState.Failed, 524_288_000, 209_715_200, 0, "failed", "فشل التحميل", "",
             "السيرفر بعت صفحة ويب بدل الملف", "not_a_file") with { ManualUrl = "https://gate.example/landing/7" }, _text));
         _rows.Add(new DownloadRowVm(P("s6", "فيلم The Social Reckoning 2026 مترجم", "2160p", DownloadState.Done, 6_871_947_674, 6_871_947_674, 0, "done", "اكتمل التحميل", ""), _text));
+        // The longest instruction the catalogue has, seeded on purpose. Every other seeded row's sentence fits on one
+        // line at 1366 and at 1024, which is why a fixed 45 with an 18px sentence band was never caught by a still: the
+        // rows that lose their second line are the ones that say what to do next, and those only appear on a real
+        // failure. This row is the repro, and the measurement beside its still is what says whether it needs two lines.
+        _rows.Add(new DownloadRowVm(P("s9", "فيلم 6 ساعات 2026 مترجم", "1080p", DownloadState.Failed, 3_221_225_472, 805_306_368, 0, "failed", "فشل التحميل", "",
+            _text["space.low"].Replace("{0}", Fmt.Size(1_073_741_824, _text.Language)).Replace("{1}", Fmt.Size(3_221_225_472, _text.Language)),
+            "space_low"), _text));
         _rows.Add(new DownloadRowVm(P("s7", "مسلسل Clayface", "720p", DownloadState.Done, 812_646_400, 812_646_400, 0, "done", "اكتمل التحميل", "",
             "الملف نفسه مش موجود على الجهاز", "file_gone"), _text));
 
