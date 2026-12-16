@@ -27,6 +27,30 @@ internal static class Native
 
     public static bool Foreground(IntPtr hWnd) => SetForegroundWindow(hWnd);
 
+    /// <summary>
+    /// The window of the copy of this app that is already running, brought to the front. A second launch on the same
+    /// queue file used to open a second window over the same rows: two surfaces for one download, and two processes
+    /// writing the same queue. The one that is already there answers instead.
+    /// </summary>
+    public static bool ActivateExisting(string title)
+    {
+        IntPtr found = IntPtr.Zero;
+        EnumWindows((hWnd, _) =>
+        {
+            if (!IsWindowVisible(hWnd)) return true;
+            var name = new StringBuilder(256);
+            GetWindowText(hWnd, name, name.Capacity);
+            if (name.ToString() != title) return true;
+            found = hWnd;
+            return false;
+        }, IntPtr.Zero);
+        if (found == IntPtr.Zero) return false;
+        ShowWindow(found, 9 /* SW_RESTORE */);
+        return SetForegroundWindow(found);
+    }
+
+    [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr hWnd, int command);
+
     [DllImport("user32.dll")] private static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
 
     private const byte VK_CONTROL = 0x11;

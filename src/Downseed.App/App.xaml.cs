@@ -6,6 +6,9 @@ public partial class App : Application
 {
     private Window? _window;
 
+    /// <summary>Held for the life of the process, so the next launch knows this one is running.</summary>
+    private static System.Threading.Mutex? InstanceMutex;
+
     public App()
     {
         // Both HTTP stacks report every request through one sink, with the same fields, so a page request and a file
@@ -98,6 +101,25 @@ public partial class App : Application
         // The first line in the log, before anything can return early: a launch that redirects to an open window
         // used to leave no trace at all, so a mode that never ran looked exactly like one that ran and wrote nothing.
         Diag.Log("launch: args=" + Environment.GetCommandLineArgs().Length);
+
+        // One copy at a time. A second launch on the same queue file opened a second window over the same rows, and
+        // two processes writing one queue. The copy that is already running answers instead: it comes to the front,
+        // and this one goes away without touching anything. Harness modes are exempt - a shot run is its own process
+        // by design.
+        var harness = false;
+        foreach (var arg in Environment.GetCommandLineArgs())
+            if (arg is "--shots" or "--shot" or "--film" or "--chain" or "--scroll-perf" or "--perf") harness = true;
+        if (!harness)
+        {
+            InstanceMutex = new System.Threading.Mutex(true, @"Local\Downseed.SingleInstance", out var first);
+            if (!first)
+            {
+                Diag.Log("launch: another copy is running");
+                Native.ActivateExisting("Downseed");
+                Exit();
+                return;
+            }
+        }
 
         var commandLine = Environment.GetCommandLineArgs();
         for (var i = 0; i < commandLine.Length; i++)
