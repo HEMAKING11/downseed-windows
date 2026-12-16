@@ -1476,8 +1476,14 @@ public sealed partial class ShellView : UserControl
                 .TransformPoint(new Windows.Foundation.Point(0, 0)).Y).ToList();
             // Read from the catalogue here rather than from fields filled at init: after a language switch the fields
             // held one language's word beside the other's, and the log of b6b56f4 shows «قلّل» next to "Decrease".
-            AutomationProperties.SetName(top[0], _text["settings.filesAtOnce.more"]);
-            AutomationProperties.SetName(top[1], _text["settings.filesAtOnce.less"]);
+            // Every pair, not the first one: a NumberBox carries four buttons, an inline pair and a pair inside the
+            // popup, and naming only the first two left the popup's pair with the framework's own words. The framework
+            // emits each pair as (add, subtract), which is the order they are named in here.
+            for (var pair = 0; pair + 1 < top.Count; pair += 2)
+            {
+                AutomationProperties.SetName(top[pair], _text["settings.filesAtOnce.more"]);
+                AutomationProperties.SetName(top[pair + 1], _text["settings.filesAtOnce.less"]);
+            }
             // The name alone could not say which button was which: a run on 3d00bd4 still logged «قلّل» beside
             // "Decrease", so the log carries what the framework gave the button, its automation id and where it sits.
             // The next run answers the question instead of another guess.
@@ -6128,7 +6134,7 @@ public sealed partial class ShellView : UserControl
                 var panel = RowsList.ItemsPanelRoot;
                 foreach (var child in panel is null ? new List<UIElement>() : panel.Children.ToList())
                 {
-                    if (seen++ >= 6) break;
+                    if (seen++ >= 14) break;
                     var kind = child.GetType().Name;
                     if (child is not FrameworkElement container) continue;
                     var bar = WalkTree(container).OfType<Grid>()
