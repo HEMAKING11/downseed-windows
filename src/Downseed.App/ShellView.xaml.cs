@@ -1507,10 +1507,6 @@ public sealed partial class ShellView : UserControl
     }
 
     /// <summary>
-    /// The accent halo under the active navigation item, or nothing. Coloured light is reserved for exactly this one place,
-    /// so the person's eye is told where they are and nothing else in the window competes for the red.
-    /// </summary>
-    /// <summary>
     /// The sidebar clips its own light. A composition shadow is drawn outside the element's box and nothing stops it at
     /// the panel's edge, so the accent halo under the active item reached the content area; this makes the panel the
     /// boundary it looks like.
@@ -3498,11 +3494,6 @@ public sealed partial class ShellView : UserControl
     }
 
     /// <summary>
-    /// A sentence that belongs to the work in front of the person, said where that work is: the line above the list,
-    /// for a few seconds. A window for a network hiccup follows the person to every screen and covers the thing they
-    /// were doing.
-    /// </summary>
-    /// <summary>
     /// A reason sentence from a catalogue key. SiteReason hands out full keys ("reason.network") while Text.Reason
     /// takes the bare code, and the difference is not cosmetic: asking for "reason.reason.network" found nothing, and
     /// the fallback for a code the engine does not carry is the code itself - which is how «reason.not_found» reached
@@ -3880,22 +3871,6 @@ public sealed partial class ShellView : UserControl
     }
 
     /// <summary>
-    /// The columns the row gives up when the window is narrow.
-    ///
-    /// One rule, from Downseed.Core.RowColumns, and it is applied - not read back out of a live grid. The numbers this
-    /// used to restore were captured from the first realized container after another method had already written its
-    /// own widths over the template's, so it restored the damage; below 1200 it captured zeros, and widening the window
-    /// never brought the rate and the time back for the rest of the session. One list with two column sets is what that
-    /// produced, at exactly the 1092 logical width of a 1366 laptop at 125%.
-    /// </summary>
-    /// <summary>
-    /// The settings column is 720 at most and starts at the leading edge.
-    ///
-    /// A maximum with one-edge alignment is not enough: an element aligned to an edge and given only a maximum sizes to
-    /// its own content, which is how this column came out 503 wide on the still of 8988677 and 581 before that. The
-    /// width is set here, from the page's own width, so the cap is a cap and the edge is the edge.
-    /// </summary>
-    /// <summary>
     /// The focus ring: one pixel of the app's own light, drawn here because the system's could not be recoloured.
     ///
     /// The ring is picked by contrast, not by brand. Measured against the card surface: the accent red is 4.37:1 and
@@ -4008,10 +3983,6 @@ public sealed partial class ShellView : UserControl
         if (image.Parent is FrameworkElement frame) frame.Visibility = Visibility.Collapsed;
     }
 
-    /// <summary>
-    /// The poster is set here, not through an x:Bind converter in the template: that construct made the
-    /// XAML compiler fail the whole app project with a masked WMC9999 (bisected on the runner, commit 234a690).
-    /// </summary>
     /// <summary>
     /// The container is where a row's template actually exists, so the poster is set from here rather than
     /// from an element event that may fire before the row's DataContext is attached.
@@ -4222,13 +4193,6 @@ public sealed partial class ShellView : UserControl
         await RunActionAsync(vm, button.Tag as string ?? "");
     }
 
-    /// <summary>
-    /// A press that lands on a row the engine already holds must never disappear. The engine keeps the row for
-    /// the same file and continues it, which is right - but a row restored from an earlier session that could
-    /// not find its bytes cannot run, and the press then did nothing at all, so the window looked like it had
-    /// ignored the person. A row the person paused stays paused and the line says so; a row that cannot run is
-    /// removed and added again; a failed row is retried.
-    /// </summary>
     /// <summary>
     /// Bring the row a press landed on into view. The series path has scrolled to its first new row since the critic
     /// named this; the single press did not, so on a machine that has downloaded before the new row appeared below a
@@ -4782,11 +4746,6 @@ public sealed partial class ShellView : UserControl
     }
 
     /// <summary>
-    /// The question a row stopped by a server that will not continue it has to ask: keep the bytes on the disk, or
-    /// erase them and start over. Keeping is the primary and the default button, because those bytes are the only
-    /// thing a resume can use, and starting over throws away work the person may not know they are losing.
-    /// </summary>
-    /// <summary>
     /// Restarts a row, keeping its bytes or starting its part over. The choice is made by which item the person
     /// pressed - «كمّل واحفظ البايتات» or «ابدأ من الأول» - so the dialog that used to re-ask the question in the
     /// same words is gone: it asked a person to pick a thing whose label did not say what it did, and then asked
@@ -5098,10 +5057,6 @@ public sealed partial class ShellView : UserControl
     // ---- screenshot mode ----------------------------------------------------------------------------
 
     /// <summary>
-    /// The design size is the window's, not the page's. Forcing the page wider than the window made every
-    /// frame a measurement of something the app never shows, and pushed popups off centre.
-    /// </summary>
-    /// <summary>
     /// The smallest client width the layout is drawn for. Below it the sidebar is icons and the page still reads;
     /// the window itself is not allowed under it, so a small screen gets a window that fits rather than a shell
     /// cut off at the edge.
@@ -5267,11 +5222,6 @@ public sealed partial class ShellView : UserControl
     /// <summary>The rail's one width, written once.</summary>
     private const double SidebarWidth = 220;
 
-    /// <summary>
-    /// The picker's success sentence, raised once and not again on a refresh. A screen reader hears this only if
-    /// the app raises LiveRegionChanged on the element that changed, so the app does the raising here and a UIA
-    /// client in the job log is what counts the events - this method only drives the states and says when.
-    /// </summary>
     /// <summary>
     /// Fifty rows against a loopback server, timed from the last press to the last finished file. Fixtures only: no
     /// site, no network, nothing but this machine's own disk and the engine's queue. The numbers are the measurement;
@@ -6333,19 +6283,6 @@ public sealed partial class ShellView : UserControl
 
 #if DOWNSEED_SHOTS
     /// <summary>
-    /// The chips film: one row, cropped to itself, held before the press and held after it for as long as it was held
-    /// before. The press is the keyboard's - the pointer never reaches the window on this runner - and the frames are
-    /// the drawn row, so the titles are big enough to read on a phone and the change happens while the film runs.
-    /// </summary>
-    /// <summary>
-    /// The home, filmed and photographed: the hero with its own title and its one red press, a dot pressed so the hero
-    /// moves by hand, his own panel, and the feed's cards with their titles inside the posters.
-    ///
-    /// It is shot at 1366x900 rather than the tall frame the feed stills use, because the thing being photographed is
-    /// the top of the page: the hero and at least one whole row of cards have to be in the frame without a scroll, and
-    /// the size that shows them is the size to photograph.
-    /// </summary>
-    /// <summary>
     /// The scroll measurement the visual language asks for: sixty rows in the list, three seconds of scrolling, and the
     /// frame times that came out. It is the number a premium layer has to leave alone, and the only way to know is to
     /// take it before and after on the same runner with the same rows.
@@ -7001,10 +6938,6 @@ public sealed partial class ShellView : UserControl
         Application.Current.Exit();
     }
 
-    /// <summary>
-    /// The batch, filmed on the real site: a season link, the list with its count, three episodes ticked, the
-    /// footer turning into the running total, one quality for all three, one press, three rows downloading.
-    /// </summary>
     /// <summary>
     /// One episode, from the paste to a finished file, with the row's state and bytes logged every thirty
     /// seconds. A batch film cannot answer whether a row that stops moving is stuck or slow, because the film
