@@ -95,6 +95,10 @@ public partial class App : Application
     public static string? ChallengeProbeDir { get; private set; }
 
     /// <summary>Where the scroll measurement writes its numbers. Empty unless --scroll-perf was passed.</summary>
+    /// <summary>True when this launch is a harness run: a mode that photographs, films, probes or measures the app and
+    /// then ends the process. The close path and the single-instance check both read this one flag.</summary>
+    public static bool Harness { get; private set; }
+
     public static string? ScrollPerfDir { get; private set; }
 
     /// <summary>
@@ -131,10 +135,19 @@ public partial class App : Application
         // two processes writing one queue. The copy that is already running answers instead: it comes to the front,
         // and this one goes away without touching anything. Harness modes are exempt - a shot run is its own process
         // by design.
-        var harness = false;
+        // Every mode that ends the process on purpose, in one list. The single-instance check and the window's close
+        // path both ask this question, and they were asking it with different answers: the close path knew four of
+        // these names, so a perf run or a probe that closed its window hid instead, the process stayed alive with
+        // nothing to do, and the job killed it - which means ProcessExit never ran and the last queued picture writes
+        // were lost in the very run that measures them.
         foreach (var arg in Environment.GetCommandLineArgs())
-            if (arg is "--shots" or "--shot" or "--film" or "--chain" or "--scroll-perf" or "--perf") harness = true;
-        if (!harness)
+            if (arg is "--shots" or "--shot" or "--shot-groups" or "--film" or "--film-home" or "--film-chips"
+                or "--film-browse" or "--film-series" or "--film-one" or "--film-fast" or "--film-pause"
+                or "--chain" or "--scroll-perf" or "--scroll-perf-bare" or "--scroll-perf-nopaint" or "--perf"
+                or "--challenge-probe" or "--probe" or "--picker-diag" or "--direct"
+                or "--tray-probe" or "--notify-probe" or "--notify-action-probe")
+                Harness = true;
+        if (!Harness)
         {
             InstanceMutex = new System.Threading.Mutex(true, @"Local\Downseed.SingleInstance", out var first);
             if (!first)

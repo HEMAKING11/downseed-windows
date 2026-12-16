@@ -1,5 +1,4 @@
-using System.Security.Cryptography;
-using System.Text;
+using Downseed.Core;
 
 namespace Downseed.App;
 
@@ -41,15 +40,12 @@ internal static class PosterDiskCache
     /// <summary>One address, one file. A hash and not the address itself: an address carries a path, and a path can
     /// carry a title. The extension is .jpg because the bytes are the jpeg this app made - the file used to be named
     /// .png while holding whatever the site served.</summary>
-    private static string PathOf(string url, string extension = ".jpg")
-    {
-        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(url));
-        return Path.Combine(Folder, Convert.ToHexString(hash, 0, 16).ToLowerInvariant() + extension);
-    }
+    private static string PathOf(string url, string extension = PosterFiles.Extension)
+        => Path.Combine(Folder, PosterFiles.NameFor(url, extension));
 
     /// <summary>The file this address had before the format changed, so a cache written by an older build still
     /// answers instead of being fetched again.</summary>
-    private static string LegacyPathOf(string url) => PathOf(url, ".png");
+    private static string LegacyPathOf(string url) => PathOf(url, PosterFiles.LegacyExtension);
 
     /// <summary>The bytes this address already produced, or null. Never throws: a cache that can fail a screen is not
     /// a cache.</summary>
@@ -178,26 +174,15 @@ internal static class PosterDiskCache
             Interlocked.Increment(ref _trimRuns);
             try
             {
+                // The counting and the removing live in Downseed.Core, next to the function that names the files, so
+                // the cap cannot look for one extension while the writer uses another: that is exactly what it did
+                // when the format changed, and a run then reported sixty-nine writes and nought megabytes.
                 var dir = new DirectoryInfo(Folder);
                 if (!dir.Exists) return;
-                var files = dir.GetFiles("*.png");
-                long total = 0;
-                foreach (var f in files) total += f.Length;
-                if (total <= CapBytes) return;
-                Array.Sort(files, (a, b) => a.LastWriteTimeUtc.CompareTo(b.LastWriteTimeUtc));
-                var removed = 0;
-                foreach (var f in files)
-                {
-                    if (total <= CapBytes) break;
-                    try
-                    {
-                        total -= f.Length;
-                        f.Delete();
-                        removed++;
-                    }
-                    catch (Exception) { }
-                }
-                Diag.Log("poster disk: trim removed=" + removed + " leftMb=" + Math.Round(total / 1048576.0, 1));
+                var removed = PosterFiles.TrimTo(dir, CapBytes);
+                if (removed == 0) return;
+                Diag.Log("poster disk: trim removed=" + removed + " leftMb="
+                         + Math.Round(PosterFiles.TotalBytes(dir) / 1048576.0, 1));
             }
             catch (Exception ex)
             {
@@ -209,14 +194,7 @@ internal static class PosterDiskCache
     /// <summary>How much of the disk the pictures take now.</summary>
     public static long Bytes()
     {
-        try
-        {
-            var dir = new DirectoryInfo(Folder);
-            if (!dir.Exists) return 0;
-            long total = 0;
-            foreach (var f in dir.GetFiles("*.png")) total += f.Length;
-            return total;
-        }
+        try { return PosterFiles.TotalBytes(new DirectoryInfo(Folder)); }
         catch (Exception) { return 0; }
     }
 
