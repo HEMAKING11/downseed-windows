@@ -3784,52 +3784,31 @@ public sealed partial class ShellView : UserControl
         }
     }
 
-    private void ApplyLayoutTo(Microsoft.UI.Xaml.Controls.Primitives.SelectorItem container)
-    {
-        if (container.ContentTemplateRoot is not Border border || border.Child is not Grid grid) return;
-        if (grid.ColumnDefinitions.Count < 10) return;
-        var width = Root.ActualWidth;
-        // The columns are the same in every row and every state: speed 72, time 64, bar 140, state words 88.
-        // A state that needed more room used to slide every column left of it and make one row a different table.
-        grid.ColumnDefinitions[6].Width = width < 1200 ? new GridLength(0) : new GridLength(72);
-        grid.ColumnDefinitions[7].Width = width < 1100 ? new GridLength(0) : new GridLength(64);
-        grid.ColumnDefinitions[4].Width = width < 1000 ? new GridLength(0) : new GridLength(140);
-    }
-
     /// <summary>
-    /// The columns the row gives up when the window is narrow, and the widths it gives them back.
+    /// The columns the row gives up when the window is narrow.
     ///
-    /// The widths are the template's, captured once from the first row: this method's job is to take a column away and
-    /// put it back, and a number copied here is a number that drifts from the XAML it copies. It had drifted - 144 for
-    /// a column the template names 96, and 140 for a bar the template makes a star - so the same row was two widths
-    /// depending on which code had run last.
+    /// One rule, from Downseed.Core.RowColumns, and it is applied - not read back out of a live grid. The numbers this
+    /// used to restore were captured from the first realized container after another method had already written its
+    /// own widths over the template's, so it restored the damage; below 1200 it captured zeros, and widening the window
+    /// never brought the rate and the time back for the rest of the session. One list with two column sets is what that
+    /// produced, at exactly the 1092 logical width of a 1366 laptop at 125%.
     /// </summary>
-    private GridLength[]? _rowColumnWidths;
-
     private void ApplyRowLayout()
     {
         // The collapse is about the window a person has, not the list's own width: at a 1024 window the list is about
         // 860, which would drop columns the row has room for.
-        var width = Root.ActualWidth;
+        var columns = Downseed.Core.RowColumns.For(Root.ActualWidth);
         for (var i = 0; i < _rows.Count; i++)
         {
             if (RowsList.ContainerFromItem(_rows[i]) is not ListViewItem container) continue;
             if (container.ContentTemplateRoot is not Border border || border.Child is not Grid grid) continue;
-            if (grid.ColumnDefinitions.Count < 10) continue;
-            _rowColumnWidths ??= new[]
+            if (grid.ColumnDefinitions.Count < columns.Length) continue;
+            for (var c = 0; c < columns.Length; c++)
             {
-                grid.ColumnDefinitions[0].Width, grid.ColumnDefinitions[4].Width,
-                grid.ColumnDefinitions[6].Width, grid.ColumnDefinitions[7].Width,
-            };
-            var widths = _rowColumnWidths;
-            // The drop order the standard rules, and it is the opposite of what this did: at 1024 the time left goes,
-            // and at 900 the time left, the rate and the quality all go. The rate and the time are what a person
-            // watches while something downloads, so they are the last to leave, and the bar is a star column with a
-            // floor - it gives way by itself before anything has to be taken away.
-            grid.ColumnDefinitions[4].Width = widths[1];
-            grid.ColumnDefinitions[7].Width = width < 1024 ? new GridLength(0) : widths[3];
-            grid.ColumnDefinitions[6].Width = width < 900 ? new GridLength(0) : widths[2];
-            grid.ColumnDefinitions[2].Width = width < 900 ? new GridLength(0) : new GridLength(48);
+                grid.ColumnDefinitions[c].Width = columns[c].Star
+                    ? new GridLength(columns[c].Value, GridUnitType.Star)
+                    : new GridLength(columns[c].Value);
+            }
         }
     }
 
@@ -4004,7 +3983,6 @@ public sealed partial class ShellView : UserControl
                 if (ReferenceEquals(e.OriginalSource, container)) SetRowFocus(container, false);
             };
         }
-        ApplyLayoutTo(container);
 
         // The one button on a row has to say what it does, in words, and say it differently per state.
         foreach (var node in Walk(container))
