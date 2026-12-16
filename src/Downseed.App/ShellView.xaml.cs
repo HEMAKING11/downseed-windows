@@ -136,7 +136,9 @@ public sealed partial class ShellView : UserControl
         {
             ApplySidebarWidth(e.NewSize.Width);
             SizeSettingsColumn(e.NewSize.Width);
+            ClipSidebar();
         };
+        SidebarPanel.SizeChanged += (_, _) => ClipSidebar();
         HookWindowMinimum();
         // Every launch opens on a size that fits the screen it is on, not on a number written into the code.
         Root.Loaded += (_, _) => SizeWindow();
@@ -1454,6 +1456,20 @@ public sealed partial class ShellView : UserControl
     /// The accent halo under the active navigation item, or nothing. Coloured light is reserved for exactly this one place,
     /// so the person's eye is told where they are and nothing else in the window competes for the red.
     /// </summary>
+    /// <summary>
+    /// The sidebar clips its own light. A composition shadow is drawn outside the element's box and nothing stops it at
+    /// the panel's edge, so the accent halo under the active item reached the content area; this makes the panel the
+    /// boundary it looks like.
+    /// </summary>
+    private void ClipSidebar()
+    {
+        if (SidebarPanel.ActualWidth <= 0 || SidebarPanel.ActualHeight <= 0) return;
+        SidebarPanel.Clip = new Microsoft.UI.Xaml.Media.RectangleGeometry
+        {
+            Rect = new Windows.Foundation.Rect(0, 0, SidebarPanel.ActualWidth, SidebarPanel.ActualHeight),
+        };
+    }
+
     private static void ApplyNavHalo(Button item, bool on)
     {
         try
@@ -1467,8 +1483,11 @@ public sealed partial class ShellView : UserControl
             var compositor = visual.Compositor;
             var shadow = compositor.CreateDropShadow();
             shadow.Color = Windows.UI.Color.FromArgb(255, 239, 44, 44);
-            shadow.Opacity = 0.40f;
-            shadow.BlurRadius = 18f;
+            // The ruling: a light under the item, not a lamp in the room. Blur 8 at 0.15, and the sidebar is clipped to
+            // itself so the glow cannot reach the content area at any width - the frame of 2026-12-16 showed it spreading
+            // across the corner of an otherwise calm screen.
+            shadow.Opacity = 0.15f;
+            shadow.BlurRadius = 8f;
             shadow.Offset = new System.Numerics.Vector3(0, 5, 0);
             var sprite = compositor.CreateSpriteVisual();
             sprite.Shadow = shadow;
@@ -5826,6 +5845,22 @@ public sealed partial class ShellView : UserControl
         RefreshEmptyState();
         await Task.Delay(600);
         await CaptureAsync(Path.Combine(dir, "13-empty-1028.png"));
+
+        // Settings at the small window: the column is a cap from the page's own width, and a cap that is only proven at
+        // 1366 is a cap nobody has seen work. The measurement goes in the notes beside the frame.
+        ShowPage("settings");
+        await Task.Delay(700);
+        Root.UpdateLayout();
+        File.AppendAllText(Path.Combine(dir, "shots-notes.txt"),
+            "settings at 1028: columnX=" + Math.Round(SettingsColumn.TransformToVisual(SettingsPage).TransformPoint(new Windows.Foundation.Point(0, 0)).X)
+            + " columnW=" + Math.Round(SettingsColumn.ActualWidth)
+            + " pageW=" + Math.Round(SettingsPage.ActualWidth) + Environment.NewLine);
+        await CaptureAsync(Path.Combine(dir, "13b-settings-1028.png"));
+        Host?.AppWindow.ResizeClient(new Windows.Graphics.SizeInt32(1366, 768));
+        Root.Width = 1366;
+        Root.Height = 768;
+        ShowPage("downloads");
+        await Task.Delay(500);
 
         // The home feed. The request this makes is the production one, to the site's own address; what answers it
         // in a shot run is the harness, which serves the site's own saved page at that address. The workflow stamps

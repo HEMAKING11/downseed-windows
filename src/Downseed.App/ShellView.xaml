@@ -39,7 +39,7 @@
         <ColumnDefinition Width="*" />
       </Grid.ColumnDefinitions>
 
-      <Border Grid.Column="0" Background="{StaticResource SidebarBackground}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0">
+      <Border x:Name="SidebarPanel" Grid.Column="0" Background="{StaticResource SidebarBackground}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0">
         <Grid x:Name="SidebarInner" Padding="16,8,16,12">
           <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
