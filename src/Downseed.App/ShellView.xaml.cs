@@ -6134,6 +6134,27 @@ public sealed partial class ShellView : UserControl
         }
         catch (Exception ex) { Diag.Log("shots: restore after the 1024 still failed " + ex.GetType().Name); }
 
+        // The one press in the app that removes data, photographed. It has code and tests and no picture, and a dialog
+        // that names a size and holds its focus on the safe answer is a claim only a frame can settle. Driven through
+        // the same action the menu item carries, so what is photographed is the path a person takes.
+        try
+        {
+            var withBytes = _rows.FirstOrDefault(r => r.Row.State == DownloadState.Paused && r.Row.BytesDone > 0);
+            if (withBytes is null) File.AppendAllText(Path.Combine(dir, "shots-notes.txt"), "byte delete: no stopped row with bytes" + Environment.NewLine);
+            else
+            {
+                _ = RunActionAsync(withBytes, "cancelwipe");
+                await Task.Delay(900);
+                await CaptureAsync(Path.Combine(dir, "19-byte-delete-dialog.png"));
+                File.AppendAllText(Path.Combine(dir, "shots-notes.txt"),
+                    "byte delete: dialog shown for bytes=" + withBytes.Row.BytesDone
+                    + " size=" + Fmt.Size(withBytes.Row.BytesDone, _text.Language) + Environment.NewLine);
+                ClickByName(_text["common.no"]);
+                await Task.Delay(500);
+            }
+        }
+        catch (Exception ex) { Diag.Log("shots: byte delete dialog failed " + ex.GetType().Name); }
+
         // The reason and the size share the second line, and they were drawn on top of each other. Measured here in
         // pixels rather than judged by eye: the two rectangles are written out for the first row that has a reason.
         {
