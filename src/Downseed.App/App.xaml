@@ -29,8 +29,15 @@
           <!-- The focus visuals and the text field's underline, inside the theme dictionary: a resource declared outside
                one is not what a control template resolves, which is why the underline stayed the system's blue after
                these were added at the top level. -->
+          <!-- The ring is the app's red, not the system's white. WinUI's focus visual is two strokes drawn from these
+               keys, and the white one is what a person saw around «تغيير» on the settings still of 76908b1: the
+               primary brush was already red and the outer stroke is the white one, which nothing here had set. -->
           <SolidColorBrush x:Key="FocusVisualPrimaryBrush" Color="#EF2C2C" />
-          <SolidColorBrush x:Key="FocusVisualSecondaryBrush" Color="#EF2C2C" />
+          <SolidColorBrush x:Key="FocusVisualSecondaryBrush" Color="#0B0C0F" />
+          <SolidColorBrush x:Key="FocusVisualWhiteStrokeColor" Color="#EF2C2C" />
+          <SolidColorBrush x:Key="FocusVisualBlackStrokeColor" Color="#0B0C0F" />
+          <SolidColorBrush x:Key="SystemControlFocusVisualPrimaryBrush" Color="#EF2C2C" />
+          <SolidColorBrush x:Key="SystemControlFocusVisualSecondaryBrush" Color="#0B0C0F" />
           <SolidColorBrush x:Key="TextControlElevationBorderFocusedBrush" Color="#EF2C2C" />
           <SolidColorBrush x:Key="TextControlFocusBorderBrush" Color="#EF2C2C" />
           <SolidColorBrush x:Key="ControlElevationBorderFocusedBrush" Color="#EF2C2C" />

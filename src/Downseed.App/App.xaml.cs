@@ -12,11 +12,10 @@ public partial class App : Application
         // request from one run on one box can be read side by side. The lines carry no address, only its shape.
         Downseed.Engine.WireTrace.Sink = line => Diag.Log(line);
         Diag.Log("app ctor");
-        UnhandledException += (_, e) =>
-        {
-            Diag.Log("UNHANDLED: " + e.Exception);
-            e.Handled = true;
-        };
+        // An unhandled exception ends the run. Swallowing it left the window alive in whatever state the exception
+        // interrupted - a frozen screen, a queue that says one thing and does another - and no crash ever reached us,
+        // because a crash that is handled is not a crash. The log keeps the trace; Windows sees the failure.
+        UnhandledException += (_, e) => Diag.Log("UNHANDLED: " + e.Exception);
         AppDomain.CurrentDomain.UnhandledException += (_, e) => Diag.Log("DOMAIN UNHANDLED: " + e.ExceptionObject);
         try
         {
