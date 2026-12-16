@@ -1,7 +1,7 @@
 # Row sentences that keep a number which does not, by itself, change what the person does.
 #
 # The rule: a number in a row sentence has to be followed by an action («بعد 12 ثانية» is a wait). A number that only
-# describes belongs in the info line. Every report is either fixed or written here with its reason.
+# describes belongs in the info line. Every report is either fixed or written here with its reason, and a line that
+# stays here for more than a day means the sentence needs fixing, not the exception.
 #
 # key<TAB>reason
-reason.empty_file	the zero is the reason there is nothing to download; without it the sentence says a file was empty and never says how

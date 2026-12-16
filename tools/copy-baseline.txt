@@ -5,7 +5,6 @@ reason.cancel_kept
 reason.cancel_wipe
 reason.ceiling_connection_dropped
 reason.changed
-reason.empty_file
 reason.file_gone_404
 reason.file_gone_410
 reason.host_asked_long
