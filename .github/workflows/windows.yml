@@ -839,11 +839,18 @@ jobs:
             New-Item -ItemType Directory -Force -Path $dir | Out-Null
             $env:DOWNSEED_DIAG = $dir
             $p = Start-Process -FilePath $exe -PassThru -ArgumentList @('--film-home', $dir, '--lang', 'ar', '--saved-answers', $saved)
-            if (-not $p.WaitForExit(180000)) { $p.Kill(); Write-Host ("launch {0} was killed at 180s" -f $run) }
+            $killed = $false
+            if (-not $p.WaitForExit(180000)) { $p.Kill(); $killed = $true; Write-Host ("launch {0} was killed at 180s" -f $run) }
             $log = Join-Path $dir 'downseed-shot.log'
             $poster = ''
             if (Test-Path $log) { $poster = (Select-String -Path $log -Pattern 'posters: asks=' | Select-Object -Last 1).Line }
-            Write-Host ("launch {0}: {1}" -f $run, $poster)
+            # Why a launch said nothing, in its own words: the exit code and the last lines of its log, so the next red
+            # run explains itself instead of leaving the cache to be blamed.
+            Write-Host ("launch {0}: exit={1} killed={2} log={3} line='{4}'" -f $run, $p.ExitCode, $killed, (Test-Path $log), $poster)
+            if (-not $poster -and (Test-Path $log)) {
+              Write-Host "--- the last lines of that launch's log ---"
+              Get-Content $log -Tail 8 | ForEach-Object { Write-Host ($_ -replace '[A-Za-z]:\\[^\s"]+', '<path>') }
+            }
             $lines += $poster
           }
           $env:DOWNSEED_DIAG = ''
