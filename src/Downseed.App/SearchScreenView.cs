@@ -36,6 +36,8 @@ public sealed class SearchScreenView : UserControl
     private readonly StackPanel _tabs = new() { Orientation = Orientation.Horizontal, Spacing = 8 };
     private readonly Grid _cards = new() { RowSpacing = 14, ColumnSpacing = 12 };
     private readonly ScrollViewer _scroll = new();
+    private readonly Grid _root = new();
+    private readonly StackPanel _head = new();
     private readonly Button _more = new() { Visibility = Visibility.Collapsed };
     // The words already searched, or the three ways in when there are none. Chips, because a search that starts from
     // a press is one tap, and retyping a word the app already knows is work it can do instead.
@@ -75,7 +77,8 @@ public sealed class SearchScreenView : UserControl
 
     private Grid Build()
     {
-        var root = new Grid { RowSpacing = 12 };
+        var root = _root;
+        root.RowSpacing = 12;
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
@@ -85,7 +88,8 @@ public sealed class SearchScreenView : UserControl
         _count.Foreground = (Brush)Application.Current.Resources["TextSecondary"];
         _heading.Visibility = Visibility.Collapsed;
         _count.Visibility = Visibility.Collapsed;
-        var head = new StackPanel { Spacing = 4 };
+        var head = _head;
+        head.Spacing = 4;
         head.Children.Add(_heading);
         head.Children.Add(_count);
         head.Children.Add(_line);
@@ -192,6 +196,9 @@ public sealed class SearchScreenView : UserControl
         // stay off the screen until the pane can change them.
         _tabs.Visibility = Visibility.Collapsed;
 
+        // The grid's own flow, not only its parent's: a column grid that keeps LeftToRight puts the first result on
+        // the left of an Arabic window, under a heading that is on the right. The frame showed exactly that.
+        _cards.FlowDirection = FlowDirection.RightToLeft;
         _cards.Children.Clear();
         _cards.ColumnDefinitions.Clear();
         for (var c = 0; c < Columns; c++) _cards.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(CardWidth) });
@@ -217,6 +224,12 @@ public sealed class SearchScreenView : UserControl
         // out of reach, because a card that opens a title while its own search is still running is a press that
         // answers a question the person has already moved on from. With nothing to keep, three cards of the right
         // shape say the screen is working rather than blank.
+        // The empty screen is centred in the space it has, not stuck to the ceiling with half the window blank under
+        // it: when there is nothing but the sentence and the chips, their row takes the free height and centres.
+        var empty = _pane.Query.Length == 0 && _pane.Results.Count == 0 && !_pane.Busy;
+        _root.RowDefinitions[0].Height = empty ? new GridLength(1, GridUnitType.Star) : GridLength.Auto;
+        _head.VerticalAlignment = empty ? VerticalAlignment.Center : VerticalAlignment.Top;
+
         var searching = _pane.Phase == SearchPhase.Searching;
         _cards.Opacity = searching ? 0.6 : 1.0;
         _cards.IsHitTestVisible = !searching;
