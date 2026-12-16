@@ -5419,8 +5419,10 @@ public sealed partial class ShellView : UserControl
         {
             var size = items[0].Bytes > 0 ? Downseed.Copy.Fmt.Size(items[0].Bytes, _text.Language) : "";
             // The two actions ride on the toast, and the path comes from the row the toast is about: a press opens the
-            // file that finished, not whatever row happens to be selected when it is pressed.
-            Notifier.ShowDone(_text["toast.done.title"], _text.Say("toast.done.one", ("title", items[0].Title), ("size", size)),
+            // file that finished, not whatever row happens to be selected when it is pressed. A size the engine never
+            // reported leaves the title alone rather than a title and the separator the size would have followed.
+            var line = size.Length > 0 ? _text.Say("toast.done.one", ("title", items[0].Title), ("size", size)) : items[0].Title;
+            Notifier.ShowDone(_text["toast.done.title"], line,
                 _lastDonePath, _lastDonePath.Length > 0 ? System.IO.Path.GetDirectoryName(_lastDonePath) ?? "" : "",
                 _text["toast.openFile"], _text["toast.openFolder"]);
             return;
