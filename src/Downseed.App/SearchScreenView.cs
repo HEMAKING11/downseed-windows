@@ -109,8 +109,12 @@ public sealed class SearchScreenView : UserControl
             if (_retryMode) _ = _pane.RetryAsync();
             else SearchAgainRequested?.Invoke(this, EventArgs.Empty);
         };
-        _again.CornerRadius = new CornerRadius(6);
-        _again.Height = 32;
+        // The empty state's press is 36 tall with radius 8 in the quiet style (standard 18.3), and the review ruled on
+        // 17 Dec that 18.3 governs this screen too. The two presses are the same press in two places, so they carry the
+        // same numbers, and a gate reads both files so they cannot drift apart again.
+        _again.Style = (Style)Application.Current.Resources["QuietButton"];
+        _again.CornerRadius = new CornerRadius(8);
+        _again.Height = 36;
         _again.HorizontalAlignment = HorizontalAlignment.Left;
         _again.Margin = new Thickness(0, 4, 0, 0);
         head.Children.Add(_again);
@@ -181,8 +185,19 @@ public sealed class SearchScreenView : UserControl
         if (nothing)
         {
             _line.Text = _text["search.empty"].Replace("{0}", _pane.Query);
+            // The review ruled on 17 Dec: in this state the sentence is the title, at the title's own size and weight,
+            // and there is no body under it. It is his own sentence and it names the query, so no title had to be
+            // written for a state the catalogue had no title key for.
+            _line.FontSize = 17;
+            _line.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
             _line.Visibility = Visibility.Visible;
             AutomationProperties.SetName(_line, _line.Text);
+        }
+        else
+        {
+            // Every other state says its sentence at the sentence's size, which is where this line started.
+            _line.FontSize = 16;
+            _line.FontWeight = Microsoft.UI.Text.FontWeights.Normal;
         }
         // The line under the sentence: what search does before a word is typed. A word that found nothing used to carry
         // a second line here («جرّب اسم تاني، أو ابدأ من الجديد»), and the press under it said the same words twice once

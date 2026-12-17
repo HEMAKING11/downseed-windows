@@ -1097,6 +1097,40 @@ public sealed partial class ShellView : UserControl
         }
     }
 
+    /// <summary>
+    /// One line per settings row: the row's height, its minimum, the label's and the helper's own line boxes and font
+    /// sizes, and the padding above and below. Standard 23.5 says 52 with a helper line and 48 without, and a token is
+    /// only true if the drawn row is that tall. Measured at the top of the page and again at its foot, because three rows
+    /// read zero height from the top position and a zero is not a measurement. Nothing free-form is written: a row is
+    /// named by the label element's own name.
+    /// </summary>
+    private void MeasureSettingsRows(string dir, string where)
+    {
+        try
+        {
+            var notePath = Path.Combine(dir, "shots-notes.txt");
+            foreach (var node in Walk(SettingsColumn))
+            {
+                if (node is not Grid row || row.MinHeight < 40) continue;
+                var labels = row.Children.OfType<StackPanel>()
+                    .SelectMany(sp => sp.Children.OfType<TextBlock>()).ToList();
+                if (labels.Count == 0) continue;
+                var label = labels[0];
+                var helper = labels.Count > 1 && labels[1].Text.Length > 0 ? labels[1] : null;
+                var said = "settings row: at=" + where + " label=" + (label.Name.Length > 0 ? label.Name : "-")
+                           + " rowH=" + Math.Round(row.ActualHeight)
+                           + " minH=" + row.MinHeight
+                           + " labelH=" + Math.Round(label.ActualHeight) + " labelSize=" + label.FontSize
+                           + " helperH=" + (helper is null ? "none" : Math.Round(helper.ActualHeight).ToString(System.Globalization.CultureInfo.InvariantCulture))
+                           + " helperSize=" + (helper is null ? "none" : helper.FontSize.ToString(System.Globalization.CultureInfo.InvariantCulture))
+                           + " pad=" + row.Padding.Top + "," + row.Padding.Bottom;
+                Diag.Log(said);
+                File.AppendAllText(notePath, said + Environment.NewLine);
+            }
+        }
+        catch (Exception ex) { Diag.Log("settings: row measurement failed " + ex.GetType().Name); }
+    }
+
     // ---- language and copy -------------------------------------------------------------------------
 
     private void ApplyLanguage()
@@ -6513,33 +6547,7 @@ public sealed partial class ShellView : UserControl
         {
             Diag.Log("settings: column measurement failed " + ex.GetType().Name);
         }
-        // The settings row is a token - 52 with a helper line, 48 without (standard 23.5) - and a token is only true if
-        // the drawn row is that tall. Measured here on the page as it is on the screen, one line per row: the row's own
-        // height, the label's and the helper's line boxes and sizes, and the padding above and below. Nothing free-form
-        // is written: a row is named by the label element's own name, so the line is safe in a public log.
-        try
-        {
-            var notePath = Path.Combine(dir, "shots-notes.txt");
-            foreach (var node in Walk(SettingsColumn))
-            {
-                if (node is not Grid row || row.MinHeight < 40) continue;
-                var labels = row.Children.OfType<StackPanel>()
-                    .SelectMany(sp => sp.Children.OfType<TextBlock>()).ToList();
-                if (labels.Count == 0) continue;
-                var label = labels[0];
-                var helper = labels.Count > 1 && labels[1].Text.Length > 0 ? labels[1] : null;
-                var said = "settings row: label=" + (label.Name.Length > 0 ? label.Name : "-")
-                           + " rowH=" + Math.Round(row.ActualHeight)
-                           + " minH=" + row.MinHeight
-                           + " labelH=" + Math.Round(label.ActualHeight) + " labelSize=" + label.FontSize
-                           + " helperH=" + (helper is null ? "none" : Math.Round(helper.ActualHeight).ToString(System.Globalization.CultureInfo.InvariantCulture))
-                           + " helperSize=" + (helper is null ? "none" : helper.FontSize.ToString(System.Globalization.CultureInfo.InvariantCulture))
-                           + " pad=" + row.Padding.Top + "," + row.Padding.Bottom;
-                Diag.Log(said);
-                File.AppendAllText(notePath, said + Environment.NewLine);
-            }
-        }
-        catch (Exception ex) { Diag.Log("settings: row measurement failed " + ex.GetType().Name); }
+        MeasureSettingsRows(dir, "top");
         await CaptureAsync(Path.Combine(dir, "05-settings.png"));
 
         // Keyboard reach, proven by pressing keys. Every setting is on the page when it opens, so Tab has to reach each
@@ -6611,6 +6619,7 @@ public sealed partial class ShellView : UserControl
         {
             settingsScroll.ChangeView(null, 400, null, true);
             await Task.Delay(500);
+            MeasureSettingsRows(dir, "foot");
             await CaptureAsync(Path.Combine(dir, "05d-settings-advanced.png"));
             settingsScroll.ChangeView(null, 0, null, true);
         }

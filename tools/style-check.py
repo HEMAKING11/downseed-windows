@@ -277,6 +277,45 @@ def check_title_floor():
         fail(11, "ShellView.xaml", f"title column floor is {floor.group(1) if floor else 'missing'}; the system says 240")
 
 
+def check_empty_press():
+    """The empty state's press is one control in two places: the downloads screen builds it in XAML and the search pane
+    builds it in C#, and the review ruled on 17 Dec that 18.3 governs both. A number written twice drifts, so both are
+    read here and both have to come out 36 tall and radius 8 - the radius either stated on the button or inherited from
+    the quiet style, whose own number is read from App.xaml rather than assumed."""
+    quiet = os.path.join(XAML, "App.xaml")
+    quiet_text = open(quiet, encoding="utf-8").read()
+    quiet_style = quiet_text[quiet_text.find('x:Key="QuietButton"'):]
+    quiet_style = quiet_style[: quiet_style.find("</Style>")]
+    quiet_radius = re.search(r'CornerRadius" Value="(\d+)"', quiet_style)
+
+    shell = os.path.join(XAML, "ShellView.xaml")
+    shell_text = open(shell, encoding="utf-8").read()
+    tag = re.search(r'<Button x:Name="EmptyPress"[^>]*>', shell_text)
+    if not tag:
+        fail(13, "ShellView.xaml", "the empty screen has no press")
+    else:
+        height = re.search(r'Height="(\d+)"', tag.group(0))
+        if not height or int(height.group(1)) != 36:
+            fail(13, "ShellView.xaml", f"empty-state press is {height.group(1) if height else 'missing'} tall; 18.3 says 36")
+        stated = re.search(r'CornerRadius="(\d+)"', tag.group(0))
+        wears_quiet = 'QuietButton' in tag.group(0)
+        if stated and int(stated.group(1)) != 8:
+            fail(13, "ShellView.xaml", f"empty-state press radius is {stated.group(1)}; 18.3 says 8")
+        if not stated and not wears_quiet:
+            fail(13, "ShellView.xaml", "empty-state press states no radius and does not wear the quiet style")
+        if not stated and wears_quiet and (not quiet_radius or int(quiet_radius.group(1)) != 8):
+            fail(13, "App.xaml", f"the quiet style's radius is {quiet_radius.group(1) if quiet_radius else 'missing'}; 18.3 says 8")
+
+    search = os.path.join(XAML, "SearchScreenView.cs")
+    search_text = open(search, encoding="utf-8").read()
+    height = re.search(r'_again\.Height = (\d+);', search_text)
+    radius = re.search(r'_again\.CornerRadius = new CornerRadius\((\d+)\)', search_text)
+    if not height or int(height.group(1)) != 36:
+        fail(13, "SearchScreenView.cs", f"the search press is {height.group(1) if height else 'missing'} tall; 18.3 says 36")
+    if not radius or int(radius.group(1)) != 8:
+        fail(13, "SearchScreenView.cs", f"the search press radius is {radius.group(1) if radius else 'missing'}; 18.3 says 8")
+
+
 def check_pixels(stills):
     try:
         from PIL import Image
@@ -328,6 +367,7 @@ def main():
     check_icons()
     check_title_floor()
     check_catalogue()
+    check_empty_press()
     if args.stills:
         check_pixels(args.stills)
 
