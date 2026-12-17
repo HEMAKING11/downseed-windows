@@ -67,7 +67,13 @@ def main():
                 checked += 1
                 sigs = declared.get(handler)
                 if not sigs:
-                    # A handler the XAML names and no C# file declares is the CS0103 class, caught by api-check.
+                    # A handler the XAML names and no C# file declares used to be skipped here, on the belief that
+                    # api-check caught it. It does not: api-check compiles the window's C# against XAML stubs, so the
+                    # XAML is not read as XAML at all. A planted `Click="NoSuchHandlerAnywhere"` passed both gates and
+                    # would have failed on the runner's XAML compiler, which is the exact cost this file exists to
+                    # avoid. So it is a problem here now.
+                    problems.append(
+                        f"{path.relative_to(ROOT)}:{n}: {event}=\"{handler}\" names a method no C# file declares")
                     continue
                 want = ARGS[event]
                 # AutoSuggestBox raises TextChanged with its own args type, so either is right for that event.
