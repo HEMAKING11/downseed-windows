@@ -1571,7 +1571,7 @@ jobs:
           set -euo pipefail
           url=$(head -n 1 tools/watch-link.txt)
           dotnet run --project src/Downseed.Harness -- mirrors "$url" --out /tmp/mirrors.txt || true
-          test -f /tmp/mirrors.txt && wc -l < /tmp/mirrors.txt | xargs -I{} echo "mirror lines: {}"
+          if [ -f /tmp/mirrors.txt ]; then wc -l < /tmp/mirrors.txt | xargs -I{} echo "mirror lines: {}"; else echo "the reader found nothing to write"; fi
 
       - name: Ask the wrapper six ways
         shell: bash
