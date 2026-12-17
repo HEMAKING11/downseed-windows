@@ -75,12 +75,21 @@ def cookies_of(resp, jar):
 
 
 def main():
-    page_headers = {"User-Agent": UA_APP, "Accept-Language": ARABIC,
-                    "Accept": "text/html,application/xhtml+xml"}
+    # The page is read with a browser's own headers, the way the pages job reads it; the wrapper is then asked with the
+    # app's, because the app's request is the one under investigation. The first two lines say which UA the front page
+    # accepts, so a 403 here is never mistaken for the wrapper's answer.
+    page_headers = {"User-Agent": UA_BROWSER, "Accept-Language": ARABIC,
+                    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"}
     jar = {}
 
-    print("== the site's own pages, as the app asks for them")
-    resp, body = ask("https://m.myseed.tv/main/", page_headers, label="front page as the app", follow=3)
+    print("== which user agent the front page accepts")
+    ask("https://m.myseed.tv/main/", {"User-Agent": UA_APP, "Accept-Language": ARABIC,
+                                     "Accept": "text/html,application/xhtml+xml"},
+        label="front page, the app's UA")
+    ask("https://m.myseed.tv/main/", dict(page_headers), label="front page, a browser UA")
+
+    print("== the site's own pages")
+    resp, body = ask("https://m.myseed.tv/main/", page_headers, label="front page", follow=3)
     cookies_of(resp, jar)
     print(f"   cookies the site set: {len(jar)}", flush=True)
 
