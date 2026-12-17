@@ -6546,7 +6546,15 @@ public sealed partial class ShellView : UserControl
             QueuePaint();
             await Task.Delay(300);
             _ = OpenBrowseCardAsync("https://m.myseed.tv/clayface.film-download/", "Clayface 2026", "1080p");
-            var picker = await WaitForButtonAsync(_text["quality.download"], 25000);
+            // Wait for the picker itself, not for a button with its words: the row the press makes carries a primary
+            // action, and the first version of this matched that button and went on before any dialog existed, so the
+            // park was never set and the still proved nothing. The dialog flag is the thing that says a dialog is up.
+            var picker = false;
+            for (var waited = 0; waited < 250 * 100 && !picker; waited += 100)
+            {
+                await Task.Delay(100);
+                picker = _dialogOpen;
+            }
             var atPicker = _rows.Count;
             // The screen changes under the picker: this is the park, and it is what a person does by pressing the rail.
             ShowPage("settings");
@@ -6557,6 +6565,7 @@ public sealed partial class ShellView : UserControl
             await Task.Delay(400);
             var kept = _rows.Count > 0;
             var said = "parked press: picker=" + (picker ? "shown" : "NOT SHOWN")
+                       + " dialogAtNav=" + (_dialogOpen ? "open" : "closed")
                        + " rowsAtPicker=" + atPicker + " rowsAfter=" + _rows.Count
                        + " title=" + (kept && _rows[0].Row.Title.Length > 0 ? "yes" : "no")
                        + " quality=" + (kept && _rows[0].Row.Quality.Length > 0 ? "yes" : "no")
