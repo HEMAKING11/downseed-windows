@@ -605,7 +605,7 @@
 
             <StackPanel x:Name="EmptyState" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="0" MaxWidth="360">
               <!-- His own mark, at a size where it is the thing you see first on a screen with nothing on it. -->
-              <Image Source="ms-appx:///Assets/mark-96.png" Width="72" Height="72" Stretch="Uniform" HorizontalAlignment="Center" Margin="0,0,0,8" AutomationProperties.AccessibilityView="Raw" />
+              <Image x:Name="EmptyMark" Source="ms-appx:///Assets/mark-96.png" Width="72" Height="72" Stretch="Uniform" HorizontalAlignment="Center" Margin="0,0,0,8" AutomationProperties.AccessibilityView="Raw" />
               <!-- The anatomy of section 18.3: title 17/24 at 600, sentence 15/20 at 400 in 320, press 36 tall 16 under
                    it. The screen had a mark and a title and nothing else, which section 17.2 D2-12 decided against. -->
               <TextBlock x:Name="EmptyTitle" FontSize="{StaticResource Downseed.Size.Label}" LineHeight="{StaticResource Downseed.Size.Label.Line}" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}" HorizontalAlignment="Center" TextAlignment="Center" />

@@ -3698,6 +3698,21 @@ public sealed partial class ShellView : UserControl
                 // chosen, never arrived at by pressing Enter on a dialog that opened under the pointer.
                 DefaultButton = ContentDialogButton.Close,
             };
+            // Being the default is not the same as holding the keyboard, and the runner measured the difference: the
+            // dialog that names the bytes reported focus=other, so Enter would have gone somewhere nobody chose. The
+            // safe button is found by the words the catalogue gave it and focused once the dialog has laid out.
+            dialog.Opened += (_, _) => dialog.DispatcherQueue.TryEnqueue(() =>
+            {
+                foreach (var node in WalkTree(dialog))
+                {
+                    if (node is not Button button) continue;
+                    var label = AutomationProperties.GetName(button);
+                    if (label.Length == 0) label = button.Content as string ?? "";
+                    if (label != _text["common.no"]) continue;
+                    button.Focus(FocusState.Programmatic);
+                    return;
+                }
+            });
             return await dialog.ShowAsync() == ContentDialogResult.Primary;
         }
         finally
@@ -6399,6 +6414,20 @@ public sealed partial class ShellView : UserControl
         _rows.Clear();
         RefreshEmptyState();
         await Task.Delay(400);
+        // The mark is 72x72 of his own artwork and two frames in a row showed a blank space where it should be, so the
+        // pass says whether it is laid out and decoded instead of leaving the gap to a guess.
+        try
+        {
+            var decoded = EmptyMark.Source is Microsoft.UI.Xaml.Media.Imaging.BitmapImage bmp && bmp.PixelWidth > 0;
+            var said = "empty state: mark=" + Math.Round(EmptyMark.ActualWidth) + "x" + Math.Round(EmptyMark.ActualHeight)
+                       + " decoded=" + (decoded ? "yes" : "no")
+                       + " titleSize=" + EmptyTitle.FontSize + " bodySize=" + EmptyBody.FontSize
+                       + " pressH=" + Math.Round(EmptyPress.ActualHeight);
+            Diag.Log(said);
+            File.AppendAllText(Path.Combine(dir, "shots-notes.txt"), said + Environment.NewLine);
+        }
+        catch (Exception ex) { Diag.Log("empty state: mark measurement failed " + ex.GetType().Name); }
+        await Task.Delay(500);
         await CaptureAsync(Path.Combine(dir, "04-empty.png"));
 
         // The row's own geometry at this width, for the two cuts the 1024 frame shows: what the state column gives a
