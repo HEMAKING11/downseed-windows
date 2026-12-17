@@ -2353,7 +2353,7 @@ public sealed partial class ShellView : UserControl
                     // saying it is waiting rather than counting seconds of work that is not happening.
                     _pressParked = false;
                     parked = true;
-                    PauseClock(pending, Resolving.Phase.Looking);
+                    PauseClock(pending);
                     pending.SetResolving("");
                     ShowPending();
                     Diag.Log("press: parked, the row stays on the list and the press waits");
