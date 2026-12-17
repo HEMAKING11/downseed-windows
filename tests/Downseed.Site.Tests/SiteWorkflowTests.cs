@@ -84,7 +84,7 @@ public class SiteWorkflowTests
     }
 
     [Fact]
-    public async Task No_more_than_four_pages_are_in_flight_at_once()
+    public async Task Pages_are_read_one_at_a_time()
     {
         var site = new FakeSite { Delay = TimeSpan.FromMilliseconds(40) };
         var episodes = Enumerable.Range(1, 12).Select(n => Episode(n, "e" + n)).ToArray();
@@ -93,10 +93,12 @@ public class SiteWorkflowTests
 
         await flow.ScanEpisodesAsync(episodes);
 
-        // Four is written out here rather than read from the constant: comparing the peak with the constant would
-        // pass whatever the constant became, which is a test that cannot fail. Four pages in flight is the app's
-        // policy, so a change to it should break this line and make someone say why.
-        Assert.Equal(4, site.Peak);
+        // One, written out here rather than read from the constant: comparing the peak with the constant would pass
+        // whatever the constant became, which is a test that cannot fail. This line said four until 17 Dec, when the
+        // reviewer's rule made the reader behave like one person browsing - one session, one page at a time, a gap
+        // between them - because four page reads at once is what a fetcher looks like and the site started challenging
+        // us for it. Only the file download uses the connection count now.
+        Assert.Equal(1, site.Peak);
         Assert.Equal(12, episodes.Length);
     }
 

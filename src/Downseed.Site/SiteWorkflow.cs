@@ -109,7 +109,20 @@ public sealed class SiteWorkflow : ISiteWorkflow
     /// At most four page scans in flight, however many episodes were asked for: thirty at once is a pattern a site is
     /// entitled to bounce, and the person is waiting on the first rows, not on the thirtieth.
     /// </summary>
-    public const int ScanParallelism = 4;
+    /// <summary>
+    /// How many episode pages may be in flight at once, and it is one. Four was the old number, and four page reads at a
+    /// time is what a fetcher looks like: the reviewer's rule is that the reader behaves like one person browsing - one
+    /// session, one page at a time, a gap between them - and only the file download uses the connection count. A batch of
+    /// thirty episodes now takes thirty page reads with a gap each rather than eight rounds of four.
+    /// </summary>
+    public const int ScanParallelism = 1;
+
+    /// <summary>
+    /// The gap between two page reads. Not a retry and not a backoff: the pause a person leaves between opening one page
+    /// and the next. Half a second is a judgement, chosen to be visible in a trace without making a thirty-episode batch
+    /// feel slow; it is one number and it is here to be changed.
+    /// </summary>
+    public const int PageGapMs = 500;
 
     private readonly ISiteClient _site;
     private readonly ISeriesClient _series;
@@ -252,6 +265,8 @@ public sealed class SiteWorkflow : ISiteWorkflow
         try
         {
             results[index] = await ScanOneAsync(episode, ct).ConfigureAwait(false);
+            // The gap is inside the gate, so it is a gap between page reads rather than a race between them.
+            await Task.Delay(PageGapMs, ct).ConfigureAwait(false);
         }
         finally
         {
