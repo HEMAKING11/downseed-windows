@@ -3814,9 +3814,11 @@ public sealed partial class ShellView : UserControl
             FlowDirection = Root.FlowDirection,
             Title = title ?? _text["app.name"],
             Content = new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, FontSize = 16 },
-            // The blocked-page sentence tells the person to open the link in a browser. Saying that and giving him
-            // nothing to press is the dialog telling him to do the work it could have done for him.
-            PrimaryButtonText = openUrl is { Length: > 0 } ? _text["scan.blocked.open"]
+            // The press is the row's press, with the row's words: the same visible window, the same cookie store, the
+            // same «خلصت», then one retry of the scan. It used to say "open in the browser" and hand the address to the
+            // system browser, which looks like it did something and leaves the scan blocked either way - the app learns
+            // nothing from a browser it cannot see.
+            PrimaryButtonText = openUrl is { Length: > 0 } ? _text["row.openChallenge"]
                               : retry ? _text["series.retry"] : null,
             DefaultButton = openUrl is { Length: > 0 } || retry ? ContentDialogButton.Primary : ContentDialogButton.Close,
             CloseButtonText = _text["common.close"],
@@ -3827,7 +3829,23 @@ public sealed partial class ShellView : UserControl
         {
             if (await dialog.ShowAsync() == ContentDialogResult.Primary)
             {
-                if (openUrl is { Length: > 0 } link) OpenInBrowser(link);
+                if (openUrl is { Length: > 0 } link)
+                {
+                    // One hand-off per host per session, the same rule the row's press keeps: ChallengeHandoff refuses a
+                    // second window for the same host, and the scan stays blocked rather than opening a browser that
+                    // cannot help it.
+                    var earned = await ChallengeHandoff.ShowAsync(link, Diag.Log, _text["challenge.title"], _text["challenge.done"]);
+                    if (earned is null)
+                    {
+                        Diag.Log("blocked press: nothing earned, the scan stays blocked");
+                    }
+                    else
+                    {
+                        Diag.Log("blocked press: earned " + earned.Describe());
+                        Downseed.Site.ChallengeSession.Remember(earned);
+                        ScanButton_Click(this, new RoutedEventArgs());
+                    }
+                }
                 // The sentence said to try again, so the press does it: the link is still in the field, and the same
                 // press that started the scan runs it again.
                 else if (retry) ScanButton_Click(this, new RoutedEventArgs());
@@ -5148,19 +5166,6 @@ public sealed partial class ShellView : UserControl
         if (sentence.Length > 0) SayLine(sentence);
     }
 
-    /// <summary>Open an address in whatever the machine uses for it. Nothing about the download changes.</summary>
-    private void OpenInBrowser(string url)
-    {
-        try
-        {
-            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
-            Diag.Log("opened the blocked link in the browser");
-        }
-        catch (Exception ex)
-        {
-            Diag.Log("could not open the browser: " + ex.GetType().Name);
-        }
-    }
 
     private void OpenFolder(DownloadRowVm vm)
     {

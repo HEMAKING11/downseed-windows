@@ -341,7 +341,7 @@ public sealed partial class Text
         "quality.none" => "مفيش جودات ظهرت على الصفحة. جرّب تحديث الصفحة على الموقع أو رابط تاني.",
         "quality.scanFailed" => "معرفتش أقرأ الصفحة.",
         "scan.blocked.title" => "الموقع طلب تحقق",
-        "scan.blocked.body" => "الموقع طلب تحقق إنك مش روبوت، والتطبيق مش بيعدّي التحقق ده لوحده. افتح الرابط في المتصفح، عدّي التحقق، وجرّب تاني هنا.",
+        "scan.blocked.body" => "الموقع طلب تحقق. بنفتحلك الصفحة، خلّصه بنفسك وهنكمّل.",
         "scan.blocked.open" => "افتح في المتصفح",
         // The hand-off, in main's words (17 Dec): the row says what is happening and gives one button. The person clears
         // the check themselves in a window they can see; the app never answers a check for them.
@@ -931,7 +931,7 @@ public sealed partial class Text
         "challenge.open" => "Open the page",
         "challenge.done" => "I am done",
         "challenge.title" => "The site asked for a check",
-        "scan.blocked.body" => "The site showed an anti-bot challenge. The app does not get past it. Open the link in a browser, clear the check, then try again here.",
+        "scan.blocked.body" => "The site asked for a verification check. We will open the page - clear it yourself and we will continue.",
         "scan.blocked.open" => "Open in the browser",
         "scan.incomplete.title" => "The page did not arrive",
         "scan.incomplete.body" => "The connection dropped before the page arrived whole. Check your connection and try again.",
