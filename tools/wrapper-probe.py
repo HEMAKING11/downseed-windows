@@ -25,7 +25,17 @@ ARABIC = "ar,en;q=0.8"
 CTX = ssl.create_default_context()
 
 
-def ask(url, headers, method="GET", body=None, label=""):
+def ask(url, headers, method="GET", body=None, label="", follow=0):
+    """One request, reported by shape only. follow>0 walks that many redirects, printing each hop's status and host -
+    the front page answers 301 and the first version of this probe read the 301 body as the page."""
+    for hop in range(follow + 1):
+        resp, data, next_url = _once(url, headers, method, body, label if hop == 0 else f"   hop {hop}", hop_has_host=hop > 0)
+        if next_url is None or hop == follow:
+            return resp, data
+        url = next_url
+
+
+def _once(url, headers, method="GET", body=None, label="", hop_has_host=False):
     parts = urllib.parse.urlsplit(url)
     conn = http.client.HTTPSConnection(parts.hostname, 443, timeout=30, context=CTX)
     path = parts.path or "/"
@@ -47,8 +57,13 @@ def ask(url, headers, method="GET", body=None, label=""):
         if len(data) == 1:
             one = " byte=0x%02x" % data[0]
         print(f"{label:<44} status={resp.status} bytes={len(data)}{one} "
-              f"location={location} setcookie={cookies} ctype={ctype}", flush=True)
-        return resp, data
+              f"location={location} setcookie={cookies} ctype={ctype}"
+              f"{' host=' + (parts.hostname or '') if hop_has_host else ''}", flush=True)
+        target = resp.getheader("Location")
+        nxt = None
+        if target:
+            nxt = urllib.parse.urljoin(url, target)
+        return resp, data, nxt
     finally:
         conn.close()
 
@@ -65,7 +80,7 @@ def main():
     jar = {}
 
     print("== the site's own pages, as the app asks for them")
-    resp, body = ask("https://m.myseed.tv/main/", page_headers, label="front page as the app")
+    resp, body = ask("https://m.myseed.tv/main/", page_headers, label="front page as the app", follow=3)
     cookies_of(resp, jar)
     print(f"   cookies the site set: {len(jar)}", flush=True)
 
@@ -76,7 +91,7 @@ def main():
         print("   the page did not come back as a page; stopping before the wrapper", flush=True)
         return 0
 
-    resp, body = ask(films[0], page_headers, label="one film page")
+    resp, body = ask(films[0], page_headers, label="one film page", follow=3)
     cookies_of(resp, jar)
     text = body.decode("utf-8", "replace")
     wrappers = re.findall(r'href="([^"]*?/l/[A-Za-z0-9_\-%]+)"', text)
