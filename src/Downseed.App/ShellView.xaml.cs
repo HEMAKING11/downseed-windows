@@ -6175,12 +6175,15 @@ public sealed partial class ShellView : UserControl
                 // it photographs anything, and writes whether it came. The first version of this wrote "dialog shown"
                 // whether or not one opened, and the frame it wrote had none in it: the press was throwing before the
                 // dialog existed, because the sentence carries {size} and the call site filled it with string.Format.
-                var shown = await WaitForButtonAsync(_text["common.no"], 8000);
+                // dialogUp, not shown: the scan-failure still further down this method already has a `shown`, and a
+                // name reused in a nested block does not compile (CS0136) - which is how the first run of this change
+                // failed before it ever reached a frame.
+                var dialogUp = await WaitForButtonAsync(_text["common.no"], 8000);
                 await CaptureAsync(Path.Combine(dir, "19-byte-delete-dialog.png"));
                 File.AppendAllText(notePath,
                     "byte delete: bytes=" + withBytes.Row.BytesDone + " size=" + size
-                    + " dialog=" + (shown ? "shown" : "NOT SHOWN") + Environment.NewLine);
-                if (shown)
+                    + " dialog=" + (dialogUp ? "shown" : "NOT SHOWN") + Environment.NewLine);
+                if (dialogUp)
                 {
                     ClickByName(_text["common.no"]);
                     await Task.Delay(500);
