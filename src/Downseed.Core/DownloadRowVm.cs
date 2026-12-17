@@ -268,6 +268,10 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
             // drew: a transfer with a dead connection said «بيتحمّل.» with no speed and no time left, a row the engine
             // parked said «وقّفته» when the person had not touched it, and a row being resolved said it was waiting its
             // turn while the clock beside the button counted. The field is gone and these are its cases, first.
+            // A reason the engine has published is a fact, and it outranks the app's own "preparing the link" placeholder:
+            // a row refused by the schedule was still saying «بتجهّز الرابط...» under the numbers, which tells the person
+            // something is happening when the engine has already said why it will not.
+            if (HasReasonRaw) return ReasonText;
             if (_resolving.Length > 0) return _resolving;
             // Waiting on its next try, with the seconds and which try it is: "in a moment" is not a thing to plan around.
             if (RetryText.Length > 0) return RetryText;

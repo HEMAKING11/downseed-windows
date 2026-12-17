@@ -6599,8 +6599,15 @@ public sealed partial class ShellView : UserControl
             var closedState = closedLive?.State.ToString() ?? "no-row";
             var closedNote = closedLive?.ReasonCode ?? "";
             var closedSentence = (closedLive?.ReasonArabic.Length ?? 0) > 0 ? "yes" : "no";
-            // The still is taken HERE, while the window is still shut: the last one was captured after the window was
-            // opened again, so it showed the row's failure sentence instead of the refusal it was meant to show.
+            // The still waits for the row that actually carries the refusal, while the window is still shut. Two earlier
+            // attempts photographed the wrong moment: one after the window was reopened (the failure sentence), one
+            // while the row was still the app's "preparing the link" placeholder.
+            for (var waited = 0; waited < 24; waited++)
+            {
+                var shown = _rows.FirstOrDefault(r => r.Row.Title.StartsWith("schedule-probe", StringComparison.Ordinal));
+                if (shown is not null && shown.Row.ReasonCode == "schedule_closed" && !shown.IsResolving) break;
+                await Task.Delay(250);
+            }
             await CaptureAsync(Path.Combine(dir, "22-schedule-refused.png"));
             _settings = keptSettings with { ScheduleStart = "", ScheduleStop = "" };
             _engine.ApplySettings(_settings);
