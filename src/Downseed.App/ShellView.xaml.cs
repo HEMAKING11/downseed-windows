@@ -3681,6 +3681,14 @@ public sealed partial class ShellView : UserControl
     /// A question with two answers, for the one press in the app that removes data. Its own helper rather than a
     /// parameter on the message box: a message box says something, and this one has to be answered.
     /// </summary>
+    /// <summary>
+    /// Where the keyboard ended up when the last confirm dialog opened: safe, delete, or other. Set from the element the
+    /// platform reports, compared by reference against the two buttons, because comparing names lied - the close
+    /// button's own name is the template part's ("CloseButton", eleven characters) and a name comparison called the
+    /// safe answer "other" for three runs running.
+    /// </summary>
+    private string _dialogFocus = "n/a";
+
     private async Task<bool> ConfirmAsync(string question)
     {
         if (_dialogOpen) return false;
@@ -3713,6 +3721,7 @@ public sealed partial class ShellView : UserControl
                 var safeLen = 0;
                 var deleteLen = 0;
                 Button? safe = null;
+                Button? delete = null;
                 foreach (var node in WalkTree(dialog))
                 {
                     if (node is not Button button) continue;
@@ -3720,7 +3729,7 @@ public sealed partial class ShellView : UserControl
                     var label = AutomationProperties.GetName(button);
                     if (label.Length == 0) label = button.Content as string ?? "";
                     if (label == _text["common.no"]) { matched++; safeLen = label.Length; safe = button; }
-                    else if (label == _text["common.yes"]) deleteLen = label.Length;
+                    else if (label == _text["common.yes"]) { deleteLen = label.Length; delete = button; }
                 }
                 var moved = "no";
                 var focusedType = "none";
@@ -3734,8 +3743,10 @@ public sealed partial class ShellView : UserControl
                     catch (Exception ex) { moved = ex.GetType().Name; }
                     focusedType = (FocusManager.GetFocusedElement(Root.XamlRoot) as DependencyObject)?.GetType().Name ?? "none";
                 }
+                var now = FocusManager.GetFocusedElement(Root.XamlRoot);
+                _dialogFocus = ReferenceEquals(now, safe) ? "safe" : ReferenceEquals(now, delete) ? "delete" : "other";
                 Diag.Log("dialog: buttons=" + seen + " matched=" + matched + " tryFocus=" + moved
-                         + " focusedType=" + focusedType + " focusedLen=" + FocusedName().Length
+                         + " focusedType=" + focusedType + " focus=" + _dialogFocus
                          + " safeLen=" + safeLen + " deleteLen=" + deleteLen);
             };
             return await dialog.ShowAsync() == ContentDialogResult.Primary;
@@ -6266,8 +6277,7 @@ public sealed partial class ShellView : UserControl
                 // the claim a dialog like this makes is that the safe answer is where the keyboard already is, and a
                 // frame cannot show a focus rectangle that was never drawn. Structured field only, so the line is safe
                 // in a public log.
-                var focused = dialogUp ? FocusedName() : "";
-                var focusSaid = !dialogUp ? "n/a" : focused == _text["common.no"] ? "safe" : focused.Length == 0 ? "none" : "other";
+                var focusSaid = dialogUp ? _dialogFocus : "n/a";
                 await CaptureAsync(Path.Combine(dir, "19-byte-delete-dialog.png"));
                 File.AppendAllText(notePath,
                     "byte delete: bytes=" + withBytes.Row.BytesDone + " size=" + size
