@@ -271,6 +271,10 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
             // A reason the engine has published is a fact, and it outranks the app's own "preparing the link" placeholder:
             // a row refused by the schedule was still saying «بتجهّز الرابط...» under the numbers, which tells the person
             // something is happening when the engine has already said why it will not.
+            // A challenge is not a failure and must not read like one: the row says what is happening and offers the one
+            // press that helps. Its own words, from the catalogue, and never the "try again in a while" sentence, which
+            // tells the person to do something the app is about to do for them.
+            if (_row.ReasonCode == "access_challenge") return _text["challenge.waiting"];
             if (HasReasonRaw) return ReasonText;
             if (_resolving.Length > 0) return _resolving;
             // Waiting on its next try, with the seconds and which try it is: "in a moment" is not a thing to plan around.
@@ -454,6 +458,9 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         // A page that answered with a web page instead of the file will answer the same way again: retrying is not a
         // press that can work. When the engine read an address, the press that opens it is the one the row offers.
         DownloadState.Failed when _row.ReasonCode == "not_a_file" && _row.ManualUrl.Length > 0 => "openlink",
+        // The site asked for a check: the one press that can move this row is opening the page for the person to clear
+        // it themselves. Retry walks back into the same gate and prints the same sentence.
+        DownloadState.Failed when _row.ReasonCode == "access_challenge" => "openchallenge",
         DownloadState.Failed => "retry",
         // Interrupted is not a wall the person has to get around: the machine stopped the row, and the press it
         // waits for is the same Continue a pause waits for.

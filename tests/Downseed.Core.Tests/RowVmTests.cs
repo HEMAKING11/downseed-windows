@@ -172,6 +172,21 @@ public class RowVmTests
     }
 
     [Fact]
+    public void AChallengeIsItsOwnStateWithOnePress()
+    {
+        // The site asked for a check. The row must say what is happening in its own words and offer the one press that
+        // helps - opening the page for the person - and it must not read like a failure with a retry, because a retry
+        // walks back into the same gate and prints the same sentence.
+        var row = Row(DownloadState.Failed) with { ReasonCode = "access_challenge", ReasonArabic = "whatever the engine said" };
+        var ar = new DownloadRowVm(row, new Text(UiLanguage.Arabic));
+        Assert.Equal("الموقع طلب تحقق. بنفتحلك الصفحة، خلّصه بنفسك وهنكمّل.", ar.SentenceText);
+        Assert.Equal("openchallenge", ar.PrimaryAction);
+        var en = new DownloadRowVm(row, new Text(UiLanguage.English));
+        Assert.Equal("The site asked for a verification check. We will open the page - clear it yourself and we will continue.", en.SentenceText);
+        Assert.Equal("openchallenge", en.PrimaryAction);
+    }
+
+    [Fact]
     public void SpeedAndEtaOnlyShowWhileRunning()
     {
         var running = new DownloadRowVm(Row(DownloadState.Running), new Text(UiLanguage.Arabic));

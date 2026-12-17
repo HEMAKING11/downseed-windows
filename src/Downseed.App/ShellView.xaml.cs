@@ -4857,6 +4857,27 @@ public sealed partial class ShellView : UserControl
             case "retry":
                 await _engine.RetryAsync(vm.Id);
                 break;
+            case "openchallenge":
+                // The site asked for a check. The person clears it in a window they can see; the app reads only what they
+                // earned, once, and lets the row go on. A second challenge on the same host in one session is not a
+                // second window - ChallengeHandoff refuses it, and the row keeps its sentence.
+                var page = vm.Row.PageUrl.Length > 0 ? vm.Row.PageUrl : vm.Row.ManualUrl;
+                if (page.Length == 0)
+                {
+                    Diag.Log("openchallenge: the row carries no address");
+                    break;
+                }
+                Diag.Log("openchallenge: handing the check to the person");
+                var earned = await ChallengeHandoff.ShowAsync(page, Diag.Log);
+                if (earned is null)
+                {
+                    Diag.Log("openchallenge: nothing earned, the row keeps its sentence");
+                    break;
+                }
+                Diag.Log("openchallenge: earned " + earned.Describe());
+                Downseed.Site.ChallengeSession.Remember(earned);
+                await _engine.RetryAsync(vm.Id);
+                break;
             case "openlink":
                 // The row's only way forward is a step on the site's own page. The engine read the address; this
                 // hands it to the browser and changes nothing about the row.

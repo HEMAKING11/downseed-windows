@@ -58,6 +58,20 @@ public static class ChallengeSession
         }
     }
 
+    /// <summary>
+    /// Keeps an answer a person earned themselves, so the next fetch on that host can carry it. The app never solves a
+    /// check; it reads the clearance a visible window earned while the person cleared it, and hands it here. A clearance
+    /// belongs to one host, and handing it to another would send one site's cookie to a different site.
+    /// </summary>
+    public static void Remember(ChallengeAnswer answer)
+    {
+        lock (Gate)
+        {
+            _answer = answer;
+            _inFlight = null;
+        }
+    }
+
     /// <summary>Hands the session its solver, or takes it away. A new solver starts with no answer.</summary>
     public static void Use(IChallengeSolver? solver)
     {
