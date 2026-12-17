@@ -1667,8 +1667,8 @@ public sealed class DownloadManager : IDownloadEngine
         // The window, asked before anything starts: a download begun outside the schedule is one the stop would pause a
         // minute later, and the row would then say it stopped rather than that it never should have started. The row
         // carries the sentence, which replaces the queued one - a row waiting for its window is not waiting for a slot.
-        var closed = !Window.Open(_settings.ScheduleStart, _settings.ScheduleStop, DateTimeOffset.Now);
-        var windowStart = closed && Window.TryRead(_settings.ScheduleStart, out _) ? _settings.ScheduleStart : "";
+        var closed = !ScheduleWindow.Open(_settings.ScheduleStart, _settings.ScheduleStop, DateTimeOffset.Now);
+        var windowStart = closed && ScheduleWindow.TryRead(_settings.ScheduleStart, out _) ? _settings.ScheduleStart : "";
         foreach (var job in SnapshotJobs())
         {
             if (job.State != DownloadState.Queued) continue;

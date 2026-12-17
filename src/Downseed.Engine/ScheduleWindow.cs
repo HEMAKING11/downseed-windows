@@ -3,14 +3,15 @@ using System.Globalization;
 namespace Downseed.Engine;
 
 /// <summary>
-/// The two clock times the queue runs between, and whether a moment is inside them.
+/// The two clock times the queue runs between (named ScheduleWindow because a type called Window shadows the
+/// platform's own in every file that imports this namespace, which is a build error rather than a style point), and whether a moment is inside them.
 ///
 /// It lives here rather than in the shell because the engine is what refuses to start a download outside the window, and
 /// the engine cannot see the shell: Downseed.Core references Downseed.Engine and not the other way round. The shell's
 /// own Schedule asks this class rather than keeping a second copy of the arithmetic - two copies of "is it inside the
 /// window" is how a start and a stop end up disagreeing at the boundary.
 /// </summary>
-public static class Window
+public static class ScheduleWindow
 {
     public static bool TryRead(string text, out TimeSpan at)
     {

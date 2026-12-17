@@ -20,7 +20,7 @@ public enum ScheduleAction
 /// </summary>
 public static class Schedule
 {
-    public static bool TryRead(string text, out TimeSpan at) => Downseed.Engine.Window.TryRead(text, out at);
+    public static bool TryRead(string text, out TimeSpan at) => Downseed.Engine.ScheduleWindow.TryRead(text, out at);
 
     /// <summary>
     /// Whether the time of day moved past <paramref name="hhmm"/> between the two moments. A stop at 07:00 and a check
@@ -46,7 +46,7 @@ public static class Schedule
     /// "the hour is between" but which side of each time the moment falls on.
     /// </summary>
     public static bool Open(string startAt, string stopAt, DateTimeOffset now)
-        => Downseed.Engine.Window.Open(startAt, stopAt, now);
+        => Downseed.Engine.ScheduleWindow.Open(startAt, stopAt, now);
 
     /// <summary>What to do now, given the last check and this one. Stop wins when both cross in one window.</summary>
     public static ScheduleAction Due(string startAt, string stopAt, DateTimeOffset previous, DateTimeOffset now)
