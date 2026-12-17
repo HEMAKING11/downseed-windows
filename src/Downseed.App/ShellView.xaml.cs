@@ -6585,6 +6585,10 @@ public sealed partial class ShellView : UserControl
                 Title = "schedule-probe.mp4",
                 Folder = _settings.Folder,
             });
+            // Applied again after the row exists: the window is what refuses a queued row, and this says whether the
+            // engine still holds it once the row is in the queue.
+            _engine.ApplySettings(_settings);
+            var sentWindow = _settings.ScheduleStart + "-" + _settings.ScheduleStop;
             await Task.Delay(1200);
             // The value EnqueueAsync returns is the row as it was made, not a live view: a snapshot cannot say what
             // the tick did afterwards. The list is what the window paints, so it is what gets read.
@@ -6599,7 +6603,7 @@ public sealed partial class ShellView : UserControl
             var openState = openLive?.State.ToString() ?? "no-row";
             var openNote = openLive?.ReasonCode ?? "";
             var said = "schedule window: closed=" + closedState + " note=" + closedNote + " sentence=" + closedSentence
-                       + " open=" + openState + " noteAfter=" + openNote;
+                       + " open=" + openState + " noteAfter=" + openNote + " sent=" + sentWindow;
             Diag.Log(said);
             File.AppendAllText(Path.Combine(dir, "shots-notes.txt"), said + Environment.NewLine);
             _settings = keptSettings;
