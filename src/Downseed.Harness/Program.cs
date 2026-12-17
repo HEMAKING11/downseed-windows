@@ -109,8 +109,36 @@ public static class Program
             lines.Add(string.Join("\t", link.Quality, link.ServerLabel, link.ServerHost,
                 link.DirectUrl.Length > 0 ? "direct" : "wrapper", link.Referer));
         }
+
+        // And the anchors the app's own page reader finds on the page each link came from: the wrapper addresses live in
+        // there, and this file is the only place they are allowed to appear. The probe asks them; nothing prints them.
+        var anchors = 0;
+        foreach (var page in result.Links.Select(l => l.Referer).Where(r => r.Length > 0).Distinct())
+        {
+            try
+            {
+                var fetch = new Downseed.Site.Fetcher(new Downseed.Site.SiteHttp());
+                var answer = await fetch.GetAsync(page).ConfigureAwait(false);
+                if (answer.Body.Length == 0) continue;
+                var doc = Downseed.Site.Html.Parse(answer.Body);
+                var gateway = new Downseed.Site.Gateway(fetch);
+                foreach (var (quality, list) in gateway.ServerCandidates(doc, page))
+                {
+                    foreach (var anchor in list)
+                    {
+                        lines.Add(string.Join("\t", quality, "anchor", "", "wrapper", anchor.Href));
+                        anchors++;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("mirrors: the page's own anchors failed " + ex.GetType().Name);
+            }
+        }
+
         await File.WriteAllLinesAsync(outPath, lines).ConfigureAwait(false);
-        Console.WriteLine("mirrors: wrote " + lines.Count + " line(s) to the file");
+        Console.WriteLine("mirrors: wrote " + lines.Count + " line(s), " + anchors + " of them anchors, to the file");
         return 0;
     }
 

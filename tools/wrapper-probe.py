@@ -93,13 +93,44 @@ def main():
     jar = {}
 
     app_pages = []
+    app_wrappers = []
     if len(sys.argv) > 2 and sys.argv[1] == "--mirrors":
         for line in open(sys.argv[2], encoding="utf-8"):
             parts = line.rstrip("\n").split("\t")
             if len(parts) >= 5 and parts[4]:
-                app_pages.append(parts[4])
+                if parts[1] == "anchor":
+                    app_wrappers.append(parts[4])
+                else:
+                    app_pages.append(parts[4])
         app_pages = list(dict.fromkeys(app_pages))
-        print(f"== the page the app itself walked: {'found' if app_pages else 'none'}", flush=True)
+        app_wrappers = list(dict.fromkeys(app_wrappers))
+        print(f"== the app's own page: {'found' if app_pages else 'none'}, "
+              f"its own wrapper anchors: {len(app_wrappers)}", flush=True)
+        if app_wrappers:
+            # The app found these itself, so the matrix asks the exact address the app asks. Nothing here prints it.
+            wrapper = app_wrappers[0]
+            film = app_pages[0] if app_pages else ""
+            base = {"User-Agent": UA_APP, "Accept-Language": ARABIC, "Accept": "*/*"}
+            print("== the wrapper, one thing at a time", flush=True)
+            variants = [
+                ("A as the app sends it today", dict(base)),
+                ("B + referer of the page it came from", dict(base, Referer=film)),
+                ("C + that referer + a browser UA", dict(base, Referer=film, **{
+                    "User-Agent": UA_BROWSER,
+                    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+                    "Upgrade-Insecure-Requests": "1"})),
+                ("D + referer + Accept-Language of a browser", dict(base, Referer=film, **{
+                    "User-Agent": UA_BROWSER, "Accept-Language": "ar-EG,ar;q=0.9,en-US;q=0.8,en;q=0.7"})),
+                ("E + referer + XHR header", dict(base, Referer=film, **{
+                    "User-Agent": UA_BROWSER, "X-Requested-With": "XMLHttpRequest"})),
+            ]
+            for label, headers in variants:
+                resp, data = ask(wrapper, headers, label=label)
+                byte_report(data, label)
+            resp, data = ask(wrapper, dict(base, Referer=film, **{"User-Agent": UA_BROWSER}),
+                             method="POST", body=b"", label="F as POST")
+            byte_report(data, "F")
+            return 0
 
     print("== which user agent the front page accepts")
     ask("https://m.myseed.tv/main/", {"User-Agent": UA_APP, "Accept-Language": ARABIC,
