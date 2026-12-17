@@ -169,6 +169,13 @@ public sealed class DownloadManager : IDownloadEngine
     public string QueueFile => _store.Path;
 
     /// <summary>
+    /// The window the engine holds right now, as the two times it compares against. The shell writes the schedule
+    /// through ApplySettings, and a refusal that never happens has two causes that look identical from outside: the
+    /// engine never got the window, or it got it and did not refuse. This says which.
+    /// </summary>
+    public string ScheduleForDisplay => (_settings.ScheduleStart ?? "") + "-" + (_settings.ScheduleStop ?? "");
+
+    /// <summary>
     /// Test seam: called immediately before the finished part is moved into its final name, with the file
     /// already closed. A test uses it to prove that the handle really is closed at that moment, which is the
     /// difference between a rename that works on Windows and one that fails with a sharing violation.

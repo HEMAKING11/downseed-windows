@@ -6603,7 +6603,8 @@ public sealed partial class ShellView : UserControl
             var openState = openLive?.State.ToString() ?? "no-row";
             var openNote = openLive?.ReasonCode ?? "";
             var said = "schedule window: closed=" + closedState + " note=" + closedNote + " sentence=" + closedSentence
-                       + " open=" + openState + " noteAfter=" + openNote + " sent=" + sentWindow;
+                       + " open=" + openState + " noteAfter=" + openNote + " sent=" + sentWindow
+                       + " engineHolds=" + ((_engine as Downseed.Engine.DownloadManager)?.ScheduleForDisplay ?? "not-a-manager");
             Diag.Log(said);
             File.AppendAllText(Path.Combine(dir, "shots-notes.txt"), said + Environment.NewLine);
             _settings = keptSettings;
