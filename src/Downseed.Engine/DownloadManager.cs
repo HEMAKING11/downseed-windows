@@ -1690,6 +1690,12 @@ public sealed class DownloadManager : IDownloadEngine
             if (job.State != DownloadState.Queued) continue;
             if (job.Removed) continue;
             if (_running.ContainsKey(job.Id)) continue;
+            // Said once per queued row per tick, before the gate decides: a refusal that never appears can then be told
+            // apart from a row the gate was never asked about, and the line carries the gate's own inputs.
+            Diagnostic?.Invoke(this, new EngineDiagnostic(job.Id, 0, "", "schedule.gate",
+                "closed=" + (closed ? "yes" : "no") + " window='" + _settings.ScheduleStart + "-" + _settings.ScheduleStop
+                + "' now=" + DateTimeOffset.Now.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture)
+                + " state=" + job.State + " running=" + _running.Count + "/" + _filesAtOnce));
             if (closed)
             {
                 // Set once per tick and only while the window is shut: the note is the row's own sentence, and it is
