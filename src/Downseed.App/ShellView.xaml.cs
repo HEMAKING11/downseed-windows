@@ -6580,14 +6580,14 @@ public sealed partial class ShellView : UserControl
                 Folder = _settings.Folder,
             });
             await Task.Delay(1200);
-            var closedState = probe?.Row.State.ToString() ?? "no-row";
-            var closedNote = probe?.Row.ReasonCode ?? "";
-            var closedSentence = (probe?.Row.ReasonArabic.Length ?? 0) > 0 ? "yes" : "no";
+            var closedState = probe?.State.ToString() ?? "no-row";
+            var closedNote = probe?.ReasonCode ?? "";
+            var closedSentence = (probe?.ReasonArabic.Length ?? 0) > 0 ? "yes" : "no";
             _settings = keptSettings with { ScheduleStart = "", ScheduleStop = "" };
             _engine.ApplySettings(_settings);
             await Task.Delay(1200);
-            var openState = probe?.Row.State.ToString() ?? "no-row";
-            var openNote = probe?.Row.ReasonCode ?? "";
+            var openState = probe?.State.ToString() ?? "no-row";
+            var openNote = probe?.ReasonCode ?? "";
             var said = "schedule window: closed=" + closedState + " note=" + closedNote + " sentence=" + closedSentence
                        + " open=" + openState + " noteAfter=" + openNote;
             Diag.Log(said);

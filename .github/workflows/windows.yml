@@ -68,6 +68,9 @@ jobs:
           python3 tools/resource-check.py
           python3 tools/control-accent-check.py
           python3 tools/handler-check.py
+          # The one mistake that cost two runs: a value returned by EnqueueAsync is a DownloadRow, and it has no .Row.
+          # Nothing on this side compiles the app (the XAML compiler is a Windows binary), so this runs here instead.
+          python3 tools/row-field-check.py .
 
   dotnet-gates:
     # Everything here needs the .NET SDK, and every other job needs only the python gates above. They were one job,
