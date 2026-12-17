@@ -477,10 +477,12 @@ jobs:
           $ready = $false
           for ($i = 0; $i -lt 40; $i++) {
             Start-Sleep -Milliseconds 500
-            try { $r = Invoke-WebRequest -Uri "http://127.0.0.1:$port/film" -TimeoutSec 3 -SkipHttpErrorCheck; if ($r.StatusCode -eq 403) { $ready = $true; break } } catch { }
+            try { $r = Invoke-WebRequest -Uri "http://127.0.0.1:$port/file.bin" -TimeoutSec 3 -SkipHttpErrorCheck; if ($r.StatusCode -eq 403) { $ready = $true; break } } catch { }
           }
           if (-not $ready) { Write-Host 'challenge fixture: the fixture never answered with its check' }
-          $p = Start-Process -FilePath $exe -ArgumentList @('--challenge-fixture', $dir, "http://127.0.0.1:$port/film", '--lang', 'ar') -PassThru
+          # The file address, not the page: a page that answers with a check stops the scan in the app's blocked pane,
+          # which has no row to press. The file address becomes a row, and that row is what the hand-off is for.
+          $p = Start-Process -FilePath $exe -ArgumentList @('--challenge-fixture', $dir, "http://127.0.0.1:$port/file.bin", '--lang', 'ar') -PassThru
           if (-not $p.WaitForExit(180000)) { $p.Kill(); Write-Host 'the challenge fixture run was killed at 180s' }
           try { $fixture | Stop-Process -Force } catch { }
           Write-Host ("exit code: {0}" -f $p.ExitCode)
