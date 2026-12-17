@@ -2285,6 +2285,11 @@ public sealed partial class ShellView : UserControl
             Diag.Log("scan: server " + server.Index + "/" + server.Count + " " + server.Label);
         });
         _scanProgress = progress;
+        // A press that the screen's own navigation interrupts is parked, not finished: the row it made stays on the list
+        // and the press waits for the person to come back and press again. The flag is what keeps the finally below from
+        // clearing the row the comment at the park itself promises to keep - which it did, on every parked press, until
+        // a frame of the list after navigating away showed nothing there.
+        var parked = false;
         try
         {
             // A file address is not a series and not a page. Walking it as a series fetched the file's own body and
@@ -2342,12 +2347,16 @@ public sealed partial class ShellView : UserControl
             {
                 if (_pressParked)
                 {
-                    // The screen went away under the picker. The row stays, the scan stays, and the next press on the
-                    // field's button opens the picker again on the same page without reading it a second time.
+                    // The screen went away under the picker. The row stays, and the scan stays with it: the next press on
+                    // the field's button starts the download at the quality that press already carries, without reading
+                    // the page a second time. The clock stops because nothing is being fetched, and the row goes back to
+                    // saying it is waiting rather than counting seconds of work that is not happening.
                     _pressParked = false;
-                    ResumeClock(pending, Resolving.Phase.Looking);
+                    parked = true;
+                    PauseClock(pending, Resolving.Phase.Looking);
+                    pending.SetResolving("");
                     ShowPending();
-                    Diag.Log("press: parked, the screen changed under the picker");
+                    Diag.Log("press: parked, the row stays on the list and the press waits");
                     return;
                 }
                 EndResolving();
@@ -2368,7 +2377,7 @@ public sealed partial class ShellView : UserControl
         }
         finally
         {
-            EndResolving();
+            if (!parked) EndResolving();
             EndScanWait();
             _scanCts?.Dispose();
             _scanCts = null;
