@@ -6672,7 +6672,6 @@ public sealed partial class ShellView : UserControl
                 var eight = BuildEngineSettings(_saved with { Connections = 8 });
                 var offered = eight.ConnectionsPerFile;
                 _engine.ApplySettings(eight);
-                var engineRead = _engine.ConnectionsPerFile;
                 ShowPage("downloads");
                 _rows.Clear();
                 RefreshEmptyState();
@@ -6690,7 +6689,7 @@ public sealed partial class ShellView : UserControl
                     moved = Math.Max(moved, row.Row.BytesDone);
                     if (i == 12) await CaptureAsync(Path.Combine(dir, "21-connections.png"));
                 }
-                var said = "connections: saved=8 offered=" + offered + " engine=" + engineRead + " peak=" + peak
+                var said = "connections: saved=8 offered=" + offered + " peak=" + peak
                            + " mibPerSec=" + peakMib.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)
                            + " moved=" + moved + " runner has no GPU";
                 Diag.Log(said);

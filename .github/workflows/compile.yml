@@ -1,0 +1,54 @@
+name: compile
+
+# A compile error in the window's C# used to cost a whole shots cycle, because the shots job was the first thing to
+# compile it. This runs on every push to the lane and does nothing but build the app: no stills, no artifacts, no
+# download server, no site. It is deliberately a separate workflow so the shots run does not depend on it and a push
+# cannot be blocked by it - it exists to be read before a shots dispatch, and to say one line when it is red.
+on:
+  push:
+    branches:
+      - lane/windows
+  workflow_dispatch:
+
+concurrency:
+  group: compile-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compile:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Cache NuGet
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Build the app, nothing else
+        shell: pwsh
+        run: |
+          $log = Join-Path $env:RUNNER_TEMP 'compile.log'
+          dotnet build src/Downseed.App/Downseed.App.csproj -c Release -p:Platform=x64 -p:ShotsHarness=true --nologo *>&1 | Tee-Object -FilePath $log
+          if ($LASTEXITCODE -ne 0) {
+            # One line: the first error, which is the one that matters. The rest of the log is in the step output.
+            $first = Select-String -Path $log -Pattern ': error [A-Z]+[0-9]+' | Select-Object -First 1
+            if ($first) { Write-Host ("compile: RED " + $first.Line.Trim()) } else { Write-Host 'compile: RED, and no error line was found in the log' }
+            exit 1
+          }
+          Write-Host 'compile: green'
+
+      - name: The gates that type the window without a Windows compiler
+        # api-check stubs the XAML and compiles the window's C# against the real WinUI surface; it is the local half of
+        # this workflow and the half that names the defect in a second.
+        shell: pwsh
+        run: |
+          bash tools/api-check.sh 2>&1 | Tee-Object -FilePath api-check.log | Select-Object -Last 3
+          if ($LASTEXITCODE -ne 0) { Write-Host 'compile: RED (api-check)'; exit 1 }
