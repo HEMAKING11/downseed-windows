@@ -33,7 +33,7 @@ internal static class ChallengeHandoff
     /// Zero in the app: the window stays until the person presses «خلصت» or closes it. A fixture run passes a short
     /// window so the runner is not left holding an open window forever; nothing else about the flow changes.
     /// </param>
-    public static async Task<ChallengeAnswer?> ShowAsync(string url, Action<string> log, string stillPath = "", TimeSpan closeAfter = default)
+    public static async Task<ChallengeAnswer?> ShowAsync(string url, Action<string> log, string titleLabel, string doneLabel, string stillPath = "", TimeSpan closeAfter = default)
     {
         var host = HostOf(url);
         if (host.Length == 0) return null;
@@ -44,11 +44,12 @@ internal static class ChallengeHandoff
         }
 
         var done = new TaskCompletionSource<ChallengeAnswer?>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var window = new Window { Title = "Downseed" };
+        var window = new Window { Title = titleLabel };
         var web = new WebView2 { HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch };
         var finished = new Button
         {
-            Content = "خلصت",
+            // The label comes from the catalogue, passed in by the shell: no Arabic literal lives outside Text.cs.
+            Content = doneLabel,
             HorizontalAlignment = HorizontalAlignment.Center,
             Margin = new Thickness(0, 8, 0, 8),
             Padding = new Thickness(24, 8, 24, 8),

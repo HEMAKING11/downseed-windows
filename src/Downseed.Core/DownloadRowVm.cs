@@ -669,6 +669,7 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         "openfile" => "row.openFile",
         "openFolder" => "row.openFolder",
         "openlink" => "row.openLink",
+        "openchallenge" => "row.openChallenge",
         // No fallback: an action nobody named used to borrow "open the folder" and drew a button with an empty glyph
         // and a name that was not true. An unnamed action now draws no name at all, and the A4 gate fails the build.
         _ => "",
@@ -718,6 +719,8 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         "retry" => "\uE72C",
         "openfile" => "\uE8E5",
         "openlink" => "\uE8A7",
+        // The same glyph as opening a link: the press opens a page for the person either way.
+        "openchallenge" => "\uE8A7",
         "redownload" => "\uE896",
         "cancel" => "\uE711",
         _ => "",

@@ -4873,7 +4873,7 @@ public sealed partial class ShellView : UserControl
                     break;
                 }
                 Diag.Log("openchallenge: handing the check to the person");
-                var earned = await ChallengeHandoff.ShowAsync(page, Diag.Log);
+                var earned = await ChallengeHandoff.ShowAsync(page, Diag.Log, _text["challenge.title"], _text["challenge.done"]);
                 if (earned is null)
                 {
                     Diag.Log("openchallenge: nothing earned, the row keeps its sentence");
@@ -5265,7 +5265,7 @@ public sealed partial class ShellView : UserControl
         // the fixture's page clearing itself and by the window being closed when the still exists - said plainly here
         // because a fixture that quietly does the person's work would be the thing this whole change is against.
         var still = Path.Combine(dir, "24-challenge-window.png");
-        var earned = await ChallengeHandoff.ShowAsync(url, Diag.Log, still, TimeSpan.FromSeconds(9));
+        var earned = await ChallengeHandoff.ShowAsync(url, Diag.Log, _text["challenge.title"], _text["challenge.done"], still, TimeSpan.FromSeconds(9));
         Note("earned=" + (earned is null ? "no" : "yes"));
         if (earned is null) return;
         Downseed.Site.ChallengeSession.Remember(earned);
