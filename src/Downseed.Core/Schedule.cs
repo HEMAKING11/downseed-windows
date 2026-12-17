@@ -44,6 +44,25 @@ public static class Schedule
         return target > from || target <= to;
     }
 
+    /// <summary>
+    /// Whether a download may start at <paramref name="now"/>, given the two times. No start time means always: a window
+    /// with no start is not a window. A stop with no start means "until the stop, then nothing", and a start with no stop
+    /// means "from the start, and keep going". A window that crosses midnight is the ordinary case, so the test is not
+    /// "the hour is between" but which side of each time the moment falls on.
+    /// </summary>
+    public static bool Open(string startAt, string stopAt, DateTimeOffset now)
+    {
+        var hasStart = TryRead(startAt, out var start);
+        var hasStop = TryRead(stopAt, out var stop);
+        if (!hasStart && !hasStop) return true;
+        if (hasStart && !hasStop) return now.TimeOfDay >= start;
+        if (!hasStart && hasStop) return now.TimeOfDay < stop;
+        // Both set: either an ordinary window inside one day, or one that runs through midnight.
+        return start <= stop
+            ? now.TimeOfDay >= start && now.TimeOfDay < stop
+            : now.TimeOfDay >= start || now.TimeOfDay < stop;
+    }
+
     /// <summary>What to do now, given the last check and this one. Stop wins when both cross in one window.</summary>
     public static ScheduleAction Due(string startAt, string stopAt, DateTimeOffset previous, DateTimeOffset now)
     {

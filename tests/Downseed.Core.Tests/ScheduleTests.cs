@@ -47,6 +47,34 @@ public class ScheduleTests
     }
 
     [Fact]
+    public void A_download_may_start_inside_the_window_and_not_outside_it()
+    {
+        // The clock is a parameter, so this is the gate proved rather than waited for: the same question at several
+        // moments of one day. An early-morning window is not a midnight-crossing one - 01:00 to 07:00 is simply the
+        // small hours, and half past midnight is outside it. That distinction is the whole reason this is a test.
+        Assert.False(Schedule.Open("01:00", "07:00", At(0, 30)));
+        Assert.True(Schedule.Open("01:00", "07:00", At(1, 0)));
+        Assert.False(Schedule.Open("01:00", "07:00", At(7, 0)));
+        Assert.False(Schedule.Open("01:00", "07:00", At(12, 0)));
+        Assert.True(Schedule.Open("01:00", "07:00", At(3, 0)));
+        // The window that really does run through midnight: on at eleven at night, off at six in the morning.
+        Assert.True(Schedule.Open("22:00", "06:00", At(23, 0)));
+        Assert.True(Schedule.Open("22:00", "06:00", At(0, 30)));
+        Assert.False(Schedule.Open("22:00", "06:00", At(6, 0)));
+        Assert.False(Schedule.Open("22:00", "06:00", At(12, 0)));
+        // An ordinary window inside one day behaves the same way, and the stop minute is closed, not open.
+        Assert.True(Schedule.Open("09:00", "17:00", At(9, 0)));
+        Assert.False(Schedule.Open("09:00", "17:00", At(17, 0)));
+        Assert.False(Schedule.Open("09:00", "17:00", At(8, 59)));
+        // One time alone is still a window, and neither is no window at all.
+        Assert.True(Schedule.Open("", "", At(3, 0)));
+        Assert.True(Schedule.Open("09:00", "", At(10, 0)));
+        Assert.False(Schedule.Open("09:00", "", At(8, 0)));
+        Assert.True(Schedule.Open("", "17:00", At(16, 0)));
+        Assert.False(Schedule.Open("", "17:00", At(18, 0)));
+    }
+
+    [Fact]
     public void A_time_that_is_not_a_time_is_ignored()
     {
         Assert.False(Schedule.TryRead("7", out _));
