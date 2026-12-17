@@ -1705,10 +1705,18 @@ public sealed class DownloadManager : IDownloadEngine
                     job.SetNote("schedule_closed", windowStart.Length > 0
                         ? Arabic.Say("schedule_closed", ("start", windowStart))
                         : Arabic.Say("schedule_closed_noStart"));
+                    // The note is the row's own sentence, and nothing was telling the window it had changed: the gate
+                    // set it on the job every tick and the row kept the sentence it was made with. A refusal the person
+                    // cannot read is the same as no refusal at all.
+                    Notify(job);
                 }
                 continue;
             }
-            if (job.NoteCode == "schedule_closed") job.ClearNote();
+            if (job.NoteCode == "schedule_closed")
+            {
+                job.ClearNote();
+                Notify(job);
+            }
             if (HoldForNotBefore(job, now)) continue;
             if (_running.Count >= _filesAtOnce) break;
             _running[job.Id] = 1;
