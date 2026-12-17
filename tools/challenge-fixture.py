@@ -46,6 +46,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if not has:
             body = MARKER.encode()
             self.send_response(403)
+            # The header the engine's own check reads (RangeClient.IsChallenge), plus the body marker the page path reads.
+            # Both, because a real check answers with both and a fixture that only carried one would prove half a path.
+            self.send_header("cf-mitigated", "challenge")
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
