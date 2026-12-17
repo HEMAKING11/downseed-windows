@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices.WindowsRuntime;
 using Downseed.Site;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -28,7 +29,11 @@ internal static class ChallengeHandoff
     /// Opens the page for the person, waits for them to finish, then returns what the cookie store holds for that host -
     /// or null when they closed it without earning anything. Presence and length may be logged; the value never is.
     /// </summary>
-    public static async Task<ChallengeAnswer?> ShowAsync(string url, Action<string> log)
+    /// <param name="closeAfter">
+    /// Zero in the app: the window stays until the person presses «خلصت» or closes it. A fixture run passes a short
+    /// window so the runner is not left holding an open window forever; nothing else about the flow changes.
+    /// </param>
+    public static async Task<ChallengeAnswer?> ShowAsync(string url, Action<string> log, string stillPath = "", TimeSpan closeAfter = default)
     {
         var host = HostOf(url);
         if (host.Length == 0) return null;
@@ -79,6 +84,29 @@ internal static class ChallengeHandoff
             done.TrySetResult(answer);
         }
 
+        // A still of the window itself, taken after the page has had a moment to arrive. The main window's capture
+        // cannot see a second window, so the hand-off photographs its own content.
+        async Task ShootAsync(string path)
+        {
+            try
+            {
+                await Task.Delay(1500);
+                var bitmap = new Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap();
+                await bitmap.RenderAsync(panel);
+                var pixels = await bitmap.GetPixelsAsync();
+                var file = await Windows.Storage.StorageFile.GetFileFromPathAsync(path);
+                using var stream = await file.OpenAsync(Windows.Storage.FileAccessMode.ReadWrite);
+                var encoder = await Windows.Graphics.Imaging.BitmapEncoder.CreateAsync(
+                    Windows.Graphics.Imaging.BitmapEncoder.PngEncoderId, stream);
+                encoder.SetPixelData(Windows.Graphics.Imaging.BitmapPixelFormat.Bgra8,
+                    Windows.Graphics.Imaging.BitmapAlphaMode.Premultiplied,
+                    (uint)bitmap.PixelWidth, (uint)bitmap.PixelHeight, 96, 96, pixels.ToArray());
+                await encoder.FlushAsync();
+                log("challenge handoff: window still written");
+            }
+            catch (Exception ex) { log("challenge handoff: still failed " + ex.GetType().Name); }
+        }
+
         finished.Click += async (_, _) =>
         {
             await FinishAsync();
@@ -92,6 +120,13 @@ internal static class ChallengeHandoff
         };
 
         window.Activate();
+        if (closeAfter > TimeSpan.Zero)
+        {
+            // Only a fixture run gets here. The window closes itself and the same single read runs, exactly as it does
+            // when a person closes it.
+            _ = Task.Delay(closeAfter).ContinueWith(_ =>
+                window.DispatcherQueue.TryEnqueue(() => window.Close()), TaskScheduler.Default);
+        }
         try { await web.EnsureCoreWebView2Async(); }
         catch (Exception ex)
         {
@@ -100,6 +135,7 @@ internal static class ChallengeHandoff
             return null;
         }
         web.CoreWebView2.Navigate(url);
+        if (stillPath.Length > 0) _ = ShootAsync(stillPath);
         return await done.Task.ConfigureAwait(false);
     }
 

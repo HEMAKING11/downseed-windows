@@ -266,17 +266,22 @@ public sealed partial class ShellView : UserControl
             return;
         }
 
+        if (App.ChallengeFixtureDir is { Length: > 0 } fixtureDir)
+        {
+            try { await ChallengeFixtureAsync(fixtureDir, App.ChallengeFixtureUrl ?? ""); }
+            catch (Exception ex) { Diag.Log("challenge fixture: threw " + ex.GetType().Name); }
+            Application.Current.Exit();
+            return;
+        }
+
         if (App.ChallengeProbeDir is { Length: > 0 } probeDir)
         {
-            // The experiment, and nothing around it: the app stays open just long enough to answer one question.
-            try
-            {
-                await ChallengeProbe.RunAsync(Root, probeDir, "https://m.myseed.tv/", Diag.Log);
-            }
-            catch (Exception ex)
-            {
-                File.AppendAllText(Path.Combine(probeDir, "challenge-notes.txt"), "probe threw " + ex.GetType().Name + " " + ex.Message + Environment.NewLine);
-            }
+            // The old hidden-browser experiment against the real site is gone with the solver it was written for: a
+            // check that asks for a person is not answered by a browser nobody can see, and main's stop on probing the
+            // site stands. What is left here says so in the notes rather than doing it.
+            Directory.CreateDirectory(probeDir);
+            File.AppendAllText(Path.Combine(probeDir, "challenge-notes.txt"),
+                "challenge: the hidden-browser probe was removed; see --challenge-fixture for the local fixture run" + Environment.NewLine);
             Application.Current.Exit();
             return;
         }
@@ -5223,6 +5228,61 @@ public sealed partial class ShellView : UserControl
         var folder = await picker.PickSingleFolderAsync();
         if (folder is null) return;
         ApplyPickedFolder(folder.Path);
+    }
+
+    /// <summary>
+    /// The challenge hand-off against a local fixture. A fixture, not the site: main's stop on probing the site stands,
+    /// and a check a runner earns is a check answered by a machine. The fixture serves the same shape of answer - a 403
+    /// carrying the marker the app recognises - and then the page once a clearance exists.
+    ///
+    /// What this proves: the row's own state and sentence, its one press, the window opening at a real size on that page,
+    /// the single read of the cookie store when the person is done, and the retry going through with what was read.
+    /// What it cannot prove: that the real site's check looks like this marker, or that a real clearance is accepted.
+    /// </summary>
+    private async Task ChallengeFixtureAsync(string dir, string url)
+    {
+        Directory.CreateDirectory(dir);
+        var notes = new List<string>();
+        void Note(string line)
+        {
+            notes.Add(line);
+            File.WriteAllLines(Path.Combine(dir, "challenge-notes.txt"), notes);
+            Diag.Log("challenge fixture: " + line);
+        }
+
+        if (url.Length == 0) { Note("no address was given"); return; }
+        ShowPage("downloads");
+        _rows.Clear();
+        RefreshEmptyState();
+        await EnqueueAsync(new DownloadRequest { Url = url, Title = "challenge-fixture", Folder = _settings.Folder });
+        var vm = await WaitForRowAsync("challenge-fixture", r => r.Row.ReasonCode == "access_challenge", 20);
+        if (vm is null) { Note("the row never carried access_challenge"); return; }
+        Note("row state=" + vm.Row.State + " reason=" + vm.Row.ReasonCode
+             + " sentence=" + (vm.SentenceText.Length > 0 ? "yes" : "no") + " press=" + vm.PrimaryAction);
+        await CaptureAsync(Path.Combine(dir, "23-challenge-row.png"));
+        if (vm.PrimaryAction != "openchallenge") { Note("the row offered " + vm.PrimaryAction + " instead"); return; }
+        // The press is the app's own handler, and the hand-off photographs its own window. The person's part is played by
+        // the fixture's page clearing itself and by the window being closed when the still exists - said plainly here
+        // because a fixture that quietly does the person's work would be the thing this whole change is against.
+        var still = Path.Combine(dir, "24-challenge-window.png");
+        var earned = await ChallengeHandoff.ShowAsync(url, Diag.Log, still, TimeSpan.FromSeconds(9));
+        Note("earned=" + (earned is null ? "no" : "yes"));
+        if (earned is null) return;
+        Downseed.Site.ChallengeSession.Remember(earned);
+        await _engine.RetryAsync(vm.Id);
+        var after = await WaitForRowAsync("challenge-fixture", r => r.Row.State is DownloadState.Running or DownloadState.Done or DownloadState.Failed, 20);
+        Note("after retry: state=" + (after?.Row.State.ToString() ?? "no-row") + " reason=" + (after?.Row.ReasonCode ?? ""));
+    }
+
+    private async Task<DownloadRowVm?> WaitForRowAsync(string title, Func<DownloadRowVm, bool> when, int seconds)
+    {
+        for (var waited = 0; waited < seconds * 4; waited++)
+        {
+            var row = _rows.FirstOrDefault(r => r.Title.StartsWith(title, StringComparison.Ordinal));
+            if (row is not null && when(row)) return row;
+            await Task.Delay(250);
+        }
+        return null;
     }
 
     /// <summary>One place a chosen folder becomes the folder, whether a person picked it or a test drove the dialog.</summary>

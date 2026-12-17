@@ -459,24 +459,41 @@ jobs:
           foreach ($r in $roots) { if (Test-Path $r) { $found = $true; Write-Host ("webview2 runtime: {0}" -f ((Get-ChildItem $r -Directory | Select-Object -Last 1).Name)) } }
           if (-not $found) { Write-Host 'webview2 runtime: not found in the usual places' }
 
-      - name: The challenge experiment
+      - name: The challenge hand-off, against a local fixture
         shell: pwsh
         run: |
+          # A fixture, not the site. Main stopped all probing of the site, and a check a runner earns is a check answered
+          # by a machine - the thing this change exists to stop. The fixture serves the same shape of answer: a 403 whose
+          # body carries the marker the app recognises, then the page once a clearance exists. It proves the row state,
+          # the sentence, the press, the window at a real size, the single cookie read and the retry. It cannot prove that
+          # the real site's check looks like this marker, or that a real clearance is accepted - those need a person.
           $dir = Join-Path $env:GITHUB_WORKSPACE 'shots\challenge'
           New-Item -ItemType Directory -Force -Path $dir | Out-Null
           $env:DOWNSEED_DIAG = $dir
           $exe = (Resolve-Path publish\Downseed.exe).Path
-          $p = Start-Process -FilePath $exe -ArgumentList @('--challenge-probe', $dir, '--lang', 'ar') -PassThru
-          if (-not $p.WaitForExit(180000)) { $p.Kill(); Write-Host 'the challenge probe was killed at 180s' }
+          $port = 8130
+          $fixture = Start-Process -FilePath python -PassThru -RedirectStandardOutput fixture.log -RedirectStandardError fixture.err `
+            -ArgumentList @('-u', 'tools/challenge-fixture.py', "$port")
+          $ready = $false
+          for ($i = 0; $i -lt 40; $i++) {
+            Start-Sleep -Milliseconds 500
+            try { $r = Invoke-WebRequest -Uri "http://127.0.0.1:$port/film" -TimeoutSec 3 -SkipHttpErrorCheck; if ($r.StatusCode -eq 403) { $ready = $true; break } } catch { }
+          }
+          if (-not $ready) { Write-Host 'challenge fixture: the fixture never answered with its check' }
+          $p = Start-Process -FilePath $exe -ArgumentList @('--challenge-fixture', $dir, "http://127.0.0.1:$port/film", '--lang', 'ar') -PassThru
+          if (-not $p.WaitForExit(180000)) { $p.Kill(); Write-Host 'the challenge fixture run was killed at 180s' }
+          try { $fixture | Stop-Process -Force } catch { }
           Write-Host ("exit code: {0}" -f $p.ExitCode)
           $notes = Join-Path $dir 'challenge-notes.txt'
-          if (Test-Path $notes) { Get-Content $notes | Write-Host } else { Write-Host 'challenge: no notes written' }
+          if (Test-Path $notes) { Get-Content $notes | Write-Host } else { Write-Host 'challenge fixture: no notes written' }
+          Write-Host ("challenge fixture: stills {0}" -f (Get-ChildItem $dir -Filter *.png).Count)
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: challenge-probe
+          name: challenge-fixture
           path: |
+            shots/challenge/*.png
             shots/challenge/challenge-notes.txt
 
   probes:

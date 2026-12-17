@@ -94,6 +94,10 @@ public partial class App : Application
     /// <summary>Where the challenge experiment writes its numbers. Empty unless --challenge-probe was passed.</summary>
     public static string? ChallengeProbeDir { get; private set; }
 
+    /// <summary>Where the local challenge fixture run writes its still and notes, and the address it is given.</summary>
+    public static string? ChallengeFixtureDir { get; private set; }
+    public static string? ChallengeFixtureUrl { get; private set; }
+
     /// <summary>Where the scroll measurement writes its numbers. Empty unless --scroll-perf was passed.</summary>
     /// <summary>True when this launch is a harness run: a mode that photographs, films, probes or measures the app and
     /// then ends the process. The close path and the single-instance check both read this one flag.</summary>
@@ -144,7 +148,7 @@ public partial class App : Application
             if (arg is "--shots" or "--shot" or "--shot-groups" or "--film" or "--film-home" or "--film-chips"
                 or "--film-browse" or "--film-series" or "--film-one" or "--film-fast" or "--film-pause"
                 or "--chain" or "--scroll-perf" or "--scroll-perf-bare" or "--scroll-perf-nopaint" or "--perf"
-                or "--challenge-probe" or "--probe" or "--picker-diag" or "--direct"
+                or "--challenge-probe" or "--challenge-fixture" or "--probe" or "--picker-diag" or "--direct"
                 or "--tray-probe" or "--notify-probe" or "--notify-action-probe")
                 Harness = true;
         if (!Harness)
@@ -191,6 +195,11 @@ public partial class App : Application
             if (commandLine[i] == "--challenge-probe" && i + 1 < commandLine.Length)
             {
                 ChallengeProbeDir = commandLine[i + 1];
+            }
+            if (commandLine[i] == "--challenge-fixture" && i + 2 < commandLine.Length)
+            {
+                ChallengeFixtureDir = commandLine[i + 1];
+                ChallengeFixtureUrl = commandLine[i + 2];
             }
             if (commandLine[i] == "--shot-groups" && i + 1 < commandLine.Length)
             {
