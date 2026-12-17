@@ -152,6 +152,13 @@ public sealed class SiteHttp : ISiteHttp, IDisposable
         _client.DefaultRequestHeaders.UserAgent.ParseAdd(_userAgent);
         _client.DefaultRequestHeaders.Accept.ParseAdd("text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8");
         _client.DefaultRequestHeaders.AcceptLanguage.ParseAdd("ar,en;q=0.8");
+        // A browser asks for compressed bytes and sends the headers a page load sends. The wire trace showed ae=none, which
+        // is one more thing that makes this client look like a fetcher rather than a person: the site challenges those.
+        _client.DefaultRequestHeaders.AcceptEncoding.ParseAdd("gzip, deflate, br");
+        _client.DefaultRequestHeaders.TryAddWithoutValidation("Upgrade-Insecure-Requests", "1");
+        _client.DefaultRequestHeaders.TryAddWithoutValidation("Sec-Fetch-Site", "same-origin");
+        _client.DefaultRequestHeaders.TryAddWithoutValidation("Sec-Fetch-Mode", "navigate");
+        _client.DefaultRequestHeaders.TryAddWithoutValidation("Sec-Fetch-Dest", "document");
     }
 
     public void SetReferer(string referer) => _referer = referer;
