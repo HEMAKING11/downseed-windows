@@ -108,17 +108,28 @@ def main():
     # wrapper links is the one used, which is the same "positive evidence only" rule the app itself follows.
     wrappers = []
     film = ""
-    text = ""
     for index, candidate in enumerate(films[:6]):
         resp, body = ask(candidate, page_headers, label=f"film candidate {index + 1}", follow=3)
         text = body.decode("utf-8", "replace")
+        if "text/html" not in (resp.getheader("Content-Type") or ""):
+            continue
+        # The servers sit on the download page, not on the film page: the film page carries the way there. The app
+        # walks the same two steps, so this does too rather than reading a page it knows has no wrapper on it.
+        here = re.findall(r'href="([^"]*(?:\?|&)download[^"]*)"', text) + \
+               re.findall(r'href="([^"]*/download/[^"]*)"', text)
+        if not here:
+            print("   no way to its download page on it", flush=True)
+            continue
+        target = urllib.parse.urljoin(candidate, here[0])
+        resp, body = ask(target, page_headers, label="   its download page", follow=3)
+        text = body.decode("utf-8", "replace")
         wrappers = re.findall(r'href="([^"]*?/l/[A-Za-z0-9_\-%]+)"', text)
-        print(f"   wrapper links on it: {len(wrappers)}", flush=True)
+        print(f"   wrapper links on the download page: {len(wrappers)}", flush=True)
         if wrappers:
-            film = candidate
+            film = target
             break
     if not wrappers:
-        print("   no wrapper on any of the first six pages: the download page's own shape changed", flush=True)
+        print("   no wrapper on any of the first six films: the download page's own shape changed", flush=True)
         return 0
 
     wrapper = wrappers[0]
