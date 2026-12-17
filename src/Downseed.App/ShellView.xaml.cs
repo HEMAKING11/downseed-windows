@@ -1057,6 +1057,31 @@ public sealed partial class ShellView : UserControl
         RowsList.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
     }
 
+    /// <summary>
+    /// The empty screen's one press, exactly as section 18.1 words it: it puts the caret in the link field, and pastes a
+    /// single-line address if the clipboard holds one. The same section says what it refuses - an empty clipboard, a
+    /// paragraph or several lines - because a field full of someone's email signature is worse than an empty field.
+    /// Nothing here starts a download: the press that starts one is the scan button and nothing else.
+    /// </summary>
+    private async void EmptyPress_Click(object sender, RoutedEventArgs e)
+    {
+        LinkBox.Focus(FocusState.Programmatic);
+        LinkBox.SelectionStart = LinkBox.Text.Length;
+        try
+        {
+            var view = Clipboard.GetContent();
+            if (!view.Contains(StandardDataFormats.Text)) return;
+            var text = (await view.GetTextAsync() ?? "").Trim();
+            if (text.Length == 0) return;
+            if (text.Contains('\n') || text.Contains('\r') || text.Contains(' ')) return;
+            if (!text.StartsWith("http", StringComparison.OrdinalIgnoreCase)) return;
+            LinkBox.Text = text;
+            LinkBox.SelectionStart = LinkBox.Text.Length;
+            Diag.Log("empty press: a one-line address went into the field, and nothing started");
+        }
+        catch (Exception ex) { Diag.Log("empty press: the clipboard was not readable " + ex.GetType().Name); }
+    }
+
     // ---- language and copy -------------------------------------------------------------------------
 
     private void ApplyLanguage()
@@ -1116,7 +1141,10 @@ public sealed partial class ShellView : UserControl
         SetScanButton(_scanning ? _text["paste.scanning"] : _text["paste.scan"]);
         UpdateLinkHint();
 
-        EmptyTitle.Text = _text["downloads.empty.title"];
+        EmptyTitle.Text = _text["downloads.empty.state"];
+        EmptyBody.Text = _text["downloads.empty.body"];
+        EmptyPress.Content = _text["downloads.empty.press"];
+        AutomationProperties.SetName(EmptyPress, _text["downloads.empty.press"]);
 
         SettingsFolderLabel.Text = _text["settings.folder"];
         SettingsLanguageLabel.Text = _text["settings.language"];
@@ -6179,10 +6207,16 @@ public sealed partial class ShellView : UserControl
                 // name reused in a nested block does not compile (CS0136) - which is how the first run of this change
                 // failed before it ever reached a frame.
                 var dialogUp = await WaitForButtonAsync(_text["common.no"], 8000);
+                // Which control holds the keyboard, said as one of three words and never as the words on the control:
+                // the claim a dialog like this makes is that the safe answer is where the keyboard already is, and a
+                // frame cannot show a focus rectangle that was never drawn. Structured field only, so the line is safe
+                // in a public log.
+                var focused = dialogUp ? FocusedName() : "";
+                var focusSaid = !dialogUp ? "n/a" : focused == _text["common.no"] ? "safe" : focused.Length == 0 ? "none" : "other";
                 await CaptureAsync(Path.Combine(dir, "19-byte-delete-dialog.png"));
                 File.AppendAllText(notePath,
                     "byte delete: bytes=" + withBytes.Row.BytesDone + " size=" + size
-                    + " dialog=" + (dialogUp ? "shown" : "NOT SHOWN") + Environment.NewLine);
+                    + " dialog=" + (dialogUp ? "shown" : "NOT SHOWN") + " focus=" + focusSaid + Environment.NewLine);
                 if (dialogUp)
                 {
                     ClickByName(_text["common.no"]);
