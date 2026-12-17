@@ -1066,7 +1066,7 @@ public sealed partial class ShellView : UserControl
     private async void EmptyPress_Click(object sender, RoutedEventArgs e)
     {
         LinkBox.Focus(FocusState.Programmatic);
-        LinkBox.SelectionStart = LinkBox.Text.Length;
+        PutCaretAtEndOfLinkBox();
         try
         {
             var view = Clipboard.GetContent();
@@ -1076,10 +1076,25 @@ public sealed partial class ShellView : UserControl
             if (text.Contains('\n') || text.Contains('\r') || text.Contains(' ')) return;
             if (!text.StartsWith("http", StringComparison.OrdinalIgnoreCase)) return;
             LinkBox.Text = text;
-            LinkBox.SelectionStart = LinkBox.Text.Length;
+            PutCaretAtEndOfLinkBox();
             Diag.Log("empty press: a one-line address went into the field, and nothing started");
         }
         catch (Exception ex) { Diag.Log("empty press: the clipboard was not readable " + ex.GetType().Name); }
+    }
+
+    /// <summary>
+    /// The caret lives in the TextBox inside the AutoSuggestBox, not on the box: AutoSuggestBox has no SelectionStart,
+    /// which is what the first build of the press above found out on the runner. Walked, not assumed, and a box that has
+    /// not drawn its editor yet simply keeps the focus the line above gave it.
+    /// </summary>
+    private void PutCaretAtEndOfLinkBox()
+    {
+        foreach (var node in WalkTree(LinkBox))
+        {
+            if (node is not TextBox editor) continue;
+            editor.SelectionStart = editor.Text.Length;
+            return;
+        }
     }
 
     // ---- language and copy -------------------------------------------------------------------------
