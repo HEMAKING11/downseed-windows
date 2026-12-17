@@ -836,6 +836,9 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
             // row is not a number hidden from the person reading the row with a screen reader.
             if (!ShowSize && SizeText.Length > 0 && !parts.Contains(SizeText)) parts.Add(SizeText);
             if (MetaLine.Length > 0) parts.Add(MetaLine);
+            // The count is drawn on the row, so it is in the name the tree reads - with the sentence that says what the
+            // number is, because "8" alone in a name is a number with no subject.
+            if (HasConnections) parts.Add(string.Format(_text["row.connectionsName"], _row.ActiveConnections));
             return string.Join(_text["list.separator"], parts);
         }
     }

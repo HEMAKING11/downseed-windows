@@ -6579,6 +6579,7 @@ public sealed partial class ShellView : UserControl
             var keptSettings = _settings;
             _settings = _settings with { ScheduleStart = "03:00", ScheduleStop = "03:01" };
             _engine.ApplySettings(_settings);
+            var holdsAfterApply = (_engine as Downseed.Engine.DownloadManager)?.ScheduleForDisplay ?? "not-a-manager";
             var probe = await EnqueueAsync(new DownloadRequest
             {
                 Url = "https://myseed.tv/schedule-probe.mp4",
@@ -6604,7 +6605,8 @@ public sealed partial class ShellView : UserControl
             var openNote = openLive?.ReasonCode ?? "";
             var said = "schedule window: closed=" + closedState + " note=" + closedNote + " sentence=" + closedSentence
                        + " open=" + openState + " noteAfter=" + openNote + " sent=" + sentWindow
-                       + " engineHolds=" + ((_engine as Downseed.Engine.DownloadManager)?.ScheduleForDisplay ?? "not-a-manager");
+                       + " engineAfterApply=" + holdsAfterApply
+                       + " engineAtRead=" + ((_engine as Downseed.Engine.DownloadManager)?.ScheduleForDisplay ?? "not-a-manager");
             Diag.Log(said);
             File.AppendAllText(Path.Combine(dir, "shots-notes.txt"), said + Environment.NewLine);
             _settings = keptSettings;
@@ -6713,6 +6715,10 @@ public sealed partial class ShellView : UserControl
                     if (!shot && row.Row.State == DownloadState.Running && row.Row.BytesDone > 0 && row.Row.BytesPerSecond > 0)
                     {
                         shot = true;
+                        // The row's own words at the moment the still is taken, so a frame whose sentence disagrees with
+                        // its numbers can be traced to the property that produced it instead of guessed at.
+                        Diag.Log("connections paint: state=" + row.Row.State + " status='" + row.StatusText
+                                 + "' reason='" + row.ReasonText + "' count='" + row.ConnectionsText + "'");
                         await Task.Delay(350);
                         await CaptureAsync(Path.Combine(dir, "21-connections.png"));
                         await Task.Delay(900);

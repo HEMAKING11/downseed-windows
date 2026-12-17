@@ -228,7 +228,11 @@ public sealed partial class Text
         "browse.back" => "رجوع للتحميلات",
         "browse.more" => "المزيد",
         "browse.morePages" => "هات صفحات أكتر",
-        "row.connectionsNow" => "دلوقتي: {0}",
+        // The reviewer's words, 17 Dec: the number, a space, the word. No colon and no label in front of it - the line
+        // sits beside the speed, so it reads as "8 connections" without a heading, and "now:" read as a heading for a
+        // number that was not one.
+        "row.connectionsNow" => "{0} اتصالات",
+        "row.connectionsName" => "بيحمّل بـ{0} اتصالات في نفس الوقت",
         "search.placeholder" => "دوّر على فيلم أو مسلسل",
         "search.prompt" => "اكتب اسم فيلم أو مسلسل، وهنلف على الموقع كله.",
         "search.prompt.help" => "البحث بيلاقي الأفلام والمسلسلات والحلقات.",
@@ -808,7 +812,8 @@ public sealed partial class Text
         "browse.back" => "Back to downloads",
         "browse.more" => "More",
         "browse.morePages" => "Load more pages",
-        "row.connectionsNow" => "now: {0}",
+        "row.connectionsNow" => "{0} connections",
+        "row.connectionsName" => "Downloading with {0} connections at once",
         "search.placeholder" => "Search a film or a series",
         "search.prompt" => "Type a film or a series, and the whole site is searched.",
         "search.prompt.help" => "Search finds films, series and episodes.",
