@@ -6603,6 +6603,8 @@ public sealed partial class ShellView : UserControl
             var openLive = _rows.FirstOrDefault(r => r.Row.Title.StartsWith("schedule-probe", StringComparison.Ordinal))?.Row;
             var openState = openLive?.State.ToString() ?? "no-row";
             var openNote = openLive?.ReasonCode ?? "";
+            // A still of the refused row, so the sentence the person would read has a frame and not only a line.
+            await CaptureAsync(Path.Combine(dir, "22-schedule-refused.png"));
             var said = "schedule window: closed=" + closedState + " note=" + closedNote + " sentence=" + closedSentence
                        + " open=" + openState + " noteAfter=" + openNote + " sent=" + sentWindow
                        + " engineAfterApply=" + holdsAfterApply
