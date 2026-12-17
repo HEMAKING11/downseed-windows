@@ -6557,6 +6557,38 @@ public sealed partial class ShellView : UserControl
         }
         catch (Exception ex) { Diag.Log("row geometry failed " + ex.GetType().Name); }
 
+        // The schedule window, proved rather than waited for: the window is set to a pair of times that cannot be now, a
+        // download is enqueued through the same call every press uses, and the row is read. Then the window is opened and
+        // the same row is read again. No clock is injected because the window is chosen so that now cannot be inside it.
+        try
+        {
+            var keptSettings = _settings;
+            _settings = _settings with { ScheduleStart = "03:00", ScheduleStop = "03:01" };
+            _engine.ApplySettings(_settings);
+            var probe = await EnqueueAsync(new DownloadRequest
+            {
+                Url = "https://myseed.tv/schedule-probe.mp4",
+                Title = "schedule-probe.mp4",
+                Folder = _settings.Folder,
+            });
+            await Task.Delay(1200);
+            var closedState = probe?.Row.State.ToString() ?? "no-row";
+            var closedNote = probe?.Row.ReasonCode ?? "";
+            var closedSentence = (probe?.Row.ReasonArabic.Length ?? 0) > 0 ? "yes" : "no";
+            _settings = keptSettings with { ScheduleStart = "", ScheduleStop = "" };
+            _engine.ApplySettings(_settings);
+            await Task.Delay(1200);
+            var openState = probe?.Row.State.ToString() ?? "no-row";
+            var openNote = probe?.Row.ReasonCode ?? "";
+            var said = "schedule window: closed=" + closedState + " note=" + closedNote + " sentence=" + closedSentence
+                       + " open=" + openState + " noteAfter=" + openNote;
+            Diag.Log(said);
+            File.AppendAllText(Path.Combine(dir, "shots-notes.txt"), said + Environment.NewLine);
+            _settings = keptSettings;
+            _engine.ApplySettings(_settings);
+        }
+        catch (Exception ex) { Diag.Log("schedule window: step failed " + ex.GetType().Name); }
+
         // A press made from a card, interrupted on purpose: the row the press made must still be on the list when the
         // person comes back. The park branch promised that in a comment and the finally under it cleared the row, so this
         // still is the only thing that can say which of the two the build does.
