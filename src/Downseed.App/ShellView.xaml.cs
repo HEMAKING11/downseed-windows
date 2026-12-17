@@ -3703,15 +3703,22 @@ public sealed partial class ShellView : UserControl
             // safe button is found by the words the catalogue gave it and focused once the dialog has laid out.
             dialog.Opened += (_, _) => dialog.DispatcherQueue.TryEnqueue(() =>
             {
+                // Counts, not words: how many buttons the dialog's own tree had and how many carried the safe answer's
+                // name. The first attempt at this focused nothing and said nothing, which is why the runner still read
+                // focus=other - an instrument that cannot fail loudly is not one.
+                var seen = 0;
+                var matched = 0;
                 foreach (var node in WalkTree(dialog))
                 {
                     if (node is not Button button) continue;
+                    seen++;
                     var label = AutomationProperties.GetName(button);
                     if (label.Length == 0) label = button.Content as string ?? "";
                     if (label != _text["common.no"]) continue;
+                    matched++;
                     button.Focus(FocusState.Programmatic);
-                    return;
                 }
+                Diag.Log("dialog: buttons=" + seen + " matched=" + matched + " focusNameLen=" + FocusedName().Length);
             });
             return await dialog.ShowAsync() == ContentDialogResult.Primary;
         }

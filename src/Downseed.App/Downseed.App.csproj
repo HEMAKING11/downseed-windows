@@ -33,6 +33,10 @@
     <!-- The typeface is not in the tree (see .gitignore): the build step writes it here from a repository secret, and a
          build that has not been given it fails loudly at the font reference rather than silently falling back. -->
     <Content Include="Assets\Fonts\*.ttf" CopyToOutputDirectory="PreserveNewest" />
+    <!-- His artwork, copied with the app: the empty screen asks for mark-96 and the header for mark-40, and without
+         this line neither file is in the output, so both images decode to nothing and draw as blank space. Two
+         frames in a row showed the gap and the instrument said decoded=no. -->
+    <Content Include="Assets\*.png" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Downseed.Copy\Downseed.Copy.csproj" />
