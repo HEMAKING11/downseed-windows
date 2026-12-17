@@ -85,7 +85,10 @@ fi
 # CS0176 (a static member reached through an instance) is the newest member of this list: on 2026-12-16 it reached the
 # runner as a red windows build while this pass called the window clean. XAML generation cannot produce it - it is
 # about how a member that exists is called - so it belongs with the others.
-real=$(printf '%s' "$syntax" | grep -E "error CS(0019|0102|0111|0123|0176|0234|0246|1[0-9]{3})" || true)
+# CS0136 (a local declared in an enclosing scope) is on the list by name as well as by the CS1xxx family, because it
+# reached the runner on 2026-12-17 while this pass called the window clean: a method that also has CS0103 noise from the
+# missing XAML generation can stop before the declaration-space check runs, so the family rule does not always fire.
+real=$(printf '%s' "$syntax" | grep -E "error CS(0019|0102|0111|0123|0136|0137|0176|0234|0246|1[0-9]{3})" || true)
 if [ -n "$real" ]; then
   printf '%s\n' "$real" | head -10
   exit 1

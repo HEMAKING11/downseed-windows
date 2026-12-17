@@ -6604,8 +6604,8 @@ public sealed partial class ShellView : UserControl
             // while the row was still the app's "preparing the link" placeholder.
             for (var waited = 0; waited < 24; waited++)
             {
-                var shown = _rows.FirstOrDefault(r => r.Row.Title.StartsWith("schedule-probe", StringComparison.Ordinal));
-                if (shown is not null && shown.Row.ReasonCode == "schedule_closed" && !shown.IsResolving) break;
+                var refusedRow = _rows.FirstOrDefault(r => r.Row.Title.StartsWith("schedule-probe", StringComparison.Ordinal));
+                if (refusedRow is not null && refusedRow.Row.ReasonCode == "schedule_closed" && !refusedRow.IsResolving) break;
                 await Task.Delay(250);
             }
             await CaptureAsync(Path.Combine(dir, "22-schedule-refused.png"));
