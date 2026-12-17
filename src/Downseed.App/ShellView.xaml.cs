@@ -5397,6 +5397,19 @@ public sealed partial class ShellView : UserControl
         UpdateSidebarStats();
     }
 
+    /// <summary>
+    /// What the app runs when the countdown reaches zero. A field rather than a line inside the tick so a run can put a
+    /// recorder in its place: a runner must never be shut down, and a switch whose action nobody has watched run is a stub
+    /// with a wire on it. The real one starts the system's own shutdown and waits for it to answer.
+    /// </summary>
+    private Func<string, string, int> _runShutdownCommand = (file, args) =>
+    {
+        using var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(file, args)
+        { UseShellExecute = false, CreateNoWindow = true });
+        process?.WaitForExit(10000);
+        return process?.ExitCode ?? -1;
+    };
+
     private void ShutdownTick()
     {
         if (!_shutdownWatch.Armed) { _shutdownTimer?.Stop(); return; }
@@ -5436,9 +5449,8 @@ public sealed partial class ShellView : UserControl
         Diag.Log("shutdown: firing");
         try
         {
-            var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("shutdown", "/s /t 0") { UseShellExecute = false, CreateNoWindow = true });
-            p?.WaitForExit(10000);
-            Diag.Log("shutdown: exit=" + (p?.ExitCode.ToString() ?? "none"));
+            var exit = _runShutdownCommand("shutdown", "/s /t 0");
+            Diag.Log("shutdown: exit=" + exit);
         }
         catch (Exception ex)
         {
@@ -6583,6 +6595,34 @@ public sealed partial class ShellView : UserControl
             await Task.Delay(200);
         }
         catch (Exception ex) { Diag.Log("parked press: step failed " + ex.GetType().Name); }
+
+        // The shutdown switch's action, proved without shutting anything down: the runner is replaced with a recorder,
+        // the countdown is armed as if its minute had already passed with nothing owed, and the tick prints the command
+        // it would have issued. This is the line the rows wait behind - a switch nobody has watched act is a stub with a
+        // wire on it, and no runner may be shut down to find out.
+        try
+        {
+            var recorded = "";
+            var real = _runShutdownCommand;
+            _runShutdownCommand = (file, args) => { recorded = file + " " + args; return 0; };
+            var keptRows = _rows.ToList();
+            _rows.Clear();
+            QueuePaint();
+            _shutdownWatch.Cancel();
+            _shutdownWatch.Arm(DateTimeOffset.UtcNow - Downseed.Core.ShutdownWatch.Countdown - TimeSpan.FromSeconds(1));
+            ShutdownTick();
+            _shutdownWatch.Cancel();
+            _runShutdownCommand = real;
+            _rows.Clear();
+            foreach (var row in keptRows) _rows.Add(row);
+            QueuePaint();
+            var said = "shutdown command: issued=" + (recorded.Length > 0 ? "yes" : "NO")
+                       + " command=" + (recorded.Length > 0 ? recorded : "-")
+                       + " countdownSeconds=" + (int)Downseed.Core.ShutdownWatch.Countdown.TotalSeconds;
+            Diag.Log(said);
+            File.AppendAllText(Path.Combine(dir, "shots-notes.txt"), said + Environment.NewLine);
+        }
+        catch (Exception ex) { Diag.Log("shutdown command: step failed " + ex.GetType().Name); }
 
         ShowPage("settings");
         await Task.Delay(400);
