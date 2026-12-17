@@ -99,9 +99,11 @@ public sealed partial class ShellView : UserControl
         _text = new Text(App.ShotLanguage == "en" || _saved.Language == "en" ? UiLanguage.English : UiLanguage.Arabic);
         _settings = BuildEngineSettings(_saved);
         _engine = new DownloadManager(_settings);
-        // The site's access check is cleared by the app's own browser, once per session, and only when a page actually
-        // answers with the check. Nothing about it is visible, and a page that arrives normally never starts it.
-        Downseed.Site.ChallengeSession.Use(new WebViewChallengeSolver(Root, Diag.Log));
+        // No solver is installed, on purpose. The one that was here opened a 1x1 invisible WebView and polled the cookie
+        // store for cf_clearance - a check that exists to establish a person is present, answered with no person in the
+        // room. That is a bypass with extra steps, and it is gone rather than gated. With nothing installed the site
+        // layer never attempts it, and a challenge surfaces as the row's own refusal with its own words. The visible
+        // hand-off (a window the person clears themselves, then one read of the cookie store) replaces it.
         _engine.Diagnostic += Engine_OnDiagnostic;
 
         Root.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler(Root_KeyDown), true);
