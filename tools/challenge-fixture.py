@@ -36,13 +36,6 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(CLEARED.encode())
             return
-        if self.path == "/file.bin":
-            self.send_response(200)
-            self.send_header("Content-Type", "application/octet-stream")
-            self.send_header("Content-Length", str(len(BYTES)))
-            self.end_headers()
-            self.wfile.write(BYTES)
-            return
         if not has:
             body = MARKER.encode()
             self.send_response(403)
@@ -53,6 +46,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
+            return
+        if self.path == "/file.bin":
+            # The file is only served once the clearance exists - which is the whole point of the check.
+            self.send_response(200)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Content-Length", str(len(BYTES)))
+            self.end_headers()
+            self.wfile.write(BYTES)
             return
         body = (VERIFY if self.path == "/verify-me" else PAGE).encode()
         self.send_response(200)
