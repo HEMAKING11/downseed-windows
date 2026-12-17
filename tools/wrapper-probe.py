@@ -125,6 +125,20 @@ def main():
         text = body.decode("utf-8", "replace")
         wrappers = re.findall(r'href="([^"]*?/l/[A-Za-z0-9_\-%]+)"', text)
         print(f"   wrapper links on the download page: {len(wrappers)}", flush=True)
+        if not wrappers:
+            # The page is here and the wrapper is not: so say what the page's own server tiles look like now, by shape
+            # only. Path prefixes with counts, whether the list class is still there, and whether the address is handed
+            # to a script instead of an anchor. No href, no token and no address is printed.
+            prefixes = {}
+            for href in re.findall(r'href="([^"]{0,200})"', text):
+                path = urllib.parse.urlsplit(href).path or "/"
+                key = "/".join(path.strip("/").split("/")[:2]) or "/"
+                prefixes[key] = prefixes.get(key, 0) + 1
+            top = sorted(prefixes.items(), key=lambda kv: -kv[1])[:6]
+            print("   href path prefixes: " + ", ".join(f"{k}={v}" for k, v in top), flush=True)
+            print("   downloads list class present: " + ("yes" if "downloads__links" in text else "no"), flush=True)
+            print("   the page mentions /l/ at all: " + str(text.count("/l/")), flush=True)
+            print("   anchors carrying a data- attribute: " + str(len(re.findall(r'<a[^>]*data-[a-z-]+=', text))), flush=True)
         if wrappers:
             film = target
             break
