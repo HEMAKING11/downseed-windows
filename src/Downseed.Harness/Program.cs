@@ -37,6 +37,8 @@ public static class Program
                 return await ResumeAsync(options).ConfigureAwait(false);
             case "probe":
                 return await ProbeAsync(options).ConfigureAwait(false);
+            case "mirrors":
+                return await MirrorsAsync(options).ConfigureAwait(false);
             // The engine lane's own local server, for the wire tests that need a server it controls.
             case "serve":
                 return ServeCommand.Run(options);
@@ -81,6 +83,37 @@ public static class Program
     /// moment it answers with a redirect instead, a link resolves - and this line is the difference. The address it
     /// was given is never printed, because this runs in a public log.
     /// </summary>
+    /// <summary>
+    /// What the app's own reader found on a page, written to a file rather than printed: the quality, the server's label
+    /// and host, and the page each came from. A wrapper address is the one thing this repository never puts in a log, so
+    /// the file is how a probe gets the app's own answer without an address reaching stdout.
+    /// </summary>
+    private static async Task<int> MirrorsAsync(Dictionary<string, string> options)
+    {
+        var url = Get(options, "url");
+        var outPath = Get(options, "out");
+        if (url.Length == 0 || outPath.Length == 0)
+        {
+            Console.Error.WriteLine("mirrors needs a url and --out");
+            return 64;
+        }
+        var site = new Downseed.Site.SiteClient();
+        var outcome = await site.ScanAsync(url).ConfigureAwait(false);
+        var result = outcome.Result;
+        Console.WriteLine("mirrors: ok=" + outcome.Ok + " kind=" + outcome.Kind + " links=" + (result?.Links.Count ?? 0));
+        if (outcome.Message.Length > 0) Console.WriteLine("mirrors: why=" + outcome.Message);
+        if (result is null) return 0;
+        var lines = new List<string>();
+        foreach (var link in result.Links)
+        {
+            lines.Add(string.Join("\t", link.Quality, link.ServerLabel, link.ServerHost,
+                link.DirectUrl.Length > 0 ? "direct" : "wrapper", link.Referer));
+        }
+        await File.WriteAllLinesAsync(outPath, lines).ConfigureAwait(false);
+        Console.WriteLine("mirrors: wrote " + lines.Count + " line(s) to the file");
+        return 0;
+    }
+
     private static async Task<int> ProbeAsync(Dictionary<string, string> options)
     {
         var url = Get(options, "url");

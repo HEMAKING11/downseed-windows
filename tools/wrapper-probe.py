@@ -74,6 +74,16 @@ def cookies_of(resp, jar):
         jar[name.strip()] = rest.split(";")[0]
 
 
+def byte_report(data, label):
+    """The one byte, three ways. A one-byte 200 is almost never a document, and which byte it is decides whether this is
+    a refusal flag or a fragment of something."""
+    if len(data) != 1:
+        return
+    b = data[0]
+    ch = chr(b) if 32 <= b < 127 else "."
+    print(f"   the byte: hex=0x{b:02x} char={ch!r} decimal={b}", flush=True)
+
+
 def main():
     # The page is read with a browser's own headers, the way the pages job reads it; the wrapper is then asked with the
     # app's, because the app's request is the one under investigation. The first two lines say which UA the front page
@@ -81,6 +91,15 @@ def main():
     page_headers = {"User-Agent": UA_BROWSER, "Accept-Language": ARABIC,
                     "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"}
     jar = {}
+
+    app_pages = []
+    if len(sys.argv) > 2 and sys.argv[1] == "--mirrors":
+        for line in open(sys.argv[2], encoding="utf-8"):
+            parts = line.rstrip("\n").split("\t")
+            if len(parts) >= 5 and parts[4]:
+                app_pages.append(parts[4])
+        app_pages = list(dict.fromkeys(app_pages))
+        print(f"== the page the app itself walked: {'found' if app_pages else 'none'}", flush=True)
 
     print("== which user agent the front page accepts")
     ask("https://m.myseed.tv/main/", {"User-Agent": UA_APP, "Accept-Language": ARABIC,
@@ -108,13 +127,19 @@ def main():
     # wrapper links is the one used, which is the same "positive evidence only" rule the app itself follows.
     wrappers = []
     film = ""
-    for index, candidate in enumerate(films[:6]):
+    candidates = app_pages + films
+    for index, candidate in enumerate(candidates[:8]):
         resp, body = ask(candidate, page_headers, label=f"film candidate {index + 1}", follow=3)
         text = body.decode("utf-8", "replace")
         if "text/html" not in (resp.getheader("Content-Type") or ""):
             continue
         # The servers sit on the download page, not on the film page: the film page carries the way there. The app
         # walks the same two steps, so this does too rather than reading a page it knows has no wrapper on it.
+        wrappers = re.findall(r'href="([^"]*?/l/[A-Za-z0-9_\-%]+)"', text)
+        if wrappers:
+            film = candidate
+            print(f"   wrapper links on the app's own page: {len(wrappers)}", flush=True)
+            break
         here = re.findall(r'href="([^"]*(?:\?|&)download[^"]*)"', text) + \
                re.findall(r'href="([^"]*/download/[^"]*)"', text)
         if not here:
@@ -153,18 +178,25 @@ def main():
     cookie_header = "; ".join(f"{k}={v}" for k, v in jar.items())
 
     print("== the wrapper, one thing at a time")
-    ask(wrapper, dict(base), label="A app headers, no referer")
-    ask(wrapper, dict(base, Referer=film), label="B + referer of the page it came from")
-    ask(wrapper, dict(base, Referer=film, Cookie=cookie_header), label="C + referer + the site's cookies")
-    ask(wrapper, dict(base, Referer=film, **{
-        "User-Agent": UA_BROWSER,
-        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-        "Upgrade-Insecure-Requests": "1"}), label="D + referer + a browser UA")
-    ask(wrapper, dict(base, Referer=film, **{
-        "User-Agent": UA_BROWSER, "X-Requested-With": "XMLHttpRequest"}),
-        label="E + referer + XHR header")
-    ask(wrapper, dict(base, Referer=film, **{"User-Agent": UA_BROWSER}),
-        method="POST", body=b"", label="F as POST")
+    variants = [
+        ("A as the app sends it today", dict(base)),
+        ("B + referer of the page it came from", dict(base, Referer=film)),
+        ("C + that referer + the site's cookies", dict(base, Referer=film, Cookie=cookie_header)),
+        ("D + referer + a browser UA", dict(base, Referer=film, **{
+            "User-Agent": UA_BROWSER,
+            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+            "Upgrade-Insecure-Requests": "1"})),
+        ("E + referer + Accept-Language of a browser", dict(base, Referer=film, **{
+            "User-Agent": UA_BROWSER, "Accept-Language": "ar-EG,ar;q=0.9,en-US;q=0.8,en;q=0.7"})),
+        ("F + referer + XHR header", dict(base, Referer=film, **{
+            "User-Agent": UA_BROWSER, "X-Requested-With": "XMLHttpRequest"})),
+    ]
+    for label, headers in variants:
+        resp, data = ask(wrapper, headers, label=label)
+        byte_report(data, label)
+    resp, data = ask(wrapper, dict(base, Referer=film, **{"User-Agent": UA_BROWSER}),
+                     method="POST", body=b"", label="G as POST")
+    byte_report(data, "G")
 
     print("== and whether the page's own script builds that address", flush=True)
     near = re.findall(r".{120}/l/", text)

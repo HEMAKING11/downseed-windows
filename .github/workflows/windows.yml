@@ -1562,11 +1562,22 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: What the app's own reader finds on one film, into a file
+        # The address itself never goes in a log: the harness writes the page each link came from to a file and the probe
+        # reads that file, so the matrix asks the same page the app walks rather than whichever link the probe found
+        # first. The page the app walks is the one fact the probe kept getting wrong.
+        shell: bash
+        run: |
+          set -euo pipefail
+          url=$(head -n 1 tools/watch-link.txt)
+          dotnet run --project src/Downseed.Harness -- mirrors "$url" --out /tmp/mirrors.txt || true
+          test -f /tmp/mirrors.txt && wc -l < /tmp/mirrors.txt | xargs -I{} echo "mirror lines: {}"
+
       - name: Ask the wrapper six ways
         shell: bash
         run: |
           set -euo pipefail
-          python3 tools/wrapper-probe.py
+          if [ -f /tmp/mirrors.txt ]; then python3 tools/wrapper-probe.py --mirrors /tmp/mirrors.txt; else python3 tools/wrapper-probe.py; fi
 
   build:
     # A shots or engine-tests dispatch must not also buy the full build: one dispatch, one job.
