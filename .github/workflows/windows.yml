@@ -686,7 +686,7 @@ jobs:
           $connPort = 8123
           $connServer = Start-Process -FilePath (Resolve-Path publish-harness\downseed-engine.exe).Path -PassThru `
             -RedirectStandardOutput conn-server.log -RedirectStandardError conn-server.err `
-            -ArgumentList @('serve', '--bytes', '209715200', '--rate', '100000000', '--port', "$connPort", '--seconds', '600')
+            -ArgumentList @('serve', '--bytes', '209715200', '--rate', '8000000', '--port', "$connPort", '--seconds', '600')
           $env:DOWNSEED_CONN_PROOF_URL = "http://127.0.0.1:$connPort/file.bin"
           $connReady = $false
           for ($i = 0; $i -lt 40; $i++) {

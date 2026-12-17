@@ -323,6 +323,11 @@ public sealed class DownloadManager : IDownloadEngine
         // A change applies to downloads that start after it: nothing already on its way is moved to another
         // folder, and no running transfer is re-shaped.
         _settings = settings;
+        // The two numbers used to live in two places: this object held the settings and these two fields kept the
+        // values from construction, so a window that changed the count at runtime had a plan cut with the old one.
+        // One fact, one place, written in the same instant.
+        _connectionsSetting = Math.Clamp(settings.ConnectionsPerFile, 0, MaxConnectionsPerFile);
+        _filesAtOnce = Math.Clamp(settings.FilesAtOnce, 1, MaxFilesAtOnce);
         _limiter.SetLimit(settings.SpeedLimitBytesPerSecond);
     }
 
@@ -894,8 +899,12 @@ public sealed class DownloadManager : IDownloadEngine
             // and watching one connection is a setting that reads as broken. The policy still gives connections back
             // when two measured windows bring no gain, and a host that refused a count is never asked for it again -
             // hostCap carries that - so the ceiling is real from the first request without flooding a weak server.
+            // An explicit number outranks the policy's preemptive caution: the plan starts at what the person asked for.
+            // The caution stays, as a reaction - a host that answers 403/401/429 or a challenge still pins itself to two
+            // through _hosts.Cap and the refusal path, and a host measured as slow still gets fewer. What is not allowed
+            // is a guess made before the site has said anything capping a number the person chose.
             var startConnections = _connectionsSetting > 0
-                ? Math.Max(1, Math.Min(asked, hostCap))
+                ? Math.Max(1, asked)
                 : Math.Max(1, Math.Min(Math.Min(asked, ConnPolicy.Start), Math.Min(hostCap, _hosts.PreferredConnections(host, hostCap))));
             var job = new Job(request, folder);
             job.Policy = new ConnPolicy(startConnections,

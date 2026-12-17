@@ -5365,7 +5365,13 @@ public sealed partial class ShellView : UserControl
 
     /// <summary>The countdown in flight, if any, and how many seconds are left.</summary>
     public bool ShutdownCounting => _shutdownWatch.Armed;
-    public int ShutdownSecondsLeft => (int)Math.Ceiling(_shutdownWatch.Remaining(DateTimeOffset.UtcNow).TotalSeconds);
+    /// <summary>
+    /// The clock the countdown reads. A field so a run can step it: waiting sixty seconds for a proof is a run that
+    /// proves it at the cost of a minute of the job's life, and a runner that is told to shut down is unacceptable.
+    /// </summary>
+    private Func<DateTimeOffset> _shutdownNow = () => DateTimeOffset.UtcNow;
+
+    public int ShutdownSecondsLeft => (int)Math.Ceiling(_shutdownWatch.Remaining(_shutdownNow()).TotalSeconds);
 
     /// <summary>
     /// Arm the shutdown: a minute, a toast that offers the press, and the tray item and tooltip that offer it again on
@@ -5381,7 +5387,7 @@ public sealed partial class ShellView : UserControl
             _rows.Any(r => r.Row.State == DownloadState.Retrying));
         if (owed.Any) return;
         var failed = _rows.Count(r => r.Row.State == DownloadState.Failed);
-        _shutdownWatch.Arm(DateTimeOffset.UtcNow);
+        _shutdownWatch.Arm(_shutdownNow());
         _announced = -1;
         _shutdownTimer ??= new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         if (!_shutdownTimer.IsEnabled)
@@ -5432,7 +5438,7 @@ public sealed partial class ShellView : UserControl
     private void ShutdownTick()
     {
         if (!_shutdownWatch.Armed) { _shutdownTimer?.Stop(); return; }
-        var now = DateTimeOffset.UtcNow;
+        var now = _shutdownNow();
         var left = ShutdownSecondsLeft;
         // Announced at sixty, thirty, ten and zero, never every second.
         foreach (var mark in new[] { 60, 30, 10, 0 })
@@ -6580,14 +6586,18 @@ public sealed partial class ShellView : UserControl
                 Folder = _settings.Folder,
             });
             await Task.Delay(1200);
-            var closedState = probe?.State.ToString() ?? "no-row";
-            var closedNote = probe?.ReasonCode ?? "";
-            var closedSentence = (probe?.ReasonArabic.Length ?? 0) > 0 ? "yes" : "no";
+            // The value EnqueueAsync returns is the row as it was made, not a live view: a snapshot cannot say what
+            // the tick did afterwards. The list is what the window paints, so it is what gets read.
+            var closedLive = _rows.FirstOrDefault(r => r.Row.Title.StartsWith("schedule-probe", StringComparison.Ordinal))?.Row;
+            var closedState = closedLive?.State.ToString() ?? "no-row";
+            var closedNote = closedLive?.ReasonCode ?? "";
+            var closedSentence = (closedLive?.ReasonArabic.Length ?? 0) > 0 ? "yes" : "no";
             _settings = keptSettings with { ScheduleStart = "", ScheduleStop = "" };
             _engine.ApplySettings(_settings);
             await Task.Delay(1200);
-            var openState = probe?.State.ToString() ?? "no-row";
-            var openNote = probe?.ReasonCode ?? "";
+            var openLive = _rows.FirstOrDefault(r => r.Row.Title.StartsWith("schedule-probe", StringComparison.Ordinal))?.Row;
+            var openState = openLive?.State.ToString() ?? "no-row";
+            var openNote = openLive?.ReasonCode ?? "";
             var said = "schedule window: closed=" + closedState + " note=" + closedNote + " sentence=" + closedSentence
                        + " open=" + openState + " noteAfter=" + openNote;
             Diag.Log(said);
@@ -6679,7 +6689,11 @@ public sealed partial class ShellView : UserControl
                 var peak = 0;
                 var peakMib = 0.0;
                 long moved = 0;
-                for (var i = 0; i < 24; i++)
+                var shot = false;
+                // A slow server is a legitimate way to photograph a fast client: on loopback a 200 MB file is gone in a
+                // second and the count never has time to settle. This samples for twenty-five seconds, and the still is
+                // taken while the row is actually transferring, not before it starts.
+                for (var i = 0; i < 100; i++)
                 {
                     await Task.Delay(250);
                     var row = _rows.FirstOrDefault(r => r.Title.StartsWith("conn-proof", StringComparison.Ordinal));
@@ -6687,14 +6701,19 @@ public sealed partial class ShellView : UserControl
                     peak = Math.Max(peak, row.Row.ActiveConnections);
                     peakMib = Math.Max(peakMib, row.Row.BytesPerSecond / (1024.0 * 1024));
                     moved = Math.Max(moved, row.Row.BytesDone);
-                    if (i == 12) await CaptureAsync(Path.Combine(dir, "21-connections.png"));
+                    if (!shot && row.Row.ActiveConnections >= 2)
+                    {
+                        shot = true;
+                        await CaptureAsync(Path.Combine(dir, "21-connections.png"));
+                    }
+                    if (row.Row.State is DownloadState.Done or DownloadState.Failed) break;
                 }
                 var said = "connections: saved=8 offered=" + offered + " peak=" + peak
                            + " mibPerSec=" + peakMib.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)
                            + " moved=" + moved + " runner has no GPU";
                 Diag.Log(said);
                 File.AppendAllText(Path.Combine(dir, "shots-notes.txt"), said + Environment.NewLine);
-                await CaptureAsync(Path.Combine(dir, "21-connections.png"));
+                if (!shot) await CaptureAsync(Path.Combine(dir, "21-connections.png"));
                 _engine.ApplySettings(_settings);
                 _rows.Clear();
                 SeedStates();
@@ -6703,6 +6722,48 @@ public sealed partial class ShellView : UserControl
             }
         }
         catch (Exception ex) { Diag.Log("connections: step failed " + ex.GetType().Name); }
+
+        // The shutdown command, proved without shutting anything down. The command runner is a field, so a recorder
+        // takes its place; the clock is a field too, so the countdown is stepped instead of waited on. Nothing here can
+        // reach the machine: the recorder answers 0 and returns.
+        try
+        {
+            var issued = new List<string>();
+            var realRunner = _runShutdownCommand;
+            var realNow = _shutdownNow;
+            _rows.Clear();
+            RefreshEmptyState();
+            QueuePaint();
+            await Task.Delay(200);
+            _runShutdownCommand = (file, args) =>
+            {
+                issued.Add(file + " " + args);
+                return 0;
+            };
+            var armed = new DateTimeOffset(2026, 12, 17, 9, 0, 0, TimeSpan.Zero);
+            _shutdownNow = () => armed;
+            _shutdownWatch.Cancel();
+            _shutdownWatch.Arm(armed);
+            _shutdownThisSession = true;
+            var countdown = ShutdownSecondsLeft;
+            // Past the countdown with nothing owed: the one moment the command is allowed to run.
+            _shutdownNow = () => armed.AddSeconds(61);
+            ShutdownTick();
+            var said = "shutdown command: issued=" + (issued.Count > 0 ? "yes" : "no")
+                       + " command=\"" + (issued.Count > 0 ? issued[0] : "") + "\""
+                       + " countdownSeconds=" + countdown;
+            Diag.Log(said);
+            File.AppendAllText(Path.Combine(dir, "shots-notes.txt"), said + Environment.NewLine);
+            _shutdownWatch.Cancel();
+            _shutdownThisSession = false;
+            _runShutdownCommand = realRunner;
+            _shutdownNow = realNow;
+            _rows.Clear();
+            SeedStates();
+            QueuePaint();
+            await Task.Delay(200);
+        }
+        catch (Exception ex) { Diag.Log("shutdown command: step failed " + ex.GetType().Name); }
 
         ShowPage("settings");
         await Task.Delay(400);
