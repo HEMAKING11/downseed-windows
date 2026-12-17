@@ -181,7 +181,9 @@ public static class Arabic
         ["folder_unchecked"] = "وقفنا: مقدرناش نتأكد إن مجلد الحفظ بيقبل الملفات ({folder})؛ التحميل محفوظ",
         ["restart_not_allowed"] = "مش بنقدر نعيد التحميل ده دلوقتي: لسه شغال أو خلص؛ وقّفه الأول وجرّب تاني",
         ["cancel_missed"] = "وصل الإلغاء بعد ما خلص، فسبناه. الملف في {folder}.",
-        ["access_challenge"] = "الموقع طلب تحقق من المتصفح والتطبيق مش بيقدر يكمّله؛ مش هنحاول تاني. افتح الرابط في المتصفح",
+        // The reviewer's words, 17 Dec: a refusal from the site is the site's answer, not a broken download. One
+        // attempt, then this sentence and nothing else - no loop, no backoff that hammers.
+        ["access_challenge"] = "الموقع طلب تحقق. جرّب تاني بعد شوية أو افتح اللينك في المتصفح.",
         ["save_path_blocked"] = "مقدرناش ننشئ مجلد الحفظ: {folder}، فيه ملف بنفس الاسم أو المسار مش صالح؛ اختار مجلد تاني",
         ["name_no_room"] = "اسم الملف طويل على المجلد ده.",
         ["name_refused"] = "الويندوز رفض اسم الملف: طويل جدًا أو اسم محجوز. غيّر اسم الملف أو مجلد الحفظ",

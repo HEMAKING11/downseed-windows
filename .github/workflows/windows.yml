@@ -1474,14 +1474,18 @@ jobs:
             # A file the server no longer has is not our failure. The engine says so with no_file / 404 / "the file is
             # gone at the server", and a gate that paints that red teaches everyone that red is normal.
             $dead = [bool](Select-String -Path $log -Pattern 'code=no_file|the file is gone at the server' -Quiet)
+            # A verification check is the site refusing us, not the app failing: the app did the right thing, which was to
+            # ask once and stop. Counting it as a broken download taught the summary to call the site's answer our fault.
+            $refused = [bool](Select-String -Path $log -Pattern 'code=access_challenge' -Quiet)
             $diskOk = [bool]($disk -and $disk.Line -match 'fileSet=yes')
-            $rows += [pscustomobject]@{ Name = $l.Name; State = $state; Dead = $dead; Disk = $diskOk; Line = $line; Why = $why }
-            Write-Host ("{0}: state={1} deadAtSite={2} disk={3} | {4}" -f $l.Name, $state, $dead, $diskOk, $why)
+            $rows += [pscustomobject]@{ Name = $l.Name; State = $state; Dead = $dead; Refused = $refused; Disk = $diskOk; Line = $line; Why = $why }
+            Write-Host ("{0}: state={1} deadAtSite={2} refusedBySite={3} disk={4} | {5}" -f $l.Name, $state, $dead, $refused, $diskOk, $why)
           }
 
           $landed = @($rows | Where-Object { $_.State -eq 'Done' -and $_.Disk })
           $deadAtSite = @($rows | Where-Object { $_.State -ne 'Done' -and $_.Dead })
-          $appFailed = @($rows | Where-Object { $_.State -ne 'Done' -and -not $_.Dead })
+          $refusedBySite = @($rows | Where-Object { $_.State -ne 'Done' -and -not $_.Dead -and $_.Refused })
+          $appFailed = @($rows | Where-Object { $_.State -ne 'Done' -and -not $_.Dead -and -not $_.Refused })
           # A resolved address that outlived the run is a leak, and a leaked address is worse than a missing control.
           $wireLeft = Join-Path $env:TEMP 'downseed-wire-url.txt'
           if (Test-Path $wireLeft) {
@@ -1489,7 +1493,10 @@ jobs:
             if (Test-Path $wireLeft) { throw 'the resolved address file could not be deleted - it must not survive into an artifact' }
             Write-Host 'the resolved address file was still there at the end and has been removed'
           }
-          Write-Host ("chain: {0} of {1} landed a file, {2} dead at the site, {3} failed in the app" -f $landed.Count, $rows.Count, $deadAtSite.Count, $appFailed.Count)
+          Write-Host ("chain: {0} of {1} landed a file, {2} dead at the site, {3} refused by the site, {4} failed in the app" -f $landed.Count, $rows.Count, $deadAtSite.Count, $refusedBySite.Count, $appFailed.Count)
+          if ($refusedBySite.Count -gt 0) {
+            Write-Host ("NOTE: the site asked for a verification check on {0} of {1} links. That is the site's answer, not a broken download: the app asked once, said so on the row, and stopped." -f $refusedBySite.Count, $rows.Count)
+          }
           foreach ($r in $rows) { Write-Host ("  {0}: state={1} deadAtSite={2} | {3}" -f $r.Name, $r.State, $r.Dead, $r.Line) }
 
           if ($appFailed.Count -gt 0) {
