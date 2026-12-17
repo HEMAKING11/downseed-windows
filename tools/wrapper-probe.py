@@ -93,8 +93,11 @@ def main():
     cookies_of(resp, jar)
     print(f"   cookies the site set: {len(jar)}", flush=True)
 
-    links = re.findall(r'href="(https://m\.myseed\.tv/[^"]*)"', body.decode("utf-8", "replace"))
-    films = [l for l in links if "/category/" not in l and l.rstrip("/").count("/") >= 3]
+    # Both hosts: the front page answers 301 and lands on the other one, so a link pattern that names only the first
+    # host finds nothing on the page that actually came back. That is what the first version of this did.
+    links = re.findall(r'href="(https://[a-z.]*myseed\.(?:tv|sbs)/[^"]*)"', body.decode("utf-8", "replace"))
+    films = [l for l in links if "/category/" not in l and l.rstrip("/").count("/") >= 3
+             and not l.rstrip("/").endswith(("/main", "/movies", "/series", "/trend", "/recently"))]
     print(f"   film-shaped links on it: {len(films)}", flush=True)
     if not films:
         print("   the page did not come back as a page; stopping before the wrapper", flush=True)
