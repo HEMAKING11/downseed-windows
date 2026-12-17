@@ -95,6 +95,9 @@ internal static class ChallengeHandoff
                 var bitmap = new Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap();
                 await bitmap.RenderAsync(panel);
                 var pixels = await bitmap.GetPixelsAsync();
+                // GetFileFromPathAsync needs a file that already exists: without this the very first still threw and
+                // the window was never photographed at all.
+                File.WriteAllBytes(path, Array.Empty<byte>());
                 var file = await Windows.Storage.StorageFile.GetFileFromPathAsync(path);
                 using var stream = await file.OpenAsync(Windows.Storage.FileAccessMode.ReadWrite);
                 var encoder = await Windows.Graphics.Imaging.BitmapEncoder.CreateAsync(
@@ -123,10 +126,19 @@ internal static class ChallengeHandoff
         window.Activate();
         if (closeAfter > TimeSpan.Zero)
         {
-            // Only a fixture run gets here. The window closes itself and the same single read runs, exactly as it does
-            // when a person closes it.
-            _ = Task.Delay(closeAfter).ContinueWith(_ =>
-                window.DispatcherQueue.TryEnqueue(() => window.Close()), TaskScheduler.Default);
+            // Only a fixture run gets here. The timer lives on the window's own dispatcher, so the close happens where
+            // the window lives; the first attempt used a background continuation and the window never closed.
+            var timer = window.DispatcherQueue.CreateTimer();
+            timer.Interval = closeAfter;
+            timer.IsRepeating = false;
+            timer.Tick += (_, _) =>
+            {
+                log("challenge handoff: fixture timer fired, closing the window");
+                try { timer.Stop(); } catch { }
+                window.Close();
+            };
+            timer.Start();
+            log("challenge handoff: window shown, fixture close in " + (int)closeAfter.TotalSeconds + "s");
         }
         try { await web.EnsureCoreWebView2Async(); }
         catch (Exception ex)
