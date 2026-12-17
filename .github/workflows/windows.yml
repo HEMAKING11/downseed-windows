@@ -677,11 +677,26 @@ jobs:
             try { $null = Invoke-WebRequest -Uri 'https://myseed.tv/main/' -UseBasicParsing -TimeoutSec 5; Write-Host 'saved-answer server: restarted for the app step' }
             catch { Write-Host 'saved-answer server: still not answering, and the stills will say so' }
           } else { Write-Host 'saved-answer server: already answering' }
+          # The connections proof needs bytes from a server that answers ranges, in this same step: the app itself has
+          # to be the one downloading, and the runner kills what a step leaves behind. Published here for that reason.
+          dotnet publish src/Downseed.Harness/Downseed.Harness.csproj -c Release -r win-x64 -o publish-harness --nologo
+          $connPort = 8123
+          $connServer = Start-Process -FilePath (Resolve-Path publish-harness\downseed-engine.exe).Path -PassThru `
+            -RedirectStandardOutput conn-server.log -RedirectStandardError conn-server.err `
+            -ArgumentList @('serve', '--bytes', '209715200', '--rate', '100000000', '--port', "$connPort", '--seconds', '600')
+          $env:DOWNSEED_CONN_PROOF_URL = "http://127.0.0.1:$connPort/file.bin"
+          $connReady = $false
+          for ($i = 0; $i -lt 40; $i++) {
+            Start-Sleep -Milliseconds 500
+            try { $r = Invoke-WebRequest -Uri $env:DOWNSEED_CONN_PROOF_URL -Headers @{ Range = 'bytes=0-9' } -TimeoutSec 3; if ($r.StatusCode -eq 206) { $connReady = $true; break } } catch { }
+          }
+          if (-not $connReady) { Write-Host 'connections: the byte server never answered, and the proof line will say so' }
           $p = Start-Process -FilePath $exe -ArgumentList @('--shots', $dir, '--lang', 'ar', '--size', $size, '--saved-answers', $saved) -PassThru
           # The kill is expected, and it is not a failure: the shot run writes every still and then does not exit, so
           # this watchdog ends it at 300 seconds. Twenty-eight stills written and this line in the log is a clean pass.
           # Read the count on the next line, not the exit code.
           if (-not $p.WaitForExit(300000)) { $p.Kill(); Write-Host 'the shot run was killed at 300s, after its stills - expected' }
+          try { $connServer | Stop-Process -Force } catch { }
           Write-Host ("exit code: {0}" -f $p.ExitCode)
           Write-Host ("stills written: {0}" -f (Get-ChildItem $dir -Filter *.png).Count)
 

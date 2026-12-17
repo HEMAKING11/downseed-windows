@@ -97,22 +97,7 @@ public sealed partial class ShellView : UserControl
         InitializeComponent();
 
         _text = new Text(App.ShotLanguage == "en" || _saved.Language == "en" ? UiLanguage.English : UiLanguage.Arabic);
-        _settings = new EngineSettings
-        {
-            Folder = string.IsNullOrWhiteSpace(_saved.Folder)
-                ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads", "Downseed")
-                : _saved.Folder,
-            FilesAtOnce = _saved.FilesAtOnce,
-            // 0 lets the connection policy choose; anything else is a ceiling the engine still backs off from
-            // when a host refuses. The saved default is 4, which is what the phone uses.
-            ConnectionsPerFile = Math.Clamp(_saved.Connections, 0, Downseed.Engine.DownloadManager.MaxConnectionsPerFile),
-            SpeedLimitBytesPerSecond = _saved.SpeedLimit,
-            // The window travels with the settings: the engine is what refuses to start a download outside it, and the
-            // engine cannot see the shell. Saved as the person set it, so a change to either time reaches the gate the
-            // next time the engine is built.
-            ScheduleStart = _saved.ScheduleStart,
-            ScheduleStop = _saved.ScheduleStop,
-        };
+        _settings = BuildEngineSettings(_saved);
         _engine = new DownloadManager(_settings);
         // The site's access check is cleared by the app's own browser, once per session, and only when a page actually
         // answers with the check. Nothing about it is visible, and a page that arrives normally never starts it.
@@ -3935,6 +3920,29 @@ public sealed partial class ShellView : UserControl
         PosterUrl = result.Poster,
     };
 
+    /// <summary>
+    /// The one place the window's saved settings become the engine's. Extracted so the connections proof in the shots
+    /// pass measures the same expression the window uses at startup instead of a copy of it: the shell clamped at four
+    /// while the engine allowed eight, and a copy would have hidden exactly that.
+    /// </summary>
+    private EngineSettings BuildEngineSettings(AppSettings saved) => new()
+    {
+        Folder = string.IsNullOrWhiteSpace(saved.Folder)
+            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads", "Downseed")
+            : saved.Folder,
+        FilesAtOnce = saved.FilesAtOnce,
+        // 0 lets the connection policy choose; anything else is a ceiling the engine still backs off from when a host
+        // refuses. The saved default is 4, which is what the phone uses; the ceiling is the engine's own number so the
+        // window cannot offer less than the engine does.
+        ConnectionsPerFile = Math.Clamp(saved.Connections, 0, Downseed.Engine.DownloadManager.MaxConnectionsPerFile),
+        SpeedLimitBytesPerSecond = saved.SpeedLimit,
+        // The window travels with the settings: the engine is what refuses to start a download outside it, and the
+        // engine cannot see the shell. Saved as the person set it, so a change to either time reaches the gate the
+        // next time the engine is built.
+        ScheduleStart = saved.ScheduleStart,
+        ScheduleStop = saved.ScheduleStop,
+    };
+
     /// <summary>The press that carries the quality: one button, the recommended quality named on it.</summary>
     private async Task StartQualityAsync(ScanResult result, QualityLink link)
     {
@@ -6650,6 +6658,52 @@ public sealed partial class ShellView : UserControl
             await Task.Delay(200);
         }
         catch (Exception ex) { Diag.Log("parked press: step failed " + ex.GetType().Name); }
+
+        // What a person can actually reach: the same builder the window uses at startup, given a saved setting of eight,
+        // then a real download from a loopback server that answers ranges. The row carries its own live count, so the
+        // still shows the number beside the speed. The shell used to clamp at four while the engine allowed eight, and
+        // "the engine allows eight" was true the whole time nobody could reach it - a code read cannot tell those apart.
+        try
+        {
+            var proofUrl = Environment.GetEnvironmentVariable("DOWNSEED_CONN_PROOF_URL") ?? "";
+            if (proofUrl.Length == 0) Diag.Log("connections: no proof address in the environment");
+            else
+            {
+                var eight = BuildEngineSettings(_saved with { Connections = 8 });
+                var offered = eight.ConnectionsPerFile;
+                _engine.ApplySettings(eight);
+                var engineRead = _engine.ConnectionsPerFile;
+                ShowPage("downloads");
+                _rows.Clear();
+                RefreshEmptyState();
+                await EnqueueAsync(new DownloadRequest { Url = proofUrl, Title = "conn-proof.bin", Folder = eight.Folder });
+                var peak = 0;
+                var peakMib = 0.0;
+                long moved = 0;
+                for (var i = 0; i < 24; i++)
+                {
+                    await Task.Delay(250);
+                    var row = _rows.FirstOrDefault(r => r.Title.StartsWith("conn-proof", StringComparison.Ordinal));
+                    if (row is null) continue;
+                    peak = Math.Max(peak, row.Row.ActiveConnections);
+                    peakMib = Math.Max(peakMib, row.Row.BytesPerSecond / (1024.0 * 1024));
+                    moved = Math.Max(moved, row.Row.BytesDone);
+                    if (i == 12) await CaptureAsync(Path.Combine(dir, "21-connections.png"));
+                }
+                var said = "connections: saved=8 offered=" + offered + " engine=" + engineRead + " peak=" + peak
+                           + " mibPerSec=" + peakMib.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)
+                           + " moved=" + moved + " runner has no GPU";
+                Diag.Log(said);
+                File.AppendAllText(Path.Combine(dir, "shots-notes.txt"), said + Environment.NewLine);
+                await CaptureAsync(Path.Combine(dir, "21-connections.png"));
+                _engine.ApplySettings(_settings);
+                _rows.Clear();
+                SeedStates();
+                QueuePaint();
+                await Task.Delay(200);
+            }
+        }
+        catch (Exception ex) { Diag.Log("connections: step failed " + ex.GetType().Name); }
 
         ShowPage("settings");
         await Task.Delay(400);
