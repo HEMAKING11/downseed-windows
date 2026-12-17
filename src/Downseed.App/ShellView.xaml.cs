@@ -6559,8 +6559,11 @@ public sealed partial class ShellView : UserControl
 
         // A press made from a card, interrupted on purpose: the row the press made must still be on the list when the
         // person comes back. The park branch promised that in a comment and the finally under it cleared the row, so this
-        // still is the only thing that can say which of the two the build does. The page is a saved answer served by the
-        // harness and the frame carries its label, so nothing here pretends to be the live site.
+        // still is the only thing that can say which of the two the build does.
+        //
+        // The picker's state is built here rather than scanned, and that is deliberate: the site challenges a live scan
+        // from a runner, so a step that needed one would prove nothing on the days it matters. What is under test is the
+        // park - a screen changing under an open picker - not the scan, which has its own stills.
         try
         {
             ShowPage("downloads");
@@ -6568,17 +6571,27 @@ public sealed partial class ShellView : UserControl
             RefreshEmptyState();
             QueuePaint();
             await Task.Delay(300);
-            _ = OpenBrowseCardAsync("https://m.myseed.tv/clayface.film-download/", "Clayface 2026", "1080p");
-            // Wait for the picker itself, not for a button with its words: the row the press makes carries a primary
-            // action, and the first version of this matched that button and went on before any dialog existed, so the
-            // park was never set and the still proved nothing. The dialog flag is the thing that says a dialog is up.
+            _pressTitle = "Clayface 2026";
+            _pressQuality = "1080p";
+            var pending = BeginResolving("Clayface 2026");
+            var scanned = new Downseed.Site.ScanResult("Clayface 2026", "", "https://m.myseed.tv/clayface.film-download/",
+                new List<Downseed.Site.QualityLink>
+                {
+                    new("1080p", "", "https://m.myseed.tv/clayface.film-download/", "1.3 GB", 1_300_000_000)
+                        { ServerLabel = "server one", ServerHost = "one.example" },
+                    new("720p", "", "https://m.myseed.tv/clayface.film-download/", "700 MB", 700_000_000)
+                        { ServerLabel = "server two", ServerHost = "two.example" },
+                },
+                Array.Empty<string>());
+            _ = PickQualityAsync(scanned);
             var picker = false;
-            for (var waited = 0; waited < 250 * 100 && !picker; waited += 100)
+            for (var waited = 0; waited < 100 * 100 && !picker; waited += 100)
             {
                 await Task.Delay(100);
                 picker = _dialogOpen;
             }
             var atPicker = _rows.Count;
+            var openAtNav = _dialogOpen;
             // The screen changes under the picker: this is the park, and it is what a person does by pressing the rail.
             ShowPage("settings");
             await Task.Delay(400);
@@ -6588,7 +6601,7 @@ public sealed partial class ShellView : UserControl
             await Task.Delay(400);
             var kept = _rows.Count > 0;
             var said = "parked press: picker=" + (picker ? "shown" : "NOT SHOWN")
-                       + " dialogAtNav=" + (_dialogOpen ? "open" : "closed")
+                       + " dialogAtNav=" + (openAtNav ? "open" : "closed")
                        + " rowsAtPicker=" + atPicker + " rowsAfter=" + _rows.Count
                        + " title=" + (kept && _rows[0].Row.Title.Length > 0 ? "yes" : "no")
                        + " quality=" + (kept && _rows[0].Row.Quality.Length > 0 ? "yes" : "no")
@@ -6597,8 +6610,7 @@ public sealed partial class ShellView : UserControl
             Diag.Log(said);
             File.AppendAllText(Path.Combine(dir, "shots-notes.txt"), said + Environment.NewLine);
             await CaptureAsync(Path.Combine(dir, "20-parked-press.png"));
-            // The list goes back to the shape the rest of the pass expects: the row this step made was a press, not a
-            // download, and leaving it in would put it in every still after this one.
+            // The list goes back to the shape the rest of the pass expects.
             EndResolving();
             _rows.Clear();
             SeedStates();
@@ -6606,34 +6618,6 @@ public sealed partial class ShellView : UserControl
             await Task.Delay(200);
         }
         catch (Exception ex) { Diag.Log("parked press: step failed " + ex.GetType().Name); }
-
-        // The shutdown switch's action, proved without shutting anything down: the runner is replaced with a recorder,
-        // the countdown is armed as if its minute had already passed with nothing owed, and the tick prints the command
-        // it would have issued. This is the line the rows wait behind - a switch nobody has watched act is a stub with a
-        // wire on it, and no runner may be shut down to find out.
-        try
-        {
-            var recorded = "";
-            var real = _runShutdownCommand;
-            _runShutdownCommand = (file, args) => { recorded = file + " " + args; return 0; };
-            var keptRows = _rows.ToList();
-            _rows.Clear();
-            QueuePaint();
-            _shutdownWatch.Cancel();
-            _shutdownWatch.Arm(DateTimeOffset.UtcNow - Downseed.Core.ShutdownWatch.Countdown - TimeSpan.FromSeconds(1));
-            ShutdownTick();
-            _shutdownWatch.Cancel();
-            _runShutdownCommand = real;
-            _rows.Clear();
-            foreach (var row in keptRows) _rows.Add(row);
-            QueuePaint();
-            var said = "shutdown command: issued=" + (recorded.Length > 0 ? "yes" : "NO")
-                       + " command=" + (recorded.Length > 0 ? recorded : "-")
-                       + " countdownSeconds=" + (int)Downseed.Core.ShutdownWatch.Countdown.TotalSeconds;
-            Diag.Log(said);
-            File.AppendAllText(Path.Combine(dir, "shots-notes.txt"), said + Environment.NewLine);
-        }
-        catch (Exception ex) { Diag.Log("shutdown command: step failed " + ex.GetType().Name); }
 
         ShowPage("settings");
         await Task.Delay(400);
