@@ -1,0 +1,118 @@
+#!/usr/bin/env python3
+"""One investigation, run on the runner, because the site refuses the office network with a 403.
+
+The chain says the app reaches the wrapper the site puts on its download page and the
+wrapper answers HTTP 200 with one byte and no redirect, so no gateway is ever reached.
+This asks the same question several ways, one thing at a time, and prints only shapes:
+status, byte count, whether a Location came back, how many Set-Cookie headers came back,
+the content type, and - when the body is one byte - that byte in hex.
+
+It never prints an address, a token, a cookie value or a body. The wrapper link is
+found on a page the site serves and is used once per variation.
+"""
+import gzip
+import http.client
+import re
+import ssl
+import sys
+import urllib.parse
+
+UA_APP = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+          "(KHTML, like Gecko) Downseed/1.0")
+UA_BROWSER = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+              "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
+ARABIC = "ar,en;q=0.8"
+CTX = ssl.create_default_context()
+
+
+def ask(url, headers, method="GET", body=None, label=""):
+    parts = urllib.parse.urlsplit(url)
+    conn = http.client.HTTPSConnection(parts.hostname, 443, timeout=30, context=CTX)
+    path = parts.path or "/"
+    if parts.query:
+        path += "?" + parts.query
+    try:
+        conn.request(method, path, body=body, headers=headers)
+        resp = conn.getresponse()
+        data = resp.read()
+        if (resp.getheader("Content-Encoding") or "").lower() == "gzip" and data:
+            try:
+                data = gzip.decompress(data)
+            except Exception:
+                pass
+        location = "yes" if resp.getheader("Location") else "no"
+        cookies = len(resp.headers.get_all("Set-Cookie") or [])
+        ctype = (resp.getheader("Content-Type") or "-")[:30]
+        one = ""
+        if len(data) == 1:
+            one = " byte=0x%02x" % data[0]
+        print(f"{label:<44} status={resp.status} bytes={len(data)}{one} "
+              f"location={location} setcookie={cookies} ctype={ctype}", flush=True)
+        return resp, data
+    finally:
+        conn.close()
+
+
+def cookies_of(resp, jar):
+    for raw in resp.headers.get_all("Set-Cookie") or []:
+        name, _, rest = raw.partition("=")
+        jar[name.strip()] = rest.split(";")[0]
+
+
+def main():
+    page_headers = {"User-Agent": UA_APP, "Accept-Language": ARABIC,
+                    "Accept": "text/html,application/xhtml+xml"}
+    jar = {}
+
+    print("== the site's own pages, as the app asks for them")
+    resp, body = ask("https://m.myseed.tv/main/", page_headers, label="front page as the app")
+    cookies_of(resp, jar)
+    print(f"   cookies the site set: {len(jar)}", flush=True)
+
+    links = re.findall(r'href="(https://m\.myseed\.tv/[^"]*)"', body.decode("utf-8", "replace"))
+    films = [l for l in links if "/category/" not in l and l.rstrip("/").count("/") >= 3]
+    print(f"   film-shaped links on it: {len(films)}", flush=True)
+    if not films:
+        print("   the page did not come back as a page; stopping before the wrapper", flush=True)
+        return 0
+
+    resp, body = ask(films[0], page_headers, label="one film page")
+    cookies_of(resp, jar)
+    text = body.decode("utf-8", "replace")
+    wrappers = re.findall(r'href="([^"]*?/l/[A-Za-z0-9_\-%]+)"', text)
+    print(f"   wrapper links on it: {len(wrappers)}", flush=True)
+    if not wrappers:
+        print("   no wrapper on the page: the download page's own shape changed", flush=True)
+        return 0
+
+    wrapper = wrappers[0]
+    if wrapper.startswith("/"):
+        wrapper = "https://m.myseed.tv" + wrapper
+    film = films[0]
+    base = {"User-Agent": UA_APP, "Accept-Language": ARABIC, "Accept": "*/*"}
+    cookie_header = "; ".join(f"{k}={v}" for k, v in jar.items())
+
+    print("== the wrapper, one thing at a time")
+    ask(wrapper, dict(base), label="A app headers, no referer")
+    ask(wrapper, dict(base, Referer=film), label="B + referer of the page it came from")
+    ask(wrapper, dict(base, Referer=film, Cookie=cookie_header), label="C + referer + the site's cookies")
+    ask(wrapper, dict(base, Referer=film, **{
+        "User-Agent": UA_BROWSER,
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        "Upgrade-Insecure-Requests": "1"}), label="D + referer + a browser UA")
+    ask(wrapper, dict(base, Referer=film, **{
+        "User-Agent": UA_BROWSER, "X-Requested-With": "XMLHttpRequest"}),
+        label="E + referer + XHR header")
+    ask(wrapper, dict(base, Referer=film, **{"User-Agent": UA_BROWSER}),
+        method="POST", body=b"", label="F as POST")
+
+    print("== and whether the page's own script builds that address", flush=True)
+    near = re.findall(r".{120}/l/", text)
+    print(f"   places where /l/ sits in markup or script: {len(near)}", flush=True)
+    scripted = [n for n in near if "<a " not in n]
+    print(f"   of those, not inside an anchor tag: {len(scripted)}", flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

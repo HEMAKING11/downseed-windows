@@ -1549,6 +1549,25 @@ jobs:
           path: shots/pages/*
           if-no-files-found: error
 
+  wrapper:
+    # One question, asked from the box that can ask it: the chain reaches the site's link wrapper and the wrapper
+    # answers 200 with one byte and no redirect, so no gateway is ever reached. The office network is refused with a
+    # 403 whatever the headers say, so the matrix has to run here. tools/wrapper-probe.py prints shapes only - status,
+    # byte count, whether a Location came back, how many cookies, the type, and a one-byte body in hex - and never an
+    # address, a token or a body.
+    if: ${{ inputs.mode == 'wrapper' }}
+    needs: gates
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Ask the wrapper six ways
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/wrapper-probe.py
+
   build:
     # A shots or engine-tests dispatch must not also buy the full build: one dispatch, one job.
     needs: gates
