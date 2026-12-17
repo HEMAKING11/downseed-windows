@@ -6705,10 +6705,18 @@ public sealed partial class ShellView : UserControl
                     peak = Math.Max(peak, row.Row.ActiveConnections);
                     peakMib = Math.Max(peakMib, row.Row.BytesPerSecond / (1024.0 * 1024));
                     moved = Math.Max(moved, row.Row.BytesDone);
-                    if (!shot && row.Row.ActiveConnections >= 2)
+                    // Captured on a row that is moving, not on a count: the last still fired the moment the view model
+                    // said two connections and the painted frame still read 0% and "waiting its turn", which is a
+                    // photograph of the queue, not of the transfer. Bytes moving and a speed on the row, then a beat
+                    // for the paint, then the capture - and a second one a second later in case the first is early.
+                    if (!shot && row.Row.State == DownloadState.Running && row.Row.BytesDone > 0 && row.Row.BytesPerSecond > 0)
                     {
                         shot = true;
+                        await Task.Delay(350);
                         await CaptureAsync(Path.Combine(dir, "21-connections.png"));
+                        await Task.Delay(900);
+                        if (row.Row.State == DownloadState.Running)
+                            await CaptureAsync(Path.Combine(dir, "21b-connections.png"));
                     }
                     if (row.Row.State is DownloadState.Done or DownloadState.Failed) break;
                 }
