@@ -107,6 +107,11 @@ public sealed partial class ShellView : UserControl
             // when a host refuses. The saved default is 4, which is what the phone uses.
             ConnectionsPerFile = Math.Clamp(_saved.Connections, 0, 4),
             SpeedLimitBytesPerSecond = _saved.SpeedLimit,
+            // The window travels with the settings: the engine is what refuses to start a download outside it, and the
+            // engine cannot see the shell. Saved as the person set it, so a change to either time reaches the gate the
+            // next time the engine is built.
+            ScheduleStart = _saved.ScheduleStart,
+            ScheduleStop = _saved.ScheduleStop,
         };
         _engine = new DownloadManager(_settings);
         // The site's access check is cleared by the app's own browser, once per session, and only when a page actually
@@ -5312,6 +5317,10 @@ public sealed partial class ShellView : UserControl
         var at = e.NewTime;
         _saved = _saved with { ScheduleStart = at.ToString(@"hh\:mm", System.Globalization.CultureInfo.InvariantCulture) };
         ReportSave(SettingsStore.Save(_saved));
+        // The engine is what refuses to start outside the window, so it hears about the change at once rather than at the
+        // next launch: a window that only takes effect after a restart is a setting that lies for a day.
+        _settings = _settings with { ScheduleStart = _saved.ScheduleStart };
+        _engine.ApplySettings(_settings);
         ShowTomorrowLines();
         Diag.Log("settings: schedule start=" + _saved.ScheduleStart);
     }
@@ -5322,6 +5331,8 @@ public sealed partial class ShellView : UserControl
         var at = e.NewTime;
         _saved = _saved with { ScheduleStop = at.ToString(@"hh\:mm", System.Globalization.CultureInfo.InvariantCulture) };
         ReportSave(SettingsStore.Save(_saved));
+        _settings = _settings with { ScheduleStop = _saved.ScheduleStop };
+        _engine.ApplySettings(_settings);
         ShowTomorrowLines();
         Diag.Log("settings: schedule stop=" + _saved.ScheduleStop);
     }

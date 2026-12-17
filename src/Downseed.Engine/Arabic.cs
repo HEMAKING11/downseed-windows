@@ -77,6 +77,11 @@ public static class Arabic
     /// </summary>
     private static readonly Dictionary<string, string> Catalogue = new(StringComparer.Ordinal)
     {
+        // A download refused because the schedule's window is shut. The words are the reviewer's, and they name when it
+        // will start rather than that something was refused: the next question is "when", not "why". The variant without
+        // the time is for a window whose start could not be read - a shorter true sentence beats a hole.
+        ["schedule_closed"] = "مفيش تحميل بره وقت الجدولة. هيبدأ {start}.",
+        ["schedule_closed_noStart"] = "مفيش تحميل بره وقت الجدولة.",
         // ---- the copy on disk failed its check ------------------------------------------------
         // The engine keeps the bytes exactly where they are, so the sentence says so instead of
         // claiming anything was moved or deleted.

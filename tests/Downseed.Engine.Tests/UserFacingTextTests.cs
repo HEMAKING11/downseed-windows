@@ -30,6 +30,7 @@ public class UserFacingTextTests
         ["have"] = "2", ["times"] = "5", ["mb"] = "12", ["countdown"] = "بعد 3 ثوان",
         ["size"] = "12 MB", ["folderName"] = "Downloads",
         ["n"] = "3", ["time"] = "22:30", ["title"] = "Clayface 2026", ["fails"] = "3 تحميلات",
+        ["start"] = "07:00",
     };
 
     private static void AssertReadable(string where, string sentence)

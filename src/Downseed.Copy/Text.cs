@@ -446,6 +446,8 @@ public sealed partial class Text
         "schedule.stop.tomorrow" => "هيقف بكرة الساعة {time}.",
         "schedule.stop.body" => "والناقص يكمّل لما ترجع.",
         "schedule.start.empty" => "لما تحط حاجة في القايمة، هتبدأ في الوقت ده.",
+        "reason.schedule_closed" => "مفيش تحميل بره وقت الجدولة. هيبدأ {start}.",
+        "reason.schedule_closed_noStart" => "مفيش تحميل بره وقت الجدولة.",
         "shutdown.label" => "يقفل الجهاز لما يخلص",
         "shutdown.body" => "لما التحميلات تخلص، الجهاز كله هيقفل. عندك دقيقة تلغي.",
         "shutdown.armed" => "هيقفل لما التحميلات تخلص.",
@@ -729,6 +731,8 @@ public sealed partial class Text
             // A clock time the person set themselves, kept in the setting's own form so the row matches the box it
             // came from and nothing here rewords a time into words.
             ["time"] = new((value, _) => value, "raw: a time the person set, shown in the form the setting stores"),
+            // The window's own start, for the sentence that says when a refused download will begin. Same rule as time.
+            ["start"] = new((value, _) => value, "raw: a time the person set, shown in the form the setting stores"),
             // A download's own title, as the site words it. A title is never reworded for a sentence.
             ["title"] = new((value, _) => value, "raw: the download's own title, as the site words it"),
             // How many downloads failed, in the sentence «التحميل خلص، بس فيه {fails}». The sentence names the failure,
@@ -1018,6 +1022,8 @@ public sealed partial class Text
         "schedule.stop.tomorrow" => "It stops tomorrow at {time}.",
         "schedule.stop.body" => "Whatever is half done carries on when you come back.",
         "schedule.start.empty" => "When you put something in the queue, it starts at that time.",
+        "reason.schedule_closed" => "Downloads only run inside the schedule. Starts {start}.",
+        "reason.schedule_closed_noStart" => "Downloads only run inside the schedule.",
         "shutdown.label" => "Shut the computer down when done",
         "shutdown.body" => "When the downloads finish, the whole computer shuts down. You have a minute to stop it.",
         "shutdown.armed" => "It shuts down when the downloads finish.",

@@ -126,6 +126,13 @@ public sealed record EngineSettings
     public long SpeedLimitBytesPerSecond { get; init; }
 
     /// <summary>
+    /// The two clock times the queue runs between, as the person set them ("HH:mm"), and empty for no window. The engine
+    /// refuses to start a download outside the window rather than starting one the schedule would stop a minute later.
+    /// </summary>
+    public string ScheduleStart { get; init; } = "";
+    public string ScheduleStop { get; init; } = "";
+
+    /// <summary>
     /// Where the queue file lives. Empty means the engine's own choice
     /// (%LOCALAPPDATA%\Downseed\queue.json on Windows, ~/.local/share/Downseed/queue.json elsewhere).
     /// Set it for tests, or for a portable install that keeps its queue beside the app.
