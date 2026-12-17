@@ -5254,6 +5254,9 @@ public sealed partial class ShellView : UserControl
         ShowPage("downloads");
         _rows.Clear();
         RefreshEmptyState();
+        // The address is a file, not a page: a page that answers with a challenge stops the scan in the app's blocked
+        // pane, which has no row to press. A file that answers with one becomes a row that carries the challenge, and
+        // that row is the thing this hand-off exists for.
         await EnqueueAsync(new DownloadRequest { Url = url, Title = "challenge-fixture", Folder = _settings.Folder });
         var vm = await WaitForRowAsync("challenge-fixture", r => r.Row.ReasonCode == "access_challenge", 20);
         if (vm is null) { Note("the row never carried access_challenge"); return; }

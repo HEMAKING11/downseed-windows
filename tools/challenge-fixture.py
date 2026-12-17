@@ -13,7 +13,11 @@ import http.server
 import socketserver
 import sys
 
-MARKER = "<html><head><title>Just a moment...</title></head><body><p>checking</p><script>window._cf_chl_opt={}</script></body></html>"
+# The marker the app recognises, plus a refresh that stands in for the person: no person is at the keyboard on a runner,
+# so the fixture's own page clears itself. A real site's page waits for a click, which is the whole point of the hand-off.
+MARKER = ("<html><head><title>Just a moment...</title>"
+          "<meta http-equiv='refresh' content='1;url=/verify'></head>"
+          "<body><p>checking</p><script>window._cf_chl_opt={}</script></body></html>")
 # The fixture's page clears itself, because no person is at the keyboard on a runner. A real page waits for a person.
 VERIFY = "<html><body><p>clearing</p><meta http-equiv='refresh' content='0;url=/verify'></body></html>"
 CLEARED = "<html><body><p>cleared</p></body></html>"
