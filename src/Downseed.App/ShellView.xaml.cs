@@ -3701,25 +3701,43 @@ public sealed partial class ShellView : UserControl
             // Being the default is not the same as holding the keyboard, and the runner measured the difference: the
             // dialog that names the bytes reported focus=other, so Enter would have gone somewhere nobody chose. The
             // safe button is found by the words the catalogue gave it and focused once the dialog has laid out.
-            dialog.Opened += (_, _) => dialog.DispatcherQueue.TryEnqueue(() =>
+            dialog.Opened += async (_, _) =>
             {
-                // Counts, not words: how many buttons the dialog's own tree had and how many carried the safe answer's
-                // name. The first attempt at this focused nothing and said nothing, which is why the runner still read
-                // focus=other - an instrument that cannot fail loudly is not one.
+                // Counts and lengths, never the words: how many buttons the dialog's own tree carried, which one carried
+                // the safe answer, whether the platform let the focus move there, and what type of element ended up
+                // holding it. Focus() on its own reported nothing and moved nothing, so this asks the platform and
+                // records the answer.
+                await Task.Yield();
                 var seen = 0;
                 var matched = 0;
+                var safeLen = 0;
+                var deleteLen = 0;
+                Button? safe = null;
                 foreach (var node in WalkTree(dialog))
                 {
                     if (node is not Button button) continue;
                     seen++;
                     var label = AutomationProperties.GetName(button);
                     if (label.Length == 0) label = button.Content as string ?? "";
-                    if (label != _text["common.no"]) continue;
-                    matched++;
-                    button.Focus(FocusState.Programmatic);
+                    if (label == _text["common.no"]) { matched++; safeLen = label.Length; safe = button; }
+                    else if (label == _text["common.yes"]) deleteLen = label.Length;
                 }
-                Diag.Log("dialog: buttons=" + seen + " matched=" + matched + " focusNameLen=" + FocusedName().Length);
-            });
+                var moved = "no";
+                var focusedType = "none";
+                if (safe is not null)
+                {
+                    try
+                    {
+                        var result = await FocusManager.TryFocusAsync(safe, FocusState.Programmatic);
+                        moved = result.Succeeded ? "yes" : "no";
+                    }
+                    catch (Exception ex) { moved = ex.GetType().Name; }
+                    focusedType = (FocusManager.GetFocusedElement(Root.XamlRoot) as DependencyObject)?.GetType().Name ?? "none";
+                }
+                Diag.Log("dialog: buttons=" + seen + " matched=" + matched + " tryFocus=" + moved
+                         + " focusedType=" + focusedType + " focusedLen=" + FocusedName().Length
+                         + " safeLen=" + safeLen + " deleteLen=" + deleteLen);
+            };
             return await dialog.ShowAsync() == ContentDialogResult.Primary;
         }
         finally
