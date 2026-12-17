@@ -26,7 +26,13 @@ public sealed class DownloadManager : IDownloadEngine
     private const int PerHostConnections = 8;
     /// <summary>The most connections one file may be asked for, whatever the setting says.</summary>
     /// <summary>The most connections the person may ask for one file. The policy still steps down on a refusal.</summary>
-    private const int MaxConnectionsPerFile = 8;
+    /// <summary>
+    /// The most connections one file may be asked for, whatever the setting says. Public for the same reason as
+    /// <see cref="MaxFilesAtOnce"/>: a window that offers four while the engine does eight is a setting that lies to the
+    /// person who set it, and nothing tells him. The parallel-8 work landed in the engine and the shell still clamped at
+    /// four, so nobody could reach it.
+    /// </summary>
+    public const int MaxConnectionsPerFile = 8;
     /// <summary>
     /// The most files that may run at once, whatever the setting says. Public because the window's control has to offer
     /// the same range: a control that says six and an engine that does five is a setting that lies to the person who

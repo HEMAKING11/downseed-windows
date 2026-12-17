@@ -281,8 +281,20 @@ public static class Program
         // buffers land in the same counter. That is how a 200 MB transfer reads as 4.1x allocated while the engine
         // is the smaller half of the number.
         if (Get(options, "alloc") == "true")
-            Console.WriteLine($"ALLOC allocated {GC.GetTotalAllocatedBytes(precise: true) / (1024.0 * 1024):0.0} MiB"
-                + $" gen2 {GC.CollectionCount(2)}");
+        {
+            // Two numbers, because they answer two different questions and one was being read as the other.
+            // "allocated" is a running total of every byte the process has ever handed out: it only goes up, and no
+            // collection can lower it, so a 200 MB transfer reading 362.1 MiB there says the transfer churned 1.7
+            // times the file through the heap, not that 362 MiB is being held. "held" is what is still reachable after
+            // a full blocking collection, and that is the number that answers "why is this row sitting at 362 MB".
+            var allocated = GC.GetTotalAllocatedBytes(precise: true) / (1024.0 * 1024);
+            GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
+            GC.WaitForPendingFinalizers();
+            GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
+            var held = GC.GetTotalMemory(forceFullCollection: true) / (1024.0 * 1024);
+            Console.WriteLine($"ALLOC allocated {allocated:0.0} MiB gen2 {GC.CollectionCount(2)}");
+            Console.WriteLine($"ALLOC held {held:0.0} MiB after a forced collection, allocated {allocated:0.0} MiB");
+        }
         Console.Out.Flush();
 
         await manager.ShutdownAsync().ConfigureAwait(false);

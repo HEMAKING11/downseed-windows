@@ -105,7 +105,7 @@ public sealed partial class ShellView : UserControl
             FilesAtOnce = _saved.FilesAtOnce,
             // 0 lets the connection policy choose; anything else is a ceiling the engine still backs off from
             // when a host refuses. The saved default is 4, which is what the phone uses.
-            ConnectionsPerFile = Math.Clamp(_saved.Connections, 0, 4),
+            ConnectionsPerFile = Math.Clamp(_saved.Connections, 0, Downseed.Engine.DownloadManager.MaxConnectionsPerFile),
             SpeedLimitBytesPerSecond = _saved.SpeedLimit,
             // The window travels with the settings: the engine is what refuses to start a download outside it, and the
             // engine cannot see the shell. Saved as the person set it, so a change to either time reaches the gate the
