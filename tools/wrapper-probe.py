@@ -103,19 +103,27 @@ def main():
         print("   the page did not come back as a page; stopping before the wrapper", flush=True)
         return 0
 
-    resp, body = ask(films[0], page_headers, label="one film page", follow=3)
-    cookies_of(resp, jar)
-    text = body.decode("utf-8", "replace")
-    wrappers = re.findall(r'href="([^"]*?/l/[A-Za-z0-9_\-%]+)"', text)
-    print(f"   wrapper links on it: {len(wrappers)}", flush=True)
+    # The first link that looks like a film is not always a page: one of them answered application/octet-stream with
+    # 16640 bytes, which is a file and not a film. So the first few candidates are tried and the first page that carries
+    # wrapper links is the one used, which is the same "positive evidence only" rule the app itself follows.
+    wrappers = []
+    film = ""
+    text = ""
+    for index, candidate in enumerate(films[:6]):
+        resp, body = ask(candidate, page_headers, label=f"film candidate {index + 1}", follow=3)
+        text = body.decode("utf-8", "replace")
+        wrappers = re.findall(r'href="([^"]*?/l/[A-Za-z0-9_\-%]+)"', text)
+        print(f"   wrapper links on it: {len(wrappers)}", flush=True)
+        if wrappers:
+            film = candidate
+            break
     if not wrappers:
-        print("   no wrapper on the page: the download page's own shape changed", flush=True)
+        print("   no wrapper on any of the first six pages: the download page's own shape changed", flush=True)
         return 0
 
     wrapper = wrappers[0]
     if wrapper.startswith("/"):
         wrapper = "https://m.myseed.tv" + wrapper
-    film = films[0]
     base = {"User-Agent": UA_APP, "Accept-Language": ARABIC, "Accept": "*/*"}
     cookie_header = "; ".join(f"{k}={v}" for k, v in jar.items())
 
