@@ -863,6 +863,10 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         nameof(ShowProgressBar), nameof(ShowEmptyTrack), nameof(HasReasonRegion), nameof(ShowSize), nameof(BarFraction), nameof(SecondaryAction), nameof(HasSecondaryAction), nameof(SecondaryActionName), nameof(SecondaryGlyph), nameof(IsActive), nameof(AttemptText), nameof(HasAttempt), nameof(ReasonText), nameof(HasReason),
         nameof(ReasonTone), nameof(PosterUrl), nameof(HasPoster), nameof(PosterLetter), nameof(EpisodeLabel), nameof(HasEpisodeLabel), nameof(Folder),
         nameof(PrimaryAction), nameof(HasPrimaryAction), nameof(CanPickAnotherQuality), nameof(IsPauseAction), nameof(IsRetryAction), nameof(PrimaryGlyphTone), nameof(PrimaryGlyph), nameof(StateGlyph), nameof(HasStateGlyph), nameof(ShowPausedBars), nameof(StateGlyphTone), nameof(PercentOrEmpty), nameof(HasPercent), nameof(PercentWord), nameof(HasPercentWord), nameof(PrimaryActionName), nameof(ProgressAutomationName), nameof(ShowVerifyingBar), nameof(ShowWaitingBar), nameof(VerifyingText), nameof(FileGone), nameof(HasVerifyingText), nameof(DoneClock), nameof(HasDoneClock), nameof(MetaLine), nameof(RowAccessibleName), nameof(ServerMark), nameof(HasServerMark), nameof(RetryText), nameof(HasRetryCountdown), nameof(RetrySecondsLeft), nameof(ConnectionsText), nameof(HasConnections),
+        // The row's sentence had the same fault as its count: computed from the same snapshot, never raised with it, so
+        // a frame showed 37% and 82.6 MB/s above «مستني دوره في القائمة» - the sentence from the moment the row was
+        // made. One update, one paint: everything the row draws is raised together or it disagrees with itself.
+        nameof(SentenceText), nameof(HasSentence),
     };
 
     private void Raise([CallerMemberName] string? name = null)
