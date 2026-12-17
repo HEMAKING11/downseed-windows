@@ -6534,6 +6534,47 @@ public sealed partial class ShellView : UserControl
         }
         catch (Exception ex) { Diag.Log("row geometry failed " + ex.GetType().Name); }
 
+        // A press made from a card, interrupted on purpose: the row the press made must still be on the list when the
+        // person comes back. The park branch promised that in a comment and the finally under it cleared the row, so this
+        // still is the only thing that can say which of the two the build does. The page is a saved answer served by the
+        // harness and the frame carries its label, so nothing here pretends to be the live site.
+        try
+        {
+            ShowPage("downloads");
+            _rows.Clear();
+            RefreshEmptyState();
+            QueuePaint();
+            await Task.Delay(300);
+            _ = OpenBrowseCardAsync("https://m.myseed.tv/clayface.film-download/", "Clayface 2026", "1080p");
+            var picker = await WaitForButtonAsync(_text["quality.download"], 25000);
+            var atPicker = _rows.Count;
+            // The screen changes under the picker: this is the park, and it is what a person does by pressing the rail.
+            ShowPage("settings");
+            await Task.Delay(400);
+            Native.SendEscape();
+            await Task.Delay(700);
+            ShowPage("downloads");
+            await Task.Delay(400);
+            var kept = _rows.Count > 0;
+            var said = "parked press: picker=" + (picker ? "shown" : "NOT SHOWN")
+                       + " rowsAtPicker=" + atPicker + " rowsAfter=" + _rows.Count
+                       + " title=" + (kept && _rows[0].Row.Title.Length > 0 ? "yes" : "no")
+                       + " quality=" + (kept && _rows[0].Row.Quality.Length > 0 ? "yes" : "no")
+                       + " size=" + (kept && _rows[0].Row.SizeKnown ? "yes" : "no")
+                       + " pending=" + (kept && _rows[0].IsResolving ? "yes" : "no");
+            Diag.Log(said);
+            File.AppendAllText(Path.Combine(dir, "shots-notes.txt"), said + Environment.NewLine);
+            await CaptureAsync(Path.Combine(dir, "20-parked-press.png"));
+            // The list goes back to the shape the rest of the pass expects: the row this step made was a press, not a
+            // download, and leaving it in would put it in every still after this one.
+            EndResolving();
+            _rows.Clear();
+            SeedStates();
+            QueuePaint();
+            await Task.Delay(200);
+        }
+        catch (Exception ex) { Diag.Log("parked press: step failed " + ex.GetType().Name); }
+
         ShowPage("settings");
         await Task.Delay(400);
         // Where the column actually sits, measured rather than assumed: the alignment is set in one place and the
