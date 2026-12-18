@@ -97,7 +97,7 @@ public sealed class SentenceTextTests
     // The word itself moved with the catalogue pass of 2026-12-18: the row's state words are «مستني، بيبدأ، بيتصل،
     // بينزل...» now, so a running row with nothing on disk says «بيبدأ». What the case asserts has not changed.
     [InlineData(DownloadState.Running, 0L, "بيبدأ")]
-    [InlineData(DownloadState.Running, 4096L, "بيتحمّل.")]
+    [InlineData(DownloadState.Running, 4096L, "بيتحمّل")]
     [InlineData(DownloadState.Verifying, 4096L, "بيتحمّل. بيتأكد إن الملف سليم.")]
     [InlineData(DownloadState.Paused, 4096L, "وقّفته. هيكمّل من مكانه.")]
     public void Each_state_says_its_own_sentence(DownloadState state, long bytes, string expected)

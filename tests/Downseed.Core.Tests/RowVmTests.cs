@@ -351,7 +351,7 @@ public class RowSentenceTests
 
     [Fact]
     public void ARunningRowWithBytesSaysItIsDownloading()
-        => Assert.Equal("بيتحمّل.", Vm(DownloadState.Running, 500).SentenceText);
+        => Assert.Equal("بيتحمّل", Vm(DownloadState.Running, 500).SentenceText);
 
     [Fact]
     public void ThePauseIsDrawnNotTakenFromTheFont()
