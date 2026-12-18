@@ -824,7 +824,7 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
             if (MetaLine.Length > 0) parts.Add(MetaLine);
             // The count is drawn on the row, so it is in the name the tree reads - with the sentence that says what the
             // number is, because "8" alone in a name is a number with no subject.
-            if (HasConnections) parts.Add(string.Format(_text["row.connectionsName"], _row.ActiveConnections));
+            if (HasConnections) parts.Add(ConnectionsName);
             // What Enter does, in the row's own name. The row is one stop now and its buttons are out of the tab order,
             // so a keyboard user hears what the press will do before pressing it, instead of hearing a title and a
             // state and having to guess.
@@ -832,6 +832,22 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
             return string.Join(_text["list.separator"], parts);
         }
     }
+
+    /// <summary>
+    /// The connection count with the sentence that says what it is. It left the row's numbers block on 2026-12-18 -
+    /// it was 74 of a 300px block and it does not move, while the numbers beside it move every second - so it is said
+    /// in the two places a row can say something without spending width: the name the tree reads, and the row's menu.
+    /// </summary>
+    /// <summary>
+    /// The same sentence as a tooltip, and null when the row has no count: an empty string is a tooltip with nothing in
+    /// it, and a bubble with nothing in it is worse than no bubble. It hangs on the numbers block, which is where a
+    /// person's pointer already is when they wonder why one row is slower than the one under it.
+    /// </summary>
+    public string? ConnectionsTip => HasConnections ? ConnectionsName : null;
+
+    public string ConnectionsName => HasConnections
+        ? string.Format(_text["row.connectionsName"], _row.ActiveConnections)
+        : "";
 
     public bool HasPoster => !string.IsNullOrWhiteSpace(_row.PosterUrl);
 
@@ -852,7 +868,7 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         nameof(ShowPause), nameof(ShowResume), nameof(ShowRetry), nameof(ShowCancel), nameof(ShowOpenFolder),
         nameof(ShowProgressBar), nameof(ShowEmptyTrack), nameof(ShowRowLine), nameof(HasReasonRegion), nameof(ShowSize), nameof(BarFraction), nameof(SecondaryAction), nameof(HasSecondaryAction), nameof(SecondaryActionName), nameof(SecondaryGlyph), nameof(IsActive), nameof(AttemptText), nameof(HasAttempt), nameof(ReasonText), nameof(HasReason),
         nameof(ReasonTone), nameof(PosterUrl), nameof(HasPoster), nameof(PosterLetter), nameof(EpisodeLabel), nameof(HasEpisodeLabel), nameof(Folder),
-        nameof(PrimaryAction), nameof(HasPrimaryAction), nameof(CanPickAnotherQuality), nameof(IsPauseAction), nameof(IsRetryAction), nameof(PrimaryGlyphTone), nameof(PrimaryGlyph), nameof(StateGlyph), nameof(HasStateGlyph), nameof(ShowPausedBars), nameof(StateGlyphTone), nameof(PercentOrEmpty), nameof(HasPercent), nameof(PrimaryActionName), nameof(ProgressAutomationName), nameof(ShowVerifyingBar), nameof(ShowWaitingBar), nameof(VerifyingText), nameof(FileGone), nameof(HasVerifyingText), nameof(DoneClock), nameof(HasDoneClock), nameof(MetaLine), nameof(RowAccessibleName), nameof(ServerMark), nameof(HasServerMark), nameof(RetryText), nameof(HasRetryCountdown), nameof(RetrySecondsLeft), nameof(ConnectionsText), nameof(HasConnections),
+        nameof(PrimaryAction), nameof(HasPrimaryAction), nameof(CanPickAnotherQuality), nameof(IsPauseAction), nameof(IsRetryAction), nameof(PrimaryGlyphTone), nameof(PrimaryGlyph), nameof(StateGlyph), nameof(HasStateGlyph), nameof(ShowPausedBars), nameof(StateGlyphTone), nameof(PercentOrEmpty), nameof(HasPercent), nameof(PrimaryActionName), nameof(ProgressAutomationName), nameof(ShowVerifyingBar), nameof(ShowWaitingBar), nameof(VerifyingText), nameof(FileGone), nameof(HasVerifyingText), nameof(DoneClock), nameof(HasDoneClock), nameof(MetaLine), nameof(RowAccessibleName), nameof(ServerMark), nameof(HasServerMark), nameof(RetryText), nameof(HasRetryCountdown), nameof(RetrySecondsLeft), nameof(ConnectionsText), nameof(HasConnections), nameof(ConnectionsTip),
         // The row's sentence had the same fault as its count: computed from the same snapshot, never raised with it, so
         // a frame showed 37% and 82.6 MB/s above «مستني دوره في القائمة» - the sentence from the moment the row was
         // made. One update, one paint: everything the row draws is raised together or it disagrees with itself.

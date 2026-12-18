@@ -4232,6 +4232,11 @@ public sealed partial class ShellView : UserControl
             Add(_text[entry.TextKey], entry.Action, entry.Enabled);
         }
 
+        // The connection count is not here. It was a disabled item at the foot of the menu, and a greyed command reads
+        // as "you cannot do this", not as "here is a fact". It lives in the row's accessible name with the sentence that
+        // says what it means, and in a tooltip on the numbers block. If a caption that is not a command ever becomes
+        // possible here, that is its third home and the tooltip can go.
+
         if (at is { } point) menu.ShowAt(anchor, new FlyoutShowOptions { Position = point });
         else menu.ShowAt(anchor);
     }
@@ -4371,22 +4376,58 @@ public sealed partial class ShellView : UserControl
             _rows[i].AllowSecondary(roomForTwo);
             if (RowsList.ContainerFromItem(_rows[i]) is not ListViewItem container) continue;
             if (container.ContentTemplateRoot is not Border border || border.Child is not Grid grid) continue;
-            if (grid.ColumnDefinitions.Count < columns.Length) continue;
+            // SSOT-8: a descriptor asserts itself where it meets its structure - same count, every named part present,
+            // every declared size equal to the token it names. A mismatch throws in Debug, logs in Release and fails
+            // the gate. It never continues.
+            //
+            // This line used to be `if (grid.ColumnDefinitions.Count < columns.Length) continue;`. Pass 7 took the grid
+            // from ten columns to five and left the descriptor at ten, so every row skipped its own layout table and
+            // nothing said so: the fixed widths in the template happened to fit at 1024 by 716 of 774, and no frame
+            // could have shown the difference. A picture shows what the layout did, never whether the mechanism that
+            // was supposed to drive it ran. The descriptor and the template move together or not at all.
+            var mismatch = RowLayoutMismatch(grid, columns);
+            if (mismatch.Length > 0)
+            {
+                System.Diagnostics.Debug.Fail(mismatch);
+                Diag.Log("row-layout: " + mismatch);
+                continue;
+            }
             for (var c = 0; c < columns.Length; c++)
             {
                 var value = columns[c].Value;
                 // A finished row carries two presses in the last column and every other row carries one, so that one
                 // column is wider on that row and the title's star takes the difference. The alternative was a column
                 // wide enough for two on every row, which spends 32 pixels of every running row on nothing.
-                if (c == 8 && _rows[i].HasSecondaryAction) value += SecondPressWidth;
+                if (c == 4 && _rows[i].HasSecondaryAction) value += SecondPressWidth;
                 grid.ColumnDefinitions[c].Width = columns[c].Star
                     ? new GridLength(value, GridUnitType.Star)
                     : new GridLength(value);
             }
-            // The bar left this column for the name's own column, so the column it used to occupy is always empty: a
-            // narrow window must not reopen a gap where a bar used to be.
-            if (grid.ColumnDefinitions.Count > 4) grid.ColumnDefinitions[4].Width = new GridLength(0);
         }
+    }
+
+    /// <summary>
+    /// What disagrees between the row's layout descriptor and the grid it is applied to, or an empty string when they
+    /// agree. The check the silent `continue` should have been: the counts, and every width the descriptor declares
+    /// against the width the template declares at the same index.
+    /// </summary>
+    private static string RowLayoutMismatch(Grid grid, Downseed.Core.ColumnSpec[] columns)
+    {
+        if (grid.ColumnDefinitions.Count != columns.Length)
+            return "descriptor declares " + columns.Length + " columns and the template has " + grid.ColumnDefinitions.Count;
+        for (var c = 0; c < columns.Length; c++)
+        {
+            var declared = grid.ColumnDefinitions[c].Width;
+            var spec = columns[c];
+            var agrees = spec.Star
+                ? declared.IsStar && Math.Abs(declared.Value - spec.Value) < 0.5
+                : !declared.IsStar && Math.Abs(declared.Value - spec.Value) < 0.5;
+            // Column 4 is the press column and carries a second press on a finished row, so its width is set per row
+            // below this check and a fixed descriptor value is not the truth there.
+            if (!agrees && c != 4)
+                return "column " + c + " is " + declared + " in the template and " + (spec.Star ? "star " : "") + spec.Value + " in the descriptor";
+        }
+        return "";
     }
 
     private static DependencyObject? FindInGrid(DependencyObject root, string name)

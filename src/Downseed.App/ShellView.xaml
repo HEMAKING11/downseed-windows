@@ -461,11 +461,11 @@
                            separate columns across 700px of empty row. The numbers are one cluster now, and the name
                            takes everything the row has left. -->
                       <ColumnDefinition Width="*" MinWidth="240" />
-                      <!-- The numbers, as one column of one line: quality, size, the live count, the rate and what is
-                           left. «1080p · 2.1 GB · 3 اتصالات · 12.0 MB/s · باقي 1:08» measures 284 at the current type
-                           scale (15/20, tabular), so 300 holds the longest real run with 16 to spare, and the pieces
-                           sit 12 apart inside it - close enough that the eye travels from the name to the rate without
-                           crossing the row. -->
+                      <!-- The numbers, as one column of one line, each piece in its own slot: the widest set a row
+                           shows at once - rate, time left, size, quality - is 272 measured in the real font at 15, and
+                           with three 8px gaps that is 296 inside 300. The gaps are 8 rather than the grid's 12 because
+                           the numbers are one run and not four cells; 12 would have taken the block to 308 and the
+                           row's floor to 724, eight pixels from the narrowest window the app ships for. -->
                       <ColumnDefinition x:Name="NumbersColumn" Width="300" />
                       <!-- The percentage is the one number that has to line up from row to row, so it keeps a column
                            of its own at the trailing edge, where a table's totals live. «باقي 83%» is the longest it
@@ -578,42 +578,48 @@
                     <!-- The live count beside the speed: a policy the person can see working, not a sentence about it. -->
                     <!-- Row 0, not row 1: row 1 is the two-pixel rule between the two lines, so the count was being
                          measured inside a two-pixel band and trimmed to three dots. It sits above the speed. -->
-                    <!-- The numbers, in one place. They were five columns spread across the row - the size on a star
-                         column of its own, the rate and the time left in two more, the count above the rate - so on the
-                         still of 2026-12-18 a row read «62% ... 2.1 GB ... 12.0 MB/s ... 1:08» with a hand's width of
-                         nothing between each pair, and the eye could not get from the name to the rate. One line, one
-                         column, 12 between the pieces: the numbers are a sentence about the file, and a sentence is
-                         read in one place. Every piece keeps its own element because the word and the number inside
-                         «باقي 1:08» run in different directions and a joined string reorders them. -->
-                    <StackPanel Grid.Column="2" Grid.RowSpan="3" Orientation="Horizontal" Spacing="12"
-                                HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <!-- The numbers, in one place, each in a slot. They were five columns spread across the row - the
+                         size on a star column of its own, the rate and the time left in two more - so on the still of
+                         2026-12-18 a row read «62% ... 2.1 GB ... 12.0 MB/s ... 1:08» with a hand's width of nothing
+                         between each pair. One line, one column, 10 between the pieces: the numbers are a sentence
+                         about the file, and a sentence is read in one place. Every piece keeps its own element because
+                         the word and the number inside «باقي 1:08» run in different directions and a joined string
+                         reorders them.
+                         A slot each, because a block that re-flows is a block that shimmers: measured in Noto Sans
+                         Arabic and Liberation at 15, the rate goes from 67 to 59 as it falls from «11.8 MB/s» to
+                         «9.4 MB/s», and the clock from 81 to 60 as «باقي 1:26:01» becomes «باقي 2:05» - 8 and 21
+                         pixels of slide for the size and the quality on every row, every second. The slots are the
+                         widest each piece really takes: 72 rate, 86 time left, 68 clock, 68 size, 46 quality, and
+                         the widest set a row shows at once is 272, which with three 8px gaps is 296 inside 300.
+                         The count of connections is not in the block any more: it was 74 of the 306 and it is not a
+                         number that moves, so it lives in the row's accessible name with the sentence that says what
+                         it means. -->
+                    <StackPanel x:Name="NumbersBlock" Grid.Column="2" Grid.RowSpan="3" Orientation="Horizontal" Spacing="8"
+                                HorizontalAlignment="Right" VerticalAlignment="Center"
+                                ToolTipService.ToolTip="{x:Bind ConnectionsTip, Mode=OneWay}">
                       <!-- The live numbers first, the static ones after them. In a right-to-left row the first piece
                            sits nearest the name, and the pieces nearest the name are the ones the eye lands on: on a
                            running row that has to be the rate and the time left, not the resolution, which has not
                            changed since the page was read. The block, the alignment and the 12 between the pieces are
                            unchanged - only the order is. -->
-                      <TextBlock x:Name="SpeedTextBlock" Text="{x:Bind SpeedText, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Row.Line}"
+                      <TextBlock x:Name="SpeedTextBlock" Width="72" TextAlignment="Right" Text="{x:Bind SpeedText, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Row.Line}"
                                  TextWrapping="NoWrap" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                  Visibility="{x:Bind HasSpeed, Mode=OneWay, Converter={StaticResource BoolToVis}}"
                                  Foreground="{StaticResource TextMuted}" />
-                      <TextBlock x:Name="EtaTextBlock" Text="{x:Bind EtaText, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Row.Line}"
+                      <TextBlock x:Name="EtaTextBlock" Width="86" TextAlignment="Right" Text="{x:Bind EtaText, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Row.Line}"
                                  TextWrapping="NoWrap" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                  Visibility="{x:Bind HasEta, Mode=OneWay, Converter={StaticResource BoolToVis}}"
                                  Foreground="{StaticResource TextMuted}" />
-                      <TextBlock x:Name="DoneClockTextBlock" Text="{x:Bind DoneClock, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Row.Line}"
+                      <TextBlock x:Name="DoneClockTextBlock" Width="68" TextAlignment="Right" Text="{x:Bind DoneClock, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Row.Line}"
                                  TextWrapping="NoWrap" FlowDirection="LeftToRight" VerticalAlignment="Center"
                                  Visibility="{x:Bind HasDoneClock, Mode=OneWay, Converter={StaticResource BoolToVis}}"
                                  AutomationProperties.Name="{x:Bind DoneClock, Mode=OneWay}"
                                  Foreground="{StaticResource TextMuted}" />
-                      <TextBlock Text="{x:Bind ConnectionsText, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Row.Line}"
-                                 VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                                 Visibility="{x:Bind HasConnections, Mode=OneWay, Converter={StaticResource BoolToVis}}"
-                                 Foreground="{StaticResource TextMuted}" />
-                      <TextBlock x:Name="SizeTextBlock" Text="{x:Bind SizeText, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Row.Line}"
+                      <TextBlock x:Name="SizeTextBlock" Width="68" TextAlignment="Right" Text="{x:Bind SizeText, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Row.Line}"
                                  TextWrapping="NoWrap" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                  Visibility="{x:Bind ShowSize, Mode=OneWay, Converter={StaticResource BoolToVis}}"
                                  Foreground="{StaticResource TextMuted}" />
-                      <TextBlock Text="{x:Bind Quality, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Row.Line}" Foreground="{StaticResource TextQuality}"
+                      <TextBlock Width="46" TextAlignment="Right" Text="{x:Bind Quality, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Row.Line}" Foreground="{StaticResource TextQuality}"
                                  ToolTipService.ToolTip="{x:Bind QualityName, Mode=OneWay}"
                                  AutomationProperties.Name="{x:Bind QualityName, Mode=OneWay}"
                                  VerticalAlignment="Center" />
