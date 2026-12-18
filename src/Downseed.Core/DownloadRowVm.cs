@@ -137,23 +137,25 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
             var name = Title.TrimEnd();
             if (name.EndsWith(Marker, StringComparison.OrdinalIgnoreCase))
                 name = name[..^Marker.Length].TrimEnd();
-            // A separator that ends the line is a dangling dash, not a shorter name: the row read «The Reckoning —…»,
-            // which looks broken rather than trimmed. The dash is joined to the word after it, so a title that has to
-            // trim drops the dash together with the word it belongs to and ends on the name.
-            name = GlueSeparator(name);
+            // A separator that ends the line is a dangling dash, not a shorter name: the row read «The Reckoning —…» on a
+            // frame of 2026-12-18 at 1024. The row already says which episode it is, at its head; the part after the
+            // separator is the series' own descriptor, which the group header above it carries in full and the tooltip
+            // keeps. So the row ends on the name, and it cannot end on a dash at any width.
+            name = BeforeSeparator(name);
             return name.Length == 0 ? Marker : Marker + " · " + name;
         }
     }
 
     /// <summary>
-    /// Joins a separating dash to the word that follows it, so the dash can never be the last thing before an ellipsis.
-    /// A no-break space is the whole mechanism: the trimming works in words, and "— word" is one word.
+    /// The name before its separating dash. A row that trims is a row whose width ran out; a dash left standing at the
+    /// cut reads as broken rather than as shortened, and no width-aware rule can be applied from here. The row says the
+    /// episode at its head, so what follows the dash is the one part the row can do without.
     /// </summary>
-    private static string GlueSeparator(string name)
+    private static string BeforeSeparator(string name)
     {
-        if (name.Length == 0) return name;
-        var glued = name.Replace(" — ", " —\u00A0").Replace(" – ", " –\u00A0");
-        return glued;
+        var cut = name.IndexOf(" — ", StringComparison.Ordinal);
+        if (cut < 0) cut = name.IndexOf(" – ", StringComparison.Ordinal);
+        return cut <= 0 ? name : name[..cut].TrimEnd();
     }
 
     /// <summary>

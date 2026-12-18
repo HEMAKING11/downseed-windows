@@ -238,14 +238,13 @@ public class RowTitleTests
     /// trimmed title ends on the name.
     /// </summary>
     [Fact]
-    public void ASeparatorInATitleCannotEndTheLine()
+    public void ARowTitleEndsOnTheNameAndNotOnASeparator()
     {
         var vm = new DownloadRowVm(Episodic("مسلسل The Reckoning — twelve E2", "E2"), new Text(UiLanguage.Arabic));
-        Assert.DoesNotContain(" — ", vm.RowTitle);
-        Assert.Contains(" —\u00A0twelve", vm.RowTitle);
-        // The words a trimming pass can leave last are words, not a separator.
-        var words = vm.RowTitle.Split(' ');
-        Assert.NotEqual("—", words[^1]);
+        Assert.Equal("E2 · مسلسل The Reckoning", vm.RowTitle);
+        Assert.DoesNotContain("—", vm.RowTitle);
+        // The full title, descriptor and all, is still what the tooltip and the file name use.
+        Assert.Contains("twelve", vm.Title);
     }
 
     [Fact]

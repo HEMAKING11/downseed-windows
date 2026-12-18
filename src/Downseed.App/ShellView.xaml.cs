@@ -3140,9 +3140,8 @@ public sealed partial class ShellView : UserControl
             foreach (var item in WalkTree(RowsList))
             {
                 if (item is not ListViewItem li) continue;
-                if (li.Content is GroupHeaderVm && headerItem is null) headerItem = li;
+                if (li.Content is GroupHeaderVm && (headerItem is null || li.ActualHeight > headerItem.ActualHeight)) headerItem = li;
                 if (li.Content is DownloadRowVm && firstRow is null) firstRow = li;
-                if (headerItem is not null && firstRow is not null) break;
             }
             if (headerItem is null || firstRow is null)
             {
@@ -6884,6 +6883,9 @@ public sealed partial class ShellView : UserControl
             // scroll or layout the list would react to - so without this the frame shows the previous seed's numbers
             // in the header. That is a harness artifact, not the app's: the paint is what refreshes it.
             RowsList.UpdateLayout();
+            // From the top: the header is the first item of the list, and a frame that starts mid-list does not show it.
+            if (FindDescendant<ScrollViewer>(RowsList) is { } topScroller) topScroller.ChangeView(null, 0, null, true);
+            await Task.Delay(300);
             PaintRowWords();
             await Task.Delay(1200);
             HeaderDump(dir, "01f");
@@ -6930,15 +6932,25 @@ public sealed partial class ShellView : UserControl
             RebuildGroups();
             RowsList.UpdateLayout();
             await Task.Delay(900);
+            Host?.AppWindow.ResizeClient(new Windows.Graphics.SizeInt32(1366, 768));
+            Root.Width = 1366;
+            Root.Height = 768;
+            RowsList.UpdateLayout();
+            await Task.Delay(600);
             if (_groups.Count > 1)
             {
-                RowsList.ScrollIntoView(_groups[^1]);
+                // Leading, not the default: the point of the frame is the second group's header with its own rows under
+                // it, and the default alignment parks a group at the bottom when it is the last one in the list.
+                RowsList.ScrollIntoView(_groups[^1], ScrollIntoViewAlignment.Leading);
                 await Task.Delay(900);
                 RowsList.UpdateLayout();
             }
             HeaderDump(dir, "01l");
             HeaderBandNote(dir, "01l");
             await CaptureAsync(Path.Combine(dir, "01l-two-groups-second.png"));
+            await ResizeAndCaptureAsync(dir, "01m-two-groups-second-1024.png", 1024, 768);
+            HeaderDump(dir, "01m");
+            HeaderBandNote(dir, "01m");
 
             _rows.Clear();
             SeedStates();
