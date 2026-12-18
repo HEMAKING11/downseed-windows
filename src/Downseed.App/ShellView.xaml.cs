@@ -1011,23 +1011,19 @@ public sealed partial class ShellView : UserControl
     /// </summary>
     internal static void PaintPieces(StackPanel target, IReadOnlyList<QueuePiece> pieces, double fontSize, string foregroundKey)
     {
-        var separator = (Brush)Application.Current.Resources["TextMuted"];
         var foreground = (Brush)Application.Current.Resources[foregroundKey];
         target.Children.Clear();
         for (var i = 0; i < pieces.Count; i++)
         {
             var piece = pieces[i];
-            if (i > 0 && !piece.Glue) target.Children.Add(new TextBlock
-            {
-                Text = "·",
-                FontSize = fontSize,
-                Foreground = separator,
-                Margin = new Thickness(6, 0, 6, 0),
-                VerticalAlignment = VerticalAlignment.Center,
-            });
+            // The separator travels inside the piece before it, not as an element of its own. On the frame of 2026-12-18 the
+            // summary read «15· شغال»: a lone dot between a Latin number and an Arabic word is a neutral character, and the
+            // paragraph put it against the number. Inside the piece it belongs to the same run as that piece's text, so it
+            // stays at the end of it and can never sit against a number.
+            var trailing = i < pieces.Count - 1 && !pieces[i + 1].Glue ? " · " : "";
             target.Children.Add(new TextBlock
             {
-                Text = piece.Text,
+                Text = piece.Text + trailing,
                 FontSize = fontSize,
                 Foreground = foreground,
                 VerticalAlignment = VerticalAlignment.Center,
@@ -1036,7 +1032,7 @@ public sealed partial class ShellView : UserControl
                 // A piece that owns a slot keeps it, so a rate that falls from «12.0 MB/s» to «1.2 MB/s» gets shorter
                 // inside its own box instead of pulling the pieces beside it along with it. Right is a physical edge
                 // in WinUI, so the text sits at the row's start in either direction.
-                Width = piece.Slot > 0 ? piece.Slot : double.NaN,
+                Width = piece.Slot > 0 ? piece.Slot + 24 : double.NaN,
                 TextAlignment = piece.Slot > 0 ? TextAlignment.Right : TextAlignment.Left,
             });
         }
