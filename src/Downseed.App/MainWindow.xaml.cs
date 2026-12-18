@@ -455,7 +455,11 @@ public sealed partial class MainWindow : Window
 
         // A queue with a stopped row in it: the panel offers resume instead of pause, which is the other half of the
         // working state and the one a person reads when they come back to the machine.
-        _mini.Paint(Downseed.Core.MiniSummary.Of(running, paused: 2, text));
+        // A queue where nothing is moving and two rows are stopped: that is the only shape in which the panel's one
+        // press is resume, because with anything active the press stays "pause all". Painting the running totals with a
+        // paused count leaves the press on pause - the panel was right and the fixture was wrong.
+        var stopped = new Downseed.Copy.QueueTotals(1_500_000_000, 0, null, 0.42, 0, 0, 0);
+        _mini.Paint(Downseed.Core.MiniSummary.Of(stopped, paused: 2, text));
         await Task.Delay(400);
         await WriteStillAsync(_mini.Root, System.IO.Path.Combine(dir, "mini-paused.png"));
 
