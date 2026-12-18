@@ -41,7 +41,7 @@ public sealed partial class ShellView : UserControl
     private readonly ObservableCollection<DownloadRowVm> _rows = new();
     // What the list is bound to: one entry per group, each carrying its members.
     private readonly ObservableCollection<GroupHeaderVm> _groups = new();
-    private readonly CollectionViewSource _groupView = new();
+    private readonly System.Collections.ObjectModel.ObservableCollection<object> _items = new();
 
     /// <summary>
     /// The row the press made, while the app is still finding the file. It is the window's own until an engine row takes
@@ -150,18 +150,11 @@ public sealed partial class ShellView : UserControl
         Root.Loaded += (_, _) => SizeWindow();
         RememberWindowSize();
 
-        // The list is fed by groups, not by rows: a series is one card with one control and a film is a card of one,
-        // and the members keep their own rows under it. The grouping rule is Core's, tested there; this only says how
-        // the list is arranged.
-        _groupView.Source = _groups;
-        _groupView.IsSourceGrouped = true;
-        _groupView.ItemsPath = new PropertyPath("Members");
-        RowsList.ItemsSource = _groupView.View;
+        // The list is fed by one flat sequence: a group's header and then its rows, in the list's own order. A series is
+        // still one card with one control, and its rows still sit under it - but as items of the same list, so the header
+        // takes its own height and scrolls away with them.
+        RowsList.ItemsSource = _items;
         RowsList.ContainerContentChanging += RowsList_ContainerContentChanging;
-        RowsList.Loaded += (_, _) =>
-        {
-            if (FindDescendant<ScrollViewer>(RowsList) is { } scroller) scroller.ViewChanged += RowsScroller_ViewChanged;
-        };
         _rows.CollectionChanged += (_, _) =>
         {
             RebuildGroups();
@@ -733,7 +726,7 @@ public sealed partial class ShellView : UserControl
             _groups.Insert(Math.Min(i, _groups.Count), new GroupHeaderVm(group, _text));
         }
 
-        ShowTopGroupHeader();
+        RebuildItems();
 
         // The selection is a row, not a position: it is put back by id after the membership changed.
         if (selectedId is not null && RowsList.SelectedItem is null)
@@ -877,7 +870,7 @@ public sealed partial class ShellView : UserControl
     {
         foreach (var child in panel.Children)
         {
-            if (child is ListViewItem row) yield return row;
+            if (child is ListViewItem row && row.Content is DownloadRowVm) yield return row;
             else if (child is Panel nested)
                 foreach (var inner in RealizedIn(nested)) yield return inner;
         }
@@ -3089,61 +3082,30 @@ public sealed partial class ShellView : UserControl
     /// across a reseed, a recycle, or a container that loads after the numbers were computed.
     /// </summary>
     /// <summary>
-    /// Puts the header of the group at the top of the list into the element above it. The list keeps only rows, so the
-    /// header is not an item a scrolling row can be drawn over; the numbers still come from the same view model, and the
-    /// one control still acts on that group.
+    /// Brings the list's flat sequence in line with the groups: each group's header, then its rows, in place. A Reset
+    /// would throw away every container and snap the scroll to the top, so the sequence is edited where it stands.
     /// </summary>
-    private void ShowTopGroupHeader()
+    private void RebuildItems()
     {
-        if (_groups.Count == 0)
+        var wanted = new List<object>(_rows.Count + _groups.Count);
+        foreach (var group in _groups)
         {
-            GroupHeaderHost.Visibility = Visibility.Collapsed;
-            GroupHeaderHost.Content = null;
-            return;
+            wanted.Add(group);
+            foreach (var member in group.Members) wanted.Add(member);
         }
-        var header = _groups[0];
-        var top = TopVisibleRow();
-        if (top is not null)
-            foreach (var candidate in _groups)
-                if (candidate.Group.Members.Any(m => m.Id == top.Id)) { header = candidate; break; }
-        if (!ReferenceEquals(GroupHeaderHost.Content, header)) GroupHeaderHost.Content = header;
-        GroupHeaderHost.Visibility = header.Members.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
-    }
-
-    /// <summary>The row nearest the top of the list that is on screen: the group the header above describes.</summary>
-    private DownloadRowVm? TopVisibleRow()
-    {
-        DownloadRowVm? best = null;
-        var bestY = double.MaxValue;
-        foreach (var container in RealizedRows())
+        for (var i = _items.Count - 1; i >= 0; i--)
+            if (!wanted.Contains(_items[i])) _items.RemoveAt(i);
+        for (var i = 0; i < wanted.Count; i++)
         {
-            if (container.Content is not DownloadRowVm vm) continue;
-            var y = container.TransformToVisual(RowsList).TransformPoint(new Windows.Foundation.Point(0, 0)).Y;
-            if (y + container.ActualHeight <= 0 || y >= RowsList.ActualHeight) continue;
-            if (y < bestY) { bestY = y; best = vm; }
+            var at = _items.IndexOf(wanted[i]);
+            if (at < 0) _items.Insert(Math.Min(i, _items.Count), wanted[i]);
+            else if (at != i) _items.Move(at, i);
         }
-        return best;
     }
-
-    /// <summary>
-    /// The header above the list follows the scroll. It is recomputed once a row has moved, not on every frame: the
-    /// scroll timing step measures this list, and a header that costs a tree walk per scroll event would be paid for
-    /// in that number.
-    /// </summary>
-    private void RowsScroller_ViewChanged(object? sender, Microsoft.UI.Xaml.Controls.ScrollViewerViewChangedEventArgs e)
-    {
-        var offset = (sender as ScrollViewer)?.VerticalOffset ?? 0;
-        if (Math.Abs(offset - _headerScrollOffset) < 20) return;
-        _headerScrollOffset = offset;
-        ShowTopGroupHeader();
-    }
-
-    private double _headerScrollOffset = -1;
 
     private void PaintHeaderLines()
     {
         var panels = new List<StackPanel>();
-        CollectHeaderPanels(GroupHeaderHost, panels);
         CollectHeaderPanels(RowsList, panels);
         foreach (var panel in panels)
             if (panel.DataContext is GroupHeaderVm header)
@@ -3171,23 +3133,24 @@ public sealed partial class ShellView : UserControl
         try
         {
             var note = Path.Combine(dir, "shots-notes.txt");
-            // The header is no longer an item of the list: the band that matters is between the header above the list and
-            // the first row inside it.
-            var headerItem = GroupHeaderHost;
-            var headerFe = (FrameworkElement)GroupHeaderHost;
+            // The header is an item of the list again, at its own height: the band that matters is between the header's
+            // bottom edge and the first row's top, and both are containers of this list.
+            ListViewItem? headerItem = null;
             ListViewItem? firstRow = null;
             foreach (var item in WalkTree(RowsList))
             {
-                if (item is ListViewItem r && firstRow is null) firstRow = r;
-                if (firstRow is not null) break;
+                if (item is not ListViewItem li) continue;
+                if (li.Content is GroupHeaderVm && headerItem is null) headerItem = li;
+                if (li.Content is DownloadRowVm && firstRow is null) firstRow = li;
+                if (headerItem is not null && firstRow is not null) break;
             }
-            if (firstRow is null)
+            if (headerItem is null || firstRow is null)
             {
                 File.AppendAllText(note, "header-band[" + tag + "]: header or row not realized" + Environment.NewLine);
                 return;
             }
-            var hb = headerFe.TransformToVisual(RowsList).TransformBounds(
-                new Windows.Foundation.Rect(0, 0, headerFe.ActualWidth, headerFe.ActualHeight));
+            var hb = headerItem.TransformToVisual(RowsList).TransformBounds(
+                new Windows.Foundation.Rect(0, 0, headerItem.ActualWidth, headerItem.ActualHeight));
             _ = hb;
             var rb = firstRow.TransformToVisual(RowsList).TransformBounds(
                 new Windows.Foundation.Rect(0, 0, firstRow.ActualWidth, firstRow.ActualHeight));
@@ -3265,7 +3228,6 @@ public sealed partial class ShellView : UserControl
                     + "' members=" + header.Group.Members.Count
                     + " painted='" + header.LineText + "'" + Environment.NewLine);
             var panels = new List<StackPanel>();
-            Collect(GroupHeaderHost, panels);
             Collect(RowsList, panels);
             foreach (var panel in panels)
             {
@@ -4640,6 +4602,11 @@ public sealed partial class ShellView : UserControl
 
     private void RowsList_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        if (RowsList.SelectedItem is GroupHeaderVm)
+        {
+            RowsList.SelectedItem = null;
+            return;
+        }
         for (var i = 0; i < _rows.Count; i++)
         {
             if (RowsList.ContainerFromItem(_rows[i]) is not ListViewItem container) continue;
@@ -4945,6 +4912,17 @@ public sealed partial class ShellView : UserControl
     private void RowsList_ContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
     {
         if (args.InRecycleQueue) return;
+        // A group's header is an item of this list but it is not a row: it takes no focus, and the arrow keys and Tab
+        // walk the rows the way they did when the header was not an item at all.
+        if (args.Item is GroupHeaderVm)
+        {
+            if (args.ItemContainer is ListViewItem headerContainer)
+            {
+                headerContainer.IsTabStop = false;
+                headerContainer.IsSelected = false;
+            }
+            return;
+        }
         if (args.Item is not DownloadRowVm vm) return;
         if (args.ItemContainer is null) return;
         var container = args.ItemContainer;

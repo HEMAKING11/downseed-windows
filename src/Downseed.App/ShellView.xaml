@@ -3,6 +3,7 @@
     x:Class="Downseed.App.ShellView"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:app="using:Downseed.App"
     xmlns:core="using:Downseed.Core"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -13,6 +14,264 @@
          of the same panel as the rows, so a row that scrolls past it is drawn after it and paints over its band -
          measured on 2026-12-18: rows at -4 and 54 while the header sat at 0..83. Outside the scroller the rows are
          a different subtree, clipped below it, and cannot reach it. -->
+    <!-- The row, as a template the selector can hand to a row item. -->
+    <DataTemplate x:Key="RowTemplate" x:DataType="core:DownloadRowVm">
+                  <!-- One line, 28px, fixed columns: a queue is text, and twenty of these fit where six cards did. -->
+                  <!-- The row's own name, compiled into the template. It was a Setter in the container style, and it was
+                       not applying: the automation tree read "Downseed.Core.DownloadRowVm" on every row, which is what a
+                       name falls back to when the binding never lands. x:Bind in the template is compiled, so a rename
+                       fails the build instead of quietly turning every row into its class name. -->
+                  <Border x:Name="RowBorder" Background="Transparent" BorderThickness="0" CornerRadius="4"
+                          PointerPressed="Card_PointerPressed" PointerReleased="Card_PointerReleased" PointerCanceled="Card_PointerReleased"
+                          AutomationProperties.Name="{x:Bind RowAccessibleName, Mode=OneWay}"
+                          PointerEntered="Card_PointerEntered" PointerExited="Card_PointerExited"
+                          DoubleTapped="Card_DoubleTapped" RightTapped="Card_RightTapped">
+                  <!-- 49 = 20 + 1 + 20 of text and rule, plus 4 above and 4 below, from the token block. The line box
+                       is 20 because that is what the font draws at 15, measured on the still of 3d00bd4 where a
+                       one-line row came out at 49. -->
+                  <!-- A row is at least one line, and grows to two when it has something to say. It was a fixed 45 with
+                       the sentence allowed two lines inside an 18px band, so every failure's instruction - the part that
+                       says what to do next, and always the longest sentence on the row - was the part that got cut. -->
+                  <Grid x:Name="RowGrid" Height="Auto" MinHeight="{StaticResource Downseed.Size.Row}" Padding="{StaticResource Downseed.Size.Row.Pad}" ColumnSpacing="12" Background="Transparent">
+                    <!-- Two lines, not ten columns on one: the title gets room to breathe, and the sentence that
+                         says what the row is doing sits under it with the numbers. A one-line row had to cut
+                         "متوقف مؤقتًا" to "متوقف مؤ…", and English is longer still. -->
+                    <Grid.RowDefinitions>
+                      <!-- 24 / 20 / 6 with 8 of padding is exactly Downseed.Size.Row (58), the same sum as before and
+                           in a different order: the name, then the sentence that says what the row is doing, then the
+                           bar. The bar was the middle band, and a rule between a title and its own sentence reads as
+                           the end of the title - which is why the most important line on the row looked like a
+                           footnote under it. The band is still fixed at six in every state, so a finished row that
+                           draws no bar reserves it and the pitch never changes as downloads finish. GridLength is not
+                           a double, so these stay literal, the token is what keeps them honest, and style-check
+                           composes the floor from the tokens and refuses a row that does not match. -->
+                      <RowDefinition Height="Auto" MinHeight="24" />
+                      <RowDefinition Height="Auto" MinHeight="20" />
+                      <!-- The 4 that used to be the row's bottom padding, named: the clearance above the band. It is a
+                           row rather than padding so the line at the band's foot sits at the same y in every state. -->
+                      <RowDefinition Height="4" />
+                      <RowDefinition Height="6" />
+                    </Grid.RowDefinitions>
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="16" />
+                      <!-- One star, and it is the name's. The row used to have two stars - the name's and the size's -
+                           so the spare width was split between a title and a single number: measured on the still of
+                           2026-12-18, the size column had taken 1.4 shares and the name's column was sitting on its
+                           240px floor, which is why the bar under the name was 240 long and the numbers sat in three
+                           separate columns across 700px of empty row. The numbers are one cluster now, and the name
+                           takes everything the row has left. -->
+                      <ColumnDefinition Width="*" MinWidth="240" />
+                      <!-- The numbers, as one column of one line, each piece in its own slot: the widest set a row
+                           shows at once - rate, time left, size, quality - is 272 measured in the real font at 15, and
+                           with three 8px gaps that is 296 inside 300. The gaps are 8 rather than the grid's 12 because
+                           the numbers are one run and not four cells; 12 would have taken the block to 308 and the
+                           row's floor to 724, eight pixels from the narrowest window the app ships for. -->
+                      <ColumnDefinition x:Name="NumbersColumn" Width="300" />
+                      <!-- The percentage is the one number that has to line up from row to row, so it keeps a column
+                           of its own at the trailing edge, where a table's totals live. «باقي 83%» is the longest it
+                           holds, and it measures 60 at 15/20. -->
+                      <ColumnDefinition x:Name="PercentColumn" Width="72" />
+                      <!-- One 32px press. It was 170 wide: 138 pixels of nothing that pushed the numbers off the left
+                           edge of a narrow window. -->
+                      <ColumnDefinition x:Name="StateColumn" Width="40" />
+                    </Grid.ColumnDefinitions>
+
+                    <Border Grid.RowSpan="3" x:Name="SelectBar" Grid.Column="0" Width="2" HorizontalAlignment="Left" CornerRadius="2"
+                            Background="{StaticResource AccentRim}" Visibility="Collapsed" />
+
+                    <!-- One glyph at the head of the row says failed, paused or waiting before a word is read.
+                         Set in code with the row's words, for the same reason: it must not miss an update. -->
+                    <FontIcon Grid.RowSpan="3" x:Name="StateGlyphIcon" Grid.Column="0" FontSize="{StaticResource Downseed.Size.Icon}" HorizontalAlignment="Center"
+                              VerticalAlignment="Center" Visibility="Collapsed" />
+                    <!-- Paused is drawn, like the pause action: the font's pause is two thin bars that read as
+                         «00» at the head of the row. -->
+                    <StackPanel Grid.RowSpan="3" x:Name="PausedBars" Grid.Column="0" Orientation="Horizontal" Spacing="2"
+                                HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed">
+                      <Border Width="3" Height="12" CornerRadius="2" Background="{StaticResource TextSecondary}" />
+                      <Border Width="3" Height="12" CornerRadius="2" Background="{StaticResource TextSecondary}" />
+                    </StackPanel>
+
+                    <TextBlock Grid.Column="1" Text="{x:Bind RowTitle, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Label}" LineHeight="{StaticResource Downseed.Size.Label.Line}" FontWeight="SemiBold"
+                               MaxLines="1" TextTrimming="WordEllipsis" VerticalAlignment="Center"
+                               ToolTipService.ToolTip="{x:Bind Title, Mode=OneWay}"
+                               Foreground="{StaticResource TextPrimary}" />
+
+                    <!-- The row's one boundary: at the band's foot, the same y in every state. Drawn only where the
+                         band draws nothing (done, failed); where a fill or a track is drawn, the bar is the boundary and
+                         a line under it would be a second one. -->
+                    <Border Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="10" Height="1" VerticalAlignment="Bottom"
+                            Background="{StaticResource RowLine}"
+                            Visibility="{x:Bind ShowRowLine, Mode=OneWay, Converter={StaticResource BoolToVis}}" />
+
+                    <Grid Grid.Column="1" Grid.Row="3" Height="6" VerticalAlignment="Center"
+                          Visibility="{x:Bind ShowEmptyTrack, Mode=OneWay, Converter={StaticResource BoolToVis}}">
+                      <Border Background="{StaticResource TrackEmpty}" CornerRadius="2" />
+                    </Grid>
+
+                    <!-- The bar is what a screen reader has of a running row's progress, and its name was written and
+                         never read: ProgressAutomationName had no binding. It says the percentage the bar is drawn at,
+                         so the tree and the pixels agree. -->
+                    <Grid Grid.Column="1" Grid.Row="3" Height="6" VerticalAlignment="Center"
+                          AutomationProperties.Name="{x:Bind ProgressAutomationName, Mode=OneWay}"
+                          Visibility="{x:Bind ShowProgressBar, Mode=OneWay, Converter={StaticResource BoolToVis}}">
+                      <Border Background="{StaticResource TrackFill}" CornerRadius="2" />
+                      <Grid>
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="{x:Bind BarFraction, Mode=OneWay, Converter={StaticResource BarLength}}" />
+                          <ColumnDefinition Width="{x:Bind BarFraction, Mode=OneWay, Converter={StaticResource BarLengthRest}}" />
+                        </Grid.ColumnDefinitions>
+                        <Border Grid.Column="0" Style="{StaticResource ProgressFill}" />
+                      </Grid>
+                    </Grid>
+
+                    <!-- Waiting on the site has no length either: a row that is running with nothing received yet slides the
+                         same indeterminate bar, so a minute of waiting looks like waiting rather than like a hang. -->
+                    <Grid Grid.Column="1" Grid.Row="3" Height="6" VerticalAlignment="Center"
+                          Visibility="{x:Bind ShowWaitingBar, Mode=OneWay, Converter={StaticResource BoolToVis}}">
+                      <Border Background="{StaticResource TrackFill}" CornerRadius="2" />
+                      <!-- A bar with no length has no percent to read out. The name is the state the row is in,
+                           not a position it does not have. -->
+                      <ProgressBar IsIndeterminate="True" Height="6" BorderThickness="0" CornerRadius="2"
+                                   AutomationProperties.Name="{x:Bind SentenceText, Mode=OneWay}"
+                                   Foreground="{StaticResource AccentRim}" Background="Transparent" />
+                    </Grid>
+
+                    <!-- Verifying has no length: a 30% segment slides, so a two-minute check never looks frozen. -->
+                    <Grid Grid.Column="1" Grid.Row="3" Height="6" VerticalAlignment="Center"
+                          Visibility="{x:Bind ShowVerifyingBar, Mode=OneWay, Converter={StaticResource BoolToVis}}">
+                      <Border Background="{StaticResource TrackFill}" CornerRadius="2" />
+                      <ProgressBar IsIndeterminate="True" Height="6" BorderThickness="0" CornerRadius="2"
+                                   AutomationProperties.Name="{x:Bind SentenceText, Mode=OneWay}"
+                                   Foreground="{StaticResource AccentRim}" Background="Transparent" />
+                    </Grid>
+
+                    <!-- A failed row has no position, so the reason takes the numbers' width. Two lines, not one: the sentence
+                         is an instruction, and an instruction cut mid-word cannot be followed. -->
+                    <!-- The reason spans the numbers as well as the title: a sentence that says what happened and what to
+                         do next needs the width, and the row's height is fixed by the style system. It was given two
+                         columns and a two-line allowance inside a one-line row, so it was cut mid-word on every row that
+                         had a reason - measured 2026-12-15 at 1024, where the title column is at its floor. -->
+                    <!-- The row's one sentence: the state, and the reason only when that reason belongs to that state.
+                         One field, and the reader hears the same field character for character - there is no second
+                         string built beside it for the name. -->
+                    <TextBlock x:Name="SentenceTextBlock" Grid.Row="1" Grid.Column="1" Text="{x:Bind SentenceText, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Row.Line}"
+                               FontWeight="SemiBold" MaxLines="3" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                               AutomationProperties.Name="{x:Bind SentenceText, Mode=OneWay}"
+                               ToolTipService.ToolTip="{x:Bind SentenceText, Mode=OneWay}"
+                               Visibility="{x:Bind HasSentence, Mode=OneWay, Converter={StaticResource BoolToVis}}"
+                               Foreground="{x:Bind StatusTone, Mode=OneWay, Converter={StaticResource ToneToBrush}}" />
+
+                    <!-- The share downloaded: one number, pinned left to right so its sign cannot jump to the far side
+                         of the digits and make one row read «%83» while the next reads «62%». The column held a second
+                         metric for paused rows - the distance left, with «باقي» in front of it - and a column with two
+                         meanings is a column a person cannot read down: on the still of 2026-12-18, «62%» above
+                         «83%» said the second row was further along when its own bar was filled to 17. -->
+
+                    <StackPanel Grid.Column="3" Grid.RowSpan="3" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right"
+                                VerticalAlignment="Center">
+                      <TextBlock Text="{x:Bind PercentOrEmpty, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Row.Line}"
+                                 TextWrapping="NoWrap" FlowDirection="LeftToRight" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                 Visibility="{x:Bind HasPercent, Mode=OneWay, Converter={StaticResource BoolToVis}}"
+                                 Foreground="{StaticResource TextPrimary}" />
+                    </StackPanel>
+
+                    <!-- The live count beside the speed: a policy the person can see working, not a sentence about it. -->
+                    <!-- Row 0, not row 1: row 1 is the two-pixel rule between the two lines, so the count was being
+                         measured inside a two-pixel band and trimmed to three dots. It sits above the speed. -->
+                    <!-- The numbers, in one place, each in a slot. They were five columns spread across the row - the
+                         size on a star column of its own, the rate and the time left in two more - so on the still of
+                         2026-12-18 a row read «62% ... 2.1 GB ... 12.0 MB/s ... 1:08» with a hand's width of nothing
+                         between each pair. One line, one column, 10 between the pieces: the numbers are a sentence
+                         about the file, and a sentence is read in one place. Every piece keeps its own element because
+                         the word and the number inside «باقي 1:08» run in different directions and a joined string
+                         reorders them.
+                         A slot each, because a block that re-flows is a block that shimmers: measured in Noto Sans
+                         Arabic and Liberation at 15, the rate goes from 67 to 59 as it falls from «11.8 MB/s» to
+                         «9.4 MB/s», and the clock from 81 to 60 as «باقي 1:26:01» becomes «باقي 2:05» - 8 and 21
+                         pixels of slide for the size and the quality on every row, every second. The slots are the
+                         widest each piece really takes: 72 rate, 86 time left, 68 clock, 68 size, 46 quality, and
+                         the widest set a row shows at once is 272, which with three 8px gaps is 296 inside 300.
+                         The count of connections is not in the block any more: it was 74 of the 306 and it is not a
+                         number that moves, so it lives in the row's accessible name with the sentence that says what
+                         it means. -->
+                    <StackPanel x:Name="NumbersBlock" Grid.Column="2" Grid.RowSpan="3" Orientation="Horizontal" Spacing="8"
+                                HorizontalAlignment="Right" VerticalAlignment="Center"
+                                ToolTipService.ToolTip="{x:Bind ConnectionsTip, Mode=OneWay}">
+                      <!-- The live numbers first, the static ones after them. In a right-to-left row the first piece
+                           sits nearest the name, and the pieces nearest the name are the ones the eye lands on: on a
+                           running row that has to be the rate and the time left, not the resolution, which has not
+                           changed since the page was read. The block, the alignment and the 12 between the pieces are
+                           unchanged - only the order is. -->
+                      <TextBlock x:Name="SpeedTextBlock" Width="72" TextAlignment="Right" Text="{x:Bind SpeedText, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Row.Line}"
+                                 TextWrapping="NoWrap" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                 Visibility="{x:Bind HasSpeed, Mode=OneWay, Converter={StaticResource BoolToVis}}"
+                                 Foreground="{StaticResource TextMuted}" />
+                      <TextBlock x:Name="EtaTextBlock" Width="86" TextAlignment="Right" Text="{x:Bind EtaText, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Row.Line}"
+                                 TextWrapping="NoWrap" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                 Visibility="{x:Bind HasEta, Mode=OneWay, Converter={StaticResource BoolToVis}}"
+                                 Foreground="{StaticResource TextMuted}" />
+                      <TextBlock x:Name="DoneClockTextBlock" Width="68" TextAlignment="Right" Text="{x:Bind DoneClock, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Row.Line}"
+                                 TextWrapping="NoWrap" FlowDirection="LeftToRight" VerticalAlignment="Center"
+                                 Visibility="{x:Bind HasDoneClock, Mode=OneWay, Converter={StaticResource BoolToVis}}"
+                                 AutomationProperties.Name="{x:Bind DoneClock, Mode=OneWay}"
+                                 Foreground="{StaticResource TextMuted}" />
+                      <TextBlock x:Name="SizeTextBlock" Width="68" TextAlignment="Right" Text="{x:Bind SizeText, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Row.Line}"
+                                 TextWrapping="NoWrap" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                 Visibility="{x:Bind ShowSize, Mode=OneWay, Converter={StaticResource BoolToVis}}"
+                                 Foreground="{StaticResource TextMuted}" />
+                      <TextBlock Width="46" TextAlignment="Right" Text="{x:Bind Quality, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Row.Line}" Foreground="{StaticResource TextQuality}"
+                                 ToolTipService.ToolTip="{x:Bind QualityName, Mode=OneWay}"
+                                 AutomationProperties.Name="{x:Bind QualityName, Mode=OneWay}"
+                                 VerticalAlignment="Center" />
+                    </StackPanel>
+
+                    <!-- Nothing here but the percentage. A verifying row used to put «بيتحقق» in this cell, and the
+                         column is read as a column of numbers from the first row down - a word in it breaks the vertical
+                         comparison the column exists for. The row's sentence and its indeterminate bar say the state. -->
+
+                    <!-- A finished row's second press: the folder. Beside the open-file press, because after a download
+                         the next thing a person does is go and look at what arrived. Both sit in one stack so they are
+                         beside each other rather than on top of each other: in the same column cell they overlapped, and
+                         the still of 5677ec8 showed one glyph where there should have been two. -->
+                    <!-- The row's presses, in one stack: the primary and, on a finished row, the folder. In the same
+                         column cell as two separate children they overlapped, and the still of 5677ec8 showed one glyph
+                         where there should have been two. The stack spans the row's three bands and centres in them: it
+                         used to sit in the first band, and once the bands became Auto a 32px button in an 18px band set
+                         the height of every row. -->
+                    <StackPanel Grid.Column="4" Grid.RowSpan="3" Orientation="Horizontal" Spacing="4"
+                                VerticalAlignment="Center" HorizontalAlignment="Center">
+                    <!-- One tab stop per row, the row itself. The presses stay here for the pointer and for a reader in
+                         browse mode, and they are out of the tab order because a queue of twenty rows was twenty tab
+                         presses before the keyboard reached anything else. The keyboard reaches these two through the
+                         row's menu, and the primary one on Enter. -->
+                    <Button Style="{StaticResource RowIconButton}" Width="32" Height="32" IsTabStop="False"
+                            AutomationProperties.Name="{x:Bind PrimaryActionName, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind PrimaryActionName, Mode=OneWay}" Tag="{x:Bind PrimaryAction, Mode=OneWay}"
+                            Click="PrimaryAction_Click"
+                            Visibility="{x:Bind HasPrimaryAction, Mode=OneWay, Converter={StaticResource BoolToVis}}">
+                      <!-- The pause is two solid bars, drawn rather than taken from the icon font: that
+                           codepoint renders as two thin outlined capsules and reads as «00». -->
+                      <Grid>
+                        <FontIcon Glyph="{x:Bind PrimaryGlyph, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Icon}"
+                                  Foreground="{x:Bind PrimaryGlyphTone, Mode=OneWay, Converter={StaticResource ToneToBrush}}"
+                                  Visibility="{x:Bind IsPauseAction, Mode=OneWay, Converter={StaticResource BoolToVisCollapsed}}" />
+                        <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center"
+                                    Visibility="{x:Bind IsPauseAction, Mode=OneWay, Converter={StaticResource BoolToVis}}">
+                          <Border Width="4" Height="14" CornerRadius="2" Background="{StaticResource TextPrimary}" />
+                          <Border Width="4" Height="14" CornerRadius="2" Background="{StaticResource TextPrimary}" />
+                        </StackPanel>
+                      </Grid>
+                    </Button>
+                    <Button Style="{StaticResource RowIconButton}" Width="32" Height="32" IsTabStop="False"
+                            AutomationProperties.Name="{x:Bind SecondaryActionName, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind SecondaryActionName, Mode=OneWay}"
+                            Tag="{x:Bind SecondaryAction, Mode=OneWay}" Click="SecondaryAction_Click"
+                            Visibility="{x:Bind HasSecondaryAction, Mode=OneWay, Converter={StaticResource BoolToVis}}">
+                      <FontIcon Glyph="{x:Bind SecondaryGlyph, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Icon}"
+                                Foreground="{StaticResource TextSecondary}" />
+                    </Button>
+                    </StackPanel>
+                  </Grid>
+                  </Border>
+    </DataTemplate>
     <DataTemplate x:Key="GroupHeaderTemplate">
                       <!-- The header's own name, or the automation tree reads the view model's type name: the dump of the
                            tree showed exactly that, "Downseed.App.GroupHeaderVm", as what a screen reader would hear. -->
@@ -376,16 +635,10 @@
           </Grid>
 
           <Grid Grid.Row="2" Margin="0,16,0,0">
-            <Grid.RowDefinitions>
-              <RowDefinition Height="Auto" />
-              <RowDefinition Height="*" />
-            </Grid.RowDefinitions>
-            <!-- The header of the group at the top of the list: a sibling of the list, not a row inside it. Nothing a row
-                 does can paint over it, because the rows are clipped to the region below it. -->
-            <ContentControl x:Name="GroupHeaderHost" Grid.Row="0" HorizontalContentAlignment="Stretch"
-                            ContentTemplate="{StaticResource GroupHeaderTemplate}" Visibility="Collapsed"
-                            IsTabStop="False" />
-            <ListView Grid.Row="1" x:Name="RowsList" AutomationProperties.Name="قائمة التحميلات" SelectionMode="Single" IsItemClickEnabled="True" ItemClick="RowsList_ItemClick" KeyDown="RowsList_KeyDown" SelectionChanged="RowsList_SelectionChanged" SizeChanged="RowsList_SizeChanged" Padding="0"
+            <!-- One list of two kinds of item: a group's header and then its rows, in the list's own order. The header is
+                 a real item at its own height, so it scrolls out of view with its group and there is no sticky layer for
+                 anything to paint over or into. -->
+            <ListView x:Name="RowsList" AutomationProperties.Name="قائمة التحميلات" SelectionMode="Single" IsItemClickEnabled="True" ItemClick="RowsList_ItemClick" KeyDown="RowsList_KeyDown" SelectionChanged="RowsList_SelectionChanged" SizeChanged="RowsList_SizeChanged" Padding="0"
                       Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollMode="Disabled">
               <!-- The list's own bottom padding is not extent: the ScrollViewer applies it inside the viewport, so a
                    list scrolled to its end put the last row's numbers against the window edge with nothing under them.
@@ -418,296 +671,10 @@
               </ListView.ItemContainerStyle>
               <!-- One header per group: its title, its byte-weighted line, a 3px bar and the one control that acts on
                    the whole group. The members keep their own rows under it, with their own state words. -->
-              <ListView.GroupStyle>
-                <GroupStyle>
-                  <GroupStyle.ContainerStyle>
-                    <!-- The header item's own padding and minimum height are the theme's, and they clip a header whose
-                         last child is a 3px bar. Zero here, and the template's own spacing decides the rhythm. -->
-                    <Style TargetType="ListViewHeaderItem">
-                      <Setter Property="MinHeight" Value="0" />
-                      <Setter Property="Padding" Value="0" />
-                      <Setter Property="Margin" Value="0" />
-                      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                      <!-- The header is sticky: the rows of its group scroll underneath it. It was transparent, so the
-                           tops of a row's letters showed in the gap between the header's last line and the first row -
-                           a clipped sliver on the frame of 2026-12-18 at 1366. The header owns its band and paints it. -->
-                      <Setter Property="Background" Value="{StaticResource AppBackground}" />
-                      <!-- Above the rows, not merely before them. A grouped list draws its items in order, so a row that
-                           has scrolled up past its header is drawn after it and paints over the header's lower band -
-                           the sliver of letter tops on the frames of 2026-12-18, at 1366 and at 1024. The map of the
-                           list's containers showed rows at -4 and 54 while the header sat at 0..83. -->
-                      <Setter Property="Canvas.ZIndex" Value="1" />
-                    </Style>
-                  </GroupStyle.ContainerStyle>
-                  <GroupStyle.HeaderTemplate>
-                    <!-- The rows keep their group, and the header is drawn above the list instead. A
-                         zero-height header item is all a grouped list needs to keep the order, and it leaves
-                         nothing sticky for a scrolling row to paint over. -->
-                    <DataTemplate>
-                      <Grid Height="0" />
-                    </DataTemplate>
-                  </GroupStyle.HeaderTemplate>
-                </GroupStyle>
-              </ListView.GroupStyle>
-              <ListView.ItemTemplate>
-                <DataTemplate x:DataType="core:DownloadRowVm">
-                  <!-- One line, 28px, fixed columns: a queue is text, and twenty of these fit where six cards did. -->
-                  <!-- The row's own name, compiled into the template. It was a Setter in the container style, and it was
-                       not applying: the automation tree read "Downseed.Core.DownloadRowVm" on every row, which is what a
-                       name falls back to when the binding never lands. x:Bind in the template is compiled, so a rename
-                       fails the build instead of quietly turning every row into its class name. -->
-                  <Border x:Name="RowBorder" Background="Transparent" BorderThickness="0" CornerRadius="4"
-                          PointerPressed="Card_PointerPressed" PointerReleased="Card_PointerReleased" PointerCanceled="Card_PointerReleased"
-                          AutomationProperties.Name="{x:Bind RowAccessibleName, Mode=OneWay}"
-                          PointerEntered="Card_PointerEntered" PointerExited="Card_PointerExited"
-                          DoubleTapped="Card_DoubleTapped" RightTapped="Card_RightTapped">
-                  <!-- 49 = 20 + 1 + 20 of text and rule, plus 4 above and 4 below, from the token block. The line box
-                       is 20 because that is what the font draws at 15, measured on the still of 3d00bd4 where a
-                       one-line row came out at 49. -->
-                  <!-- A row is at least one line, and grows to two when it has something to say. It was a fixed 45 with
-                       the sentence allowed two lines inside an 18px band, so every failure's instruction - the part that
-                       says what to do next, and always the longest sentence on the row - was the part that got cut. -->
-                  <Grid x:Name="RowGrid" Height="Auto" MinHeight="{StaticResource Downseed.Size.Row}" Padding="{StaticResource Downseed.Size.Row.Pad}" ColumnSpacing="12" Background="Transparent">
-                    <!-- Two lines, not ten columns on one: the title gets room to breathe, and the sentence that
-                         says what the row is doing sits under it with the numbers. A one-line row had to cut
-                         "متوقف مؤقتًا" to "متوقف مؤ…", and English is longer still. -->
-                    <Grid.RowDefinitions>
-                      <!-- 24 / 20 / 6 with 8 of padding is exactly Downseed.Size.Row (58), the same sum as before and
-                           in a different order: the name, then the sentence that says what the row is doing, then the
-                           bar. The bar was the middle band, and a rule between a title and its own sentence reads as
-                           the end of the title - which is why the most important line on the row looked like a
-                           footnote under it. The band is still fixed at six in every state, so a finished row that
-                           draws no bar reserves it and the pitch never changes as downloads finish. GridLength is not
-                           a double, so these stay literal, the token is what keeps them honest, and style-check
-                           composes the floor from the tokens and refuses a row that does not match. -->
-                      <RowDefinition Height="Auto" MinHeight="24" />
-                      <RowDefinition Height="Auto" MinHeight="20" />
-                      <!-- The 4 that used to be the row's bottom padding, named: the clearance above the band. It is a
-                           row rather than padding so the line at the band's foot sits at the same y in every state. -->
-                      <RowDefinition Height="4" />
-                      <RowDefinition Height="6" />
-                    </Grid.RowDefinitions>
-                    <Grid.ColumnDefinitions>
-                      <ColumnDefinition Width="16" />
-                      <!-- One star, and it is the name's. The row used to have two stars - the name's and the size's -
-                           so the spare width was split between a title and a single number: measured on the still of
-                           2026-12-18, the size column had taken 1.4 shares and the name's column was sitting on its
-                           240px floor, which is why the bar under the name was 240 long and the numbers sat in three
-                           separate columns across 700px of empty row. The numbers are one cluster now, and the name
-                           takes everything the row has left. -->
-                      <ColumnDefinition Width="*" MinWidth="240" />
-                      <!-- The numbers, as one column of one line, each piece in its own slot: the widest set a row
-                           shows at once - rate, time left, size, quality - is 272 measured in the real font at 15, and
-                           with three 8px gaps that is 296 inside 300. The gaps are 8 rather than the grid's 12 because
-                           the numbers are one run and not four cells; 12 would have taken the block to 308 and the
-                           row's floor to 724, eight pixels from the narrowest window the app ships for. -->
-                      <ColumnDefinition x:Name="NumbersColumn" Width="300" />
-                      <!-- The percentage is the one number that has to line up from row to row, so it keeps a column
-                           of its own at the trailing edge, where a table's totals live. «باقي 83%» is the longest it
-                           holds, and it measures 60 at 15/20. -->
-                      <ColumnDefinition x:Name="PercentColumn" Width="72" />
-                      <!-- One 32px press. It was 170 wide: 138 pixels of nothing that pushed the numbers off the left
-                           edge of a narrow window. -->
-                      <ColumnDefinition x:Name="StateColumn" Width="40" />
-                    </Grid.ColumnDefinitions>
+              <ListView.ItemTemplateSelector>
+                <app:DownloadItemTemplateSelector Header="{StaticResource GroupHeaderTemplate}" Row="{StaticResource RowTemplate}" />
+              </ListView.ItemTemplateSelector>
 
-                    <Border Grid.RowSpan="3" x:Name="SelectBar" Grid.Column="0" Width="2" HorizontalAlignment="Left" CornerRadius="2"
-                            Background="{StaticResource AccentRim}" Visibility="Collapsed" />
-
-                    <!-- One glyph at the head of the row says failed, paused or waiting before a word is read.
-                         Set in code with the row's words, for the same reason: it must not miss an update. -->
-                    <FontIcon Grid.RowSpan="3" x:Name="StateGlyphIcon" Grid.Column="0" FontSize="{StaticResource Downseed.Size.Icon}" HorizontalAlignment="Center"
-                              VerticalAlignment="Center" Visibility="Collapsed" />
-                    <!-- Paused is drawn, like the pause action: the font's pause is two thin bars that read as
-                         «00» at the head of the row. -->
-                    <StackPanel Grid.RowSpan="3" x:Name="PausedBars" Grid.Column="0" Orientation="Horizontal" Spacing="2"
-                                HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed">
-                      <Border Width="3" Height="12" CornerRadius="2" Background="{StaticResource TextSecondary}" />
-                      <Border Width="3" Height="12" CornerRadius="2" Background="{StaticResource TextSecondary}" />
-                    </StackPanel>
-
-                    <TextBlock Grid.Column="1" Text="{x:Bind RowTitle, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Label}" LineHeight="{StaticResource Downseed.Size.Label.Line}" FontWeight="SemiBold"
-                               MaxLines="1" TextTrimming="WordEllipsis" VerticalAlignment="Center"
-                               ToolTipService.ToolTip="{x:Bind Title, Mode=OneWay}"
-                               Foreground="{StaticResource TextPrimary}" />
-
-                    <!-- The row's one boundary: at the band's foot, the same y in every state. Drawn only where the
-                         band draws nothing (done, failed); where a fill or a track is drawn, the bar is the boundary and
-                         a line under it would be a second one. -->
-                    <Border Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="10" Height="1" VerticalAlignment="Bottom"
-                            Background="{StaticResource RowLine}"
-                            Visibility="{x:Bind ShowRowLine, Mode=OneWay, Converter={StaticResource BoolToVis}}" />
-
-                    <Grid Grid.Column="1" Grid.Row="3" Height="6" VerticalAlignment="Center"
-                          Visibility="{x:Bind ShowEmptyTrack, Mode=OneWay, Converter={StaticResource BoolToVis}}">
-                      <Border Background="{StaticResource TrackEmpty}" CornerRadius="2" />
-                    </Grid>
-
-                    <!-- The bar is what a screen reader has of a running row's progress, and its name was written and
-                         never read: ProgressAutomationName had no binding. It says the percentage the bar is drawn at,
-                         so the tree and the pixels agree. -->
-                    <Grid Grid.Column="1" Grid.Row="3" Height="6" VerticalAlignment="Center"
-                          AutomationProperties.Name="{x:Bind ProgressAutomationName, Mode=OneWay}"
-                          Visibility="{x:Bind ShowProgressBar, Mode=OneWay, Converter={StaticResource BoolToVis}}">
-                      <Border Background="{StaticResource TrackFill}" CornerRadius="2" />
-                      <Grid>
-                        <Grid.ColumnDefinitions>
-                          <ColumnDefinition Width="{x:Bind BarFraction, Mode=OneWay, Converter={StaticResource BarLength}}" />
-                          <ColumnDefinition Width="{x:Bind BarFraction, Mode=OneWay, Converter={StaticResource BarLengthRest}}" />
-                        </Grid.ColumnDefinitions>
-                        <Border Grid.Column="0" Style="{StaticResource ProgressFill}" />
-                      </Grid>
-                    </Grid>
-
-                    <!-- Waiting on the site has no length either: a row that is running with nothing received yet slides the
-                         same indeterminate bar, so a minute of waiting looks like waiting rather than like a hang. -->
-                    <Grid Grid.Column="1" Grid.Row="3" Height="6" VerticalAlignment="Center"
-                          Visibility="{x:Bind ShowWaitingBar, Mode=OneWay, Converter={StaticResource BoolToVis}}">
-                      <Border Background="{StaticResource TrackFill}" CornerRadius="2" />
-                      <!-- A bar with no length has no percent to read out. The name is the state the row is in,
-                           not a position it does not have. -->
-                      <ProgressBar IsIndeterminate="True" Height="6" BorderThickness="0" CornerRadius="2"
-                                   AutomationProperties.Name="{x:Bind SentenceText, Mode=OneWay}"
-                                   Foreground="{StaticResource AccentRim}" Background="Transparent" />
-                    </Grid>
-
-                    <!-- Verifying has no length: a 30% segment slides, so a two-minute check never looks frozen. -->
-                    <Grid Grid.Column="1" Grid.Row="3" Height="6" VerticalAlignment="Center"
-                          Visibility="{x:Bind ShowVerifyingBar, Mode=OneWay, Converter={StaticResource BoolToVis}}">
-                      <Border Background="{StaticResource TrackFill}" CornerRadius="2" />
-                      <ProgressBar IsIndeterminate="True" Height="6" BorderThickness="0" CornerRadius="2"
-                                   AutomationProperties.Name="{x:Bind SentenceText, Mode=OneWay}"
-                                   Foreground="{StaticResource AccentRim}" Background="Transparent" />
-                    </Grid>
-
-                    <!-- A failed row has no position, so the reason takes the numbers' width. Two lines, not one: the sentence
-                         is an instruction, and an instruction cut mid-word cannot be followed. -->
-                    <!-- The reason spans the numbers as well as the title: a sentence that says what happened and what to
-                         do next needs the width, and the row's height is fixed by the style system. It was given two
-                         columns and a two-line allowance inside a one-line row, so it was cut mid-word on every row that
-                         had a reason - measured 2026-12-15 at 1024, where the title column is at its floor. -->
-                    <!-- The row's one sentence: the state, and the reason only when that reason belongs to that state.
-                         One field, and the reader hears the same field character for character - there is no second
-                         string built beside it for the name. -->
-                    <TextBlock x:Name="SentenceTextBlock" Grid.Row="1" Grid.Column="1" Text="{x:Bind SentenceText, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Row.Line}"
-                               FontWeight="SemiBold" MaxLines="3" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
-                               AutomationProperties.Name="{x:Bind SentenceText, Mode=OneWay}"
-                               ToolTipService.ToolTip="{x:Bind SentenceText, Mode=OneWay}"
-                               Visibility="{x:Bind HasSentence, Mode=OneWay, Converter={StaticResource BoolToVis}}"
-                               Foreground="{x:Bind StatusTone, Mode=OneWay, Converter={StaticResource ToneToBrush}}" />
-
-                    <!-- The share downloaded: one number, pinned left to right so its sign cannot jump to the far side
-                         of the digits and make one row read «%83» while the next reads «62%». The column held a second
-                         metric for paused rows - the distance left, with «باقي» in front of it - and a column with two
-                         meanings is a column a person cannot read down: on the still of 2026-12-18, «62%» above
-                         «83%» said the second row was further along when its own bar was filled to 17. -->
-
-                    <StackPanel Grid.Column="3" Grid.RowSpan="3" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right"
-                                VerticalAlignment="Center">
-                      <TextBlock Text="{x:Bind PercentOrEmpty, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Row.Line}"
-                                 TextWrapping="NoWrap" FlowDirection="LeftToRight" HorizontalAlignment="Right" VerticalAlignment="Center"
-                                 Visibility="{x:Bind HasPercent, Mode=OneWay, Converter={StaticResource BoolToVis}}"
-                                 Foreground="{StaticResource TextPrimary}" />
-                    </StackPanel>
-
-                    <!-- The live count beside the speed: a policy the person can see working, not a sentence about it. -->
-                    <!-- Row 0, not row 1: row 1 is the two-pixel rule between the two lines, so the count was being
-                         measured inside a two-pixel band and trimmed to three dots. It sits above the speed. -->
-                    <!-- The numbers, in one place, each in a slot. They were five columns spread across the row - the
-                         size on a star column of its own, the rate and the time left in two more - so on the still of
-                         2026-12-18 a row read «62% ... 2.1 GB ... 12.0 MB/s ... 1:08» with a hand's width of nothing
-                         between each pair. One line, one column, 10 between the pieces: the numbers are a sentence
-                         about the file, and a sentence is read in one place. Every piece keeps its own element because
-                         the word and the number inside «باقي 1:08» run in different directions and a joined string
-                         reorders them.
-                         A slot each, because a block that re-flows is a block that shimmers: measured in Noto Sans
-                         Arabic and Liberation at 15, the rate goes from 67 to 59 as it falls from «11.8 MB/s» to
-                         «9.4 MB/s», and the clock from 81 to 60 as «باقي 1:26:01» becomes «باقي 2:05» - 8 and 21
-                         pixels of slide for the size and the quality on every row, every second. The slots are the
-                         widest each piece really takes: 72 rate, 86 time left, 68 clock, 68 size, 46 quality, and
-                         the widest set a row shows at once is 272, which with three 8px gaps is 296 inside 300.
-                         The count of connections is not in the block any more: it was 74 of the 306 and it is not a
-                         number that moves, so it lives in the row's accessible name with the sentence that says what
-                         it means. -->
-                    <StackPanel x:Name="NumbersBlock" Grid.Column="2" Grid.RowSpan="3" Orientation="Horizontal" Spacing="8"
-                                HorizontalAlignment="Right" VerticalAlignment="Center"
-                                ToolTipService.ToolTip="{x:Bind ConnectionsTip, Mode=OneWay}">
-                      <!-- The live numbers first, the static ones after them. In a right-to-left row the first piece
-                           sits nearest the name, and the pieces nearest the name are the ones the eye lands on: on a
-                           running row that has to be the rate and the time left, not the resolution, which has not
-                           changed since the page was read. The block, the alignment and the 12 between the pieces are
-                           unchanged - only the order is. -->
-                      <TextBlock x:Name="SpeedTextBlock" Width="72" TextAlignment="Right" Text="{x:Bind SpeedText, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Row.Line}"
-                                 TextWrapping="NoWrap" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                                 Visibility="{x:Bind HasSpeed, Mode=OneWay, Converter={StaticResource BoolToVis}}"
-                                 Foreground="{StaticResource TextMuted}" />
-                      <TextBlock x:Name="EtaTextBlock" Width="86" TextAlignment="Right" Text="{x:Bind EtaText, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Row.Line}"
-                                 TextWrapping="NoWrap" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                                 Visibility="{x:Bind HasEta, Mode=OneWay, Converter={StaticResource BoolToVis}}"
-                                 Foreground="{StaticResource TextMuted}" />
-                      <TextBlock x:Name="DoneClockTextBlock" Width="68" TextAlignment="Right" Text="{x:Bind DoneClock, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Row.Line}"
-                                 TextWrapping="NoWrap" FlowDirection="LeftToRight" VerticalAlignment="Center"
-                                 Visibility="{x:Bind HasDoneClock, Mode=OneWay, Converter={StaticResource BoolToVis}}"
-                                 AutomationProperties.Name="{x:Bind DoneClock, Mode=OneWay}"
-                                 Foreground="{StaticResource TextMuted}" />
-                      <TextBlock x:Name="SizeTextBlock" Width="68" TextAlignment="Right" Text="{x:Bind SizeText, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Row.Line}"
-                                 TextWrapping="NoWrap" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                                 Visibility="{x:Bind ShowSize, Mode=OneWay, Converter={StaticResource BoolToVis}}"
-                                 Foreground="{StaticResource TextMuted}" />
-                      <TextBlock Width="46" TextAlignment="Right" Text="{x:Bind Quality, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Row.Line}" Foreground="{StaticResource TextQuality}"
-                                 ToolTipService.ToolTip="{x:Bind QualityName, Mode=OneWay}"
-                                 AutomationProperties.Name="{x:Bind QualityName, Mode=OneWay}"
-                                 VerticalAlignment="Center" />
-                    </StackPanel>
-
-                    <!-- Nothing here but the percentage. A verifying row used to put «بيتحقق» in this cell, and the
-                         column is read as a column of numbers from the first row down - a word in it breaks the vertical
-                         comparison the column exists for. The row's sentence and its indeterminate bar say the state. -->
-
-                    <!-- A finished row's second press: the folder. Beside the open-file press, because after a download
-                         the next thing a person does is go and look at what arrived. Both sit in one stack so they are
-                         beside each other rather than on top of each other: in the same column cell they overlapped, and
-                         the still of 5677ec8 showed one glyph where there should have been two. -->
-                    <!-- The row's presses, in one stack: the primary and, on a finished row, the folder. In the same
-                         column cell as two separate children they overlapped, and the still of 5677ec8 showed one glyph
-                         where there should have been two. The stack spans the row's three bands and centres in them: it
-                         used to sit in the first band, and once the bands became Auto a 32px button in an 18px band set
-                         the height of every row. -->
-                    <StackPanel Grid.Column="4" Grid.RowSpan="3" Orientation="Horizontal" Spacing="4"
-                                VerticalAlignment="Center" HorizontalAlignment="Center">
-                    <!-- One tab stop per row, the row itself. The presses stay here for the pointer and for a reader in
-                         browse mode, and they are out of the tab order because a queue of twenty rows was twenty tab
-                         presses before the keyboard reached anything else. The keyboard reaches these two through the
-                         row's menu, and the primary one on Enter. -->
-                    <Button Style="{StaticResource RowIconButton}" Width="32" Height="32" IsTabStop="False"
-                            AutomationProperties.Name="{x:Bind PrimaryActionName, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind PrimaryActionName, Mode=OneWay}" Tag="{x:Bind PrimaryAction, Mode=OneWay}"
-                            Click="PrimaryAction_Click"
-                            Visibility="{x:Bind HasPrimaryAction, Mode=OneWay, Converter={StaticResource BoolToVis}}">
-                      <!-- The pause is two solid bars, drawn rather than taken from the icon font: that
-                           codepoint renders as two thin outlined capsules and reads as «00». -->
-                      <Grid>
-                        <FontIcon Glyph="{x:Bind PrimaryGlyph, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Icon}"
-                                  Foreground="{x:Bind PrimaryGlyphTone, Mode=OneWay, Converter={StaticResource ToneToBrush}}"
-                                  Visibility="{x:Bind IsPauseAction, Mode=OneWay, Converter={StaticResource BoolToVisCollapsed}}" />
-                        <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center"
-                                    Visibility="{x:Bind IsPauseAction, Mode=OneWay, Converter={StaticResource BoolToVis}}">
-                          <Border Width="4" Height="14" CornerRadius="2" Background="{StaticResource TextPrimary}" />
-                          <Border Width="4" Height="14" CornerRadius="2" Background="{StaticResource TextPrimary}" />
-                        </StackPanel>
-                      </Grid>
-                    </Button>
-                    <Button Style="{StaticResource RowIconButton}" Width="32" Height="32" IsTabStop="False"
-                            AutomationProperties.Name="{x:Bind SecondaryActionName, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind SecondaryActionName, Mode=OneWay}"
-                            Tag="{x:Bind SecondaryAction, Mode=OneWay}" Click="SecondaryAction_Click"
-                            Visibility="{x:Bind HasSecondaryAction, Mode=OneWay, Converter={StaticResource BoolToVis}}">
-                      <FontIcon Glyph="{x:Bind SecondaryGlyph, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Icon}"
-                                Foreground="{StaticResource TextSecondary}" />
-                    </Button>
-                    </StackPanel>
-                  </Grid>
-                  </Border>
-                </DataTemplate>
-              </ListView.ItemTemplate>
             </ListView>
 
             <StackPanel x:Name="EmptyState" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="0" MaxWidth="360">
