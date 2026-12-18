@@ -239,10 +239,22 @@
             <!-- A routine action is quiet: 36 tall with radius 8, a hairline at rest and a fill on hover. The accent
                  fill is for the one control that carries state (the open switch), never for the button a person
                  presses every time. -->
-            <Button x:Name="ScanButton" AutomationProperties.Name="هات الجودات" Grid.Column="1" Height="36" MinWidth="96" CornerRadius="8"
+            <Button x:Name="ScanButton" AutomationProperties.Name="هات الجودات" Grid.Column="1" Height="36" MinWidth="96" CornerRadius="8">
+              <!-- The primary keeps its red under the pointer: the template asks for these four keys, so this control
+                   answers with the accent's own gradient one step brighter, and the pressed tone below it. -->
+              <Button.Resources>
+                <LinearGradientBrush x:Key="ButtonBackgroundPointerOver" StartPoint="0,0" EndPoint="0,1">
+                  <GradientStop Offset="0" Color="{StaticResource Downseed.Color.Accent.Hover.Value}" />
+                  <GradientStop Offset="1" Color="{StaticResource Downseed.Color.Accent.Top.Value}" />
+                </LinearGradientBrush>
+                <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="{StaticResource Downseed.Color.Accent.Pressed.Value}" />
+                <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="White" />
+                <SolidColorBrush x:Key="ButtonForegroundPressed" Color="White" />
+              </Button.Resources>
                     Background="Transparent" Foreground="{StaticResource TextPrimary}"
                     BorderBrush="{StaticResource Line}" BorderThickness="1"
                     FontSize="{StaticResource Downseed.Size.Body}" Click="ScanButton_Click" />
+            </Button>
             <!-- The chevron lists every quality with its size, so one press can carry the recommended one. -->
             <!-- The other qualities are a list of choices, so they are a combo the dialog owns rather than a
                  flyout: a popup root is outside the link bar's tree and a keyboard cannot reach into it. -->
@@ -325,7 +337,7 @@
                           <!-- The fold. A season of twelve episodes puts the film he is waiting for below the fold, and
                                nothing else on the screen can bring it back. Open by default: a header that starts closed
                                would hide work that is already running. -->
-                          <Button Grid.Column="0" Width="28" Height="28" Padding="0" CornerRadius="6"
+                          <Button Grid.Column="0" Width="32" Height="32" Padding="0" CornerRadius="6"
                                   Style="{StaticResource QuietButton}" VerticalAlignment="Center"
                                   Click="GroupCollapse_Click" AutomationProperties.Name="{Binding CollapseName}"
                                   ToolTipService.ToolTip="{Binding CollapseName}">
