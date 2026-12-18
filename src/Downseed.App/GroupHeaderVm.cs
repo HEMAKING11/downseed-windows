@@ -122,8 +122,37 @@ internal sealed class GroupHeaderVm : INotifyPropertyChanged
         ? _text.SeasonReceiptPieces(Group.Count, Group.BytesTotal)
         : _text.QueuePieces(Group.Totals);
 
-    /// <summary>The panel the template draws <see cref="LinePieces"/> into, set when the header's template loads.</summary>
-    internal Microsoft.UI.Xaml.Controls.StackPanel? LineHost { get; set; }
+    /// <summary>
+    /// Every panel currently drawing this header's line. A grouped list may hold more than one realized container for
+    /// the same header - an old one on its way out while a new one loads - and a single slot then paints the panel that
+    /// is not the one on screen, which is how a header kept a predecessor's numbers while its own view model computed
+    /// the right ones. The set is painted whole, and a panel leaves it when it unloads.
+    /// </summary>
+    private readonly System.Collections.Generic.List<Microsoft.UI.Xaml.Controls.StackPanel> _hosts = new();
+
+    internal int HostCount { get { _hosts.RemoveAll(h => h.XamlRoot is null); return _hosts.Count; } }
+
+    internal void AddHost(Microsoft.UI.Xaml.Controls.StackPanel panel)
+    {
+        if (!_hosts.Contains(panel)) _hosts.Add(panel);
+        ShellView.PaintPieces(panel, LinePieces, 15, "TextMuted");
+    }
+
+    internal void RemoveHost(Microsoft.UI.Xaml.Controls.StackPanel panel) => _hosts.Remove(panel);
+
+    /// <summary>What the panels are actually drawing, read back from the elements rather than from the numbers.</summary>
+    internal string DrawnText
+    {
+        get
+        {
+            _hosts.RemoveAll(h => h.XamlRoot is null);
+            var parts = new System.Collections.Generic.List<string>();
+            foreach (var host in _hosts)
+                foreach (var child in host.Children)
+                    if (child is Microsoft.UI.Xaml.Controls.TextBlock tb) parts.Add(tb.Text);
+            return string.Join(" | ", parts);
+        }
+    }
 
     /// <summary>
     /// What the header says in the automation tree: the series and the line under it, joined the way the rest of the
@@ -169,8 +198,8 @@ internal sealed class GroupHeaderVm : INotifyPropertyChanged
         _control = control;
         _percent = percent;
         _bar = bar;
-        if (LineHost is { } host)
-            ShellView.PaintPieces(host, LinePieces, 15, "TextMuted");
+        _hosts.RemoveAll(h => h.XamlRoot is null);
+        foreach (var host in _hosts) ShellView.PaintPieces(host, LinePieces, 15, "TextMuted");
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(LineText)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ControlText)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ProgressPercent)));

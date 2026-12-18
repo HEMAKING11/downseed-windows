@@ -1035,14 +1035,12 @@ public sealed partial class ShellView : UserControl
     private void GroupLine_Loaded(object sender, RoutedEventArgs e)
     {
         if (sender is not StackPanel panel || panel.DataContext is not GroupHeaderVm header) return;
-        header.LineHost = panel;
-        PaintPieces(panel, header.LinePieces, 15, "TextMuted");
+        header.AddHost(panel);
     }
 
     private void GroupLine_Unloaded(object sender, RoutedEventArgs e)
     {
-        if (sender is StackPanel panel && panel.DataContext is GroupHeaderVm header && ReferenceEquals(header.LineHost, panel))
-            header.LineHost = null;
+        if (sender is StackPanel panel && panel.DataContext is GroupHeaderVm header) header.RemoveHost(panel);
     }
 
     /// <summary>
@@ -3094,6 +3092,8 @@ public sealed partial class ShellView : UserControl
                     + " headerId=" + System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(header)
                     + " groupId=" + System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(header.Group)
                     + " sameAsList=" + ReferenceEquals(header.Group, _groups.FirstOrDefault(g => ReferenceEquals(g, header))?.Group)
+                    + " hosts=" + header.HostCount
+                    + " drawn='" + header.DrawnText + "'"
                     + Environment.NewLine);
             }
         }
