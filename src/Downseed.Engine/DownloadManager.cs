@@ -998,7 +998,10 @@ public sealed class DownloadManager : IDownloadEngine
             {
                 job.State = DownloadState.Paused;
                 job.UserPaused = true;
-                job.SetNote("user_pause");
+                // The worker was already gone, so nothing settled this row: the same note rule applies here, or a
+                // second press would tell a single-connection row it is coming back from where it stopped.
+                if (Resumable(job) || job.BytesDone == 0) job.SetNote("user_pause");
+                else job.SetNote("single_pause", Arabic.Say("single_pause"));
                 job.NoteWhy = "";
                 job.RetryAt = default;
                 Notify(job);
@@ -1009,7 +1012,10 @@ public sealed class DownloadManager : IDownloadEngine
         {
             job.State = DownloadState.Paused;
             job.UserPaused = true;
-                job.SetNote("user_pause");
+            // The same rule as the row that is running: a row whose server cannot continue the file keeps the bytes it
+            // has only until the next press, so the note says what the pause costs instead of promising a resume.
+            if (Resumable(job) || job.BytesDone == 0) job.SetNote("user_pause");
+            else job.SetNote("single_pause", Arabic.Say("single_pause"));
             job.NoteWhy = "";
             job.RetryAt = default;
             Notify(job);

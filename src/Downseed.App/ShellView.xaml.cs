@@ -624,6 +624,28 @@ public sealed partial class ShellView : UserControl
                 }
             }
         }
+        // A row that failed is the settle nobody tells him about: it happens while the window is behind something else,
+        // and the queue line only says «{n} وقف» to someone already looking at it. Same burst window as the finishes, so
+        // four failures in the same second are one notification and not four. Its own set of announced ids: a row that
+        // fails, is retried and then finishes must still get its finish toast.
+        if (row.State == DownloadState.Failed && _saved.Notifications && _notifiedFailed.Add(row.Id)
+            && Host is MainWindow { IsHidden: true })
+        {
+            if (_rows.FirstOrDefault(r => r.Id == row.Id) is not null)
+            {
+                if (_failedBurst.Add(new Downseed.Core.DoneItem(row.Id, 0), DateTimeOffset.UtcNow))
+                {
+                    if (_failedBurstTimer is null)
+                    {
+                        _failedBurstTimer = new DispatcherTimer { Interval = Downseed.Core.DoneBurst.Window };
+                        _failedBurstTimer.Tick += (_, _) => FlushFailedBurst();
+                    }
+                    _failedBurstTimer.Stop();
+                    _failedBurstTimer.Start();
+                }
+                _failedIds.Add(row.Id);
+            }
+        }
         if (row.State is DownloadState.Done or DownloadState.Failed or DownloadState.Canceled) QueuePaint(force: true);
         else QueuePaint();
         // Free space is a fact about the disk, and the disk changes as bytes land: painting it once at start
@@ -5604,6 +5626,11 @@ public sealed partial class ShellView : UserControl
     private int _savedNoteGen;
 
     private readonly Downseed.Core.DoneBurst _doneBurst = new();
+    /// <summary>The failures, by the same window and the same rule as the finishes: one notification for a burst.</summary>
+    private readonly Downseed.Core.DoneBurst _failedBurst = new();
+    private readonly List<string> _failedIds = new();
+    private readonly HashSet<string> _notifiedFailed = new();
+    private DispatcherTimer? _failedBurstTimer;
     /// <summary>The file the most recent finish produced, for the toast's own actions.</summary>
     private string _lastDonePath = "";
     private DispatcherTimer? _doneBurstTimer;
@@ -5636,6 +5663,30 @@ public sealed partial class ShellView : UserControl
             : items.Count <= 10 ? _text.Say("toast.done.few", ("n", n))
             : _text.Say("toast.done.many", ("n", n));
         Notifier.Show(title, _text.Say("toast.done.total", ("size", total)));
+    }
+
+    /// <summary>
+    /// A burst of failures, said once. One failure names the file and carries the row's own sentence, because "failed"
+    /// on its own makes the person open the window to find out what happened. More than one says the count in the same
+    /// words the queue line and the tray already use, so the notification and the window agree.
+    /// </summary>
+    private void FlushFailedBurst()
+    {
+        _failedBurstTimer?.Stop();
+        if (!_failedBurst.IsOpen) return;
+        _failedBurst.Take();
+        var ids = _failedIds.ToArray();
+        _failedIds.Clear();
+        var title = _text["status.failed"];
+        if (ids.Length == 1)
+        {
+            var vm = _rows.FirstOrDefault(r => r.Id == ids[0]);
+            var line = vm is null ? "" : vm.SentenceText;
+            Notifier.Show(title, line.Length > 0 ? line : title);
+            return;
+        }
+        Notifier.Show(title, string.Format(System.Globalization.CultureInfo.InvariantCulture,
+            _text["queue.failedCount"], ids.Length));
     }
 
     /// <summary>Rows already announced, so a repaint does not say the same thing twice.</summary>
