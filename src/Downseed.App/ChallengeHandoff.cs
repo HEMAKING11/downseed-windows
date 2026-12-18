@@ -85,17 +85,16 @@ internal static class ChallengeHandoff
             done.TrySetResult(answer);
         }
 
-        // A still of the window itself, taken after the page has had a moment to arrive. The main window's capture
-        // cannot see a second window, so the hand-off photographs its own content.
+        // The page, not a guess: the first still was a black rectangle with the button under it, because 1.5 seconds
+        // after Navigate the WebView in a new window had not painted yet. The event is attached before the navigation -
+        // attached afterwards it missed the arrival entirely and reported "did not arrive" on a page that had loaded.
+        var arrived = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _ = Task.Delay(15000).ContinueWith(_ => arrived.TrySetResult(false), TaskScheduler.Default);
+
         async Task ShootAsync(string path)
         {
             try
             {
-                // The page, not a guess: the first still was a black rectangle with the button under it, because 1.5
-                // seconds after Navigate the WebView in a new window had not painted yet.
-                var arrived = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-                web.CoreWebView2.NavigationCompleted += (_, e) => arrived.TrySetResult(e.IsSuccess);
-                _ = Task.Delay(12000).ContinueWith(_ => arrived.TrySetResult(false), TaskScheduler.Default);
                 var ok = await arrived.Task.ConfigureAwait(true);
                 log("challenge handoff: navigation " + (ok ? "arrived" : "did not arrive") + ", taking the still");
                 await Task.Delay(700);
@@ -131,6 +130,7 @@ internal static class ChallengeHandoff
         };
 
         window.Activate();
+        web.CoreWebView2.NavigationCompleted += (_, e) => arrived.TrySetResult(e.IsSuccess);
         if (closeAfter > TimeSpan.Zero)
         {
             // Only a fixture run gets here. The timer lives on the window's own dispatcher, so the close happens where
@@ -142,6 +142,9 @@ internal static class ChallengeHandoff
             {
                 log("challenge handoff: fixture timer fired, reading then closing");
                 try { timer.Stop(); } catch { }
+                // The still goes here, while the window is certainly still open: taken from a closed window, RenderAsync
+                // throws ArgumentException, which is exactly what the last run recorded.
+                if (stillPath.Length > 0) await ShootAsync(stillPath);
                 // Read first, close second: the Closed handler alone did not complete the wait, and a fixture run must
                 // not depend on an event that a killed process never gets to.
                 await FinishAsync();
@@ -158,7 +161,6 @@ internal static class ChallengeHandoff
             return null;
         }
         web.CoreWebView2.Navigate(url);
-        if (stillPath.Length > 0) _ = ShootAsync(stillPath);
         return await done.Task.ConfigureAwait(false);
     }
 
