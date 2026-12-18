@@ -1496,7 +1496,13 @@ jobs:
             Write-Host ("  " + ($_.Line -replace '^.*?wire ', 'wire '))
           }
           $last = (Select-String -Path $log -Pattern 'engine: (failed|gave-up)' | Select-Object -Last 1)
-            $why = if ($last) { ($last.Line -replace '^.*?engine: ', 'engine: ') } else { 'no engine line' }
+            # The detail is a sentence the engine composed, and it names the site's mirrors and page addresses. A public
+            # repository's workflow log is public output, so the sentence is not printed at all: the fields are, and the
+            # sentence goes to a file this job never uploads.
+            if ($last) {
+              Add-Content -Path (Join-Path $env:TEMP 'chain-detail.txt') -Value $last.Line
+              $why = ($last.Line -replace '^.*?engine: ', 'engine: ' -replace ' detail=.*$', ' detail=<not printed: it can name a host>')
+            } else { $why = 'no engine line' }
             $state = if ($row -and $row.Line -match 'state=(?<s>[A-Za-z]+)') { $Matches['s'] } else { 'no-row' }
             $line = if ($row) { ($row.Line -replace '^.*rows=1 \| ', '') } else { 'the live chain never reported a row' }
             # A file the server no longer has is not our failure. The engine says so with no_file / 404 / "the file is
@@ -1504,7 +1510,11 @@ jobs:
             $dead = [bool](Select-String -Path $log -Pattern 'code=no_file|the file is gone at the server' -Quiet)
             # A verification check is the site refusing us, not the app failing: the app did the right thing, which was to
             # ask once and stop. Counting it as a broken download taught the summary to call the site's answer our fault.
-            $refused = [bool](Select-String -Path $log -Pattern 'code=access_challenge' -Quiet)
+            # The engine models a family of site answers and prints the member as `code=<token>` on the gave-up line.
+            # This asked for one spelling of it - `code=access_challenge` - so every other refusal in the family was
+            # counted as the app's own failure. It reads the family now. The verdict does not move with the reason:
+            # `landed == 0` fails the step whatever the token says, because a run where nothing landed proved nothing.
+            $refused = [bool](Select-String -Path $log -Pattern 'code=(access_challenge|needs_the_person|page_unreadable|site_silent)' -Quiet)
             $diskOk = [bool]($disk -and $disk.Line -match 'fileSet=yes')
             $rows += [pscustomobject]@{ Name = $l.Name; State = $state; Dead = $dead; Refused = $refused; Disk = $diskOk; Line = $line; Why = $why }
             Write-Host ("{0}: state={1} deadAtSite={2} refusedBySite={3} disk={4} | {5}" -f $l.Name, $state, $dead, $refused, $diskOk, $why)
@@ -1531,14 +1541,26 @@ jobs:
             throw ("the live chain failed in the app, not at the site: " + (($appFailed | ForEach-Object { $_.Name + ': ' + $_.Why }) -join ' ; '))
           }
           if ($landed.Count -eq 0) {
-            # Every link dead is the site's answer, not ours: the note carries it, the build stays green, and nobody
-            # learns to ignore a red. The number is the whole value - 1 of 3 is a broken file, 3 of 3 is the site.
-            Write-Host ("NOTE: no file landed, and every link was dead at the site (HTTP 404): {0} of {1}. The app refused each one with no_file, which is the correct answer for a file the server no longer has." -f $deadAtSite.Count, $rows.Count)
+            # No file landed is a failed run whatever the reason: a chain where nothing landed proved nothing, and a
+            # run that proves nothing is not a pass. The reason lines above say why, truthfully and separately; the
+            # verdict does not move with them. A day the site refuses is a day we learned nothing, not a day we passed.
+            $names = ($rows | ForEach-Object { $_.Name + ' (' + $_.State + ')' }) -join ', '
+            throw ("the live chain landed no file: " + $names + " - " + $landed.Count + " of " + $rows.Count + " landed, " + $deadAtSite.Count + " dead at the site, " + $refusedBySite.Count + " refused by the site, " + $appFailed.Count + " failed in the app")
           } else {
             Write-Host ("the live chain landed {0} of {1} files" -f $landed.Count, $rows.Count)
           }
 
 
+
+      - name: No host name in the log this job kept
+        # The shots job checks what it uploads. A public repository's workflow log is output too, and a leak that is
+        # printed walks straight past a check that only looks at uploads - so this reads the app's own logs for the
+        # chain, before they are uploaded and before this job can be green.
+        if: always()
+        shell: bash
+        run: |
+          python3 tools/log-host-check.py shots
+          echo "host-check: nothing this job kept names a host"
 
       - name: Keep the chain's own logs
         # Each link's app log is the only place the scan, the quality list and the row are written. The step printed

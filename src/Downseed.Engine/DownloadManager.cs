@@ -3377,7 +3377,7 @@ public sealed class DownloadManager : IDownloadEngine
     /// instead of sitting in "retrying" all evening. One stop, used by a refused request and by a connection that
     /// went silent, so the two cannot drift apart in what they tell the person.
     /// </summary>
-    private void StopNoBytes(Job job, string why)
+    private void StopNoBytes(Job job, string why, string code = "")
     {
         job.State = DownloadState.Failed;
         job.NoteWhy = why;
@@ -3385,7 +3385,10 @@ public sealed class DownloadManager : IDownloadEngine
         job.UserPaused = false;
         job.AutoAt = default;
         job.RetryAt = default;
-        Diag(job, "gave-up", "three attempts with no byte: " + why);
+        // The sentence can name a host and cannot go in a public log; the code can. Until this token existed the only
+        // structured word on a gave-up line was `access_challenge`, so a classifier reading the log had one string to
+        // read and every other refusal in the same family looked like the app's own failure.
+        Diag(job, "gave-up", "three attempts with no byte: " + why + (code.Length > 0 ? " code=" + code : " code=none"));
         Notify(job);
         SaveNow(flush: true);
     }
@@ -3690,7 +3693,7 @@ public sealed class DownloadManager : IDownloadEngine
                     SaveNow(flush: true);
                     return;
                 }
-                StopNoBytes(job, why);
+                StopNoBytes(job, why, (e as EngineException)?.Code ?? "");
                 return;
             }
         }
