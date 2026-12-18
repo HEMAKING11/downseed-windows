@@ -2234,7 +2234,13 @@ public sealed class DownloadManager : IDownloadEngine
             case StopCause.User:
                 job.State = DownloadState.Paused;
                 job.UserPaused = true;
-                job.SetNote("user_pause");
+                // A row whose server cannot continue a file loses the bytes it already has the moment it is paused:
+                // the next press starts the file again from zero. «It continues from where it stopped» is then a
+                // promise the next press breaks, and the person made the decision on the strength of it. The bulk
+                // pause already refuses to touch these rows for exactly this reason (PauseRowsAsync), so the row's
+                // own pause now says the same truth instead of the opposite one.
+                if (Resumable(job) || job.BytesDone == 0) job.SetNote("user_pause");
+                else job.SetNote("single_pause", Arabic.Say("single_pause"));
                 job.NoteWhy = "";
                 job.RetryAt = default;
                 Notify(job);

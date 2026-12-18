@@ -913,6 +913,13 @@ public sealed partial class ShellView : UserControl
             : new List<QueuePiece> { new(_text.DownloadCount(total)) };
         if (_shutdownThisSession)
             pieces.Add(new QueuePiece(_text["queue.shutdownMark"]));
+        // A failure is not work left to do, so QueueMath drops it - and with it every summary that is built from those
+        // totals. With twenty rows and the window on another page, a row that stopped said nothing anywhere: the queue
+        // line, the sidebar and the tray all read as if everything was still going.
+        var failedRows = _rows.Count(r => r.Row.State == DownloadState.Failed);
+        if (failedRows > 0)
+            pieces.Add(new QueuePiece(string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                _text["queue.failedCount"], failedRows), Glue: true));
         if (_settings.SpeedLimitBytesPerSecond > 0)
         {
             // Two pieces, glued: the word, then the number with its unit as one run, so the unit cannot be pushed
@@ -2602,6 +2609,20 @@ public sealed partial class ShellView : UserControl
             CloseButtonText = _text["quality.cancel"],
             DefaultButton = ContentDialogButton.Primary,
         };
+        // The press says what it downloads, and keeps saying it when the person changes their mind: the dialog's button
+        // was one word, «حمّل», over a list of five different files, so the last thing read before the biggest press in
+        // the app named neither the quality nor the size. The one-press path already words its button this way
+        // (fast.download), so the two ways of choosing a quality now read the same.
+        void NameTheChoice()
+        {
+            if (radios.FirstOrDefault(r => r.IsChecked == true)?.Tag is not QualityLink link) return;
+            var size = link.SizeBytes > 0 ? Fmt.Size(link.SizeBytes, _text.Language) : "";
+            dialog.PrimaryButtonText = size.Length > 0 && link.Quality.Length > 0
+                ? string.Format(_text["fast.download"], link.Quality, size)
+                : _text["quality.download"];
+        }
+        foreach (var radio in radios) radio.Checked += (_, _) => NameTheChoice();
+        NameTheChoice();
 
         StyleDialog(dialog);
 
@@ -4989,8 +5010,15 @@ public sealed partial class ShellView : UserControl
         get
         {
             var totals = QueueMath.Of(_rows.Select(r => r.Row));
-            if (!totals.HasWork) return _text["tray.state.idle"];
-            return string.Join(" · ", _text.QueuePieces(totals).Select(p => p.Text));
+            var pieces = totals.HasWork ? _text.QueuePieces(totals).ToList() : new List<QueuePiece>();
+            // A queue whose only news is a failure is not idle, and the tray is the one place a person looks while the
+            // window is shut. Same piece as the page's line, from the same count.
+            var failedRows = _rows.Count(r => r.Row.State == DownloadState.Failed);
+            if (failedRows > 0)
+                pieces.Add(new QueuePiece(string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                    _text["queue.failedCount"], failedRows), Glue: true));
+            if (pieces.Count == 0) return _text["tray.state.idle"];
+            return string.Join(" · ", pieces.Select(p => p.Text));
         }
     }
 

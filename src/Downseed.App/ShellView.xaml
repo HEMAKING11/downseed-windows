@@ -157,11 +157,11 @@
               <!-- The whole queue's three commands, quiet text beside the title: they are about every row at once,
                    so they belong to the list rather than to any one row's menu. -->
               <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
-                <Button x:Name="BulkPauseAll" Background="Transparent" BorderThickness="0" Padding="0" MinHeight="28" FontSize="{StaticResource Downseed.Size.Label}"
+                <Button x:Name="BulkPauseAll" Background="Transparent" BorderThickness="0" Padding="12,0" MinHeight="32" FontSize="{StaticResource Downseed.Size.Label}"
                         Foreground="{StaticResource TextMuted}" Click="BulkPauseAll_Click" AutomationProperties.Name="إيقاف الكل" />
-                <Button x:Name="BulkResumeAll" Background="Transparent" BorderThickness="0" Padding="0" MinHeight="28" FontSize="{StaticResource Downseed.Size.Label}"
+                <Button x:Name="BulkResumeAll" Background="Transparent" BorderThickness="0" Padding="12,0" MinHeight="32" FontSize="{StaticResource Downseed.Size.Label}"
                         Foreground="{StaticResource TextMuted}" Click="BulkResumeAll_Click" AutomationProperties.Name="استئناف الكل" />
-                <Button x:Name="BulkClearFinished" Background="Transparent" BorderThickness="0" Padding="0" MinHeight="28" FontSize="{StaticResource Downseed.Size.Label}"
+                <Button x:Name="BulkClearFinished" Background="Transparent" BorderThickness="0" Padding="12,0" MinHeight="32" FontSize="{StaticResource Downseed.Size.Label}"
                         Foreground="{StaticResource TextMuted}" Click="BulkClearFinished_Click" AutomationProperties.Name="مسح المنتهية" />
               </StackPanel>
             </Grid>

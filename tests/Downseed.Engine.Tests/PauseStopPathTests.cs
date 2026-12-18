@@ -163,7 +163,11 @@ public sealed class PauseStopPathTests
         await manager.PauseAsync(row.Id);
         var paused = await WaitFor(manager, row.Id, r => r.State != DownloadState.Pausing, 30);
         Assert.Equal(DownloadState.Paused, paused.State);
-        Assert.Equal("user_pause", paused.ReasonCode);
+        // The server cannot continue this file, so the bytes on the disk are worth nothing to the next press: the row
+        // says what the pause costs instead of promising a resume from where it stopped. Paused, resumable and not a
+        // failure all still hold - only the sentence changed.
+        Assert.Equal("single_pause", paused.ReasonCode);
+        Assert.True(paused.CanResume);
         Assert.NotEqual(DownloadState.Failed, paused.State);
     }
 }
