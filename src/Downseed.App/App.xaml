@@ -57,6 +57,12 @@
            draws its letters unjoined and in the wrong order - the mobile lane rendered both to prove it. The brand face
            stays for the Latin and the digits, which is where the brand lives on this screen anyway. -->
       <FontFamily x:Key="AppText">ms-appx:///Assets/Fonts/#Noto Sans Arabic</FontFamily>
+      <!-- The icons, named instead of assumed. FontIcon's family is not inherited and is not the text family: it comes
+           from whichever symbol font the machine resolves, Fluent Icons on Windows 11 and MDL2 on Windows 10 and on the
+           server image the runner uses. A glyph missing from the resolved font draws as an empty box, and a button whose
+           only content is that glyph draws as nothing at all - the fault that made the challenge press look broken.
+           Naming both families, in that order, keeps every glyph on every one of them. -->
+      <FontFamily x:Key="IconFont">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
       <FontFamily x:Key="AppTextBold">ms-appx:///Assets/Fonts/NotoSansArabic-SemiBold.ttf#Noto Sans Arabic</FontFamily>
       <!-- A Grid has no FontFamily of its own, so the family is set where text actually is: an implicit style for every
            TextBlock, and the family on each button style. One resource decides both. -->

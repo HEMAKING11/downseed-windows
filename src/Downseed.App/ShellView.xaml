@@ -59,25 +59,25 @@
           <StackPanel Grid.Row="1" Spacing="2">
             <Button x:Name="NavHome" Style="{StaticResource NavButton}" Click="NavHome_Click" AutomationProperties.Name="الرئيسية" Height="{StaticResource Downseed.Size.Nav}">
               <StackPanel Orientation="Horizontal" Spacing="8">
-                <FontIcon Glyph="&#xE80F;" FontSize="{StaticResource Downseed.Size.Icon}" />
+                <FontIcon FontFamily="{StaticResource IconFont}" Glyph="&#xE80F;" FontSize="{StaticResource Downseed.Size.Icon}" />
                 <TextBlock x:Name="NavHomeText" FontSize="{StaticResource Downseed.Size.Label}" VerticalAlignment="Center" />
               </StackPanel>
             </Button>
             <Button x:Name="NavFilms" Style="{StaticResource NavButton}" Click="NavFilms_Click" AutomationProperties.Name="أفلام" Height="{StaticResource Downseed.Size.Nav}">
               <StackPanel Orientation="Horizontal" Spacing="8">
-                <FontIcon Glyph="&#xE8B2;" FontSize="{StaticResource Downseed.Size.Icon}" />
+                <FontIcon FontFamily="{StaticResource IconFont}" Glyph="&#xE8B2;" FontSize="{StaticResource Downseed.Size.Icon}" />
                 <TextBlock x:Name="NavFilmsText" FontSize="{StaticResource Downseed.Size.Label}" VerticalAlignment="Center" />
               </StackPanel>
             </Button>
             <Button x:Name="NavSeries" Style="{StaticResource NavButton}" Click="NavSeries_Click" AutomationProperties.Name="مسلسلات" Height="{StaticResource Downseed.Size.Nav}">
               <StackPanel Orientation="Horizontal" Spacing="8">
-                <FontIcon Glyph="&#xE7F4;" FontSize="{StaticResource Downseed.Size.Icon}" />
+                <FontIcon FontFamily="{StaticResource IconFont}" Glyph="&#xE7F4;" FontSize="{StaticResource Downseed.Size.Icon}" />
                 <TextBlock x:Name="NavSeriesText" FontSize="{StaticResource Downseed.Size.Label}" VerticalAlignment="Center" />
               </StackPanel>
             </Button>
             <Button x:Name="NavCategories" Style="{StaticResource NavButton}" Click="NavCategories_Click" AutomationProperties.Name="الأقسام" Height="{StaticResource Downseed.Size.Nav}">
               <StackPanel Orientation="Horizontal" Spacing="8">
-                <FontIcon Glyph="&#xE71D;" FontSize="{StaticResource Downseed.Size.Icon}" />
+                <FontIcon FontFamily="{StaticResource IconFont}" Glyph="&#xE71D;" FontSize="{StaticResource Downseed.Size.Icon}" />
                 <TextBlock x:Name="NavCategoriesText" FontSize="{StaticResource Downseed.Size.Label}" VerticalAlignment="Center" />
               </StackPanel>
             </Button>
@@ -87,7 +87,7 @@
 
             <Button x:Name="NavDownloads" Style="{StaticResource NavButton}" Click="NavDownloads_Click" AutomationProperties.Name="التحميلات" Height="{StaticResource Downseed.Size.Nav}">
               <StackPanel Orientation="Horizontal" Spacing="8">
-                <FontIcon Glyph="&#xE896;" FontSize="{StaticResource Downseed.Size.Icon}" />
+                <FontIcon FontFamily="{StaticResource IconFont}" Glyph="&#xE896;" FontSize="{StaticResource Downseed.Size.Icon}" />
                 <TextBlock x:Name="NavDownloadsText" FontSize="{StaticResource Downseed.Size.Label}" VerticalAlignment="Center" />
                 <!-- A count and a dot, not a colour: how many are waiting, and whether one is moving now.
                      They sit in the label's own line: an overlaid badge had no width to land in inside a 212 item. -->
@@ -99,7 +99,7 @@
             </Button>
             <Button x:Name="NavLibrary" Style="{StaticResource NavButton}" Click="NavFiles_Click" AutomationProperties.Name="المكتبة" Height="{StaticResource Downseed.Size.Nav}">
               <StackPanel Orientation="Horizontal" Spacing="8">
-                <FontIcon Glyph="&#xE8F1;" FontSize="{StaticResource Downseed.Size.Icon}" />
+                <FontIcon FontFamily="{StaticResource IconFont}" Glyph="&#xE8F1;" FontSize="{StaticResource Downseed.Size.Icon}" />
                 <TextBlock x:Name="NavLibraryText" FontSize="{StaticResource Downseed.Size.Label}" VerticalAlignment="Center" />
               </StackPanel>
             </Button>
@@ -108,7 +108,7 @@
           <StackPanel Grid.Row="3" Spacing="2" Margin="4,0">
             <Button x:Name="NavSettings" Style="{StaticResource NavButton}" Click="NavSettings_Click" AutomationProperties.Name="الإعدادات" Height="{StaticResource Downseed.Size.Nav}">
               <StackPanel Orientation="Horizontal" Spacing="8">
-                <FontIcon Glyph="&#xE713;" FontSize="{StaticResource Downseed.Size.Icon}" />
+                <FontIcon FontFamily="{StaticResource IconFont}" Glyph="&#xE713;" FontSize="{StaticResource Downseed.Size.Icon}" />
                 <TextBlock x:Name="NavSettingsText" FontSize="{StaticResource Downseed.Size.Label}" VerticalAlignment="Center" />
               </StackPanel>
             </Button>
@@ -149,7 +149,7 @@
                 <ColumnDefinition Width="Auto" />
               </Grid.ColumnDefinitions>
               <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
-                <TextBlock x:Name="DownloadsTitle" FontSize="{StaticResource Downseed.Size.Title}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center" />
+                <TextBlock x:Name="DownloadsTitle" AutomationProperties.HeadingLevel="Level1" FontSize="{StaticResource Downseed.Size.Title}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center" />
                 <!-- The queue line is drawn as pieces, not as one string: a size is a number and a Latin unit, and
                      in one Arabic string the paragraph pushes the unit past the number. See QueuePieces. -->
                 <StackPanel x:Name="PageSummaryRow" Orientation="Horizontal" VerticalAlignment="Center" />
@@ -169,7 +169,7 @@
             <Button x:Name="FolderLine" Background="Transparent" BorderThickness="0" Padding="0" HorizontalAlignment="Right" Tag="folderline"
                     AutomationProperties.Name="افتح مجلد التحميل" Click="FolderLine_Click">
               <StackPanel Orientation="Horizontal" Spacing="4">
-                <FontIcon Glyph="&#xE8B7;" FontSize="{StaticResource Downseed.Size.Icon}" Foreground="{StaticResource TextMuted}" />
+                <FontIcon FontFamily="{StaticResource IconFont}" Glyph="&#xE8B7;" FontSize="{StaticResource Downseed.Size.Icon}" Foreground="{StaticResource TextMuted}" />
                 <TextBlock x:Name="FolderLineText" FontSize="{StaticResource Downseed.Size.Body}" Foreground="{StaticResource TextMuted}" TextTrimming="CharacterEllipsis" MaxWidth="520" FlowDirection="LeftToRight" />
               </StackPanel>
             </Button>
@@ -323,9 +323,9 @@
                                   Style="{StaticResource QuietButton}" VerticalAlignment="Center"
                                   Click="GroupCollapse_Click" AutomationProperties.Name="{Binding CollapseName}"
                                   ToolTipService.ToolTip="{Binding CollapseName}">
-                            <FontIcon Glyph="{Binding ChevronGlyph}" FontSize="{StaticResource Downseed.Size.Icon}" />
+                            <FontIcon FontFamily="{StaticResource IconFont}" Glyph="{Binding ChevronGlyph}" FontSize="{StaticResource Downseed.Size.Icon}" />
                           </Button>
-                          <TextBlock Grid.Column="1" Grid.Row="0" Text="{Binding Title}" VerticalAlignment="Center"
+                          <TextBlock Grid.Column="1" Grid.Row="0" Text="{Binding Title}" AutomationProperties.HeadingLevel="Level2" VerticalAlignment="Center"
                                      FontSize="{StaticResource Downseed.Size.Body}" LineHeight="18" FontWeight="SemiBold"
                                      Foreground="{StaticResource TextPrimary}" TextTrimming="CharacterEllipsis" />
                           <!-- The numbers get a row of their own, across the full width: a line of pieces that has to
@@ -427,7 +427,7 @@
 
                     <!-- One glyph at the head of the row says failed, paused or waiting before a word is read.
                          Set in code with the row's words, for the same reason: it must not miss an update. -->
-                    <FontIcon Grid.RowSpan="2" x:Name="StateGlyphIcon" Grid.Column="0" FontSize="{StaticResource Downseed.Size.Icon}" HorizontalAlignment="Center"
+                    <FontIcon FontFamily="{StaticResource IconFont}" Grid.RowSpan="2" x:Name="StateGlyphIcon" Grid.Column="0" FontSize="{StaticResource Downseed.Size.Icon}" HorizontalAlignment="Center"
                               VerticalAlignment="Center" Visibility="Collapsed" />
                     <!-- Paused is drawn, like the pause action: the font's pause is two thin bars that read as
                          «00» at the head of the row. -->
@@ -579,7 +579,7 @@
                       <!-- The pause is two solid bars, drawn rather than taken from the icon font: that
                            codepoint renders as two thin outlined capsules and reads as «00». -->
                       <Grid>
-                        <FontIcon Glyph="{x:Bind PrimaryGlyph, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Icon}"
+                        <FontIcon FontFamily="{StaticResource IconFont}" Glyph="{x:Bind PrimaryGlyph, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Icon}"
                                   Foreground="{x:Bind PrimaryGlyphTone, Mode=OneWay, Converter={StaticResource ToneToBrush}}"
                                   Visibility="{x:Bind IsPauseAction, Mode=OneWay, Converter={StaticResource BoolToVisCollapsed}}" />
                         <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center"
@@ -593,7 +593,7 @@
                             AutomationProperties.Name="{x:Bind SecondaryActionName, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind SecondaryActionName, Mode=OneWay}"
                             Tag="{x:Bind SecondaryAction, Mode=OneWay}" Click="SecondaryAction_Click"
                             Visibility="{x:Bind HasSecondaryAction, Mode=OneWay, Converter={StaticResource BoolToVis}}">
-                      <FontIcon Glyph="{x:Bind SecondaryGlyph, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Icon}"
+                      <FontIcon FontFamily="{StaticResource IconFont}" Glyph="{x:Bind SecondaryGlyph, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Icon}"
                                 Foreground="{StaticResource TextSecondary}" />
                     </Button>
                     </StackPanel>
@@ -608,7 +608,7 @@
               <Image x:Name="EmptyMark" Source="ms-appx:///Assets/mark-96.png" Width="72" Height="72" Stretch="Uniform" HorizontalAlignment="Center" Margin="0,0,0,8" AutomationProperties.AccessibilityView="Raw" />
               <!-- The anatomy of section 18.3: title 17/24 at 600, sentence 15/20 at 400 in 320, press 36 tall 16 under
                    it. The screen had a mark and a title and nothing else, which section 17.2 D2-12 decided against. -->
-              <TextBlock x:Name="EmptyTitle" FontSize="{StaticResource Downseed.Size.Label}" LineHeight="{StaticResource Downseed.Size.Label.Line}" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}" HorizontalAlignment="Center" TextAlignment="Center" />
+              <TextBlock x:Name="EmptyTitle" AutomationProperties.HeadingLevel="Level2" FontSize="{StaticResource Downseed.Size.Label}" LineHeight="{StaticResource Downseed.Size.Label.Line}" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}" HorizontalAlignment="Center" TextAlignment="Center" />
               <TextBlock x:Name="EmptyBody" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" Foreground="{StaticResource TextMuted}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="320" Margin="0,4,0,0" />
               <Button x:Name="EmptyPress" Style="{StaticResource QuietButton}" Height="36" HorizontalAlignment="Center" Margin="0,16,0,0" Click="EmptyPress_Click" />
             </StackPanel>
@@ -622,7 +622,7 @@
             <RowDefinition Height="*" />
           </Grid.RowDefinitions>
 
-          <TextBlock x:Name="FilesTitle" FontSize="{StaticResource Downseed.Size.Title}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" Margin="0,0,0,12" />
+          <TextBlock x:Name="FilesTitle" AutomationProperties.HeadingLevel="Level1" FontSize="{StaticResource Downseed.Size.Title}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" Margin="0,0,0,12" />
 
           <Grid Grid.Row="1">
             <StackPanel x:Name="FilesEmpty" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="8">
@@ -673,7 +673,7 @@
                       <Button Grid.Column="3" Style="{StaticResource RowIconButton}" Width="32" Height="30" VerticalAlignment="Center" Margin="16,0,0,0"
                               Tag="{x:Bind Path}" Click="FileRow_Open_Click"
                               AutomationProperties.Name="{x:Bind OpenActionName}" ToolTipService.ToolTip="{x:Bind OpenActionName}">
-                        <FontIcon Glyph="&#xE8E5;" FontSize="{StaticResource Downseed.Size.Icon}" />
+                        <FontIcon FontFamily="{StaticResource IconFont}" Glyph="&#xE8E5;" FontSize="{StaticResource Downseed.Size.Icon}" />
                       </Button>
                     </Grid>
                     </Grid>
@@ -731,7 +731,7 @@
                 <Grid>
                   <Rectangle Style="{StaticResource InnerTopHighlightRect}" />
                   <StackPanel Margin="16,8,16,8">
-                    <TextBlock x:Name="SettingsDownloadCardTitle" FontSize="{StaticResource Downseed.Size.Label}" LineHeight="{StaticResource Downseed.Size.Label.Line}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" Margin="0,8,0,4" />
+                    <TextBlock x:Name="SettingsDownloadCardTitle" AutomationProperties.HeadingLevel="Level2" FontSize="{StaticResource Downseed.Size.Label}" LineHeight="{StaticResource Downseed.Size.Label.Line}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" Margin="0,8,0,4" />
 
                     <Grid MinHeight="88" ColumnSpacing="24" Padding="0,4,0,4">
                       <Grid.ColumnDefinitions>
@@ -849,7 +849,7 @@
                 <Grid>
                   <Rectangle Style="{StaticResource InnerTopHighlightRect}" />
                   <StackPanel Margin="16,8,16,8">
-                    <TextBlock x:Name="SettingsAppCardTitle" FontSize="{StaticResource Downseed.Size.Label}" LineHeight="{StaticResource Downseed.Size.Label.Line}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" Margin="0,8,0,4" />
+                    <TextBlock x:Name="SettingsAppCardTitle" AutomationProperties.HeadingLevel="Level2" FontSize="{StaticResource Downseed.Size.Label}" LineHeight="{StaticResource Downseed.Size.Label.Line}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" Margin="0,8,0,4" />
 
                     <Grid MinHeight="52" ColumnSpacing="24" Padding="0,4,0,4">
                       <Grid.ColumnDefinitions>
@@ -907,7 +907,7 @@
                 <Grid>
                   <Rectangle Style="{StaticResource InnerTopHighlightRect}" />
                   <StackPanel Margin="16,8,16,8">
-                    <TextBlock x:Name="SettingsAdvancedCardTitle" FontSize="{StaticResource Downseed.Size.Label}" LineHeight="{StaticResource Downseed.Size.Label.Line}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" Margin="0,8,0,4" />
+                    <TextBlock x:Name="SettingsAdvancedCardTitle" AutomationProperties.HeadingLevel="Level2" FontSize="{StaticResource Downseed.Size.Label}" LineHeight="{StaticResource Downseed.Size.Label.Line}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" Margin="0,8,0,4" />
 
                     <Grid MinHeight="52" ColumnSpacing="24" Padding="0,4,0,4">
                       <Grid.ColumnDefinitions>
