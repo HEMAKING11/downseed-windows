@@ -13,7 +13,9 @@ from gate_paths import CATALOGUE
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 XAML = os.path.join(ROOT, "src", "Downseed.App")
-SIZES = {24, 20, 17, 16, 15}
+# The scale gained one rank at the bottom: a number (size, speed, ETA) is 12 and sits under a 15px name, which is what
+# gives a queue row a hierarchy instead of ten cells at one size. 12 is a token (Downseed.Size.Number), not a literal.
+SIZES = {24, 20, 17, 16, 15, 12}
 # The spacing scale the design system approves. 6 joined it with the two-line row: 18 + 2 + 16 of text inside a 48px
 # row is 6 above and 6 below, and a 4 would have made the row 44.
 SPACING = {0, 2, 4, 6, 8, 12, 16, 24, 32}
@@ -185,8 +187,8 @@ def check_accent():
 # A row was a fixed 45 with the sentence allowed two lines inside an 18px band, so every failure's instruction - the part
 # that says what to do next, and always the longest sentence on the row - was the part that got cut. The row grows to two
 # lines now, and no further: Height is Auto and the token is its MinHeight. A row with no floor would collapse on a state
-# with no sentence, which is why the token is still required and still 45.
-ROW_FLOOR = 49
+# with no sentence, which is why the token is still required and still composed from the anatomy.
+ROW_FLOOR = 58
 
 
 def check_row_pitch():
@@ -209,17 +211,27 @@ def check_row_pitch():
     # The floor is composed from the tokens, not compared to a number written in a design note: a line box token of 20
     # and the 1px rule plus the row's own padding is what a one-line row is, and a token changed without the floor
     # following it fails here rather than on a still.
+    # The anatomy, from the tokens: the name's own line box (17/24), the 6px band the bar rides in, the numbers' own
+    # line box (12/20), and the row's padding. The band is not decoration and it is not a rule: it is the only thing
+    # separating one row's numbers from the next row's name, so it is counted here and it has to exist in every state.
     app_text = open(os.path.join(XAML, "App.xaml"), encoding="utf-8").read()
-    line = TOKENS.get("{StaticResource Downseed.Size.Row.Line}")
+    name_line = TOKENS.get("{StaticResource Downseed.Size.Label.Line}")
+    number_line = TOKENS.get("{StaticResource Downseed.Size.Number.Line}")
+    # The band is read from the row grid's own rows, not from the first RowDefinition in the file: a document that
+    # matched anywhere would have counted the nav row's 32 as the band and passed a row 26px too tall.
+    grid = text[text.index('x:Name="RowGrid"'):] if 'x:Name="RowGrid"' in text else ""
+    grid = grid[:grid.index('</Grid.RowDefinitions>')] if '</Grid.RowDefinitions>' in grid else grid
+    band = re.search(r'<RowDefinition Height="(\d+)" />', grid)
     pad = re.search(r'<Thickness x:Key="Downseed\.Size\.Row\.Pad">(\d+),(\d+)</Thickness>', app_text)
-    if line is None or pad is None:
-        fail(2, "App.xaml", "the row's line box or padding token is missing, so its height cannot be composed")
+    if name_line is None or number_line is None or band is None or pad is None:
+        fail(2, "App.xaml", "the row's name line, numbers line, band or padding is missing, so its height cannot be composed")
         return
     vertical = 2 * int(pad.group(2))
-    composed = 2 * int(line) + 1 + vertical
+    composed = int(name_line) + int(band.group(1)) + int(number_line) + vertical
     if value != composed:
         fail(2, "ShellView.xaml", f"the row grid's floor is {value}px and its tokens compose to {composed}"
-                                  f" (2 x line {int(line)} + 1 rule + {vertical} of padding)")
+                                  f" (name line {int(name_line)} + band {int(band.group(1))} + numbers line "
+                                  f"{int(number_line)} + {vertical} of padding)")
         return
     # The second press's width is a token too, and the code has to read it by name: a value that exists only as a
     # literal in a cell is a value no gate can see, which is how the row's height drifted from 45 to 49 unnoticed.

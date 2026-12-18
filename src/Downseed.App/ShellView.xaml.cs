@@ -4194,12 +4194,35 @@ public sealed partial class ShellView : UserControl
 
     private void Card_PointerEntered(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e)
     {
-        if (sender is Border row) row.Background = (Brush)Application.Current.Resources["RowHover"];
+        if (sender is not Border row) return;
+        _hoveredRow = row;
+        row.Background = (Brush)Application.Current.Resources["RowHover"];
+    }
+
+    private Border? _hoveredRow;
+
+    private void Card_PointerPressed(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e)
+    {
+        if (sender is Border row) row.Background = (Brush)Application.Current.Resources["RowPressed"];
+    }
+
+    /// <summary>
+    /// The press ends: back to the hover tone while the pointer is still on the row, and to nothing when it has left.
+    /// Released and Canceled share this, so a press that is dragged away does not leave a row lit.
+    /// </summary>
+    private void Card_PointerReleased(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e)
+    {
+        if (sender is not Border row) return;
+        row.Background = ReferenceEquals(_hoveredRow, row)
+            ? (Brush)Application.Current.Resources["RowHover"]
+            : new SolidColorBrush(Microsoft.UI.Colors.Transparent);
     }
 
     private void Card_PointerExited(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e)
     {
-        if (sender is Border row) row.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        if (sender is not Border row) return;
+        if (ReferenceEquals(_hoveredRow, row)) _hoveredRow = null;
+        row.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
     }
 
     // ---- row layout: what gives way first as the window narrows ------------------------------------
@@ -4316,6 +4339,9 @@ public sealed partial class ShellView : UserControl
                     ? new GridLength(value, GridUnitType.Star)
                     : new GridLength(value);
             }
+            // The bar left this column for the name's own column, so the column it used to occupy is always empty: a
+            // narrow window must not reopen a gap where a bar used to be.
+            if (grid.ColumnDefinitions.Count > 4) grid.ColumnDefinitions[4].Width = new GridLength(0);
         }
     }
 
@@ -4386,6 +4412,23 @@ public sealed partial class ShellView : UserControl
 
     private void RowsList_KeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
     {
+        // The row's whole command set is one key away. Shift+F10 is what Windows means by "this item's menu" and the
+        // Menu key is the same request without a modifier; with the presses out of the tab order this is the only route
+        // a keyboard has to them, so it cannot be the one that is missing.
+        var shift = Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(Windows.System.VirtualKey.Shift);
+        var wantsMenu = e.Key == Windows.System.VirtualKey.Application
+                        || (e.Key == Windows.System.VirtualKey.F10 && (shift & Windows.UI.Core.CoreVirtualKeyStates.Down) != 0);
+        if (wantsMenu)
+        {
+            if (RowsList.SelectedItem is DownloadRowVm menuRow
+                && RowsList.ContainerFromItem(menuRow) is FrameworkElement anchor)
+            {
+                ShowRowMenu(menuRow, anchor);
+                e.Handled = true;
+            }
+            return;
+        }
+
         // Enter is the row's own press. The row is the only thing in it a keyboard can reach now - its two buttons are
         // out of the tab order - so Enter does what the primary button does, and a finished file still opens.
         if (e.Key != Windows.System.VirtualKey.Enter) return;
