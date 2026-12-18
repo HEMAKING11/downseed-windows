@@ -391,8 +391,15 @@ public sealed partial class MainWindow : Window
     /// <summary>Called from the shell's queue tick: the panel repaints from the same totals the window just used.</summary>
     public void MiniChanged()
     {
+        // The queue's own tick owns the panel while a person is using it, and that is right - it is how the panel and the
+        // window never disagree. A probe paints a fixture, and the tick overwrote it with the real (empty) queue between
+        // the paint and the capture, which is why a running fixture photographed as the idle state.
+        if (_miniProbeRunning) return;
         if (_mini is { Visible: true }) _mini.Paint(Shell.Mini);
     }
+
+    /// <summary>True while the probe owns the panel's content: the queue tick must not paint over the fixture.</summary>
+    private bool _miniProbeRunning;
 
     /// <summary>The usable rectangle of the display the pointer is on, so the panel is never placed under the taskbar.</summary>
     private static RectInt32 WorkAreaAt(int x, int y)
@@ -439,6 +446,7 @@ public sealed partial class MainWindow : Window
         // Held open for the whole probe: without it the panel hides itself the moment the runner takes the focus away,
         // and a hidden panel paints its idle state - which is how two stills of two different states came out identical.
         _mini.HoldOpenForProbe = true;
+        _miniProbeRunning = true;
         _mini.Paint(Downseed.Core.MiniSummary.Of(running, paused: 0, text));
         var (x, y) = Native.CursorPoint();
         _mini.ShowAt(x, y, WorkAreaAt(x, y));
@@ -456,7 +464,7 @@ public sealed partial class MainWindow : Window
         _mini.Paint(Downseed.Core.MiniSummary.Of(idle, paused: 0, text));
         await Task.Delay(400);
         await WriteStillAsync(_mini.Root, System.IO.Path.Combine(dir, "mini-idle.png"));
-        Diag.Log("mini probe: two stills in " + dir + " at " + MiniPanel.PanelWidth + "x" + MiniPanel.PanelHeight);
+        Diag.Log("mini probe: three stills in " + dir + " at " + MiniPanel.PanelWidth + "x" + MiniPanel.PanelHeight);
 
         _mini.Hide();
         _mini.Dispose();
