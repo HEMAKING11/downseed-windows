@@ -62,6 +62,9 @@ jobs:
         run: python tools/a11y-check.py .
 
       - name: Style gate
-        run: python tools/style-check.py
+        # The XAML compiler rejects a property element after content (WMC0035) and every other gate accepts it.
+        run: |
+          python tools/style-check.py
+          python tools/xaml-order-check.py src/Downseed.App/*.xaml
       - name: The row copy
         run: python tools/copy-check.py

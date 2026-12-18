@@ -54,6 +54,9 @@ jobs:
           set -euo pipefail
           python3 tools/bind-check.py .
           python3 tools/style-check.py
+          # The XAML compiler rejects a property element after content (WMC0035) and every other gate accepts it:
+          # the order rule is read here, before a Windows run pays for it.
+          python3 tools/xaml-order-check.py src/Downseed.App/*.xaml
           python3 tools/a11y-check.py .
           python3 tools/a11y-check.py . --fixtures-only
           python3 tools/placeholder-check.py

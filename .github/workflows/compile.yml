@@ -50,5 +50,7 @@ jobs:
         # this workflow and the half that names the defect in a second.
         shell: pwsh
         run: |
+          python3 tools/xaml-order-check.py src/Downseed.App/*.xaml
+          if ($LASTEXITCODE -ne 0) { Write-Host 'compile: RED (xaml order)'; exit 1 }
           bash tools/api-check.sh 2>&1 | Tee-Object -FilePath api-check.log | Select-Object -Last 3
           if ($LASTEXITCODE -ne 0) { Write-Host 'compile: RED (api-check)'; exit 1 }
