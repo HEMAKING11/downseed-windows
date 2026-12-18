@@ -106,6 +106,7 @@ public sealed partial class ShellView : UserControl
             manager.CookieFor = url => Downseed.Site.ChallengeSession.For(url) is { } earned
                 ? (earned.CookieName, earned.CookieValue)
                 : null;
+            manager.ClientDiagnostics = Diag.Log;
         }
         // No solver is installed, on purpose. The one that was here opened a 1x1 invisible WebView and polled the cookie
         // store for cf_clearance - a check that exists to establish a person is present, answered with no person in the

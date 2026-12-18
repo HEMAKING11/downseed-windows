@@ -183,6 +183,13 @@ public sealed class DownloadManager : IDownloadEngine
         set => _client.CookieFor = value;
     }
 
+    /// <summary>Where the client's per-request lines go. The window hands in its diag; a test hands in a list.</summary>
+    public Action<string>? ClientDiagnostics
+    {
+        get => _client.Diagnostics;
+        set => _client.Diagnostics = value;
+    }
+
     public string ScheduleForDisplay => (_settings.ScheduleStart ?? "") + "-" + (_settings.ScheduleStop ?? "");
 
     /// <summary>

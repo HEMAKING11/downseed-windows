@@ -497,6 +497,7 @@ jobs:
           path: |
             shots/challenge/*.png
             shots/challenge/challenge-notes.txt
+            shots/challenge/downseed-shot.log
 
   probes:
     # The three things a screenshot cannot show, in their own job: the shell accepts the tray icon, the app has a

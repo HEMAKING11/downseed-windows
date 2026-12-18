@@ -77,6 +77,9 @@ internal sealed class RangeClient : IDisposable
     /// </summary>
     public Func<string, (string Name, string Value)?>? CookieFor;
 
+    /// <summary>One line per request about what it carried. Presence and length only - the value is a credential.</summary>
+    public Action<string>? Diagnostics;
+
     public async Task<HttpResponseMessage> SendAsync(Func<HttpRequestMessage> makeRequest, TimeSpan readTimeout, CancellationToken ct)
     {
         for (int attempt = 0; ; attempt++)
@@ -85,7 +88,16 @@ internal sealed class RangeClient : IDisposable
             // Every request, in one place: a probe and a part have to carry the same clearance or the site answers one
             // of them with the check again.
             if (CookieFor?.Invoke(req.RequestUri?.ToString() ?? "") is { } cookie)
+            {
                 req.Headers.TryAddWithoutValidation("Cookie", cookie.Name + "=" + cookie.Value);
+                // Presence only, never the value: this is the line that says whether the request the retry makes actually
+                // carries the clearance a person earned, which is a different question from whether the app holds it.
+                Diagnostics?.Invoke("cookie: attached " + cookie.Name + " to a request, length=" + cookie.Value.Length);
+            }
+            else if (CookieFor is not null)
+            {
+                Diagnostics?.Invoke("cookie: none held for this host, the request goes without one");
+            }
             bool last = attempt >= FreshConnectionTries - 1;
             if (attempt > 0) req.Headers.ConnectionClose = true;
             // The timeout covers the wait for the response headers. It has to be awaited here: returning the task
