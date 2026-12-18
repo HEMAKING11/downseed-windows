@@ -170,4 +170,28 @@ public sealed class PauseStopPathTests
         Assert.True(paused.CanResume);
         Assert.NotEqual(DownloadState.Failed, paused.State);
     }
+
+    [Fact]
+    public void The_pause_note_says_what_the_pause_costs()
+    {
+        static Job Row(JobMode mode, long bytes) => new(
+            new DownloadRequest { Url = "https://example.invalid/film.mp4", Title = "film", Folder = "/tmp" }, "/tmp")
+        { Mode = mode, BytesDone = bytes };
+
+        // A server that cannot continue a file: the bytes on disk are worth nothing to the next press, so the note says
+        // so instead of promising a resume that the resume gate will refuse.
+        var single = Row(JobMode.Single, 4096);
+        DownloadManager.MarkUserPause(single);
+        Assert.Equal("single_pause", single.NoteCode);
+
+        // The same server with nothing on disk yet: there is nothing to lose, and the plain pause is the honest note.
+        var nothing = Row(JobMode.Single, 0);
+        DownloadManager.MarkUserPause(nothing);
+        Assert.Equal("user_pause", nothing.NoteCode);
+
+        // A server that can continue: the bytes survive the press, so the row may promise a resume.
+        var segmented = Row(JobMode.Segmented, 4096);
+        DownloadManager.MarkUserPause(segmented);
+        Assert.Equal("user_pause", segmented.NoteCode);
+    }
 }

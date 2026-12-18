@@ -998,10 +998,9 @@ public sealed class DownloadManager : IDownloadEngine
             {
                 job.State = DownloadState.Paused;
                 job.UserPaused = true;
-                // The worker was already gone, so nothing settled this row: the same note rule applies here, or a
-                // second press would tell a single-connection row it is coming back from where it stopped.
-                if (Resumable(job) || job.BytesDone == 0) job.SetNote("user_pause");
-                else job.SetNote("single_pause", Arabic.Say("single_pause"));
+                // The worker was already gone, so nothing settled this row: the same note rule, or a second press
+                // would tell a single-connection row it is coming back from where it stopped.
+                MarkUserPause(job);
                 job.NoteWhy = "";
                 job.RetryAt = default;
                 Notify(job);
@@ -1012,10 +1011,7 @@ public sealed class DownloadManager : IDownloadEngine
         {
             job.State = DownloadState.Paused;
             job.UserPaused = true;
-            // The same rule as the row that is running: a row whose server cannot continue the file keeps the bytes it
-            // has only until the next press, so the note says what the pause costs instead of promising a resume.
-            if (Resumable(job) || job.BytesDone == 0) job.SetNote("user_pause");
-            else job.SetNote("single_pause", Arabic.Say("single_pause"));
+            MarkUserPause(job);
             job.NoteWhy = "";
             job.RetryAt = default;
             Notify(job);
@@ -1342,6 +1338,19 @@ public sealed class DownloadManager : IDownloadEngine
 
     /// <summary>Whether this row's bytes survive a pause: a single-connection transfer starts again from zero.</summary>
     private static bool Resumable(Job job) => job.Mode != JobMode.Single && !job.ForceSingle;
+
+    /// <summary>
+    /// The note a person's press earns. A row whose server cannot continue a file keeps the bytes it has only until the
+    /// next press - the resume gate then fires, sets single_no_resume and forgets the part file - so «it continues from
+    /// where it stopped» is a promise the next press breaks, and the person decided on the strength of it. A row with
+    /// nothing on disk has nothing to lose and takes the plain pause. One rule for the settle path, the queued branch
+    /// and the second press: three wordings of the same fact was the defect.
+    /// </summary>
+    internal static void MarkUserPause(Job job)
+    {
+        if (Resumable(job) || job.BytesDone == 0) job.SetNote("user_pause");
+        else job.SetNote("single_pause", Arabic.Say("single_pause"));
+    }
 
     private Task PauseCore(string id, bool userPause)
     {
@@ -2240,13 +2249,7 @@ public sealed class DownloadManager : IDownloadEngine
             case StopCause.User:
                 job.State = DownloadState.Paused;
                 job.UserPaused = true;
-                // A row whose server cannot continue a file loses the bytes it already has the moment it is paused:
-                // the next press starts the file again from zero. «It continues from where it stopped» is then a
-                // promise the next press breaks, and the person made the decision on the strength of it. The bulk
-                // pause already refuses to touch these rows for exactly this reason (PauseRowsAsync), so the row's
-                // own pause now says the same truth instead of the opposite one.
-                if (Resumable(job) || job.BytesDone == 0) job.SetNote("user_pause");
-                else job.SetNote("single_pause", Arabic.Say("single_pause"));
+                MarkUserPause(job);
                 job.NoteWhy = "";
                 job.RetryAt = default;
                 Notify(job);
