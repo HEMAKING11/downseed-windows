@@ -692,13 +692,13 @@
           </Grid.RowDefinitions>
           <!-- The feed's three faces. The page's own long title stays in the content header; a tab is a word. -->
           <StackPanel x:Name="FeedTabs" Orientation="Horizontal" Spacing="4" Visibility="Collapsed">
-            <Button x:Name="TabHome" Height="{StaticResource Downseed.Size.Nav}" Padding="12,0" CornerRadius="6" BorderThickness="0,0,0,2" Background="Transparent" Click="TabHome_Click" KeyDown="Tab_KeyDown" AutomationProperties.Name="رئيسية">
+            <Button x:Name="TabHome" Height="{StaticResource Downseed.Size.Tab}" Padding="12,0" CornerRadius="6" BorderThickness="0,0,0,2" Background="Transparent" Click="TabHome_Click" KeyDown="Tab_KeyDown" AutomationProperties.Name="رئيسية">
               <TextBlock x:Name="TabHomeText" FontSize="{StaticResource Downseed.Size.Label}" VerticalAlignment="Center" />
             </Button>
-            <Button x:Name="TabTrend" Height="{StaticResource Downseed.Size.Nav}" Padding="12,0" CornerRadius="6" BorderThickness="0,0,0,2" Background="Transparent" Click="TabTrend_Click" KeyDown="Tab_KeyDown" AutomationProperties.Name="ترند">
+            <Button x:Name="TabTrend" Height="{StaticResource Downseed.Size.Tab}" Padding="12,0" CornerRadius="6" BorderThickness="0,0,0,2" Background="Transparent" Click="TabTrend_Click" KeyDown="Tab_KeyDown" AutomationProperties.Name="ترند">
               <TextBlock x:Name="TabTrendText" FontSize="{StaticResource Downseed.Size.Label}" VerticalAlignment="Center" />
             </Button>
-            <Button x:Name="TabRecently" Height="{StaticResource Downseed.Size.Nav}" Padding="12,0" CornerRadius="6" BorderThickness="0,0,0,2" Background="Transparent" Click="TabRecently_Click" KeyDown="Tab_KeyDown" AutomationProperties.Name="أحدث">
+            <Button x:Name="TabRecently" Height="{StaticResource Downseed.Size.Tab}" Padding="12,0" CornerRadius="6" BorderThickness="0,0,0,2" Background="Transparent" Click="TabRecently_Click" KeyDown="Tab_KeyDown" AutomationProperties.Name="أحدث">
               <TextBlock x:Name="TabRecentlyText" FontSize="{StaticResource Downseed.Size.Label}" VerticalAlignment="Center" />
             </Button>
           </StackPanel>

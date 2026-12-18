@@ -97,10 +97,23 @@
            the gap between them is 4. A token rather than a number in a cell, so the two rows are composed the same way
            and a gate can refuse a drift between this and the button it holds. -->
       <x:Double x:Key="Downseed.Size.Row.SecondPress">36</x:Double>
-      <!-- A glyph is not type. 16 is the icon size on the 4px grid and the Arabic floor does not govern it. -->
+      <!-- The row once its title is 17/24: 24 + 1 + 20 of numbers + 8 of padding is 53. It is a second token rather
+           than a change to Downseed.Size.Row because the template still draws a 15px title on a 20/1/20 grid, and a
+           height that disagrees with its template is a row with two pixels of slack in it. The template and this
+           token land together (standard section 23.1). -->
+      <x:Double x:Key="Downseed.Size.Row.Tall">53</x:Double>
+      <!-- A row whose sentence needs two lines: the same row with 40 for the sentence instead of 20. -->
+      <x:Double x:Key="Downseed.Size.Row.Sentence">73</x:Double>
+      <!-- A glyph is not type. 16 is the icon size on the 4px grid and the Arabic floor does not govern it. The
+           other two sizes are the row action (14) and the empty state (20): three sizes, and nothing between. -->
       <x:Double x:Key="Downseed.Size.Icon">16</x:Double>
-      <!-- A nav row and a tab: 24 of line plus 8 of padding, both on the grid. -->
-      <x:Double x:Key="Downseed.Size.Nav">32</x:Double>
+      <x:Double x:Key="Downseed.Size.Icon.Small">14</x:Double>
+      <x:Double x:Key="Downseed.Size.Icon.Large">20</x:Double>
+      <!-- A nav row is a target, not a line: 24 of line plus 8 above and 8 below is 40, which is the smallest rail
+           item a mouse finds without aiming. A tab is a word on a strip and stays 32. They were one token, and a
+           token that serves two rules cannot obey either. -->
+      <x:Double x:Key="Downseed.Size.Nav">40</x:Double>
+      <x:Double x:Key="Downseed.Size.Tab">32</x:Double>
 
       <x:Double x:Key="Downseed.Space.2">2</x:Double>
       <x:Double x:Key="Downseed.Space.4">4</x:Double>
@@ -113,6 +126,19 @@
       <Thickness x:Key="Downseed.Space.Inset.8">8</Thickness>
       <Thickness x:Key="Downseed.Space.Inset.12">12</Thickness>
       <Thickness x:Key="Downseed.Space.Inset.16">16</Thickness>
+
+      <!-- Control heights. Every control is one of these or it is a control that is hard to hit (standard section 28). -->
+      <x:Double x:Key="Downseed.Size.Command">36</x:Double>
+      <x:Double x:Key="Downseed.Size.Target">32</x:Double>
+      <x:Double x:Key="Downseed.Size.Settings.Row">52</x:Double>
+      <x:Double x:Key="Downseed.Size.Settings.Row.Tight">48</x:Double>
+
+      <!-- Four radii and no fifth (standard section 23.3): 2 for a progress track, 4 for a thumbnail or a checkbox,
+           8 for every control and surface, 12 for a poster. 6 and 17 are retired. -->
+      <x:Double x:Key="Downseed.Radius.Track">2</x:Double>
+      <x:Double x:Key="Downseed.Radius.Thumb">4</x:Double>
+      <x:Double x:Key="Downseed.Radius.Control">8</x:Double>
+      <x:Double x:Key="Downseed.Radius.Poster">12</x:Double>
 
       <Style x:Key="Downseed.Weight.Regular" TargetType="TextBlock">
         <Setter Property="FontFamily" Value="{StaticResource AppText}" />
