@@ -91,7 +91,14 @@ internal static class ChallengeHandoff
         {
             try
             {
-                await Task.Delay(1500);
+                // The page, not a guess: the first still was a black rectangle with the button under it, because 1.5
+                // seconds after Navigate the WebView in a new window had not painted yet.
+                var arrived = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                web.CoreWebView2.NavigationCompleted += (_, e) => arrived.TrySetResult(e.IsSuccess);
+                _ = Task.Delay(12000).ContinueWith(_ => arrived.TrySetResult(false), TaskScheduler.Default);
+                var ok = await arrived.Task.ConfigureAwait(true);
+                log("challenge handoff: navigation " + (ok ? "arrived" : "did not arrive") + ", taking the still");
+                await Task.Delay(700);
                 var bitmap = new Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap();
                 await bitmap.RenderAsync(panel);
                 var pixels = await bitmap.GetPixelsAsync();
@@ -131,10 +138,13 @@ internal static class ChallengeHandoff
             var timer = window.DispatcherQueue.CreateTimer();
             timer.Interval = closeAfter;
             timer.IsRepeating = false;
-            timer.Tick += (_, _) =>
+            timer.Tick += async (_, _) =>
             {
-                log("challenge handoff: fixture timer fired, closing the window");
+                log("challenge handoff: fixture timer fired, reading then closing");
                 try { timer.Stop(); } catch { }
+                // Read first, close second: the Closed handler alone did not complete the wait, and a fixture run must
+                // not depend on an event that a killed process never gets to.
+                await FinishAsync();
                 window.Close();
             };
             timer.Start();
