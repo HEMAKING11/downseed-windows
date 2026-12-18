@@ -3105,21 +3105,24 @@ public sealed partial class ShellView : UserControl
 
     private void PaintHeaderLines()
     {
-        var panels = new List<StackPanel>();
-        CollectHeaderPanels(RowsList, panels);
-        foreach (var panel in panels)
-            if (panel.DataContext is GroupHeaderVm header)
-                PaintPieces(panel, header.LinePieces, 15, "TextMuted");
+        // Only the containers the list has actually built, and only the header ones: walking the list's whole visual tree
+        // on every paint cost more than the paint, and the scroll-timing fixture said so - the worst frame went from 47ms
+        // to 125ms when the headers became items.
+        if (RowsList.ItemsPanelRoot is not Panel panel) return;
+        foreach (var container in RealizedIn(panel))
+            if (container.Content is GroupHeaderVm header && FindLine(container) is { } line)
+                PaintPieces(line, header.LinePieces, 15, "TextMuted");
 
-        static void CollectHeaderPanels(DependencyObject root, List<StackPanel> into)
+        static StackPanel? FindLine(DependencyObject root)
         {
             var count = VisualTreeHelper.GetChildrenCount(root);
             for (var i = 0; i < count; i++)
             {
                 var child = VisualTreeHelper.GetChild(root, i);
-                if (child is StackPanel sp && sp.Name == "GroupLine") into.Add(sp);
-                CollectHeaderPanels(child, into);
+                if (child is StackPanel sp && sp.Name == "GroupLine") return sp;
+                if (FindLine(child) is { } deeper) return deeper;
             }
+            return null;
         }
     }
 
