@@ -126,6 +126,8 @@
       <Color x:Key="Downseed.Color.Accent.Value">#C80101</Color>
       <Color x:Key="Downseed.Color.Accent.Top.Value">#DB1616</Color>
       <Color x:Key="Downseed.Color.Accent.Pressed.Value">#A30101</Color>
+      <!-- One step brighter than the pill's top stop: the primary button under the pointer, not a different colour. -->
+      <Color x:Key="Downseed.Color.Accent.Hover.Value">#F02A2A</Color>
       <Color x:Key="Downseed.Color.Accent.Text.Value">#FF6B6B</Color>
       <Color x:Key="Downseed.Color.Accent.Soft.Value">#1E0F11</Color>
       <Color x:Key="Downseed.Color.Focus.Value">#EF2C2C</Color>
@@ -140,6 +142,17 @@
       <SolidColorBrush x:Key="Downseed.Color.Error" Color="{StaticResource Downseed.Color.Error.Value}" />
       <SolidColorBrush x:Key="Downseed.Color.Error.Soft" Color="{StaticResource Downseed.Color.Error.Soft.Value}" />
 
+      <!-- Every Button template swaps its Background for these four keys in its PointerOver, Pressed and Disabled
+           states, and the app never overrode them: a quiet button took the theme's grey, its muted label went white, and
+           the red pill on «هات الجودات» lost its gradient the moment the pointer touched it. They are the app's tones
+           now, so a button answers the pointer in the product's own language. -->
+      <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#191C22" />
+      <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#1F232A" />
+      <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="#EDEEF1" />
+      <SolidColorBrush x:Key="ButtonForegroundPressed" Color="#EDEEF1" />
+      <!-- The row's own hover tone, named once: it was a literal in ShellView.xaml.cs and had drifted away from
+           SurfaceHover, which is why a row and the button inside it answered the pointer in two different colours. -->
+      <SolidColorBrush x:Key="RowHover" Color="#15181E" />
       <SolidColorBrush x:Key="AppBackground" Color="#0B0C0F" />
       <!-- No glass tokens: no content surface gets glass in this app. Mica is the frame and Acrylic is dialogs and
            flyouts; a surface with its own translucency is a third material that nothing asked for. -->
@@ -257,7 +270,7 @@
       </Style>
       <Style x:Key="QuietButton" TargetType="Button">
         <Setter Property="FontFamily" Value="{StaticResource AppText}" />
-        <Setter Property="Background" Value="{StaticResource SurfaceHover}" />
+        <Setter Property="Background" Value="{StaticResource Surface}" />
         <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="CornerRadius" Value="8" />

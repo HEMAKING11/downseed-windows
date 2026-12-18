@@ -4194,7 +4194,7 @@ public sealed partial class ShellView : UserControl
 
     private void Card_PointerEntered(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e)
     {
-        if (sender is Border row) row.Background = new SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(255, 0x15, 0x18, 0x1E));
+        if (sender is Border row) row.Background = (Brush)Application.Current.Resources["RowHover"];
     }
 
     private void Card_PointerExited(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e)
