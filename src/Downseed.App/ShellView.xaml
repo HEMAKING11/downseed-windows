@@ -12,7 +12,7 @@
        render with grayscale antialiasing instead of subpixel, and at 12 and 13px that reads as washed-out text: the
        token was right, measured on the Arabic title, while the strokes were thin, and the same Arabic in an
        opaque dialog looked correct. The material belongs to the window frame, which is the title bar, not to the page. -->
-  <Grid x:Name="Root" Background="{StaticResource AppBackground}" AllowDrop="True" DragOver="LinkBar_DragOver" Drop="LinkBar_Drop">
+  <Grid x:Name="Root" Background="Transparent" AllowDrop="True" DragOver="LinkBar_DragOver" Drop="LinkBar_Drop">
     <Grid.KeyboardAccelerators>
       <!-- Raw, so the accelerator's own "Ctrl+V" does not appear in the automation tree of every screen: nobody sees it,
            and a screen reader announcing it on the home, the queue and settings is noise about nothing. -->
@@ -39,7 +39,7 @@
         <ColumnDefinition Width="*" />
       </Grid.ColumnDefinitions>
 
-      <Border x:Name="SidebarPanel" Grid.Column="0" Background="{StaticResource SidebarBackground}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0">
+      <Border x:Name="SidebarPanel" Grid.Column="0" Background="{StaticResource SidebarScrim}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0">
         <Grid x:Name="SidebarInner" Padding="16,8,16,12">
           <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -116,7 +116,14 @@
         </Grid>
       </Border>
 
-      <Grid Grid.Column="1">
+      <!-- The content column carries the opaque page, not the root: the root stays transparent so the Mica frame
+           shows in the 32px title strip and behind the 88% sidebar scrim, while every glyph still sits on a known
+           colour (a transparent surface under text renders grayscale antialiasing, which is why the page is opaque). -->
+      <Grid Grid.Column="1" Background="{StaticResource AppBackground}">
+        <!-- The light on the page: one band, behind everything, taking the top 200px from navy to the page colour.
+             It is the only gradient in the content area, and it is what makes the surfaces below read as lit. -->
+        <Border Grid.RowSpan="2" Height="200" VerticalAlignment="Top" IsHitTestVisible="False"
+                Background="{StaticResource HeaderWash}" />
         <Grid.RowDefinitions>
           <RowDefinition Height="Auto" />
           <RowDefinition Height="*" />
