@@ -3068,6 +3068,20 @@ public sealed partial class ShellView : UserControl
     /// in as its mark (h1, h2) and a path, a query or a token never goes in at all. It used to return `uri.Host` - the
     /// name itself - which is the same leak as printing the url, one step shorter.
     /// </summary>
+    /// <summary>The first descendant of a type, for reading a control's own scroller rather than assuming one.</summary>
+    private static T? FindDescendant<T>(DependencyObject root) where T : DependencyObject
+    {
+        var count = VisualTreeHelper.GetChildrenCount(root);
+        for (var i = 0; i < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is T hit) return hit;
+            var deeper = FindDescendant<T>(child);
+            if (deeper is not null) return deeper;
+        }
+        return null;
+    }
+
     private static string SafeHost(string? url)
     {
         try
@@ -6448,14 +6462,53 @@ public sealed partial class ShellView : UserControl
         await Task.Delay(3500);
         await CaptureAsync(Path.Combine(dir, "01-downloads-states.png"));
 
+        // The foot of a real list. Every frame so far was scrolled to the top, so the footer that holds the last row's
+        // clearance has never been in evidence, and a list that ends mid-row reads the same at the top of the page as
+        // at the bottom. This scrolls to the end and measures whether the last row is whole inside the viewport.
+        try
+        {
+            var endScroller = FindDescendant<ScrollViewer>(RowsList);
+            if (endScroller is not null)
+            {
+                endScroller.ChangeView(null, endScroller.ScrollableHeight, null, true);
+                await Task.Delay(700);
+                Root.UpdateLayout();
+                await Task.Delay(300);
+                var lastRow = _rows.Count > 0 ? _rows[^1] : null;
+                var endSaid = "end of list: rows=" + _rows.Count + " scrollable=" + Math.Round(endScroller.ScrollableHeight);
+                if (lastRow is not null && RowsList.ContainerFromItem(lastRow) is ListViewItem lastContainer)
+                {
+                    var top = lastContainer.TransformToVisual(endScroller).TransformPoint(new Windows.Foundation.Point(0, 0)).Y;
+                    endSaid += " lastRowTop=" + Math.Round(top) + " lastRowH=" + Math.Round(lastContainer.ActualHeight)
+                               + " viewport=" + Math.Round(endScroller.ViewportHeight)
+                               + " whole=" + (top >= -0.5 && top + lastContainer.ActualHeight <= endScroller.ViewportHeight + 0.5);
+                }
+                Diag.Log(endSaid);
+                File.AppendAllText(Path.Combine(dir, "shots-notes.txt"), endSaid + Environment.NewLine);
+            }
+            await CaptureAsync(Path.Combine(dir, "01b-downloads-end.png"));
+        }
+        catch (Exception ex) { Diag.Log("shots: end of list still failed " + ex.GetType().Name); }
+
+        // The empty library, on its own page: the state a first run opens on. It has words and a press and no frame.
+        try
+        {
+            ShowPage("files");
+            await Task.Delay(900);
+            await CaptureAsync(Path.Combine(dir, "01c-files-empty.png"));
+            ShowPage("downloads");
+            await Task.Delay(900);
+        }
+        catch (Exception ex) { Diag.Log("shots: empty library still failed " + ex.GetType().Name); }
+
         // The same page at the small window, because the question the big frame cannot answer is whether the presses a
         // finished row carries still fit at 1024. Every 1024 still before this one came from the twenty-row list, where
         // the finished row is below the fold, so no frame has ever shown a done row at that width.
         try
         {
-            Host?.AppWindow.ResizeClient(new Windows.Graphics.SizeInt32(1024, 720));
+            Host?.AppWindow.ResizeClient(new Windows.Graphics.SizeInt32(1024, 768));
             Root.Width = 1024;
-            Root.Height = 720;
+            Root.Height = 768;
             Root.UpdateLayout();
             await Task.Delay(700);
             ApplyRowLayout();
@@ -6469,7 +6522,11 @@ public sealed partial class ShellView : UserControl
                 var pressed = string.Join(",", doneGrid.Children.OfType<Button>()
                     .Where(b => b.Visibility == Visibility.Visible)
                     .Select(b => Math.Round(b.ActualWidth) + "@" + Math.Round(b.TransformToVisual(doneGrid).TransformPoint(new Windows.Foundation.Point(0, 0)).X)));
-                var said = "done row at 1024: rowH=" + Math.Round(doneGrid.ActualHeight)
+                // The client width the frame actually has, because the column sums were derived from an assumed
+                // 1028 and an assumption is not a measurement.
+                var client = Host?.AppWindow.ClientSize ?? new Windows.Graphics.SizeInt32(0, 0);
+                var said = "done row at 1024: client=" + client.Width + "x" + client.Height
+                           + " rowH=" + Math.Round(doneGrid.ActualHeight)
                            + " buttons=" + (pressed.Length == 0 ? "none" : pressed)
                            + " titleW=" + Math.Round(doneGrid.ColumnDefinitions[1].ActualWidth);
                 Diag.Log(said);

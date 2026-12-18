@@ -1872,8 +1872,9 @@ jobs:
             return @($w, $h)
           }
 
-          $wide = @('01-downloads-states', '02-row-hover', '03-row-focus', '04-empty', '05-settings',
-                    '05b-files', '05c-files-empty', '05d-settings-advanced', '06-downloads-en', '08-twenty-1366')
+          $wide = @('01-downloads-states', '01b-downloads-end', '01c-files-empty', '02-row-hover', '03-row-focus',
+                    '04-empty', '05-settings', '05b-files', '05c-files-empty', '05d-settings-advanced', '06-downloads-en',
+                    '08-twenty-1366')
           $bad = @()
           foreach ($name in $wide) {
             $path = Join-Path 'shots' "$name.png"
