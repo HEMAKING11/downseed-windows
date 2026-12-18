@@ -3130,7 +3130,7 @@ public sealed partial class ShellView : UserControl
     /// scroll timing step measures this list, and a header that costs a tree walk per scroll event would be paid for
     /// in that number.
     /// </summary>
-    private void RowsScroller_ViewChanged(object? sender, ScrollViewer.ViewChangedEventArgs e)
+    private void RowsScroller_ViewChanged(object? sender, Microsoft.UI.Xaml.Controls.ScrollViewerViewChangedEventArgs e)
     {
         var offset = (sender as ScrollViewer)?.VerticalOffset ?? 0;
         if (Math.Abs(offset - _headerScrollOffset) < 20) return;
