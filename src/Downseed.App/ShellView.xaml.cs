@@ -158,6 +158,10 @@ public sealed partial class ShellView : UserControl
         _groupView.ItemsPath = new PropertyPath("Members");
         RowsList.ItemsSource = _groupView.View;
         RowsList.ContainerContentChanging += RowsList_ContainerContentChanging;
+        RowsList.Loaded += (_, _) =>
+        {
+            if (FindDescendant<ScrollViewer>(RowsList) is { } scroller) scroller.ViewChanged += RowsScroller_ViewChanged;
+        };
         _rows.CollectionChanged += (_, _) =>
         {
             RebuildGroups();
@@ -728,6 +732,8 @@ public sealed partial class ShellView : UserControl
             }
             _groups.Insert(Math.Min(i, _groups.Count), new GroupHeaderVm(group, _text));
         }
+
+        ShowTopGroupHeader();
 
         // The selection is a row, not a position: it is put back by id after the membership changed.
         if (selectedId is not null && RowsList.SelectedItem is null)
@@ -3082,9 +3088,62 @@ public sealed partial class ShellView : UserControl
     /// repainted from the group it is bound to right now, so the drawn text and the computed text cannot drift apart
     /// across a reseed, a recycle, or a container that loads after the numbers were computed.
     /// </summary>
+    /// <summary>
+    /// Puts the header of the group at the top of the list into the element above it. The list keeps only rows, so the
+    /// header is not an item a scrolling row can be drawn over; the numbers still come from the same view model, and the
+    /// one control still acts on that group.
+    /// </summary>
+    private void ShowTopGroupHeader()
+    {
+        if (_groups.Count == 0)
+        {
+            GroupHeaderHost.Visibility = Visibility.Collapsed;
+            GroupHeaderHost.Content = null;
+            return;
+        }
+        var header = _groups[0];
+        var top = TopVisibleRow();
+        if (top is not null)
+            foreach (var candidate in _groups)
+                if (candidate.Group.Members.Any(m => m.Id == top.Id)) { header = candidate; break; }
+        if (!ReferenceEquals(GroupHeaderHost.Content, header)) GroupHeaderHost.Content = header;
+        GroupHeaderHost.Visibility = header.Members.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>The row nearest the top of the list that is on screen: the group the header above describes.</summary>
+    private DownloadRowVm? TopVisibleRow()
+    {
+        DownloadRowVm? best = null;
+        var bestY = double.MaxValue;
+        foreach (var container in RealizedRows())
+        {
+            if (container.Content is not DownloadRowVm vm) continue;
+            var y = container.TransformToVisual(RowsList).TransformPoint(new Windows.Foundation.Point(0, 0)).Y;
+            if (y + container.ActualHeight <= 0 || y >= RowsList.ActualHeight) continue;
+            if (y < bestY) { bestY = y; best = vm; }
+        }
+        return best;
+    }
+
+    /// <summary>
+    /// The header above the list follows the scroll. It is recomputed once a row has moved, not on every frame: the
+    /// scroll timing step measures this list, and a header that costs a tree walk per scroll event would be paid for
+    /// in that number.
+    /// </summary>
+    private void RowsScroller_ViewChanged(object? sender, ScrollViewer.ViewChangedEventArgs e)
+    {
+        var offset = (sender as ScrollViewer)?.VerticalOffset ?? 0;
+        if (Math.Abs(offset - _headerScrollOffset) < 20) return;
+        _headerScrollOffset = offset;
+        ShowTopGroupHeader();
+    }
+
+    private double _headerScrollOffset = -1;
+
     private void PaintHeaderLines()
     {
         var panels = new List<StackPanel>();
+        CollectHeaderPanels(GroupHeaderHost, panels);
         CollectHeaderPanels(RowsList, panels);
         foreach (var panel in panels)
             if (panel.DataContext is GroupHeaderVm header)
@@ -3112,21 +3171,24 @@ public sealed partial class ShellView : UserControl
         try
         {
             var note = Path.Combine(dir, "shots-notes.txt");
-            ListViewHeaderItem? headerItem = null;
+            // The header is no longer an item of the list: the band that matters is between the header above the list and
+            // the first row inside it.
+            var headerItem = GroupHeaderHost;
+            var headerFe = (FrameworkElement)GroupHeaderHost;
             ListViewItem? firstRow = null;
             foreach (var item in WalkTree(RowsList))
             {
-                if (item is ListViewHeaderItem h && headerItem is null) headerItem = h;
                 if (item is ListViewItem r && firstRow is null) firstRow = r;
-                if (headerItem is not null && firstRow is not null) break;
+                if (firstRow is not null) break;
             }
-            if (headerItem is null || firstRow is null)
+            if (firstRow is null)
             {
                 File.AppendAllText(note, "header-band[" + tag + "]: header or row not realized" + Environment.NewLine);
                 return;
             }
-            var hb = headerItem.TransformToVisual(RowsList).TransformBounds(
-                new Windows.Foundation.Rect(0, 0, headerItem.ActualWidth, headerItem.ActualHeight));
+            var hb = headerFe.TransformToVisual(RowsList).TransformBounds(
+                new Windows.Foundation.Rect(0, 0, headerFe.ActualWidth, headerFe.ActualHeight));
+            _ = hb;
             var rb = firstRow.TransformToVisual(RowsList).TransformBounds(
                 new Windows.Foundation.Rect(0, 0, firstRow.ActualWidth, firstRow.ActualHeight));
             var paint = headerItem.Background is null ? "none" : "set";
@@ -3160,6 +3222,23 @@ public sealed partial class ShellView : UserControl
             }
             File.AppendAllText(note, "container-map[" + tag + "]: listH=" + Math.Round(RowsList.ActualHeight)
                 + " " + string.Join(" ; ", map.Take(14)) + Environment.NewLine);
+            // What is actually drawing in the band, asked of the hit test rather than inferred from geometry: the point
+            // just under the header's bottom edge, and the same point inside a row that is not under the header.
+            foreach (var probe in new[] { ("band", Math.Round(hb.Y + hb.Height) + 4.0), ("row", Math.Round(hb.Y + hb.Height) + 70.0) })
+            {
+                var point = new Windows.Foundation.Point(60, probe.Item2);
+                var hits = Microsoft.UI.Xaml.Media.VisualTreeHelper.FindElementsInHostCoordinates(
+                    RowsList.TransformToVisual(null).TransformPoint(point), RowsList);
+                var names = new List<string>();
+                foreach (var hit in hits)
+                {
+                    var dc = (hit as FrameworkElement)?.DataContext;
+                    names.Add(hit.GetType().Name + (hit is FrameworkElement fe2 && fe2.Name.Length > 0 ? "#" + fe2.Name : "")
+                        + "[" + (dc?.GetType().Name ?? "no-dc") + "]");
+                    if (names.Count >= 4) break;
+                }
+                File.AppendAllText(note, "band-hit[" + tag + "/" + probe.Item1 + "]: y=" + probe.Item2 + " " + string.Join(" < ", names) + Environment.NewLine);
+            }
             File.AppendAllText(note, "header-band[" + tag + "]: headerTop=" + Math.Round(hb.Y) + " headerBottom=" + Math.Round(hb.Y + hb.Height)
                 + " headerH=" + Math.Round(hb.Height) + " firstRowTop=" + Math.Round(rb.Y)
                 + " gap=" + Math.Round(rb.Y - (hb.Y + hb.Height))
@@ -3186,6 +3265,7 @@ public sealed partial class ShellView : UserControl
                     + "' members=" + header.Group.Members.Count
                     + " painted='" + header.LineText + "'" + Environment.NewLine);
             var panels = new List<StackPanel>();
+            Collect(GroupHeaderHost, panels);
             Collect(RowsList, panels);
             foreach (var panel in panels)
             {

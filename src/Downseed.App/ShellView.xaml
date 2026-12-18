@@ -8,6 +8,91 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d">
 
+  <UserControl.Resources>
+    <!-- The group header, drawn above the list and not inside it. Inside a grouped list the header is an item
+         of the same panel as the rows, so a row that scrolls past it is drawn after it and paints over its band -
+         measured on 2026-12-18: rows at -4 and 54 while the header sat at 0..83. Outside the scroller the rows are
+         a different subtree, clipped below it, and cannot reach it. -->
+    <DataTemplate x:Key="GroupHeaderTemplate">
+                      <!-- The header's own name, or the automation tree reads the view model's type name: the dump of the
+                           tree showed exactly that, "Downseed.App.GroupHeaderVm", as what a screen reader would hear. -->
+                      <!-- 8 + 24 + 20 + 4 = 56, the header's own number (standards 23.6 / LAY-12). It had no
+                             height of its own before: it was a 15/20 name, a 16px count line and a 6px bar at the foot, which
+                             measured 52 and drew a band between the header and the row under it. -->
+                        <!-- Padding, not Margin: a margin is outside the element's own box and its background does not
+                             paint there, so a row sliding under the sticky header showed its letter tops through the 4px
+                             the margin left uncovered. The band the header owns is painted by the header. -->
+                        <StackPanel Padding="0,8,0,4" Spacing="0" Visibility="{Binding HeaderVisibility}"
+                                  Background="{StaticResource AppBackground}"
+                                  Loaded="GroupHeader_Loaded"
+                                  AutomationProperties.Name="{Binding AccessibleName}">
+                        <!-- Two rows, not three columns: the title and its control share the first, and the line of
+                             numbers takes the whole second. Measured on a frame, 2026-12-15: the control sat on top of
+                             the line - «كمّل الكل» over «1 في الانتظار · الباقي · GB 1.3» - because the middle column
+                             was squeezed between two auto columns and the text ran under the button. A header that
+                             overlaps itself is the first thing anybody sees. -->
+                        <Grid ColumnSpacing="12" RowSpacing="2">
+                          <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                          </Grid.ColumnDefinitions>
+                          <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                          </Grid.RowDefinitions>
+                          <!-- The fold. A season of twelve episodes puts the film he is waiting for below the fold, and
+                               nothing else on the screen can bring it back. Open by default: a header that starts closed
+                               would hide work that is already running. -->
+                          <Button Grid.Column="0" Width="32" Height="32" Padding="0" CornerRadius="6"
+                                  Style="{StaticResource QuietButton}" VerticalAlignment="Center"
+                                  Click="GroupCollapse_Click" AutomationProperties.Name="{Binding CollapseName}"
+                                  ToolTipService.ToolTip="{Binding CollapseName}">
+                            <FontIcon Glyph="{Binding ChevronGlyph}" FontSize="{StaticResource Downseed.Size.Icon}" />
+                          </Button>
+                          <TextBlock Grid.Column="1" Grid.Row="0" Text="{Binding Title}" VerticalAlignment="Center" Height="24"
+                                     FontSize="{StaticResource Downseed.Size.Label}" LineHeight="{StaticResource Downseed.Size.Label.Line}" FontWeight="SemiBold"
+                                     Foreground="{StaticResource TextPrimary}" TextTrimming="CharacterEllipsis" />
+                          <!-- The numbers get a row of their own, across the full width: a line of pieces that has to
+                               share a row with a button is a line that gets cut. -->
+                          <!-- A panel of pieces, not one string: the size in this line read «GB 1.3» in Arabic on a frame
+                               of 2026-12-15, while the page summary above it read «1.5 GB» - the same fact, drawn two
+                               ways, because this one joined its pieces into a sentence and the paragraph reordered the
+                               number and its unit. Both lines are painted by the same function now. -->
+                          <!-- The progress is a piece of the count line, not a band under the header: a bar at the
+                               header's foot sat 14px under its own sentence and 8px above the next row's name, so it
+                               read as a header over that row. The bands belong to rows only (standards 23.1 / LAY-12).
+                               Six tall and a 2px radius, the row's bar, so the screen has one progress object. -->
+                          <StackPanel Grid.Column="1" Grid.Row="1" Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="8"
+                                      VerticalAlignment="Center" Height="20">
+                            <Grid Width="48" Height="{StaticResource Downseed.Size.Row.Bar}" VerticalAlignment="Center" Visibility="{Binding BarVisibility}">
+                              <Border Background="{StaticResource TrackFill}" CornerRadius="2" />
+                              <Grid>
+                                <Grid.ColumnDefinitions>
+                                  <ColumnDefinition Width="{Binding BarFraction, Converter={StaticResource BarLength}}" />
+                                  <ColumnDefinition Width="{Binding BarFraction, Converter={StaticResource BarLengthRest}}" />
+                                </Grid.ColumnDefinitions>
+                                <Border Style="{StaticResource ProgressFill}" />
+                              </Grid>
+                            </Grid>
+                            <!-- The count line reads the rows' own line token, not a literal: it was 16 against 15px pieces
+                                 that draw a 20px line, so every letter in it was clipped 4px from the top and the bottom.
+                                 With the token, the ladder moves the rows and this line together. -->
+                            <StackPanel x:Name="GroupLine" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0"
+                                        Height="{StaticResource Downseed.Size.Row.Line}"
+                                        Loaded="GroupLine_Loaded" Unloaded="GroupLine_Unloaded" />
+                          </StackPanel>
+                          <Button Grid.Column="2" Content="{Binding ControlText}" Height="28" Padding="12,0" CornerRadius="6"
+                                  Style="{StaticResource QuietButton}" VerticalAlignment="Center" Click="GroupControl_Click"
+                                  AutomationProperties.Name="{Binding ControlText}" />
+                        </Grid>
+                        <!-- The header has no band at its foot any more. It drew the row's own bar one line above the
+                             first row's name, and on the frame of 2026-12-18 the eye read it as that row's header. The
+                             progress is a piece of the count line above. -->
+                      </StackPanel>
+    </DataTemplate>
+  </UserControl.Resources>
+
   <!-- Opaque, and that is a text decision before it is a material one. A transparent root makes every glyph on the page
        render with grayscale antialiasing instead of subpixel, and at 12 and 13px that reads as washed-out text: the
        token was right, measured on the Arabic title, while the strokes were thin, and the same Arabic in an
@@ -291,7 +376,16 @@
           </Grid>
 
           <Grid Grid.Row="2" Margin="0,16,0,0">
-            <ListView x:Name="RowsList" AutomationProperties.Name="قائمة التحميلات" SelectionMode="Single" IsItemClickEnabled="True" ItemClick="RowsList_ItemClick" KeyDown="RowsList_KeyDown" SelectionChanged="RowsList_SelectionChanged" SizeChanged="RowsList_SizeChanged" Padding="0"
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <!-- The header of the group at the top of the list: a sibling of the list, not a row inside it. Nothing a row
+                 does can paint over it, because the rows are clipped to the region below it. -->
+            <ContentControl x:Name="GroupHeaderHost" Grid.Row="0" HorizontalContentAlignment="Stretch"
+                            ContentTemplate="{StaticResource GroupHeaderTemplate}" Visibility="Collapsed"
+                            IsTabStop="False" />
+            <ListView Grid.Row="1" x:Name="RowsList" AutomationProperties.Name="قائمة التحميلات" SelectionMode="Single" IsItemClickEnabled="True" ItemClick="RowsList_ItemClick" KeyDown="RowsList_KeyDown" SelectionChanged="RowsList_SelectionChanged" SizeChanged="RowsList_SizeChanged" Padding="0"
                       Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollMode="Disabled">
               <!-- The list's own bottom padding is not extent: the ScrollViewer applies it inside the viewport, so a
                    list scrolled to its end put the last row's numbers against the window edge with nothing under them.
@@ -346,83 +440,11 @@
                     </Style>
                   </GroupStyle.ContainerStyle>
                   <GroupStyle.HeaderTemplate>
+                    <!-- The rows keep their group, and the header is drawn above the list instead. A
+                         zero-height header item is all a grouped list needs to keep the order, and it leaves
+                         nothing sticky for a scrolling row to paint over. -->
                     <DataTemplate>
-                      <!-- The header's own name, or the automation tree reads the view model's type name: the dump of the
-                           tree showed exactly that, "Downseed.App.GroupHeaderVm", as what a screen reader would hear. -->
-                      <!-- 8 + 24 + 20 + 4 = 56, the header's own number (standards 23.6 / LAY-12). It had no
-                             height of its own before: it was a 15/20 name, a 16px count line and a 6px bar at the foot, which
-                             measured 52 and drew a band between the header and the row under it. -->
-                        <!-- Padding, not Margin: a margin is outside the element's own box and its background does not
-                             paint there, so a row sliding under the sticky header showed its letter tops through the 4px
-                             the margin left uncovered. The band the header owns is painted by the header. -->
-                        <StackPanel Padding="0,8,0,4" Spacing="0" Visibility="{Binding HeaderVisibility}"
-                                  Background="{StaticResource AppBackground}"
-                                  Loaded="GroupHeader_Loaded"
-                                  AutomationProperties.Name="{Binding AccessibleName}">
-                        <!-- Two rows, not three columns: the title and its control share the first, and the line of
-                             numbers takes the whole second. Measured on a frame, 2026-12-15: the control sat on top of
-                             the line - «كمّل الكل» over «1 في الانتظار · الباقي · GB 1.3» - because the middle column
-                             was squeezed between two auto columns and the text ran under the button. A header that
-                             overlaps itself is the first thing anybody sees. -->
-                        <Grid ColumnSpacing="12" RowSpacing="2">
-                          <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                          </Grid.ColumnDefinitions>
-                          <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                          </Grid.RowDefinitions>
-                          <!-- The fold. A season of twelve episodes puts the film he is waiting for below the fold, and
-                               nothing else on the screen can bring it back. Open by default: a header that starts closed
-                               would hide work that is already running. -->
-                          <Button Grid.Column="0" Width="32" Height="32" Padding="0" CornerRadius="6"
-                                  Style="{StaticResource QuietButton}" VerticalAlignment="Center"
-                                  Click="GroupCollapse_Click" AutomationProperties.Name="{Binding CollapseName}"
-                                  ToolTipService.ToolTip="{Binding CollapseName}">
-                            <FontIcon Glyph="{Binding ChevronGlyph}" FontSize="{StaticResource Downseed.Size.Icon}" />
-                          </Button>
-                          <TextBlock Grid.Column="1" Grid.Row="0" Text="{Binding Title}" VerticalAlignment="Center" Height="24"
-                                     FontSize="{StaticResource Downseed.Size.Label}" LineHeight="{StaticResource Downseed.Size.Label.Line}" FontWeight="SemiBold"
-                                     Foreground="{StaticResource TextPrimary}" TextTrimming="CharacterEllipsis" />
-                          <!-- The numbers get a row of their own, across the full width: a line of pieces that has to
-                               share a row with a button is a line that gets cut. -->
-                          <!-- A panel of pieces, not one string: the size in this line read «GB 1.3» in Arabic on a frame
-                               of 2026-12-15, while the page summary above it read «1.5 GB» - the same fact, drawn two
-                               ways, because this one joined its pieces into a sentence and the paragraph reordered the
-                               number and its unit. Both lines are painted by the same function now. -->
-                          <!-- The progress is a piece of the count line, not a band under the header: a bar at the
-                               header's foot sat 14px under its own sentence and 8px above the next row's name, so it
-                               read as a header over that row. The bands belong to rows only (standards 23.1 / LAY-12).
-                               Six tall and a 2px radius, the row's bar, so the screen has one progress object. -->
-                          <StackPanel Grid.Column="1" Grid.Row="1" Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="8"
-                                      VerticalAlignment="Center" Height="20">
-                            <Grid Width="48" Height="{StaticResource Downseed.Size.Row.Bar}" VerticalAlignment="Center" Visibility="{Binding BarVisibility}">
-                              <Border Background="{StaticResource TrackFill}" CornerRadius="2" />
-                              <Grid>
-                                <Grid.ColumnDefinitions>
-                                  <ColumnDefinition Width="{Binding BarFraction, Converter={StaticResource BarLength}}" />
-                                  <ColumnDefinition Width="{Binding BarFraction, Converter={StaticResource BarLengthRest}}" />
-                                </Grid.ColumnDefinitions>
-                                <Border Style="{StaticResource ProgressFill}" />
-                              </Grid>
-                            </Grid>
-                            <!-- The count line reads the rows' own line token, not a literal: it was 16 against 15px pieces
-                                 that draw a 20px line, so every letter in it was clipped 4px from the top and the bottom.
-                                 With the token, the ladder moves the rows and this line together. -->
-                            <StackPanel x:Name="GroupLine" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0"
-                                        Height="{StaticResource Downseed.Size.Row.Line}"
-                                        Loaded="GroupLine_Loaded" Unloaded="GroupLine_Unloaded" />
-                          </StackPanel>
-                          <Button Grid.Column="2" Content="{Binding ControlText}" Height="28" Padding="12,0" CornerRadius="6"
-                                  Style="{StaticResource QuietButton}" VerticalAlignment="Center" Click="GroupControl_Click"
-                                  AutomationProperties.Name="{Binding ControlText}" />
-                        </Grid>
-                        <!-- The header has no band at its foot any more. It drew the row's own bar one line above the
-                             first row's name, and on the frame of 2026-12-18 the eye read it as that row's header. The
-                             progress is a piece of the count line above. -->
-                      </StackPanel>
+                      <Grid Height="0" />
                     </DataTemplate>
                   </GroupStyle.HeaderTemplate>
                 </GroupStyle>
