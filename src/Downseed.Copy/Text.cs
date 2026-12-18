@@ -14,7 +14,7 @@ public enum UiLanguage
 /// One piece of a composed line. <see cref="Pinned"/> says the piece is a number with a Latin unit and must be drawn
 /// left to right whatever the paragraph is doing; <see cref="Glue"/> says it belongs to the piece before it.
 /// </summary>
-public readonly record struct QueuePiece(string Text, bool Pinned = false, bool Glue = false);
+public readonly record struct QueuePiece(string Text, bool Pinned = false, bool Glue = false, double Slot = 0);
 
 /// <summary>All shell copy. Arabic is the default; English is a full second set, never a machine translation of a status line.</summary>
 public sealed partial class Text
@@ -73,18 +73,42 @@ public sealed partial class Text
         var parts = new List<QueuePiece>();
         // Both halves of this line are numbers: the running count used to be words («اتنين شغالين») beside a waiting
         // count in digits («2 في الانتظار»), so the same line was written two ways.
-        if (t.Active > 0) parts.Add(new QueuePiece(QueueCount(t.Active)));
-        if (t.Waiting > 0) parts.Add(new QueuePiece(string.Format(CultureInfo.InvariantCulture, IsArabic ? "{0} في الانتظار" : "{0} waiting", t.Waiting)));
-        // Five pieces, and each one earns its place: what is moving, what is waiting, what is left, how fast, how
-        // long. The percent is not one of them - every row already carries its own. The size says «الباقي» and the
-        // clock says nothing, so the word is said once.
+        //
+        // The order is the order a person acts on. The rate sits beside the count it belongs to, because «3 شغالين»
+        // without a rate is a fact about the past and «12.0 MB/s» alone is a fact about nothing; then what is
+        // waiting; then what is left and how long it will take; then the one number nobody acts on, the finished of
+        // total, last. It used to put the two constants of the queue - the remaining size and the count - nearest
+        // the title and the two that move every second at the far end, which is the order the row was corrected out
+        // of.
+        //
+        // Every piece carries a slot: a fixed width the text is aligned inside, so a rate that goes from «12.0 MB/s»
+        // to «1.2 MB/s» shortens inside its own box instead of pulling the four pieces beside it along with it. The
+        // slots are the widest each piece really gets at 15/20, measured in Noto Sans Arabic at 15: 72 for a count of
+        // two digits («12 شغالين» is 66), 76 for the rate («12.0 MB/s» is 68), 92 for the waiting count («12 في
+        // الانتظار» is 85), 48+68 for «الباقي» and its size, 78+68 for the time left. That is 578 of slot, five 12px
+        // separators and the two 4px glue margins: 646 against 920 of header room at a 1028 client, and against 698
+        // in a group header at 1024 - which is the narrower case, because a header gives 44 of its width to the fold
+        // press before the line starts.
+        if (t.Active > 0) parts.Add(new QueuePiece(QueueCount(t.Active), Slot: 72));
+        if (t.SpeedBytesPerSecond > 0) parts.Add(new QueuePiece(Fmt.Speed(t.SpeedBytesPerSecond, Language), Pinned: true, Slot: 76));
+        if (t.Waiting > 0) parts.Add(new QueuePiece(string.Format(CultureInfo.InvariantCulture, IsArabic ? "{0} في الانتظار" : "{0} waiting", t.Waiting), Slot: 92));
         if (t.RemainingBytes > 0)
         {
-            if (IsArabic) parts.Add(new QueuePiece("الباقي"));
-            parts.Add(new QueuePiece(Fmt.Size(t.RemainingBytes, Language) + (IsArabic ? "" : " left"), Pinned: true, Glue: IsArabic));
+            if (IsArabic) parts.Add(new QueuePiece("الباقي", Slot: 48));
+            parts.Add(new QueuePiece(Fmt.Size(t.RemainingBytes, Language) + (IsArabic ? "" : " left"), Pinned: true, Glue: IsArabic, Slot: 68));
         }
-        if (t.SpeedBytesPerSecond > 0) parts.Add(new QueuePiece(Fmt.Speed(t.SpeedBytesPerSecond, Language), Pinned: true));
-        if (t.TimeLeft is { } left && left.TotalSeconds >= 1) parts.Add(new QueuePiece(Fmt.Clock(left), Pinned: true));
+        // The time left is labelled now. It was a bare «10:09» at the end of a line of data, and a clock with no word
+        // beside it is read as the time of day: a person looking for how long the queue has left saw the wall clock
+        // instead. The word and the clock are two pieces because a bare Latin run inside an Arabic sentence is
+        // reordered by the paragraph, the same reason the size is two pieces.
+        if (t.TimeLeft is { } left && left.TotalSeconds >= 1)
+        {
+            parts.Add(new QueuePiece(this["summary.eta"], Slot: 78));
+            // 68, not 52: Clock writes hours when there are hours, so «23:59:59» is 58 and «100:00:00» is 67, and a
+            // twelve-episode series on a slow line passes an hour every time. A slot sized on «10:09» would have cut
+            // the hour off the one number that says how long the wait really is.
+            parts.Add(new QueuePiece(Fmt.Clock(left), Pinned: true, Glue: true, Slot: 68));
+        }
         return parts;
     }
 
@@ -298,6 +322,7 @@ public sealed partial class Text
         "season.network" => "الطلب ما وصلش للموقع. جرّب تاني.",
         "season.noSeason" => "الصفحة مش بتقول رقم الموسم. افتح صفحة المسلسل واختار الموسم.",
 
+        "summary.eta" => "هيخلص بعد",
         "summary.active" => "{0} شغال · {1}/s",
         "summary.downloads" => "{0} تحميلات",
         "summary.oneDownload" => "تحميل واحد",
@@ -891,6 +916,7 @@ public sealed partial class Text
         "series.season" => "Season",
         "series.title" => "Episodes",
 
+        "summary.eta" => "Done in",
         "summary.active" => "{0} active · {1}/s",
         "summary.downloads" => "{0} downloads",
         "summary.oneDownload" => "1 download",

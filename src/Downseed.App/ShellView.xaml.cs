@@ -1017,6 +1017,11 @@ public sealed partial class ShellView : UserControl
                 VerticalAlignment = VerticalAlignment.Center,
                 FlowDirection = piece.Pinned ? FlowDirection.LeftToRight : FlowDirection.RightToLeft,
                 Margin = piece.Glue ? new Thickness(4, 0, 0, 0) : new Thickness(0),
+                // A piece that owns a slot keeps it, so a rate that falls from «12.0 MB/s» to «1.2 MB/s» gets shorter
+                // inside its own box instead of pulling the pieces beside it along with it. Right is a physical edge
+                // in WinUI, so the text sits at the row's start in either direction.
+                Width = piece.Slot > 0 ? piece.Slot : double.NaN,
+                TextAlignment = piece.Slot > 0 ? TextAlignment.Right : TextAlignment.Left,
             });
         }
         AutomationProperties.SetName(target, string.Join(" · ", pieces.Select(p => p.Text)));
