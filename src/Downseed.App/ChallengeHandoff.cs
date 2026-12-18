@@ -143,7 +143,9 @@ internal static class ChallengeHandoff
         web.CoreWebView2.NavigationCompleted += (_, e) =>
         {
             log("challenge handoff: navigation " + (e.IsSuccess ? "ok" : "failed") + " status=" + (int)e.WebErrorStatus);
-            arrived.TrySetResult(e.IsSuccess);
+            // Only a success counts: a first navigation that failed set the flag false, and the still was then taken as
+            // if the page had never arrived - on a page that loaded on the second attempt.
+            if (e.IsSuccess) arrived.TrySetResult(true);
         };
         if (closeAfter > TimeSpan.Zero)
         {

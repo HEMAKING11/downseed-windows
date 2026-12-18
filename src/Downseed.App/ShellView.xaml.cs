@@ -99,6 +99,12 @@ public sealed partial class ShellView : UserControl
         _text = new Text(App.ShotLanguage == "en" || _saved.Language == "en" ? UiLanguage.English : UiLanguage.Arabic);
         _settings = BuildEngineSettings(_saved);
         _engine = new DownloadManager(_settings);
+        // The download carries the clearance a person earned, or the site answers it with the check again: the hand-off
+        // would read a cookie nothing used, which is the same as not having it.
+        (_engine as Downseed.Engine.DownloadManager)?.CookieFor = url =>
+            Downseed.Site.ChallengeSession.For(url) is { } earned
+                ? (earned.CookieName, earned.CookieValue)
+                : null;
         // No solver is installed, on purpose. The one that was here opened a 1x1 invisible WebView and polled the cookie
         // store for cf_clearance - a check that exists to establish a person is present, answered with no person in the
         // room. That is a bypass with extra steps, and it is gone rather than gated. With nothing installed the site

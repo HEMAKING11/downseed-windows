@@ -70,11 +70,22 @@ internal sealed class RangeClient : IDisposable
     ///
     /// A timeout is not this: it means the server was reached and did not answer, and it goes to the caller.
     /// </summary>
+    /// <summary>
+    /// The clearance a person earned for a host, if the window has one. A check the site asked for is cleared by the
+    /// person in a window they can see; the app then holds the cookie, and without this the download would ask again
+    /// without it and meet the same check forever. Null means nothing is known about that host.
+    /// </summary>
+    public Func<string, (string Name, string Value)?>? CookieFor;
+
     public async Task<HttpResponseMessage> SendAsync(Func<HttpRequestMessage> makeRequest, TimeSpan readTimeout, CancellationToken ct)
     {
         for (int attempt = 0; ; attempt++)
         {
             using var req = makeRequest();
+            // Every request, in one place: a probe and a part have to carry the same clearance or the site answers one
+            // of them with the check again.
+            if (CookieFor?.Invoke(req.RequestUri?.ToString() ?? "") is { } cookie)
+                req.Headers.TryAddWithoutValidation("Cookie", cookie.Name + "=" + cookie.Value);
             bool last = attempt >= FreshConnectionTries - 1;
             if (attempt > 0) req.Headers.ConnectionClose = true;
             // The timeout covers the wait for the response headers. It has to be awaited here: returning the task

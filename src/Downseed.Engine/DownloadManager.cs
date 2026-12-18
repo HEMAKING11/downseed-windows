@@ -173,6 +173,16 @@ public sealed class DownloadManager : IDownloadEngine
     /// through ApplySettings, and a refusal that never happens has two causes that look identical from outside: the
     /// engine never got the window, or it got it and did not refuse. This says which.
     /// </summary>
+    /// <summary>
+    /// The clearance a person earned for a host, handed in by the window. One place, one fact: the engine asks this for
+    /// every request rather than keeping its own copy of a cookie it cannot see the person earn.
+    /// </summary>
+    public Func<string, (string Name, string Value)?>? CookieFor
+    {
+        get => _client.CookieFor;
+        set => _client.CookieFor = value;
+    }
+
     public string ScheduleForDisplay => (_settings.ScheduleStart ?? "") + "-" + (_settings.ScheduleStop ?? "");
 
     /// <summary>
