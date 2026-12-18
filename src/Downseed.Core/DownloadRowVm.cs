@@ -137,8 +137,23 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
             var name = Title.TrimEnd();
             if (name.EndsWith(Marker, StringComparison.OrdinalIgnoreCase))
                 name = name[..^Marker.Length].TrimEnd();
+            // A separator that ends the line is a dangling dash, not a shorter name: the row read «The Reckoning —…»,
+            // which looks broken rather than trimmed. The dash is joined to the word after it, so a title that has to
+            // trim drops the dash together with the word it belongs to and ends on the name.
+            name = GlueSeparator(name);
             return name.Length == 0 ? Marker : Marker + " · " + name;
         }
+    }
+
+    /// <summary>
+    /// Joins a separating dash to the word that follows it, so the dash can never be the last thing before an ellipsis.
+    /// A no-break space is the whole mechanism: the trimming works in words, and "— word" is one word.
+    /// </summary>
+    private static string GlueSeparator(string name)
+    {
+        if (name.Length == 0) return name;
+        var glued = name.Replace(" — ", " —\u00A0").Replace(" – ", " –\u00A0");
+        return glued;
     }
 
     /// <summary>

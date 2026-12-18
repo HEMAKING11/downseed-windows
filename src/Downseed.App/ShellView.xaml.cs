@@ -3130,6 +3130,16 @@ public sealed partial class ShellView : UserControl
             var rb = firstRow.TransformToVisual(RowsList).TransformBounds(
                 new Windows.Foundation.Rect(0, 0, firstRow.ActualWidth, firstRow.ActualHeight));
             var paint = headerItem.Background is null ? "none" : "set";
+            // Where the header's own content sits inside its container: the container is taller than the content, and the
+            // band under the header is exactly the part of the container its content does not cover.
+            var contentNote = "none";
+            if (headerItem.ContentTemplateRoot is FrameworkElement contentRoot)
+            {
+                var cb = contentRoot.TransformToVisual(headerItem).TransformBounds(
+                    new Windows.Foundation.Rect(0, 0, contentRoot.ActualWidth, contentRoot.ActualHeight));
+                contentNote = "contentTop=" + Math.Round(cb.Y) + " contentH=" + Math.Round(cb.Height)
+                    + " contentBottom=" + Math.Round(cb.Y + cb.Height);
+            }
             var rootPaint = headerItem.ContentTemplateRoot switch
             {
                 Microsoft.UI.Xaml.Controls.Panel p => p.Background is null ? "none" : "set",
@@ -3153,7 +3163,7 @@ public sealed partial class ShellView : UserControl
             File.AppendAllText(note, "header-band[" + tag + "]: headerTop=" + Math.Round(hb.Y) + " headerBottom=" + Math.Round(hb.Y + hb.Height)
                 + " headerH=" + Math.Round(hb.Height) + " firstRowTop=" + Math.Round(rb.Y)
                 + " gap=" + Math.Round(rb.Y - (hb.Y + hb.Height))
-                + " headerPaint=" + paint + " rootPaint=" + rootPaint + Environment.NewLine);
+                + " headerPaint=" + paint + " rootPaint=" + rootPaint + " " + contentNote + Environment.NewLine);
         }
         catch (Exception ex) { Diag.Log("shots: header band note failed " + ex.GetType().Name); }
     }

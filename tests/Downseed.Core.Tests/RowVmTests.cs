@@ -232,6 +232,22 @@ public class RowTitleTests
         Assert.Equal("مسلسل الهيبة S04E01", vm.Title);
     }
 
+    /// <summary>
+    /// The row read «The Reckoning —…» on a frame of 2026-12-18 at 1024: the trim kept the dash and dropped the word it
+    /// belonged to, which reads as broken rather than as shortened. The dash now travels with the word after it, so a
+    /// trimmed title ends on the name.
+    /// </summary>
+    [Fact]
+    public void ASeparatorInATitleCannotEndTheLine()
+    {
+        var vm = new DownloadRowVm(Episodic("مسلسل The Reckoning — twelve E2", "E2"), new Text(UiLanguage.Arabic));
+        Assert.DoesNotContain(" — ", vm.RowTitle);
+        Assert.Contains(" —\u00A0twelve", vm.RowTitle);
+        // The words a trimming pass can leave last are words, not a separator.
+        var words = vm.RowTitle.Split(' ');
+        Assert.NotEqual("—", words[^1]);
+    }
+
     [Fact]
     public void AQueuedRowShowsNoPauseGlyph()
     {

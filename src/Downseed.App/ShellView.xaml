@@ -338,6 +338,11 @@
                            tops of a row's letters showed in the gap between the header's last line and the first row -
                            a clipped sliver on the frame of 2026-12-18 at 1366. The header owns its band and paints it. -->
                       <Setter Property="Background" Value="{StaticResource AppBackground}" />
+                      <!-- Above the rows, not merely before them. A grouped list draws its items in order, so a row that
+                           has scrolled up past its header is drawn after it and paints over the header's lower band -
+                           the sliver of letter tops on the frames of 2026-12-18, at 1366 and at 1024. The map of the
+                           list's containers showed rows at -4 and 54 while the header sat at 0..83. -->
+                      <Setter Property="Canvas.ZIndex" Value="1" />
                     </Style>
                   </GroupStyle.ContainerStyle>
                   <GroupStyle.HeaderTemplate>
@@ -406,7 +411,7 @@
                             <!-- The count line reads the rows' own line token, not a literal: it was 16 against 15px pieces
                                  that draw a 20px line, so every letter in it was clipped 4px from the top and the bottom.
                                  With the token, the ladder moves the rows and this line together. -->
-                            <StackPanel x:Name="GroupLine" Orientation="Horizontal" VerticalAlignment="Center"
+                            <StackPanel x:Name="GroupLine" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0"
                                         Height="{StaticResource Downseed.Size.Row.Line}"
                                         Loaded="GroupLine_Loaded" Unloaded="GroupLine_Unloaded" />
                           </StackPanel>
