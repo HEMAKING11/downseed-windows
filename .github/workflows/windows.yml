@@ -1589,32 +1589,43 @@ jobs:
 
 
 
-      - name: No host name in the log this job kept
-        # The shots job checks what it uploads. A public repository's workflow log is output too, and a leak that is
-        # printed walks straight past a check that only looks at uploads - so this reads the app's own logs for the
-        # chain, before they are uploaded and before this job can be green.
+      - name: Keep the chain's logs as shapes, and leave the sentences on the runner
+        # The app's own chain logs name the mirrors, because the row's sentence names them on purpose for the person
+        # watching. That sentence cannot be published, and scrubbing it after the fact is how a leak comes back. So what
+        # is kept is the structured part - the state lines, the one: lines, the wire lines, the gave-up lines without
+        # their detail - and the raw log stays on the runner and dies with it.
         if: always()
         shell: bash
         run: |
-          # The upload below runs with `if: always()`, so a check that only fails does not stop the publish: the run of
-          # 2026-12-18 showed exactly that, step 8 red and step 9 uploading the logs anyway. On a failure the logs are
-          # deleted here, so there is nothing left to upload - the diagnostics stay in this job's own output, which is
-          # where they are read from, and the artifact holds nothing that names a place.
-          if ! python3 tools/log-host-check.py shots; then
-            rm -f shots/chain-*.log
-            echo "host-check: the chain's logs named a host, so they are deleted and will not be uploaded"
+          mkdir -p shots/chain-shapes
+          for f in shots/chain-*.log; do
+            [ -f "$f" ] || continue
+            grep -E 'engine: (gave-up|failed)|one: |wire req=|state=|code=' "$f" | grep -v 'detail=' > "shots/chain-shapes/$(basename "$f")" || true
+          done
+          echo "chain-shapes: $(ls shots/chain-shapes | wc -l) file(s)"
+
+      - name: No host name in what this job keeps
+        # The gate is on what is published, and it reads the artifact's own contents rather than trusting the filter
+        # above: a filter that is wrong once publishes once. A failure here deletes what would have been uploaded.
+        if: always()
+        shell: bash
+        run: |
+          if ! python3 tools/log-host-check.py shots/chain-shapes; then
+            rm -rf shots/chain-shapes
+            echo "host-check: what this job would have kept named a host, so it is deleted and nothing is published"
             exit 1
           fi
-          echo "host-check: nothing this job kept names a host"
+          echo "host-check: nothing this job keeps names a host"
 
       - name: Keep the chain's own logs
-        # Each link's app log is the only place the scan, the quality list and the row are written. The step printed
-        # the queue lines and not the app's, so a link that produced no row left nothing behind to read.
+        # Each link's app log is the only place the scan, the quality list and the row are written, and the step printed
+        # the queue lines and not the app's. What is uploaded now is the shape of those logs, not the logs: see the step
+        # above for why the sentences stay on the runner.
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: downseed-chain-logs
-          path: shots/chain-*.log
+          name: downseed-chain-shapes
+          path: shots/chain-shapes/*
           if-no-files-found: warn
 
   pages:
