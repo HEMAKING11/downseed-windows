@@ -122,12 +122,12 @@
       <Grid Grid.Column="1" Background="{StaticResource AppBackground}">
         <!-- The light on the page: one band, behind everything, taking the top 200px from navy to the page colour.
              It is the only gradient in the content area, and it is what makes the surfaces below read as lit. -->
-        <Border Grid.RowSpan="2" Height="200" VerticalAlignment="Top" IsHitTestVisible="False"
-                Background="{StaticResource HeaderWash}" />
         <Grid.RowDefinitions>
           <RowDefinition Height="Auto" />
           <RowDefinition Height="*" />
         </Grid.RowDefinitions>
+        <Border Grid.RowSpan="2" Height="200" VerticalAlignment="Top" IsHitTestVisible="False"
+                Background="{StaticResource HeaderWash}" />
 
         <!-- The field is in the content header, not in the sidebar: it is about the page, not about navigation.
              Ctrl+K reaches it from anywhere, and Enter runs the search. -->
