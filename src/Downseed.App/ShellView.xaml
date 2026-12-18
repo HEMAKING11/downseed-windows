@@ -54,6 +54,11 @@
               <TextBlock x:Name="SidebarBrand" Text="Downseed" FontSize="{StaticResource Downseed.Size.Label}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center" />
             </StackPanel>
             <TextBlock x:Name="SidebarTagline" FontSize="{StaticResource Downseed.Size.Body}" Foreground="{StaticResource TextMuted}" />
+            <!-- Search belongs to the window, not to the first line of every page: in the rail it is in one place, every
+                 page keeps its own title as the first thing on the screen, and Ctrl+K still reaches it. -->
+            <TextBox x:Name="SearchBox" Height="32" Margin="0,8,0,0" FontSize="{StaticResource Downseed.Size.Body}" CornerRadius="6" IsSpellCheckEnabled="False"
+                     HorizontalAlignment="Stretch" FlowDirection="RightToLeft" TextAlignment="Right"
+                     KeyDown="SearchBox_KeyDown" AutomationProperties.Name="البحث" />
           </StackPanel>
 
           <StackPanel Grid.Row="1" Spacing="2">
@@ -124,17 +129,6 @@
 
         <!-- The field is in the content header, not in the sidebar: it is about the page, not about navigation.
              Ctrl+K reaches it from anywhere, and Enter runs the search. -->
-        <Grid x:Name="SearchHeader" Padding="24,16,24,4">
-          <!-- An Arabic field is right-to-left and its text is right-aligned, and the caret has to follow: with the
-               flow left-to-right the first character a person types lands at the left edge of the box, which is the
-               first thing anyone does on this screen. Measured 2026-12-15 on the design frames. -->
-          <!-- Spellcheck off: it has no Arabic dictionary on a clean Windows, so every correctly spelled Arabic query got
-               a red line under it while the person typed. -->
-          <TextBox x:Name="SearchBox" Width="400" Height="34" FontSize="{StaticResource Downseed.Size.Label}" CornerRadius="6" IsSpellCheckEnabled="False"
-                   HorizontalAlignment="Left" VerticalAlignment="Center"
-                   FlowDirection="RightToLeft" TextAlignment="Right"
-                   KeyDown="SearchBox_KeyDown" AutomationProperties.Name="البحث" />
-        </Grid>
         <Grid x:Name="DownloadsPage" Grid.Row="1" Padding="24,16,24,16">
           <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -156,14 +150,26 @@
               </StackPanel>
               <!-- The whole queue's three commands, quiet text beside the title: they are about every row at once,
                    so they belong to the list rather than to any one row's menu. -->
-              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
-                <Button x:Name="BulkPauseAll" Background="Transparent" BorderThickness="0" Padding="0" MinHeight="28" FontSize="{StaticResource Downseed.Size.Label}"
-                        Foreground="{StaticResource TextMuted}" Click="BulkPauseAll_Click" AutomationProperties.Name="إيقاف الكل" />
-                <Button x:Name="BulkResumeAll" Background="Transparent" BorderThickness="0" Padding="0" MinHeight="28" FontSize="{StaticResource Downseed.Size.Label}"
-                        Foreground="{StaticResource TextMuted}" Click="BulkResumeAll_Click" AutomationProperties.Name="استئناف الكل" />
-                <Button x:Name="BulkClearFinished" Background="Transparent" BorderThickness="0" Padding="0" MinHeight="28" FontSize="{StaticResource Downseed.Size.Label}"
-                        Foreground="{StaticResource TextMuted}" Click="BulkClearFinished_Click" AutomationProperties.Name="مسح المنتهية" />
-              </StackPanel>
+              <!-- The queue's three commands are one quiet control with their names inside it, not three 17px words
+                   beside the page title. Three icon-only buttons would be three glyphs a person has to hover to learn;
+                   a menu says what each one does, and it is the shape paid desktop apps use for bulk verbs. -->
+              <Button x:Name="BulkMore" Style="{StaticResource RowIconButton}" Width="32" Height="32" VerticalAlignment="Center">
+                <FontIcon Glyph="&#xE712;" FontSize="{StaticResource Downseed.Size.Icon}" />
+                <Button.Flyout>
+                  <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                    <MenuFlyoutItem x:Name="BulkPauseItem" Click="BulkPauseAll_Click">
+                      <MenuFlyoutItem.Icon><SymbolIcon Symbol="Pause" /></MenuFlyoutItem.Icon>
+                    </MenuFlyoutItem>
+                    <MenuFlyoutItem x:Name="BulkResumeItem" Click="BulkResumeAll_Click">
+                      <MenuFlyoutItem.Icon><SymbolIcon Symbol="Play" /></MenuFlyoutItem.Icon>
+                    </MenuFlyoutItem>
+                    <MenuFlyoutSeparator />
+                    <MenuFlyoutItem x:Name="BulkClearItem" Click="BulkClearFinished_Click">
+                      <MenuFlyoutItem.Icon><SymbolIcon Symbol="Clear" /></MenuFlyoutItem.Icon>
+                    </MenuFlyoutItem>
+                  </MenuFlyout>
+                </Button.Flyout>
+              </Button>
             </Grid>
             <!-- The folder is where the files actually go, so it belongs on the screen that lists them. -->
             <Button x:Name="FolderLine" Background="Transparent" BorderThickness="0" Padding="0" HorizontalAlignment="Right" Tag="folderline"
@@ -644,7 +650,8 @@
               <ListView.ItemTemplate>
                 <DataTemplate x:DataType="core:CompletedRowVm">
                   <Border Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}" BorderThickness="1"
-                          CornerRadius="8" RightTapped="FileRow_RightTapped"
+                          CornerRadius="8" PointerEntered="FileRow_PointerEntered" PointerExited="FileRow_PointerExited"
+                          RightTapped="FileRow_RightTapped"
                           DoubleTapped="FileRow_DoubleTapped"
                           AutomationProperties.Name="{x:Bind AccessibleName}">
                     <Grid>
@@ -692,14 +699,35 @@
           </Grid.RowDefinitions>
           <!-- The feed's three faces. The page's own long title stays in the content header; a tab is a word. -->
           <StackPanel x:Name="FeedTabs" Orientation="Horizontal" Spacing="4" Visibility="Collapsed">
-            <Button x:Name="TabHome" Height="{StaticResource Downseed.Size.Nav}" Padding="12,0" CornerRadius="6" BorderThickness="0,0,0,2" Background="Transparent" Click="TabHome_Click" KeyDown="Tab_KeyDown" AutomationProperties.Name="رئيسية">
-              <TextBlock x:Name="TabHomeText" FontSize="{StaticResource Downseed.Size.Label}" VerticalAlignment="Center" />
+            <Button x:Name="TabHome" Height="{StaticResource Downseed.Size.Nav}" Padding="12,0,12,2" CornerRadius="6" BorderThickness="0" Background="Transparent" Click="TabHome_Click" KeyDown="Tab_KeyDown" AutomationProperties.Name="رئيسية">
+              <Grid>
+                <Grid.RowDefinitions>
+                  <RowDefinition Height="*" />
+                  <RowDefinition Height="2" />
+                </Grid.RowDefinitions>
+                <TextBlock x:Name="TabHomeText" Grid.Row="0" FontSize="{StaticResource Downseed.Size.Label}" VerticalAlignment="Center" />
+                <Rectangle x:Name="TabHomeBar" Grid.Row="1" Height="2" RadiusX="1" RadiusY="1" Fill="Transparent" />
+              </Grid>
             </Button>
-            <Button x:Name="TabTrend" Height="{StaticResource Downseed.Size.Nav}" Padding="12,0" CornerRadius="6" BorderThickness="0,0,0,2" Background="Transparent" Click="TabTrend_Click" KeyDown="Tab_KeyDown" AutomationProperties.Name="ترند">
-              <TextBlock x:Name="TabTrendText" FontSize="{StaticResource Downseed.Size.Label}" VerticalAlignment="Center" />
+            <Button x:Name="TabTrend" Height="{StaticResource Downseed.Size.Nav}" Padding="12,0,12,2" CornerRadius="6" BorderThickness="0" Background="Transparent" Click="TabTrend_Click" KeyDown="Tab_KeyDown" AutomationProperties.Name="ترند">
+              <Grid>
+                <Grid.RowDefinitions>
+                  <RowDefinition Height="*" />
+                  <RowDefinition Height="2" />
+                </Grid.RowDefinitions>
+                <TextBlock x:Name="TabTrendText" Grid.Row="0" FontSize="{StaticResource Downseed.Size.Label}" VerticalAlignment="Center" />
+                <Rectangle x:Name="TabTrendBar" Grid.Row="1" Height="2" RadiusX="1" RadiusY="1" Fill="Transparent" />
+              </Grid>
             </Button>
-            <Button x:Name="TabRecently" Height="{StaticResource Downseed.Size.Nav}" Padding="12,0" CornerRadius="6" BorderThickness="0,0,0,2" Background="Transparent" Click="TabRecently_Click" KeyDown="Tab_KeyDown" AutomationProperties.Name="أحدث">
-              <TextBlock x:Name="TabRecentlyText" FontSize="{StaticResource Downseed.Size.Label}" VerticalAlignment="Center" />
+            <Button x:Name="TabRecently" Height="{StaticResource Downseed.Size.Nav}" Padding="12,0,12,2" CornerRadius="6" BorderThickness="0" Background="Transparent" Click="TabRecently_Click" KeyDown="Tab_KeyDown" AutomationProperties.Name="أحدث">
+              <Grid>
+                <Grid.RowDefinitions>
+                  <RowDefinition Height="*" />
+                  <RowDefinition Height="2" />
+                </Grid.RowDefinitions>
+                <TextBlock x:Name="TabRecentlyText" Grid.Row="0" FontSize="{StaticResource Downseed.Size.Label}" VerticalAlignment="Center" />
+                <Rectangle x:Name="TabRecentlyBar" Grid.Row="1" Height="2" RadiusX="1" RadiusY="1" Fill="Transparent" />
+              </Grid>
             </Button>
           </StackPanel>
           <Grid x:Name="BrowseHost" Grid.Row="1" />
