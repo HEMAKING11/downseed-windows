@@ -287,13 +287,16 @@
           </Grid>
 
           <Grid Grid.Row="2" Margin="0,16,0,0">
-            <ListView x:Name="RowsList" AutomationProperties.Name="قائمة التحميلات" SelectionMode="Single" IsItemClickEnabled="True" ItemClick="RowsList_ItemClick" KeyDown="RowsList_KeyDown" SelectionChanged="RowsList_SelectionChanged" SizeChanged="RowsList_SizeChanged" Padding="0,0,0,16"
+            <ListView x:Name="RowsList" AutomationProperties.Name="قائمة التحميلات" SelectionMode="Single" IsItemClickEnabled="True" ItemClick="RowsList_ItemClick" KeyDown="RowsList_KeyDown" SelectionChanged="RowsList_SelectionChanged" SizeChanged="RowsList_SizeChanged" Padding="0"
                       Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollMode="Disabled">
               <!-- The list's own bottom padding is not extent: the ScrollViewer applies it inside the viewport, so a
                    list scrolled to its end put the last row's numbers against the window edge with nothing under them.
                    A footer is real content, so the last row can always be scrolled clear of the edge. -->
               <ListView.Footer>
-                <Border Height="16" />
+                <!-- A full row of clearance, not a hairline: a row is 58 and the list's own padding is applied inside the
+                     viewport rather than added to the scroll extent, so 16 under the last row was 16 of nothing. With a
+                     footer the height of a row, a list scrolled to its end always ends with the last row whole. -->
+                <Border Height="{StaticResource Downseed.Size.Row}" />
               </ListView.Footer>
               <ListView.ItemContainerStyle>
                 <Style TargetType="ListViewItem">
@@ -414,58 +417,52 @@
                          says what the row is doing sits under it with the numbers. A one-line row had to cut
                          "متوقف مؤقتًا" to "متوقف مؤ…", and English is longer still. -->
                     <Grid.RowDefinitions>
-                      <!-- 24 / 6 / 20 with 8 of padding is exactly Downseed.Size.Row (58). The middle band is the bar's
-                           own: a fixed six in every state, so a finished row that draws no bar still reserves the band
-                           and the pitch never changes as downloads finish. GridLength is not a double, so these stay
-                           literal, the token is what keeps them honest, and style-check composes the floor from the
-                           tokens and refuses a row that does not match. -->
+                      <!-- 24 / 20 / 6 with 8 of padding is exactly Downseed.Size.Row (58), the same sum as before and
+                           in a different order: the name, then the sentence that says what the row is doing, then the
+                           bar. The bar was the middle band, and a rule between a title and its own sentence reads as
+                           the end of the title - which is why the most important line on the row looked like a
+                           footnote under it. The band is still fixed at six in every state, so a finished row that
+                           draws no bar reserves it and the pitch never changes as downloads finish. GridLength is not
+                           a double, so these stay literal, the token is what keeps them honest, and style-check
+                           composes the floor from the tokens and refuses a row that does not match. -->
                       <RowDefinition Height="Auto" MinHeight="24" />
-                      <RowDefinition Height="6" />
                       <RowDefinition Height="Auto" MinHeight="20" />
+                      <RowDefinition Height="6" />
                     </Grid.RowDefinitions>
                     <Grid.ColumnDefinitions>
                       <ColumnDefinition Width="16" />
-                      <!-- The floors are chosen so the whole row fits a 1024-wide window, which is the narrowest the app
-                           ships for. Measured on the 1024 frame of 2026-12-15: the row's minimum was 1210 and the room
-                           was 896, so the two number columns fell off the left edge - «12.0 MB/s» and «باقي 0:21» were
-                           not cut, they were gone, which is worse than a cut because nothing says they are missing. The
-                           space came out of the state column, which held one 32px button in 170, and out of the bar's
-                           floor: a shorter bar still reads as a bar, a missing number reads as a row with no speed. -->
+                      <!-- One star, and it is the name's. The row used to have two stars - the name's and the size's -
+                           so the spare width was split between a title and a single number: measured on the still of
+                           2026-12-18, the size column had taken 1.4 shares and the name's column was sitting on its
+                           240px floor, which is why the bar under the name was 240 long and the numbers sat in three
+                           separate columns across 700px of empty row. The numbers are one cluster now, and the name
+                           takes everything the row has left. -->
                       <ColumnDefinition Width="*" MinWidth="240" />
-                      <ColumnDefinition Width="48" />
-                      <!-- The size column holds «الحجم لسه مش معروف» on a row whose size is not known yet, which is
-                           every new row in the queue, and it was a fixed 132: a fixed width that fits one language's
-                           sentence cuts the other's, and at 132 it cut this one. It is a star column with a floor now,
-                           so it takes what it needs from the row's spare width - the title's column is the other star
-                           and gives it up, which is the right trade: a cut number is worse than a shorter title, and a
-                           cut sentence is worse than both. -->
-                      <ColumnDefinition Width="1.4*" MinWidth="104" />
-                      <!-- The bar is not a column any more: it is drawn under the name, in the name's own column. -->
-                      <ColumnDefinition x:Name="BarColumn" Width="0" />
-                      <ColumnDefinition Width="72" />
-                      <!-- The numbers get the width their longest real value needs at the current type scale -
-                           «12.0 MB/s» and «1:08 باقي» - and the title gives it up: a cut number is worse than a
-                           shorter title, because «12.0 MB» could be the rate, the size or anything else. -->
-                      <ColumnDefinition x:Name="SpeedColumn" Width="96" />
-                      <ColumnDefinition x:Name="EtaColumn" Width="96" />
-                      <!-- One 32px button lives here, and it was 170 wide: 138 pixels of nothing that pushed the two
-                           number columns off the left edge of a narrow window. -->
+                      <!-- The numbers, as one column of one line: quality, size, the live count, the rate and what is
+                           left. «1080p · 2.1 GB · 3 اتصالات · 12.0 MB/s · باقي 1:08» measures 284 at the current type
+                           scale (15/20, tabular), so 300 holds the longest real run with 16 to spare, and the pieces
+                           sit 12 apart inside it - close enough that the eye travels from the name to the rate without
+                           crossing the row. -->
+                      <ColumnDefinition x:Name="NumbersColumn" Width="300" />
+                      <!-- The percentage is the one number that has to line up from row to row, so it keeps a column
+                           of its own at the trailing edge, where a table's totals live. «باقي 83%» is the longest it
+                           holds, and it measures 60 at 15/20. -->
+                      <ColumnDefinition x:Name="PercentColumn" Width="72" />
+                      <!-- One 32px press. It was 170 wide: 138 pixels of nothing that pushed the numbers off the left
+                           edge of a narrow window. -->
                       <ColumnDefinition x:Name="StateColumn" Width="40" />
-                      <!-- Nothing is drawn in the last column: it was 56 of trailing empty space, and at 1024 that
-                           space was the difference between a row that shows its speed and one that does not. -->
-                      <ColumnDefinition Width="16" />
                     </Grid.ColumnDefinitions>
 
-                    <Border Grid.RowSpan="2" x:Name="SelectBar" Grid.Column="0" Width="2" HorizontalAlignment="Left" CornerRadius="2"
+                    <Border Grid.RowSpan="3" x:Name="SelectBar" Grid.Column="0" Width="2" HorizontalAlignment="Left" CornerRadius="2"
                             Background="{StaticResource AccentRim}" Visibility="Collapsed" />
 
                     <!-- One glyph at the head of the row says failed, paused or waiting before a word is read.
                          Set in code with the row's words, for the same reason: it must not miss an update. -->
-                    <FontIcon Grid.RowSpan="2" x:Name="StateGlyphIcon" Grid.Column="0" FontSize="{StaticResource Downseed.Size.Icon}" HorizontalAlignment="Center"
+                    <FontIcon Grid.RowSpan="3" x:Name="StateGlyphIcon" Grid.Column="0" FontSize="{StaticResource Downseed.Size.Icon}" HorizontalAlignment="Center"
                               VerticalAlignment="Center" Visibility="Collapsed" />
                     <!-- Paused is drawn, like the pause action: the font's pause is two thin bars that read as
                          «00» at the head of the row. -->
-                    <StackPanel Grid.RowSpan="2" x:Name="PausedBars" Grid.Column="0" Orientation="Horizontal" Spacing="2"
+                    <StackPanel Grid.RowSpan="3" x:Name="PausedBars" Grid.Column="0" Orientation="Horizontal" Spacing="2"
                                 HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed">
                       <Border Width="3" Height="12" CornerRadius="2" Background="{StaticResource TextSecondary}" />
                       <Border Width="3" Height="12" CornerRadius="2" Background="{StaticResource TextSecondary}" />
@@ -476,21 +473,7 @@
                                ToolTipService.ToolTip="{x:Bind Title, Mode=OneWay}"
                                Foreground="{StaticResource TextPrimary}" />
 
-                    <TextBlock Grid.Column="2" Text="{x:Bind Quality, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" Margin="0,0,8,0" Foreground="{StaticResource TextQuality}"
-                               ToolTipService.ToolTip="{x:Bind QualityName, Mode=OneWay}"
-                               AutomationProperties.Name="{x:Bind QualityName, Mode=OneWay}"
-                               HorizontalAlignment="Right" VerticalAlignment="Center" />
-
-                    <!-- The size keeps out of the reason's way. The reason spans five columns, this column is one of them,
-                         and on a stopped row the two were drawn on top of each other: measured on a frame of 2026-12-15,
-                         «الحجم لسه مش معروف» under the sentence «اضغط استئناف وهيكمّل». The size is still in the row's
-                         accessible name and its meta line. -->
-                    <TextBlock x:Name="SizeTextBlock" Grid.Row="2" Grid.Column="3" Text="{x:Bind SizeText, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Row.Line}"
-                               TextWrapping="NoWrap" HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                               Visibility="{x:Bind ShowSize, Mode=OneWay, Converter={StaticResource BoolToVis}}"
-                               Foreground="{StaticResource TextMuted}" />
-
-                    <Grid Grid.Column="1" Grid.Row="1" Height="6" VerticalAlignment="Center"
+                    <Grid Grid.Column="1" Grid.Row="2" Height="6" VerticalAlignment="Center"
                           Visibility="{x:Bind ShowEmptyTrack, Mode=OneWay, Converter={StaticResource BoolToVis}}">
                       <Border Background="{StaticResource TrackEmpty}" CornerRadius="2" />
                     </Grid>
@@ -498,7 +481,7 @@
                     <!-- The bar is what a screen reader has of a running row's progress, and its name was written and
                          never read: ProgressAutomationName had no binding. It says the percentage the bar is drawn at,
                          so the tree and the pixels agree. -->
-                    <Grid Grid.Column="1" Grid.Row="1" Height="6" VerticalAlignment="Center"
+                    <Grid Grid.Column="1" Grid.Row="2" Height="6" VerticalAlignment="Center"
                           AutomationProperties.Name="{x:Bind ProgressAutomationName, Mode=OneWay}"
                           Visibility="{x:Bind ShowProgressBar, Mode=OneWay, Converter={StaticResource BoolToVis}}">
                       <Border Background="{StaticResource TrackFill}" CornerRadius="2" />
@@ -513,7 +496,7 @@
 
                     <!-- Waiting on the site has no length either: a row that is running with nothing received yet slides the
                          same indeterminate bar, so a minute of waiting looks like waiting rather than like a hang. -->
-                    <Grid Grid.Column="1" Grid.Row="1" Height="6" VerticalAlignment="Center"
+                    <Grid Grid.Column="1" Grid.Row="2" Height="6" VerticalAlignment="Center"
                           Visibility="{x:Bind ShowWaitingBar, Mode=OneWay, Converter={StaticResource BoolToVis}}">
                       <Border Background="{StaticResource TrackFill}" CornerRadius="2" />
                       <!-- A bar with no length has no percent to read out. The name is the state the row is in,
@@ -524,7 +507,7 @@
                     </Grid>
 
                     <!-- Verifying has no length: a 30% segment slides, so a two-minute check never looks frozen. -->
-                    <Grid Grid.Column="1" Grid.Row="1" Height="6" VerticalAlignment="Center"
+                    <Grid Grid.Column="1" Grid.Row="2" Height="6" VerticalAlignment="Center"
                           Visibility="{x:Bind ShowVerifyingBar, Mode=OneWay, Converter={StaticResource BoolToVis}}">
                       <Border Background="{StaticResource TrackFill}" CornerRadius="2" />
                       <ProgressBar IsIndeterminate="True" Height="6" BorderThickness="0" CornerRadius="2"
@@ -541,8 +524,8 @@
                     <!-- The row's one sentence: the state, and the reason only when that reason belongs to that state.
                          One field, and the reader hears the same field character for character - there is no second
                          string built beside it for the name. -->
-                    <TextBlock x:Name="SentenceTextBlock" Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="5" Text="{x:Bind SentenceText, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Row.Line}"
-                               MaxLines="2" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                    <TextBlock x:Name="SentenceTextBlock" Grid.Row="1" Grid.Column="1" Text="{x:Bind SentenceText, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Row.Line}"
+                               FontWeight="SemiBold" MaxLines="2" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
                                AutomationProperties.Name="{x:Bind SentenceText, Mode=OneWay}"
                                ToolTipService.ToolTip="{x:Bind SentenceText, Mode=OneWay}"
                                Visibility="{x:Bind HasSentence, Mode=OneWay, Converter={StaticResource BoolToVis}}"
@@ -552,7 +535,7 @@
                          sign are pinned left-to-right, so «باقي 83%» cannot come out as «%83». The standard is not
                          "looks Arabic": it is "looks like the row beside it", because two rows of the same table
                          showing one number in two shapes is what a person actually notices. -->
-                    <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right"
+                    <StackPanel Grid.Column="3" Grid.RowSpan="3" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right"
                                 VerticalAlignment="Center">
                       <TextBlock Text="{x:Bind PercentWord, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Row.Line}" TextWrapping="NoWrap"
                                  HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="{StaticResource TextSecondary}"
@@ -566,31 +549,51 @@
                     <!-- The live count beside the speed: a policy the person can see working, not a sentence about it. -->
                     <!-- Row 0, not row 1: row 1 is the two-pixel rule between the two lines, so the count was being
                          measured inside a two-pixel band and trimmed to three dots. It sits above the speed. -->
-                    <TextBlock Grid.Row="0" Grid.Column="6" Text="{x:Bind ConnectionsText, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Row.Line}"
-                               HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                               Visibility="{x:Bind HasConnections, Mode=OneWay, Converter={StaticResource BoolToVis}}"
-                               Foreground="{StaticResource TextMuted}" />
+                    <!-- The numbers, in one place. They were five columns spread across the row - the size on a star
+                         column of its own, the rate and the time left in two more, the count above the rate - so on the
+                         still of 2026-12-18 a row read «62% ... 2.1 GB ... 12.0 MB/s ... 1:08» with a hand's width of
+                         nothing between each pair, and the eye could not get from the name to the rate. One line, one
+                         column, 12 between the pieces: the numbers are a sentence about the file, and a sentence is
+                         read in one place. Every piece keeps its own element because the word and the number inside
+                         «باقي 1:08» run in different directions and a joined string reorders them. -->
+                    <StackPanel Grid.Column="2" Grid.RowSpan="3" Orientation="Horizontal" Spacing="12"
+                                HorizontalAlignment="Right" VerticalAlignment="Center">
+                      <TextBlock Text="{x:Bind Quality, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Row.Line}" Foreground="{StaticResource TextQuality}"
+                                 ToolTipService.ToolTip="{x:Bind QualityName, Mode=OneWay}"
+                                 AutomationProperties.Name="{x:Bind QualityName, Mode=OneWay}"
+                                 VerticalAlignment="Center" />
+                      <!-- «الحجم لسه مش معروف» is the longest thing this piece says, on every new row in the queue: 150
+                           at 15/20, inside a column of 300 that the other pieces share. -->
+                      <TextBlock x:Name="SizeTextBlock" Text="{x:Bind SizeText, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Row.Line}"
+                                 TextWrapping="NoWrap" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                 Visibility="{x:Bind ShowSize, Mode=OneWay, Converter={StaticResource BoolToVis}}"
+                                 Foreground="{StaticResource TextMuted}" />
+                      <TextBlock Text="{x:Bind ConnectionsText, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Row.Line}"
+                                 VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                 Visibility="{x:Bind HasConnections, Mode=OneWay, Converter={StaticResource BoolToVis}}"
+                                 Foreground="{StaticResource TextMuted}" />
 
-                    <TextBlock Grid.Row="2" x:Name="SpeedTextBlock" Grid.Column="6" Text="{x:Bind SpeedText, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Row.Line}"
-                               TextWrapping="NoWrap" HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                    <TextBlock x:Name="SpeedTextBlock" Text="{x:Bind SpeedText, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Row.Line}"
+                               TextWrapping="NoWrap" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                Visibility="{x:Bind HasSpeed, Mode=OneWay, Converter={StaticResource BoolToVis}}"
                                Foreground="{StaticResource TextMuted}" />
 
                     <!-- A finished row's own clock, in the numbers zone the other rows use for speed and time left: it
                          sat in a field nothing bound, so the row that says «خلص» never said when. Pinned left to right
                          for the same reason the size and the speed are: a bare clock inside an Arabic line is reordered. -->
-                    <TextBlock Grid.Row="2" x:Name="DoneClockTextBlock" Grid.Column="7" Text="{x:Bind DoneClock, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Row.Line}"
-                               TextWrapping="NoWrap" FlowDirection="LeftToRight" HorizontalAlignment="Right" VerticalAlignment="Center"
+                    <TextBlock x:Name="DoneClockTextBlock" Text="{x:Bind DoneClock, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Row.Line}"
+                               TextWrapping="NoWrap" FlowDirection="LeftToRight" VerticalAlignment="Center"
                                Visibility="{x:Bind HasDoneClock, Mode=OneWay, Converter={StaticResource BoolToVis}}"
                                AutomationProperties.Name="{x:Bind DoneClock, Mode=OneWay}"
                                Foreground="{StaticResource TextMuted}" />
 
-                    <TextBlock Grid.Row="2" x:Name="EtaTextBlock" Grid.Column="7" Text="{x:Bind EtaText, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Row.Line}"
-                               TextWrapping="NoWrap" HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                    <TextBlock x:Name="EtaTextBlock" Text="{x:Bind EtaText, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Row.Line}"
+                               TextWrapping="NoWrap" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                Visibility="{x:Bind HasEta, Mode=OneWay, Converter={StaticResource BoolToVis}}"
                                Foreground="{StaticResource TextMuted}" />
+                    </StackPanel>
 
-                    <TextBlock Grid.Row="2" Grid.Column="5" Text="{x:Bind VerifyingText, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Row.Line}"
+                    <TextBlock Grid.Column="3" Grid.RowSpan="3" Text="{x:Bind VerifyingText, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Row.Line}"
                                HorizontalAlignment="Right" VerticalAlignment="Center"
                                Visibility="{x:Bind HasVerifyingText, Mode=OneWay, Converter={StaticResource BoolToVis}}"
                                Foreground="{StaticResource TextPrimary}" />
@@ -604,7 +607,7 @@
                          where there should have been two. The stack spans the row's three bands and centres in them: it
                          used to sit in the first band, and once the bands became Auto a 32px button in an 18px band set
                          the height of every row. -->
-                    <StackPanel Grid.Column="8" Grid.RowSpan="3" Orientation="Horizontal" Spacing="4"
+                    <StackPanel Grid.Column="4" Grid.RowSpan="3" Orientation="Horizontal" Spacing="4"
                                 VerticalAlignment="Center" HorizontalAlignment="Center">
                     <!-- One tab stop per row, the row itself. The presses stay here for the pointer and for a reader in
                          browse mode, and they are out of the tab order because a queue of twenty rows was twenty tab

@@ -253,6 +253,10 @@ def check_columns():
         # the title is the one left-aligned cell; a cell that spans several columns has no single edge
         if 'Grid.Column="1"' in element or 'x:Name="SentenceTextBlock"' in element or "Grid.ColumnSpan" in element:
             continue
+        # A cell is a child of the row's grid. The numbers are one right-aligned panel of pieces now, and a piece
+        # inside it has no edge of its own to align: it carries no column, and the panel decides where the run sits.
+        if 'Grid.Column="' not in element:
+            continue
         if 'HorizontalAlignment="Right"' not in element and 'HorizontalAlignment="Center"' not in element:
             first = element.splitlines()[0].strip()[:70]
             fail(3, "ShellView.xaml", f"a column cell is not right-aligned: {first}")
