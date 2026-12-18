@@ -25,7 +25,9 @@ VALUE = re.compile(r"(?:(?<![\w.])(\w*" + WORD + r"\w*)|(?<=\.)(\w*" + WORD + r"
 SAFE_NAME = {"Host", "HostOf", "HostMark", "HostFamily", "AddressBar", "_hosts", "BytesFromServer"}
 # A call that turns an address into something that cannot be one: PageTag hashes a page url to eight hex digits.
 # PageTag hashes an address to eight hex digits; Cap counts host slots; SafeHost is the shell's one mark.
-SAFE_CALL = {"PageTag", "Cap", "HostMark", "SafeHost"}
+# PathShape turns an address into a word about its shape (film-page, download-page), which is what the harness prints
+# instead of a path; PageTag hashes one to eight hex digits; Cap counts host slots; SafeHost is the shell's one mark.
+SAFE_CALL = {"PageTag", "Cap", "HostMark", "SafeHost", "PathShape"}
 # Of those, the ones that must themselves end at WireTrace.HostMark or the allowance is a hole.
 MUST_MARK = {"SafeHost"}
 SAFE_TAIL = re.compile(r"^\s*\.\s*(Length|Count)\b")

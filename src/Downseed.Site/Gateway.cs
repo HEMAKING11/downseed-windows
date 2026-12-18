@@ -217,7 +217,23 @@ public sealed class Gateway
         }
 
         var ranked = scores.OrderByDescending(kv => kv.Value).ToList();
-        if (ranked.Count == 0 || ranked[0].Value < 2) return new Pick(null, "no link on the page looks like a download page");
+        if (ranked.Count == 0 || ranked[0].Value < 2)
+        {
+            // Two different failures wear one sentence. "No link looks like a download page" is true of a page that
+            // has its own server blocks and no door, and it is also true of a page whose door was renamed - and the
+            // next person to read this log cannot tell them apart. Measured 2026-12-18: the door moved from the film
+            // page to <slug>/download/ and the alarm that came back said "the download page's own shape changed"
+            // while it was reading the film page. A page with not one wrapper anchor and not one download-shaped
+            // link has no door at all, and that is the sentence it gets.
+            var wrappers = 0;
+            foreach (var a in doc.QuerySelectorAll("a[href]"))
+                if (Discovery.DecodeWrapperDestination(Abs(pageUrl, a)).Length > 0) wrappers++;
+            if (wrappers == 0)
+                return new Pick(null, "the page carries no download door: no link ends in /download/, no class names a"
+                    + " download, and not one wrapper anchor is on it. The site has most likely renamed the door;"
+                    + " nothing was changed here to guess at it");
+            return new Pick(null, "no link on the page looks like a download page");
+        }
         if (ranked.Count > 1 && ranked[1].Value == ranked[0].Value)
             return new Pick(null, "ambiguous: several different links look equally like the download page: " + string.Join(", ", ranked.Take(3).Select(kv => kv.Key)));
         return new Pick(ranked[0].Key);
