@@ -19,9 +19,15 @@ def targets(args):
     found = []
     for arg in args:
         if os.path.isdir(arg):
-            found.extend(sorted(glob.glob(os.path.join(arg, "**", "*.xaml"), recursive=True)))
+            # Only files, and never a build output: a directory called Microsoft.UI.Xaml matches *.xaml and is not a
+            # document - the first version of this walked into bin\ and died opening it.
+            hits = glob.glob(os.path.join(arg, "**", "*.xaml"), recursive=True)
+            found.extend(sorted(h for h in hits
+                                if os.path.isfile(h)
+                                and os.sep + "bin" + os.sep not in h
+                                and os.sep + "obj" + os.sep not in h))
         else:
-            hits = glob.glob(arg)
+            hits = [h for h in glob.glob(arg) if os.path.isfile(h)]
             found.extend(hits if hits else [arg])
     return found
 
@@ -55,6 +61,9 @@ for path in files:
             rc = 1
     except ET.ParseError as e:
         print(f'{path}: not readable as XML ({e}) - the XAML compiler would reject it too')
+        rc = 1
+    except OSError as e:
+        print(f'{path}: could not be read ({e})')
         rc = 1
 print(f'xaml-order: read {len(files)} file(s), ' + ('clean' if rc == 0 else 'FAILED'))
 sys.exit(rc)
