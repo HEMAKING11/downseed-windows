@@ -3068,6 +3068,113 @@ public sealed partial class ShellView : UserControl
     /// in as its mark (h1, h2) and a path, a query or a token never goes in at all. It used to return `uri.Host` - the
     /// name itself - which is the same leak as printing the url, one step shorter.
     /// </summary>
+    /// <summary>
+    /// A group with the header on screen and a row at its edge: scrolled a little way in, which is the state 01f caught
+    /// and the state nobody could name from the picture.
+    /// </summary>
+    private async Task ScrollGroupFrameAsync(string dir, string name)
+    {
+        try
+        {
+            var scroller = FindDescendant<ScrollViewer>(RowsList);
+            if (scroller is not null)
+            {
+                scroller.ChangeView(null, 40, null, true);
+                await Task.Delay(600);
+                Root.UpdateLayout();
+                await Task.Delay(200);
+            }
+            await CaptureAsync(Path.Combine(dir, name));
+        }
+        catch (Exception ex) { Diag.Log("shots: group scrolled still failed " + ex.GetType().Name); }
+    }
+
+    /// <summary>The same group at the narrow window, so the header line and the row's numbers are judged at 1024 too.</summary>
+    private async Task ResizeAndCaptureAsync(string dir, string name, int width, int height)
+    {
+        try
+        {
+            Host?.AppWindow.ResizeClient(new Windows.Graphics.SizeInt32(width, height));
+            Root.Width = width;
+            Root.Height = height;
+            Root.UpdateLayout();
+            await Task.Delay(700);
+            ApplyRowLayout();
+            RowsList.UpdateLayout();
+            PaintRowWords();
+            await Task.Delay(300);
+            var client = Host?.AppWindow.ClientSize ?? new Windows.Graphics.SizeInt32(0, 0);
+            File.AppendAllText(Path.Combine(dir, "shots-notes.txt"),
+                name + ": client=" + client.Width + "x" + client.Height + Environment.NewLine);
+            await CaptureAsync(Path.Combine(dir, name));
+        }
+        catch (Exception ex) { Diag.Log("shots: " + name + " failed " + ex.GetType().Name); }
+        try
+        {
+            Host?.AppWindow.ResizeClient(new Windows.Graphics.SizeInt32(1366, 768));
+            Root.Width = double.NaN;
+            Root.Height = double.NaN;
+            Root.UpdateLayout();
+            await Task.Delay(400);
+            ApplyRowLayout();
+        }
+        catch (Exception ex) { Diag.Log("shots: restore after " + name + " failed " + ex.GetType().Name); }
+    }
+
+    /// <summary>
+    /// The connections tooltip, opened on a running row's numbers block: the one place the count still lives in the row,
+    /// and the claim is that the sentence arrives whole and the bubble does not land on the text.
+    /// </summary>
+    private async Task TooltipFrameAsync(string dir, string name)
+    {
+        try
+        {
+            var row = _rows.FirstOrDefault(r => r.HasConnections);
+            if (row is not null && RowsList.ContainerFromItem(row) is ListViewItem container
+                && FindInGrid(container, "NumbersBlock") is FrameworkElement block)
+            {
+                var tip = new ToolTip { Content = row.ConnectionsTip, PlacementTarget = block, IsOpen = true };
+                ToolTipService.SetToolTip(block, tip);
+                await Task.Delay(700);
+                Root.UpdateLayout();
+                await Task.Delay(200);
+                File.AppendAllText(Path.Combine(dir, "shots-notes.txt"),
+                    "tooltip: connections=" + row.ConnectionsText + " open=" + tip.IsOpen + Environment.NewLine);
+                await CaptureAsync(Path.Combine(dir, name));
+                tip.IsOpen = false;
+            }
+            else
+            {
+                File.AppendAllText(Path.Combine(dir, "shots-notes.txt"), "tooltip: no row with a connection count" + Environment.NewLine);
+                await CaptureAsync(Path.Combine(dir, name));
+            }
+        }
+        catch (Exception ex) { Diag.Log("shots: tooltip still failed " + ex.GetType().Name); }
+    }
+
+    /// <summary>
+    /// The header with drawn borders, so the critic can separate an overlap from a height: every edge in the header and
+    /// the first row is painted in a colour that cannot be mistaken for the design.
+    /// </summary>
+    private async Task DebugBorderFrameAsync(string dir, string name)
+    {
+        try
+        {
+            var brush = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(255, 0, 255, 0));
+            var second = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(255, 255, 0, 255));
+            if (RowsList.ContainerFromItem(_rows[0]) is ListViewItem first)
+            {
+                if (first.ContentTemplateRoot is Border b) { b.BorderBrush = brush; b.BorderThickness = new Thickness(1); }
+                var header = FindDescendant<StackPanel>(RowsList);
+                if (header is not null) { header.Background = second; }
+            }
+            await Task.Delay(600);
+            Root.UpdateLayout();
+            await CaptureAsync(Path.Combine(dir, name));
+        }
+        catch (Exception ex) { Diag.Log("shots: border still failed " + ex.GetType().Name); }
+    }
+
     /// <summary>The first descendant of a type, for reading a control's own scroller rather than assuming one.</summary>
     private static T? FindDescendant<T>(DependencyObject root) where T : DependencyObject
     {
@@ -6557,6 +6664,20 @@ public sealed partial class ShellView : UserControl
             PaintRowWords();
             await Task.Delay(1200);
             await CaptureAsync(Path.Combine(dir, "01g-group-waiting.png"));
+
+            // Four frames the critic asked for and cannot take itself: the twelve running with the header on screen and
+            // a row at its edge, the same at 1024, the connections tooltip open, and a header with drawn debug borders
+            // so an overlap can be told from a height. Nothing here changes the app; every one is a picture.
+            _rows.Clear();
+            SeedEpisodeGroup(running: true);
+            RebuildGroups();
+            RowsList.UpdateLayout();
+            PaintRowWords();
+            await Task.Delay(1200);
+            await ScrollGroupFrameAsync(dir, "01h-group-scrolled-1366.png");
+            await ResizeAndCaptureAsync(dir, "01i-group-1024.png", 1024, 768);
+            await TooltipFrameAsync(dir, "01j-connections-tooltip.png");
+            await DebugBorderFrameAsync(dir, "01k-header-borders.png");
 
             _rows.Clear();
             SeedStates();

@@ -1897,7 +1897,9 @@ jobs:
             return @($w, $h)
           }
 
+          # 01d and 01i are the narrow stills and are 1024x768 on purpose; every other still is the design width.
           $wide = @('01-downloads-states', '01b-downloads-end', '01c-files-empty', '01f-group-running', '01g-group-waiting',
+                    '01h-group-scrolled-1366', '01j-connections-tooltip', '01k-header-borders',
                     '02-row-hover', '03-row-focus',
                     '04-empty', '05-settings', '05b-files', '05c-files-empty', '05d-settings-advanced', '06-downloads-en',
                     '08-twenty-1366')
