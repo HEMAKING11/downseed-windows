@@ -88,7 +88,10 @@ fi
 # CS0136 (a local declared in an enclosing scope) is on the list by name as well as by the CS1xxx family, because it
 # reached the runner on 2026-12-17 while this pass called the window clean: a method that also has CS0103 noise from the
 # missing XAML generation can stop before the declaration-space check runs, so the family rule does not always fire.
-real=$(printf '%s' "$syntax" | grep -E "error CS(0019|0102|0111|0123|0136|0137|0176|0234|0246|1[0-9]{3})" || true)
+# CS9202 (a language feature this project's C# version does not have) is the newest member: a null-conditional
+# assignment reached the runner on 2026-12-18 while this pass called the window clean, for the same masking reason as
+# CS0136 - the missing XAML generation stops binding before the version check runs.
+real=$(printf '%s' "$syntax" | grep -E "error CS(0019|0102|0111|0123|0136|0137|0176|0234|0246|9202|1[0-9]{3})" || true)
 if [ -n "$real" ]; then
   printf '%s\n' "$real" | head -10
   exit 1
