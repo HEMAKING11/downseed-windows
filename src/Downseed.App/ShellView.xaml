@@ -385,7 +385,7 @@
                                Six tall and a 2px radius, the row's bar, so the screen has one progress object. -->
                           <StackPanel Grid.Column="1" Grid.Row="1" Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="8"
                                       VerticalAlignment="Center" Height="20">
-                            <Grid Width="48" Height="6" VerticalAlignment="Center" Visibility="{Binding BarVisibility}">
+                            <Grid Width="48" Height="{StaticResource Downseed.Size.Row.Bar}" VerticalAlignment="Center" Visibility="{Binding BarVisibility}">
                               <Border Background="{StaticResource TrackFill}" CornerRadius="2" />
                               <Grid>
                                 <Grid.ColumnDefinitions>
@@ -395,7 +395,11 @@
                                 <Border Style="{StaticResource ProgressFill}" />
                               </Grid>
                             </Grid>
-                            <StackPanel x:Name="GroupLine" Orientation="Horizontal" VerticalAlignment="Center" Height="20"
+                            <!-- The count line reads the rows' own line token, not a literal: it was 16 against 15px pieces
+                                 that draw a 20px line, so every letter in it was clipped 4px from the top and the bottom.
+                                 With the token, the ladder moves the rows and this line together. -->
+                            <StackPanel x:Name="GroupLine" Orientation="Horizontal" VerticalAlignment="Center"
+                                        Height="{StaticResource Downseed.Size.Row.Line}"
                                         Loaded="GroupLine_Loaded" Unloaded="GroupLine_Unloaded" />
                           </StackPanel>
                           <Button Grid.Column="2" Content="{Binding ControlText}" Height="28" Padding="12,0" CornerRadius="6"
