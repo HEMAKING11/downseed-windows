@@ -4048,18 +4048,24 @@ public sealed partial class ShellView : UserControl
     }
 
     /// <summary>The last two parts of a path: "Downloads\Downseed", not a name that belongs to this machine.</summary>
-    private static string TailOfPath(string path)
+    /// <summary>
+    /// The folder's own name, nothing in front of it. The line used to carry the parent as well - "Downloads\\Downseed"
+    /// - and at the row's width the ellipsis cut the end, which is the only part worth reading: in an Arabic window the
+    /// useful word sat behind a path nobody needs twice. The whole path is one hover away instead.
+    /// </summary>
+    private static string LeafOfPath(string path)
     {
         var parts = path.Split(new[] { '\\', '/' }, StringSplitOptions.RemoveEmptyEntries);
-        if (parts.Length == 0) return path;
-        return parts.Length == 1 ? parts[0] : parts[^2] + "\\" + parts[^1];
+        return parts.Length == 0 ? path : parts[^1];
     }
 
     private void UpdateFolderLine()
     {
-        FolderLineText.Text = TailOfPath(_settings.Folder);
+        FolderLineText.Text = LeafOfPath(_settings.Folder);
+        // The full path, for the person who does need it: a tooltip is where a thing you did not want on the line lives.
+        ToolTipService.SetToolTip(FolderLine, _settings.Folder.Length > 0 ? _settings.Folder : null);
         FolderLine.Visibility = _settings.Folder.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        Diag.Log("folder line: " + FolderLine.Visibility + " " + _settings.Folder);
+        Diag.Log("folder line: " + FolderLine.Visibility + " leaf=" + LeafOfPath(_settings.Folder).Length);
     }
 
     private void OverflowButton_Click(object sender, RoutedEventArgs e)

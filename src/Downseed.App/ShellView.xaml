@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <UserControl
     x:Class="Downseed.App.ShellView"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -12,7 +12,7 @@
        render with grayscale antialiasing instead of subpixel, and at 12 and 13px that reads as washed-out text: the
        token was right, measured on the Arabic title, while the strokes were thin, and the same Arabic in an
        opaque dialog looked correct. The material belongs to the window frame, which is the title bar, not to the page. -->
-  <Grid x:Name="Root" Background="{StaticResource AppBackground}" AllowDrop="True" DragOver="LinkBar_DragOver" Drop="LinkBar_Drop">
+  <Grid x:Name="Root" Background="Transparent" AllowDrop="True" DragOver="LinkBar_DragOver" Drop="LinkBar_Drop">
     <Grid.KeyboardAccelerators>
       <!-- Raw, so the accelerator's own "Ctrl+V" does not appear in the automation tree of every screen: nobody sees it,
            and a screen reader announcing it on the home, the queue and settings is noise about nothing. -->
@@ -39,7 +39,7 @@
         <ColumnDefinition Width="*" />
       </Grid.ColumnDefinitions>
 
-      <Border x:Name="SidebarPanel" Grid.Column="0" Background="{StaticResource SidebarBackground}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0">
+      <Border x:Name="SidebarPanel" Grid.Column="0" Background="{StaticResource SidebarGlass}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0">
         <Grid x:Name="SidebarInner" Padding="16,8,16,12">
           <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -116,7 +116,7 @@
         </Grid>
       </Border>
 
-      <Grid Grid.Column="1">
+      <Grid Grid.Column="1" Background="{StaticResource AppBackground}">
         <Grid.RowDefinitions>
           <RowDefinition Height="Auto" />
           <RowDefinition Height="*" />
@@ -130,7 +130,7 @@
                first thing anyone does on this screen. Measured 2026-12-15 on the design frames. -->
           <!-- Spellcheck off: it has no Arabic dictionary on a clean Windows, so every correctly spelled Arabic query got
                a red line under it while the person typed. -->
-          <TextBox x:Name="SearchBox" Width="400" Height="34" FontSize="{StaticResource Downseed.Size.Label}" CornerRadius="6" IsSpellCheckEnabled="False"
+          <TextBox x:Name="SearchBox" Width="400" Height="36" FontSize="{StaticResource Downseed.Size.Label}" CornerRadius="6" IsSpellCheckEnabled="False"
                    HorizontalAlignment="Left" VerticalAlignment="Center"
                    FlowDirection="RightToLeft" TextAlignment="Right"
                    KeyDown="SearchBox_KeyDown" AutomationProperties.Name="البحث" />
@@ -148,15 +148,17 @@
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
               </Grid.ColumnDefinitions>
-              <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
-                <TextBlock x:Name="DownloadsTitle" FontSize="{StaticResource Downseed.Size.Title}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center" />
+              <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+              </Grid.RowDefinitions>
+              <TextBlock x:Name="DownloadsTitle" Grid.Row="0" Grid.Column="0" FontSize="{StaticResource Downseed.Size.Title}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                 <!-- The queue line is drawn as pieces, not as one string: a size is a number and a Latin unit, and
                      in one Arabic string the paragraph pushes the unit past the number. See QueuePieces. -->
-                <StackPanel x:Name="PageSummaryRow" Orientation="Horizontal" VerticalAlignment="Center" />
-              </StackPanel>
+              <StackPanel x:Name="PageSummaryRow" Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,2,0,0" />
               <!-- The whole queue's three commands, quiet text beside the title: they are about every row at once,
                    so they belong to the list rather than to any one row's menu. -->
-              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+              <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
                 <Button x:Name="BulkPauseAll" Background="Transparent" BorderThickness="0" Padding="0" MinHeight="28" FontSize="{StaticResource Downseed.Size.Label}"
                         Foreground="{StaticResource TextMuted}" Click="BulkPauseAll_Click" AutomationProperties.Name="إيقاف الكل" />
                 <Button x:Name="BulkResumeAll" Background="Transparent" BorderThickness="0" Padding="0" MinHeight="28" FontSize="{StaticResource Downseed.Size.Label}"
@@ -240,7 +242,7 @@
             <!-- The chevron lists every quality with its size, so one press can carry the recommended one. -->
             <!-- The other qualities are a list of choices, so they are a combo the dialog owns rather than a
                  flyout: a popup root is outside the link bar's tree and a keyboard cannot reach into it. -->
-            <ComboBox x:Name="QualityBox" Grid.Column="2" Height="38" MinWidth="150" CornerRadius="8" FontSize="{StaticResource Downseed.Size.Label}"
+            <ComboBox x:Name="QualityBox" Grid.Column="2" Height="36" MinWidth="150" CornerRadius="8" FontSize="{StaticResource Downseed.Size.Label}"
                       AutomationProperties.Name="الجودة" PlaceholderText="الجودة"
                       SelectionChanged="QualityBox_SelectionChanged" Visibility="Collapsed" />
             <!-- A fetch that takes a minute says so here, beside the button that started it, and counts. The cancel

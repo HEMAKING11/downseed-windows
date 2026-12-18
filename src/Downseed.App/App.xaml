@@ -162,8 +162,9 @@
         <GradientStop Color="#00FFFFFF" Offset="1" />
       </LinearGradientBrush>
       <SolidColorBrush x:Key="SidebarBackground" Color="#101216" />
-      <SolidColorBrush x:Key="Surface" Color="#14161B" />
-      <SolidColorBrush x:Key="SurfaceHover" Color="#191C22" />
+      <SolidColorBrush x:Key="SidebarGlass" Color="#CC0B0C0F" />
+      <SolidColorBrush x:Key="Surface" Color="#23262D" />
+      <SolidColorBrush x:Key="SurfaceHover" Color="#2A2D35" />
       <SolidColorBrush x:Key="Line" Color="#22262E" />
       <!-- Level 1 is a hairline on four sides plus a 1px inner top highlight: the light comes from above. The
            highlight is a filled 1px rectangle, not a gradient across one pixel - a gradient over 1px renders at half
