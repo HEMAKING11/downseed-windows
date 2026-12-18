@@ -121,9 +121,11 @@ public sealed class BrowseScreenView : UserControl
         // mid-word by the frame instead of scrolling inside its own strip.
         _scroll.HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled;
         _scroll.HorizontalScrollMode = ScrollMode.Disabled;
-        // Room under the last row, a card's own height: the feed used to end with the top half of a row of posters cut
-        // off by the window frame, which reads as a page that broke rather than a page that continues.
-        body.Margin = new Thickness(0, 0, 0, 300);
+        // Room under the last row, a card's own height plus the gap that separates two cards: the feed used to end
+        // with the top half of a row of posters cut off by the window frame, which reads as a page that broke rather
+        // than a page that continues. Composed from the card's tokens, not typed: the comment said "a card's height"
+        // and the number said 300, and a card is 261, so the space was a third more than the reason given for it.
+        body.Margin = new Thickness(0, 0, 0, Look.PosterHeight + Look.CardGap);
         _scroll.Content = body;
         // The usable width is only known once the row area has been laid out, and it changes when the window does.
         _scroll.SizeChanged += (_, _) => FitCards();

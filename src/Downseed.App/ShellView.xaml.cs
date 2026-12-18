@@ -1044,6 +1044,15 @@ public sealed partial class ShellView : UserControl
     /// side of the number and the sidebar read «GB 24.7». The catalogue still owns the sentence; this only decides
     /// where the value sits inside it, which is before the word in English and after it in Arabic.
     /// </summary>
+    /// <summary>The library's empty state, painted in one place so a language switch cannot leave half of it behind.</summary>
+    private void PaintFilesEmpty()
+    {
+        FilesEmptyTitle.Text = _text["files.empty.title"];
+        FilesEmptyBody.Text = _text["files.empty.body"];
+        FilesEmptyPress.Content = _text["files.empty.press"];
+        AutomationProperties.SetName(FilesEmptyPress, _text["files.empty.press"]);
+    }
+
     private void RefreshEmptyState()
     {
         var empty = _rows.Count == 0;
@@ -2028,7 +2037,7 @@ public sealed partial class ShellView : UserControl
         FilesEmpty.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
         FilesList.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
         FilesTitle.Text = _text.LibraryTitle(Completed.Count, Completed.Sum(r => r.Size));
-        FilesEmptyTitle.Text = _text["files.empty.title"];
+        PaintFilesEmpty();
         AutomationProperties.SetName(FilesList, _text["files.title"]);
     }
 
@@ -4099,6 +4108,10 @@ public sealed partial class ShellView : UserControl
     }
 
     private void FolderLine_Click(object sender, RoutedEventArgs e) => OpenFolderPath(_settings.Folder);
+
+    // The library's empty press opens the folder the files will land in, which is the only thing a person can do on a
+    // library with nothing in it, and it is the same route the settings row already takes.
+    private void FilesEmptyPress_Click(object sender, RoutedEventArgs e) => OpenFolderPath(_settings.Folder);
 
     private void OpenFolderPath(string folder)
     {
@@ -6358,7 +6371,7 @@ public sealed partial class ShellView : UserControl
             CompletedAt = now.AddDays(-1),
         }, _text));
         FilesTitle.Text = _text.LibraryTitle(Completed.Count, Completed.Sum(r => r.Size));
-        FilesEmptyTitle.Text = _text["files.empty.title"];
+        PaintFilesEmpty();
         FilesEmpty.Visibility = Visibility.Collapsed;
         FilesList.Visibility = Visibility.Visible;
     }

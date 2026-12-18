@@ -650,8 +650,15 @@
           <TextBlock x:Name="FilesTitle" FontSize="{StaticResource Downseed.Size.Title}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" Margin="0,0,0,12" />
 
           <Grid Grid.Row="1">
-            <StackPanel x:Name="FilesEmpty" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="8">
-              <TextBlock x:Name="FilesEmptyTitle" FontSize="{StaticResource Downseed.Size.Label}" Foreground="{StaticResource TextSecondary}" HorizontalAlignment="Center" MaxWidth="420" TextAlignment="Center" TextWrapping="Wrap" />
+            <!-- The same anatomy as the downloads empty state, because it is the same situation: a screen with
+                 nothing on it. The library answered it with one grey line carrying its own em dash while the queue
+                 answered it with a mark, a title, a sentence and a press, and two empty states drawn two ways is the
+                 clearest sign the two screens were written by different hands. -->
+            <StackPanel x:Name="FilesEmpty" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="0" MaxWidth="360">
+              <Image x:Name="FilesEmptyMark" Source="ms-appx:///Assets/mark-96.png" Width="72" Height="72" Stretch="Uniform" HorizontalAlignment="Center" Margin="0,0,0,8" AutomationProperties.AccessibilityView="Raw" />
+              <TextBlock x:Name="FilesEmptyTitle" FontSize="{StaticResource Downseed.Size.Label}" LineHeight="{StaticResource Downseed.Size.Label.Line}" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
+              <TextBlock x:Name="FilesEmptyBody" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" Foreground="{StaticResource TextMuted}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="320" Margin="0,4,0,0" />
+              <Button x:Name="FilesEmptyPress" Style="{StaticResource QuietButton}" Height="36" HorizontalAlignment="Center" Margin="0,16,0,0" Click="FilesEmptyPress_Click" />
             </StackPanel>
 
             <ListView x:Name="FilesList" ItemsSource="{x:Bind Completed, Mode=OneWay}" SelectionMode="None"
