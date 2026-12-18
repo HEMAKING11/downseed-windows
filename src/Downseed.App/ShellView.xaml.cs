@@ -4601,8 +4601,10 @@ public sealed partial class ShellView : UserControl
     {
         var image = FindPoster(container);
         // The address never goes in: the line exists to say whether a frame arrived, and the host is a mark.
-        Diag.Log("poster: frame=" + (image is null ? "missing" : "found") + " host="
-                 + Downseed.Engine.WireTrace.HostMark(vm.PosterUrl is null ? "" : new Uri(vm.PosterUrl).Host));
+        // SafeHost, not `new Uri(...)`: a poster address can be relative or malformed, and a Uri constructor in this
+        // paint path threw and took the process with it - the xaml job's window opened and drew nothing, and the log
+        // stopped mid-poster with no line to say why.
+        Diag.Log("poster: frame=" + (image is null ? "missing" : "found") + " host=" + SafeHost(vm.PosterUrl));
         if (image is null) return;
         if (!Uri.TryCreate(vm.PosterUrl, UriKind.Absolute, out _))
         {
@@ -7312,7 +7314,7 @@ public sealed partial class ShellView : UserControl
                         var got = await site.GetAsync(poster);
                         File.AppendAllText(Path.Combine(dir, "shots-notes.txt"),
                             "poster probe: page-client status=" + got.Status + " bytes=" + got.Body.Length
-                            + " host=" + Downseed.Engine.WireTrace.HostMark(new Uri(poster).Host) + Environment.NewLine);
+                            + " host=" + SafeHost(poster) + Environment.NewLine);
                         Diag.Log("shots: poster probe page-client status=" + got.Status + " bytes=" + got.Body.Length);
                     }
                 }
