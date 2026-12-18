@@ -11,6 +11,8 @@ using Microsoft.UI.Xaml.Data;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Animation;
+using Microsoft.UI.Xaml.Shapes;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Automation.Provider;
@@ -1169,12 +1171,11 @@ public sealed partial class ShellView : UserControl
         foreach (var made in _browseScreens.Values) made.View.SetText(_text);
         PaintTabs(_dest is "home" or "trend" or "recently");
 
-        BulkPauseAll.Content = _text["bulk.pauseAll"];
-        BulkResumeAll.Content = _text["bulk.resumeAll"];
-        BulkClearFinished.Content = _text["bulk.clearFinished"];
-        AutomationProperties.SetName(BulkPauseAll, _text["bulk.pauseAll"]);
-        AutomationProperties.SetName(BulkResumeAll, _text["bulk.resumeAll"]);
-        AutomationProperties.SetName(BulkClearFinished, _text["bulk.clearFinished"]);
+        AutomationProperties.SetName(BulkMore, _text["browse.more"]);
+        ToolTipService.SetToolTip(BulkMore, _text["browse.more"]);
+        BulkPauseItem.Text = _text["bulk.pauseAll"];
+        BulkResumeItem.Text = _text["bulk.resumeAll"];
+        BulkClearItem.Text = _text["bulk.clearFinished"];
         LinkBox.PlaceholderText = _text["paste.placeholder"];
         // The ceiling comes from the engine, not from a number typed into the XAML: a control that offers six while the
         // engine runs five is a setting that lies to the person who set it.
@@ -1326,6 +1327,51 @@ public sealed partial class ShellView : UserControl
         ShowPage(target, remember: false);
     }
 
+    private Storyboard? _pageIn;
+
+    /// <summary>
+    /// The page that opens arrives: 150ms of opacity with a 6px slide, and nothing at all when Windows says the person
+    /// asked for no animation. A screen that swaps in one frame is the difference between a window that responds and
+    /// one that blinks - and the app already had motion on hover and on the skeleton, so the page change was the one
+    /// place it was missing.
+    /// </summary>
+    private void AnimateIn(FrameworkElement? page)
+    {
+        _pageIn?.Stop();
+        _pageIn = null;
+        if (page is null) return;
+        if (!Motion.Enabled)
+        {
+            page.Opacity = 1;
+            page.RenderTransform = null;
+            return;
+        }
+        var slide = new TranslateTransform { Y = 6 };
+        page.RenderTransform = slide;
+        page.Opacity = 0;
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        var span = new Duration(TimeSpan.FromMilliseconds(150));
+        var fade = new DoubleAnimation { From = 0, To = 1, Duration = span, EasingFunction = ease };
+        Storyboard.SetTarget(fade, page);
+        Storyboard.SetTargetProperty(fade, "Opacity");
+        var move = new DoubleAnimation { From = 6, To = 0, Duration = span, EasingFunction = ease };
+        Storyboard.SetTarget(move, slide);
+        Storyboard.SetTargetProperty(move, "Y");
+        var story = new Storyboard();
+        story.Children.Add(fade);
+        story.Children.Add(move);
+        story.Completed += (_, _) =>
+        {
+            // A second press can start a second story before this one ends; only the story that is still the
+            // current one is allowed to put the page back to rest.
+            if (!ReferenceEquals(_pageIn, story)) return;
+            page.Opacity = 1;
+            page.RenderTransform = null;
+        };
+        _pageIn = story;
+        story.Begin();
+    }
+
     private void ShowPage(string page) => ShowPage(page, remember: true);
 
     private void ShowPage(string page, bool remember)
@@ -1352,11 +1398,9 @@ public sealed partial class ShellView : UserControl
         CategoriesPage.Visibility = categories ? Visibility.Visible : Visibility.Collapsed;
         SearchPage.Visibility = search ? Visibility.Visible : Visibility.Collapsed;
         SettingsPage.Visibility = settings ? Visibility.Visible : Visibility.Collapsed;
-        // The field searches films, so it does not belong on a screen where nothing it finds can be shown. A field that
-        // sits on Settings is a promise the screen cannot keep.
-        SearchHeader.Visibility = settings ? Visibility.Collapsed : Visibility.Visible;
         // A page takes the focus when it opens, so the first Tab reaches the page rather than walking the rail. The rail
         // stays where it is and is still reachable - it is the first stop after the page's own controls.
+        AnimateIn(settings ? SettingsPage : downloads ? DownloadsPage : files ? FilesPage : browse ? FilmsPage : categories ? CategoriesPage : SearchPage);
         _ = DispatcherQueue.TryEnqueue(() => FocusPageFirst(page));
         if (files) RefreshFiles();
         if (categories) RefreshCategories();
@@ -1752,14 +1796,16 @@ public sealed partial class ShellView : UserControl
         var clear = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         var on = (Brush)Application.Current.Resources["TextPrimary"];
         var off = (Brush)Application.Current.Resources["TextSecondary"];
-        foreach (var (button, text, selected) in new (Button Button, TextBlock Text, bool Selected)[]
+        foreach (var (button, text, bar, selected) in new (Button Button, TextBlock Text, Rectangle Bar, bool Selected)[]
                  {
-                     (TabHome, TabHomeText, _dest == "home"),
-                     (TabTrend, TabTrendText, _dest == "trend"),
-                     (TabRecently, TabRecentlyText, _dest == "recently"),
+                     (TabHome, TabHomeText, TabHomeBar, _dest == "home"),
+                     (TabTrend, TabTrendText, TabTrendBar, _dest == "trend"),
+                     (TabRecently, TabRecentlyText, TabRecentlyBar, _dest == "recently"),
                  })
         {
-            button.BorderBrush = selected ? marker : clear;
+            // A 2px bar under the word, not a border around a rounded button: the border curved with the corner and
+            // read as a button with an underline drawn inside it.
+            bar.Fill = selected ? marker : clear;
             text.Foreground = selected ? on : off;
             // One stop for the strip, on the tab the feed is showing.
             button.IsTabStop = selected;
@@ -1835,9 +1881,7 @@ public sealed partial class ShellView : UserControl
         var ctrl = Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(Windows.System.VirtualKey.Control);
         if ((ctrl & Windows.UI.Core.CoreVirtualKeyStates.Down) == 0) return;
         e.Handled = true;
-        // Settings has no field to focus, so the shortcut takes the person to the screen that has one rather than
-        // focusing a control nobody can see.
-        if (SearchHeader.Visibility != Visibility.Visible) ShowPage("downloads");
+        // The field is in the rail, so it is on every screen and the shortcut has nowhere to send the person first.
         SearchBox.Focus(FocusState.Programmatic);
         SearchBox.SelectAll();
     }
@@ -1986,6 +2030,16 @@ public sealed partial class ShellView : UserControl
         FilesTitle.Text = _text.LibraryTitle(Completed.Count, Completed.Sum(r => r.Size));
         FilesEmptyTitle.Text = _text["files.empty.title"];
         AutomationProperties.SetName(FilesList, _text["files.title"]);
+    }
+
+    private void FileRow_PointerEntered(object sender, PointerRoutedEventArgs e)
+    {
+        if (sender is Border row) row.Background = (Brush)Application.Current.Resources["SurfaceHover"];
+    }
+
+    private void FileRow_PointerExited(object sender, PointerRoutedEventArgs e)
+    {
+        if (sender is Border row) row.Background = (Brush)Application.Current.Resources["Surface"];
     }
 
     private void FilesList_ItemClick(object sender, ItemClickEventArgs e)
@@ -2604,6 +2658,21 @@ public sealed partial class ShellView : UserControl
         };
 
         StyleDialog(dialog);
+        // The app's own width, not WinUI's minimum: the one decision this program asks for is not a system prompt.
+        dialog.Resources["ContentDialogMaxWidth"] = 480d;
+        dialog.Resources["ContentDialogMinWidth"] = 480d;
+        // The button names the result it will produce, and it names it again every time the choice changes.
+        void NamePrimary()
+        {
+            if (radios.FirstOrDefault(r => r.IsChecked == true)?.Tag is not QualityLink link) return;
+            var size = link.SizeBytes > 0 ? Fmt.Size(link.SizeBytes, _text.Language) : link.SizeText;
+            var says = size.Length > 0 && !size.Equals("Unknown", StringComparison.OrdinalIgnoreCase)
+                ? link.Quality + " · " + size
+                : link.Quality;
+            dialog.PrimaryButtonText = _text["quality.download"] + " " + says;
+        }
+        foreach (var radio in radios) radio.Checked += (_, _) => NamePrimary();
+        NamePrimary();
 
         _dialogOpen = true;
         ContentDialogResult answer;
@@ -3647,7 +3716,10 @@ public sealed partial class ShellView : UserControl
         dialog.Resources["AccentButtonBackground"] = accent;
         dialog.Resources["AccentButtonBackgroundPointerOver"] = new SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(255, 210, 69, 74));
         dialog.Resources["AccentButtonBackgroundPressed"] = new SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(255, 176, 51, 56));
-        dialog.Resources["AccentButtonBackgroundDisabled"] = accent;
+        // Painted in the full accent, a disabled primary button looked ready and did nothing - the worst answer a
+        // button can give. Grey it, and keep its label readable.
+        dialog.Resources["AccentButtonBackgroundDisabled"] = new SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(255, 0x3A, 0x3F, 0x48));
+        dialog.Resources["AccentButtonForegroundDisabled"] = new SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(255, 0x8A, 0x92, 0x9C));
         dialog.Resources["AccentButtonForeground"] = new SolidColorBrush(Microsoft.UI.Colors.White);
         dialog.Resources["AccentButtonForegroundPointerOver"] = new SolidColorBrush(Microsoft.UI.Colors.White);
         dialog.Resources["AccentButtonForegroundPressed"] = new SolidColorBrush(Microsoft.UI.Colors.White);
@@ -4955,9 +5027,12 @@ public sealed partial class ShellView : UserControl
         var finished = _rows.Any(r => r.Row.State is DownloadState.Done or DownloadState.Canceled or DownloadState.Failed);
         // A word that cannot act right now is not a word: the three used to sit there greyed out, which reads as a
         // toolbar that is broken rather than a queue that has nothing of that kind in it.
-        BulkPauseAll.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
-        BulkResumeAll.Visibility = parked ? Visibility.Visible : Visibility.Collapsed;
-        BulkClearFinished.Visibility = finished ? Visibility.Visible : Visibility.Collapsed;
+        // One control, and a command with nothing to act on is disabled inside the menu instead of drawn greyed
+        // beside the title. With no command that could act at all, the control itself goes away.
+        BulkPauseItem.IsEnabled = running;
+        BulkResumeItem.IsEnabled = parked;
+        BulkClearItem.IsEnabled = finished;
+        BulkMore.Visibility = (running || parked || finished) ? Visibility.Visible : Visibility.Collapsed;
     }
 
     /// <summary>
