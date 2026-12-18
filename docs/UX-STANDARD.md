@@ -3,10 +3,13 @@
 Written 16 Dec 2026 against head `b4dbd3d`. This is the document every critic, every reviewer and every
 implementer measures the Windows app against. It does not replace `docs/STYLE.md` (the visual system) or
 `docs/search-and-settings-spec.md` (search states and settings behaviour). It folds them in, adds the rules
-they leave unstated, and records where the three disagree in section 21.
+they leave unstated, and records where the three disagree in section 21. The repository's copy of this document
+is a verbatim copy and is never edited by hand: a change is made here and the copy is replaced whole (SSOT-4).
+Every value it quotes comes from the tokens in `src/Downseed.App/App.xaml`, and section 34 says why.
 
 A rule in this document is checkable by someone who did not write it. If a rule cannot be checked, it is
-not a rule and it is not in this document.
+not a rule and it is not in this document. The short form is section 32: four principles, each with the test that
+applies it.
 
 ---
 
@@ -55,6 +58,9 @@ disagree in a review, the principle wins and the rule gets amended here.
 | Progressive disclosure | Nielsen, Cooper | What appears now and what waits |
 | Response times 0.1s / 1s / 10s | Nielsen, Card et al. | Feedback thresholds and launch budget |
 
+Where a rule needs a product to point at rather than a principle, section 31 names the benchmark set. No rule in
+this document rests on a legacy download manager's look.
+
 ---
 
 ## 2. How a claim is measured
@@ -83,10 +89,12 @@ pairing inside a control.
 | LAY-4 | The scroll extent ends at a real element, not at a spacer. | No spacer taller than 32 | Source and frame. A 300px bottom margin is a broken extent, not padding. |
 | LAY-5 | One alignment model per page, and it is leading. A page may cap its measure (settings 720) but the cap starts at the leading edge; a centered column is not an alignment model, it is a second one. | One model, leading | Frame. |
 | LAY-6 | Nothing overlaps and nothing clips at 900 wide in either language. | 0 overlaps, 0 clipped glyphs | Frame at 900x480, 1024x700, 1366x768. |
-| LAY-7 | Row heights are tokens: queue row 51, queue row carrying a one-line sentence 51 and a two-line sentence 69, settings row 52 with a helper line and 48 without. | Exact | Source. See sections 23.1 and 23.5 for the arithmetic. |
+| LAY-7 | Row heights are tokens: queue row 58, queue row carrying a two-line sentence 78, settings row 52 with a helper line and 48 without. | Exact | Source. See sections 23.1 and 23.5 for the arithmetic. The value is written once, in `Downseed.Size.Row.Tall`; every other mention names the token (SSOT-1). |
 | LAY-8 | The sidebar has one width, 220, at every window size, and no icon-only mode. Content width is therefore monotonic in window width. | 220 at every size | Source, plus section 23.2 for what the row does with the width it has. |
 | LAY-9 | The documented drop order is the only drop order. | Columns leave in the named sequence | Source and frame. |
 | LAY-10 | No element is positioned by a magic number. | Every offset is a token or arithmetic from one | Source. |
+| LAY-11 | The row's foot carries exactly one boundary. The 6px band is the row's last band and its bottom edge is the row's edge; where the band draws a fill or a track, no 1px line is drawn under it. Where the band draws nothing (done, failed), a 1px line at the band's bottom is the row's edge. | 0 rows show a line beside a drawn band, in any state, at any scaling | Frame at 100%, 125% and 150%: nine stacked rows, two of them running. Source: the item container's `BorderThickness` is 0 and the line lives in the template. Ruling 11, 18 Dec. See 23.1. |
+| LAY-12 | Only rows carry a foot band. A group header has no band: its progress is drawn inline, beside its own count line, so the bar sits next to the text it describes. | 0 bands in a header; 0 bands anywhere but a row's last 6px | Source: a 6px bar outside the row template. Frame: no band sits between two things it could belong to. Ruling 12, 18 Dec, written because a header's band at its foot read as the first row's. It supersedes the 4px-clearance fallback in 23.1, and the row stays 58. |
 
 ---
 
@@ -122,8 +130,9 @@ section 5 D).
 | COL-5 | The accent is a fill, never an edge below 24px and never text below 15px. | Named uses only | Source. |
 | COL-6 | Three text roles are three distinct values: primary `#EDEEF1`, secondary `#98A0AA`, muted `#8A929C`. | 3 distinct values, each ≥ 4.5:1 on Surface | Source and formula. Muted measures 5.75:1 on Surface and 6.21:1 on the page. The build sets muted and secondary to the same `#98A0AA` (`App.xaml:186-187`), so the third tier does not exist yet. |
 | COL-7 | No colour carries meaning alone. State is a word and a colour; progress is a percent and a bar. | Every state has words | Frame and tree. |
-| COL-8 | No colour literal outside `App.xaml`. | 0 literals | Grep `Color.FromArgb`, `#` in the app files. |
-| COL-9 | A separator may be quieter than 3:1 only when it is not the only thing carrying a boundary. | Justified in writing | The 1px `#1A1E25` separator measures 1.17:1 on the page; it is allowed because row grouping is also carried by alignment, not because it is a component. |
+| COL-10 | An error has a shape and a word, not only a colour: a leading bar or an icon plus the state word, so a failed row is identifiable with the colour removed. Red stays the app's primary; the failure is never carried by the red alone. | Identifiable in greyscale | Desaturate the frame and read it. |
+| COL-8 | No colour literal outside `App.xaml`, with one exception: an overlay scrim (the darkening under text on a poster) is a value rather than a role, so it is declared once per file as a named constant and used from there. | 0 literals, 0 unnamed scrims | Grep `Color.FromArgb`, `#` in the app files. |
+| COL-9 | A separator may be quieter than 3:1 only when it is not the only thing carrying a boundary. | Justified in writing | The 1px `#1A1E25` separator measures 1.17:1 on the page; it is allowed because row grouping is also carried by alignment, not because it is a component. It is drawn only where nothing else carries the row's edge: in a state that draws the band there is no separator at all (LAY-11), because the band is the boundary. |
 
 ---
 
@@ -347,7 +356,7 @@ this document records them.
 | # | Question | Ruling | Where it lands |
 |---|---|---|---|
 | R1 | STYLE.md section 11 contradicts sections 1 and 8 | Rewrite section 11 first | Section 22 is the replacement text |
-| R2 | Row title 17 or 15 | 17 on its own line, numbers on the second line, 51 when the row carries a sentence and 69 when that sentence needs two lines | TYP-9, LAY-7, section 23.1 |
+| R2 | Row title 17 or 15 | 17 on its own line, the bar band under it, numbers on the third line: 58, and 78 when the sentence needs two lines | TYP-9, LAY-7, section 23.1 |
 | R3 | Sidebar width and icon-only mode | One width, 220, at every size, no icon-only mode | LAY-8, section 23.2 |
 | R4 | Command row | 36 tall, radius 8 | Section 23.3 |
 | R5 | Text tiers | Three, with `TextMuted` at `#8A929C` | COL-6 |
@@ -356,10 +365,13 @@ this document records them.
 | R8 | Empty states | Title, one sentence, one press; the library gets its press | STA-3 |
 | R9 | Row heights | 52 with a helper line, 48 without. 44 closes only with a 20px label line, and the label is 17/24 | LAY-7, 23.5 |
 | R10 | Quality dialog | Built as designed, not kept stock | DLG-1 to DLG-5, section 23.4 |
+| R11 | The row's foot | The 6px band is the row's last band and its edge. No 1px line under a drawn band; a 1px line only where the band is empty. | LAY-11, 23.1 |
+| R12 | Group headers | Only rows carry a foot band. A header has no band; its progress is inline beside its own count line. The row stays 58; the 62px fallback is dead. | LAY-12, 23.6 |
 
-**R2 was confirmed at 51 on 16 Dec.** The 49 alternative is closed: with a 17/24 title the row is
-24 + 1 + 18 + 8 = 51, and 49 would need a 22px line that nothing else in the app uses. Section 23.1 carries
-the arithmetic.
+**R2 was confirmed at 51 on 16 Dec and has moved twice since**, each time because the row was re-measured rather
+than re-argued: 53 when the bar moved inside the row, 58 when it moved to the row's foot and the 1px rule was
+retired (18 Dec). The 49 alternative stays closed: 49 needs a 22px line that nothing else in the app uses. Section
+23.1 carries the arithmetic and the history, and the number R2 now carries is 58.
 
 ---
 
@@ -390,16 +402,80 @@ This is the text that replaces the stale list in STYLE.md section 11, which stil
 
 ### 23.1 The queue row
 
-| Line | Height |
-|---|---|
-| Title, 17/24 at 600 | 24 |
-| Rule | 1 |
-| Numbers, 15/18 | 18 |
-| Padding above and below | 4 + 4 |
-| **Row** | **51** |
+The row's bands, top to bottom, with the bar at the row's foot (critic's pass 7, 18 Dec):
 
-A row that carries a sentence needs two lines for it: 24 + 1 + 36 + 8 = **69**. A row whose sentence fits on
-one line stays **51**. There is no fifth line height: 51 and 69 are the only two sentence-row heights.
+| Band | Height |
+|---|---|
+| Padding above | 4 |
+| Name, 17/24 at 600 | 24 |
+| The sentence and the numbers, 15/20 | 20 |
+| Gap above the band | 4 |
+| The band: 6px, the row's last band, its bottom edge is the row's edge | 6 |
+| Padding below | 0 |
+| **Row** | **58** |
+
+A row whose sentence needs two lines: 4 + 24 + 40 + 4 + 6 = **78**. The band is the row's last 6px in every
+state, so a download starting or finishing never moves the list.
+
+**How the number got here, because each step was measured rather than chosen.**
+
+| Was | Why it moved |
+|---|---|
+| 45 | One line at a 15px title, 18px line boxes. |
+| 49 | The font draws a 20px line box at 15px, measured on the still of `3d00bd4`. A token that says 18 while the text draws 20 is a lie. |
+| 53 | The title moved to 17/24 (R2), so the first band became 24. |
+| 58 | The bar moved to the row's foot (critic's pass 7, 18 Dec) and took the 1px rule's place: the numbers keep their 20, the band adds 6, and the 4 that was bottom padding became the gap above the band. 53 + 5 = 58. |
+
+**Why 50 is not the number, though the critic's arithmetic is honest for the layout it describes.** 50 is
+20 + 6 + 16 + 8, and each of its three smaller numbers is refused by a clause already in force:
+
+- **20 for the name** means a 15px name, which contradicts R2 and TYP-9 (17/24). With the ruled name the band is
+  24, and the same layout is 54.
+- **16 for the numbers line** contradicts TYP-4 (a line is at least 1.15x its size, so 17.25 at 15px) and the
+  `3d00bd4` measurement, where the font drew a 20px box at 15px. With a 20px numbers line the same layout is 58.
+- **12px numbers**, which the frames are also being asked about, is refused outright by TYP-1 and TYP-2: at 12px
+  Noto Sans Arabic merges the dot of ن with the dot pair of ي and closes the hook of ح, and that measurement is the
+  reason the type scale exists.
+
+So the numbers are: 50 at a 15px name and a 16px numbers line; 54 at the ruled name and a 16px numbers line; 58 at
+the ruled name and the measured numbers line. The frame at 1366 and 1024 can settle the middle term, the numbers
+line, and nothing else: it cannot settle the name, which R2 has already fixed. If it shows 15px Arabic holding in a
+16px box without clipping a dot or a hook, the row is 54 and this paragraph gets a fourth row in the history table.
+
+**The floor is 54**, with 2px of padding above and below instead of 4, at the ruled name and the measured numbers
+line. Anything under 54 needs a smaller name or a smaller numbers line, and both are refused above.
+
+**The row's foot carries exactly one boundary, and the band is it** (Ruling 11, 18 Dec). The band is the row's
+last band, its bottom edge is the row's edge, and nothing is drawn under it:
+
+| Row state | What the foot carries |
+|---|---|
+| Running, verifying, waiting on the site | The 6px bar: track and fill. No line. |
+| Queued | The 6px track. No line. |
+| Paused | The track with the fill frozen at its fraction, in the muted fill. No line. |
+| Done, failed | Nothing in the band, and a 1px `#1A1E25` line at the band's bottom. |
+
+The band is reserved in every state, so the row is 58 whether or not it has a bar, and the foot is at the same y
+in every state, which is LAY-3.
+
+**Why the line goes rather than getting lighter.** A line under a drawn band is the only place in the app where a
+separator touches a fill, and both readings of it are wrong. On the page it measures 1.17:1 against `#0B0C0F` and
+1.08:1 against the row's own surface, so at 100% scaling it is invisible and does nothing; against the accent fill
+it measures 2.75:1, so the only place it can be seen is as a 1px dark seam clipped to the bottom of every running
+bar, which reads as a shadow or a rendering fault rather than as a rule. At 125% and 150%, where most Windows
+laptops run, a 1 DIP line lands on a fraction of a device pixel and is snapped, so its weight alternates between
+one and two device pixels down the list, and under a saturated bar that alternation is visible. Against the queued
+track it is 1.46:1, mild, and it still breaks the track's own edge for nothing. On hover the row fill `#191C22`
+measures 1.02:1 against the line, so the line vanishes exactly when the row is being pointed at. Lighter would not
+help: its only job here is to double a boundary the band already draws.
+
+**The one thing the line was doing** is defining the row's edge, so the bar reads as inside its row rather than as
+a header over the next one. The band keeps that by being the row's last 6px with nothing below it and by sitting
+4px under the numbers it describes. Frame test for pass 7, at 1366 and 1024: with nine rows stacked and two of
+them running, the bar must read as belonging to the row above it. If it reads as a header over the name below, the
+answer is not more clearance: LAY-12 removes every band that is not a row's foot, so there is no band left to be
+misread. The 4px-clearance fallback this paragraph used to offer, a 62px row, is superseded by Ruling 12 and is
+named here only so that a reader who remembers it knows it is dead. The row is 58 and does not move again.
 
 ### 23.2 What the row does with the width it has, at a 220 sidebar
 
@@ -453,6 +529,30 @@ same weight and the hierarchy rests on colour alone, which is the failure COL-6 
 17/24 label the row without a helper is 48, not 44: 44 would need a 20px label line, which no other label in
 the app uses.
 
+### 23.6 The group header
+
+A queue groups its rows, and a group header is not a row: it has no foot band, no 1px rule of its own, and no
+state. Its progress is drawn inline, beside the count line it belongs to, because a bar inside a line of text is
+read as part of that text and a bar under a header is read as part of whatever comes next.
+
+| Band | Height |
+|---|---|
+| Padding above | 8 |
+| Name, 17/24 at 600 | 24 |
+| Count line at 15/20, with the inline bar beside it | 20 |
+| Padding below | 4 |
+| **Header** | **56** |
+
+The inline bar is 6px tall, 2px radius, and its width is the room the count line leaves it; it sits on the line's
+baseline block, vertically centred on the 20px line. The count line carries the numbers the bar is drawn from
+(`1 في الانتظار · الباقي 1.3 GB`), so the bar never carries a fact alone (COL-7).
+
+**Why the header is not a 58px row with a band.** Ruling 12, 18 Dec: the frame at `d749afe` showed a header
+carrying its own 3px band at its foot, and because that band sits between the header and the first row under it,
+it read as the row's bar. That is the failure LAY-11 removed one level down, and the fix is the same: a band only
+ever sits at the foot of the thing it describes. A header that needs to show progress shows it next to its words.
+This also keeps one band type in the list, which is what makes the foot rule checkable by looking.
+
 ---
 
 ## 24. Notifications (NOT)
@@ -495,7 +595,253 @@ app can say. They are not settings; they are acts, and they get their own rules.
 
 ---
 
-## 26. What this standard does not cover
+## 26. The alignment grid (GRID)
+
+Everything sits on the 4px grid, and horizontal alignment is decided by one of three lines, never by an eyeball.
+
+| ID | Rule | Threshold | Check |
+|---|---|---|---|
+| GRID-1 | Every element's leading edge sits on a 4px multiple of the content edge. | 0 elements off it | Frame, both languages, at 900, 1024 and 1366. |
+| GRID-2 | Content begins at 24 from the window edge on the content side, and a page that caps its measure starts the cap at that same edge. | 24 | Frame. |
+| GRID-3 | In a table, columns are laid out once and every row uses the same definitions. A row that changes a column's width is a different table. | 1 definition per table | Source and frame. |
+| GRID-4 | A column's width comes from the longest real value in it at the current type scale, not from a guess. | Named per column | Frame with the longest value in place. |
+| GRID-5 | Two elements that are the same kind of thing share an edge: every button in a command row, every number in a column, every card in a row. | 1 edge per group | Frame. |
+| GRID-6 | A centered block is allowed only inside an empty state. Every other block is leading-aligned. | 0 centered blocks outside empty states | Frame. |
+| GRID-7 | Nothing overlaps at any size, in either language. | 0 overlaps | Frame at 900x480, 1024x700, 1366x768. |
+
+---
+
+## 27. Icons (ICO)
+
+| ID | Rule | Threshold | Check |
+|---|---|---|---|
+| ICO-1 | One family: Segoe Fluent Icons. Never mixed with MDL2, never an image glyph in a list. | 1 family | Source. |
+| ICO-2 | Sizes: 14 (row actions), 16 (command row, nav, dialog), 20 (empty state, dialog leading icon). Nothing else. | 14, 16, 20 | Grep `FontSize` on `FontIcon`. |
+| ICO-3 | Stroke: the font's own weight, Regular. A drawn glyph (a bar, a checkmark) is never thinner than 1.5px at 1:1 and never has a hairline outline. | ≥ 1.5px | Frame at 100% scaling. |
+| ICO-4 | Hit box: 32x32 for a row action, 36x36 in a command row, 40x40 for a nav item, 28x28 absolute minimum. | Per surface | Source. |
+| ICO-5 | Icon to label gap: 8. | 8 | Frame. |
+| ICO-6 | Every icon-only control has a name and a tooltip, and the tooltip names its key when it has one. | 100% | Source and tree. |
+| ICO-7 | Filled only for the selected nav item. Never two weights in one list. | 1 weight per list | Frame. |
+| ICO-8 | A directional icon mirrors (chevron, back). A meaning icon does not (play, download, folder). | 100% | Frame, both languages. |
+
+---
+
+## 28. Control heights (CTL)
+
+| Control | Height | Notes |
+|---|---|---|
+| Command row: field, primary button, combo | 36 | Radius 8 |
+| Row action button | 32x32 | Inside a row of 53 |
+| Nav item | 40 | Full width of the rail |
+| Tab | 32 | One word, 12 horizontal padding |
+| Chip | 32 | Radius 8, 8 apart |
+| Quiet command in a header bar | 32 | 12 horizontal padding |
+| Settings row | 52 with a helper line, 48 without | Section 23.5 |
+| Dialog option | 44 | Section 23.4 |
+| Toast action | Platform | Not the app's to set |
+
+A control's height is one of these or it is a defect. A 30 or a 26 is not a smaller control, it is a control
+that is hard to hit.
+
+---
+
+## 29. Control states (STATE)
+
+Every interactive control has eight states, and a control that has not been designed in all eight is not
+finished. This is the matrix every lane is measured against.
+
+| State | What changes | Where it is defined |
+|---|---|---|
+| Rest | The token values | `App.xaml` |
+| Hover | `SurfaceHover` fill at 90ms, or a 36-alpha white edge on a card | Section 6 (MOT), COL |
+| Focus | 2px `AccentRim` ring, radius = control radius + 2, keyboard only, never on a pointer press | COL-3, KBD-2 |
+| Pressed | `SurfaceHover` darkened 4%, scale 0.99, 90ms | MOT-1 |
+| Disabled | 40% opacity on the label, no hover, no focus ring, and a reason somewhere the person can read | FBK-5 |
+| Loading | The control's own shape holds its size, and the work is shown in one place on the surface | STA-2, FBK-1 |
+| Empty | The surface says what it is for and offers one press | STA-3 |
+| Error | The failure is named in words in the place the person is looking, and one press retries | STA-4, FBK-5 |
+
+Two rules that keep the matrix honest:
+
+- **A disabled control is never the only explanation.** If a control cannot be pressed, the reason is written
+  somewhere visible, in words, without hovering.
+- **A state is never carried by colour alone.** Hover, focus, selected and error each have a second signal
+  (edge, ring, bar, word), because one person in twelve cannot separate the colours this app uses.
+
+---
+
+## 30. Where visual authority comes from (BENCH)
+
+The app is judged as premium software, so its visual rules answer to premium software. A legacy download
+manager is a reference for behaviour and never for look: the queue's semantics (resume, retry, priority,
+bandwidth policy) may cite one, its appearance may not.
+
+| ID | Rule | Threshold | Check |
+|---|---|---|---|
+| BENCH-1 | A visual clause cites a named principle from section 1 or one of the products below. A clause with no authority is taste and does not ship. | 1 authority per clause | Read the clause. |
+| BENCH-2 | The benchmark set is these five, and each is authority for one thing only. | 5 named | This table. |
+| BENCH-3 | When two benchmarks disagree, the platform wins for anything the operating system draws or a Windows user expects (focus, title bar, dialogs, control heights). The product benchmarks win for anything this app invents (the queue, the search screen, the cards, the hero). | 1 winner per question | Read the clause. |
+| BENCH-4 | "Premium" is not a finding. A review that says premium, or cheap, or modern resolves to a numbered clause here, or it is not a finding. | 0 unnumbered claims | Review. |
+| BENCH-5 | Behaviour keeps its own references. A download manager may be cited for what a queue must do, never for how it looks. | 0 visual citations to a legacy manager | Grep the documents. |
+
+**The five, and what each is authority for.**
+
+| Benchmark | Authority for | What it decides here |
+|---|---|---|
+| Windows 11 Fluent | The platform's own conventions | The 4px grid, the 8px radius on controls, Mica as the frame and Acrylic only for transient surfaces, control heights, the focus visual, the title bar, the dialog's chrome |
+| Linear | Density and tables | Rows at 40 to 56, right-aligned numerals in fixed columns, hairline separators, one accent used only for state, a keyboard path for every action. Its hairlines are allowed because nothing else draws its rows' edge; where a bar does, the hairline goes (LAY-11). |
+| Raycast | Command surfaces and overlays | The field as the primary object on a search screen, 8 to 12 radius, one accent, elevation only on the floating layer, a dialog that is one question |
+| Arc | Restraint in motion and depth | One transition per change, no idle animation, depth only where a surface floats, motion that can be explained in one sentence |
+| Spotify | Dark surfaces and art | Neutral surfaces with the artwork carrying the colour, an 8px radius on cards, a scrim under text that sits on art, empty states that are quiet rather than illustrated |
+
+**What this replaced.** Until 18 Dec the visual benchmark in this project's history was the set of download
+managers the queue's layout was chosen from (IDM, FDM, JDownloader, Motrix, XDM, Gopeed, EagleGet). Their
+behaviour is still a fair reference for what a queue must do. Their look is not a reference for anything, and
+no clause in this document now rests on it.
+
+---
+
+## 31. Materials (MAT)
+
+Glass is a platform material, not a decoration. It is allowed exactly where Windows puts it and nowhere else.
+
+| ID | Rule | Threshold | Check |
+|---|---|---|---|
+| MAT-1 | Mica is the frame: the title bar and the seam between the rail and the content, and nowhere else. | 1 region | Frame. |
+| MAT-2 | Acrylic is transient surfaces only: dialogs, flyouts, menus, tooltips. Never a row, a card, a panel, the rail or the page. | 0 content surfaces | Grep the content area for a translucent brush. |
+| MAT-3 | No element inside the content area has a translucent fill. Text sits on an opaque surface, so every contrast number in this document is fixed rather than dependent on someone's wallpaper. | 0 translucent content fills | Frame over a light wallpaper and over a dark one. |
+| MAT-4 | With Windows transparency effects off, the app looks the same. Nothing depends on translucency for meaning. | 0 differences that carry meaning | Frame with the setting on and off. |
+
+The rule of thumb: if the surface carries text, it is opaque. If it floats over the app for a moment and then
+goes, it may be Acrylic.
+
+---
+
+## 32. The four principles
+
+Everything above is one of these four, made checkable. Each carries the test that applies it, because a principle
+without a test is admired and not applied. The wording is the playbook's where its test is runnable, and the
+standard's where it said the same thing with less.
+
+**P1. One job per surface.**
+Rule: a screen does one job, and every element on it serves that job.
+Test: list every element on the screen that is not the screen's job. Pass = none. Counting rule: if removing it
+would not change what the person can do on this screen, it fails.
+Implemented by: NAV-1, NAV-4, STA-1, and section 9's "never on any screen".
+
+**P2. The states are the product.**
+Rule: no control ships until hover, focus, pressed and disabled exist, and no surface ships until loading, empty,
+no-results, failed and ready exist.
+Test: 5 of 5 states on every surface, the KBD-2 ring on 100% of focusable controls, and the frame still readable
+with the colour removed and with animations off.
+Implemented by: STA-1 to STA-7, STATE (section 29), COL-10, MOT-2.
+
+**P3. Hierarchy comes from contrast, space and weight, never decoration, and never below the script's floor.**
+Rule: one 600 title per screen, three text tiers, separation by the 4px set or one separator, nothing below 15px at
+600, and one accent, which is the thing to press.
+Test: list every element whose only difference from its neighbour is a border or a shadow (pass = none beyond the
+one separator COL-9 justifies); count filled accents (pass = 1); grep every font size (pass = 0 below 15).
+Implemented by: TYP-1 to TYP-9, COL-4, COL-5, COL-6, LAY-1, LAY-2, section 23.3.
+
+**P4. Feedback is immediate, honest and never faster than the eye can read.**
+Rule: a press answers in 100ms, an unknown value is omitted rather than shown as zero, numbers change at most four
+times a second, and nothing is lit, tinted or moved unless it marks a change of state.
+Test: the FBK-1 timing log for the press; a grep for any state that renders 0 KB/s, infinity or a placeholder inside
+a numeric field (pass = zero); animations off and the app loses nothing.
+Implemented by: FBK-1 to FBK-6, MOT-1 to MOT-5, PRF-1 to PRF-3, ACT-3.
+
+**What each draft contributed.** Eight principles were written between the two lanes. Each landed in one of the
+four above, and none was dropped.
+
+| Draft | Its principle | Landed in |
+|---|---|---|
+| Standard P1 | One accent, one action | P3, as the accent count |
+| Standard P2 | Arabic first, then density | P3, as the script's floor |
+| Standard P3 | One idea per surface | P1, the same rule; the playbook's test is runnable, so its wording won |
+| Standard P4 | Light and motion explain state | P4, as the second half of its test, and P2, as the greyscale check |
+| Playbook P1 | One job per surface | P1 |
+| Playbook P2 | The states are the product | P2 |
+| Playbook P3 | Hierarchy from contrast and space | P3 |
+| Playbook P4 | Feedback immediate, honest, readable | P4 |
+
+---
+
+## 33. What this standard does not cover
 
 Product direction, brand, feature scope, the engine, and anything about the Android app. Section 21 records
 the rulings; a person makes them, not this document.
+
+---
+
+## 34. One home per fact (SSOT)
+
+The queue row's height has now been written in four places at once, and three of them were wrong at the same
+moment: the token said 49, this document's own repository copy said 51, the audit copy said 51 and 69, and
+`docs/STYLE.md` said 53 and 73. Every copy looked right where it stood. That is not a proofreading problem, it is a
+structural one, and it has now happened three times with three different facts.
+
+**The rule: a fact is written once, and every other mention is derived from it or removed.**
+
+| ID | Rule | Threshold | Check |
+|---|---|---|---|
+| SSOT-1 | A dimension's value is written once, in the token block of `App.xaml`. Every other mention either names the token without a number, or names the token and the number on the same line, and then the number must equal the token. | 0 dimension numbers on a line that does not name its token; 0 cited numbers that disagree with the token | Strip every `~~struck~~` span, then scan `docs/*.md` for the row, settings and sidebar numbers. A struck value is history and passes. |
+| SSOT-2 | A cited number is checked against the token, never trusted. A document that quotes a value is a reader of the token, not a second authority. | Every quoted number equals its token | Gate check 8 compares each cited number with the token it names. |
+| SSOT-3 | A count derived from a dimension is computed where it is used, never copied. | 0 counts without their division shown | The line shows the viewport and the pitch it divided. The queue's 11 rows at 1024 was right for a 45px row and was never recomputed when the pitch moved twice; 524 divided by 58 is 9. |
+| SSOT-4 | `docs/UX-STANDARD.md` and `docs/UX-AUDIT-*.md` in the repository are verbatim copies of the standard lane's files. Nobody edits a copy: a change is made in the source and the copy is replaced whole. | Byte-identical, and the copy's 23.1 row total equals `Downseed.Size.Row.Tall` | Gate check 8, below. |
+| SSOT-5 | A string has one home, the copy catalogue generator. No Arabic literal in a `.cs` file, and none in a harness. | 0 | Grep `[\u0600-\u06FF]` across `src/`. At `c7b37ce` it is 0, and that is the model the other facts follow. |
+| SSOT-6 | When a second copy appears, the fix is to remove it, not to update it. Two copies that agree today are a defect with a delay. | 0 second copies | The gate names the file and the number. |
+
+**The four facts this has already cost us, and where each one now lives.**
+
+| Fact | Its one home | The second copies that drifted | What catches it |
+|---|---|---|---|
+| The queue row's height | `Downseed.Size.Row.Tall` in `App.xaml` | The repository's `docs/UX-STANDARD.md` (51), its `docs/UX-AUDIT` (51 and 69), `docs/STYLE.md` (53 and 73) | Gate check 8 for the copies, SSOT-1 for prose |
+| The row's floor, as composed | The same tokens, composed by the gate | The row's own XAML grid, which carried 20 / 1 / 20 by hand | Gate check 2 composes from the tokens and refuses a literal |
+| The row's words | The copy catalogue generator | The engine's Arabic table and the harness | SSOT-5; 0 at `c7b37ce` |
+| The sidebar width | `RowColumns.Sidebar`, 220 | `docs/STYLE.md` said 228, then 200, and its narrowing rule still instructed a drop to 200 | LAY-8, and SSOT-1's grep |
+
+**Gate check 8, which is the one that would have caught today.** It reads the token, then reads every document
+that is allowed to carry the number, and fails when a copy disagrees with the token or when prose states a live
+value. It is a standalone function so it can be dropped into `tools/style-check.py` without touching the checks
+already there:
+
+```python
+ROW_TOKENS = {"Downseed.Size.Row.Tall": (49, 51, 53, 58, 69, 73, 78),
+              "Row.Tall": (49, 51, 53, 58, 69, 73, 78)}
+
+def check_one_home(root):
+    fails = []
+    tokens = read_tokens(root / "src/Downseed.App/App.xaml")   # every x:Double by key
+    row = tokens.get("Downseed.Size.Row.Tall", tokens.get("Downseed.Size.Row"))
+    for name in ("docs/UX-STANDARD.md", "docs/UX-AUDIT-2026-12-16.md"):
+        text = (root / name).read_text(encoding="utf-8")        # SSOT-4: copy agrees with token
+        m = re.search(r"^\| \*\*Row\*\* \| \*\*(\d+)\*\* \|", text, re.M)
+        if m and row is not None and int(m.group(1)) != int(row):
+            fails.append(f"{name}: row is {m.group(1)}, the token is {int(row)}")
+    for doc in sorted((root / "docs").glob("*.md")):           # SSOT-1/2: a cited number equals its token
+        if doc.name.startswith(("UX-STANDARD", "UX-AUDIT")):
+            continue
+        for n, line in enumerate(doc.read_text(encoding="utf-8").splitlines(), 1):
+            live = re.sub(r"~~.*?~~", "", line)                 # struck values are history
+            if not any(w in live.lower() for w in ("row", "pitch", "queue")):
+                continue
+            named = [k for k in tokens if k in live]
+            for num in re.findall(r"(?<![\d.])(%s)(?![\d.])" % "|".join(
+                    map(str, (49, 51, 53, 58, 69, 73, 78))), live):
+                if not named:
+                    fails.append(f"{doc.name}:{n}: row number {num} with no token named on the line")
+                elif int(num) not in [int(tokens[k]) for k in named]:
+                    fails.append(f"{doc.name}:{n}: says {num}, the token says "
+                                 f"{min(int(tokens[k]) for k in named)}")
+    return fails
+```
+
+Run against the tree at `c7b37ce` it fails on every copy: the repository's copy of this document says 51 where the
+token says 49, and `docs/STYLE.md` states 53 and 73 with no token named, carries a count of 11 rows for 1024 that was
+right for a 45px row and was never recomputed, and puts the bar at a fixed 140 wide with radius 3 where the tree
+sizes it from the row. Each of those is the defect, not the check.
+
+**Why the copy is not deleted.** `docs/` is what a person reads in the repository, and a link that leaves the
+repository is worse than a copy that is checked. So the copy stays and the gate holds it to the token. The
+catalogue generator is the same arrangement one step further on: a source file, a generated output, and a check
+that the output was regenerated.
