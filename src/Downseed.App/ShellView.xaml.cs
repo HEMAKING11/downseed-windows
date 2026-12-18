@@ -6490,6 +6490,31 @@ public sealed partial class ShellView : UserControl
         }
         catch (Exception ex) { Diag.Log("shots: end of list still failed " + ex.GetType().Name); }
 
+        // Two group states no frame has shown: twelve episodes of one series all running with more than an hour left,
+        // and the same group with nothing running. The first is the only case where the group's clock carries hours, and
+        // the second is where the count line has to hold its shape with two of its five pieces missing. Seeded after the
+        // states still rather than into it, so the frame he has already reviewed keeps the list it was reviewed with.
+        try
+        {
+            _rows.Clear();
+            SeedEpisodeGroup(running: true);
+            RebuildGroups();
+            await Task.Delay(1200);
+            await CaptureAsync(Path.Combine(dir, "01f-group-running.png"));
+
+            _rows.Clear();
+            SeedEpisodeGroup(running: false);
+            RebuildGroups();
+            await Task.Delay(1200);
+            await CaptureAsync(Path.Combine(dir, "01g-group-waiting.png"));
+
+            _rows.Clear();
+            SeedStates();
+            RebuildGroups();
+            await Task.Delay(1200);
+        }
+        catch (Exception ex) { Diag.Log("shots: group states still failed " + ex.GetType().Name); }
+
         // The empty library, on its own page: the state a first run opens on. It has words and a press and no frame.
         try
         {
@@ -9026,6 +9051,37 @@ public sealed partial class ShellView : UserControl
                 }
                 target[destination + 3] = 255;
             }
+        }
+    }
+
+    /// <summary>
+    /// Twelve episodes of one series, all of them moving or all of them waiting. A group's count line is the same
+    /// painter as the page summary, and the one shape neither frame had was the clock with hours in it: a group with
+    /// more than an hour left. Twenty percent of eighty gigabytes at twelve megabytes a second leaves about an hour and
+    /// twenty minutes, which is the number the slot has to hold.
+    /// </summary>
+    private void SeedEpisodeGroup(bool running)
+    {
+        const string group = "مسلسل The Reckoning";
+        for (var n = 1; n <= 12; n++)
+        {
+            var total = 80_000_000_000L;
+            var done = 16_000_000_000L;
+            var row = new DownloadRow
+            {
+                Id = "g" + n, Title = group + " · الحلقة " + n, Quality = "1080p",
+                State = running ? DownloadState.Running : DownloadState.Queued,
+                TotalBytes = total, BytesDone = running ? done : 0, SizeKnown = true,
+                GroupKey = group, Episode = n,
+                BytesPerSecond = running ? 12_400_000 : 0,
+                TimeRemaining = running ? TimeSpan.FromSeconds((total - done) / 12_400_000.0) : null,
+                Progress = running ? (double)done / total : double.NaN,
+                StatusKey = running ? "downloading" : "queued", StatusLine = "",
+                CanPause = running, CanResume = false, CanRetry = false, CanCancel = true,
+                Folder = _settings.Folder, FinalPath = Path.Combine(_settings.Folder, group + " " + n + ".mp4"),
+                Attempt = 1, MaxAttempts = 5,
+            };
+            _rows.Add(new DownloadRowVm(row, _text));
         }
     }
 
