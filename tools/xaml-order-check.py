@@ -32,6 +32,13 @@ def targets(args):
     return found
 
 
+# Only the properties that collide with a content child reproduce WMC0035. The first version flagged every property
+# element that followed content, and it failed this tree on a <Button.Flyout> under a button that builds green - a gate
+# that rejects a valid file is a gate somebody switches off. These two are the ones the compiler refuses: a Grid's own
+# RowDefinitions or ColumnDefinitions after a child is "duplication assignment to Children".
+COLLIDING = ('RowDefinitions', 'ColumnDefinitions', 'Children')
+
+
 def check(path):
     bad = []
     tree = ET.parse(path)
@@ -40,7 +47,7 @@ def check(path):
         for child in list(parent):
             name = child.tag.split('}')[-1]
             is_property = '.' in name
-            if is_property and seen_content:
+            if is_property and seen_content and name.split('.')[-1] in COLLIDING:
                 bad.append((path, parent.tag.split('}')[-1], name))
             elif not is_property:
                 seen_content = True
