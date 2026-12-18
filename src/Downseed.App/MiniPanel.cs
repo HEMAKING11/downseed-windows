@@ -228,11 +228,17 @@ internal sealed class MiniPanel : IDisposable
                 _active = true;
                 return;
             }
-            if (_active) Hide();
+            // A probe photographs the panel with nobody there to hold the focus, and a headless session deactivates the
+            // window a moment after it is shown: the panel hid itself 93ms after it appeared and both stills then showed
+            // the state it paints when it goes away. The hold is for the probe only.
+            if (_active && !HoldOpenForProbe) Hide();
             _active = false;
         };
         _window.Closed += (_, _) => _showing = false;
     }
+
+    /// <summary>True while a probe is photographing the panel: it must not put itself away when it loses the focus.</summary>
+    public bool HoldOpenForProbe { get; set; }
 
     /// <summary>The element the panel draws into, for the probe that photographs it without a person clicking.</summary>
     public FrameworkElement Root => (FrameworkElement)_window.Content;

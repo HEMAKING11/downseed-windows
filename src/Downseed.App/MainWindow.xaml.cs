@@ -436,12 +436,23 @@ public sealed partial class MainWindow : Window
         var idle = new Downseed.Copy.QueueTotals(0, 0, null, 0, 0, 0, 0);
         if (_mini is null) { Diag.Log("mini probe: no panel"); Environment.Exit(1); return; }
 
+        // Held open for the whole probe: without it the panel hides itself the moment the runner takes the focus away,
+        // and a hidden panel paints its idle state - which is how two stills of two different states came out identical.
+        _mini.HoldOpenForProbe = true;
         _mini.Paint(Downseed.Core.MiniSummary.Of(running, paused: 0, text));
         var (x, y) = Native.CursorPoint();
         _mini.ShowAt(x, y, WorkAreaAt(x, y));
         await Task.Delay(700);
         await WriteStillAsync(_mini.Root, System.IO.Path.Combine(dir, "mini-running.png"));
 
+        // A queue with a stopped row in it: the panel offers resume instead of pause, which is the other half of the
+        // working state and the one a person reads when they come back to the machine.
+        _mini.Paint(Downseed.Core.MiniSummary.Of(running, paused: 2, text));
+        await Task.Delay(400);
+        await WriteStillAsync(_mini.Root, System.IO.Path.Combine(dir, "mini-paused.png"));
+
+        // Re-painted immediately before its own still, not once at the start: the panel's own paint is the only thing
+        // that makes the state true at the moment of the capture.
         _mini.Paint(Downseed.Core.MiniSummary.Of(idle, paused: 0, text));
         await Task.Delay(400);
         await WriteStillAsync(_mini.Root, System.IO.Path.Combine(dir, "mini-idle.png"));

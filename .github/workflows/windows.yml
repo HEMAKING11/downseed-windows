@@ -517,6 +517,20 @@ jobs:
           $notes = Join-Path $dir 'mini-notes.txt'
           if (Test-Path $notes) { Get-Content $notes | Write-Host } else { Write-Host 'mini: no notes written' }
 
+      - name: The probe made no request
+        # The whole point of an offline probe: it proves the panel without the runner touching the site. A single wire
+        # line in the log is a failure, and so is a host name anywhere in it.
+        if: always()
+        shell: bash
+        run: |
+          python3 tools/log-host-check.py shots/mini
+          if grep -q "wire req=" shots/mini/downseed-shot.log; then
+            echo "mini: FAILED - the probe called out:"
+            grep "wire req=" shots/mini/downseed-shot.log | head -5
+            exit 1
+          fi
+          echo "mini: offline - no wire line in the log"
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:

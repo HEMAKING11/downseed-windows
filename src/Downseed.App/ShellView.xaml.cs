@@ -1423,6 +1423,14 @@ public sealed partial class ShellView : UserControl
         var busy = _rows.Any(r => r.Row.State is DownloadState.Running or DownloadState.Queued
                                      or DownloadState.Retrying or DownloadState.Verifying);
         Diag.Log("start page: " + (busy ? "downloads" : "home") + " rows=" + _rows.Count);
+        // A probe is not a launch. Opening the home feed makes the runner call the site, which is the one thing a
+        // verification run must never do, so a probe lands on the queue and stays offline.
+        if (!string.IsNullOrEmpty(App.MiniProbeDir))
+        {
+            Diag.Log("start page: offline (probe), no request leaves this run");
+            ShowPage("downloads");
+            return;
+        }
         if (busy) ShowPage("downloads");
         else ShowBrowse("home");
     }
