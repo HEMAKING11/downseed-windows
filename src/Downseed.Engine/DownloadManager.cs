@@ -1367,6 +1367,35 @@ public sealed class DownloadManager : IDownloadEngine
         return Task.CompletedTask;
     }
 
+    /// <summary>
+    /// Moves a row to a position in the list. The list the tick loop walks is the order, so the order is what gets
+    /// saved - there is no second field holding a position that could disagree with the list.
+    /// </summary>
+    public Task<bool> MoveAsync(string id, int toIndex)
+    {
+        Job? job;
+        lock (_lock)
+        {
+            job = _jobs.FirstOrDefault(j => j.Id == id);
+            if (job is null) return Task.FromResult(false);
+            // In flight is not movable: a running, verifying or stopping row is where the transfer is. Its bytes
+            // would have to be abandoned and asked for again for the order to change, and a drag is not that press.
+            if (job.State is DownloadState.Running or DownloadState.Verifying or DownloadState.Pausing)
+                return Task.FromResult(false);
+            var from = _jobs.IndexOf(job);
+            if (from < 0) return Task.FromResult(false);
+            var target = Math.Clamp(toIndex, 0, _jobs.Count - 1);
+            if (target == from) return Task.FromResult(false);
+            _jobs.RemoveAt(from);
+            _jobs.Insert(target, job);
+        }
+        // The same notification the rest of the manager emits for a row, and the same save every other change makes:
+        // the order lives in the queue file, so a restart comes back in the order the person put it in.
+        Notify(job);
+        SaveNow(flush: true);
+        return Task.FromResult(true);
+    }
+
     public Task ResumeAsync(string id) => Restart(id, clearFailure: false);
 
     public Task RetryAsync(string id) => Restart(id, clearFailure: true);

@@ -406,6 +406,13 @@ public interface IDownloadEngine : IAsyncDisposable
     Task<DownloadRow> AddAsync(DownloadRequest request, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Moves a row to a position in the list, and saves the new order. A row that is in flight cannot be moved: the
+    /// row is where the transfer is, and moving it would have to stop and restart it to mean anything - a drag is not
+    /// a request to throw away the bytes a row already has. False when there is no such row or it could not move.
+    /// </summary>
+    Task<bool> MoveAsync(string id, int toIndex);
+
+    /// <summary>
     /// What AddAsync would do with this request, by the same rule AddAsync uses. Reads only: nothing is created,
     /// started or changed. It is on the interface because the window has to make a decision before it adds - a row
     /// the person paused, a row whose bytes are in its own folder - and it must not answer that question with its
