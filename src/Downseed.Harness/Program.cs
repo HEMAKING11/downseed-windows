@@ -150,6 +150,50 @@ public static class Program
             Console.Error.WriteLine("probe needs a url");
             return 64;
         }
+        // What this guard actually fetched, recorded before anything is concluded. On 2026-12-18 a probe reported
+        // "the download page's own shape changed" while it was reading the film page: a fetch called by the name of a
+        // page it did not fetch is how a working reader nearly got rewritten. So the page is fetched here too, and its
+        // status, its size, its shape and the page it looks like are printed with the host reduced to h1.
+        var expected = Get(options, "expect");
+        string pageKind = "unknown";
+        try
+        {
+            using var plain = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+            using var ask = new System.Net.Http.HttpRequestMessage(System.Net.Http.HttpMethod.Get, url);
+            ask.Headers.TryAddWithoutValidation("User-Agent",
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
+            using var answer = await plain.SendAsync(ask, System.Net.Http.HttpCompletionOption.ResponseContentRead).ConfigureAwait(false);
+            var html = await answer.Content.ReadAsStringAsync().ConfigureAwait(false);
+            pageKind = PageKindOf(html);
+            var landed = answer.RequestMessage?.RequestUri?.ToString() ?? url;
+            Console.WriteLine("probe: page status=" + (int)answer.StatusCode + " bytes=" + html.Length
+                + " kind=" + pageKind + " shape=" + PathShape(landed) + " asked=" + PathShape(url) + " host=h1");
+            // Three end states, three sentences. A site answering 522 (or 403, or 503) did not give the guard a page at
+            // all, so nothing here is a statement about the page's shape - and calling that "a fault in the guard" would
+            // send whoever reads it to look at the guard while the site is down. Measured 2026-12-18 18:13: the edge
+            // answered 522 with a 16-byte body on the film page and on the home page, three times in a row.
+            var code = (int)answer.StatusCode;
+            if (code < 200 || code >= 300)
+            {
+                Console.WriteLine("probe: guard=site-error status=" + code + " bytes=" + html.Length
+                    + " - the site answered with an error, so this says nothing about the page's shape and nothing"
+                    + " about the reader. Neither the guard nor the site's template is at fault here; the site is not"
+                    + " answering.");
+                return 4;
+            }
+            if (expected.Length > 0 && !string.Equals(expected, pageKind, StringComparison.Ordinal))
+            {
+                Console.WriteLine("probe: guard=wrong-page expected=" + expected + " got=" + pageKind
+                    + " - the guard fetched a page it did not mean to fetch. This is a fault in the guard, not a"
+                    + " finding about the site.");
+                return 3;
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine("probe: page unreadable " + ex.GetType().Name);
+        }
+
         var site = new Downseed.Site.SiteClient();
         var outcome = await site.ScanAsync(url).ConfigureAwait(false);
         var result = outcome.Result;
@@ -187,6 +231,30 @@ public static class Program
         }
         Console.WriteLine("probe: download status=" + status + " bytes=" + bytes + " verdict=" + verdict);
         return 0;
+    }
+
+    /// <summary>Which page this is, from its own bytes and nothing else.</summary>
+    private static string PageKindOf(string html)
+    {
+        if (html.Contains("download__item", StringComparison.Ordinal)) return "download";
+        if (html.Contains("/download/", StringComparison.Ordinal) && html.Contains("download__btn", StringComparison.Ordinal)) return "title";
+        if (html.Contains("episodes__list", StringComparison.Ordinal)) return "series";
+        if (html.Contains("post__", StringComparison.Ordinal) && html.Length > 40000) return "listing";
+        return "other";
+    }
+
+    /// <summary>The path's shape with the slug replaced: a guard's log is public, and the address is not the finding.</summary>
+    private static string PathShape(string url)
+    {
+        try
+        {
+            var path = new Uri(url).AbsolutePath;
+            var parts = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
+            var known = new[] { "download", "watch", "movies", "series", "category", "main" };
+            var shaped = parts.Select(p => known.Contains(p, StringComparer.OrdinalIgnoreCase) ? p : "<slug>");
+            return "/" + string.Join("/", shaped) + (path.EndsWith("/", StringComparison.Ordinal) ? "/" : "");
+        }
+        catch (Exception) { return "/?"; }
     }
 
     private static string Get(Dictionary<string, string> o, string key, string fallback = "") =>

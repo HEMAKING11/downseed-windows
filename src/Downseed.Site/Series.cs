@@ -276,6 +276,18 @@ public static partial class SeriesPage
     // ---- episodes -------------------------------------------------------------------------
 
     /// <summary>True when the page's own title words it as a film.</summary>
+    /// <summary>
+    /// Whether the page's title words itself as a film.
+    ///
+    /// This is the only thing standing between a film and the series reader, and it is worth knowing exactly how it
+    /// holds: the site's slogan is «مشاهدة وتحميل الأفلام والمسلسلات», which names BOTH, and every page carries the
+    /// episodes markup (measured 2026-12-18: eighteen occurrences of <c>episodes__list</c> on every film page - it is
+    /// in the template). So a page titled with the slogan reads as a film because the slogan says «الأفلام», not
+    /// because the series check is sound: that check looks for «مسلسل» as a substring, and «والمسلسلات» contains it.
+    /// The safety here is that the slogan names both. If the site ever drops «الأفلام» from it, the test named
+    /// <c>A_page_whose_title_carries_the_site_slogan_reads_as_a_film_only_because_the_slogan_names_films_too</c>
+    /// fails and says so in one line.
+    /// </summary>
     private static bool TitleNamesFilm(IDocument doc)
     {
         var title = Html.Collapse(doc.QuerySelector("title")?.TextContent ?? "");
