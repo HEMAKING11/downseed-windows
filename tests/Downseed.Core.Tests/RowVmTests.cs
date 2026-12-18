@@ -62,6 +62,33 @@ public class FormatTests
     [Fact]
     public void PercentRounds()
         => Assert.Equal("62%", Fmt.Percent(0.619));
+
+    [Fact]
+    public void ASpeedCapIsTheSixthPieceWithItsNumberGluedToItsWord()
+    {
+        // F6, from the comparison against IDM and the rest: a cap is a setting, so it belongs in the line that answers
+        // what the queue is doing - and it is two pieces, not one string, for the reason every number here is.
+        var text = new Text(UiLanguage.Arabic);
+        var totals = new QueueTotals(RemainingBytes: 900_000_000, SpeedBytesPerSecond: 500_000,
+            TimeLeft: TimeSpan.FromSeconds(1_800), Percent: 0.1, Active: 1, Waiting: 1, Done: 0);
+
+        var without = text.QueuePieces(totals);
+        var with = text.QueuePieces(totals, speedCapBytesPerSecond: 2_000_000);
+
+        Assert.DoesNotContain(without, p => p.Text == "سقف");
+        Assert.Equal(without.Count + 2, with.Count);
+        var word = with[^2];
+        var number = with[^1];
+        Assert.Equal("سقف", word.Text);
+        Assert.False(word.Pinned);
+        Assert.False(word.Glue);
+        Assert.Equal(Fmt.Speed(2_000_000, UiLanguage.Arabic), number.Text);
+        Assert.True(number.Pinned);
+        Assert.True(number.Glue);
+        // And the sentence a reader hears carries it too, or the cap is drawn and never spoken.
+        Assert.Contains("سقف", text.QueueLine(totals, 2_000_000));
+        Assert.DoesNotContain("سقف", text.QueueLine(totals));
+    }
 }
 
 public class RowVmTests
@@ -108,6 +135,21 @@ public class RowVmTests
         var english = new DownloadRowVm(row, new Text(UiLanguage.English));
         Assert.Equal("بيتوقف", arabic.StatusText);
         Assert.Equal("Pausing", english.StatusText);
+    }
+
+    [Fact]
+    public void TheFieldMatchesOnTheTitleAndTheQuality()
+    {
+        // F4: the field above the queue filters the rows under it. It matches what the row draws - the title and the
+        // quality - and nothing it does not, because a row kept for a hidden reason reads as a list that ignored the
+        // word.
+        var vm = new DownloadRowVm(Row(DownloadState.Running), new Text(UiLanguage.Arabic));
+        Assert.True(vm.Matches("تجريبي"));
+        Assert.True(vm.Matches("1080"));
+        Assert.True(vm.Matches("1080P"));
+        Assert.False(vm.Matches("720"));
+        Assert.False(vm.Matches(""));
+        Assert.False(vm.Matches("   "));
     }
 
     [Fact]

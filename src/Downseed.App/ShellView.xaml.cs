@@ -14,6 +14,7 @@ using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Automation.Provider;
+using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.Graphics;
@@ -154,6 +155,9 @@ public sealed partial class ShellView : UserControl
         _groupView.ItemsPath = new PropertyPath("Members");
         RowsList.ItemsSource = _groupView.View;
         RowsList.ContainerContentChanging += RowsList_ContainerContentChanging;
+        // The field above the queue filters it while a person types. On every other page the same field is the site
+        // search, and OnFilterTyped answers only on the page whose list it filters.
+        SearchBox.TextChanged += (_, _) => OnFilterTyped();
         _rows.CollectionChanged += (_, _) =>
         {
             RebuildGroups();
@@ -697,7 +701,11 @@ public sealed partial class ShellView : UserControl
         // Incremental on purpose: clearing an observable source raises a Reset, and a ListView that gets a Reset throws
         // away every container, drops the selection and returns the scroll to the top. Starting a thirty-episode batch
         // did that thirty times, so the first seconds of a batch were a list snapping back while it filled.
-        var wanted = QueueGrouping.Of(_rows);
+        // The list is built from the rows the queue is showing, which is all of them or the ones the field's word
+        // matches. Everything downstream - the groups, the headers, the selection put back by id - reads that same set,
+        // so a filtered list cannot hold a group whose members are hidden.
+        var visible = VisibleRows();
+        var wanted = QueueGrouping.Of(visible);
         var byKey = new Dictionary<string, GroupHeaderVm>(StringComparer.Ordinal);
         foreach (var header in _groups) byKey[header.Group.Key] = header;
 
@@ -728,7 +736,7 @@ public sealed partial class ShellView : UserControl
         // The selection is a row, not a position: it is put back by id after the membership changed.
         if (selectedId is not null && RowsList.SelectedItem is null)
         {
-            var again = _rows.FirstOrDefault(r => r.Id == selectedId);
+            var again = visible.FirstOrDefault(r => r.Id == selectedId);
             if (again is not null) RowsList.SelectedItem = again;
         }
     }
@@ -812,11 +820,17 @@ public sealed partial class ShellView : UserControl
         // one's container - O(all rows) on every paint - and every realized row asks for a paint as it scrolls in, so a
         // scroll of a hundred and forty-six rows paid a hundred and forty-six lookups per frame. Measured by QA
         // 2026-12-15: the cost of one scroll notch grew with the number of rows, not with what was in them.
+        // One focus lookup for the whole pass: the paint asks about every realised row, and the answer is the same
+        // question twenty times.
+        var focusedRow = FocusedRow();
         foreach (var container in RealizedRows())
         {
             if (container.Content is not DownloadRowVm vm) continue;
             if (container.ContentTemplateRoot is not Border border || border.Child is not Grid grid) continue;
             if (grid.ColumnDefinitions.Count < 10) continue;
+            // A row that stopped failing stops showing its retry: the reveal is a function of the state, so it is
+            // recomputed on the same pass that repaints the row's words.
+            ApplyRowActions(container, focusedRow);
             var paused = vm.Row.State is DownloadState.Paused or DownloadState.Pausing;
             // A row that is moving bytes is a row asking him to wait: it never claims he already has it. The
             // word belongs to a row that is not moving and whose page really is on disk.
@@ -907,19 +921,16 @@ public sealed partial class ShellView : UserControl
         // exists to answer. With nothing moving it falls back to the count, which is all there is to say.
         var totals = QueueMath.Of(_rows.Select(r => r.Row));
         // A cap that is on says so, in the line that answers what the queue is doing: a limit a person set and cannot
-        // see is a limit they will blame on the site.
+        // see is a limit they will blame on the site. It is the line's sixth piece and it comes from the catalogue,
+        // not from here, so the line on the page, the sentence a reader hears and the tray's copy of it cannot show a
+        // cap the others do not.
         var pieces = totals.HasWork
-            ? _text.QueuePieces(totals).ToList()
+            ? _text.QueuePieces(totals, _settings.SpeedLimitBytesPerSecond).ToList()
             : new List<QueuePiece> { new(_text.DownloadCount(total)) };
         if (_shutdownThisSession)
             pieces.Add(new QueuePiece(_text["queue.shutdownMark"]));
-        if (_settings.SpeedLimitBytesPerSecond > 0)
-        {
-            // Two pieces, glued: the word, then the number with its unit as one run, so the unit cannot be pushed
-            // away from its number by the Arabic paragraph around it.
-            pieces.Add(new QueuePiece(_text["queue.speedCapPrefix"], Glue: false));
-            pieces.Add(new QueuePiece(Downseed.Copy.Fmt.Speed(_settings.SpeedLimitBytesPerSecond, _text.Language), Glue: true));
-        }
+        // A queue with nothing in it is one sentence rather than a set of pieces, so the cap joins it here.
+        if (!totals.HasWork) pieces.AddRange(_text.CapPieces(_settings.SpeedLimitBytesPerSecond));
         PaintQueueLine(pieces);
         // The same numbers on the taskbar button: a person who has the window behind something else still sees how far
         // the queue is, and a failure only turns the button red when nothing is moving.
@@ -930,13 +941,19 @@ public sealed partial class ShellView : UserControl
         UpdateBulkActions();
         RefreshHomePanel();
 
-        // The queue's two facts on the sidebar: how many rows are waiting, and whether one is moving now.
-        var waiting = _rows.Count;
-        NavDownloadsCount.Text = waiting.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        NavDownloadsCount.Visibility = waiting > 0 ? Visibility.Visible : Visibility.Collapsed;
-        NavDownloadsDot.Visibility = _rows.Any(r => r.Row.State == DownloadState.Running)
+        // The sidebar's one number: how many downloads are moving now, from the same totals the line above is built
+        // from, so the item and the page cannot count different things. The dot keeps the one state a count cannot
+        // say - a row that is running and has not received a byte yet is waiting on the site, not moving - and it is
+        // the only thing drawn when the count is zero.
+        _activeCount = totals.Active;
+        NavDownloadsCount.Text = _activeCount > 0
+            ? _activeCount.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            : "";
+        NavDownloadsCount.Visibility = _activeCount > 0 ? Visibility.Visible : Visibility.Collapsed;
+        NavDownloadsDot.Visibility = _activeCount == 0 && _rows.Any(r => r.Row.State == DownloadState.Running)
             ? Visibility.Visible
             : Visibility.Collapsed;
+        NameDownloadsNav();
     }
 
     /// <summary>
@@ -1044,9 +1061,99 @@ public sealed partial class ShellView : UserControl
     /// </summary>
     private void RefreshEmptyState()
     {
-        var empty = _rows.Count == 0;
+        var empty = VisibleRows().Count == 0;
         EmptyState.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
         RowsList.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
+        PaintEmptyStateCopy();
+    }
+
+    // ---- the field above the list: a filter on the queue, a search everywhere else ---------------------------
+
+    /// <summary>
+    /// The word the queue is filtered on. The field above the list is one control with two jobs: on the downloads page
+    /// it filters the rows under it, and on every other page it searches the site. Which one it is follows the page, so
+    /// the placeholder, the accessible name and what Enter does all agree with what the person is looking at.
+    /// </summary>
+    private string FilterWord => _currentPage == "downloads" ? SearchBox.Text.Trim() : "";
+
+    /// <summary>
+    /// The rows the queue is showing: all of them, or the ones whose title or quality carries the field's word. The
+    /// matching rule is the row's own (<see cref="DownloadRowVm.Matches"/>, held by a test in Core); this only decides
+    /// which page applies it.
+    /// </summary>
+    private List<DownloadRowVm> VisibleRows()
+    {
+        var word = FilterWord;
+        if (word.Length == 0) return _rows.ToList();
+        return _rows.Where(r => r.Matches(word)).ToList();
+    }
+
+    /// <summary>
+    /// Rebuilds what the queue shows after the field's word changed. The groups, the empty screen and the list's own
+    /// visibility all follow the same filtered set, so they cannot disagree about whether there is anything to show.
+    /// </summary>
+    private void RefreshQueueView()
+    {
+        RebuildGroups();
+        RefreshEmptyState();
+    }
+
+    /// <summary>
+    /// Typing in the field filters the queue, on the page whose list is under it and nowhere else: on the browse and
+    /// search screens the same keystrokes are a site query, and filtering a list nobody can see would be a change with
+    /// no way to notice it.
+    /// </summary>
+    private void OnFilterTyped()
+    {
+        if (_currentPage != "downloads") return;
+        RefreshQueueView();
+    }
+
+    /// <summary>
+    /// The field says what its Enter will do on the page that is showing: on the queue it filters the rows under it,
+    /// everywhere else it searches the site. The name a reader hears changes with the placeholder, because a field
+    /// announced as "search" that filters is the same lie in a different channel.
+    /// </summary>
+    private void PaintSearchField()
+    {
+        var filter = _currentPage == "downloads";
+        SearchBox.PlaceholderText = _text[filter ? "search.filter.placeholder" : "search.placeholder"];
+        AutomationProperties.SetName(SearchBox, _text[filter ? "search.filter.name" : "search.title"]);
+    }
+
+    /// <summary>
+    /// The empty screen's words. Two empties, not one: a queue with nothing in it asks for a link, and a queue the
+    /// field has filtered to nothing says which word hid the rows and how to clear it. The press that asks for a link
+    /// goes away in the second case - there is nothing wrong with the queue, and a press offering to start a download
+    /// over seven hidden rows would be answering a question nobody asked.
+    /// </summary>
+    private void PaintEmptyStateCopy()
+    {
+        var filteredOut = _rows.Count > 0 && VisibleRows().Count == 0;
+        EmptyTitle.Text = filteredOut
+            ? string.Format(_text["downloads.filter.empty.state"], FilterWord)
+            : _text["downloads.empty.state"];
+        EmptyBody.Text = filteredOut ? _text["downloads.filter.empty.body"] : _text["downloads.empty.body"];
+        EmptyPress.Content = _text["downloads.empty.press"];
+        AutomationProperties.SetName(EmptyPress, _text["downloads.empty.press"]);
+        EmptyPress.Visibility = filteredOut ? Visibility.Collapsed : Visibility.Visible;
+        // A screen that changes from a list to nothing has to say so to a reader, and only when it actually changed:
+        // this runs on every repaint of the queue, and announcing an unchanged sentence is noise on top of noise.
+        var copy = EmptyTitle.Text + "\n" + EmptyBody.Text + "\n" + EmptyState.Visibility;
+        if (copy == _emptyCopy) return;
+        _emptyCopy = copy;
+        if (EmptyState.Visibility == Visibility.Visible) Say(EmptyTitle);
+    }
+
+    /// <summary>
+    /// The downloads item's name: the page, and how many are moving when any are. The number is drawn in the item, so
+    /// it has to be in the name too - a count a reader cannot hear is a count that is not on the screen for them.
+    /// </summary>
+    private void NameDownloadsNav()
+    {
+        var name = _text["nav.downloads"];
+        if (_activeCount > 0) name += " · " + _text.ActiveWords(_activeCount);
+        AutomationProperties.SetName(NavDownloads, name);
     }
 
     /// <summary>
@@ -1137,8 +1244,8 @@ public sealed partial class ShellView : UserControl
         SidebarTagline.Text = _text["sidebar.tagline"];
         UpdateSidebarStats();
 
-        SearchBox.PlaceholderText = _text["search.placeholder"];
-        AutomationProperties.SetName(SearchBox, _text["search.title"]);
+        // The field says which of its two jobs it has on this page, and the page can change without a word being typed.
+        PaintSearchField();
         NavDownloadsText.Text = _text["nav.downloads"];
         NavHomeText.Text = _text["nav.home"];
         NavFilmsText.Text = _text["nav.films"];
@@ -1182,10 +1289,7 @@ public sealed partial class ShellView : UserControl
         SetScanButton(_scanning ? _text["paste.scanning"] : _text["paste.scan"]);
         UpdateLinkHint();
 
-        EmptyTitle.Text = _text["downloads.empty.state"];
-        EmptyBody.Text = _text["downloads.empty.body"];
-        EmptyPress.Content = _text["downloads.empty.press"];
-        AutomationProperties.SetName(EmptyPress, _text["downloads.empty.press"]);
+        PaintEmptyStateCopy();
 
         SettingsFolderLabel.Text = _text["settings.folder"];
         SettingsLanguageLabel.Text = _text["settings.language"];
@@ -1260,7 +1364,8 @@ public sealed partial class ShellView : UserControl
         SettingsColumn.HorizontalAlignment = HorizontalAlignment.Left;
         SizeSettingsColumn(Root.ActualWidth);
         FolderButton.Content = _text["settings.folder.change"];
-        AutomationProperties.SetName(NavDownloads, _text["nav.downloads"]);
+        // The item's name carries the count it draws, so it is built by the same method the count is.
+        NameDownloadsNav();
         AutomationProperties.SetName(NavLibrary, _text["nav.files"]);
         AutomationProperties.SetName(NavSettings, _text["nav.settings"]);
         AutomationProperties.SetName(LinkBox, _text["paste.field"]);
@@ -1317,6 +1422,12 @@ public sealed partial class ShellView : UserControl
     private readonly List<string> _pageHistory = new();
 
     private string _currentPage = "downloads";
+
+    /// <summary>How many downloads were moving at the last paint, so a language pass can name the item without counting again.</summary>
+    private int _activeCount;
+
+    /// <summary>The empty screen's copy as it was last painted, so a reader hears a change and not every repaint.</summary>
+    private string _emptyCopy = "";
 
     /// <summary>One step back, or Downloads when there is nowhere to go back to.</summary>
     private void GoBack()
@@ -1406,6 +1517,12 @@ public sealed partial class ShellView : UserControl
         {
             LinkBox.Focus(FocusState.Programmatic);
         }
+
+        // The field's own words follow the page, because what its Enter does follows the page.
+        PaintSearchField();
+        // The queue is filtered by that field, so entering or leaving the page changes which rows it shows: the word
+        // that was a site search on the films page is a filter here, and the list has to say so.
+        if (downloads) RefreshQueueView();
     }
 
     private void NavDownloads_Click(object sender, RoutedEventArgs e) => ShowPage("downloads");
@@ -1847,6 +1964,13 @@ public sealed partial class ShellView : UserControl
         if (e.Key == Windows.System.VirtualKey.Escape)
         {
             e.Handled = true;
+            // On the queue the field is a filter, so the first Escape clears it and the next one goes back: a filter a
+            // person cannot get out of is a list they have lost, and the rows it hid are not something they can see.
+            if (_currentPage == "downloads" && SearchBox.Text.Length > 0)
+            {
+                SearchBox.Text = "";
+                return;
+            }
             GoBack();
             return;
         }
@@ -1854,6 +1978,14 @@ public sealed partial class ShellView : UserControl
         e.Handled = true;
         var word = SearchBox.Text;
         if (word.Trim().Length == 0) return;
+        // On the downloads page the field filters the queue that sits under it, so Enter hands the keyboard to the
+        // list instead of leaving the app: the arrow keys then reach the rows the word found. Everywhere else Enter
+        // runs the site search, which is what the placeholder there says.
+        if (_currentPage == "downloads")
+        {
+            RowsList.Focus(FocusState.Programmatic);
+            return;
+        }
         _ = RunSearchAsync(word);
     }
 
@@ -4122,12 +4254,164 @@ public sealed partial class ShellView : UserControl
 
     private void Card_PointerEntered(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e)
     {
-        if (sender is Border row) row.Background = new SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(255, 0x15, 0x18, 0x1E));
+        if (sender is not Border row) return;
+        FadeHover(row, true);
+        if (FindAncestor<SelectorItem>(row) is not { } container) return;
+        _hoveredRow = container;
+        ApplyRowActions(container);
     }
 
     private void Card_PointerExited(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e)
     {
-        if (sender is Border row) row.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        if (sender is not Border row) return;
+        FadeHover(row, false);
+        if (FindAncestor<SelectorItem>(row) is not { } container) return;
+        if (ReferenceEquals(_hoveredRow, container)) _hoveredRow = null;
+        ApplyRowActions(container);
+    }
+
+    // ---- what a row draws when it is looked at ---------------------------------------------------------------
+    // The fill and the presses are one behaviour in two layers: the fill says which row the pointer is on, the presses
+    // say what can be done to it. Both are faded at the two durations STYLE.md section 6 names (90ms hover, 150ms
+    // reveal) and neither moves the layout: the fill is a layer inside the row and the presses keep their reserved
+    // 40px column, so nothing shifts under the pointer and nothing is added to the row's height.
+
+    /// <summary>90ms, the hover fill in STYLE.md section 6.</summary>
+    private const int HoverMs = 90;
+
+    /// <summary>150ms, the row-action reveal in STYLE.md section 6.</summary>
+    private const int RevealMs = 150;
+
+    /// <summary>The row the pointer is on. One at a time, because the pointer has one position.</summary>
+    private SelectorItem? _hoveredRow;
+
+    private void FadeHover(Border row, bool on)
+    {
+        if (row.Child is not Grid grid) return;
+        if (FindInGrid(grid, "RowHover") is not Border fill) return;
+        Fade(fill, on ? 1 : 0, HoverMs);
+    }
+
+    /// <summary>
+    /// Fades an element's opacity to a value. A row's presses also travel the last two pixels in from the row's edge
+    /// on the way in, and back out on the way out. With animations turned off in Windows nothing moves and the value
+    /// is set at once: the person's setting outranks the design, and a hover that still slid would be telling them
+    /// their setting was ignored.
+    /// </summary>
+    private void Fade(FrameworkElement element, double to, int milliseconds)
+    {
+        var slide = element.RenderTransform as TranslateTransform;
+        // Hidden, the presses step back to the edge they came from. In Arabic that edge is the left one, because the
+        // row is right to left and its last column lands there.
+        var slideTo = slide is not null && to < 0.5 ? (_text.IsArabic ? -2 : 2) : 0;
+        if (!Motion.Enabled)
+        {
+            element.Opacity = to;
+            if (slide is not null) slide.X = slideTo;
+            return;
+        }
+        var duration = new Duration(TimeSpan.FromMilliseconds(milliseconds));
+        var easing = new CubicEase { EasingMode = EasingMode.EaseOut };
+        var story = new Storyboard();
+        var fade = new DoubleAnimation { To = to, Duration = duration, EasingFunction = easing, EnableDependentAnimation = true };
+        Storyboard.SetTarget(fade, element);
+        Storyboard.SetTargetProperty(fade, "Opacity");
+        story.Children.Add(fade);
+        if (slide is not null)
+        {
+            var move = new DoubleAnimation { To = slideTo, Duration = duration, EasingFunction = easing, EnableDependentAnimation = true };
+            Storyboard.SetTarget(move, slide);
+            Storyboard.SetTargetProperty(move, "X");
+            story.Children.Add(move);
+        }
+        story.Begin();
+    }
+
+    /// <summary>
+    /// Whether this row's presses are drawn: under the pointer, holding the focus anywhere inside it, selected, or a
+    /// failed row whose press is the fix. The last one is not a hover state - it is the row saying what to do next, so
+    /// it is drawn whether anybody is looking at it or not.
+    /// </summary>
+    private bool RowWantsActions(SelectorItem container, DownloadRowVm vm, SelectorItem? focusedRow)
+    {
+        // A row that is stuck shows its way out without being hovered: a failure's retry, and the open-the-link press
+        // on a row whose only way forward is a step on the site's own page. Both are the row saying what to do next,
+        // which is not a hover state.
+        if (vm.Row.State == DownloadState.Failed || vm.PrimaryAction == "openlink") return true;
+        if (container.IsSelected) return true;
+        if (ReferenceEquals(_hoveredRow, container)) return true;
+        return ReferenceEquals(focusedRow, container);
+    }
+
+    /// <summary>
+    /// The row that holds the keyboard focus, or null when nothing in this window does. Read once per paint and handed
+    /// to every row in it, because the paint asks about every realised row and a focus lookup per row is one question
+    /// asked twenty times a frame.
+    /// </summary>
+    private SelectorItem? FocusedRow()
+    {
+        DependencyObject? focused = null;
+        try
+        {
+            if (Root.XamlRoot is { } xamlRoot) focused = FocusManager.GetFocusedElement(xamlRoot) as DependencyObject;
+        }
+        catch (Exception ex) { Diag.Log("row actions: the focused element was not readable " + ex.GetType().Name); }
+        return focused is null ? null : FindAncestor<SelectorItem>(focused);
+    }
+
+    /// <summary>The nearest ancestor of this type, or null when the tree has none.</summary>
+    private static T? FindAncestor<T>(DependencyObject node) where T : DependencyObject
+    {
+        DependencyObject? current = node;
+        for (var depth = 0; depth < 24 && current is not null; depth++)
+        {
+            if (current is T match) return match;
+            current = VisualTreeHelper.GetParent(current);
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Draws a row's presses or hides them, once per state: the paint runs on every engine update, and restarting a
+    /// fade on each frame of a transfer is a row that flickers while it downloads. Opacity and hit-testing move
+    /// together, so a press that cannot be seen cannot be pressed either - and the keyboard is untouched either way,
+    /// because a transparent control is still a tab stop and still in the automation tree.
+    /// </summary>
+    private void ApplyRowActions(SelectorItem container) => ApplyRowActions(container, FocusedRow());
+
+    private void ApplyRowActions(SelectorItem container, SelectorItem? focusedRow)
+    {
+        if (container.Content is not DownloadRowVm vm) return;
+        if (container.ContentTemplateRoot is not Border border || border.Child is not Grid grid) return;
+        if (FindInGrid(grid, "RowActions") is not FrameworkElement actions) return;
+        var show = RowWantsActions(container, vm, focusedRow);
+        if (actions.Tag as string == (show ? "shown" : "hidden")) return;
+        actions.Tag = show ? "shown" : "hidden";
+        actions.IsHitTestVisible = show;
+        Fade(actions, show ? 1 : 0, RevealMs);
+    }
+
+    /// <summary>
+    /// A press took the focus: its row draws its presses, and this row is the one that has it - no lookup of the
+    /// window's focused element, because this is the path a keyboard user depends on and it must not depend on whether
+    /// the framework has already recorded the move.
+    /// </summary>
+    private void RowPress_GotFocus(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement press) return;
+        if (FindAncestor<SelectorItem>(press) is { } container) ApplyRowActions(container, container);
+    }
+
+    /// <summary>
+    /// A press gave the focus up. The row is not put back at once: the focus may be moving to the row's other press,
+    /// and hiding between the two would blink the pair. The decision is made once the focus has landed, which is the
+    /// next pass of the queue.
+    /// </summary>
+    private void RowPress_LostFocus(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement press) return;
+        if (FindAncestor<SelectorItem>(press) is not { } container) return;
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => ApplyRowActions(container));
     }
 
     // ---- row layout: what gives way first as the window narrows ------------------------------------
@@ -4149,6 +4433,8 @@ public sealed partial class ShellView : UserControl
                 bar.Visibility = selected ? Visibility.Visible : Visibility.Collapsed;
                 bar.Background = (Brush)Application.Current.Resources["AccentRim"];
             }
+            // A row a person just picked is a row they are working on, so its presses are drawn as well.
+            ApplyRowActions(container);
         }
     }
 
@@ -4375,7 +4661,13 @@ public sealed partial class ShellView : UserControl
 
     private void RowsList_ContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
     {
-        if (args.InRecycleQueue) return;
+        if (args.InRecycleQueue)
+        {
+            // A container on its way out is not the row the pointer is on, even if it was a moment ago: it is about to
+            // come back holding a different row, and a hover that stayed would draw another row's presses.
+            if (ReferenceEquals(_hoveredRow, args.ItemContainer)) _hoveredRow = null;
+            return;
+        }
         if (args.Item is not DownloadRowVm vm) return;
         if (args.ItemContainer is null) return;
         var container = args.ItemContainer;
@@ -4397,6 +4689,9 @@ public sealed partial class ShellView : UserControl
         // The row's own name. The peer tree showed every row as "Downseed.Core.DownloadRowVm", which is what a screen
         // reader read out for each of them: the container was never named, so it fell back to the data object's type.
         TrackRowName(container, vm);
+        // A container that came back through the recycle queue still holds the previous row's reveal: a failed row's
+        // retry would be drawn on a running row until the next paint. Its own state decides, here, before it is shown.
+        ApplyRowActions(container);
         // The ring is the row's own, and GotFocus bubbles: a press on the row's pause or open button raised this too,
         // so the row drew its edge while the button drew the system visual, two rectangles with neither of them on the
         // control the keyboard is actually on. The row rings when the row itself has the focus.
@@ -4415,12 +4710,15 @@ public sealed partial class ShellView : UserControl
             };
         }
 
-        // The one button on a row has to say what it does, in words, and say it differently per state.
+        // Each press has to say what it does, in words, and say it differently per state. The second press was being
+        // named with the first one's words, so a finished row's folder button was announced as "open file" - two
+        // presses with one name, which is worse than one press with none.
         foreach (var node in Walk(container))
         {
             if (node is not Button button || button.Tag is not string action || action.Length == 0) continue;
-            AutomationProperties.SetName(button, vm.PrimaryActionName);
-            AutomationProperties.SetHelpText(button, vm.PrimaryActionName);
+            var name = action == vm.PrimaryAction ? vm.PrimaryActionName : vm.SecondaryActionName;
+            AutomationProperties.SetName(button, name);
+            AutomationProperties.SetHelpText(button, name);
         }
         DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => AttachPoster(container, vm));
         // Coalesced through the same queue as every other paint. This used to be one call per realised container, and
@@ -4990,7 +5288,7 @@ public sealed partial class ShellView : UserControl
         {
             var totals = QueueMath.Of(_rows.Select(r => r.Row));
             if (!totals.HasWork) return _text["tray.state.idle"];
-            return string.Join(" · ", _text.QueuePieces(totals).Select(p => p.Text));
+            return string.Join(" · ", _text.QueuePieces(totals, _settings.SpeedLimitBytesPerSecond).Select(p => p.Text));
         }
     }
 

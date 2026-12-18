@@ -164,6 +164,23 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     public string QualityName => _row.Quality.Length > 0 ? _row.Quality : NoQualityWordFull;
 
     /// <summary>
+    /// Whether the field's word is looking for this row. The field above the queue filters on the two things a person
+    /// can see in the row and would type: the title, and the quality. Nothing hidden is matched - a filter that keeps a
+    /// row on screen for a reason the row does not show reads as a list that ignored the word.
+    ///
+    /// It lives here, beside the two properties it reads, so the rule is the row's and a test can hold it to that; the
+    /// window only decides when to ask.
+    /// </summary>
+    public bool Matches(string word)
+    {
+        if (string.IsNullOrWhiteSpace(word)) return false;
+        var needle = word.Trim();
+        return Title.Contains(needle, StringComparison.OrdinalIgnoreCase)
+               || Quality.Contains(needle, StringComparison.OrdinalIgnoreCase)
+               || QualityName.Contains(needle, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
     /// "A direct file link, no qualities to choose from" is true of a pasted file address and false of everything
     /// else. A row still resolving, or a row that came from a page, has qualities: it either has not got one yet, or
     /// the page's own list is the thing that answered. Saying it there is the screen contradicting the picker that

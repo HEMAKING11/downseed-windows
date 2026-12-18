@@ -68,7 +68,7 @@ public sealed partial class Text
     /// so the number and its unit are one element that the paragraph cannot reorder.
     /// <see cref="Glue"/> means the piece belongs to the one before it and takes no separator.
     /// </summary>
-    public IReadOnlyList<QueuePiece> QueuePieces(QueueTotals t)
+    public IReadOnlyList<QueuePiece> QueuePieces(QueueTotals t, long speedCapBytesPerSecond = 0)
     {
         var parts = new List<QueuePiece>();
         // Both halves of this line are numbers: the running count used to be words («اتنين شغالين») beside a waiting
@@ -85,8 +85,28 @@ public sealed partial class Text
         }
         if (t.SpeedBytesPerSecond > 0) parts.Add(new QueuePiece(Fmt.Speed(t.SpeedBytesPerSecond, Language), Pinned: true));
         if (t.TimeLeft is { } left && left.TotalSeconds >= 1) parts.Add(new QueuePiece(Fmt.Clock(left), Pinned: true));
+        // The sixth piece: a cap the person set is a limit they will otherwise blame on the site, so the line that
+        // answers what the queue is doing says it. Last, because it is the only piece that is a setting rather than a
+        // reading of the queue.
+        parts.AddRange(CapPieces(speedCapBytesPerSecond));
         return parts;
     }
+
+    /// <summary>
+    /// The cap as the two pieces it is drawn from: the word, then the number with its unit glued to it. Two pieces and
+    /// not one string for the reason every number in this line is its own piece - an Arabic paragraph pushes a Latin
+    /// run away from the word in front of it, which is how the size came out «GB 24.9» with its unit at the far end.
+    ///
+    /// Public because the queue line has a second shape: a queue with nothing in it is one sentence, and it carries
+    /// the cap too - a limit a person set and cannot see is a limit they will blame on the site.
+    /// </summary>
+    public IReadOnlyList<QueuePiece> CapPieces(long speedCapBytesPerSecond) => speedCapBytesPerSecond <= 0
+        ? System.Array.Empty<QueuePiece>()
+        : new[]
+        {
+            new QueuePiece(this["queue.speedCapPrefix"]),
+            new QueuePiece(Fmt.Speed(speedCapBytesPerSecond, Language), Pinned: true, Glue: true),
+        };
 
     /// <summary>
     /// The same line as one string: the name a screen reader reads, built from the pieces it draws.
@@ -95,7 +115,7 @@ public sealed partial class Text
     /// bare "1.3 GB" is reordered by the bidi algorithm and comes out "GB 1.3" - measured on a frame, 2026-12-15, in a
     /// season header - so the number and its unit travel as one direction-neutral run and keep their own order.
     /// </summary>
-    public string QueueLine(QueueTotals t) => string.Join(" · ", QueuePieces(t)
+    public string QueueLine(QueueTotals t, long speedCapBytesPerSecond = 0) => string.Join(" · ", QueuePieces(t, speedCapBytesPerSecond)
         .Select(p => p.Pinned ? "\u2066" + p.Text + "\u2069" : p.Text));
 
     /// <summary>
@@ -234,6 +254,15 @@ public sealed partial class Text
         "row.connectionsNow" => "{0} اتصالات",
         "row.connectionsName" => "بيحمّل بـ{0} اتصالات في نفس الوقت",
         "search.placeholder" => "دوّر على فيلم أو مسلسل",
+        // The field above the list is two fields in one: on the queue it filters the rows under it, everywhere else it
+        // searches the site. These two keys are the words for the filtering one, and the placeholder and the name both
+        // come from them, so the field says what its Enter will do on the page that is showing.
+        "search.filter.placeholder" => "فلتر التحميلات",
+        "search.filter.name" => "فلتر التحميلات",
+        // A queue the filter emptied is not an empty queue: one asks for a link, the other says which word hid the
+        // rows and how to get them back. Two states, two sentences.
+        "downloads.filter.empty.state" => "مفيش تحميل فيه «{0}»",
+        "downloads.filter.empty.body" => "الفلتر مخبّي باقي الصفوف. امسحه بـ Esc وهترجع كلها.",
         "search.prompt" => "اكتب اسم فيلم أو مسلسل، وهنلف على الموقع كله.",
         "search.prompt.help" => "البحث بيلاقي الأفلام والمسلسلات والحلقات.",
         "search.searching" => "بندوّر على «{0}» في الموقع.",
@@ -815,6 +844,10 @@ public sealed partial class Text
         "row.connectionsNow" => "{0} connections",
         "row.connectionsName" => "Downloading with {0} connections at once",
         "search.placeholder" => "Search a film or a series",
+        "search.filter.placeholder" => "Filter downloads",
+        "search.filter.name" => "Filter downloads",
+        "downloads.filter.empty.state" => "No download matches «{0}»",
+        "downloads.filter.empty.body" => "The filter is hiding the rest of the queue. Clear it with Esc and they all come back.",
         "search.prompt" => "Type a film or a series, and the whole site is searched.",
         "search.prompt.help" => "Search finds films, series and episodes.",
         "search.searching" => "Looking for «{0}» on the site.",

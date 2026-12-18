@@ -85,17 +85,28 @@
             <!-- One pixel between the two groups: the page picks, then the person's own queue. -->
             <Border Height="1" Background="{StaticResource Line}" Margin="4,8,4,8" />
 
-            <Button x:Name="NavDownloads" Style="{StaticResource NavButton}" Click="NavDownloads_Click" AutomationProperties.Name="التحميلات" Height="{StaticResource Downseed.Size.Nav}">
-              <StackPanel Orientation="Horizontal" Spacing="8">
-                <FontIcon Glyph="&#xE896;" FontSize="{StaticResource Downseed.Size.Icon}" />
-                <TextBlock x:Name="NavDownloadsText" FontSize="{StaticResource Downseed.Size.Label}" VerticalAlignment="Center" />
-                <!-- A count and a dot, not a colour: how many are waiting, and whether one is moving now.
-                     They sit in the label's own line: an overlaid badge had no width to land in inside a 212 item. -->
-                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                  <Ellipse x:Name="NavDownloadsDot" Width="6" Height="6" Fill="{StaticResource AccentRim}" Visibility="Collapsed" />
-                  <TextBlock x:Name="NavDownloadsCount" FontSize="{StaticResource Downseed.Size.Label}" VerticalAlignment="Center" Foreground="{StaticResource TextMuted}" Visibility="Collapsed" />
+            <!-- The item is a grid, not a line: the count sits at the trailing edge of the row, where every modern
+                 sidebar puts one (Linear, Slack, Arc), instead of riding along behind the label. No badge, no pill,
+                 no border - a badge inside a 220 rail is a second object competing with the label it counts, and the
+                 numeral alone reads as part of the item. Stretch is stated here and only here, because a stretched
+                 row is what gives the count an edge to land on; every other item keeps the style's Right. -->
+            <Button x:Name="NavDownloads" Style="{StaticResource NavButton}" Click="NavDownloads_Click" AutomationProperties.Name="التحميلات" Height="{StaticResource Downseed.Size.Nav}" HorizontalContentAlignment="Stretch">
+              <Grid ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="Auto" />
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <FontIcon Glyph="&#xE896;" FontSize="{StaticResource Downseed.Size.Icon}" VerticalAlignment="Center" />
+                <TextBlock x:Name="NavDownloadsText" Grid.Column="1" FontSize="{StaticResource Downseed.Size.Label}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                <!-- How many downloads are moving right now, and a pulse for the one state a count cannot say: a row
+                     that is running and has not received a byte yet is waiting on the site. The dot keeps that job, and
+                     only when the number has nothing to say. -->
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                  <Ellipse x:Name="NavDownloadsDot" Width="6" Height="6" Fill="{StaticResource AccentRim}" VerticalAlignment="Center" Visibility="Collapsed" />
+                  <TextBlock x:Name="NavDownloadsCount" FontSize="{StaticResource Downseed.Size.Body}" FontWeight="SemiBold" VerticalAlignment="Center" Foreground="{StaticResource TextSecondary}" Visibility="Collapsed" />
                 </StackPanel>
-              </StackPanel>
+              </Grid>
             </Button>
             <Button x:Name="NavLibrary" Style="{StaticResource NavButton}" Click="NavFiles_Click" AutomationProperties.Name="المكتبة" Height="{StaticResource Downseed.Size.Nav}">
               <StackPanel Orientation="Horizontal" Spacing="8">
@@ -422,6 +433,12 @@
                       <ColumnDefinition Width="16" />
                     </Grid.ColumnDefinitions>
 
+                    <!-- The hover fill is a layer of its own, faded in and out instead of jumped: a background that
+                         changes in one frame is the grey slab a row turns into under the pointer. It is the row's own
+                         surface at rest, so the reveal of the presses is the only thing that moves. -->
+                    <Border x:Name="RowHover" Grid.RowSpan="3" Grid.ColumnSpan="10" Background="{StaticResource SurfaceHover}"
+                            CornerRadius="4" Opacity="0" IsHitTestVisible="False" />
+
                     <Border Grid.RowSpan="2" x:Name="SelectBar" Grid.Column="0" Width="2" HorizontalAlignment="Left" CornerRadius="2"
                             Background="{StaticResource AccentRim}" Visibility="Collapsed" />
 
@@ -570,11 +587,19 @@
                          where there should have been two. The stack spans the row's three bands and centres in them: it
                          used to sit in the first band, and once the bands became Auto a 32px button in an 18px band set
                          the height of every row. -->
-                    <StackPanel Grid.Column="8" Grid.RowSpan="3" Orientation="Horizontal" Spacing="4"
-                                VerticalAlignment="Center" HorizontalAlignment="Center">
+                    <!-- The presses are drawn at rest and revealed on the row's own hover or focus: twenty rows of
+                         always-drawn buttons is forty controls a person is not using, and it is what makes a queue read
+                         as a toolbar. They keep their place in the layout (a 40px column, reserved), stay in the tab
+                         order and in the automation tree, and a failed row shows its press without being hovered -
+                         there the press is the fix. Opacity and hit-testing are the window's, set in ApplyRowActions. -->
+                    <StackPanel x:Name="RowActions" Grid.Column="8" Grid.RowSpan="3" Orientation="Horizontal" Spacing="4"
+                                VerticalAlignment="Center" HorizontalAlignment="Center" Opacity="0" IsHitTestVisible="False">
+                      <StackPanel.RenderTransform>
+                        <TranslateTransform />
+                      </StackPanel.RenderTransform>
                     <Button Style="{StaticResource RowIconButton}" Width="32" Height="32"
                             AutomationProperties.Name="{x:Bind PrimaryActionName, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind PrimaryActionName, Mode=OneWay}" Tag="{x:Bind PrimaryAction, Mode=OneWay}"
-                            Click="PrimaryAction_Click"
+                            Click="PrimaryAction_Click" GotFocus="RowPress_GotFocus" LostFocus="RowPress_LostFocus"
                             Visibility="{x:Bind HasPrimaryAction, Mode=OneWay, Converter={StaticResource BoolToVis}}">
                       <!-- The pause is two solid bars, drawn rather than taken from the icon font: that
                            codepoint renders as two thin outlined capsules and reads as «00». -->
@@ -591,7 +616,7 @@
                     </Button>
                     <Button Style="{StaticResource RowIconButton}" Width="32" Height="32"
                             AutomationProperties.Name="{x:Bind SecondaryActionName, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind SecondaryActionName, Mode=OneWay}"
-                            Tag="{x:Bind SecondaryAction, Mode=OneWay}" Click="SecondaryAction_Click"
+                            Tag="{x:Bind SecondaryAction, Mode=OneWay}" Click="SecondaryAction_Click" GotFocus="RowPress_GotFocus" LostFocus="RowPress_LostFocus"
                             Visibility="{x:Bind HasSecondaryAction, Mode=OneWay, Converter={StaticResource BoolToVis}}">
                       <FontIcon Glyph="{x:Bind SecondaryGlyph, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Icon}"
                                 Foreground="{StaticResource TextSecondary}" />
@@ -608,7 +633,11 @@
               <Image x:Name="EmptyMark" Source="ms-appx:///Assets/mark-96.png" Width="72" Height="72" Stretch="Uniform" HorizontalAlignment="Center" Margin="0,0,0,8" AutomationProperties.AccessibilityView="Raw" />
               <!-- The anatomy of section 18.3: title 17/24 at 600, sentence 15/20 at 400 in 320, press 36 tall 16 under
                    it. The screen had a mark and a title and nothing else, which section 17.2 D2-12 decided against. -->
-              <TextBlock x:Name="EmptyTitle" FontSize="{StaticResource Downseed.Size.Label}" LineHeight="{StaticResource Downseed.Size.Label.Line}" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}" HorizontalAlignment="Center" TextAlignment="Center" />
+              <!-- The title is the live region: the screen changes from a list to nothing when the field above it
+                   filters the rows away, and a change that is drawn and never announced is a change a reader does not
+                   get. TextWrapping, because the filtered-out sentence carries the word that hid them. -->
+              <TextBlock x:Name="EmptyTitle" FontSize="{StaticResource Downseed.Size.Label}" LineHeight="{StaticResource Downseed.Size.Label.Line}" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="320"
+                         AutomationProperties.LiveSetting="Polite" />
               <TextBlock x:Name="EmptyBody" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" Foreground="{StaticResource TextMuted}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="320" Margin="0,4,0,0" />
               <Button x:Name="EmptyPress" Style="{StaticResource QuietButton}" Height="36" HorizontalAlignment="Center" Margin="0,16,0,0" Click="EmptyPress_Click" />
             </StackPanel>
