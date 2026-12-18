@@ -12,6 +12,9 @@ using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
+// One Shapes type is used here, and importing the whole namespace makes Path ambiguous with System.IO.Path on the
+// Windows compiler (CS0104) while api-check's stubs never see the clash. The alias is the narrow form of the same using.
+using Rectangle = Microsoft.UI.Xaml.Shapes.Rectangle;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Automation.Provider;
