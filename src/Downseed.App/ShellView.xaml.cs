@@ -6922,6 +6922,24 @@ public sealed partial class ShellView : UserControl
             await TooltipFrameAsync(dir, "01j-connections-tooltip.png");
             await DebugBorderFrameAsync(dir, "01k-header-borders.png");
 
+            // Two groups in one list, scrolled into the second: the picture that shows a header scrolling away with its
+            // own rows and the next group's header above its own rows, with no band between either of them.
+            _rows.Clear();
+            SeedStates();
+            SeedEpisodeGroup(running: true);
+            RebuildGroups();
+            RowsList.UpdateLayout();
+            await Task.Delay(900);
+            if (_groups.Count > 1)
+            {
+                RowsList.ScrollIntoView(_groups[^1]);
+                await Task.Delay(900);
+                RowsList.UpdateLayout();
+            }
+            HeaderDump(dir, "01l");
+            HeaderBandNote(dir, "01l");
+            await CaptureAsync(Path.Combine(dir, "01l-two-groups-second.png"));
+
             _rows.Clear();
             SeedStates();
             RebuildGroups();
