@@ -1559,7 +1559,15 @@ jobs:
         if: always()
         shell: bash
         run: |
-          python3 tools/log-host-check.py shots
+          # The upload below runs with `if: always()`, so a check that only fails does not stop the publish: the run of
+          # 2026-12-18 showed exactly that, step 8 red and step 9 uploading the logs anyway. On a failure the logs are
+          # deleted here, so there is nothing left to upload - the diagnostics stay in this job's own output, which is
+          # where they are read from, and the artifact holds nothing that names a place.
+          if ! python3 tools/log-host-check.py shots; then
+            rm -f shots/chain-*.log
+            echo "host-check: the chain's logs named a host, so they are deleted and will not be uploaded"
+            exit 1
+          fi
           echo "host-check: nothing this job kept names a host"
 
       - name: Keep the chain's own logs
