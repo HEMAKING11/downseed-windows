@@ -211,7 +211,7 @@ public static class PosterLoader
             catch (Exception ex)
             {
                 Interlocked.Increment(ref _fails);
-                Diag.Log("poster: fetch failed " + ex.GetType().Name + CauseOf(ex) + " at=" + EndpointOf(url)
+                Diag.Log("poster: fetch failed " + ex.GetType().Name + CauseOf(ex) + " at=" + Downseed.Engine.WireTrace.HostMark(EndpointOf(url))
                          + " host=" + Downseed.Engine.WireTrace.HostMark(HostOf(url)) + " ms=" + clock.ElapsedMilliseconds);
                 Remember(url, null);
                 return null;
@@ -246,7 +246,7 @@ public static class PosterLoader
             }
             catch (Exception ex)
             {
-                Diag.Log("poster: decode failed " + ex.GetType().Name + " ms=" + clock.ElapsedMilliseconds + " " + url);
+                Diag.Log("poster: decode failed " + ex.GetType().Name + " ms=" + clock.ElapsedMilliseconds + " host=" + Downseed.Engine.WireTrace.HostMark(EndpointOf(url)));
                 Remember(url, null);
                 return null;
             }

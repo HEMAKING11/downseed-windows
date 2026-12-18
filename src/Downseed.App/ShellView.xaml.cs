@@ -4570,7 +4570,9 @@ public sealed partial class ShellView : UserControl
     private void AttachPoster(DependencyObject container, DownloadRowVm vm)
     {
         var image = FindPoster(container);
-        Diag.Log("poster: frame=" + (image is null ? "missing" : "found") + " url=" + vm.PosterUrl);
+        // The address never goes in: the line exists to say whether a frame arrived, and the host is a mark.
+        Diag.Log("poster: frame=" + (image is null ? "missing" : "found") + " host="
+                 + Downseed.Engine.WireTrace.HostMark(vm.PosterUrl is null ? "" : new Uri(vm.PosterUrl).Host));
         if (image is null) return;
         if (!Uri.TryCreate(vm.PosterUrl, UriKind.Absolute, out _))
         {

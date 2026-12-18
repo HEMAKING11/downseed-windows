@@ -2110,8 +2110,11 @@ public sealed class DownloadManager : IDownloadEngine
             // A row with no address is one whose link was cleared after a refusal, so the page it came from is the
             // only host there is. Saying so is not decoration: an empty host in this line reads like a corrupted
             // address, and it cost a night of looking for one.
+            // A mark, not a name: this text lands in the shot log, which is uploaded as a public artifact.
             Diag(job, "attempt", "starting on "
-                                 + (job.Url.Length > 0 ? HostOf(job.Url) : "the page " + HostOf(job.PageUrl ?? "") + " (no link yet)")
+                                 + (job.Url.Length > 0
+                                        ? WireTrace.HostMark(HostOf(job.Url))
+                                        : "the page " + WireTrace.HostMark(HostOf(job.PageUrl ?? "")) + " (no link yet)")
                                  + ", from " + job.BytesDone + " bytes");
             job.LastBytes = job.BytesDone;
             lock (job.Sync) job.Samples.Clear();
