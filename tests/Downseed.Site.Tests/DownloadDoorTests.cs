@@ -91,6 +91,41 @@ public sealed class DownloadDoorTests
         Assert.Contains("no link on the page looks like a download page", pick.Why);
     }
 
+
+    [Fact]
+    public void A_film_page_that_carries_an_episode_list_is_still_a_film()
+    {
+        // Measured 2026-12-18: every film page carries `episodes__list` eighteen times - the theme styles that
+        // section for single posts too, so the class is a constant in the template, not a fact about the page.
+        // A rule that reads "this is a series" from the markup alone would call every film on the site a series.
+        var html = Real("film-page-2026-12-18.html");
+        Assert.Contains("episodes__list", html);
+        var doc = new HtmlParser().ParseDocument(html);
+        Assert.False(SeriesPage.LooksLikeSeries(doc));
+        Assert.Empty(SeriesPage.Parse(doc, FilmPage).Episodes);
+    }
+
+    [Fact]
+    public void A_page_whose_title_carries_the_site_slogan_reads_as_a_film_only_because_the_slogan_names_films_too()
+    {
+        // This test pins the ACCIDENT, not the rule. The site's slogan is «مشاهدة وتحميل الأفلام والمسلسلات» and it
+        // names both, so a page carrying it reads as a film because the slogan says «الأفلام» - not because the series
+        // check is sound. That check looks for «مسلسل» as a substring, and «والمسلسلات» contains it.
+        //
+        // The two halves below are the proof: the slogan title is a film, and the same title with the film word taken
+        // out is a series. If the site ever drops «الأفلام» from its slogan, the first half fails and this line is the
+        // whole explanation. Measured 2026-12-18: every film page carries episodes__list eighteen times.
+        const string markup = "<body><ul class=\"episodes__list\"><li><a href=\"/x/\">x</a></li></ul></body>";
+
+        var withSlogan = new HtmlParser().ParseDocument(
+            "<html><head><title>Clayface 2026 | ماي سيد - مشاهدة وتحميل الأفلام والمسلسلات</title></head>" + markup + "</html>");
+        Assert.False(SeriesPage.LooksLikeSeries(withSlogan));
+
+        var sloganWithoutTheFilmWord = new HtmlParser().ParseDocument(
+            "<html><head><title>Clayface 2026 | ماي سيد - مشاهدة وتحميل المسلسلات</title></head>" + markup + "</html>");
+        Assert.True(SeriesPage.LooksLikeSeries(sloganWithoutTheFilmWord));
+    }
+
     private static int CountOf(string text, string needle)
     {
         var n = 0;
