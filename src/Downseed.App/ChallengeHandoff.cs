@@ -117,6 +117,21 @@ internal static class ChallengeHandoff
             catch (Exception ex) { log("challenge handoff: still failed " + ex.GetType().Name); }
         }
 
+        // The blank window has two possible causes and they need different fixes: the page never loaded, or it loaded and
+        // the capture does not carry its pixels. Lengths and a boolean separate them; the words themselves are page text
+        // and never go into a log that a public run uploads.
+        async Task ProbeAsync(string when)
+        {
+            try
+            {
+                var title = await web.CoreWebView2.ExecuteScriptAsync("document.title");
+                var text = await web.CoreWebView2.ExecuteScriptAsync("document.body ? document.body.innerText.length : -1");
+                log("challenge probe " + when + ": titleLength=" + (title ?? "null")
+                    + " bodyText=" + (text ?? "null") + " arrived=" + arrived.Task.IsCompleted);
+            }
+            catch (Exception ex) { log("challenge probe " + when + " failed " + ex.GetType().Name); }
+        }
+
         finished.Click += async (_, _) =>
         {
             await FinishAsync();
@@ -146,6 +161,22 @@ internal static class ChallengeHandoff
             // Only a success counts: a first navigation that failed set the flag false, and the still was then taken as
             // if the page had never arrived - on a page that loaded on the second attempt.
             if (e.IsSuccess) arrived.TrySetResult(true);
+            // The second still, two seconds after the page arrived: if this one has the page and the timer's does not, the
+            // capture was early; if both are blank, the page never painted at all.
+            if (e.IsSuccess && stillPath.Length > 0)
+            {
+                var late = window.DispatcherQueue.CreateTimer();
+                late.Interval = TimeSpan.FromSeconds(2);
+                late.IsRepeating = false;
+                late.Tick += async (_, _) =>
+                {
+                    try { late.Stop(); } catch { }
+                    await ProbeAsync("2s after navigation");
+                    await ShootAsync(stillPath.EndsWith(".png", StringComparison.OrdinalIgnoreCase)
+                        ? stillPath[..^4] + "-b.png" : stillPath + "-b");
+                };
+                late.Start();
+            }
         };
         if (closeAfter > TimeSpan.Zero)
         {
@@ -160,6 +191,7 @@ internal static class ChallengeHandoff
                 try { timer.Stop(); } catch { }
                 // The still goes here, while the window is certainly still open: taken from a closed window, RenderAsync
                 // throws ArgumentException, which is exactly what the last run recorded.
+                await ProbeAsync("at the timer");
                 if (stillPath.Length > 0) await ShootAsync(stillPath);
                 // Read first, close second: the Closed handler alone did not complete the wait, and a fixture run must
                 // not depend on an event that a killed process never gets to.
