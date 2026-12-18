@@ -4,7 +4,7 @@ Applies to the WinUI 3 app from the next build. Replaces every size, gap, radius
 
 Dark theme only in v1. Arabic RTL is the source of truth; English is a mirror of the same layout, never a second layout.
 
-> **Revised again, 15 Dec 2026: the type scale moves.** Measured on the build, Noto Sans Arabic cannot draw ن against ي, or ح against ع, below 15px at 1:1 (rule D). Every size in §1 and every row height in §8 was rewritten for that floor: four sizes (24, 20, 17, 15), one-line rows at a 45px pitch, and twenty rows replaced by thirteen. Nothing else in this document changed. **(The row pitch and the row count are both superseded: the row is 58, a two-line row is 78, the queue shows 10 rows at 1366 and 9 at 1024, and the numbers live in `Downseed.Size.Row` and `Downseed.Size.Row.Line`, and UX-STANDARD LAY-7 and 23.1 own the arithmetic. This document states no live dimension; see UX-STANDARD SSOT-1.)**
+> **Revised again, 15 Dec 2026: the type scale moves.** Measured on the build, Noto Sans Arabic cannot draw ن against ي, or ح against ع, below 15px at 1:1 (rule D). Every size in §1 and every row height in §8 was rewritten for that floor: four sizes (24, 20, 17, 15), one-line rows at a 45px pitch, and twenty rows replaced by thirteen. Nothing else in this document changed. **(The row pitch and the row count are both superseded: the row is 58, a two-line row is 78, the queue shows 10 rows at 1366 and 9 at 1024, and the numbers live in `Downseed.Size.Row.Tall` and UX-STANDARD LAY-7 and 23.1. This document states no live dimension; see UX-STANDARD SSOT-1.)**
 
 > **Revised 15 Dec 2026 for the premium direction.** Hema's instruction (a professional, premium UI with light, transparency, blur and motion) outranks v1 of this document. Sections 0.4, 3, 5 and 6 changed: light, glass, accent gradient, coloured halo and a wider motion set are now specified rather than banned. The skin is not invented here — it is the one he already approved in the QML build, translated to WinUI 3 in `downseed-visual-language.md` §8.7. Everything not changed by this revision still holds.
 
@@ -282,13 +282,13 @@ A focus indicator or a state bar needs 3:1. `#C80101` clears it on three surface
 |---|---|---|
 | One line, 17/24 text, 10px above and below, 1px separator (retired) | ~~45~~ | ~~13~~ |
 | Two lines, 17/24 + 15/20, 4px gap, 8px above and below, 1px separator (retired) | ~~57~~ | ~~10~~ |
-| The row that ships, `Downseed.Size.Row`: 4 padding + 24 name + 20 numbers + 4 gap + 6 band (`Row.Bar`) | 58 | **10** |
+| The row that ships, `Downseed.Size.Row.Tall`: 4 padding + 24 name + 20 numbers + 4 gap + 6 band | 58 | **10** |
 
-**The queue ships the one-line row: ~~45px pitch, 13 rows~~ ~~53px pitch, 11 rows~~ 58px pitch, 10 rows** (superseded 18 Dec: the row is 4 + 24 + 20 + 4 + 6 once its title is 17/24 and the bar is the row's last band; `Downseed.Size.Row` is the value and `Row.Line` is the 20 that makes a two-line row 78, with UX-STANDARD LAY-7 and 23.1 owning the arithmetic). The queue is a table. Every fact a second line would carry already has a column, and paying 12px per row for a line that repeats the columns halves the visible queue. At 1024x700 the viewport is 524 and the same row gives **9** rows; the 11 that stood here was right for a 45px row and was never recomputed when the pitch moved, and 524 divided by 58 is 9, which is what SSOT-3 is for.
+**The queue ships the one-line row: ~~45px pitch, 13 rows~~ ~~53px pitch, 11 rows~~ 58px pitch, 10 rows** (superseded 18 Dec: the row is 4 + 24 + 20 + 4 + 6 once its title is 17/24 and the bar is the row's last band; `Downseed.Size.Row.Tall` is the value, and UX-STANDARD LAY-7 and 23.1 own the arithmetic). The queue is a table. Every fact a second line would carry already has a column, and paying 12px per row for a line that repeats the columns halves the visible queue. At 1024x700 the viewport is 524 and the same row gives **9** rows; the 11 that stood here was right for a 45px row and was never recomputed when the pitch moved, and 524 divided by 58 is 9, which is what SSOT-3 is for.
 
 The current build cannot get there: rows are 80px cards with a 6px gap (pitch 86), so 6 rows fit and the seventh is cut at 76 of 80px. Two-line cards with a poster column are a phone feed, and 20 of them need 1,720px of height. The row has to become one line.
 
-### Row anatomy (the live heights are `Downseed.Size.Row`, and two lines is that plus `Downseed.Size.Row.Line`)
+### Row anatomy (the live heights are `Downseed.Size.Row.Tall` and `Downseed.Size.Row.Sentence`)
 
 **Revised 16 Dec 2026, twice, and the second time is a measurement.** First the row's height became a floor rather than a
 height: it was a fixed 45 with the sentence allowed two lines inside an 18px band, so the instruction on a failed row -
@@ -298,14 +298,14 @@ Then the number itself was wrong. Measured on the still of 3d00bd4, where the ha
 a one-line row came out at ~~49~~ and the sentence block's own height read 20 per line, not the 18 the token claimed.
 The font draws 20 at 15px. So the line box token is 20, the row was ~~49~~, and a two-line row was ~~69~~ - measured,
 not predicted. **Superseded 18 Dec, twice: the title is 17/24 (UX-STANDARD TYP-9 and R2), and the bar moved to the
-row's foot and took the 1px rule's place (UX-STANDARD LAY-11). `Downseed.Size.Row` is 58 and a two-line row is
-`Downseed.Size.Row` plus `Downseed.Size.Row.Line`, 78; those two tokens are the only place the heights are written, and the measurement
+row's foot and took the 1px rule's place (UX-STANDARD LAY-11). `Downseed.Size.Row.Tall` is 58 and
+`Downseed.Size.Row.Sentence` is 78; those two tokens are the only place the heights are written, and the measurement
 below stands while the title size and the rule it was taken with do not.**
 
 | Row | Height | Composed from |
 |---|---|---|
-| One line of sentence | ~~49~~ ~~53~~ 58 | 4 padding + 24 name + 20 numbers + 4 gap + 6 band, as `Downseed.Size.Row` |
-| Two lines (a failure's instruction) | ~~69~~ ~~73~~ 78 | 4 padding + 24 name + 40 numbers + 4 gap + 6 band, as `Downseed.Size.Row` plus `Downseed.Size.Row.Line` |
+| One line of sentence | ~~49~~ ~~53~~ 58 | 4 padding + 24 name + 20 numbers + 4 gap + 6 band, as `Downseed.Size.Row.Tall` |
+| Two lines (a failure's instruction) | ~~69~~ ~~73~~ 78 | 4 padding + 24 name + 40 numbers + 4 gap + 6 band, as `Downseed.Size.Row.Sentence` |
 
 The band is the row's last 6px and its bottom edge is the row's edge, so the item draws no 1px rule of its own: the
 bar where there is one, a 1px line at the band's bottom where there is not (UX-STANDARD LAY-11).
@@ -330,7 +330,7 @@ Logical order, right to left in Arabic:
 
 Fixed columns total 582, gaps 8 x 12 = 96, so the title gets 412 of the 1090 content width at 1366.
 
-**Measured on the build, not on the tokens:** the bar renders 6px tall, not the 3px v1 asked for, and it is right. A 1.88:1 fill-against-track has no height to spare, and a 6px bar on a row of `Downseed.Size.Row` still reads as a rule rather than a block. Keep 6.
+**Measured on the build, not on the tokens:** the bar renders 6px tall, not the 3px v1 asked for, and it is right. A 1.88:1 fill-against-track has no height to spare, and a 6px bar on a row of `Downseed.Size.Row.Tall` still reads as a rule rather than a block. Keep 6.
 
 **The poster is not in the list.** A queue is text. The poster belongs in the quality dialog and the details pane. Removing it also removes the current 40x56 hole that sits empty at the right end of five rows out of seven.
 

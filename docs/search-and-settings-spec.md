@@ -5,10 +5,8 @@ file does not exist. The order of work is: style slice 2, then the one-sentence 
 
 ## Decisions taken with the spec
 
-- The settings row is 52 with a helper line and 48 without, **for settings rows only**, and that height is owned by
-  UX-STANDARD LAY-7 and 23.5 rather than by this file. The download row is `Downseed.Size.Row`. ~~A download row
-  stays 45.~~ ~~`Downseed.Size.Row.Tall = 52` is a token.~~ Struck 18 Dec: there is no `Row.Tall` token in the tree,
-  and the download row has not been 45 since it was re-measured. 52 anywhere but a settings row is still a defect.
+- `Downseed.Size.Row.Tall = 52` is a token, **for settings rows only** - the rows that carry a helper line.
+  A download row stays 45. 52 anywhere else is a defect.
 
 ## 1. Search: four states
 

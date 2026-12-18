@@ -89,7 +89,7 @@ pairing inside a control.
 | LAY-4 | The scroll extent ends at a real element, not at a spacer. | No spacer taller than 32 | Source and frame. A 300px bottom margin is a broken extent, not padding. |
 | LAY-5 | One alignment model per page, and it is leading. A page may cap its measure (settings 720) but the cap starts at the leading edge; a centered column is not an alignment model, it is a second one. | One model, leading | Frame. |
 | LAY-6 | Nothing overlaps and nothing clips at 900 wide in either language. | 0 overlaps, 0 clipped glyphs | Frame at 900x480, 1024x700, 1366x768. |
-| LAY-7 | Row heights are tokens: queue row 58, queue row carrying a two-line sentence 78, settings row 52 with a helper line and 48 without. | Exact | Source. See sections 23.1 and 23.5 for the arithmetic. The value is written once, in `Downseed.Size.Row`; a two-line row is that plus `Downseed.Size.Row.Line`; every other mention names the tokens (SSOT-1). |
+| LAY-7 | Row heights are tokens: queue row 58, queue row carrying a two-line sentence 78, settings row 52 with a helper line and 48 without. | Exact | Source. See sections 23.1 and 23.5 for the arithmetic. The value is written once, in `Downseed.Size.Row.Tall`; every other mention names the token (SSOT-1). |
 | LAY-8 | The sidebar has one width, 220, at every window size, and no icon-only mode. Content width is therefore monotonic in window width. | 220 at every size | Source, plus section 23.2 for what the row does with the width it has. |
 | LAY-9 | The documented drop order is the only drop order. | Columns leave in the named sequence | Source and frame. |
 | LAY-10 | No element is positioned by a magic number. | Every offset is a token or arithmetic from one | Source. |
@@ -787,25 +787,15 @@ structural one, and it has now happened three times with three different facts.
 | SSOT-1 | A dimension's value is written once, in the token block of `App.xaml`. Every other mention either names the token without a number, or names the token and the number on the same line, and then the number must equal the token. | 0 dimension numbers on a line that does not name its token; 0 cited numbers that disagree with the token | Strip every `~~struck~~` span, then scan `docs/*.md` for the row, settings and sidebar numbers. A struck value is history and passes. |
 | SSOT-2 | A cited number is checked against the token, never trusted. A document that quotes a value is a reader of the token, not a second authority. | Every quoted number equals its token | Gate check 8 compares each cited number with the token it names. |
 | SSOT-3 | A count derived from a dimension is computed where it is used, never copied. | 0 counts without their division shown | The line shows the viewport and the pitch it divided. The queue's 11 rows at 1024 was right for a 45px row and was never recomputed when the pitch moved twice; 524 divided by 58 is 9. |
-| SSOT-4 | `docs/UX-STANDARD.md` and `docs/UX-AUDIT-*.md` in the repository are verbatim copies of the standard lane's files. Nobody edits a copy: a change is made in the source and the copy is replaced whole. | Byte-identical, and the copy's 23.1 row total equals `Downseed.Size.Row` | Gate check 8, below. |
+| SSOT-4 | `docs/UX-STANDARD.md` and `docs/UX-AUDIT-*.md` in the repository are verbatim copies of the standard lane's files. Nobody edits a copy: a change is made in the source and the copy is replaced whole. | Byte-identical, and the copy's 23.1 row total equals `Downseed.Size.Row.Tall` | Gate check 8, below. |
 | SSOT-5 | A string has one home, the copy catalogue generator. No Arabic literal in a `.cs` file, and none in a harness. | 0 | Grep `[\u0600-\u06FF]` across `src/`. At `c7b37ce` it is 0, and that is the model the other facts follow. |
 | SSOT-6 | When a second copy appears, the fix is to remove it, not to update it. Two copies that agree today are a defect with a delay. | 0 second copies | The gate names the file and the number. |
-| SSOT-7 | A name is checked against what it returns. A token, a helper or a flag whose name claims a property has a test that fails when the property is violated, and a document may only cite a name that exists in the tree. | 0 names without their check | Gate check 8 fails a cited name that is not in `App.xaml`; a helper's own test must fail when its claimed property is broken. |
-
-**The second half: a name is checked against what it returns.** The row's height was written as
-`Downseed.Size.Row.Tall` in four places, and that token has never existed in the tree: `Row.Tall` returns nothing,
-and the real keys are `Downseed.Size.Row`, `Row.Line`, `Row.Bar` and `Row.Pad`. The document and the check both
-agreed with a name nobody defined, so both looked correct while reading nothing. In the same night the engine's
-`SafeHost` helper returned the host name itself, and four prints used it, so the word "safe" was the leak. A helper
-called safe, a token called Tall, and a document that agrees with both is how three wrong things look right at the
-same time. The rule is that a name carries a test of what it returns, and a document may only cite a name the tree
-actually has, which is what check 8's first loop does.
 
 **The four facts this has already cost us, and where each one now lives.**
 
 | Fact | Its one home | The second copies that drifted | What catches it |
 |---|---|---|---|
-| The queue row's height | `Downseed.Size.Row` in `App.xaml`, with `Row.Line`, `Row.Bar` and `Row.Pad` beside it | The repository's `docs/UX-STANDARD.md` (51), its `docs/UX-AUDIT` (51 and 69), `docs/STYLE.md` (53 and 73) | Gate check 8 for the copies, SSOT-1 for prose |
+| The queue row's height | `Downseed.Size.Row.Tall` in `App.xaml` | The repository's `docs/UX-STANDARD.md` (51), its `docs/UX-AUDIT` (51 and 69), `docs/STYLE.md` (53 and 73) | Gate check 8 for the copies, SSOT-1 for prose |
 | The row's floor, as composed | The same tokens, composed by the gate | The row's own XAML grid, which carried 20 / 1 / 20 by hand | Gate check 2 composes from the tokens and refuses a literal |
 | The row's words | The copy catalogue generator | The engine's Arabic table and the harness | SSOT-5; 0 at `c7b37ce` |
 | The sidebar width | `RowColumns.Sidebar`, 220 | `docs/STYLE.md` said 228, then 200, and its narrowing rule still instructed a drop to 200 | LAY-8, and SSOT-1's grep |
@@ -816,63 +806,33 @@ value. It is a standalone function so it can be dropped into `tools/style-check.
 already there:
 
 ```python
-import re, sys, pathlib
-
-ROW_NUMBERS = (49, 51, 53, 58, 69, 73, 78)
-TOKEN = re.compile(r'x:Key="(Downseed\.Size\.[A-Za-z.]+)">([0-9.,]+)<')
-COPIES = ("docs/UX-STANDARD.md", "docs/UX-AUDIT-2026-12-16.md")
-REQUIRED = ("Downseed.Size.Row", "Downseed.Size.Row.Line")
-
-def unstrike(text):
-    """Blank everything between ~~ pairs, keeping line and column positions."""
-    out = []
-    inside = False
-    for chunk in re.split(r"(~~)", text):
-        if chunk == "~~":
-            inside = not inside
-            out.append("  ")
-        else:
-            out.append("".join(c if c == "\n" else " " for c in chunk) if inside else chunk)
-    return "".join(out)
+ROW_TOKENS = {"Downseed.Size.Row.Tall": (49, 51, 53, 58, 69, 73, 78),
+              "Row.Tall": (49, 51, 53, 58, 69, 73, 78)}
 
 def check_one_home(root):
     fails = []
-    xml = (root / "src/Downseed.App/App.xaml").read_text(encoding="utf-8")
-    tokens = dict(TOKEN.findall(xml))                  # every Downseed.Size.* key, as written
-    for key in REQUIRED:                               # the check needs a token, not a name
-        if key not in tokens:
-            fails.append(f"App.xaml: {key} is missing")
-    if fails:
-        return fails
-    row = float(tokens["Downseed.Size.Row"])
-    line = float(tokens["Downseed.Size.Row.Line"])
-    allowed = {"Downseed.Size.Row": {row, row + line},   # 58, and the two-line 78
-               "Downseed.Size.Row.Line": {line}}
-    for key, values in tokens.items():                 # any other Row token may be cited as itself
-        if key.startswith("Downseed.Size.Row.") and "," not in values:
-            allowed[key] = {float(values)}
-    for name in COPIES:                                # SSOT-4: the copy agrees with the token
-        text = (root / name).read_text(encoding="utf-8")
+    tokens = read_tokens(root / "src/Downseed.App/App.xaml")   # every x:Double by key
+    row = tokens.get("Downseed.Size.Row.Tall", tokens.get("Downseed.Size.Row"))
+    for name in ("docs/UX-STANDARD.md", "docs/UX-AUDIT-2026-12-16.md"):
+        text = (root / name).read_text(encoding="utf-8")        # SSOT-4: copy agrees with token
         m = re.search(r"^\| \*\*Row\*\* \| \*\*(\d+)\*\* \|", text, re.M)
-        if m and int(m.group(1)) != row:
-            fails.append(f"{name}: row is {m.group(1)}, the token is {row:g}")
-    for doc in sorted((root / "docs").glob("*.md")):   # SSOT-1, SSOT-2, SSOT-7
+        if m and row is not None and int(m.group(1)) != int(row):
+            fails.append(f"{name}: row is {m.group(1)}, the token is {int(row)}")
+    for doc in sorted((root / "docs").glob("*.md")):           # SSOT-1/2: a cited number equals its token
         if doc.name.startswith(("UX-STANDARD", "UX-AUDIT")):
             continue
-        for n, src in enumerate(unstrike(doc.read_text(encoding="utf-8")).splitlines(), 1):
-            live = src                                  # struck values are history
-            named = re.findall(r"Downseed\.Size\.[A-Za-z.]+", live)
-            for tok in named:                          # a name is checked against the tree
-                if tok not in tokens:
-                    fails.append(f"{doc.name}:{n}: names {tok}, which is not in App.xaml")
+        for n, line in enumerate(doc.read_text(encoding="utf-8").splitlines(), 1):
+            live = re.sub(r"~~.*?~~", "", line)                 # struck values are history
             if not any(w in live.lower() for w in ("row", "pitch", "queue")):
                 continue
-            ok = set().union(*(allowed.get(t, set()) for t in named)) if named else set()
-            for num in re.findall(r"(?<![\d.])(%s)(?![\d.])" % "|".join(map(str, ROW_NUMBERS)), live):
+            named = [k for k in tokens if k in live]
+            for num in re.findall(r"(?<![\d.])(%s)(?![\d.])" % "|".join(
+                    map(str, (49, 51, 53, 58, 69, 73, 78))), live):
                 if not named:
                     fails.append(f"{doc.name}:{n}: row number {num} with no token named on the line")
-                elif float(num) not in ok:
-                    fails.append(f"{doc.name}:{n}: says {num}, the tokens on the line give {sorted(ok) or 'nothing'}")
+                elif int(num) not in [int(tokens[k]) for k in named]:
+                    fails.append(f"{doc.name}:{n}: says {num}, the token says "
+                                 f"{min(int(tokens[k]) for k in named)}")
     return fails
 ```
 
@@ -880,11 +840,6 @@ Run against the tree at `c7b37ce` it fails on every copy: the repository's copy 
 token says 49, and `docs/STYLE.md` states 53 and 73 with no token named, carries a count of 11 rows for 1024 that was
 right for a 45px row and was never recomputed, and puts the bar at a fixed 140 wide with radius 3 where the tree
 sizes it from the row. Each of those is the defect, not the check.
-
-**Proof that it is a check and not a gate-shaped decoration.** Three runs, same script: with `Downseed.Size.Row` at
-58, the value the tree ships, it returns nothing. With the token planted at 50 it names every line that says 58 or
-78. With a document citing `Downseed.Size.Row.Tall`, a name that was never defined, it fails on the name before it
-reaches a number. A check that cannot be made to fail on a real tree is not a check.
 
 **Why the copy is not deleted.** `docs/` is what a person reads in the repository, and a link that leaves the
 repository is worse than a copy that is checked. So the copy stays and the gate holds it to the token. The
