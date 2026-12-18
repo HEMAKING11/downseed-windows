@@ -168,7 +168,8 @@ def numbers_excused():
 # A template that appends a unit to a placeholder which already carries one. SecondsWord returns "5s" in English and
 # «5 ثوان» in Arabic, so a template adding its own "s" reads "5ss" - and the person sees it on the scan line, which is
 # the one line that is on screen for a minute.
-UNIT_AFTER_PLACEHOLDER = re.compile(r"\{[0-9]+\}\s*(?:s|ث|ثانية|ثوان|دقيقة|دقايق|MB|GB|KB)")
+# The unit has to end where the word ends: «{0} stopped» is a word that begins with s, not a unit.
+UNIT_AFTER_PLACEHOLDER = re.compile(r"\{[0-9]+\}\s*(?:s|ث|ثانية|ثوان|دقيقة|دقايق|MB|GB|KB)(?![A-Za-z\u0600-\u06FF])")
 
 
 def unit_after_placeholder(value):
