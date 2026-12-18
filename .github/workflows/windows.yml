@@ -1600,7 +1600,9 @@ jobs:
           mkdir -p shots/chain-shapes
           for f in shots/chain-*.log; do
             [ -f "$f" ] || continue
-            grep -E 'engine: (gave-up|failed)|one: |wire req=|state=|code=' "$f" | grep -v 'detail=' > "shots/chain-shapes/$(basename "$f")" || true
+            # No wire lines: they carry the address that was asked for. What is kept is the engine's structured fields
+            # and the row's state - which is what a reader of the artifact needs and all that cannot name a place.
+            grep -E 'engine: (gave-up|failed)|one: |state=|code=' "$f" | grep -v 'detail=' | grep -v 'wire ' > "shots/chain-shapes/$(basename "$f")" || true
           done
           echo "chain-shapes: $(ls shots/chain-shapes | wc -l) file(s)"
 

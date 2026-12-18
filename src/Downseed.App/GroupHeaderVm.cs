@@ -147,6 +147,10 @@ internal sealed class GroupHeaderVm : INotifyPropertyChanged
     public string ControlAction => Receipt ? "open" : Group.Active > 0 ? "pause" : "resume";
 
     /// <summary>Re-reads the numbers from the rows. Called from the paint the list already does, not on a timer.</summary>
+    /// <summary>The group the numbers on screen were computed from. A different group forces a repaint even when the
+    /// new numbers happen to equal the cached ones, which is how a header kept a rebuilt group's predecessor.</summary>
+    private DownloadGroup? _paintedFor;
+
     public void Refresh()
     {
         var receipt = Receipt;
@@ -156,7 +160,11 @@ internal sealed class GroupHeaderVm : INotifyPropertyChanged
         // different claim from "nobody knows how big this is". A finished season shows none either: nothing is arriving.
         var bar = receipt || double.IsNaN(Group.Progress) ? Visibility.Collapsed : Visibility.Visible;
         var percent = double.IsNaN(Group.Progress) ? 0 : Math.Round(Group.Progress * 100, 1);
-        if (line == _line && control == _control && percent == _percent && bar == _bar) return;
+        // The identity, not only the numbers: a header is reused by key across a rebuild, so the same header can be
+        // handed a different group whose first paint happens before its panel exists. Comparing numbers alone then
+        // lets the header settle on a line it never actually drew.
+        if (ReferenceEquals(_paintedFor, Group) && line == _line && control == _control && percent == _percent && bar == _bar) return;
+        _paintedFor = Group;
         _line = line;
         _control = control;
         _percent = percent;
