@@ -204,7 +204,7 @@ public static class PosterLoader
                 // app one - and the two have different fixes. A host, never a path.
                 var landed = resp.RequestMessage?.RequestUri?.Host ?? "";
                 if (landed.Length > 0 && !string.Equals(landed, HostOf(url), StringComparison.OrdinalIgnoreCase))
-                    Diag.Log("poster: redirected to host=" + landed + " ms=" + clock.ElapsedMilliseconds);
+                    Diag.Log("poster: redirected to host=" + Downseed.Engine.WireTrace.HostMark(landed) + " ms=" + clock.ElapsedMilliseconds);
                 resp.EnsureSuccessStatusCode();
                 bytes = await resp.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
             }
@@ -212,7 +212,7 @@ public static class PosterLoader
             {
                 Interlocked.Increment(ref _fails);
                 Diag.Log("poster: fetch failed " + ex.GetType().Name + CauseOf(ex) + " at=" + EndpointOf(url)
-                         + " host=" + HostOf(url) + " ms=" + clock.ElapsedMilliseconds);
+                         + " host=" + Downseed.Engine.WireTrace.HostMark(HostOf(url)) + " ms=" + clock.ElapsedMilliseconds);
                 Remember(url, null);
                 return null;
             }

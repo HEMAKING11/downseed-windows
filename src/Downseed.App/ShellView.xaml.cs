@@ -2935,7 +2935,7 @@ public sealed partial class ShellView : UserControl
     /// </summary>
     private void Engine_OnDiagnostic(object? sender, EngineDiagnostic diagnostic)
     {
-        Diag.Log("engine: " + diagnostic.Event + " attempt=" + diagnostic.Attempt + " host=" + diagnostic.Host
+        Diag.Log("engine: " + diagnostic.Event + " attempt=" + diagnostic.Attempt + " host=" + Downseed.Engine.WireTrace.HostMark(diagnostic.Host)
                  + " id=" + diagnostic.DownloadId + " detail=" + diagnostic.Detail);
     }
 
@@ -7076,7 +7076,7 @@ public sealed partial class ShellView : UserControl
                         var got = await site.GetAsync(poster);
                         File.AppendAllText(Path.Combine(dir, "shots-notes.txt"),
                             "poster probe: page-client status=" + got.Status + " bytes=" + got.Body.Length
-                            + " host=" + new Uri(poster).Host + Environment.NewLine);
+                            + " host=" + Downseed.Engine.WireTrace.HostMark(new Uri(poster).Host) + Environment.NewLine);
                         Diag.Log("shots: poster probe page-client status=" + got.Status + " bytes=" + got.Body.Length);
                     }
                 }

@@ -93,7 +93,7 @@ internal sealed class RangeClient : IDisposable
             {
                 if (DeadSocketFault?.Invoke(attempt) is { } dead) throw dead;
                 var answered = await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cts.Token).ConfigureAwait(false);
-                WireTrace.Line("wire req=file scheme=" + (fileUri?.Scheme ?? "") + " host=" + (fileUri?.Host ?? "")
+                WireTrace.Line("wire req=file scheme=" + (fileUri?.Scheme ?? "") + " host=" + WireTrace.HostMark(fileUri?.Host)
                     + " tls=ok status=" + (int)answered.StatusCode + " referer=" + (hasReferer ? "yes" : "no")
                     + " range=" + (hasRange ? "yes" : "no") + " ttfb="
                     + (long)System.Diagnostics.Stopwatch.GetElapsedTime(fileStarted).TotalMilliseconds + "ms"
@@ -102,7 +102,7 @@ internal sealed class RangeClient : IDisposable
             }
             catch (Exception e) when (!last && IsDeadPooledSocket(e) && !ct.IsCancellationRequested)
             {
-                WireTrace.Line("wire req=file scheme=" + (fileUri?.Scheme ?? "") + " host=" + (fileUri?.Host ?? "")
+                WireTrace.Line("wire req=file scheme=" + (fileUri?.Scheme ?? "") + " host=" + WireTrace.HostMark(fileUri?.Host)
                     + " tls=fail result=" + e.GetType().Name + " referer=" + (hasReferer ? "yes" : "no")
                     + " range=" + (hasRange ? "yes" : "no") + " ttfb="
                     + (long)System.Diagnostics.Stopwatch.GetElapsedTime(fileStarted).TotalMilliseconds + "ms attempt=" + attempt);
