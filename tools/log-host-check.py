@@ -18,7 +18,9 @@ import sys
 HOST_FIELD = re.compile(r'host=([^\s"]*)')
 DOMAIN = re.compile(r'\b(?!127\.0\.0\.1\b)[a-z0-9][a-z0-9-]{0,62}\.(?:com|net|org|io|tv|sbs|co|me|app|dev|info|xyz)\b', re.I)
 URL = re.compile(r'https?://([^/\s"]+)', re.I)
-MARK = re.compile(r'^(?:h\d+|none|""|\(none\))?$')
+# A digits-only value is a layout width, not a host: the chips line prints `host=1098` for the strip's own
+# width, and a network host always carries a letter. This check failed a green run on exactly that.
+MARK = re.compile(r'^(?:h\d+|none|""|\(none\)|\d+)?$')
 LOCAL = {'127.0.0.1', 'localhost', '::1'}
 
 
