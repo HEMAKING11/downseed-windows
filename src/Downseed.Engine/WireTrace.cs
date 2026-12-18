@@ -22,6 +22,27 @@ public static class WireTrace
         catch { /* a subscriber's failure is not the request's */ }
     }
 
+    private static readonly Dictionary<string, string> HostMarks = new(StringComparer.OrdinalIgnoreCase);
+    private static int _hostCount;
+
+    /// <summary>
+    /// A host is where this app points, and these lines are uploaded as a public artifact: the name never goes in one.
+    /// The mark keeps two lines about the same host comparable - h1 is the first host this process saw, h2 the second -
+    /// so a reader can still say "the page request and the file request went to the same place" without being told
+    /// where that place is. Order is per process, so a mark is only meaningful inside one run.
+    /// </summary>
+    public static string HostMark(string? host)
+    {
+        if (string.IsNullOrWhiteSpace(host)) return "";
+        lock (HostMarks)
+        {
+            if (HostMarks.TryGetValue(host, out var mark)) return mark;
+            mark = "h" + (++_hostCount).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            HostMarks[host] = mark;
+            return mark;
+        }
+    }
+
     /// <summary>The parts of an address that are safe to print: the scheme and the host.</summary>
     public static (string Scheme, string Host) Address(Uri? uri) =>
         uri is null ? ("", "") : (uri.Scheme, uri.Host);

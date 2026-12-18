@@ -252,19 +252,19 @@ public sealed class SiteHttp : ISiteHttp, IDisposable
         }
         catch (TaskCanceledException) when (!ct.IsCancellationRequested)
         {
-            Downseed.Engine.WireTrace.Line("wire req=page scheme=" + (trace?.Scheme ?? "") + " host=" + (trace?.Host ?? "")
+            Downseed.Engine.WireTrace.Line("wire req=page scheme=" + (trace?.Scheme ?? "") + " host=" + Downseed.Engine.WireTrace.HostMark(trace?.Host)
                 + " tls=fail result=timeout referer=" + (refererLength > 0 ? "yes" : "no") + " range=no ttfb="
                 + (long)System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds + "ms");
             throw new SiteHttpException("timeout", SiteFailureKind.Timeout);
         }
         catch (HttpRequestException ex)
         {
-            Downseed.Engine.WireTrace.Line("wire req=page scheme=" + (trace?.Scheme ?? "") + " host=" + (trace?.Host ?? "")
+            Downseed.Engine.WireTrace.Line("wire req=page scheme=" + (trace?.Scheme ?? "") + " host=" + Downseed.Engine.WireTrace.HostMark(trace?.Host)
                 + " tls=fail result=" + ex.GetType().Name + " referer=" + (refererLength > 0 ? "yes" : "no") + " range=no ttfb="
                 + (long)System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds + "ms");
             throw new SiteHttpException(ex.Message, SiteFailureKind.NoConnection);
         }
-        Downseed.Engine.WireTrace.Line("wire req=page scheme=" + (trace?.Scheme ?? "") + " host=" + (trace?.Host ?? "")
+        Downseed.Engine.WireTrace.Line("wire req=page scheme=" + (trace?.Scheme ?? "") + " host=" + Downseed.Engine.WireTrace.HostMark(trace?.Host)
             + " tls=ok status=" + (int)response.StatusCode + " http=" + response.Version.ToString()
             + " ae=" + acceptEncoding + " al=" + acceptLanguage + " ua=" + agentHead
             + " cookies=" + cookies.Count + " cookiehosts=" + (cookieHosts.Length > 0 ? cookieHosts : "none")
@@ -304,13 +304,13 @@ public sealed class SiteHttp : ISiteHttp, IDisposable
                     {
                         // The client's own timeout can fire while the body is still arriving. That is not the person
                         // pressing cancel, and letting it out as one ends the scan with no line on the screen at all.
-                        Downseed.Engine.WireTrace.Line("wire page-read host=" + (trace?.Host ?? "") + " path=" + Downseed.Engine.WireTrace.PathOf(trace?.ToString() ?? "")
+                        Downseed.Engine.WireTrace.Line("wire page-read host=" + Downseed.Engine.WireTrace.HostMark(trace?.Host) + " path=" + Downseed.Engine.WireTrace.PathOf(trace?.ToString() ?? "")
                             + " status=" + status + " result=timeout-in-body read=" + body.Length);
                         throw new SiteHttpException("the page was still arriving when the wait ran out", SiteFailureKind.Timeout);
                     }
                     catch (IOException ex)
                     {
-                        Downseed.Engine.WireTrace.Line("wire page-read host=" + (trace?.Host ?? "") + " path=" + Downseed.Engine.WireTrace.PathOf(trace?.ToString() ?? "")
+                        Downseed.Engine.WireTrace.Line("wire page-read host=" + Downseed.Engine.WireTrace.HostMark(trace?.Host) + " path=" + Downseed.Engine.WireTrace.PathOf(trace?.ToString() ?? "")
                             + " status=" + status + " result=short-body read=" + body.Length + " why=" + ex.GetType().Name);
                         throw new SiteHttpException("the page ended before it arrived whole", SiteFailureKind.NoConnection);
                     }
@@ -496,7 +496,7 @@ public sealed class Fetcher
             var firstByte = r.Body.Length is > 0 and <= 4 ? " byte=0x" + ((int)r.Body[0]).ToString("X2") : "";
             var contentEncoding = r.Headers.TryGetValue("content-encoding", out var ce) ? ce : "none";
             var transferEncoding = r.Headers.TryGetValue("transfer-encoding", out var te) ? te : "none";
-            Downseed.Engine.WireTrace.Line("wire page-read host=" + seen.Host + " path=" + Downseed.Engine.WireTrace.PathOf(r.Url)
+            Downseed.Engine.WireTrace.Line("wire page-read host=" + Downseed.Engine.WireTrace.HostMark(seen.Host) + " path=" + Downseed.Engine.WireTrace.PathOf(r.Url)
                 + " status=" + r.Status
                 + " len=" + r.Body.Length + firstByte + " ce=" + contentEncoding + " te=" + transferEncoding
                 + " challenge=" + (ChallengeEvidence(r) is { Length: > 0 } why ? why : "no"));
