@@ -4,7 +4,7 @@ Applies to the WinUI 3 app from the next build. Replaces every size, gap, radius
 
 Dark theme only in v1. Arabic RTL is the source of truth; English is a mirror of the same layout, never a second layout.
 
-> **Revised again, 15 Dec 2026: the type scale moves.** Measured on the build, Noto Sans Arabic cannot draw ن against ي, or ح against ع, below 15px at 1:1 (rule D). Every size in §1 and every row height in §8 was rewritten for that floor: four sizes (24, 20, 17, 15), one-line rows at a 45px pitch, and twenty rows replaced by thirteen. Nothing else in this document changed.
+> **Revised again, 15 Dec 2026: the type scale moves.** Measured on the build, Noto Sans Arabic cannot draw ن against ي, or ح against ع, below 15px at 1:1 (rule D). Every size in §1 and every row height in §8 was rewritten for that floor: four sizes (24, 20, 17, 15), one-line rows at a 45px pitch, and twenty rows replaced by thirteen. Nothing else in this document changed. **(The row pitch is superseded: see section 8 and UX-STANDARD LAY-7.)**
 
 > **Revised 15 Dec 2026 for the premium direction.** Hema's instruction (a professional, premium UI with light, transparency, blur and motion) outranks v1 of this document. Sections 0.4, 3, 5 and 6 changed: light, glass, accent gradient, coloured halo and a wider motion set are now specified rather than banned. The skin is not invented here — it is the one he already approved in the QML build, translated to WinUI 3 in `downseed-visual-language.md` §8.7. Everything not changed by this revision still holds.
 
@@ -283,11 +283,11 @@ A focus indicator or a state bar needs 3:1. `#C80101` clears it on three surface
 | One line, 17/24 text, 10px above and below, 1px separator | 45 | **13** |
 | Two lines, 17/24 + 15/20, 4px gap, 8px above and below, 1px separator | 57 | 10 |
 
-**The queue ships the one-line row: 45px pitch, 13 rows.** The queue is a table. Every fact a second line would carry already has a column, and paying 12px per row for a line that repeats the columns halves the visible queue. At 1024x700 the viewport is 524 and the same row gives 11 rows, which is the documented answer for the smaller window, not a bug.
+**The queue ships the one-line row: ~~45px pitch, 13 rows~~ 53px pitch, 11 rows** (superseded 18 Dec: the row is 24 + 1 + 20 + 8 once its title is 17/24, and UX-STANDARD LAY-7 and 23.1 own the number). The queue is a table. Every fact a second line would carry already has a column, and paying 12px per row for a line that repeats the columns halves the visible queue. At 1024x700 the viewport is 524 and the same row gives 11 rows, which is the documented answer for the smaller window, not a bug.
 
 The current build cannot get there: rows are 80px cards with a 6px gap (pitch 86), so 6 rows fit and the seventh is cut at 76 of 80px. Two-line cards with a poster column are a phone feed, and 20 of them need 1,720px of height. The row has to become one line.
 
-### Row anatomy (one line at 49, two lines at 69)
+### Row anatomy (one line at ~~49~~ 53, two lines at ~~69~~ 73)
 
 **Revised 16 Dec 2026, twice, and the second time is a measurement.** First the row's height became a floor rather than a
 height: it was a fixed 45 with the sentence allowed two lines inside an 18px band, so the instruction on a failed row -
@@ -296,12 +296,14 @@ the longest sentence a row ever carries, and the one that says what to do next -
 Then the number itself was wrong. Measured on the still of 3d00bd4, where the harness prints the failed row's geometry:
 a one-line row came out at 49 and the sentence block's own height read 20 per line, not the 18 the token claimed. The
 font draws 20 at 15px. So the line box token is 20, the row token is 49, and a two-line row is 69 - measured, not
-predicted.
+predicted. **Superseded 18 Dec: 49 is the row for a 15px title, and UX-STANDARD TYP-9 and R2 put the title at 17/24,
+which makes the row 53 and a two-line sentence row 73. The measurement below stands; the title size it was taken
+with does not.**
 
 | Row | Height | Composed from |
 |---|---|---|
-| One line of sentence | 49 | 20 + 1 rule + 20, plus 4 above and 4 below |
-| Two lines (a failure's instruction) | 69 | 20 + 1 rule + 40, plus 4 above and 4 below |
+| One line of sentence | ~~49~~ 53 | 24 + 1 rule + 20, plus 4 above and 4 below |
+| Two lines (a failure's instruction) | ~~69~~ 73 | 24 + 1 rule + 40, plus 4 above and 4 below |
 
 Nothing grows past two lines. The gate (`tools/style-check.py`, check 2) composes the floor from the tokens themselves -
 twice the line box, plus the rule, plus the row's vertical padding - and refuses both a fixed height and a token changed
@@ -351,7 +353,7 @@ After step 2 the title still holds 332px, which is 24 characters of Noto Sans Ar
 
 ## 9. Screen composition
 
-**Sidebar:** 228 wide (200 at 1024 to 1199), `SidebarBackground`, 1px `Line` on the leading edge, no shadow, 12px padding.
+**Sidebar:** ~~228 wide (200 at 1024 to 1199)~~ **220 wide at every window size, with no icon-only mode** (superseded 18 Dec: UX-STANDARD LAY-8 and R3), `SidebarBackground`, 1px `Line` on the leading edge, no shadow, 12px padding.
 - Wordmark: the app mark at 20x20 plus "Downseed" at 17/24 600. **One wordmark.** The current build has two, one of them next to a 14px accent dot in the title bar that reads as a recording light.
 - Nav: 32px items, 2px apart, icon 18 plus label 17/24, gap 8. Selected: 2px accent bar at the leading edge, label 600 TextPrimary, icon Filled. Unselected: TextSecondary.
 - Footer: one caption line, 11/18 TextMuted: "v0.2.0 · مساحة فاضية 25.0 جيجا". Not two lines, not right at the window edge.
