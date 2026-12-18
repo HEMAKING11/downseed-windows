@@ -3136,6 +3136,20 @@ public sealed partial class ShellView : UserControl
                 Microsoft.UI.Xaml.Controls.Control c => c.Background is null ? "none" : "set",
                 _ => "none",
             };
+            // Every container in the list, in the list's own coordinates: the band between a header and its first row is
+            // drawn by one of these, and the note has to say which one and what it is showing.
+            var map = new List<string>();
+            foreach (var item in WalkTree(RowsList))
+            {
+                if (item is not ListViewHeaderItem && item is not ListViewItem) continue;
+                if (item is not FrameworkElement fe) continue;
+                var box = fe.TransformToVisual(RowsList).TransformBounds(new Windows.Foundation.Rect(0, 0, fe.ActualWidth, fe.ActualHeight));
+                var who = item is ListViewHeaderItem ? "header" : "row";
+                var label = (fe.DataContext as DownloadRowVm)?.Row.Title ?? (fe.DataContext as GroupHeaderVm)?.Title ?? "";
+                map.Add(who + "@" + Math.Round(box.Y) + "+" + Math.Round(box.Height) + " '" + (label.Length > 22 ? label[..22] : label) + "'");
+            }
+            File.AppendAllText(note, "container-map[" + tag + "]: listH=" + Math.Round(RowsList.ActualHeight)
+                + " " + string.Join(" ; ", map.Take(14)) + Environment.NewLine);
             File.AppendAllText(note, "header-band[" + tag + "]: headerTop=" + Math.Round(hb.Y) + " headerBottom=" + Math.Round(hb.Y + hb.Height)
                 + " headerH=" + Math.Round(hb.Height) + " firstRowTop=" + Math.Round(rb.Y)
                 + " gap=" + Math.Round(rb.Y - (hb.Y + hb.Height))
