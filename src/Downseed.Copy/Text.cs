@@ -521,7 +521,9 @@ public sealed partial class Text
         // the sentence says what the row is doing and nothing else - no action (that is the button beside it), no
         // second cause, no count on a row that will never try again.
         "sentence.queued" => "مستني دوره في القائمة.",
-        "sentence.downloading" => "بيتحمّل.",
+        // A status label is not a sentence: a row that is running says what it is doing and stops there. The full stop
+        // made every running row read like a paragraph of one clause.
+        "sentence.downloading" => "بيتحمّل",
         "sentence.verifying" => "بيتحمّل. بيتأكد إن الملف سليم.",
         "sentence.paused" => "وقّفته. هيكمّل من مكانه.",
         // The row the app stopped - a shutdown, a queue restored after the process died - is not a pause the person
@@ -1097,7 +1099,7 @@ public sealed partial class Text
         "tray.state.idle" => "No download is running",
         "tray.exit.busy" => "Quit Downseed (stops the download)",
         "sentence.queued" => "Waiting its turn.",
-        "sentence.downloading" => "Downloading.",
+        "sentence.downloading" => "Downloading",
         "sentence.verifying" => "Downloading. Checking the file is whole.",
         "sentence.paused" => "Paused by you. It picks up where it stopped.",
         "sentence.interrupted" => "Stopped when the app closed. Press resume and it picks up where it stopped.",

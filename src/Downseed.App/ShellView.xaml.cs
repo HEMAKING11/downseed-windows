@@ -989,7 +989,20 @@ public sealed partial class ShellView : UserControl
     /// left to right, and the sentence a screen reader reads is built from the same pieces.
     /// </summary>
     private void PaintQueueLine(IReadOnlyList<QueuePiece> pieces)
-        => PaintPieces(PageSummaryRow, pieces, 16, "TextSecondary");
+    {
+        PaintPieces(PageSummaryRow, pieces, 16, "TextSecondary");
+        // The pieces and the elements they became, in order. The summary read «15· شغال» on a frame of 2026-12-18: a
+        // separator sat against the count instead of between the items, and which of the two - the piece list or the
+        // panel's own order - is the one that put it there can only be answered by both being written down.
+        try
+        {
+            var wanted = string.Join(" | ", pieces.Select(p => p.Text.Replace(" ", "␠") + (p.Slot > 0 ? "@" + p.Slot : "") + (p.Glue ? "+g" : "")));
+            var drawn = string.Join(" | ", PageSummaryRow.Children.OfType<TextBlock>().Select(t => t.Text.Replace(" ", "␠")));
+            File.AppendAllText(Path.Combine(_shotsDir ?? ".", "shots-notes.txt"),
+                "summary-pieces: wanted='" + wanted + "' drawn='" + drawn + "'" + Environment.NewLine);
+        }
+        catch (Exception ex) { Diag.Log("shots: summary pieces note failed " + ex.GetType().Name); }
+    }
 
     /// <summary>
     /// Paints a line of pieces into a panel. One function for both places a queue line is drawn - the page summary
@@ -6830,8 +6843,12 @@ public sealed partial class ShellView : UserControl
     /// <summary>The height the whole home feed needs at <see cref="CaptureWidth"/>: five rows, no scrolling.</summary>
     private const double CaptureFeedHeight = 2400;
 
+    /// <summary>Where the shots run is writing its notes, so a line painted outside that flow can still leave a note.</summary>
+    private static string? _shotsDir;
+
     private async Task ShotsAsync(string dir)
     {
+        _shotsDir = dir;
         Directory.CreateDirectory(dir);
         // The stills are the design width whatever desktop the runner has: this is the size the layout is judged at,
         // and a review image that is 1008 wide because the session is small is not the same picture. The window
