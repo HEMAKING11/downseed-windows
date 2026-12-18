@@ -1,23 +1,7 @@
 # The row copy that predates the gate, one key per line. This list only shrinks: each entry is a sentence that the
 # critic's table rewrites, and the rewrite takes the line out.
-reason.bad_copy_lost
-reason.cancel_kept
-reason.cancel_wipe
-reason.ceiling_connection_dropped
-reason.changed
-reason.file_gone_404
-reason.file_gone_410
-reason.host_asked_long
-reason.host_asked_wait
-reason.listing
-reason.mirror_moved
-reason.moved
-reason.range_lost
-reason.range_restart_cost
-reason.readback_failed_twice
-reason.retarget_folder_unusable
-reason.wrong_file
-status.verifying
-# Still held, and why: the reviewer's sentence for these drops values the engine still sends (a size, a count, a
-# path, a reason). They land when the engine stops sending a raw number for the row and sends it already said in
-# Arabic - the same decision that took the count off all_mirrors_tried.
+#
+# Empty as of the tone pass: the last eighteen sentences the gate was holding are rewritten in the catalogue's own
+# voice and under the twelve-word limit, so every row sentence the engine can say now passes on its own. An entry here
+# is a sentence the gate refuses and the build still ships - it needs a reason on the line above it, and the pass that
+# rewrites the sentence takes the line out.
