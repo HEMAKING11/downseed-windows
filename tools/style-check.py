@@ -208,25 +208,30 @@ def check_row_pitch():
         if value is None:
             fail(2, "ShellView.xaml", f"the row grid's floor token {floor.group(1)} is not defined")
             return
-    # The floor is composed from the tokens, not compared to a number written in a design note: a line box token of 20
-    # and the 1px rule plus the row's own padding is what a one-line row is, and a token changed without the floor
-    # following it fails here rather than on a still.
+    # The anatomy is read from the file: the row grid's own row definitions, top to bottom, plus the padding above them.
+    # It is read rather than assumed because the order changed on 2026-12-18 - name, sentence, the gap, the band - and a
+    # gate that composes a shape the file no longer has is a gate that passes anything.
     app_text = open(os.path.join(XAML, "App.xaml"), encoding="utf-8").read()
-    line = TOKENS.get("{StaticResource Downseed.Size.Row.Line}")
-    name_line = TOKENS.get("{StaticResource Downseed.Size.Label.Line}")
-    bar_band = re.search(r'<x:Double x:Key="Downseed\.Size\.Row\.Bar">(\d+)</x:Double>', app_text)
-    pad = re.search(r'<Thickness x:Key="Downseed\.Size\.Row\.Pad">(\d+),(\d+)</Thickness>', app_text)
-    if line is None or name_line is None or bar_band is None or pad is None:
-        fail(2, "App.xaml", "the row's name line, number line, bar band or padding token is missing, so its height cannot be composed")
+    grid = text[text.index('x:Name="RowGrid"'):] if 'x:Name="RowGrid"' in text else ""
+    grid = grid[:grid.index('</Grid.RowDefinitions>')] if '</Grid.RowDefinitions>' in grid else grid
+    rows = re.findall(r'<RowDefinition ([^/]*)/>', grid)
+    if not rows:
+        fail(2, "ShellView.xaml", "the row grid has no row definitions, so its height cannot be composed")
         return
-    # Three bands, not two lines and a rule: the name's line box, the bar's own band under it, the numbers' line box,
-    # and the padding above and below. A finished row draws no bar but still reserves the band, so the pitch is the
-    # same in every state and the list does not twitch as downloads finish.
-    vertical = 2 * int(pad.group(2))
-    composed = int(name_line) + int(bar_band.group(1)) + int(line) + vertical
+    heights = []
+    for attrs in rows:
+        m = re.search(r'MinHeight="(\d+)"', attrs) or re.search(r'Height="(\d+)"', attrs)
+        heights.append(int(m.group(1)) if m else 0)
+    pad = re.search(r'<Thickness x:Key="Downseed\.Size\.Row\.Pad">([\d,]+)</Thickness>', app_text)
+    if pad is None:
+        fail(2, "App.xaml", "the row's padding token is missing, so its height cannot be composed")
+        return
+    parts = [int(x) for x in pad.group(1).split(',')]
+    top = parts[1] if len(parts) > 1 else parts[0]
+    composed = top + sum(heights)
     if value != composed:
         fail(2, "ShellView.xaml", f"the row grid's floor is {value}px and its tokens compose to {composed}"
-                                  f" (name {int(name_line)} + bar {int(bar_band.group(1))} + numbers {int(line)} + {vertical} of padding)")
+                                  f" ({top} of padding above + rows {heights})")
         return
     # The second press's width is a token too, and the code has to read it by name: a value that exists only as a
     # literal in a cell is a value no gate can see, which is how the row's height drifted from 45 to 49 unnoticed.

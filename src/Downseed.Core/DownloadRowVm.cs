@@ -417,6 +417,13 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     public bool ShowEmptyTrack => _row.State == DownloadState.Queued;
 
     /// <summary>
+    /// Whether the band's foot draws the row's 1px line. The band is the only boundary the row has, and it draws one only
+    /// where it draws no bar: a fill or a track is already an edge, and a line under it would be a second one at the same
+    /// place. Done and failed are the two states whose band is empty.
+    /// </summary>
+    public bool ShowRowLine => _row.State is DownloadState.Done or DownloadState.Failed;
+
+    /// <summary>
     /// Any row that stopped with a reason shows it, not only a failed one. A paused row used to say «متوقف مؤقت…»
     /// and nothing else, so a save path the app could not write to looked like a pause the person had caused.
     /// </summary>
@@ -868,7 +875,7 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         nameof(Title), nameof(RowTitle), nameof(Marker), nameof(HasMarker), nameof(Quality), nameof(SizeText), nameof(ProgressValue), nameof(PercentText),
         nameof(SpeedText), nameof(EtaText), nameof(HasSpeed), nameof(HasEta), nameof(StatusText), nameof(StatusTone),
         nameof(ShowPause), nameof(ShowResume), nameof(ShowRetry), nameof(ShowCancel), nameof(ShowOpenFolder),
-        nameof(ShowProgressBar), nameof(ShowEmptyTrack), nameof(HasReasonRegion), nameof(ShowSize), nameof(BarFraction), nameof(SecondaryAction), nameof(HasSecondaryAction), nameof(SecondaryActionName), nameof(SecondaryGlyph), nameof(IsActive), nameof(AttemptText), nameof(HasAttempt), nameof(ReasonText), nameof(HasReason),
+        nameof(ShowProgressBar), nameof(ShowEmptyTrack), nameof(ShowRowLine), nameof(HasReasonRegion), nameof(ShowSize), nameof(BarFraction), nameof(SecondaryAction), nameof(HasSecondaryAction), nameof(SecondaryActionName), nameof(SecondaryGlyph), nameof(IsActive), nameof(AttemptText), nameof(HasAttempt), nameof(ReasonText), nameof(HasReason),
         nameof(ReasonTone), nameof(PosterUrl), nameof(HasPoster), nameof(PosterLetter), nameof(EpisodeLabel), nameof(HasEpisodeLabel), nameof(Folder),
         nameof(PrimaryAction), nameof(HasPrimaryAction), nameof(CanPickAnotherQuality), nameof(IsPauseAction), nameof(IsRetryAction), nameof(PrimaryGlyphTone), nameof(PrimaryGlyph), nameof(StateGlyph), nameof(HasStateGlyph), nameof(ShowPausedBars), nameof(StateGlyphTone), nameof(PercentOrEmpty), nameof(HasPercent), nameof(PercentWord), nameof(HasPercentWord), nameof(PrimaryActionName), nameof(ProgressAutomationName), nameof(ShowVerifyingBar), nameof(ShowWaitingBar), nameof(VerifyingText), nameof(FileGone), nameof(HasVerifyingText), nameof(DoneClock), nameof(HasDoneClock), nameof(MetaLine), nameof(RowAccessibleName), nameof(ServerMark), nameof(HasServerMark), nameof(RetryText), nameof(HasRetryCountdown), nameof(RetrySecondsLeft), nameof(ConnectionsText), nameof(HasConnections),
         // The row's sentence had the same fault as its count: computed from the same snapshot, never raised with it, so

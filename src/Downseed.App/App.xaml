@@ -98,7 +98,7 @@
       <!-- The bar's own band. A RowDefinition takes a GridLength, not a double, so the XAML keeps the literal six and
            this token is what the floor is composed from - and what style-check reads instead of trusting the literal. -->
       <x:Double x:Key="Downseed.Size.Row.Bar">6</x:Double>
-      <Thickness x:Key="Downseed.Size.Row.Pad">8,4</Thickness>
+      <Thickness x:Key="Downseed.Size.Row.Pad">8,4,8,0</Thickness>
       <!-- A row that carries two presses needs one column wider than a row that carries one: the second press is 32 and
            the gap between them is 4. A token rather than a number in a cell, so the two rows are composed the same way
            and a gate can refuse a drift between this and the button it holds. -->

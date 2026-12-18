@@ -304,8 +304,12 @@
                   <Setter Property="Padding" Value="0" />
                   <Setter Property="MinHeight" Value="0" />
                   <Setter Property="Margin" Value="0" />
-                  <Setter Property="BorderBrush" Value="{StaticResource RowLine}" />
-                  <Setter Property="BorderThickness" Value="0,0,0,1" />
+                  <!-- No hairline on the item: the row's only boundary is the band's foot, at the same y in every
+                       state. A 1px line here plus the band's own gave the row two edges, and the line was invisible
+                       against the page (1.17:1) and against the row (1.08:1) except under a running bar, where it read
+                       as a dark seam clipped to the bar. At 125% and 150% scaling it also snapped to a fraction of a
+                       device pixel, so its weight alternated down the list. -->
+                  <Setter Property="BorderThickness" Value="0" />
                   <Setter Property="Background" Value="Transparent" />
                   <Setter Property="AutomationProperties.Name" Value="{Binding RowAccessibleName}" />
                   <!-- One ring, on the row. The system focus visual was being drawn on each inner element, so a focused
@@ -427,6 +431,9 @@
                            composes the floor from the tokens and refuses a row that does not match. -->
                       <RowDefinition Height="Auto" MinHeight="24" />
                       <RowDefinition Height="Auto" MinHeight="20" />
+                      <!-- The 4 that used to be the row's bottom padding, named: the clearance above the band. It is a
+                           row rather than padding so the line at the band's foot sits at the same y in every state. -->
+                      <RowDefinition Height="4" />
                       <RowDefinition Height="6" />
                     </Grid.RowDefinitions>
                     <Grid.ColumnDefinitions>
@@ -473,7 +480,14 @@
                                ToolTipService.ToolTip="{x:Bind Title, Mode=OneWay}"
                                Foreground="{StaticResource TextPrimary}" />
 
-                    <Grid Grid.Column="1" Grid.Row="2" Height="6" VerticalAlignment="Center"
+                    <!-- The row's one boundary: at the band's foot, the same y in every state. Drawn only where the
+                         band draws nothing (done, failed); where a fill or a track is drawn, the bar is the boundary and
+                         a line under it would be a second one. -->
+                    <Border Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="10" Height="1" VerticalAlignment="Bottom"
+                            Background="{StaticResource RowLine}"
+                            Visibility="{x:Bind ShowRowLine, Mode=OneWay, Converter={StaticResource BoolToVis}}" />
+
+                    <Grid Grid.Column="1" Grid.Row="3" Height="6" VerticalAlignment="Center"
                           Visibility="{x:Bind ShowEmptyTrack, Mode=OneWay, Converter={StaticResource BoolToVis}}">
                       <Border Background="{StaticResource TrackEmpty}" CornerRadius="2" />
                     </Grid>
@@ -481,7 +495,7 @@
                     <!-- The bar is what a screen reader has of a running row's progress, and its name was written and
                          never read: ProgressAutomationName had no binding. It says the percentage the bar is drawn at,
                          so the tree and the pixels agree. -->
-                    <Grid Grid.Column="1" Grid.Row="2" Height="6" VerticalAlignment="Center"
+                    <Grid Grid.Column="1" Grid.Row="3" Height="6" VerticalAlignment="Center"
                           AutomationProperties.Name="{x:Bind ProgressAutomationName, Mode=OneWay}"
                           Visibility="{x:Bind ShowProgressBar, Mode=OneWay, Converter={StaticResource BoolToVis}}">
                       <Border Background="{StaticResource TrackFill}" CornerRadius="2" />
@@ -496,7 +510,7 @@
 
                     <!-- Waiting on the site has no length either: a row that is running with nothing received yet slides the
                          same indeterminate bar, so a minute of waiting looks like waiting rather than like a hang. -->
-                    <Grid Grid.Column="1" Grid.Row="2" Height="6" VerticalAlignment="Center"
+                    <Grid Grid.Column="1" Grid.Row="3" Height="6" VerticalAlignment="Center"
                           Visibility="{x:Bind ShowWaitingBar, Mode=OneWay, Converter={StaticResource BoolToVis}}">
                       <Border Background="{StaticResource TrackFill}" CornerRadius="2" />
                       <!-- A bar with no length has no percent to read out. The name is the state the row is in,
@@ -507,7 +521,7 @@
                     </Grid>
 
                     <!-- Verifying has no length: a 30% segment slides, so a two-minute check never looks frozen. -->
-                    <Grid Grid.Column="1" Grid.Row="2" Height="6" VerticalAlignment="Center"
+                    <Grid Grid.Column="1" Grid.Row="3" Height="6" VerticalAlignment="Center"
                           Visibility="{x:Bind ShowVerifyingBar, Mode=OneWay, Converter={StaticResource BoolToVis}}">
                       <Border Background="{StaticResource TrackFill}" CornerRadius="2" />
                       <ProgressBar IsIndeterminate="True" Height="6" BorderThickness="0" CornerRadius="2"
