@@ -326,7 +326,7 @@
                             <FontIcon Glyph="{Binding ChevronGlyph}" FontSize="{StaticResource Downseed.Size.Icon}" />
                           </Button>
                           <TextBlock Grid.Column="1" Grid.Row="0" Text="{Binding Title}" VerticalAlignment="Center"
-                                     FontSize="{StaticResource Downseed.Size.Body}" LineHeight="18" FontWeight="SemiBold"
+                                     FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" FontWeight="SemiBold"
                                      Foreground="{StaticResource TextPrimary}" TextTrimming="CharacterEllipsis" />
                           <!-- The numbers get a row of their own, across the full width: a line of pieces that has to
                                share a row with a button is a line that gets cut. -->
@@ -437,12 +437,12 @@
                       <Border Width="3" Height="12" CornerRadius="2" Background="{StaticResource TextSecondary}" />
                     </StackPanel>
 
-                    <TextBlock Grid.Column="1" Text="{x:Bind RowTitle, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="18" FontWeight="SemiBold"
+                    <TextBlock Grid.Column="1" Text="{x:Bind RowTitle, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" FontWeight="SemiBold"
                                MaxLines="1" TextTrimming="WordEllipsis" VerticalAlignment="Center"
                                ToolTipService.ToolTip="{x:Bind Title, Mode=OneWay}"
                                Foreground="{StaticResource TextPrimary}" />
 
-                    <TextBlock Grid.Column="2" Text="{x:Bind Quality, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="18" FontWeight="SemiBold" Margin="0,0,8,0" Foreground="{StaticResource TextQuality}"
+                    <TextBlock Grid.Column="2" Text="{x:Bind Quality, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" Margin="0,0,8,0" Foreground="{StaticResource TextQuality}"
                                ToolTipService.ToolTip="{x:Bind QualityName, Mode=OneWay}"
                                AutomationProperties.Name="{x:Bind QualityName, Mode=OneWay}"
                                HorizontalAlignment="Right" VerticalAlignment="Center" />
@@ -638,7 +638,7 @@
                   <Setter Property="HorizontalContentAlignment" Value="Stretch" />
                   <Setter Property="Padding" Value="0" />
                   <Setter Property="MinHeight" Value="0" />
-                  <Setter Property="Margin" Value="0,0,0,6" />
+                  <Setter Property="Margin" Value="0,0,0,8" />
                 </Style>
               </ListView.ItemContainerStyle>
               <ListView.ItemTemplate>
@@ -665,8 +665,8 @@
                       </StackPanel>
                       <!-- Size and date are two different facts and they were reading as one run at the edge: the
                            size keeps a column of its own and the date is pushed to the far edge. -->
-                      <TextBlock Grid.Column="1" Text="{x:Bind SizeText}" FontSize="{StaticResource Downseed.Size.Body}" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" HorizontalAlignment="Left" FlowDirection="LeftToRight" LineHeight="16" LineStackingStrategy="BlockLineHeight" />
-                      <TextBlock Grid.Column="2" Text="{x:Bind WhenText}" FontSize="{StaticResource Downseed.Size.Body}" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center" Margin="24,0,0,0" LineHeight="16" LineStackingStrategy="BlockLineHeight" />
+                      <TextBlock Grid.Column="1" Text="{x:Bind SizeText}" FontSize="{StaticResource Downseed.Size.Body}" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" HorizontalAlignment="Left" FlowDirection="LeftToRight" LineHeight="{StaticResource Downseed.Size.Body.Line}" LineStackingStrategy="BlockLineHeight" />
+                      <TextBlock Grid.Column="2" Text="{x:Bind WhenText}" FontSize="{StaticResource Downseed.Size.Body}" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center" Margin="24,0,0,0" LineHeight="{StaticResource Downseed.Size.Body.Line}" LineStackingStrategy="BlockLineHeight" />
                       <!-- One visible action, and it is the one a finished file is for: open it. Opening its folder is a
                            press on the row's own menu, where the row's other verbs already are, and a second button on
                            every row bought a toolbar the screen did not need. -->
@@ -740,7 +740,7 @@
                       </Grid.ColumnDefinitions>
                       <StackPanel VerticalAlignment="Center">
                         <TextBlock x:Name="SettingsFolderLabel" FontSize="{StaticResource Downseed.Size.Label}" LineHeight="{StaticResource Downseed.Size.Label.Line}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
-                        <TextBlock x:Name="SettingsFolderHelper" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" />
+                        <TextBlock x:Name="SettingsFolderHelper" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" />
                         <TextBlock x:Name="FolderText" FlowDirection="LeftToRight" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis" Margin="0,4,0,0" />
                       </StackPanel>
                       <Button x:Name="FolderButton" AutomationProperties.Name="تغيير مجلد التحميل" Grid.Column="1" Height="32" CornerRadius="8" VerticalAlignment="Bottom" Click="FolderButton_Click" />
@@ -755,7 +755,7 @@
                       </Grid.ColumnDefinitions>
                       <StackPanel VerticalAlignment="Center">
                         <TextBlock x:Name="SettingsQualityLabel" FontSize="{StaticResource Downseed.Size.Label}" LineHeight="{StaticResource Downseed.Size.Label.Line}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
-                        <TextBlock x:Name="SettingsQualityHelper" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" />
+                        <TextBlock x:Name="SettingsQualityHelper" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" />
                       </StackPanel>
                       <ComboBox AutomationProperties.Name="الجودة الافتراضية" x:Name="QualityModeBox" FontSize="{StaticResource Downseed.Size.Body}" MinWidth="180" Grid.Column="1" VerticalAlignment="Center" SelectionChanged="QualityMode_Changed" />
                     </Grid>
@@ -769,7 +769,7 @@
                       </Grid.ColumnDefinitions>
                       <StackPanel VerticalAlignment="Center">
                         <TextBlock x:Name="SettingsSpeedCapLabel" FontSize="{StaticResource Downseed.Size.Label}" LineHeight="{StaticResource Downseed.Size.Label.Line}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
-                        <TextBlock x:Name="SettingsSpeedCapHelper" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" />
+                        <TextBlock x:Name="SettingsSpeedCapHelper" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" />
                       </StackPanel>
                       <ComboBox x:Name="SpeedCapBox" FontSize="{StaticResource Downseed.Size.Body}" MinWidth="180" Grid.Column="1" VerticalAlignment="Center" SelectionChanged="SpeedCap_Changed" />
                     </Grid>
@@ -786,7 +786,7 @@
                       </Grid.ColumnDefinitions>
                       <StackPanel VerticalAlignment="Center">
                         <TextBlock x:Name="SettingsScheduleStartLabel" FontSize="{StaticResource Downseed.Size.Label}" LineHeight="{StaticResource Downseed.Size.Label.Line}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
-                        <TextBlock x:Name="SettingsScheduleStartHelper" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" />
+                        <TextBlock x:Name="SettingsScheduleStartHelper" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" />
                         <TextBlock x:Name="ScheduleStartTomorrow" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" Visibility="Collapsed" />
                       </StackPanel>
                       <TimePicker x:Name="ScheduleStartPicker" Grid.Column="1" VerticalAlignment="Center" ClockIdentifier="24HourClock" TimeChanged="ScheduleStart_Changed" />
@@ -801,7 +801,7 @@
                       </Grid.ColumnDefinitions>
                       <StackPanel VerticalAlignment="Center">
                         <TextBlock x:Name="SettingsScheduleStopLabel" FontSize="{StaticResource Downseed.Size.Label}" LineHeight="{StaticResource Downseed.Size.Label.Line}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
-                        <TextBlock x:Name="SettingsScheduleStopHelper" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" />
+                        <TextBlock x:Name="SettingsScheduleStopHelper" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" />
                         <TextBlock x:Name="ScheduleStopTomorrow" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" Visibility="Collapsed" />
                       </StackPanel>
                       <TimePicker x:Name="ScheduleStopPicker" Grid.Column="1" VerticalAlignment="Center" ClockIdentifier="24HourClock" TimeChanged="ScheduleStop_Changed" />
@@ -816,7 +816,7 @@
                       </Grid.ColumnDefinitions>
                       <StackPanel VerticalAlignment="Center">
                         <TextBlock x:Name="SettingsShutdownLabel" FontSize="{StaticResource Downseed.Size.Label}" LineHeight="{StaticResource Downseed.Size.Label.Line}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
-                        <TextBlock x:Name="SettingsShutdownHelper" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" />
+                        <TextBlock x:Name="SettingsShutdownHelper" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" />
                       </StackPanel>
                       <!-- The switch carries no words of its own: the framework's are English, and a switch in a row
                            already means on or off. Its name for a screen reader is set in code from the catalogue. -->
@@ -859,7 +859,7 @@
                       <StackPanel VerticalAlignment="Center">
                         <TextBlock x:Name="SettingsLanguageLabel" FontSize="{StaticResource Downseed.Size.Label}" LineHeight="{StaticResource Downseed.Size.Label.Line}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
                         <!-- The helper names the language in force; the button names the one it switches to. -->
-                        <TextBlock x:Name="SettingsLanguageHelper" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" />
+                        <TextBlock x:Name="SettingsLanguageHelper" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" />
                       </StackPanel>
                       <Button x:Name="LanguageButton" Grid.Column="1" Height="32" MinWidth="104" CornerRadius="8" VerticalAlignment="Center" Click="LanguageButton_Click" />
                     </Grid>
@@ -873,7 +873,7 @@
                       </Grid.ColumnDefinitions>
                       <StackPanel VerticalAlignment="Center">
                         <TextBlock x:Name="SettingsNotificationsLabel" FontSize="{StaticResource Downseed.Size.Label}" LineHeight="{StaticResource Downseed.Size.Label.Line}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
-                        <TextBlock x:Name="SettingsNotificationsHelper" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" />
+                        <TextBlock x:Name="SettingsNotificationsHelper" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" />
                         <!-- Windows refused: a switch that looks on while the system has them off is a lie, so the
                              state is said in words and the way to fix it is one press away. -->
                         <StackPanel x:Name="NotificationsBlockedRow" Orientation="Horizontal" Spacing="8" Visibility="Collapsed" Margin="0,4,0,0">
@@ -916,7 +916,7 @@
                       </Grid.ColumnDefinitions>
                       <StackPanel VerticalAlignment="Center">
                         <TextBlock x:Name="SettingsFilesLabel" FontSize="{StaticResource Downseed.Size.Label}" LineHeight="{StaticResource Downseed.Size.Label.Line}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
-                        <TextBlock x:Name="SettingsFilesHelper" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" />
+                        <TextBlock x:Name="SettingsFilesHelper" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" />
                       </StackPanel>
                       <!-- The spinner is the second framework control on this page, and it has the same two problems:
                            its focus edge and its caret come from the system accent, and its two buttons carry the
