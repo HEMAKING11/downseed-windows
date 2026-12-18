@@ -90,12 +90,14 @@
            49 and a two-line row at 69, with the sentence block's own height reading 20 per line. A token that says 18
            while the text draws 20 is the same class as a gate that runs nowhere, so the token is the measured number
            and the floor is what it composes to. -->
-      <!-- A number is one rank under a name: 12px against the row's 15, on its own 16px line. It did not exist as a
-           rank before, so a size or a speed was drawn at the name's own size and the row had no hierarchy. -->
-      <x:Double x:Key="Downseed.Size.Number">12</x:Double>
-      <x:Double x:Key="Downseed.Size.Number.Line">16</x:Double>
-      <x:Double x:Key="Downseed.Size.Row">49</x:Double>
+      <!-- 58 = 24 (a 17/24 name) + 6 (the bar's own band) + 20 (a 15/20 line of numbers) + 8 (4 above, 4 below).
+           The numbers keep their 15px: Arabic at 12 merges the dots of ن and ي and closes the hook of ح, so the rank
+           they lose is colour and position, not size. -->
+      <x:Double x:Key="Downseed.Size.Row">58</x:Double>
       <x:Double x:Key="Downseed.Size.Row.Line">20</x:Double>
+      <!-- The bar's own band. A RowDefinition takes a GridLength, not a double, so the XAML keeps the literal six and
+           this token is what the floor is composed from - and what style-check reads instead of trusting the literal. -->
+      <x:Double x:Key="Downseed.Size.Row.Bar">6</x:Double>
       <Thickness x:Key="Downseed.Size.Row.Pad">8,4</Thickness>
       <!-- A row that carries two presses needs one column wider than a row that carries one: the second press is 32 and
            the gap between them is 4. A token rather than a number in a cell, so the two rows are composed the same way

@@ -401,13 +401,14 @@
                          says what the row is doing sits under it with the numbers. A one-line row had to cut
                          "متوقف مؤقتًا" to "متوقف مؤ…", and English is longer still. -->
                     <Grid.RowDefinitions>
-                      <!-- 20 / 1 / 20 are Downseed.Size.Row.Line twice and the 1px rule: 20+1+20+8 of padding is
-                           exactly Downseed.Size.Row. GridLength is not a double, so these stay literal, the token is
-                           what keeps them honest, and style-check composes the floor from the tokens and refuses a row
-                           that does not match. -->
-                      <RowDefinition Height="Auto" MinHeight="20" />
+                      <!-- 24 / 6 / 20 with 8 of padding is exactly Downseed.Size.Row (58). The middle band is the bar's
+                           own: a fixed six in every state, so a finished row that draws no bar still reserves the band
+                           and the pitch never changes as downloads finish. GridLength is not a double, so these stay
+                           literal, the token is what keeps them honest, and style-check composes the floor from the
+                           tokens and refuses a row that does not match. -->
+                      <RowDefinition Height="Auto" MinHeight="24" />
                       <RowDefinition Height="6" />
-                      <RowDefinition Height="Auto" MinHeight="16" />
+                      <RowDefinition Height="Auto" MinHeight="20" />
                     </Grid.RowDefinitions>
                     <Grid.ColumnDefinitions>
                       <ColumnDefinition Width="16" />
@@ -457,7 +458,7 @@
                       <Border Width="3" Height="12" CornerRadius="2" Background="{StaticResource TextSecondary}" />
                     </StackPanel>
 
-                    <TextBlock Grid.Column="1" Text="{x:Bind RowTitle, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" FontWeight="SemiBold"
+                    <TextBlock Grid.Column="1" Text="{x:Bind RowTitle, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Label}" LineHeight="{StaticResource Downseed.Size.Label.Line}" FontWeight="SemiBold"
                                MaxLines="1" TextTrimming="WordEllipsis" VerticalAlignment="Center"
                                ToolTipService.ToolTip="{x:Bind Title, Mode=OneWay}"
                                Foreground="{StaticResource TextPrimary}" />
@@ -471,7 +472,7 @@
                          and on a stopped row the two were drawn on top of each other: measured on a frame of 2026-12-15,
                          «الحجم لسه مش معروف» under the sentence «اضغط استئناف وهيكمّل». The size is still in the row's
                          accessible name and its meta line. -->
-                    <TextBlock x:Name="SizeTextBlock" Grid.Row="2" Grid.Column="3" Text="{x:Bind SizeText, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Number}" LineHeight="{StaticResource Downseed.Size.Number.Line}"
+                    <TextBlock x:Name="SizeTextBlock" Grid.Row="2" Grid.Column="3" Text="{x:Bind SizeText, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Row.Line}"
                                TextWrapping="NoWrap" HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                Visibility="{x:Bind ShowSize, Mode=OneWay, Converter={StaticResource BoolToVis}}"
                                Foreground="{StaticResource TextMuted}" />
@@ -543,7 +544,7 @@
                       <TextBlock Text="{x:Bind PercentWord, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Row.Line}" TextWrapping="NoWrap"
                                  HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="{StaticResource TextSecondary}"
                                  Visibility="{x:Bind HasPercentWord, Mode=OneWay, Converter={StaticResource BoolToVis}}" />
-                      <TextBlock Text="{x:Bind PercentOrEmpty, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Number}" LineHeight="{StaticResource Downseed.Size.Number.Line}"
+                      <TextBlock Text="{x:Bind PercentOrEmpty, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Row.Line}"
                                  TextWrapping="NoWrap" FlowDirection="LeftToRight" HorizontalAlignment="Right" VerticalAlignment="Center"
                                  Visibility="{x:Bind HasPercent, Mode=OneWay, Converter={StaticResource BoolToVis}}"
                                  Foreground="{StaticResource TextPrimary}" />
@@ -552,12 +553,12 @@
                     <!-- The live count beside the speed: a policy the person can see working, not a sentence about it. -->
                     <!-- Row 0, not row 1: row 1 is the two-pixel rule between the two lines, so the count was being
                          measured inside a two-pixel band and trimmed to three dots. It sits above the speed. -->
-                    <TextBlock Grid.Row="0" Grid.Column="6" Text="{x:Bind ConnectionsText, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Number}" LineHeight="{StaticResource Downseed.Size.Number.Line}"
+                    <TextBlock Grid.Row="0" Grid.Column="6" Text="{x:Bind ConnectionsText, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Row.Line}"
                                HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                Visibility="{x:Bind HasConnections, Mode=OneWay, Converter={StaticResource BoolToVis}}"
                                Foreground="{StaticResource TextMuted}" />
 
-                    <TextBlock Grid.Row="2" x:Name="SpeedTextBlock" Grid.Column="6" Text="{x:Bind SpeedText, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Number}" LineHeight="{StaticResource Downseed.Size.Number.Line}"
+                    <TextBlock Grid.Row="2" x:Name="SpeedTextBlock" Grid.Column="6" Text="{x:Bind SpeedText, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Row.Line}"
                                TextWrapping="NoWrap" HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                Visibility="{x:Bind HasSpeed, Mode=OneWay, Converter={StaticResource BoolToVis}}"
                                Foreground="{StaticResource TextMuted}" />
@@ -565,18 +566,18 @@
                     <!-- A finished row's own clock, in the numbers zone the other rows use for speed and time left: it
                          sat in a field nothing bound, so the row that says «خلص» never said when. Pinned left to right
                          for the same reason the size and the speed are: a bare clock inside an Arabic line is reordered. -->
-                    <TextBlock Grid.Row="2" x:Name="DoneClockTextBlock" Grid.Column="7" Text="{x:Bind DoneClock, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Number}" LineHeight="{StaticResource Downseed.Size.Number.Line}"
+                    <TextBlock Grid.Row="2" x:Name="DoneClockTextBlock" Grid.Column="7" Text="{x:Bind DoneClock, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Row.Line}"
                                TextWrapping="NoWrap" FlowDirection="LeftToRight" HorizontalAlignment="Right" VerticalAlignment="Center"
                                Visibility="{x:Bind HasDoneClock, Mode=OneWay, Converter={StaticResource BoolToVis}}"
                                AutomationProperties.Name="{x:Bind DoneClock, Mode=OneWay}"
                                Foreground="{StaticResource TextMuted}" />
 
-                    <TextBlock Grid.Row="2" x:Name="EtaTextBlock" Grid.Column="7" Text="{x:Bind EtaText, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Number}" LineHeight="{StaticResource Downseed.Size.Number.Line}"
+                    <TextBlock Grid.Row="2" x:Name="EtaTextBlock" Grid.Column="7" Text="{x:Bind EtaText, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Row.Line}"
                                TextWrapping="NoWrap" HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                Visibility="{x:Bind HasEta, Mode=OneWay, Converter={StaticResource BoolToVis}}"
                                Foreground="{StaticResource TextMuted}" />
 
-                    <TextBlock Grid.Row="2" Grid.Column="5" Text="{x:Bind VerifyingText, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Number}" LineHeight="{StaticResource Downseed.Size.Number.Line}"
+                    <TextBlock Grid.Row="2" Grid.Column="5" Text="{x:Bind VerifyingText, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Row.Line}"
                                HorizontalAlignment="Right" VerticalAlignment="Center"
                                Visibility="{x:Bind HasVerifyingText, Mode=OneWay, Converter={StaticResource BoolToVis}}"
                                Foreground="{StaticResource TextPrimary}" />

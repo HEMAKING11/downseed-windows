@@ -188,7 +188,7 @@ def check_accent():
 # that says what to do next, and always the longest sentence on the row - was the part that got cut. The row grows to two
 # lines now, and no further: Height is Auto and the token is its MinHeight. A row with no floor would collapse on a state
 # with no sentence, which is why the token is still required and still 45.
-ROW_FLOOR = 49
+ROW_FLOOR = 58
 
 
 def check_row_pitch():
@@ -213,15 +213,20 @@ def check_row_pitch():
     # following it fails here rather than on a still.
     app_text = open(os.path.join(XAML, "App.xaml"), encoding="utf-8").read()
     line = TOKENS.get("{StaticResource Downseed.Size.Row.Line}")
+    name_line = TOKENS.get("{StaticResource Downseed.Size.Label.Line}")
+    bar_band = re.search(r'<x:Double x:Key="Downseed\.Size\.Row\.Bar">(\d+)</x:Double>', app_text)
     pad = re.search(r'<Thickness x:Key="Downseed\.Size\.Row\.Pad">(\d+),(\d+)</Thickness>', app_text)
-    if line is None or pad is None:
-        fail(2, "App.xaml", "the row's line box or padding token is missing, so its height cannot be composed")
+    if line is None or name_line is None or bar_band is None or pad is None:
+        fail(2, "App.xaml", "the row's name line, number line, bar band or padding token is missing, so its height cannot be composed")
         return
+    # Three bands, not two lines and a rule: the name's line box, the bar's own band under it, the numbers' line box,
+    # and the padding above and below. A finished row draws no bar but still reserves the band, so the pitch is the
+    # same in every state and the list does not twitch as downloads finish.
     vertical = 2 * int(pad.group(2))
-    composed = 2 * int(line) + 1 + vertical
+    composed = int(name_line) + int(bar_band.group(1)) + int(line) + vertical
     if value != composed:
         fail(2, "ShellView.xaml", f"the row grid's floor is {value}px and its tokens compose to {composed}"
-                                  f" (2 x line {int(line)} + 1 rule + {vertical} of padding)")
+                                  f" (name {int(name_line)} + bar {int(bar_band.group(1))} + numbers {int(line)} + {vertical} of padding)")
         return
     # The second press's width is a token too, and the code has to read it by name: a value that exists only as a
     # literal in a cell is a value no gate can see, which is how the row's height drifted from 45 to 49 unnoticed.
