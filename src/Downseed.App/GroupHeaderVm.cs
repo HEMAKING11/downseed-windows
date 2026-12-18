@@ -180,6 +180,14 @@ internal sealed class GroupHeaderVm : INotifyPropertyChanged
     /// new numbers happen to equal the cached ones, which is how a header kept a rebuilt group's predecessor.</summary>
     private DownloadGroup? _paintedFor;
 
+    /// <summary>Recomputes and repaints even if nothing appears to have changed. The harness uses it to tell a paint
+    /// that never happened from a paint that happened with the wrong numbers; the app never needs it.</summary>
+    internal void Repaint()
+    {
+        _paintedFor = null;
+        Refresh();
+    }
+
     public void Refresh()
     {
         var receipt = Receipt;

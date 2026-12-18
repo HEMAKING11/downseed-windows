@@ -3071,6 +3071,53 @@ public sealed partial class ShellView : UserControl
     /// "Wrong totals" and "the right totals on the wrong group" are different repairs, and only the identity tells them
     /// apart: a header view model that outlived its group reads its old rows and looks like bad arithmetic.
     /// </summary>
+    /// <summary>
+    /// What the header panels are drawing at this instant, read from the elements and not from the numbers.
+    ///
+    /// Three runs were spent comparing the view model's line with the picture, and the view model was right every time.
+    /// The question the note has to answer is which panel holds which text and which view model it belongs to, so it is
+    /// taken here, at the moment the frame is taken, and not after the list has been reseeded again.
+    /// </summary>
+    private void HeaderDump(string dir, string tag)
+    {
+        try
+        {
+            var note = Path.Combine(dir, "shots-notes.txt");
+            foreach (var header in _groups)
+                File.AppendAllText(note, "header-now[" + tag + "]: vm='"
+                    + System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(header) + "' key='" + header.Group.Key
+                    + "' members=" + header.Group.Members.Count
+                    + " painted='" + header.LineText + "' hosts=" + header.HostCount
+                    + " drawn='" + header.DrawnText + "'" + Environment.NewLine);
+            var panels = new List<StackPanel>();
+            Collect(RowsList, panels);
+            foreach (var panel in panels)
+            {
+                var texts = new List<string>();
+                foreach (var child in panel.Children)
+                    if (child is TextBlock tb) texts.Add(tb.Text);
+                var vm = panel.DataContext as GroupHeaderVm;
+                File.AppendAllText(note, "header-panel[" + tag + "]: panel='"
+                    + System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(panel) + "' vm='"
+                    + (vm is null ? "none" : System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(vm).ToString())
+                    + "' drawn='" + string.Join(" | ", texts) + "'"
+                    + " painted='" + (vm?.LineText ?? "") + "'" + Environment.NewLine);
+            }
+
+            void Collect(DependencyObject root, List<StackPanel> into)
+            {
+                var count = VisualTreeHelper.GetChildrenCount(root);
+                for (var i = 0; i < count; i++)
+                {
+                    var child = VisualTreeHelper.GetChild(root, i);
+                    if (child is StackPanel sp && sp.Name == "GroupLine") into.Add(sp);
+                    Collect(child, into);
+                }
+            }
+        }
+        catch (Exception ex) { Diag.Log("shots: header dump failed " + ex.GetType().Name); }
+    }
+
     private void HeaderDiagnostics(string dir)
     {
         try
@@ -6687,7 +6734,15 @@ public sealed partial class ShellView : UserControl
             RowsList.UpdateLayout();
             PaintRowWords();
             await Task.Delay(1200);
+            HeaderDump(dir, "01f");
             await CaptureAsync(Path.Combine(dir, "01f-group-running.png"));
+            // The same screen a breath later with the header forced to repaint. It exists to separate two things the
+            // frame alone cannot: a header whose numbers are wrong, and a header that was never asked to draw them.
+            foreach (var header in _groups) header.Repaint();
+            RowsList.UpdateLayout();
+            await Task.Delay(600);
+            HeaderDump(dir, "01f-forced");
+            await CaptureAsync(Path.Combine(dir, "01f2-group-running-forced.png"));
 
             _rows.Clear();
             SeedEpisodeGroup(running: false);
@@ -6695,6 +6750,7 @@ public sealed partial class ShellView : UserControl
             RowsList.UpdateLayout();
             PaintRowWords();
             await Task.Delay(1200);
+            HeaderDump(dir, "01g");
             await CaptureAsync(Path.Combine(dir, "01g-group-waiting.png"));
 
             // Four frames the critic asked for and cannot take itself: the twelve running with the header on screen and
@@ -6707,6 +6763,7 @@ public sealed partial class ShellView : UserControl
             PaintRowWords();
             await Task.Delay(1200);
             HeaderDiagnostics(dir);
+            HeaderDump(dir, "01h");
             await ScrollGroupFrameAsync(dir, "01h-group-scrolled-1366.png");
             await ResizeAndCaptureAsync(dir, "01i-group-1024.png", 1024, 768);
             await TooltipFrameAsync(dir, "01j-connections-tooltip.png");
