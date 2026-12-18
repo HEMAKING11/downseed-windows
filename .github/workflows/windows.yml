@@ -1634,7 +1634,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [ -f /tmp/mirrors.txt ]; then python3 tools/wrapper-probe.py --mirrors /tmp/mirrors.txt; else python3 tools/wrapper-probe.py; fi
+          if [ -f /tmp/mirrors.txt ]; then python3 tools/wrapper-probe.py --mirrors /tmp/mirrors.txt; else python3 tools/wrapper-probe.py; fi | tee /tmp/wrapper-probe.txt
+          # The probe prints into a public workflow log, so the same check the other jobs run reads what it printed.
+          python3 tools/log-host-check.py /tmp/wrapper-probe.txt
+          echo "host-check: the probe named no host"
 
   build:
     # A shots or engine-tests dispatch must not also buy the full build: one dispatch, one job.

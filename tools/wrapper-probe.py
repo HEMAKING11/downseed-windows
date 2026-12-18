@@ -35,6 +35,22 @@ def ask(url, headers, method="GET", body=None, label="", follow=0):
         url = next_url
 
 
+_MARKS = {}
+
+
+def _mark(host):
+    """A host goes in as its mark (h1, h2), never as its name: this prints into a public workflow log.
+
+    It printed the name until 2026-12-18, which is the same leak the app had - a diagnostic line that names a place
+    where the log is public output. The mark keeps two lines about the same host comparable inside one run.
+    """
+    if not host:
+        return "?"
+    if host not in _MARKS:
+        _MARKS[host] = "h" + str(len(_MARKS) + 1)
+    return _MARKS[host]
+
+
 def _once(url, headers, method="GET", body=None, label="", hop_has_host=False):
     parts = urllib.parse.urlsplit(url)
     conn = http.client.HTTPSConnection(parts.hostname, 443, timeout=30, context=CTX)
@@ -58,7 +74,7 @@ def _once(url, headers, method="GET", body=None, label="", hop_has_host=False):
             one = " byte=0x%02x" % data[0]
         print(f"{label:<44} status={resp.status} bytes={len(data)}{one} "
               f"location={location} setcookie={cookies} ctype={ctype}"
-              f"{' host=' + (parts.hostname or '') if hop_has_host else ''}", flush=True)
+              f"{' host=' + _mark(parts.hostname or '') if hop_has_host else ''}", flush=True)
         target = resp.getheader("Location")
         nxt = None
         if target:
