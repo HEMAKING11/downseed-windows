@@ -31,7 +31,9 @@ def ask(url, headers, method="GET", body=None, label="", follow=0):
     for hop in range(follow + 1):
         resp, data, next_url = _once(url, headers, method, body, label if hop == 0 else f"   hop {hop}", hop_has_host=hop > 0)
         if next_url is None or hop == follow:
-            return resp, data
+            # The address it actually read, not the one it asked for: a probe that reports a page by the name of a page
+            # it did not fetch is how "the download page's own shape changed" got said about a film page.
+            return resp, data, url
         url = next_url
 
 
@@ -155,7 +157,7 @@ def main():
     ask("https://m.myseed.tv/main/", dict(page_headers), label="front page, a browser UA")
 
     print("== the site's own pages")
-    resp, body = ask("https://m.myseed.tv/main/", page_headers, label="front page", follow=3)
+    resp, body, _read = ask("https://m.myseed.tv/main/", page_headers, label="front page", follow=3)
     cookies_of(resp, jar)
     print(f"   cookies the site set: {len(jar)}", flush=True)
 
@@ -174,9 +176,10 @@ def main():
     # wrapper links is the one used, which is the same "positive evidence only" rule the app itself follows.
     wrappers = []
     film = ""
+    mismatches = 0
     candidates = app_pages + films
     for index, candidate in enumerate(candidates[:8]):
-        resp, body = ask(candidate, page_headers, label=f"film candidate {index + 1}", follow=3)
+        resp, body, _read = ask(candidate, page_headers, label=f"film candidate {index + 1}", follow=3)
         text = body.decode("utf-8", "replace")
         if "text/html" not in (resp.getheader("Content-Type") or ""):
             continue
@@ -193,9 +196,18 @@ def main():
             print("   no way to its download page on it", flush=True)
             continue
         target = urllib.parse.urljoin(candidate, here[0])
-        resp, body = ask(target, page_headers, label="   its download page", follow=3)
+        resp, body, _read = ask(target, page_headers, label="   its download page", follow=3)
         text = body.decode("utf-8", "replace")
         wrappers = re.findall(r'href="([^"]*?/l/[A-Za-z0-9_\-%]+)"', text)
+        # Which page it actually read, by shape: a path carrying /download/ is the download page, anything else is not.
+        # Printing the path itself is not allowed - it can carry a slug that names the thing - so the answer is a word.
+        read_is_download = "/download/" in (urllib.parse.urlsplit(_read).path or "")
+        print(f"   the page it actually read: download-page={'yes' if read_is_download else 'no'} "
+              f"status={resp.status} bytes={len(body)}", flush=True)
+        if not read_is_download:
+            print("   MISMATCH: the probe asked for a download page and read a different page - "
+                  "what it says about this page's shape is about the page it read, not the one it meant", flush=True)
+            mismatches += 1
         print(f"   wrapper links on the download page: {len(wrappers)}", flush=True)
         if not wrappers:
             # The page is here and the wrapper is not: so say what the page's own server tiles look like now, by shape
@@ -214,6 +226,12 @@ def main():
         if wrappers:
             film = target
             break
+    if mismatches:
+        # The probe's conclusion is only about pages it actually read. A fetch called by the name of a page it did not
+        # fetch is the same defect as a token nobody defined: a name not checked against what it points at.
+        print(f"   the probe read a different page than it asked for on {mismatches} of them: "
+              "its conclusion about the page's shape is not evidence", flush=True)
+        return 1
     if not wrappers:
         print("   no wrapper on any of the first six films: the download page's own shape changed", flush=True)
         return 0
