@@ -31,8 +31,11 @@ public partial class App : Application
     /// </summary>
     public static bool NotifyActionProbe { get; private set; }
 
-    /// <summary>Held for the life of the process, so the next launch knows this one is running.</summary>
-    private static System.Threading.Mutex? InstanceMutex;
+    /// <summary>
+    /// --mini-probe &lt;dir&gt;: build the tray panel, paint it with a fixture and then with the idle queue, write both
+    /// as stills and exit. A borderless second window is the one thing a capture of the main window cannot show.
+    /// </summary>
+    public static string? MiniProbeDir { get; private set; }
 
     public App()
     {
@@ -145,15 +148,17 @@ public partial class App : Application
                 or "--film-browse" or "--film-series" or "--film-one" or "--film-fast" or "--film-pause"
                 or "--chain" or "--scroll-perf" or "--scroll-perf-bare" or "--scroll-perf-nopaint" or "--perf"
                 or "--challenge-probe" or "--probe" or "--picker-diag" or "--direct"
-                or "--tray-probe" or "--notify-probe" or "--notify-action-probe")
+                or "--tray-probe" or "--notify-probe" or "--notify-action-probe" or "--mini-probe")
                 Harness = true;
         if (!Harness)
         {
-            InstanceMutex = new System.Threading.Mutex(true, @"Local\Downseed.SingleInstance", out var first);
-            if (!first)
+            // One copy at a time, and the copy that is already running answers: it comes to the front - out of the
+            // tray if that is where it is - and this one goes away without touching anything. A second launch used to
+            // open a second window over the same rows, and two processes writing one queue.
+            if (!SingleInstance.Claim())
             {
                 Diag.Log("launch: another copy is running");
-                Native.ActivateExisting("Downseed");
+                SingleInstance.Raise();
                 Exit();
                 return;
             }
@@ -167,6 +172,7 @@ public partial class App : Application
             if (commandLine[i] == "--tray-probe") TrayProbe = true;
             if (commandLine[i] == "--notify-probe") NotifyProbe = true;
             if (commandLine[i] == "--notify-action-probe") NotifyActionProbe = true;
+            if (commandLine[i] == "--mini-probe" && i + 1 < commandLine.Length) MiniProbeDir = commandLine[i + 1];
             if (commandLine[i] == "--size" && i + 1 < commandLine.Length)
                 SizeOverride = commandLine[i + 1];
             if (commandLine[i] == "--shots" && i + 1 < commandLine.Length) ShotsDir = commandLine[i + 1];

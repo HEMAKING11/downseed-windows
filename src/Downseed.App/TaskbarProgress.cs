@@ -88,6 +88,21 @@ internal sealed class TaskbarProgress
     }
 
     /// <summary>
+    /// Takes the bar off the button. Called when the window goes to the tray: a hidden window has no button to draw on,
+    /// and the tray panel is the one surface that shows the queue while the window is away - two bars over one queue
+    /// is two readings that can disagree, which is the thing this whole file is written to prevent.
+    /// </summary>
+    public void Clear()
+    {
+        if (_bar is null || _hwnd == IntPtr.Zero || _state == NoProgress) return;
+        if (Try(() => _bar.SetProgressState(_hwnd, NoProgress)))
+        {
+            _state = NoProgress;
+            _percent = -1;
+        }
+    }
+
+    /// <summary>
     /// The state the queue is in, as the taskbar can draw it. Active outranks waiting outranks failed: a person watching
     /// a transfer does not want the button to turn red because an older row died, and a red button with nothing moving
     /// is the only case where failure is the whole story.

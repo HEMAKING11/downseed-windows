@@ -47,3 +47,7 @@ SmartScreen warning means for a new user: [docs/INSTALLER.md](docs/INSTALLER.md)
 
 `Downseed.exe --shot <path.png> [--lang ar|en]` renders the downloads screen with three demo rows and exits.
 It exists so the CI can capture the layout without a person clicking.
+
+`Downseed.exe --mini-probe <dir>` does the same for the tray's panel, which is a borderless window of its own and so
+never appears in a capture of the main window: two stills, one with a running queue and one with an empty one. What
+the tray is for, and the rules it follows: [docs/TRAY.md](docs/TRAY.md).

@@ -25,6 +25,29 @@ internal static class Native
 
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
 
+    [StructLayout(LayoutKind.Sequential)] private struct POINT { public int X, Y; }
+
+    [DllImport("user32.dll")] private static extern bool GetCursorPos(out POINT point);
+
+    /// <summary>
+    /// Where the pointer is, in screen pixels. The tray's panel opens against it, because the click that asks for the
+    /// panel is a click on the tray icon and the icon is where the pointer already is.
+    /// </summary>
+    public static (int X, int Y) CursorPoint() => GetCursorPos(out var at) ? (at.X, at.Y) : (0, 0);
+
+    /// <summary>
+    /// Lets any process take the foreground once. Windows refuses SetForegroundWindow from a process the person is not
+    /// looking at, which is exactly this app's situation when a second launch asks the copy in the tray to come out:
+    /// the copy that just started is the foreground one, so it grants the permission before it asks.
+    /// </summary>
+    [DllImport("user32.dll")] private static extern bool AllowSetForegroundWindow(int processId);
+
+    public static bool AllowAnyForeground()
+    {
+        try { return AllowSetForegroundWindow(-1); }   // ASFW_ANY
+        catch (Exception) { return false; }
+    }
+
     public static bool Foreground(IntPtr hWnd) => SetForegroundWindow(hWnd);
 
     /// <summary>

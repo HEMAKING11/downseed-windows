@@ -924,6 +924,9 @@ public sealed partial class ShellView : UserControl
         // The same numbers on the taskbar button: a person who has the window behind something else still sees how far
         // the queue is, and a failure only turns the button red when nothing is moving.
         _taskbar.Show(totals, _rows.Count(r => r.Row.State == DownloadState.Failed));
+        // The tray panel is fed from this same tick, with the same totals: it draws the queue and keeps nothing, so the
+        // window and the panel are one reading of one queue rather than two surfaces that can drift apart.
+        (Host as MainWindow)?.MiniChanged();
         // The title is the queue, not the page: the sidebar already says which page this is.
         DownloadsTitle.Text = _text.QueueTitle(totals.Done, total);
 
@@ -4996,6 +4999,28 @@ public sealed partial class ShellView : UserControl
 
     public bool TrayAnyRunning => _rows.Any(r => r.Row.State is DownloadState.Running or DownloadState.Queued);
     public bool TrayAnyPaused => _rows.Any(r => r.Row.State == DownloadState.Paused);
+
+    /// <summary>
+    /// The queue as the tray's panel draws it: computed from the rows every time it is asked for, and stored nowhere.
+    /// The panel is a second surface over one queue, not a second queue - a copy here is how the two would start to
+    /// disagree about a number a person is watching.
+    /// </summary>
+    public MiniSummary Mini => MiniSummary.Of(
+        QueueMath.Of(_rows.Select(r => r.Row)),
+        _rows.Count(r => r.Row.State == DownloadState.Paused),
+        _text);
+
+    /// <summary>
+    /// Repaints the queue line and everything that reads it. The window calls this on its way back from the tray, so the
+    /// taskbar bar it cleared on the way out is drawn again from the queue as it is now rather than from the last frame.
+    /// </summary>
+    public void RepaintQueue() => UpdateSidebarStats();
+
+    /// <summary>
+    /// Takes the taskbar bar off the button while the window is in the tray. A hidden window has no button, and the tray
+    /// panel is the one bar that shows the queue then: two bars over one queue is two readings that can disagree.
+    /// </summary>
+    public void SuspendTaskbar() => _taskbar.Clear();
 
     public string TrayOpen => _text["tray.open"];
     public string TrayResumeAll => _text["bulk.resumeAll"];
