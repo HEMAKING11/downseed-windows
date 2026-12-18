@@ -812,6 +812,10 @@ public sealed partial class ShellView : UserControl
         // A header's numbers are read from its rows on the same paint that writes a row's words, so the two cannot
         // disagree about how far the group has got.
         foreach (var group in _groups) group.Refresh();
+        // And the panels that are drawing them, found from the list rather than remembered by the view model. A grouped
+        // list keeps more than one container per header alive while it recycles, and a header that paints "its" panel
+        // paints whichever one it last heard from - which is how a frame kept a reseed's predecessor for four runs.
+        PaintHeaderLines();
         // Only the rows the list has actually built. This walked every row in the list and asked the ListView for each
         // one's container - O(all rows) on every paint - and every realized row asks for a paint as it scrolls in, so a
         // scroll of a hundred and forty-six rows paid a hundred and forty-six lookups per frame. Measured by QA
@@ -1035,12 +1039,14 @@ public sealed partial class ShellView : UserControl
     private void GroupLine_Loaded(object sender, RoutedEventArgs e)
     {
         if (sender is not StackPanel panel || panel.DataContext is not GroupHeaderVm header) return;
-        header.AddHost(panel);
+        PaintPieces(panel, header.LinePieces, 15, "TextMuted");
     }
 
     private void GroupLine_Unloaded(object sender, RoutedEventArgs e)
     {
-        if (sender is StackPanel panel && panel.DataContext is GroupHeaderVm header) header.RemoveHost(panel);
+        // Nothing to undo: the panels are found from the list on every paint, so a panel that goes away takes its text
+        // with it and no view model is left holding an element nobody can see.
+        _ = sender;
     }
 
     /// <summary>
@@ -3072,6 +3078,31 @@ public sealed partial class ShellView : UserControl
     /// apart: a header view model that outlived its group reads its old rows and looks like bad arithmetic.
     /// </summary>
     /// <summary>
+    /// Draws every realized header's line from that header's own numbers. One instant, one source: the panel on screen is
+    /// repainted from the group it is bound to right now, so the drawn text and the computed text cannot drift apart
+    /// across a reseed, a recycle, or a container that loads after the numbers were computed.
+    /// </summary>
+    private void PaintHeaderLines()
+    {
+        var panels = new List<StackPanel>();
+        CollectHeaderPanels(RowsList, panels);
+        foreach (var panel in panels)
+            if (panel.DataContext is GroupHeaderVm header)
+                PaintPieces(panel, header.LinePieces, 15, "TextMuted");
+
+        static void CollectHeaderPanels(DependencyObject root, List<StackPanel> into)
+        {
+            var count = VisualTreeHelper.GetChildrenCount(root);
+            for (var i = 0; i < count; i++)
+            {
+                var child = VisualTreeHelper.GetChild(root, i);
+                if (child is StackPanel sp && sp.Name == "GroupLine") into.Add(sp);
+                CollectHeaderPanels(child, into);
+            }
+        }
+    }
+
+    /// <summary>
     /// What the header panels are drawing at this instant, read from the elements and not from the numbers.
     ///
     /// Three runs were spent comparing the view model's line with the picture, and the view model was right every time.
@@ -3087,8 +3118,7 @@ public sealed partial class ShellView : UserControl
                 File.AppendAllText(note, "header-now[" + tag + "]: vm='"
                     + System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(header) + "' key='" + header.Group.Key
                     + "' members=" + header.Group.Members.Count
-                    + " painted='" + header.LineText + "' hosts=" + header.HostCount
-                    + " drawn='" + header.DrawnText + "'" + Environment.NewLine);
+                    + " painted='" + header.LineText + "'" + Environment.NewLine);
             var panels = new List<StackPanel>();
             Collect(RowsList, panels);
             foreach (var panel in panels)
@@ -3139,8 +3169,6 @@ public sealed partial class ShellView : UserControl
                     + " headerId=" + System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(header)
                     + " groupId=" + System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(header.Group)
                     + " sameAsList=" + ReferenceEquals(header.Group, _groups.FirstOrDefault(g => ReferenceEquals(g, header))?.Group)
-                    + " hosts=" + header.HostCount
-                    + " drawn='" + header.DrawnText + "'"
                     + Environment.NewLine);
             }
         }

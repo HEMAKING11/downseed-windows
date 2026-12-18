@@ -123,38 +123,6 @@ internal sealed class GroupHeaderVm : INotifyPropertyChanged
         : _text.QueuePieces(Group.Totals);
 
     /// <summary>
-    /// Every panel currently drawing this header's line. A grouped list may hold more than one realized container for
-    /// the same header - an old one on its way out while a new one loads - and a single slot then paints the panel that
-    /// is not the one on screen, which is how a header kept a predecessor's numbers while its own view model computed
-    /// the right ones. The set is painted whole, and a panel leaves it when it unloads.
-    /// </summary>
-    private readonly System.Collections.Generic.List<Microsoft.UI.Xaml.Controls.StackPanel> _hosts = new();
-
-    internal int HostCount { get { _hosts.RemoveAll(h => h.XamlRoot is null); return _hosts.Count; } }
-
-    internal void AddHost(Microsoft.UI.Xaml.Controls.StackPanel panel)
-    {
-        if (!_hosts.Contains(panel)) _hosts.Add(panel);
-        ShellView.PaintPieces(panel, LinePieces, 15, "TextMuted");
-    }
-
-    internal void RemoveHost(Microsoft.UI.Xaml.Controls.StackPanel panel) => _hosts.Remove(panel);
-
-    /// <summary>What the panels are actually drawing, read back from the elements rather than from the numbers.</summary>
-    internal string DrawnText
-    {
-        get
-        {
-            _hosts.RemoveAll(h => h.XamlRoot is null);
-            var parts = new System.Collections.Generic.List<string>();
-            foreach (var host in _hosts)
-                foreach (var child in host.Children)
-                    if (child is Microsoft.UI.Xaml.Controls.TextBlock tb) parts.Add(tb.Text);
-            return string.Join(" | ", parts);
-        }
-    }
-
-    /// <summary>
     /// What the header says in the automation tree: the series and the line under it, joined the way the rest of the
     /// screen joins two facts. The header container had no name of its own, so the tree read the view model's type
     /// name - "Downseed.App.GroupHeaderVm" - which is what a screen reader was being told the group was called.
@@ -188,7 +156,12 @@ internal sealed class GroupHeaderVm : INotifyPropertyChanged
         Refresh();
     }
 
-    public void Refresh()
+    /// <summary>
+    /// Recomputes the numbers. Returns true when they changed, which is the only case in which anything on screen needs
+    /// repainting. The paint itself belongs to the view: this object cannot know which panels are drawing it, and three
+    /// runs were spent painting a panel that was not the one on screen.
+    /// </summary>
+    public bool Refresh()
     {
         var receipt = Receipt;
         var line = receipt ? _text.SeasonReceipt(Group.Count, Group.BytesTotal) : _text.QueueLine(Group.Totals);
@@ -200,19 +173,18 @@ internal sealed class GroupHeaderVm : INotifyPropertyChanged
         // The identity, not only the numbers: a header is reused by key across a rebuild, so the same header can be
         // handed a different group whose first paint happens before its panel exists. Comparing numbers alone then
         // lets the header settle on a line it never actually drew.
-        if (ReferenceEquals(_paintedFor, Group) && line == _line && control == _control && percent == _percent && bar == _bar) return;
+        if (ReferenceEquals(_paintedFor, Group) && line == _line && control == _control && percent == _percent && bar == _bar) return false;
         _paintedFor = Group;
         _line = line;
         _control = control;
         _percent = percent;
         _bar = bar;
-        _hosts.RemoveAll(h => h.XamlRoot is null);
-        foreach (var host in _hosts) ShellView.PaintPieces(host, LinePieces, 15, "TextMuted");
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(LineText)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ControlText)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ProgressPercent)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(BarFraction)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(BarVisibility)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ControlAction)));
+        return true;
     }
 }
