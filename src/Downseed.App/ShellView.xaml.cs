@@ -4609,7 +4609,7 @@ public sealed partial class ShellView : UserControl
             var existing = _engine.Get(plan.ExistingId);
             if (existing is not null && existing.State is DownloadState.Paused or DownloadState.Failed)
             {
-                var early = Press.Decide(existing.Folder, wanted, existing.BytesDone, existing.ReasonCode,
+                var early = Downseed.Core.Press.Decide(existing.Folder, wanted, existing.BytesDone, existing.ReasonCode,
                                          existing.CanResume, existing.CanRetry);
                 Diag.Log("press: preflight kind=" + plan.Kind + " wouldRetarget=" + plan.WouldRetarget
                          + " bytes=" + existing.BytesDone + " code=" + existing.ReasonCode
@@ -4661,8 +4661,8 @@ public sealed partial class ShellView : UserControl
         Diag.Log("press: add route=" + route + " state=" + row.State + " code=" + (row.ReasonCode.Length > 0 ? row.ReasonCode : "none")
                  + " bytes=" + row.BytesDone);
         if (row.State is not (DownloadState.Paused or DownloadState.Failed)) return row;
-        var sameFolder = Press.SameFolder(row.Folder, wanted);
-        var outcome = Press.Decide(row.Folder, wanted, row.BytesDone, row.ReasonCode, row.CanResume, row.CanRetry);
+        var sameFolder = Downseed.Core.Press.SameFolder(row.Folder, wanted);
+        var outcome = Downseed.Core.Press.Decide(row.Folder, wanted, row.BytesDone, row.ReasonCode, row.CanResume, row.CanRetry);
         // The inputs of the decision, so a run can say which route a press took without reading the code.
         Diag.Log("press: dedupe sameFolder=" + sameFolder + " bytes=" + row.BytesDone + " code=" + row.ReasonCode
                  + " canResume=" + row.CanResume + " canRetry=" + row.CanRetry + " -> " + outcome);
