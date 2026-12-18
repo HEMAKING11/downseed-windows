@@ -326,7 +326,9 @@ public class RowSentenceTests
 
     [Fact]
     public void ARunningRowWithNoBytesSaysItIsStarting()
-        => Assert.Equal("قيد البدء", Vm(DownloadState.Running, 0).SentenceText);
+        // The word moved with the catalogue pass of 2026-12-18 (the state words are «مستني، بيبدأ، بيتصل، بينزل...»);
+        // the case still asserts that a running row with nothing on disk says the starting sentence, not the downloading one.
+        => Assert.Equal("بيبدأ", Vm(DownloadState.Running, 0).SentenceText);
 
     [Fact]
     public void ARunningRowWithBytesSaysItIsDownloading()
