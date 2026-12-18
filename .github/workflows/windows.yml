@@ -479,6 +479,53 @@ jobs:
           path: |
             shots/challenge/challenge-notes.txt
 
+  mini:
+    # The panel nobody has ever seen. It is its own window with its own presenter, so the shots job's own stills say
+    # nothing about it; this runs the app's probe and uploads what the panel actually drew, plus whatever notes it wrote.
+    if: ${{ inputs.mode == 'mini' }}
+    runs-on: windows-latest
+    timeout-minutes: 20
+    needs: gates
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Cache NuGet
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Publish app
+        run: dotnet publish src/Downseed.App/Downseed.App.csproj -c Release -r win-x64 -p:Platform=x64 -p:ShotsHarness=true -o publish --nologo
+
+      - name: The mini panel
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:GITHUB_WORKSPACE 'shots\mini'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $env:DOWNSEED_DIAG = $dir
+          $exe = (Resolve-Path publish\Downseed.exe).Path
+          $p = Start-Process -FilePath $exe -ArgumentList @('--mini-probe', $dir, '--lang', 'ar') -PassThru
+          if (-not $p.WaitForExit(180000)) { $p.Kill(); Write-Host 'the mini probe was killed at 180s' }
+          Write-Host ("exit code: {0}" -f $p.ExitCode)
+          Get-ChildItem -Path $dir -File | ForEach-Object { Write-Host ("mini: {0} {1} bytes" -f $_.Name, $_.Length) }
+          $notes = Join-Path $dir 'mini-notes.txt'
+          if (Test-Path $notes) { Get-Content $notes | Write-Host } else { Write-Host 'mini: no notes written' }
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mini-probe
+          path: |
+            shots/mini/*.png
+            shots/mini/*.txt
+            shots/mini/*.log
+
   probes:
     # The three things a screenshot cannot show, in their own job: the shell accepts the tray icon, the app has a
     # notification identity and a toast it will deliver, and a press on that toast resolves to the file and the folder
