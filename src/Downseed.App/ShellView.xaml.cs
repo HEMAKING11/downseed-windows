@@ -2344,7 +2344,7 @@ public sealed partial class ShellView : UserControl
             // Which mirror the walk is on is a diagnostic, not a sentence: it goes to the log. The line beside the
             // button says one human thing and counts the seconds, so a person waiting reads a state rather than a
             // server map.
-            Diag.Log("scan: server " + server.Index + "/" + server.Count + " " + server.Label);
+            Diag.Log("scan: server " + server.Index + "/" + server.Count + " " + Downseed.Engine.WireTrace.HostMark(server.Label));
         });
         _scanProgress = progress;
         // A press that the screen's own navigation interrupts is parked, not finished: the row it made stays on the list
@@ -2944,7 +2944,7 @@ public sealed partial class ShellView : UserControl
             var pre = _engine.FindCompletedByPage(episodeUrl, episodeNumber);
             // No local paths in this log: the repository is public. Sizes and yes/no answers carry the meaning.
             Diag.Log("series: record-before episode=" + episodeNumber + " found=" + (pre is not null) + (pre is null ? "" : " stored=" + pre.Size + " disk=" + DiskLength(pre.Path) + " pathSet=" + (string.IsNullOrEmpty(pre.Path) ? "no" : "yes")));
-            Diag.Log("series: queue url=" + episodeUrl + " season=" + seasonNumber + " episode=" + episodeNumber + " label=" + label + " quality=" + link.Quality + " directHost=" + SafeHost(link.DirectUrl) + " directLen=" + link.DirectUrl.Length + " bytes=" + link.SizeBytes);
+            Diag.Log("series: queue host=" + SafeHost(episodeUrl) + " season=" + seasonNumber + " episode=" + episodeNumber + " label=" + label + " quality=" + link.Quality + " directHost=" + SafeHost(link.DirectUrl) + " directLen=" + link.DirectUrl.Length + " bytes=" + link.SizeBytes);
             // A save-path failure is one episode's problem, not the batch's: an exception out of AddAsync used to
             // escape this loop and abandon every episode after it, with nothing on screen to say so.
             DownloadRow? queued = null;
@@ -3063,9 +3063,19 @@ public sealed partial class ShellView : UserControl
     }
 
     /// <summary>The host alone: a full URL can carry a token in its query string, and this reaches a log.</summary>
-    private static string SafeHost(string url)
+    /// <summary>
+    /// A site's address, as the only form this log may carry: the log is uploaded as a public artifact, so a host goes
+    /// in as its mark (h1, h2) and a path, a query or a token never goes in at all. It used to return `uri.Host` - the
+    /// name itself - which is the same leak as printing the url, one step shorter.
+    /// </summary>
+    private static string SafeHost(string? url)
     {
-        try { return Uri.TryCreate(url, UriKind.Absolute, out var uri) ? uri.Host : "?"; }
+        try
+        {
+            return url is not null && Uri.TryCreate(url, UriKind.Absolute, out var uri)
+                ? Downseed.Engine.WireTrace.HostMark(uri.Host)
+                : "?";
+        }
         catch (Exception) { return "?"; }
     }
 
@@ -3175,7 +3185,7 @@ public sealed partial class ShellView : UserControl
                 // tries is called unreadable.
                 for (var attempt = 1; (!scan.Ok || scan.Result is null) && attempt <= 2; attempt++)
                 {
-                    Diag.Log("series: link scan retry " + attempt + " of 2 url=" + url + " kind=" + scan.Kind);
+                    Diag.Log("series: link scan retry " + attempt + " of 2 host=" + SafeHost(url) + " kind=" + scan.Kind);
                     await Task.Delay(attempt == 1 ? 700 : 1400);
                     scan = await _site.ScanAsync(url);
                 }
@@ -3183,7 +3193,7 @@ public sealed partial class ShellView : UserControl
                 {
                     // A refused or broken scan is a moment, not a fact about the episode: caching the empty
                     // list made one transient failure leave that episode unpickable for the rest of the dialog.
-                    Diag.Log("series: link scan failed url=" + url + " kind=" + scan.Kind + " why=" + scan.Message);
+                    Diag.Log("series: link scan failed host=" + SafeHost(url) + " kind=" + scan.Kind + " why=" + scan.Message);
                     DumpFailurePage(url);
                     return Array.Empty<QualityLink>();
                 }
@@ -4383,7 +4393,7 @@ public sealed partial class ShellView : UserControl
             var png = await PosterLoader.LoadPngAsync(url);
             if (png is null)
             {
-                Diag.Log("poster: loaded=null " + url);
+                Diag.Log("poster: loaded=null host=" + SafeHost(url));
                 CollapsePoster(image);
                 return;
             }
@@ -4403,11 +4413,12 @@ public sealed partial class ShellView : UserControl
                 await bitmap.SetSourceAsync(stream);
             }
             image.Source = bitmap;
-            Diag.Log("poster: loaded=ok " + url);
+            Diag.Log("poster: loaded=ok host=" + SafeHost(url));
         }
         catch (Exception ex)
         {
-            Diag.Log("poster: bitmap failed " + ex.GetType().Name + " " + ex.Message + " " + url);
+            // The message is not printed: it can carry the address the load failed on.
+        Diag.Log("poster: bitmap failed " + ex.GetType().Name + " host=" + SafeHost(url));
             CollapsePoster(image);
         }
     }
@@ -6101,7 +6112,7 @@ public sealed partial class ShellView : UserControl
     /// <summary>The whole real chain on a runner: page in, quality out, a download started and watched, then stopped.</summary>
     private async Task ChainAsync(string url)
     {
-        Diag.Log("chain: scanning " + url);
+        Diag.Log("chain: scanning host=" + SafeHost(url));
         var outcome = await _site.ScanAsync(url);
         Diag.Log("chain: ok=" + outcome.Ok + " kind=" + outcome.Kind + " message=" + outcome.Message);
         if (!outcome.Ok || outcome.Result is null)
@@ -6115,7 +6126,7 @@ public sealed partial class ShellView : UserControl
         Diag.Log("chain: title=" + result.Title);
         Diag.Log("chain: poster=" + result.Poster);
         Diag.Log("chain: qualities=" + string.Join(", ", result.Links.Select(l => l.Quality + " " + l.SizeText)));
-        foreach (var link in result.Links.Take(3)) Diag.Log("chain: link " + link.Quality + " -> " + link.DirectUrl);
+        foreach (var link in result.Links.Take(3)) Diag.Log("chain: link " + link.Quality + " -> host=" + SafeHost(link.DirectUrl));
         if (result.Unresolved.Count > 0) Diag.Log("chain: unresolved " + string.Join("; ", result.Unresolved.Take(3)));
 
         var first = result.Links[0];
@@ -7408,7 +7419,7 @@ public sealed partial class ShellView : UserControl
             Diag.Log("shots: episode " + proofEpisode.Number + " ok=" + episodeScan.Ok + " qualities=" + (episodeScan.Result?.Links.Count ?? 0)
                 + " season=" + proofSeason + " episode=" + proofEpisode.Number
                 + " label=" + (proofSeason > 0 && proofEpisode.Number > 0 ? "S" + proofSeason.ToString("00") + "E" + proofEpisode.Number.ToString("00") : "")
-                + " page=" + (episodeScan.Result?.PageUrl ?? ""));
+                + " page host=" + SafeHost(episodeScan.Result?.PageUrl));
         }
 
         // A real failure, so the frame proves the whole path: a page the site does not have.
@@ -8099,7 +8110,7 @@ public sealed partial class ShellView : UserControl
         Root.HorizontalAlignment = HorizontalAlignment.Stretch;
         Root.VerticalAlignment = VerticalAlignment.Stretch;
         ShowPage("downloads");
-        Diag.Log("one: start url=" + App.FilmOneUrl);
+        Diag.Log("one: start host=" + SafeHost(App.FilmOneUrl));
 
         if (App.Direct)
         {
@@ -8680,18 +8691,18 @@ public sealed partial class ShellView : UserControl
     /// </summary>
     private async Task ProbeAsync(string url)
     {
-        Diag.Log("probe: url=" + url);
+        Diag.Log("probe: host=" + SafeHost(url));
         var series = await _series.ScanSeriesAsync(url);
         var result = series.Result;
         Diag.Log("probe: series ok=" + series.Ok + " kind=" + series.Kind + " why=" + series.Message);
         if (result is not null)
         {
-            Diag.Log("probe: page=" + result.PageTitle + " seriesUrl=" + result.SeriesUrl + " seasons=" + result.Seasons.Count
+            Diag.Log("probe: page=" + result.PageTitle + " series host=" + SafeHost(result.SeriesUrl) + " seasons=" + result.Seasons.Count
                      + " source=" + result.SeasonSource + " episodes=" + result.Episodes.Count + " active=" + result.ActiveEpisodeUrl.Length);
             foreach (var season in result.Seasons.Take(8))
-                Diag.Log("probe: season name='" + season.Name + "' number=" + season.Number + " index=" + season.Index + " selected=" + season.Selected + " url=" + season.Url);
+                Diag.Log("probe: season name='" + season.Name + "' number=" + season.Number + " index=" + season.Index + " selected=" + season.Selected + " host=" + SafeHost(season.Url));
             foreach (var episode in result.Episodes.Take(5))
-                Diag.Log("probe: episode number=" + episode.Number + " numbered=" + episode.Numbered + " title='" + episode.Title + "' url=" + episode.Url);
+                Diag.Log("probe: episode number=" + episode.Number + " numbered=" + episode.Numbered + " title='" + episode.Title + "' host=" + SafeHost(episode.Url));
             if (result.Episodes.Count > 0)
             {
                 var scan = await _site.ScanAsync(result.Episodes[0].Url);
