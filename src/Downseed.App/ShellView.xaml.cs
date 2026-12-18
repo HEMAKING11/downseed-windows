@@ -6139,9 +6139,9 @@ public sealed partial class ShellView : UserControl
             SizeKnown = true,
             Progress = 1,
             StatusKey = "done",
-            StatusLine = "اكتمل التحميل",
+            StatusLine = "",
             ReasonCode = "file_gone",
-            ReasonArabic = "الملف نفسه مش موجود على الجهاز",
+            ReasonArabic = Arabic.Sentence("file_gone"),
             Folder = _settings.Folder,
             PageUrl = result.PageUrl,
             PosterUrl = result.Poster,
@@ -6320,15 +6320,10 @@ public sealed partial class ShellView : UserControl
                     DownloadState.Failed => "failed",
                     _ => "done",
                 },
-                StatusLine = state switch
-                {
-                    DownloadState.Running => "جارٍ التحميل",
-                    DownloadState.Queued => "في الانتظار",
-                    DownloadState.Paused => "متوقف مؤقتًا",
-                    DownloadState.Verifying => "جارٍ التحقق من الملف",
-                    DownloadState.Failed => "فشل التحميل",
-                    _ => "اكتمل التحميل",
-                },
+                // No words of its own. The row falls back to the catalogue's status word when this is empty, and a
+                // harness that writes its own Arabic is a harness whose still shows a screen the product never has:
+                // this block still said «جارٍ التحميل» and «اكتمل التحميل» two passes after the row stopped saying them.
+                StatusLine = "",
                 ReasonArabic = state == DownloadState.Failed ? "الموقع بعت صفحة ويب بدل الملف؛ اللي نزل محفوظ في التحميلات" : "",
                 ReasonCode = state == DownloadState.Failed ? "not_a_file" : "",
                 CanPause = state == DownloadState.Running,
@@ -8464,12 +8459,12 @@ public sealed partial class ShellView : UserControl
     private void SeedFilmRows()
     {
         var folder = _settings.Folder;
-        DownloadRow Make(string id, string title, string quality, DownloadState state, long total, long done, string key, string line, string reason = "", string reasonCode = "")
+        DownloadRow Make(string id, string title, string quality, DownloadState state, long total, long done, string key, string reason = "", string reasonCode = "")
             => new()
             {
                 Id = id, Title = title, Quality = quality, State = state, TotalBytes = total, BytesDone = done, SizeKnown = total > 0,
                 Episode = title.StartsWith("مسلسل") ? 7 : 0,
-                Progress = total > 0 ? (double)done / total : double.NaN, StatusKey = key, StatusLine = line,
+                Progress = total > 0 ? (double)done / total : double.NaN, StatusKey = key, StatusLine = "",
                 ReasonArabic = reason, ReasonCode = reasonCode,
                 CanPause = false, CanResume = state == DownloadState.Failed, CanRetry = state == DownloadState.Failed,
                 CanCancel = state is not (DownloadState.Done or DownloadState.Canceled),
@@ -8477,10 +8472,9 @@ public sealed partial class ShellView : UserControl
             };
 
         _rows.Add(new DownloadRowVm(Make("f1", "مسلسل The Reckoning", "480p", DownloadState.Failed,
-            524_288_000, 209_715_200, "failed", "فشل التحميل",
-            "السيرفر بعت صفحة ويب بدل الملف", "not_a_file") with { ManualUrl = "https://gate.example/landing/7" }, _text));
+            524_288_000, 209_715_200, "failed", Arabic.Sentence("not_a_file"), "not_a_file") with { ManualUrl = "https://gate.example/landing/7" }, _text));
         _rows.Add(new DownloadRowVm(Make("f2", "مسلسل Good Daughter", "720p", DownloadState.Queued,
-            734_003_200, 0, "queued", "في الانتظار"), _text));
+            734_003_200, 0, "queued"), _text));
         RefreshEmptyState();
         UpdateSidebarStats();
     }
@@ -8496,7 +8490,7 @@ public sealed partial class ShellView : UserControl
             BytesDone = vm.Row.TotalBytes,
             Progress = 1,
             StatusKey = "done",
-            StatusLine = "اكتمل التحميل",
+            StatusLine = "",
             BytesPerSecond = 0,
             TimeRemaining = null,
             CanCancel = false,
@@ -8964,14 +8958,14 @@ public sealed partial class ShellView : UserControl
     {
         var folder = _settings.Folder;
         var now = DateTimeOffset.Now;
-        DownloadRow Row(string id, string title, string quality, DownloadState state, long total, long done, double speed, string key, string line, string reason = "", string reasonCode = "", string groupKey = "")
+        DownloadRow Row(string id, string title, string quality, DownloadState state, long total, long done, double speed, string key, string reason = "", string reasonCode = "", string groupKey = "")
             => new()
             {
                 Id = id, Title = title, Quality = quality, State = state, TotalBytes = total, BytesDone = done, SizeKnown = total > 0,
                 GroupKey = groupKey,
                 Episode = title.StartsWith("مسلسل") ? 7 : 0,
                 BytesPerSecond = speed, TimeRemaining = speed > 1 ? TimeSpan.FromSeconds((total - done) / speed) : null,
-                Progress = total > 0 ? (double)done / total : double.NaN, StatusKey = key, StatusLine = line,
+                Progress = total > 0 ? (double)done / total : double.NaN, StatusKey = key, StatusLine = "",
                 ReasonArabic = reason, ReasonCode = reasonCode,
                 CanPause = state is DownloadState.Running or DownloadState.Retrying,
                 CanResume = state is DownloadState.Paused or DownloadState.Failed,
@@ -8981,35 +8975,39 @@ public sealed partial class ShellView : UserControl
                 CompletedAt = state == DownloadState.Done ? now.AddMinutes(-8) : null,
             };
 
-        DownloadRow P(string id, string title, string quality, DownloadState state, long total, long done, double speed, string key, string line, string poster, string reason = "", string reasonCode = "", string groupKey = "")
+        DownloadRow P(string id, string title, string quality, DownloadState state, long total, long done, double speed, string key, string poster, string reason = "", string reasonCode = "", string groupKey = "")
         {
-            var row = Row(id, title, quality, state, total, done, speed, key, line, reason, reasonCode, groupKey);
+            var row = Row(id, title, quality, state, total, done, speed, key, reason, reasonCode, groupKey);
             return row with { PosterUrl = poster };
         }
 
         const string poster = "https://m.myseed.tv/wp-content/uploads/2026/11/wXTaGcqX3jvdXSKCJAkl5jZyrKp-scaled-622x350.webp";
 
-        _rows.Add(new DownloadRowVm(P("s1", "فيلم Clayface 2026 مترجم", "1080p", DownloadState.Running, 2_254_857_830, 1_395_586_611, 12_600_000, "downloading", "جارٍ التحميل", poster), _text));
+        _rows.Add(new DownloadRowVm(P("s1", "فيلم Clayface 2026 مترجم", "1080p", DownloadState.Running, 2_254_857_830, 1_395_586_611, 12_600_000, "downloading", poster), _text));
         // Two episodes of one series and a third behind them, so the still shows a group with several members and a
         // film beside it: the grouping cannot be judged from a screen where every row happens to be its own group.
-        _rows.Add(new DownloadRowVm(P("s2", "مسلسل Good Daughter", "720p", DownloadState.Queued, 734_003_200, 0, 0, "queued", "في الانتظار", "", "", "", "مسلسل Good Daughter"), _text));
+        _rows.Add(new DownloadRowVm(P("s2", "مسلسل Good Daughter", "720p", DownloadState.Queued, 734_003_200, 0, 0, "queued", "", "", "", "مسلسل Good Daughter"), _text));
         // Stopped by the person, with the code that says so: without it the row reads as a stop nobody asked for and
         // the numbers stay a position instead of counting down what is left.
-        _rows.Add(new DownloadRowVm(P("s3", "مسلسل Good Daughter", "720p", DownloadState.Paused, 741_294_080, 128_849_018, 0, "paused", "متوقف بأمرك", "", "متوقف بأمرك", "user_pause", "مسلسل Good Daughter"), _text));
-        _rows.Add(new DownloadRowVm(P("s8", "مسلسل Good Daughter", "720p", DownloadState.Done, 705_691_648, 705_691_648, 0, "done", "اكتمل التحميل", "", "", "", "مسلسل Good Daughter"), _text));
-        _rows.Add(new DownloadRowVm(P("s4", "فيلم 6 ساعات 2026 مترجم", "1080p", DownloadState.Verifying, 3_221_225_472, 3_221_225_472, 0, "verifying", "جارٍ التحقق من الملف", poster), _text));
-        _rows.Add(new DownloadRowVm(P("s5", "مسلسل The Reckoning", "480p", DownloadState.Failed, 524_288_000, 209_715_200, 0, "failed", "فشل التحميل", "",
-            "السيرفر بعت صفحة ويب بدل الملف", "not_a_file") with { ManualUrl = "https://gate.example/landing/7" }, _text));
-        _rows.Add(new DownloadRowVm(P("s6", "فيلم The Social Reckoning 2026 مترجم", "2160p", DownloadState.Done, 6_871_947_674, 6_871_947_674, 0, "done", "اكتمل التحميل", ""), _text));
+        _rows.Add(new DownloadRowVm(P("s3", "مسلسل Good Daughter", "720p", DownloadState.Paused, 741_294_080, 128_849_018, 0, "paused", "", Arabic.Sentence("user_pause"), "user_pause", "مسلسل Good Daughter"), _text));
+        _rows.Add(new DownloadRowVm(P("s8", "مسلسل Good Daughter", "720p", DownloadState.Done, 705_691_648, 705_691_648, 0, "done", "", "", "", "مسلسل Good Daughter"), _text));
+        _rows.Add(new DownloadRowVm(P("s4", "فيلم 6 ساعات 2026 مترجم", "1080p", DownloadState.Verifying, 3_221_225_472, 3_221_225_472, 0, "verifying", poster), _text));
+        _rows.Add(new DownloadRowVm(P("s5", "مسلسل The Reckoning", "480p", DownloadState.Failed, 524_288_000, 209_715_200, 0, "failed", "",
+            Arabic.Sentence("not_a_file"), "not_a_file") with { ManualUrl = "https://gate.example/landing/7" }, _text));
+        // The widest status word the catalogue has, seeded on purpose: «بيحاول تاني» is the only state that takes two
+        // words, and the status column has to hold it without pushing the name or the numbers. The word itself comes
+        // from the catalogue, never from here - a harness that invents its own Arabic shows a screen the product does
+        // not have, and the still is then evidence of nothing.
+        _rows.Add(new DownloadRowVm(P("s6", "فيلم The Social Reckoning 2026 مترجم", "2160p", DownloadState.Retrying, 6_871_947_674, 1_400_000_000, 0, "retrying", ""), _text));
         // The longest instruction the catalogue has, seeded on purpose. Every other seeded row's sentence fits on one
         // line at 1366 and at 1024, which is why a fixed 45 with an 18px sentence band was never caught by a still: the
         // rows that lose their second line are the ones that say what to do next, and those only appear on a real
         // failure. This row is the repro, and the measurement beside its still is what says whether it needs two lines.
-        _rows.Add(new DownloadRowVm(P("s9", "فيلم 6 ساعات 2026 مترجم", "1080p", DownloadState.Failed, 3_221_225_472, 805_306_368, 0, "failed", "فشل التحميل", "",
+        _rows.Add(new DownloadRowVm(P("s9", "فيلم 6 ساعات 2026 مترجم", "1080p", DownloadState.Failed, 3_221_225_472, 805_306_368, 0, "failed", "",
             _text["space.low"].Replace("{0}", Fmt.Size(1_073_741_824, _text.Language)).Replace("{1}", Fmt.Size(3_221_225_472, _text.Language)),
             "space_low"), _text));
-        _rows.Add(new DownloadRowVm(P("s7", "مسلسل Clayface", "720p", DownloadState.Done, 812_646_400, 812_646_400, 0, "done", "اكتمل التحميل", "",
-            "الملف نفسه مش موجود على الجهاز", "file_gone"), _text));
+        _rows.Add(new DownloadRowVm(P("s7", "مسلسل Clayface", "720p", DownloadState.Done, 812_646_400, 812_646_400, 0, "done", "",
+            Arabic.Sentence("file_gone"), "file_gone"), _text));
 
         RefreshEmptyState();
     }
@@ -9023,7 +9021,7 @@ public sealed partial class ShellView : UserControl
         {
             Id = "a1b2c3d4", Title = "فيلم Clayface 2026 مترجم", Quality = "1080p", State = DownloadState.Running,
             TotalBytes = 2_254_857_830, BytesDone = 1_395_586_611, SizeKnown = true, BytesPerSecond = 12_600_000,
-            TimeRemaining = TimeSpan.FromSeconds(68), Progress = 0.619, StatusLine = "بيتحمّل", StatusKey = "downloading",
+            TimeRemaining = TimeSpan.FromSeconds(68), Progress = 0.619, StatusLine = "", StatusKey = "downloading",
             CanPause = true, CanCancel = true, Folder = folder, FinalPath = Path.Combine(folder, "فيلم Clayface 2026 مترجم.mp4"),
             Attempt = 1, MaxAttempts = 5,
         }, _text));
@@ -9032,7 +9030,7 @@ public sealed partial class ShellView : UserControl
         {
             Id = "e5f6a7b8", Title = "مسلسل Good Daughter", Quality = "720p", State = DownloadState.Paused,
             TotalBytes = 734_003_200, BytesDone = 128_849_018, SizeKnown = true, BytesPerSecond = 0,
-            TimeRemaining = null, Progress = 0.1755, StatusLine = "متوقف", StatusKey = "paused",
+            TimeRemaining = null, Progress = 0.1755, StatusLine = "", StatusKey = "paused",
             CanResume = true, CanCancel = true, Folder = folder, FinalPath = Path.Combine(folder, "Good Daughter S01E04.mp4"),
             EpisodeLabel = "S01E04", GroupKey = "good-daughter", Attempt = 1, MaxAttempts = 5,
         }, _text));
@@ -9041,7 +9039,7 @@ public sealed partial class ShellView : UserControl
         {
             Id = "c9d0e1f2", Title = "فيلم The Social Reckoning 2026 مترجم", Quality = "2160p", State = DownloadState.Done,
             TotalBytes = 6_871_947_674, BytesDone = 6_871_947_674, SizeKnown = true, BytesPerSecond = 0,
-            TimeRemaining = null, Progress = 1, StatusLine = "اكتمل التحميل", StatusKey = "done",
+            TimeRemaining = null, Progress = 1, StatusLine = "", StatusKey = "done",
             Folder = folder, FinalPath = Path.Combine(folder, "The Social Reckoning 2026.mp4"), Attempt = 1, MaxAttempts = 5,
             CompletedAt = now.AddMinutes(-12),
         }, _text));
