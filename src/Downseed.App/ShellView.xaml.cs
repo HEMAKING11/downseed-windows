@@ -3103,6 +3103,48 @@ public sealed partial class ShellView : UserControl
     }
 
     /// <summary>
+    /// The band between the group header's bottom edge and the first row's top, in the coordinates of the list. A sticky
+    /// header covers the rows that slide under it only as far as its own box reaches; anything the header does not paint
+    /// there is a row showing through, which is what the frame of 2026-12-18 showed as a sliver of letters.
+    /// </summary>
+    private void HeaderBandNote(string dir, string tag)
+    {
+        try
+        {
+            var note = Path.Combine(dir, "shots-notes.txt");
+            ListViewHeaderItem? headerItem = null;
+            ListViewItem? firstRow = null;
+            foreach (var item in WalkTree(RowsList))
+            {
+                if (item is ListViewHeaderItem h && headerItem is null) headerItem = h;
+                if (item is ListViewItem r && firstRow is null) firstRow = r;
+                if (headerItem is not null && firstRow is not null) break;
+            }
+            if (headerItem is null || firstRow is null)
+            {
+                File.AppendAllText(note, "header-band[" + tag + "]: header or row not realized" + Environment.NewLine);
+                return;
+            }
+            var hb = headerItem.TransformToVisual(RowsList).TransformBounds(
+                new Windows.Foundation.Rect(0, 0, headerItem.ActualWidth, headerItem.ActualHeight));
+            var rb = firstRow.TransformToVisual(RowsList).TransformBounds(
+                new Windows.Foundation.Rect(0, 0, firstRow.ActualWidth, firstRow.ActualHeight));
+            var paint = headerItem.Background is null ? "none" : "set";
+            var rootPaint = headerItem.ContentTemplateRoot switch
+            {
+                Microsoft.UI.Xaml.Controls.Panel p => p.Background is null ? "none" : "set",
+                Microsoft.UI.Xaml.Controls.Control c => c.Background is null ? "none" : "set",
+                _ => "none",
+            };
+            File.AppendAllText(note, "header-band[" + tag + "]: headerTop=" + Math.Round(hb.Y) + " headerBottom=" + Math.Round(hb.Y + hb.Height)
+                + " headerH=" + Math.Round(hb.Height) + " firstRowTop=" + Math.Round(rb.Y)
+                + " gap=" + Math.Round(rb.Y - (hb.Y + hb.Height))
+                + " headerPaint=" + paint + " rootPaint=" + rootPaint + Environment.NewLine);
+        }
+        catch (Exception ex) { Diag.Log("shots: header band note failed " + ex.GetType().Name); }
+    }
+
+    /// <summary>
     /// What the header panels are drawing at this instant, read from the elements and not from the numbers.
     ///
     /// Three runs were spent comparing the view model's line with the picture, and the view model was right every time.
@@ -6763,6 +6805,7 @@ public sealed partial class ShellView : UserControl
             PaintRowWords();
             await Task.Delay(1200);
             HeaderDump(dir, "01f");
+            HeaderBandNote(dir, "01f");
             await CaptureAsync(Path.Combine(dir, "01f-group-running.png"));
             // The same screen a breath later with the header forced to repaint. It exists to separate two things the
             // frame alone cannot: a header whose numbers are wrong, and a header that was never asked to draw them.

@@ -334,6 +334,10 @@
                       <Setter Property="Padding" Value="0" />
                       <Setter Property="Margin" Value="0" />
                       <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                      <!-- The header is sticky: the rows of its group scroll underneath it. It was transparent, so the
+                           tops of a row's letters showed in the gap between the header's last line and the first row -
+                           a clipped sliver on the frame of 2026-12-18 at 1366. The header owns its band and paints it. -->
+                      <Setter Property="Background" Value="{StaticResource AppBackground}" />
                     </Style>
                   </GroupStyle.ContainerStyle>
                   <GroupStyle.HeaderTemplate>
@@ -343,7 +347,11 @@
                       <!-- 8 + 24 + 20 + 4 = 56, the header's own number (standards 23.6 / LAY-12). It had no
                              height of its own before: it was a 15/20 name, a 16px count line and a 6px bar at the foot, which
                              measured 52 and drew a band between the header and the row under it. -->
-                        <StackPanel Margin="0,8,0,4" Spacing="0" Visibility="{Binding HeaderVisibility}"
+                        <!-- Padding, not Margin: a margin is outside the element's own box and its background does not
+                             paint there, so a row sliding under the sticky header showed its letter tops through the 4px
+                             the margin left uncovered. The band the header owns is painted by the header. -->
+                        <StackPanel Padding="0,8,0,4" Spacing="0" Visibility="{Binding HeaderVisibility}"
+                                  Background="{StaticResource AppBackground}"
                                   Loaded="GroupHeader_Loaded"
                                   AutomationProperties.Name="{Binding AccessibleName}">
                         <!-- Two rows, not three columns: the title and its control share the first, and the line of
