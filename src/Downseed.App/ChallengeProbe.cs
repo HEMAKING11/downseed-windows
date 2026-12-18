@@ -89,7 +89,7 @@ internal static class ChallengeProbe
             }
             catch (Exception ex)
             {
-                Note("cookie read failed at " + clock.ElapsedMilliseconds + "ms: " + ex.GetType().Name);
+                Note("cookie read failed at " + clock.ElapsedMilliseconds + "ms: " + ex);
                 break;
             }
         }

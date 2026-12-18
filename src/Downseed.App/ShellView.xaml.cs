@@ -762,13 +762,33 @@ public sealed partial class ShellView : UserControl
     private static string Ruler(Windows.Foundation.Rect r)
         => "x" + Math.Round(r.X) + ".." + Math.Round(r.X + r.Width) + " y" + Math.Round(r.Y) + ".." + Math.Round(r.Y + r.Height);
 
+    /// <summary>
+    /// A press that awaits, and is allowed to fail. Eleven of these handlers were async void with no catch: the
+    /// exception left the handler, App.UnhandledException marked it handled and wrote it to the log, and the person was
+    /// left with a press that did nothing and said nothing. The catch lives here once, so a handler that goes through it
+    /// cannot forget it, and the log line names the press rather than only the exception - with its stack, which is the
+    /// part a crash hunt needs.
+    /// </summary>
+    private async void Press(string action, Func<Task> work)
+    {
+        try
+        {
+            await work();
+        }
+        catch (Exception error)
+        {
+            Diag.Fail("press: " + action + " threw", error);
+            try { SayLine(_text["press.failed"]); } catch { /* a sentence that fails must not throw again */ }
+        }
+    }
+
     /// <summary>Folds a group's rows away, or brings them back. The header keeps its numbers either way.</summary>
     private void GroupCollapse_Click(object sender, RoutedEventArgs e)
     {
         if (sender is FrameworkElement element && element.DataContext is GroupHeaderVm header) header.ToggleCollapse();
     }
 
-    private async void GroupControl_Click(object sender, RoutedEventArgs e)
+    private void GroupControl_Click(object sender, RoutedEventArgs e) => Press("group-control", async () =>
     {
         if (sender is not FrameworkElement element || element.DataContext is not GroupHeaderVm header) return;
         if (header.ControlAction == "open")
@@ -798,7 +818,7 @@ public sealed partial class ShellView : UserControl
             ReportBulk(resumed, "bulk.resumed", "bulk.resumedSkipped");
         }
         RebuildGroups();
-    }
+    });
 
     private void PaintRowWords()
     {
@@ -4009,14 +4029,14 @@ public sealed partial class ShellView : UserControl
     /// <summary>Filling the list is not a choice: only a selection the person made starts a download.</summary>
     private bool _fillingQualities;
 
-    private async void QualityBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void QualityBox_SelectionChanged(object sender, SelectionChangedEventArgs e) => Press("quality-pick", async () =>
     {
         if (_fillingQualities) return;
         if (_pendingScan is not { } result) return;
         if (QualityBox.SelectedIndex < 0 || QualityBox.SelectedIndex >= result.Links.Count) return;
         var link = result.Links[QualityBox.SelectedIndex];
         await StartQualityAsync(result, link);
-    }
+    });
 
     /// <summary>The line is only in the way when there is a list and nothing is being typed into it.</summary>
     private void UpdateLinkBarVisibility()
@@ -5009,22 +5029,22 @@ public sealed partial class ShellView : UserControl
     /// <summary>Resume everything, from the tray: the same press the command row makes.</summary>
     public void ResumeEverything() => BulkResumeAll_Click(this, new RoutedEventArgs());
 
-    private async void BulkPauseAll_Click(object sender, RoutedEventArgs e)
+    private void BulkPauseAll_Click(object sender, RoutedEventArgs e) => Press("bulk-pause", async () =>
     {
         // A row whose server cannot resume is left running, and the line names it: a pause that silently threw a
         // transfer's progress away is worse than one that left the row alone and said so.
         var result = await _engine.PauseAllAsync();
         Diag.Log("bulk: pause affected=" + result.Affected + " skipped=" + result.Skipped);
         ReportBulk(result, "bulk.paused", "bulk.pausedSkipped");
-    }
+    });
 
-    private async void BulkResumeAll_Click(object sender, RoutedEventArgs e)
+    private void BulkResumeAll_Click(object sender, RoutedEventArgs e) => Press("bulk-resume", async () =>
     {
         // A row parked on a clock keeps its place and is not dragged forward: it is already on its way back.
         var result = await _engine.ResumeAllAsync();
         Diag.Log("bulk: resume affected=" + result.Affected + " skipped=" + result.Skipped);
         ReportBulk(result, "bulk.resumed", "bulk.resumedSkipped");
-    }
+    });
 
     private async void BulkClearFinished_Click(object sender, RoutedEventArgs e)
     {
@@ -5043,13 +5063,13 @@ public sealed partial class ShellView : UserControl
         ShowUndoClear(result.Affected > 0);
     }
 
-    private async void UndoClearButton_Click(object sender, RoutedEventArgs e)
+    private void UndoClearButton_Click(object sender, RoutedEventArgs e) => Press("bulk-undo-clear", async () =>
     {
         var result = await _engine.UndoClearFinishedAsync();
         Diag.Log("bulk: undo-clear affected=" + result.Affected);
         SayLine(result.Affected > 0 ? string.Format(_text["bulk.undone"], result.Affected) : _text["bulk.nothing"]);
         ShowUndoClear(false);
-    }
+    });
 
     /// <summary>
     /// Shows or hides the undo press beside the batch line, and takes it away after a while: an undo that stays on
@@ -5194,7 +5214,7 @@ public sealed partial class ShellView : UserControl
 
     // ---- settings -----------------------------------------------------------------------------------
 
-    private async void FolderButton_Click(object sender, RoutedEventArgs e)
+    private void FolderButton_Click(object sender, RoutedEventArgs e) => Press("folder-picker", async () =>
     {
         var picker = new FolderPicker();
         picker.FileTypeFilter.Add("*");
@@ -5202,7 +5222,7 @@ public sealed partial class ShellView : UserControl
         var folder = await picker.PickSingleFolderAsync();
         if (folder is null) return;
         ApplyPickedFolder(folder.Path);
-    }
+    });
 
     /// <summary>One place a chosen folder becomes the folder, whether a person picked it or a test drove the dialog.</summary>
     private void ApplyPickedFolder(string path)

@@ -84,6 +84,14 @@ internal static class Diag
         }
     }
 
+    /// <summary>
+    /// A caught exception, with its stack. Every catch in the window logs the type name - "cookie read failed
+    /// NullReferenceException" - and the type name is exactly the part that does not say where it happened. A crash
+    /// hunt reading these files cannot tell one null dereference from another without the frames, and the runner's
+    /// artifact is the only place those frames are ever seen.
+    /// </summary>
+    public static void Fail(string where, Exception error) => Log(where + " " + error);
+
     private static void Rotate()
     {
         try

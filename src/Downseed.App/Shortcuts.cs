@@ -21,15 +21,11 @@ namespace Downseed.App;
 /// </summary>
 public sealed partial class ShellView
 {
-    private async void RowDeleteAccelerator_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
-    {
-        args.Handled = await HandleShortcut("row-delete");
-    }
+    private void RowDeleteAccelerator_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+        => Press("shortcut-row-delete", async () => { args.Handled = await HandleShortcut("row-delete"); });
 
-    private async void BrowseBackAccelerator_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
-    {
-        args.Handled = await HandleShortcut("browse-back");
-    }
+    private void BrowseBackAccelerator_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+        => Press("shortcut-browse-back", async () => { args.Handled = await HandleShortcut("browse-back"); });
 
     /// <summary>
     /// One place a shortcut becomes an action. False means "not mine": the caller leaves the key to whatever has the
@@ -86,6 +82,12 @@ public sealed partial class ShellView
     private DownloadRowVm? SelectedRow() => RowsList.SelectedItem as DownloadRowVm;
 
     /// <summary>True when the keyboard belongs to a text field right now.</summary>
-    private bool KeyboardIsTyping() =>
-        FocusManager.GetFocusedElement(Root.XamlRoot) is TextBox or PasswordBox or RichEditBox;
+    private bool KeyboardIsTyping()
+    {
+        // The root has no XamlRoot before the tree is loaded, and again while the window is going away. Asking the
+        // focus manager for one throws there, inside a key handler - which is an async void, so it was swallowed.
+        if (Root.XamlRoot is not { } root) return false;
+        try { return FocusManager.GetFocusedElement(root) is TextBox or PasswordBox or RichEditBox; }
+        catch (Exception) { return false; }
+    }
 }

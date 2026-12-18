@@ -557,6 +557,8 @@ public sealed partial class Text
         "common.close" => "إغلاق",
         "common.yes" => "امسح",
         "common.no" => "سيبهم",
+        // A press that threw: the catch says this instead of leaving the press with no answer at all.
+        "press.failed" => "الحاجة دي مامشيتش. جرّب تاني.",
         "list.separator" => "، ",
         "a11y.lang.ar" => "العربية",
         "a11y.lang.en" => "English",
@@ -1095,6 +1097,7 @@ public sealed partial class Text
         "common.close" => "Close",
         "common.yes" => "Delete",
         "common.no" => "Keep them",
+        "press.failed" => "That did not go through. Try again.",
         "list.separator" => ", ",
         "a11y.lang.ar" => "العربية",
         "reason.user_pause" => "Paused by you.",
