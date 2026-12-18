@@ -20,7 +20,10 @@ DOMAIN = re.compile(r'\b(?!127\.0\.0\.1\b)[a-z0-9][a-z0-9-]{0,62}\.(?:com|net|or
 URL = re.compile(r'https?://([^/\s"]+)', re.I)
 # A digits-only value is a layout width, not a host: the chips line prints `host=1098` for the strip's own
 # width, and a network host always carries a letter. This check failed a green run on exactly that.
-MARK = re.compile(r'^(?:h\d+|none|""|\(none\)|\d+)?$')
+# A mark is h1, h2; `?` is the shell's word for an address it could not read, and `-` is an empty field. None of them
+# is a name. The check failed a valid run on 715 lines of `host=?` - a gate that rejects a good file teaches everyone
+# to skip the gate.
+MARK = re.compile(r'^(?:h\d+|none|\?|-|""|\(none\)|\d+)?$')
 LOCAL = {'127.0.0.1', 'localhost', '::1'}
 
 
