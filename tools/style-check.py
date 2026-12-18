@@ -1,8 +1,13 @@
 #!/usr/bin/env python3
-"""The ten mechanical checks in docs/STYLE.md section 11, run over the source and the rendered screens.
+"""The mechanical checks in the UX standard, run over the source and the rendered screens.
 
-A build that fails any of them is not done. Checks 1-6, 8 and 10 read the source; 7 and 9 read the
-pixels of the stills, so they need --stills and are skipped (loudly) without it.
+A build that fails any of them is not done. The source checks read the XAML and the code; the two pixel checks need
+--stills and are skipped (loudly) without it.
+
+The four scales below are the standard's, not this file's opinion. They used to permit exactly the values the standard
+bans - 16px type, 6px spacing, 6px radii, 15 and 17px glyphs - so the gate passed the defects it existed to catch and
+the tree looked measured when it was not. Widening one of these to make a build green is the same defect again: fix the
+call site, or bring the exact line and the reason to the person who owns the standard.
 """
 import argparse
 import os
@@ -13,12 +18,13 @@ from gate_paths import CATALOGUE
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 XAML = os.path.join(ROOT, "src", "Downseed.App")
-SIZES = {24, 20, 17, 16, 15}
-# The spacing scale the design system approves. 6 joined it with the two-line row: 18 + 2 + 16 of text inside a 48px
-# row is 6 above and 6 below, and a 4 would have made the row 44.
-SPACING = {0, 2, 4, 6, 8, 12, 16, 24, 32}
-RADII = {0, 2, 4, 6, 8}
-GLYPH_SIZES = {15, 16, 17, 20}
+# Type: 15, 17, 20, 24. Spacing: 2, 4, 8, 12, 16, 24, 32. Radii: 2, 4, 8, 12. Glyphs: 14, 16, 20.
+# 16px type, 6px spacing, 6px radii and 15/17px glyphs are the values the standard bans, and they were all permitted
+# here until 18 Dec. Zero stays in each set because "no radius" and "no spacing" are the absence of a step, not a step.
+SIZES = {24, 20, 17, 15}
+SPACING = {0, 2, 4, 8, 12, 16, 24, 32}
+RADII = {0, 2, 4, 8, 12}
+GLYPH_SIZES = {14, 16, 20}
 ACCENT = re.compile(r'(Background|Foreground|Fill)="\{StaticResource Accent\}"')
 COLOR = re.compile(r'#[0-9A-Fa-f]{6}\b')
 
