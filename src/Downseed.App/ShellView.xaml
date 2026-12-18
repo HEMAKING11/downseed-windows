@@ -289,6 +289,12 @@
           <Grid Grid.Row="2" Margin="0,16,0,0">
             <ListView x:Name="RowsList" AutomationProperties.Name="قائمة التحميلات" SelectionMode="Single" IsItemClickEnabled="True" ItemClick="RowsList_ItemClick" KeyDown="RowsList_KeyDown" SelectionChanged="RowsList_SelectionChanged" SizeChanged="RowsList_SizeChanged" Padding="0,0,0,16"
                       Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollMode="Disabled">
+              <!-- The list's own bottom padding is not extent: the ScrollViewer applies it inside the viewport, so a
+                   list scrolled to its end put the last row's numbers against the window edge with nothing under them.
+                   A footer is real content, so the last row can always be scrolled clear of the edge. -->
+              <ListView.Footer>
+                <Border Height="16" />
+              </ListView.Footer>
               <ListView.ItemContainerStyle>
                 <Style TargetType="ListViewItem">
                   <Setter Property="HorizontalContentAlignment" Value="Stretch" />
