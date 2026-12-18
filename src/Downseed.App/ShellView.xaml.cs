@@ -3069,6 +3069,38 @@ public sealed partial class ShellView : UserControl
     /// name itself - which is the same leak as printing the url, one step shorter.
     /// </summary>
     /// <summary>
+    /// The group header's numbers, and the identity of the object it is bound to, beside what the page summary says.
+    /// "Wrong totals" and "the right totals on the wrong group" are different repairs, and only the identity tells them
+    /// apart: a header view model that outlived its group reads its old rows and looks like bad arithmetic.
+    /// </summary>
+    private void HeaderDiagnostics(string dir)
+    {
+        try
+        {
+            var note = Path.Combine(dir, "shots-notes.txt");
+            var rows = _rows;
+            var liveActive = rows.Count(r => r.Row.State == DownloadState.Running);
+            var liveLeft = rows.Where(r => r.Row.TotalBytes > r.Row.BytesDone).Sum(r => r.Row.TotalBytes - r.Row.BytesDone);
+            var liveSpeed = rows.Sum(r => r.Row.BytesPerSecond);
+            File.AppendAllText(note, "header-diag: rows=" + rows.Count + " liveActive=" + liveActive
+                + " liveLeft=" + liveLeft + " liveSpeed=" + (long)liveSpeed + Environment.NewLine);
+            foreach (var header in _groups)
+            {
+                var t = header.Group.Totals;
+                File.AppendAllText(note, "header-diag: key='" + header.Group.Key + "'"
+                    + " rowsInGroup=" + header.Group.Members.Count
+                    + " active=" + t.Active + " waiting=" + t.Waiting + " left=" + t.RemainingBytes + " speed=" + t.SpeedBytesPerSecond
+                    + " painted='" + header.LineText + "'"
+                    + " headerId=" + System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(header)
+                    + " groupId=" + System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(header.Group)
+                    + " sameAsList=" + ReferenceEquals(header.Group, _groups.FirstOrDefault(g => ReferenceEquals(g, header))?.Group)
+                    + Environment.NewLine);
+            }
+        }
+        catch (Exception ex) { Diag.Log("shots: header diagnostics failed " + ex.GetType().Name); }
+    }
+
+    /// <summary>
     /// A group with the header on screen and a row at its edge: scrolled a little way in, which is the state 01f caught
     /// and the state nobody could name from the picture.
     /// </summary>
@@ -6674,6 +6706,7 @@ public sealed partial class ShellView : UserControl
             RowsList.UpdateLayout();
             PaintRowWords();
             await Task.Delay(1200);
+            HeaderDiagnostics(dir);
             await ScrollGroupFrameAsync(dir, "01h-group-scrolled-1366.png");
             await ResizeAndCaptureAsync(dir, "01i-group-1024.png", 1024, 768);
             await TooltipFrameAsync(dir, "01j-connections-tooltip.png");
@@ -9233,7 +9266,10 @@ public sealed partial class ShellView : UserControl
     /// </summary>
     private void SeedEpisodeGroup(bool running)
     {
-        const string group = "مسلسل The Reckoning";
+        // A key of its own, deliberately: the states seed already has a «The Reckoning» row, and the group header is
+        // reused by key across a rebuild. If the numbers come out right with a fresh key and wrong with the shared one,
+        // the defect is in the reuse and not in the totals - which is the difference between a fixture and a bug.
+        const string group = "مسلسل The Reckoning — twelve";
         for (var n = 1; n <= 12; n++)
         {
             var total = 80_000_000_000L;
@@ -9249,6 +9285,9 @@ public sealed partial class ShellView : UserControl
                 Progress = running ? (double)done / total : double.NaN,
                 StatusKey = running ? "downloading" : "queued", StatusLine = "",
                 CanPause = running, CanResume = false, CanRetry = false, CanCancel = true,
+                // A connection count on every row, so the tooltip frame has something to open: without it the frame is
+                // the empty state and proves nothing about the sentence or where the bubble lands.
+                ActiveConnections = running ? 8 : 0,
                 Folder = _settings.Folder, FinalPath = Path.Combine(_settings.Folder, group + " " + n + ".mp4"),
                 Attempt = 1, MaxAttempts = 5,
             };
