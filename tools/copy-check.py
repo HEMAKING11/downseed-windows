@@ -203,6 +203,130 @@ def check(key, value):
     return problems
 
 
+
+# The row's state word exists twice: the catalogue's status.* keys, and the engine's StateLine switch, which paints the
+# status column directly whenever the engine published a line. A tone pass that moves one and not the other leaves a row
+# whose status says «قيد التحميل» above a sentence that says «بيتحمّل» - the exact tell the pass exists to remove. The
+# engine's own switch is small and fixed, so the two are compared word for word rather than trusted to stay in step.
+STATE_LINE = re.compile(r'DownloadState\.([A-Za-z]+)\s*=>\s*"((?:[^"\\]|\\.)*)"')
+STATE_KEY = {
+    "Queued": "status.queued",
+    "Running": "status.downloading",
+    "Pausing": "status.pausing",
+    "Paused": "status.paused",
+    "Retrying": "status.retrying",
+    "Verifying": "status.verifying",
+    "Done": "status.done",
+    "Failed": "status.failed",
+    "Canceled": "status.canceled",
+}
+
+
+def engine_state_words():
+    path = os.path.join(ROOT, "src", "Downseed.Engine", "Arabic.cs")
+    try:
+        text = open(path, encoding="utf-8").read()
+    except OSError:
+        return {}
+    start = text.find("public static string StateLine")
+    if start < 0:
+        return {}
+    end = text.find("};", start)
+    return {STATE_KEY.get(m.group(1), m.group(1)): m.group(2)
+            for m in STATE_LINE.finditer(text[start:end if end > 0 else len(text)])}
+
+
+PLACEHOLDER = re.compile(r"\{([a-zA-Z_][a-zA-Z0-9_]*)\}")
+
+
+def placeholders(value):
+    return set(PLACEHOLDER.findall(value))
+
+
+def arabic_catalogue():
+    """The Arabic switch only. The English map answers the same keys, so reading the whole file would pair an Arabic
+    sentence with its English twin and call every one of them a mismatch."""
+    text = open(TEXT, encoding="utf-8").read()
+    start = text.find("private static string Arabic")
+    end = text.find("private static string English")
+    body = text[start:end if end > start else len(text)]
+    found = {}
+    for line in body.splitlines():
+        match = ALL_KEYS.search(line)
+        if match:
+            found[match.group(1)] = match.group(2)
+    return found
+
+
+def engine_catalogue():
+    path = os.path.join(ROOT, "src", "Downseed.Engine", "Arabic.cs")
+    try:
+        text = open(path, encoding="utf-8").read()
+    except OSError:
+        return {}
+    found = {}
+    for line in text.splitlines():
+        match = ENGINE_KEY.search(line)
+        if match:
+            found[match.group(1)] = match.group(2)
+    return found
+
+
+def stale_expectations():
+    """A catalogue sentence that this commit removed and a test still expects. The build stays green and the tests go
+    red, which is the most expensive way to learn it: the state words of 2026-12-18 cost the shell a round trip that
+    the patch should have paid for. Compared against the previous commit, so a patch that moves a sentence and its
+    assertions together is clean."""
+    import subprocess
+    def catalogue_at(ref):
+        try:
+            text = subprocess.run(["git", "show", "%s:src/Downseed.Copy/Text.cs" % ref], cwd=ROOT,
+                                  capture_output=True, text=True, timeout=20)
+        except (OSError, subprocess.SubprocessError):
+            return None
+        if text.returncode != 0:
+            return None
+        start = text.stdout.find("private static string Arabic")
+        end = text.stdout.find("private static string English")
+        body = text.stdout[start:end if end > start else len(text.stdout)]
+        found = {}
+        for line in body.splitlines():
+            match = ALL_KEYS.search(line)
+            if match:
+                found[match.group(1)] = match.group(2)
+        return found
+
+    before = catalogue_at("HEAD~1")
+    now = catalogue_at("HEAD")
+    if before is None or now is None:
+        return []
+    # A one-word value is a word the tests may use for their own reasons - «حفظ» in a test that saves a setting is not
+    # an expectation about the settings press. A sentence is what an assertion pins, so a sentence is what this reads.
+    gone = [v for k, v in before.items()
+            if now.get(k) != v and len(words(v)) >= 2 and len(v.strip()) >= 10]
+    if not gone:
+        return []
+    found = []
+    for folder, _dirs, files in os.walk(os.path.join(ROOT, "tests")):
+        for name in files:
+            if not name.endswith(".cs"):
+                continue
+            path = os.path.join(folder, name)
+            try:
+                lines = open(path, encoding="utf-8").read().splitlines()
+            except OSError:
+                continue
+            for number, line in enumerate(lines, 1):
+                # An expectation, not test data: a case may hand the row any string it likes as input, and only the
+                # sentence it asserts has to be one the catalogue can still produce.
+                if not any(marker in line for marker in ("Assert", "InlineData", "Expected")):
+                    continue
+                for value in gone:
+                    if value in line:
+                        found.append((os.path.relpath(path, ROOT), number, value))
+    return found
+
+
 def baseline():
     try:
         return {line.strip() for line in open(BASELINE, encoding="utf-8") if line.strip() and not line.startswith("#")}
@@ -276,6 +400,32 @@ def main():
         bad += 1
         print("%s: a number that changes nothing the person does - move it to the info line, or write it in "
               "tools/copy-numbers.txt with the reason" % key)
+    # The state word has two homes; the row shows whichever one painted it last.
+    arabic = arabic_catalogue()
+    for key, value in sorted(engine_state_words().items()):
+        wanted = arabic.get(key, "")
+        if wanted and value != wanted:
+            bad += 1
+            print("src/Downseed.Engine/Arabic.cs: the engine's %s says «%s» and the catalogue's %s says «%s» - the row "
+                  "paints the engine's, so one of the two is a word nobody sees" % (key, value, key, wanted))
+    # A catalogue sentence replaces the engine's own for the same code, so it has to ask for the same values: a
+    # catalogue entry written without them prints the one actionable part of the message as nothing, and the fallback
+    # it drops back to is the sentence the pass was rewriting.
+    engine = engine_catalogue()
+    for code, sentence in sorted(engine.items()):
+        entry = arabic.get("reason." + code)
+        if entry is None:
+            continue
+        missing = placeholders(sentence) - placeholders(entry)
+        if missing:
+            bad += 1
+            print("reason.%s: the catalogue sentence drops %s, which the engine's own sentence for this code fills - "
+                  "a missing value sends the row back to the sentence this key replaced"
+                  % (code, ", ".join("{%s}" % m for m in sorted(missing))))
+    for path, number, value in stale_expectations():
+        bad += 1
+        print("%s:%d: still expects «%s», which this commit took out of the catalogue - update the expectation in the "
+              "same patch, and only the words" % (path, number, value))
     for key in sorted(held - seen):
         bad += 1
         print("%s: listed in the baseline and now passes - take it out of tools/copy-baseline.txt" % key)

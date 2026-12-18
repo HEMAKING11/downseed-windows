@@ -59,15 +59,15 @@ public static class Arabic
     /// <summary>The sentence for a state that carries no failure.</summary>
     public static string StateLine(DownloadState state) => state switch
     {
-        DownloadState.Queued => "في الانتظار",
-        DownloadState.Running => "قيد التحميل",
-        DownloadState.Pausing => "قيد الإيقاف",
-        DownloadState.Paused => "متوقف",
-        DownloadState.Retrying => "قيد إعادة المحاولة",
-        DownloadState.Verifying => "قيد التحقق",
-        DownloadState.Done => "اكتمل",
+        DownloadState.Queued => "مستني",
+        DownloadState.Running => "بينزل",
+        DownloadState.Pausing => "بيوقف",
+        DownloadState.Paused => "واقف",
+        DownloadState.Retrying => "بيحاول تاني",
+        DownloadState.Verifying => "بيتأكد",
+        DownloadState.Done => "خلص",
         DownloadState.Failed => "فشل",
-        DownloadState.Canceled => "ملغى",
+        DownloadState.Canceled => "اتلغى",
         _ => "",
     };
 
@@ -88,11 +88,11 @@ public static class Arabic
         // The approved copy, verbatim: no path, no cause in brackets, no "the copy" and no "the check". The cause
         // stays in the log with the job id, where a person reporting a fault can find it and a row cannot show it.
         ["bad_copy_kept"] = "الملف اللي نزل مش سليم، بس محفوظ.",
-        ["bad_copy_lost"] = "الملف اللي نزل مش سليم، ومقدرناش نحفظه في {folder}؛ مسحناه، فمفيش حاجة نفحصها",
+        ["bad_copy_lost"] = "الملف اللي نزل مش سليم، ومقدرناش نحفظه في {folder}. مسحناه.",
         // The readback ladder: the part written back did not match the part read, once, twice, three times. The third
         // is the one that stops and names the folder, because nothing about the bytes explains it any more.
         ["readback_mismatch"] = "الملف نزل، بس جزء منه اتكتب غلط. جرّب تاني وهو هيحمّل الجزء ده بس.",
-        ["readback_failed_twice"] = "الجزء ده فشل مرتين، فالتطبيق بيرجع يحمّل الملف من الأول. مش محتاج تعمل حاجة.",
+        ["readback_failed_twice"] = "الجزء ده فشل مرتين، فبيرجع يحمّل من الأول. مش محتاج تعمل حاجة.",
         ["readback_failed_thrice"] = "حمّلناه من الأول تاني وبرضه فشل، فوقفنا. المجلد اللي بنحمّل فيه شكله فيه مشكلة، اختار مجلد تاني من الإعدادات.",
         // A page that gates its link behind a step only a person can pass, and the link the person copied once they
         // did. Two different rows: one waits for the person to finish in the browser, the other is already fetching.
@@ -101,9 +101,9 @@ public static class Arabic
         ["not_a_file"] = "السيرفر بعت صفحة ويب بدل الملف",
         // The person's own stop. One final sentence and nothing else: a cancelled row carried the reason it was cut
         // by and promised another attempt, which is a promise a cancelled row cannot keep.
-        ["cancel_kept"] = "اتلغى، والبايتات اللي نزلت محفوظة",
-        ["cancel_wipe"] = "اتلغى، ومسحنا البايتات اللي نزلت",
-        ["wrong_file"] = "السيرفر بعت ملف تاني: مسحنا الجزء اللي نزل، وبنبدأ من الأول",
+        ["cancel_kept"] = "اتلغى، واللي نزل محفوظ.",
+        ["cancel_wipe"] = "اتلغى، ومسحنا اللي نزل.",
+        ["wrong_file"] = "الموقع بعت ملف تاني، فمسحنا اللي نزل وبنبدأ من الأول.",
         ["empty_file"] = "وصل ملف فاضي، فمفيش حاجة تتحمّل",
         ["short_file_done"] = "الملف وصل أقصر من اللي السيرفر قاله، فبنعتبره ناقص",
 
@@ -112,19 +112,19 @@ public static class Arabic
         ["range_long"] = "وقفنا: جزء السيرفر عدّى الحد؛ البايتات محفوظة، وبنحاول تاني لوحدنا",
         ["range_no_header"] = "وقفنا: السيرفر مبعتش نطاق المحتوى؛ البايتات محفوظة، وبنحاول تاني لوحدنا",
         ["range_encoded"] = "وقفنا: السيرفر ضغط الجزء؛ البايتات محفوظة، وبنحاول تاني لوحدنا",
-        ["range_lost"] = "السيرفر مش بيكمّل الملف ده من المكان اللي وقفنا عنده، والبايتات محفوظة، والبدء من الأول بيحمّل الملف كله تاني",
+        ["range_lost"] = "الموقع مش بيكمّل. اللي نزل محفوظ، والبدء من الأول بينزّل الكل تاني.",
         // Its own code, not range_lost: that sentence promises the bytes are kept, and this path has just thrown
         // them away. A row that restarts from zero must not read a sentence saying nothing was lost.
         ["file_changed"] = "الملف اتغير على الموقع، فبدأنا من الأول.",
         // The page lists other servers for the same file. Drafted by the lane's owner for the copy pass.
-        ["mirror_moved"] = "سيرفر {from} مش شغال (الملف مش موجود عليه). بنكمّل نفس الملف على {to}.",
+        ["mirror_moved"] = "الموقع {from} مش شغال، بنكمّل نفس الملف على {to}.",
         // No count: a raw number cannot be said in Arabic («جرّبنا 3» is wrong at three), and the person does not need
         // the number to decide anything - the row already says the file is not there. Measured decision, 2026-12-15.
         ["all_mirrors_tried"] = "جرّبنا كل النسخ على الموقع ومفيش واحدة فيها الملف.",
         // A gate is not a failure: the file exists, one step past a check only a person can pass. Nothing here
         // offers to open it, because that control is not decided yet.
         ["needs_the_person"] = "مش بينزل من هنا؛ افتح الرابط وحمّله بنفسك.",
-        ["range_restart_cost"] = "مش هينفع يكمّل من مكانه. البدء من الأول معناه تحميل {have} تاني. جرّب تاني.",
+        ["range_restart_cost"] = "مش هينفع يكمّل من مكانه. البدء من الأول معناه تنزّل {have} تاني.",
         ["range_lost_spent"] = "السيرفر رفض يكمّل الملف مرتين، فوقفنا ومحاولناش تاني؛ ومفيش حاجة من الملف على القرص",
         ["part_from_older_build"] = "الملف المؤقت للتحميل ده من إصدار أقدم ومش صالح للاستكمال؛ بيبدأ من الأول عند «كمّل»",
         ["single_no_resume"] = "الملف ده بينزل باتصال واحد لأن السيرفر مش بيدعم الاستكمال: لو الاتصال قطع بيبدأ من الأول",
@@ -158,17 +158,17 @@ public static class Arabic
         ["ceiling_spent"] = "جرّبنا كل درجات الانتظار والرابط لسه بيرفض؛ البايتات محفوظة",
         // The ceiling reached by a connection that died, not by a site that said no. Its own code and its own words:
         // the refusal sentence over a dropped socket is a fact about the row that was never true.
-        ["ceiling_connection_dropped"] = "الاتصال قطع قبل ما الملف يخلص. اللي نزل من الملف محفوظ، وكمّل من مكانك.",
+        ["ceiling_connection_dropped"] = "الاتصال قطع قبل ما يخلص. اللي نزل محفوظ، وكمّل من مكانك.",
         ["busy"] = "الموقع بيرفض الطلبات دلوقتي؛ بنحاول تاني لوحدنا {countdown}",
         ["host_busy_parked"] = "وقفنا مؤقتًا: الموقع رفض خمس طلبات في دقيقة من غير ما ينزل بايت؛ باقي التحميلات مكمّلة، وده مستني",
         ["give_up"] = "سايبه مستني من بدرى.",
-        ["host_asked_wait"] = "السيرفر بيطلب منك تستنى {wait} الأول، وبعدها ينفع تحمّله. جرّب تاني بعد كده.",
-        ["host_asked_long"] = "السيرفر بيطلب استنى {wait}، وده أطول من اللي بنستنى. افتحه في المتصفح أو جرّب بعدين.",
+        ["host_asked_wait"] = "الموقع عايزك تستنى {wait} الأول، وبعدها ينفع تحمّله. جرّب تاني بعد كده.",
+        ["host_asked_long"] = "الموقع عايز تستنى {wait} قبل التحميل. افتحه في المتصفح أو جرّب بعدين.",
         ["retarget_not_allowed"] = "مش بنقدر نغيّر مجلد التحميل ده: التغيير متاح بس لتحميل متوقف لأن مجلد حفظه مش صالح",
-        ["retarget_folder_unusable"] = "مقدرناش نستخدم المجلد {folder}: مش بنقدر ننشئه أو نكتب فيه؛ التحميل زي ما هو",
+        ["retarget_folder_unusable"] = "مش بنقدر ننشئ المجلد {folder} أو نكتب فيه. التحميل زي ما هو.",
         ["retarget_not_saved"] = "مقدرناش نحفظ قائمة التحميلات على القرص، فالمجلد ما اتغيرش؛ التحميل زي ما هو",
-        ["file_gone_404"] = "الملف مش موجود على الموقع بالجودة دي حتى بعد تجديد الرابط؛ اختار جودة تانية",
-        ["file_gone_410"] = "الملف اتشال من الموقع بالجودة دي حتى بعد تجديد الرابط؛ اختار جودة تانية",
+        ["file_gone_404"] = "الملف مش موجود بالجودة دي، حتى بعد رابط جديد. اختار جودة تانية.",
+        ["file_gone_410"] = "الملف اتشال بالجودة دي، حتى بعد رابط جديد. اختار جودة تانية.",
         ["no_bytes"] = "الرابط مش شغال: محاولات ومفيش بايت نزل. جرّب تاني أو الصق رابط تاني.",
         ["dropped"] = "النت قطع. بنحاول تاني لوحدنا {countdown}.",
         ["network"] = "مفيش نت. بنحاول تاني لوحدنا {countdown}.",
