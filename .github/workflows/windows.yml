@@ -996,6 +996,14 @@ jobs:
             shots/walk/downseed-shot.log
           if-no-files-found: warn
 
+      - name: No host name in anything this run uploads
+        # The log is a public artifact, so a host name in it says where this app points. WireTrace prints h1/h2 and this
+        # refuses to upload a line that names a place. It runs here rather than in the gates job because the log does not
+        # exist until the stills have been taken.
+        if: always()
+        shell: bash
+        run: python3 tools/log-host-check.py shots
+
       - uses: actions/upload-artifact@v4
         # In perf mode the stills step never ran, so there is nothing to upload and the uploader says so as an error.
         if: always() && inputs.mode != 'perf'
