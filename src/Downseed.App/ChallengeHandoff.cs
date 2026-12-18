@@ -130,7 +130,21 @@ internal static class ChallengeHandoff
         };
 
         window.Activate();
-        web.CoreWebView2.NavigationCompleted += (_, e) => arrived.TrySetResult(e.IsSuccess);
+        // The browser exists before anything is asked of it. The previous attempt attached the navigation handler here,
+        // before EnsureCoreWebView2Async, and CoreWebView2 was still null - the whole hand-off died on a null reference
+        // and the window sat there until the job killed it.
+        try { await web.EnsureCoreWebView2Async(); }
+        catch (Exception ex)
+        {
+            log("challenge handoff: the browser did not start " + ex.GetType().Name);
+            window.Close();
+            return null;
+        }
+        web.CoreWebView2.NavigationCompleted += (_, e) =>
+        {
+            log("challenge handoff: navigation " + (e.IsSuccess ? "ok" : "failed") + " status=" + (int)e.WebErrorStatus);
+            arrived.TrySetResult(e.IsSuccess);
+        };
         if (closeAfter > TimeSpan.Zero)
         {
             // Only a fixture run gets here. The timer lives on the window's own dispatcher, so the close happens where
@@ -152,13 +166,6 @@ internal static class ChallengeHandoff
             };
             timer.Start();
             log("challenge handoff: window shown, fixture close in " + (int)closeAfter.TotalSeconds + "s");
-        }
-        try { await web.EnsureCoreWebView2Async(); }
-        catch (Exception ex)
-        {
-            log("challenge handoff: the browser did not start " + ex.GetType().Name);
-            window.Close();
-            return null;
         }
         web.CoreWebView2.Navigate(url);
         return await done.Task.ConfigureAwait(false);
