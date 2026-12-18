@@ -4386,14 +4386,22 @@ public sealed partial class ShellView : UserControl
 
     private void RowsList_KeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
     {
-        // The keyboard's version of the double click. A single click no longer opens a finished file, so without
-        // this the only way to open one from the keyboard is the row's context menu; Enter is what a list means.
+        // Enter is the row's own press. The row is the only thing in it a keyboard can reach now - its two buttons are
+        // out of the tab order - so Enter does what the primary button does, and a finished file still opens.
         if (e.Key != Windows.System.VirtualKey.Enter) return;
-        if (RowsList.SelectedItem is DownloadRowVm vm && vm.Row.State == DownloadState.Done && !vm.FileGone)
+        if (RowsList.SelectedItem is not DownloadRowVm vm) return;
+        if (vm.Row.State == DownloadState.Done && !vm.FileGone)
         {
             OpenFile(vm);
             e.Handled = true;
+            return;
         }
+        // Nothing that throws work away is a primary press. A row still waiting in the queue reports "cancel" as its
+        // primary action, and Enter is the key people press to open a thing: cancelling a download with it would be the
+        // one mistake this rule can make. Cancel stays on the button and in the menu, where it is a press with a word.
+        if (!vm.HasPrimaryAction || vm.PrimaryAction.Length == 0 || vm.PrimaryAction == "cancel") return;
+        e.Handled = true;
+        _ = RunActionAsync(vm, vm.PrimaryAction);
     }
 
     /// <summary>

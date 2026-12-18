@@ -590,7 +590,11 @@
                          the height of every row. -->
                     <StackPanel Grid.Column="8" Grid.RowSpan="3" Orientation="Horizontal" Spacing="4"
                                 VerticalAlignment="Center" HorizontalAlignment="Center">
-                    <Button Style="{StaticResource RowIconButton}" Width="32" Height="32"
+                    <!-- One tab stop per row, the row itself. The presses stay here for the pointer and for a reader in
+                         browse mode, and they are out of the tab order because a queue of twenty rows was twenty tab
+                         presses before the keyboard reached anything else. The keyboard reaches these two through the
+                         row's menu, and the primary one on Enter. -->
+                    <Button Style="{StaticResource RowIconButton}" Width="32" Height="32" IsTabStop="False"
                             AutomationProperties.Name="{x:Bind PrimaryActionName, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind PrimaryActionName, Mode=OneWay}" Tag="{x:Bind PrimaryAction, Mode=OneWay}"
                             Click="PrimaryAction_Click"
                             Visibility="{x:Bind HasPrimaryAction, Mode=OneWay, Converter={StaticResource BoolToVis}}">
@@ -607,7 +611,7 @@
                         </StackPanel>
                       </Grid>
                     </Button>
-                    <Button Style="{StaticResource RowIconButton}" Width="32" Height="32"
+                    <Button Style="{StaticResource RowIconButton}" Width="32" Height="32" IsTabStop="False"
                             AutomationProperties.Name="{x:Bind SecondaryActionName, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind SecondaryActionName, Mode=OneWay}"
                             Tag="{x:Bind SecondaryAction, Mode=OneWay}" Click="SecondaryAction_Click"
                             Visibility="{x:Bind HasSecondaryAction, Mode=OneWay, Converter={StaticResource BoolToVis}}">

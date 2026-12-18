@@ -843,6 +843,10 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
             // The count is drawn on the row, so it is in the name the tree reads - with the sentence that says what the
             // number is, because "8" alone in a name is a number with no subject.
             if (HasConnections) parts.Add(string.Format(_text["row.connectionsName"], _row.ActiveConnections));
+            // What Enter does, in the row's own name. The row is one stop now and its buttons are out of the tab order,
+            // so a keyboard user hears what the press will do before pressing it, instead of hearing a title and a
+            // state and having to guess.
+            if (HasPrimaryAction && PrimaryActionName.Length > 0 && !parts.Contains(PrimaryActionName)) parts.Add(PrimaryActionName);
             return string.Join(_text["list.separator"], parts);
         }
     }
