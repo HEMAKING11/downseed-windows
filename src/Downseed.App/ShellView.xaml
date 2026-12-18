@@ -130,7 +130,7 @@
                first thing anyone does on this screen. Measured 2026-12-15 on the design frames. -->
           <!-- Spellcheck off: it has no Arabic dictionary on a clean Windows, so every correctly spelled Arabic query got
                a red line under it while the person typed. -->
-          <TextBox x:Name="SearchBox" Width="400" Height="34" FontSize="{StaticResource Downseed.Size.Label}" CornerRadius="6" IsSpellCheckEnabled="False"
+          <TextBox x:Name="SearchBox" Width="400" Height="34" FontSize="{StaticResource Downseed.Size.Label}" CornerRadius="8" IsSpellCheckEnabled="False"
                    HorizontalAlignment="Left" VerticalAlignment="Center"
                    FlowDirection="RightToLeft" TextAlignment="Right"
                    KeyDown="SearchBox_KeyDown" AutomationProperties.Name="البحث" />
@@ -183,7 +183,7 @@
                    press that removes several rows would be the only one that asks nothing - an undo is the answer
                    the other two defects pointed at. -->
               <Button x:Name="UndoClearButton" Style="{StaticResource QuietButton}" Height="28" Padding="12,0"
-                      CornerRadius="6" VerticalAlignment="Center" Visibility="Collapsed"
+                      CornerRadius="8" VerticalAlignment="Center" Visibility="Collapsed"
                       Click="UndoClearButton_Click" />
             </StackPanel>
           </StackPanel>
@@ -250,13 +250,13 @@
               <TextBlock x:Name="ScanStatus" FontSize="{StaticResource Downseed.Size.Body}" VerticalAlignment="Center"
                          Foreground="{StaticResource TextSecondary}" Visibility="Collapsed"
                          AutomationProperties.LiveSetting="Polite" />
-              <Button x:Name="ScanCancel" Height="30" Padding="12,0" CornerRadius="6" FontSize="{StaticResource Downseed.Size.Label}"
+              <Button x:Name="ScanCancel" Height="30" Padding="12,0" CornerRadius="8" FontSize="{StaticResource Downseed.Size.Label}"
                       Style="{StaticResource QuietButton}" Click="ScanCancel_Click" Visibility="Collapsed" />
             </StackPanel>
             <!-- One sentence while the field is empty, and the press that needs it is not pressable: the empty
                  downloads screen already says this line, so the screen that has rows says it too rather than leaving
                  a live-looking button over an empty field. -->
-            <TextBlock x:Name="LinkHint" Grid.Row="1" Grid.ColumnSpan="5" Margin="0,6,0,0" FontSize="{StaticResource Downseed.Size.Body}"
+            <TextBlock x:Name="LinkHint" Grid.Row="1" Grid.ColumnSpan="5" Margin="0,8,0,0" FontSize="{StaticResource Downseed.Size.Body}"
                        TextWrapping="Wrap" Foreground="{StaticResource TextMuted}" Visibility="Collapsed"
                        AutomationProperties.LiveSetting="Polite" />
           </Grid>
@@ -319,7 +319,7 @@
                           <!-- The fold. A season of twelve episodes puts the film he is waiting for below the fold, and
                                nothing else on the screen can bring it back. Open by default: a header that starts closed
                                would hide work that is already running. -->
-                          <Button Grid.Column="0" Width="28" Height="28" Padding="0" CornerRadius="6"
+                          <Button Grid.Column="0" Width="28" Height="28" Padding="0" CornerRadius="8"
                                   Style="{StaticResource QuietButton}" VerticalAlignment="Center"
                                   Click="GroupCollapse_Click" AutomationProperties.Name="{Binding CollapseName}"
                                   ToolTipService.ToolTip="{Binding CollapseName}">
@@ -336,7 +336,7 @@
                                number and its unit. Both lines are painted by the same function now. -->
                           <StackPanel x:Name="GroupLine" Grid.Column="1" Grid.Row="1" Grid.ColumnSpan="2" Orientation="Horizontal"
                                       VerticalAlignment="Center" Height="16" Loaded="GroupLine_Loaded" Unloaded="GroupLine_Unloaded" />
-                          <Button Grid.Column="2" Content="{Binding ControlText}" Height="28" Padding="12,0" CornerRadius="6"
+                          <Button Grid.Column="2" Content="{Binding ControlText}" Height="28" Padding="12,0" CornerRadius="8"
                                   Style="{StaticResource QuietButton}" VerticalAlignment="Center" Click="GroupControl_Click"
                                   AutomationProperties.Name="{Binding ControlText}" />
                         </Grid>
@@ -692,13 +692,13 @@
           </Grid.RowDefinitions>
           <!-- The feed's three faces. The page's own long title stays in the content header; a tab is a word. -->
           <StackPanel x:Name="FeedTabs" Orientation="Horizontal" Spacing="4" Visibility="Collapsed">
-            <Button x:Name="TabHome" Height="{StaticResource Downseed.Size.Nav}" Padding="12,0" CornerRadius="6" BorderThickness="0,0,0,2" Background="Transparent" Click="TabHome_Click" KeyDown="Tab_KeyDown" AutomationProperties.Name="رئيسية">
+            <Button x:Name="TabHome" Height="{StaticResource Downseed.Size.Nav}" Padding="12,0" CornerRadius="8" BorderThickness="0,0,0,2" Background="Transparent" Click="TabHome_Click" KeyDown="Tab_KeyDown" AutomationProperties.Name="رئيسية">
               <TextBlock x:Name="TabHomeText" FontSize="{StaticResource Downseed.Size.Label}" VerticalAlignment="Center" />
             </Button>
-            <Button x:Name="TabTrend" Height="{StaticResource Downseed.Size.Nav}" Padding="12,0" CornerRadius="6" BorderThickness="0,0,0,2" Background="Transparent" Click="TabTrend_Click" KeyDown="Tab_KeyDown" AutomationProperties.Name="ترند">
+            <Button x:Name="TabTrend" Height="{StaticResource Downseed.Size.Nav}" Padding="12,0" CornerRadius="8" BorderThickness="0,0,0,2" Background="Transparent" Click="TabTrend_Click" KeyDown="Tab_KeyDown" AutomationProperties.Name="ترند">
               <TextBlock x:Name="TabTrendText" FontSize="{StaticResource Downseed.Size.Label}" VerticalAlignment="Center" />
             </Button>
-            <Button x:Name="TabRecently" Height="{StaticResource Downseed.Size.Nav}" Padding="12,0" CornerRadius="6" BorderThickness="0,0,0,2" Background="Transparent" Click="TabRecently_Click" KeyDown="Tab_KeyDown" AutomationProperties.Name="أحدث">
+            <Button x:Name="TabRecently" Height="{StaticResource Downseed.Size.Nav}" Padding="12,0" CornerRadius="8" BorderThickness="0,0,0,2" Background="Transparent" Click="TabRecently_Click" KeyDown="Tab_KeyDown" AutomationProperties.Name="أحدث">
               <TextBlock x:Name="TabRecentlyText" FontSize="{StaticResource Downseed.Size.Label}" VerticalAlignment="Center" />
             </Button>
           </StackPanel>
