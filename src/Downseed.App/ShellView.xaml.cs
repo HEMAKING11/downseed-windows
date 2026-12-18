@@ -4855,7 +4855,10 @@ public sealed partial class ShellView : UserControl
         }
         catch (Exception ex)
         {
-            Diag.Log("row action failed action=" + action + " " + ex.GetType().Name + " " + ex.Message);
+            // The type name and the message say what broke but not where, and this is the funnel all three row
+            // actions pass through: a report built on it can name the action and nothing else. The whole exception
+            // goes to the log, the same way a press that throws does.
+            Diag.Fail("row action failed action=" + action, ex);
             QueuePaint();
         }
     }
