@@ -90,6 +90,10 @@
            49 and a two-line row at 69, with the sentence block's own height reading 20 per line. A token that says 18
            while the text draws 20 is the same class as a gate that runs nowhere, so the token is the measured number
            and the floor is what it composes to. -->
+      <!-- A number is one rank under a name: 12px against the row's 15, on its own 16px line. It did not exist as a
+           rank before, so a size or a speed was drawn at the name's own size and the row had no hierarchy. -->
+      <x:Double x:Key="Downseed.Size.Number">12</x:Double>
+      <x:Double x:Key="Downseed.Size.Number.Line">16</x:Double>
       <x:Double x:Key="Downseed.Size.Row">49</x:Double>
       <x:Double x:Key="Downseed.Size.Row.Line">20</x:Double>
       <Thickness x:Key="Downseed.Size.Row.Pad">8,4</Thickness>
@@ -153,6 +157,9 @@
       <!-- The row's own hover tone, named once: it was a literal in ShellView.xaml.cs and had drifted away from
            SurfaceHover, which is why a row and the button inside it answered the pointer in two different colours. -->
       <SolidColorBrush x:Key="RowHover" Color="#15181E" />
+      <!-- The row under the finger, one step above its hover: a click target that answers nothing until it is selected
+           reads as a picture of a row rather than a row. -->
+      <SolidColorBrush x:Key="RowPressed" Color="#1C2028" />
       <SolidColorBrush x:Key="AppBackground" Color="#0B0C0F" />
       <!-- No glass tokens: no content surface gets glass in this app. Mica is the frame and Acrylic is dialogs and
            flyouts; a surface with its own translucency is a third material that nothing asked for. -->

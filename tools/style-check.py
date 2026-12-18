@@ -13,7 +13,9 @@ from gate_paths import CATALOGUE
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 XAML = os.path.join(ROOT, "src", "Downseed.App")
-SIZES = {24, 20, 17, 16, 15}
+# The scale gained one rank at the bottom: a number (size, speed, ETA) is 12 and sits under a 15px name, which is what
+# gives a queue row a hierarchy instead of ten cells at one size. 12 is a token (Downseed.Size.Number), not a literal.
+SIZES = {24, 20, 17, 16, 15, 12}
 # The spacing scale the design system approves. 6 joined it with the two-line row: 18 + 2 + 16 of text inside a 48px
 # row is 6 above and 6 below, and a 4 would have made the row 44.
 SPACING = {0, 2, 4, 6, 8, 12, 16, 24, 32}
