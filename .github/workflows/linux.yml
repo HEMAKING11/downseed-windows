@@ -65,6 +65,6 @@ jobs:
         # The XAML compiler rejects a property element after content (WMC0035) and every other gate accepts it.
         run: |
           python tools/style-check.py
-          python tools/xaml-order-check.py src/Downseed.App/*.xaml
+          python tools/xaml-order-check.py src/Downseed.App
       - name: The row copy
         run: python tools/copy-check.py

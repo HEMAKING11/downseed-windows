@@ -4,8 +4,27 @@
 WMC0035 ("duplicate assignment to Children") is what the compiler says when a content child sits above a
 property element like <Grid.RowDefinitions>: the parser accepts it, so a parse check and every static gate
 pass, and only the XAML compiler fails. This check reads the same rule the compiler enforces.
+
+Paths are expanded here rather than by the shell: pwsh does not glob a pattern it hands to a native command, so
+`python3 tools/xaml-order-check.py src/*.xaml` reached this script as the literal string on the Windows runner and
+died on it instead of reading a file. A directory argument reads every .xaml under it, and a pattern is globbed.
 """
-import sys, xml.etree.ElementTree as ET
+import glob
+import os
+import sys
+import xml.etree.ElementTree as ET
+
+
+def targets(args):
+    found = []
+    for arg in args:
+        if os.path.isdir(arg):
+            found.extend(sorted(glob.glob(os.path.join(arg, "**", "*.xaml"), recursive=True)))
+        else:
+            hits = glob.glob(arg)
+            found.extend(hits if hits else [arg])
+    return found
+
 
 def check(path):
     bad = []
@@ -21,10 +40,21 @@ def check(path):
                 seen_content = True
     return bad
 
+
+files = targets(sys.argv[1:])
+if not files:
+    # A gate that reads nothing is not a green gate.
+    print('xaml-order: FAILED - no .xaml file was named, so nothing was read')
+    sys.exit(1)
+
 rc = 0
-for path in sys.argv[1:]:
-    for path, parent, prop in check(path):
-        print(f'{path}: <{prop}> comes after content inside <{parent}>  (WMC0035 class)')
+for path in files:
+    try:
+        for path, parent, prop in check(path):
+            print(f'{path}: <{prop}> comes after content inside <{parent}>  (WMC0035 class)')
+            rc = 1
+    except ET.ParseError as e:
+        print(f'{path}: not readable as XML ({e}) - the XAML compiler would reject it too')
         rc = 1
-print('xaml-order: clean' if rc == 0 else 'xaml-order: FAILED')
+print(f'xaml-order: read {len(files)} file(s), ' + ('clean' if rc == 0 else 'FAILED'))
 sys.exit(rc)
