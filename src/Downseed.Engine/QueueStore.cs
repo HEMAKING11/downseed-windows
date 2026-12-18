@@ -42,6 +42,14 @@ internal sealed class QueueStore
 
     public string Path { get; }
 
+    /// <summary>
+    /// One writer at a time. The temp name carries a counter as well, so two saves that overlap cannot share a temp
+    /// file: the second used to open the first one's, write its own record over the top, and the first then moved
+    /// whatever was on the disk into place - a torn queue produced with no kill at all.
+    /// </summary>
+    private readonly object _write = new();
+    private int _saveSequence;
+
     public sealed class Record
     {
         public string? Id { get; set; }
@@ -173,6 +181,9 @@ internal sealed class QueueStore
         }
         catch (Exception e) when (e is JsonException or IOException or NotSupportedException)
         {
+            // The last good copy is tried before the list is given up on. A file that will not parse used to leave the
+            // person with an empty list beside a folder full of downloaded files, and every row they had queued gone.
+            var recovered = TryBackup();
             try
             {
                 File.Move(Path, Path + ".broken-" + DateTimeOffset.UtcNow.ToUnixTimeSeconds(), overwrite: true);
@@ -181,6 +192,10 @@ internal sealed class QueueStore
             {
                 // keeping the evidence aside failed; nothing else to do, and the queue stays on disk
             }
+            if (recovered is not null)
+                return new LoadResult(LoadOutcome.Ok, recovered.Jobs ?? new List<Record>(),
+                    "the saved download list could not be read (" + e.GetType().Name + "); the last good copy was used",
+                    recovered.History ?? new List<Record>(), recovered.HostNotBefore, recovered.Settings);
             return new LoadResult(LoadOutcome.Broken, new List<Record>(), "the saved download list could not be read (" + e.GetType().Name + "); kept aside");
         }
     }
@@ -286,29 +301,82 @@ internal sealed class QueueStore
 
             var dir = System.IO.Path.GetDirectoryName(Path);
             if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-            var tmp = Path + "." + Environment.ProcessId + ".tmp";
+            var tmp = Path + "." + Environment.ProcessId + "-" + Interlocked.Increment(ref _saveSequence) + ".tmp";
             var bytes = JsonSerializer.SerializeToUtf8Bytes(shape, JsonOptions);
-            try
+            lock (_write)
             {
-                using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None))
+                try
                 {
-                    fs.Write(bytes, 0, bytes.Length);
-                    fs.Flush(true);   // the new content is on the disk before it replaces the old file
+                    using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None))
+                    {
+                        fs.Write(bytes, 0, bytes.Length);
+                        fs.Flush(true);   // the new content is on the disk before it replaces the old file
+                    }
+                    ReplaceKeepingTheOldOne(tmp, Path);
+                    return null;
                 }
-                File.Move(tmp, Path, overwrite: true);
-                return null;
-            }
-            finally
-            {
-                // A save that fails - a replace the OS refuses, a file another handle holds - used to leave the
-                // temp file behind in whatever folder the queue lives in, which for a portable install is the
-                // download folder. The temp file is the engine's, so the engine removes it either way.
-                try { if (File.Exists(tmp)) File.Delete(tmp); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                finally
+                {
+                    // A save that fails - a replace the OS refuses, a file another handle holds - used to leave the
+                    // temp file behind in whatever folder the queue lives in, which for a portable install is the
+                    // download folder. The temp file is the engine's, so the engine removes it either way.
+                    try { if (File.Exists(tmp)) File.Delete(tmp); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                }
             }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
         {
             return e.GetType().Name + ": " + e.Message;
+        }
+    }
+
+    /// <summary>
+    /// Put the new file in place and keep the one it replaces as <c>.bak</c>. A rename is atomic, so a kill cannot
+    /// tear the queue - but it can leave a file that will not parse, and then the previous save is the only thing on
+    /// the disk that can still answer for the person's list. <see cref="File.Replace(string,string,string)"/> does the
+    /// swap and the backup in one step; where the filesystem refuses it the save still has to land, because the backup
+    /// is a second chance and the save is the first one.
+    /// </summary>
+    private static void ReplaceKeepingTheOldOne(string tmp, string path)
+    {
+        if (!File.Exists(path))
+        {
+            File.Move(tmp, path, overwrite: true);
+            return;
+        }
+        try
+        {
+            File.Replace(tmp, path, path + ".bak", ignoreMetadataErrors: true);
+            return;
+        }
+        catch (Exception e) when (e is PlatformNotSupportedException or IOException or UnauthorizedAccessException)
+        {
+            // Same folder, same drive, and the OS still said no. The copy is taken by hand, because the backup is the
+            // whole point of this method and a save that lands without one is the state this was written to end.
+            try { File.Copy(path, path + ".bak", overwrite: true); }
+            catch (Exception copy) when (copy is IOException or UnauthorizedAccessException) { }
+        }
+        File.Move(tmp, path, overwrite: true);
+    }
+
+    /// <summary>
+    /// The last good copy, if there is one. Read before the unreadable file is moved aside, and never a copy written
+    /// by a newer build: that copy is not this build's to interpret.
+    /// </summary>
+    private FileShape? TryBackup()
+    {
+        var bak = Path + ".bak";
+        try
+        {
+            if (!File.Exists(bak)) return null;
+            using var fs = new FileStream(bak, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            var shape = JsonSerializer.Deserialize<FileShape>(fs, JsonOptions);
+            if (shape is null || shape.Version > Version) return null;
+            return shape;
+        }
+        catch (Exception e) when (e is JsonException or IOException or NotSupportedException)
+        {
+            return null;
         }
     }
 
