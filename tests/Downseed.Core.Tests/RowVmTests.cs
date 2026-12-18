@@ -127,18 +127,22 @@ public class RowVmTests
     }
 
     [Fact]
-    public void APausedRowSaysHowMuchIsLeftWithTheSignOnTheDigits()
+    public void APausedRowReportsTheSameShareAsItsBar()
     {
+        // The case itself changed on 2026-12-18, by ruling: the percent column used to hold the distance left on a
+        // paused row («باقي 83%») and the distance covered on a running one («62%»), so one column carried two metrics
+        // and the word was the only thing that told them apart - read down the column, 62 then 83 said the second row
+        // was further along when its bar was filled to 17. The column holds the share downloaded in every state now,
+        // and what this asserts is that the number and the bar are the same reading.
         var row = Row(DownloadState.Paused, progress: 0.174) with { ReasonCode = "user_pause", StatusKey = "paused" };
         var vm = new DownloadRowVm(row, new Text(UiLanguage.Arabic));
-        // «باقي» then the number with its sign: the number is its own element pinned left to right, so the sign
-        // cannot jump to the far side of the digits in an RTL line - which is what made one row read «%83» and the
-        // next «62%». The mark this used to assert is gone: the renderer ignores bidi isolates, so the element is
-        // what holds the pair together now.
-        Assert.Equal("83%", vm.PercentOrEmpty);
-        Assert.Equal("باقي", vm.PercentWord);
+        Assert.Equal("17%", vm.PercentOrEmpty);
+        Assert.Equal(0.174, vm.BarFraction, 3);
         var en = new DownloadRowVm(row, new Text(UiLanguage.English));
-        Assert.Equal("83% left", en.PercentOrEmpty);
+        Assert.Equal("17%", en.PercentOrEmpty);
+        // A running row was already the share downloaded, and stays it.
+        var running = new DownloadRowVm(Row(DownloadState.Running, progress: 0.62), new Text(UiLanguage.Arabic));
+        Assert.Equal("62%", running.PercentOrEmpty);
     }
 
     [Fact]

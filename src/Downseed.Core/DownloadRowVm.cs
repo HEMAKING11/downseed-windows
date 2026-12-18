@@ -723,48 +723,23 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         _ => "",
     };
 
-    /// <summary>Percent is shown only when a real length is known and the row is not verifying.</summary>
+    /// <summary>
+    /// The share downloaded, in every state that has a length, and nothing else.
+    ///
+    /// A paused row used to count down what was left instead: «باقي 83%» beside a bar filled to 17, because the
+    /// number meant the distance left and the bar meant the distance covered. One column, two metrics, and the word
+    /// was the only thing that told them apart - read down the column, «62%» then «83%» says the second row is
+    /// further along when it is the opposite. The same defect as a word in a number column, except the word carried
+    /// a different number, which is worse. The column holds the share downloaded, unlabelled, and the bar agrees
+    /// with it; a stopped row that needs to say what is left says it in the numbers block, where the other
+    /// remaining values live.
+    /// </summary>
     public string PercentOrEmpty =>
         _row.SizeKnown && !double.IsNaN(_row.Progress) && !FileGone
-        // A stopped row counts down what is left instead of reporting a position nothing is moving from: "2%" on a
-        // frozen row reads like a stuck download, "17% left" reads like a distance. The number and its sign are one
-        // element pinned left to right and the word is a separate element: in one string the Arabic word let the
-        // sign jump to the far side of the digits and the row read «%83» while the next row read «62%».
-        && _row.State is DownloadState.Paused or DownloadState.Pausing && _row.ReasonCode == "user_pause"
-            ? _text.IsArabic
-                ? Fmt.Percent(Math.Max(0, 100 - _row.Progress * 100) / 100.0)
-                : Fmt.Percent(Math.Max(0, 100 - _row.Progress * 100) / 100.0) + " " + RemainingWordAfter
-        // A finished row says it finished and how big it is; a percentage next to "اكتمل 21:04" is noise.
-        : _row.SizeKnown && !double.IsNaN(_row.Progress) && !FileGone
-          && _row.State is not (DownloadState.Verifying or DownloadState.Queued or DownloadState.Canceled or DownloadState.Done or DownloadState.Failed)
+        && _row.State is not (DownloadState.Verifying or DownloadState.Queued or DownloadState.Canceled or DownloadState.Done or DownloadState.Failed)
             ? Fmt.Percent(_row.Progress)
             : "";
 
-    /// <summary>The word that says the number is a distance left, drawn in its own element beside the number.</summary>
-    public string PercentWord =>
-        _row.SizeKnown && !double.IsNaN(_row.Progress) && !FileGone && _text.IsArabic
-        && _row.State is DownloadState.Paused or DownloadState.Pausing && _row.ReasonCode == "user_pause"
-            ? RemainingWordBefore
-            : "";
-
-    public bool HasPercentWord => PercentWord.Length > 0;
-
-    /// <summary>The word before the number in the remaining template, so a new language needs no second string.</summary>
-    private string RemainingWordBefore => BeforePlaceholder(_text["row.remaining"]);
-
-    private string RemainingWordAfter => AfterPlaceholder(_text["row.remaining"]);
-
-    private static string BeforePlaceholder(string template)
-    {
-        var at = template.IndexOf("{0}", StringComparison.Ordinal);
-        return at <= 0 ? "" : template[..at].Trim();
-    }
-
-    private static string AfterPlaceholder(string template)
-    {
-        var at = template.IndexOf("{0}", StringComparison.Ordinal);
-        return at < 0 ? template.Trim() : template[(at + 3)..].Trim();
-    }
 
     public bool HasPercent => PercentOrEmpty.Length > 0;
 
@@ -877,7 +852,7 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         nameof(ShowPause), nameof(ShowResume), nameof(ShowRetry), nameof(ShowCancel), nameof(ShowOpenFolder),
         nameof(ShowProgressBar), nameof(ShowEmptyTrack), nameof(ShowRowLine), nameof(HasReasonRegion), nameof(ShowSize), nameof(BarFraction), nameof(SecondaryAction), nameof(HasSecondaryAction), nameof(SecondaryActionName), nameof(SecondaryGlyph), nameof(IsActive), nameof(AttemptText), nameof(HasAttempt), nameof(ReasonText), nameof(HasReason),
         nameof(ReasonTone), nameof(PosterUrl), nameof(HasPoster), nameof(PosterLetter), nameof(EpisodeLabel), nameof(HasEpisodeLabel), nameof(Folder),
-        nameof(PrimaryAction), nameof(HasPrimaryAction), nameof(CanPickAnotherQuality), nameof(IsPauseAction), nameof(IsRetryAction), nameof(PrimaryGlyphTone), nameof(PrimaryGlyph), nameof(StateGlyph), nameof(HasStateGlyph), nameof(ShowPausedBars), nameof(StateGlyphTone), nameof(PercentOrEmpty), nameof(HasPercent), nameof(PercentWord), nameof(HasPercentWord), nameof(PrimaryActionName), nameof(ProgressAutomationName), nameof(ShowVerifyingBar), nameof(ShowWaitingBar), nameof(VerifyingText), nameof(FileGone), nameof(HasVerifyingText), nameof(DoneClock), nameof(HasDoneClock), nameof(MetaLine), nameof(RowAccessibleName), nameof(ServerMark), nameof(HasServerMark), nameof(RetryText), nameof(HasRetryCountdown), nameof(RetrySecondsLeft), nameof(ConnectionsText), nameof(HasConnections),
+        nameof(PrimaryAction), nameof(HasPrimaryAction), nameof(CanPickAnotherQuality), nameof(IsPauseAction), nameof(IsRetryAction), nameof(PrimaryGlyphTone), nameof(PrimaryGlyph), nameof(StateGlyph), nameof(HasStateGlyph), nameof(ShowPausedBars), nameof(StateGlyphTone), nameof(PercentOrEmpty), nameof(HasPercent), nameof(PrimaryActionName), nameof(ProgressAutomationName), nameof(ShowVerifyingBar), nameof(ShowWaitingBar), nameof(VerifyingText), nameof(FileGone), nameof(HasVerifyingText), nameof(DoneClock), nameof(HasDoneClock), nameof(MetaLine), nameof(RowAccessibleName), nameof(ServerMark), nameof(HasServerMark), nameof(RetryText), nameof(HasRetryCountdown), nameof(RetrySecondsLeft), nameof(ConnectionsText), nameof(HasConnections),
         // The row's sentence had the same fault as its count: computed from the same snapshot, never raised with it, so
         // a frame showed 37% and 82.6 MB/s above «مستني دوره في القائمة» - the sentence from the moment the row was
         // made. One update, one paint: everything the row draws is raised together or it disagrees with itself.

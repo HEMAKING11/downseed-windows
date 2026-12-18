@@ -6501,12 +6501,19 @@ public sealed partial class ShellView : UserControl
             _rows.Clear();
             SeedEpisodeGroup(running: true);
             RebuildGroups();
+            // A header's numbers are read on the paint the list already does, and this reseed happens outside any
+            // scroll or layout the list would react to - so without this the frame shows the previous seed's numbers
+            // in the header. That is a harness artifact, not the app's: the paint is what refreshes it.
+            RowsList.UpdateLayout();
+            PaintRowWords();
             await Task.Delay(1200);
             await CaptureAsync(Path.Combine(dir, "01f-group-running.png"));
 
             _rows.Clear();
             SeedEpisodeGroup(running: false);
             RebuildGroups();
+            RowsList.UpdateLayout();
+            PaintRowWords();
             await Task.Delay(1200);
             await CaptureAsync(Path.Combine(dir, "01g-group-waiting.png"));
 
