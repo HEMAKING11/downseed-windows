@@ -9782,6 +9782,12 @@ public sealed partial class ShellView : UserControl
         // the numbers stay a position instead of counting down what is left.
         _rows.Add(new DownloadRowVm(P("s3", "مسلسل Good Daughter", "720p", DownloadState.Paused, 741_294_080, 128_849_018, 0, "paused", "", Arabic.Sentence("user_pause"), "user_pause", "مسلسل Good Daughter"), _text));
         _rows.Add(new DownloadRowVm(P("s8", "مسلسل Good Daughter", "720p", DownloadState.Done, 705_691_648, 705_691_648, 0, "done", "", "", "", "مسلسل Good Daughter"), _text));
+        // A cancelled row, seeded at the numbers the engine fixture measured on 2026-12-19: cancelled at 4,718,592 of
+        // 40,000,000, part file on the disk the full 40,000,000 because it was allocated, chunk map empty. Nothing can
+        // continue that file, so the sentence has to say it is incomplete and will not finish by itself, and the row
+        // must not offer a press that promises otherwise. No still covered this state at all, which is how a sentence
+        // about an incomplete file could have been changed and shipped without a frame.
+        _rows.Add(new DownloadRowVm(P("s10", "فيلم The Reckoning 2026 مترجم", "1080p", DownloadState.Canceled, 40_000_000, 4_718_592, 0, "canceled", ""), _text));
         _rows.Add(new DownloadRowVm(P("s4", "فيلم 6 ساعات 2026 مترجم", "1080p", DownloadState.Verifying, 3_221_225_472, 3_221_225_472, 0, "verifying", poster), _text));
         _rows.Add(new DownloadRowVm(P("s5", "مسلسل The Reckoning", "480p", DownloadState.Failed, 524_288_000, 209_715_200, 0, "failed", "",
             Arabic.Sentence("not_a_file"), "not_a_file") with { ManualUrl = "https://gate.example/landing/7" }, _text));
