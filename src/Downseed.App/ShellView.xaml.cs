@@ -1066,6 +1066,32 @@ public sealed partial class ShellView : UserControl
         PaintPieces(panel, header.LinePieces, 15, "TextMuted");
     }
 
+    /// <summary>
+    /// How many times a bar's fill was resized. This is the check that a progress update no longer measures the bar:
+    /// with the star columns it moved on every update, with the transform it must stay at zero for a whole transfer
+    /// while the row's progress lines stay at 24.
+    /// </summary>
+    private static int _fillResizes;
+
+    private static void ProgressFill_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        _fillResizes++;
+        Diag.Log("bar-fill: resize n=" + _fillResizes);
+    }
+
+    /// <summary>
+    /// The bar's fill grows from the edge the row reads from. RenderTransformOrigin is a physical point, so the
+    /// direction the element inherited is the only thing that says which edge that is: the right one in Arabic and the
+    /// left one in English, set once when the element loads.
+    /// </summary>
+    private void ProgressFill_Loaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement fill) return;
+        fill.RenderTransformOrigin = fill.FlowDirection == FlowDirection.RightToLeft
+            ? new Windows.Foundation.Point(1, 0.5)
+            : new Windows.Foundation.Point(0, 0.5);
+    }
+
     private void GroupLine_Unloaded(object sender, RoutedEventArgs e)
     {
         // Nothing to undo: the panels are found from the list on every paint, so a panel that goes away takes its text

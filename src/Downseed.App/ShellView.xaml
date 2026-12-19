@@ -115,13 +115,16 @@
                           AutomationProperties.Name="{x:Bind ProgressAutomationName, Mode=OneWay}"
                           Visibility="{x:Bind ShowProgressBar, Mode=OneWay, Converter={StaticResource BoolToVis}}">
                       <Border Background="{StaticResource TrackFill}" CornerRadius="2" />
-                      <Grid>
-                        <Grid.ColumnDefinitions>
-                          <ColumnDefinition Width="{x:Bind BarFraction, Mode=OneWay, Converter={StaticResource BarLength}}" />
-                          <ColumnDefinition Width="{x:Bind BarFraction, Mode=OneWay, Converter={StaticResource BarLengthRest}}" />
-                        </Grid.ColumnDefinitions>
-                        <Border Grid.Column="0" Style="{StaticResource ProgressFill}" />
-                      </Grid>
+                      <!-- The track is fixed and the fill is one child stretched across it, scaled to the fraction. A star
+                           ratio on a ColumnDefinition was a measure pass for the whole bar on every progress update; a
+                           transform is composited and costs the layout nothing. -->
+                      <Border Style="{StaticResource ProgressFill}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                              RenderTransformOrigin="0,0.5" Loaded="ProgressFill_Loaded"
+                              SizeChanged="ProgressFill_SizeChanged">
+                        <Border.RenderTransform>
+                          <ScaleTransform ScaleX="{x:Bind BarFraction, Mode=OneWay}" />
+                        </Border.RenderTransform>
+                      </Border>
                     </Grid>
 
                     <!-- Waiting on the site has no length either: a row that is running with nothing received yet slides the
@@ -326,13 +329,13 @@
                                       VerticalAlignment="Center" Height="20">
                             <Grid Width="48" Height="{StaticResource Downseed.Size.Row.Bar}" VerticalAlignment="Center" Visibility="{Binding BarVisibility}">
                               <Border Background="{StaticResource TrackFill}" CornerRadius="2" />
-                              <Grid>
-                                <Grid.ColumnDefinitions>
-                                  <ColumnDefinition Width="{Binding BarFraction, Converter={StaticResource BarLength}}" />
-                                  <ColumnDefinition Width="{Binding BarFraction, Converter={StaticResource BarLengthRest}}" />
-                                </Grid.ColumnDefinitions>
-                                <Border Style="{StaticResource ProgressFill}" />
-                              </Grid>
+                              <Border Style="{StaticResource ProgressFill}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                                      RenderTransformOrigin="0,0.5" Loaded="ProgressFill_Loaded"
+                                      SizeChanged="ProgressFill_SizeChanged">
+                                <Border.RenderTransform>
+                                  <ScaleTransform ScaleX="{Binding BarFraction}" />
+                                </Border.RenderTransform>
+                              </Border>
                             </Grid>
                             <!-- The count line reads the rows' own line token, not a literal: it was 16 against 15px pieces
                                  that draw a 20px line, so every letter in it was clipped 4px from the top and the bottom.
