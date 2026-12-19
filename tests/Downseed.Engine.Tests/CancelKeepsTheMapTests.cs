@@ -152,6 +152,54 @@ public sealed class CancelKeepsTheMapTests
         Assert.True(served < (body.Length - mapBytes) * 1.5, $"the continuation asked for {served} bytes of a {body.Length - mapBytes}-byte remainder");
     }
 
+    [Fact]
+    public async Task ACancelledRowWhoseMapDoesNotTileTheFileIsNotContinued()
+    {
+        // The planted row: the same cancel, but the map that came back does not cover the file. There is no press to
+        // give, because the engine cannot name the bytes it would be continuing from - and a press there would be the
+        // lie the whole job was about.
+        var (manager, folder, queue, server, _, id) = await StartDownload();
+        await using var __ = server;
+        string part;
+        {
+            await using var first = manager;
+            using var warp = new Warp(first, secondsPerStep: 2.0);
+            await WaitFor(first, id, r => r.BytesDone >= CancelAt);
+            await first.CancelAsync(id, deleteBytes: false);
+            await WaitFor(first, id, r => r.State == DownloadState.Canceled);
+            part = Directory.GetFiles(folder, "*.part").Single();
+            await first.ShutdownAsync();
+        }
+
+        // The map loses a chunk: the file is still the whole length on the disk, so a build that read the length would
+        // still call this continuable. Only the map says otherwise.
+        var json = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(queue))!;
+        var rows = json["jobs"]!.AsArray();
+        Assert.Single(rows);
+        var chunks = rows[0]!["chunks"]!.AsArray();
+        Assert.True(chunks.Count > 1, "the fixture needs more than one chunk to drop one");
+        chunks.RemoveAt(chunks.Count - 1);
+        File.WriteAllText(queue, json.ToJsonString());
+
+        await using var second = new DownloadManager(new EngineSettings { Folder = folder, QueueFile = queue }, queue);
+        using var warp2 = new Warp(second, secondsPerStep: 2.0);
+        await second.StartAsync();
+        var back = second.Get(id);
+        Assert.NotNull(back);
+        Console.WriteLine($"[cancel-map] planted row whose map does not tile: state {back!.State}, bytes {back.BytesDone},"
+            + $" resumeState {back.Resume}, canResume {back.CanResume}, part {new FileInfo(part).Length} bytes");
+
+        Assert.Equal(DownloadState.Canceled, back.State);
+        Assert.NotEqual(ResumeState.Possible, back.Resume);
+        Assert.False(back.CanResume);
+
+        await second.ResumeAsync(id);
+        await Task.Delay(500);
+        var after = second.Get(id);
+        Assert.NotNull(after);
+        Assert.Equal(DownloadState.Canceled, after!.State);   // the press did nothing, because there is nothing to continue
+    }
+
     private sealed class Warp : IDisposable
     {
         private readonly CancellationTokenSource _cts = new();

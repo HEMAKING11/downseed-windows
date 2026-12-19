@@ -582,6 +582,10 @@ public sealed partial class Text
         // can continue them, and a file the app called saved would be a bad file that looks finished. Measured on the
         // fixture 2026-12-19: cancelled at 4,718,592 of 40,000,000, part file 40,000,000 bytes, chunk map empty.
         "sentence.canceled" => "اتلغى. الملف ناقص ({size}) ومش هيكمّل لوحده.",
+        // The same row when the bytes it kept are a map that can be continued: nothing continues by itself either way,
+        // and the only difference between the two rows is whether pressing helps. A press on the other row would be a
+        // promise the engine cannot keep.
+        "sentence.canceled.continue" => "اتلغى. الملف ناقص ({size}). مش هيكمّل لوحده — دوس كمّل.",
         // Nothing arrived, so nothing stayed: the sentence that names the bytes printed a dash in the bracket.
         "sentence.canceled.none" => "اتلغى. ومفيش حاجة نزلت.",
         "sentence.done" => "خلص. الملف في {folderName}.",
@@ -1167,6 +1171,7 @@ public sealed partial class Text
         "sentence.paused" => "Paused by you. It picks up where it stopped.",
         "sentence.interrupted" => "Stopped when the app closed. Press resume and it picks up where it stopped.",
         "sentence.canceled" => "Cancelled. The file is incomplete ({size}) and will not continue on its own.",
+        "sentence.canceled.continue" => "Cancelled. The file is incomplete ({size}). It will not continue on its own - press resume.",
         "sentence.canceled.none" => "Cancelled. Nothing had arrived yet.",
         "sentence.done" => "Done. The file is in {folderName}.",
         "sentence.done.plain" => "Done.",

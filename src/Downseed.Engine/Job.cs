@@ -683,7 +683,10 @@ internal sealed class Job
             Integrity = Integrity,
             Verified = Verified,
             CanPause = CanPause,
-            CanResume = CanResume,
+            // The window reads this to decide whether the press exists, so the engine's own answer about a cancelled
+            // row's map belongs here: a cancelled row whose map tiles the file is a row the press can continue, and a
+            // cancelled row whose map does not is a row with no press at all.
+            CanResume = CanResume || CanContinueAfterCancel,
             CanRetry = CanRetry,
             CanCancel = CanCancel,
             Attempt = Attempt,

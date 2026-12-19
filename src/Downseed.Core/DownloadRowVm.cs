@@ -332,6 +332,10 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
             // A cancelled row that never received a byte has no bytes to name: the sentence with the size in it printed
             // «(—)» where a number belongs, and a restored cancelled row is exactly that case.
             if (key == "sentence.canceled" && _row.BytesDone <= 0) key = "sentence.canceled.none";
+            // The row that can go on says so, and the row that cannot keeps the sentence it had: the difference is the
+            // engine's own answer about whether the bytes it kept are a map that tiles the file, read here and not
+            // decided here. One fact, one place.
+            if (key == "sentence.canceled" && _row.CanResume) key = "sentence.canceled.continue";
             var args = new Dictionary<string, string>(StringComparer.Ordinal)
             {
                 ["folderName"] = folder,
@@ -617,7 +621,10 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     /// the rows stopped by a server that will not continue them, which carry a different reason and the same
     /// question.
     /// </summary>
-    public bool CanAnswerRestart => _row.CanResume && _row.Resume != ResumeState.Unknown && _row.ReasonCode != "user_pause";
+    // A cancelled row is not offered the restart pair: the engine's restart takes a paused or failed row and refuses
+    // a cancelled one, so two items there would be two controls that can only be refused.
+    public bool CanAnswerRestart => _row.State != DownloadState.Canceled && _row.CanResume
+                                    && _row.Resume != ResumeState.Unknown && _row.ReasonCode != "user_pause";
 
     public bool CanPickAnotherQuality => _row.PageUrl.Length > 0 && _row.State is DownloadState.Failed or DownloadState.Paused
         && _row.ReasonCode is "file_gone_404" or "file_gone_410";
