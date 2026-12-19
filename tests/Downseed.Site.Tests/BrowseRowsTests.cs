@@ -396,6 +396,11 @@ public class CardGenreTests
         var page = BrowseReader.Parse(Fixture("feed-trend-2026-12-14.html"), "https://myseed.tv/trend/");
         var card = page.Rows.SelectMany(r => r.Cards).First(c => c.Title.Contains("2025"));
         Assert.Equal("فيلم Vitoria 2025 مترجم", card.Title);   // the year stays part of the name
-        Assert.DoesNotContain(typeof(SearchHit).GetProperties(), p => p.Name.Contains("Year"));
+        // The card now carries a year - taken from its category label, which is the only place the page prints one - and
+        // the promise this test exists for is unchanged: the year in the name is not the year the card is given. This
+        // used to be asserted by reflection over the record's property names, which said "no such field exists"; what it
+        // meant was "the name is never mined for one", and that is what is checked now, on the card itself.
+        Assert.Equal(0, card.Year);
+        Assert.DoesNotContain("2025", card.Category);
     }
 }
