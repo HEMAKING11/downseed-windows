@@ -1023,18 +1023,18 @@ public sealed partial class ShellView : UserControl
         for (var i = 0; i < pieces.Count; i++)
         {
             var piece = pieces[i];
-            // A dot of its own, in a paragraph of its own. It was a bare TextBlock inheriting the line's direction, and a
-            // neutral character between a Latin number and an Arabic word is the paragraph's to place: the summary read
-            // «15· شغال». Left to right of its own, the dot has no neighbours to be reordered against and stays where the
-            // panel puts it. Putting it inside the piece before it was worse - a pinned piece put its dot on the wrong
-            // side and the line read «·· » between two items.
-            if (i > 0 && !piece.Glue) target.Children.Add(new TextBlock
+            // A rule, not a character. A dot is a neutral character, and a neutral character between a Latin number and
+            // an Arabic word is the paragraph's to place: the summary read «15· شغال» with the dot against the number.
+            // Inside the piece before it was worse - a pinned piece put its dot on the far side and the line read «·· »
+            // between two items. A 1px rule is not text, so there is nothing for bidi to reorder, it reads the same at
+            // every DPI, and it is what a shipped app uses between items of a line.
+            if (i > 0 && !piece.Glue) target.Children.Add(new Border
             {
-                Text = "·",
-                FontSize = fontSize,
-                Foreground = foreground,
-                FlowDirection = FlowDirection.LeftToRight,
-                Margin = new Thickness(6, 0, 6, 0),
+                Width = 1,
+                Height = Math.Round(fontSize * 0.62),
+                Background = foreground,
+                Opacity = 0.55,
+                Margin = new Thickness(8, 0, 8, 0),
                 VerticalAlignment = VerticalAlignment.Center,
             });
             target.Children.Add(new TextBlock
