@@ -17,7 +17,7 @@ namespace Downseed.App;
 /// </summary>
 internal static class HomeHeader
 {
-    private const double HeroHeight = 216;
+    private const double HeroHeight = 240;
     private const double OwnHeight = 96;
     private const int HeroItems = 5;
 
@@ -48,7 +48,9 @@ internal static class HomeHeader
         var own = mine.Take(3).ToList();
         if (slides.Count == 0 && own.Count == 0) return null;
 
-        var stack = new StackPanel { Spacing = 24 };
+        // The home rhythm: 32 between a section and the next, 12 between a section's head and its own row. 24 was a gap
+        // that read as a run-on at the feed's own scale.
+        var stack = new StackPanel { Spacing = 32 };
         UIElement? hero = null;
         var dots = new List<Button>();
         if (slides.Count > 0) stack.Children.Add(hero = Hero(text, slides, open, loadPoster, dots));

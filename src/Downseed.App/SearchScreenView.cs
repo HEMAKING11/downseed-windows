@@ -35,7 +35,7 @@ public sealed class SearchScreenView : UserControl
     private readonly TextBlock _count = new() { FontSize = Sizes.Card };
     private readonly Button _again = new() { Visibility = Visibility.Collapsed };
     private readonly StackPanel _tabs = new() { Orientation = Orientation.Horizontal, Spacing = 8 };
-    private readonly Grid _cards = new() { RowSpacing = 14, ColumnSpacing = 12 };
+    private readonly Grid _cards = new() { RowSpacing = 12, ColumnSpacing = 12 };
     private readonly ScrollViewer _scroll = new();
     private readonly Grid _root = new();
     private readonly StackPanel _head = new();
