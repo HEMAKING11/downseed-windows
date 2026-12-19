@@ -174,8 +174,8 @@ public sealed partial class Text
                 0 => "مفيش ملفات",
                 1 => "ملف واحد",
                 2 => "ملفين",
-                <= 10 => count.ToString(CultureInfo.InvariantCulture) + " ملفات",
-                _ => count.ToString(CultureInfo.InvariantCulture) + " ملف",
+                <= 10 => $"{count.ToString(CultureInfo.InvariantCulture)} ملفات",
+                _ => $"{count.ToString(CultureInfo.InvariantCulture)} ملف",
             }
             : count switch
             {

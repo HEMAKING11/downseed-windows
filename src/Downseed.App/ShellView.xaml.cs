@@ -9553,7 +9553,7 @@ public sealed partial class ShellView : UserControl
             var done = 16_000_000_000L;
             var row = new DownloadRow
             {
-                Id = "g" + n, Title = group + " · الحلقة " + n, Quality = "1080p",
+                Id = "g" + n, Title = $"{group} · الحلقة {n}", Quality = "1080p",
                 State = running ? DownloadState.Running : DownloadState.Queued,
                 TotalBytes = total, BytesDone = running ? done : 0, SizeKnown = true,
                 GroupKey = group, Episode = n,

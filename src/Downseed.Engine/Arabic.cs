@@ -240,7 +240,7 @@ public static class Arabic
             // «بنحاول تاني» before it. Filled bare, the row read «بنحاول تاني 17»: a number with no word to stand on. The
             // phrase belongs here, beside the duration, so every catalogue prints it in its own language.
             if (key == "countdown" && long.TryParse(filled, NumberStyles.Integer, CultureInfo.InvariantCulture, out long countdownSeconds))
-                filled = "بعد " + Seconds(countdownSeconds);
+                filled = $"بعد {Seconds(countdownSeconds)}";
             text = text.Replace("{" + key + "}", filled, StringComparison.Ordinal);
         }
         return text;
