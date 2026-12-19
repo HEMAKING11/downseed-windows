@@ -1010,8 +1010,15 @@ public sealed partial class ShellView : UserControl
     /// read «1.5 GB» and the group beside it read «GB 1.3», both on the frame of 2026-12-15.
     /// </summary>
     internal static void PaintPieces(StackPanel target, IReadOnlyList<QueuePiece> pieces, double fontSize, string foregroundKey)
+        => PaintPieces(target, pieces, fontSize, (Brush)Application.Current.Resources[foregroundKey]);
+
+    /// <summary>
+    /// The same painter over a brush the caller already holds, for a control whose words are not the page's colour:
+    /// the primary press paints on the accent, where TextPrimary is unreadable and the button's own foreground is the
+    /// only right answer.
+    /// </summary>
+    internal static void PaintPieces(StackPanel target, IReadOnlyList<QueuePiece> pieces, double fontSize, Brush foreground)
     {
-        var foreground = (Brush)Application.Current.Resources[foregroundKey];
         target.Children.Clear();
         for (var i = 0; i < pieces.Count; i++)
         {
@@ -2698,18 +2705,10 @@ public sealed partial class ShellView : UserControl
         // The app's own width, not WinUI's minimum: the one decision this program asks for is not a system prompt.
         dialog.Resources["ContentDialogMaxWidth"] = 480d;
         dialog.Resources["ContentDialogMinWidth"] = 480d;
-        // The button names the result it will produce, and it names it again every time the choice changes.
-        void NamePrimary()
-        {
-            if (radios.FirstOrDefault(r => r.IsChecked == true)?.Tag is not QualityLink link) return;
-            var size = link.SizeBytes > 0 ? Fmt.Size(link.SizeBytes, _text.Language) : link.SizeText;
-            var says = size.Length > 0 && !size.Equals("Unknown", StringComparison.OrdinalIgnoreCase)
-                ? link.Quality + " · " + size
-                : link.Quality;
-            dialog.PrimaryButtonText = _text["quality.download"] + " " + says;
-        }
-        foreach (var radio in radios) radio.Checked += (_, _) => NamePrimary();
-        NamePrimary();
+        // The press says only what it does. It used to name the quality and the size too - «حمّل 1080p · 1.2 GB» - which
+        // put two Latin runs and a dot in one Arabic paragraph, the shape this renderer reorders; and the list above
+        // already says both, in the line the person just read. One word cannot be reordered, and it is shorter to read
+        // at the moment of pressing.
 
         _dialogOpen = true;
         ContentDialogResult answer;
@@ -3476,7 +3475,11 @@ public sealed partial class ShellView : UserControl
         var ticked = new List<EpisodeInfo>();
         var loading = new TextBlock { Text = "", FontSize = 16, Foreground = (Brush)Application.Current.Resources["TextSecondary"], TextWrapping = TextWrapping.Wrap };
         AutomationProperties.SetLiveSetting(loading, AutomationLiveSetting.Polite);
-        var footer = new TextBlock { FontSize = 16, Foreground = (Brush)Application.Current.Resources["TextPrimary"] };
+        // The footer is a line of pieces, not a paragraph. «3 من 12 · 1.2 جيجا» joined into one string is the shape
+        // that read «GB 1.3» in the group header: a number, a neutral dot and a size in one paragraph, and the
+        // paragraph places them. Drawn as elements, the count keeps its own run and the dot its own element.
+        var footer = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        var footerText = "";
         // Both change while the dialog is open, so both are announced: the loading line is the season fetch
         // and every way it can end, and the footer's press carries the running count and size. Marking an
         // element only labels it - LiveRegionChanged has to be raised - so every write goes through Say().
@@ -3485,7 +3488,7 @@ public sealed partial class ShellView : UserControl
         // press carries the same sentence as its name for anyone tabbing to it, but marking the button too
         // would speak every count twice, and the gate fails an element that is marked and never raised.
         AutomationProperties.SetLiveSetting(footer, AutomationLiveSetting.Polite);
-        AutomationProperties.SetName(footerButton, _text["series.pickAll"] + " · " + footer.Text);
+        AutomationProperties.SetName(footerButton, _text["series.pickAll"] + " · " + footerText);
         // A list whose items are in the dialog's own tree: a flyout is a separate popup root, so a screen
         // reader announces a button with no list behind it and anything walking the tree cannot reach the
         // choices at all. The combo is one control, keyboard first, and its items are the dialog's items.
@@ -3705,18 +3708,27 @@ public sealed partial class ShellView : UserControl
             // «series.picked» carries three values: how many are chosen, how many the season has, and the one
             // fact under it. Handing it two threw a FormatException inside the tick handler, which took the
             // whole process down on the second tick - the crash the bisect was chasing, in one line.
-            footer.Text = chosen == 0
-                ? string.Format(_text["series.count"], _text.EpisodeCount(all.Count)) + " · " + _text["series.pickNothing"]
+            // The count half is one run - two numbers with the word between them, which an Arabic paragraph keeps in
+            // order - and the fact under it is its own element, with the dot between them as a third.
+            var first = chosen == 0
+                ? string.Format(_text["series.count"], _text.EpisodeCount(all.Count))
                 : allTicked
-                    ? string.Format(_text["series.seasonAll"], _text.EpisodeCount(all.Count)) + " · " + second
-                    : string.Format(_text["series.picked"], chosen, all.Count, second);
+                    ? string.Format(_text["series.seasonAll"], _text.EpisodeCount(all.Count))
+                    : string.Format(_text["series.pickedCount"], chosen, all.Count);
+            // A size in the second slot is pinned: «1.2 GB» in an Arabic paragraph reads «GB 1.2» otherwise, which is
+            // the frame the group header was corrected from. A reason or a count in the same slot is Arabic and stays.
+            var pieces = _text.TwoFactsPieces(first, chosen == 0 ? _text["series.pickNothing"] : second, pinSecond: chosen != 0 && sizeKnown);
+            PaintPieces(footer, pieces, 16, "TextPrimary");
+            // The spoken line is the drawn line, joined the way the rest of the screen joins two facts, so the name
+            // cannot drift from what the button shows.
+            footerText = string.Join(" · ", pieces.Select(p => p.Text));
             // One name write, and only when it changes. The old shape wrote the button's name twice in a
             // single refresh - once the plain line, once with the toggle's words - and every write is an
             // automation property change raised while the tree is being updated. The line is a button, so its
             // own text is not its name: the name carries what the press does and the count it shows. The toggle
             // says what it will do to the selection, not what it takes away.
             // The name is built from the line the button carries: what the press does, then what the line says.
-            var footerName = (allTicked ? _text["series.pickSome"] : _text["series.pickAll"]) + " · " + footer.Text;
+            var footerName = (allTicked ? _text["series.pickSome"] : _text["series.pickAll"]) + " · " + footerText;
             if (footerName != _footerName)
             {
                 _footerName = footerName;
@@ -4432,7 +4444,12 @@ public sealed partial class ShellView : UserControl
         // A direct file has no quality: the page never named one. The button names the file's own kind instead of
         // leaving the slot empty and printing a gap between two dots.
         var label = best.Quality.Length > 0 ? best.Quality : FileKind(best.DirectUrl, result.Title);
-        SetScanButton(string.Format(_text["fast.download"], label, Fmt.Size(best.SizeBytes, _text.Language)));
+        var size = Fmt.Size(best.SizeBytes, _text.Language);
+        // The catalogue's sentence is still what the press is called; the drawing is the verb, the quality pinned left
+        // to right, and the size, each its own element with the dot between the last two.
+        SetScanButtonPieces(
+            _text.ScanPressPieces(_text["series.downloadNeutral"], label, size),
+            string.Format(_text["fast.download"], label, size));
         QualityBox.Visibility = result.Links.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
         // The list is filled but nothing is chosen on the person's behalf: the primary already carries the
         // first quality, and a pick here is what starts a different one.
@@ -4456,6 +4473,29 @@ public sealed partial class ShellView : UserControl
         ScanButton.Content = content;
         AutomationProperties.SetName(ScanButton, content);
         // The cancel press's word is set here, with the rest of the copy, so a language change reaches it too.
+        ScanCancel.Content = _text["scan.cancel"];
+        AutomationProperties.SetName(ScanCancel, _text["scan.cancel"]);
+    }
+
+    /// <summary>
+    /// The same press drawn as pieces. The button's words and its spoken name stay the catalogue's sentence, which is
+    /// what a screen reader hears and what a name has to say; only the drawing is split, because one Arabic paragraph
+    /// cannot be trusted to keep a Latin quality and a size in the order they were written.
+    /// </summary>
+    private void SetScanButtonPieces(IReadOnlyList<QueuePiece> pieces, string spoken)
+    {
+        var panel = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            VerticalAlignment = VerticalAlignment.Center,
+            HorizontalAlignment = HorizontalAlignment.Center,
+        };
+        // The press paints on the accent, where the page's TextPrimary is unreadable: the button's own foreground is
+        // the right colour, and white is what the primary's template answers for every state it has.
+        PaintPieces(panel, pieces, 15, ScanButton.Foreground ?? new SolidColorBrush(Microsoft.UI.Colors.White));
+        ScanButton.Content = panel;
+        AutomationProperties.SetName(ScanButton, spoken);
+        // The cancel press's word is set here too, so a language change reaches it with the rest of the copy.
         ScanCancel.Content = _text["scan.cancel"];
         AutomationProperties.SetName(ScanCancel, _text["scan.cancel"]);
     }

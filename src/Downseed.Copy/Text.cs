@@ -68,6 +68,38 @@ public sealed partial class Text
     /// so the number and its unit are one element that the paragraph cannot reorder.
     /// <see cref="Glue"/> means the piece belongs to the one before it and takes no separator.
     /// </summary>
+    /// <summary>
+    /// The scan press as the pieces it is drawn from. Joined into one Arabic sentence, «حمّل 1080p · 1.2 جيجا» hands
+    /// the paragraph a Latin token between two Arabic runs and a neutral dot between a Latin word and a number, and the
+    /// paragraph decides where they go: the same shape on the group header read «GB 1.3» on the frame of 2026-12-15.
+    /// A quality is Latin and travels pinned; the verb and the size stay in the page's own direction, because a size is
+    /// a number with a unit in the page's language and the queue line already draws that number the same way.
+    /// </summary>
+    public IReadOnlyList<QueuePiece> ScanPressPieces(string verb, string quality, string size) => new List<QueuePiece>
+    {
+        new(verb),
+        // No dot between the verb and the quality: the press reads «حمّل 1080p», one fact, and the catalogue's own
+        // sentence has no separator there either.
+        new(quality, Pinned: true, Glue: true),
+        // The size is pinned for the reason the queue line pins the same number: the unit is Latin in both catalogues
+        // («1.2 GB»), and a number followed by a Latin word in an Arabic paragraph comes out as «GB 1.2» - the group
+        // header's «GB 1.3» on the frame of 2026-12-15.
+        new(size, Pinned: true),
+    };
+
+    /// <summary>
+    /// Two facts on one line, each its own element, with the dot between them as a third. The dot is the part the
+    /// paragraph got wrong when it was a character inside one string: the page summary read «15· شغال» on the frame of
+    /// 2026-12-18, a separator sitting against the count instead of between the two items.
+    /// </summary>
+    public IReadOnlyList<QueuePiece> TwoFactsPieces(string first, string second, bool pinSecond = false) => new List<QueuePiece>
+    {
+        new(first),
+        // Pinned only when the second fact is a size: its unit is Latin and the paragraph would put it first. A reason
+        // or a count in the same slot is Arabic and stays in the line's own direction.
+        new(second, Pinned: pinSecond),
+    };
+
     public IReadOnlyList<QueuePiece> QueuePieces(QueueTotals t)
     {
         var parts = new List<QueuePiece>();
@@ -305,6 +337,9 @@ public sealed partial class Text
         "group.expand" => "افتح الحلقات",
         "series.downloadNeutral" => "حمّل",
         "series.picked" => "{0} من {1} · {2}",
+        // The count half of that line, drawn on its own so the two numbers and the word between them stay in one
+        // run and the size beside them keeps its own element.
+        "series.pickedCount" => "{0} من {1}",
         "series.calculating" => "الحجم لسه بيتحسب",
         "series.downloadCount" => "حمّل {0}",
         "series.again" => "حمّله تاني",
@@ -888,6 +923,7 @@ public sealed partial class Text
         "group.expand" => "Expand the episodes",
         "series.downloadNeutral" => "Download",
         "series.picked" => "{0} of {1} · {2}",
+        "series.pickedCount" => "{0} of {1}",
         "series.calculating" => "the size is still being worked out",
         "series.downloadCount" => "Download {0}",
         "series.again" => "Download again",
