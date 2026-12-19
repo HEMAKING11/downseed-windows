@@ -56,4 +56,32 @@ public static class ScriptTitle
             yield return (title[wordStart..i], false);
         }
     }
+
+    /// <summary>
+    /// How many pieces fit in a box of <paramref name="maxWidth"/> across <paramref name="maxLines"/> lines, with
+    /// <paramref name="gap"/> between two pieces on the same line. The card draws a title in two lines at most, and a
+    /// name that is cut by height alone reads as the whole name; the caller adds an ellipsis to the last piece that
+    /// fits. Widths are measured by the caller, so this stays a plain rule with a test.
+    /// </summary>
+    public static int Fit(IReadOnlyList<double> widths, double maxWidth, double gap, int maxLines)
+    {
+        if (maxWidth <= 0 || maxLines < 1) return 0;
+        var line = 1;
+        var x = 0.0;
+        for (var i = 0; i < widths.Count; i++)
+        {
+            var w = widths[i];
+            if (x > 0 && x + gap + w > maxWidth)
+            {
+                // This piece starts a new line; a piece wider than the box takes the line on its own.
+                line++;
+                if (line > maxLines) return i;
+                x = w;
+                continue;
+            }
+            x += x > 0 ? gap + w : w;
+        }
+        return widths.Count;
+    }
+
 }

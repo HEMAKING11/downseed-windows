@@ -185,7 +185,28 @@ internal static class Look
                 RowSpacing = 0,
                 MaxHeight = 48,   // two lines at the title's 24, which is what the single TextBlock allowed
             };
-            foreach (var (text, latin) in Downseed.Copy.ScriptTitle.Pieces(hit.Title))
+            // Two lines, and the second one ends in an ellipsis when the name is longer: cut by height alone, the name
+            // reads as the whole name (main's call 2026-12-20), and a tooltip is no answer to a reader who never stops
+            // the pointer on a card. The widths are measured before anything is drawn, so the count is the same one the
+            // frame will show.
+            var runs = Downseed.Copy.ScriptTitle.Pieces(hit.Title).ToList();
+            var widths = runs.Select(run =>
+            {
+                var probe = new TextBlock
+                {
+                    Text = run.Text,
+                    FontSize = Sizes.Label,
+                    LineHeight = Sizes.Label + 7,
+                    FontWeight = Microsoft.UI.Text.FontWeights.Bold,
+                    FlowDirection = run.Latin ? FlowDirection.LeftToRight : FlowDirection.RightToLeft,
+                };
+                probe.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+                return probe.DesiredSize.Width;
+            }).ToList();
+            var fit = Downseed.Copy.ScriptTitle.Fit(widths, cardWidth - 24, 5, 2);
+            var trimmed = fit < runs.Count;
+            if (trimmed) runs = runs.Take(Math.Max(1, fit)).ToList();
+            foreach (var (text, latin) in runs)
             {
                 pieces.Children.Add(new TextBlock
                 {
@@ -203,6 +224,16 @@ internal static class Look
                     TextWrapping = TextWrapping.Wrap,
                 });
             }
+            if (trimmed)
+                pieces.Children.Add(new TextBlock
+                {
+                    Text = "…",
+                    FlowDirection = FlowDirection.RightToLeft,
+                    FontSize = Sizes.Label,
+                    FontWeight = Microsoft.UI.Text.FontWeights.Bold,
+                    Foreground = new SolidColorBrush(Microsoft.UI.Colors.White),
+                    VerticalAlignment = VerticalAlignment.Bottom,
+                });
             // The whole title, because the card shows at most two lines of it and a name cut at «الحلقة...» has no way
             // back to the rest.
             ToolTipService.SetToolTip(pieces, hit.Title);

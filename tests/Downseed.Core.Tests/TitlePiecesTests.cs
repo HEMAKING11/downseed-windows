@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using Downseed.Copy;
 using Xunit;
@@ -65,4 +66,31 @@ public class TitlePiecesTests
             else Assert.DoesNotContain(text, c => c is (>= 'A' and <= 'Z') or (>= 'a' and <= 'z'));
         }
     }
+}
+
+/// <summary>
+/// The card draws two lines of a title. A name that is cut by height alone reads as the whole name, so the pieces that
+/// fit are counted and an ellipsis is added; these pin the count.
+/// </summary>
+public class TitleFitTests
+{
+    [Fact]
+    public void EverythingFitsOnOneLine()
+        => Assert.Equal(3, ScriptTitle.Fit(new double[] { 40, 30, 20 }, 200, 5, 2));
+
+    [Fact]
+    public void TheThirdPieceStartsLineTwo()
+        => Assert.Equal(3, ScriptTitle.Fit(new double[] { 100, 90, 40 }, 200, 5, 2));
+
+    [Fact]
+    public void APieceOnLineThreeIsDropped()
+        => Assert.Equal(2, ScriptTitle.Fit(new double[] { 150, 150, 150, 40 }, 200, 5, 2));
+
+    [Fact]
+    public void APieceWiderThanTheBoxStillGetsItsOwnLine()
+        => Assert.Equal(2, ScriptTitle.Fit(new double[] { 400, 40 }, 200, 5, 2));
+
+    [Fact]
+    public void TwoLinesHoldTwoTallPieces()
+        => Assert.Equal(2, ScriptTitle.Fit(new double[] { 300, 300, 40 }, 200, 5, 2));
 }

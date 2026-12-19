@@ -19,7 +19,9 @@ namespace Downseed.App;
 /// </summary>
 public sealed class SearchScreenView : UserControl
 {
-    private const int Columns = 6;
+    // How many cards fit across is the window's answer, not a constant: six fixed columns left a strip of empty page
+    // at 1366 and a horizontal scroll at 1024. The count is recomputed whenever the view's width changes.
+    private int _columns = 6;
     // The card's own width comes from Look, so the search grid and the feed cannot drift apart.
     private const double CardWidth = Look.CardWidth;
 
@@ -70,6 +72,13 @@ public sealed class SearchScreenView : UserControl
         Background = (Brush)Application.Current.Resources["AppBackground"];
         Content = Build();
         Render();
+        // A window that changes width gets the count that fits, not the count the last width had. The render is only
+        // repeated when the number actually changes, so dragging the edge does not rebuild the grid every frame.
+        SizeChanged += (_, e) =>
+        {
+            if (ColumnsFor(e.NewSize.Width) == _columns) return;
+            Render();
+        };
         SetText(text);
     }
 
@@ -146,6 +155,13 @@ public sealed class SearchScreenView : UserControl
     }
 
     /// <summary>Paints the pane. One function, so a state cannot be half drawn.</summary>
+    /// <summary>
+    /// How many cards fit in a width, from the card's own width and the gap between them. The main agent's rule
+    /// 2026-12-19: at least two columns, so a narrow window still reads as a grid rather than a list.
+    /// </summary>
+    private static int ColumnsFor(double width)
+        => width <= 0 ? 6 : Math.Max(2, (int)((width + Look.CardGap) / (CardWidth + Look.CardGap)));
+
     private void Render()
     {
         // A key from the pane, turned into words here: a raw reason string must never reach this line.
@@ -246,19 +262,21 @@ public sealed class SearchScreenView : UserControl
         _cards.FlowDirection = FlowDirection;
         _cards.Children.Clear();
         _cards.ColumnDefinitions.Clear();
-        for (var c = 0; c < Columns; c++) _cards.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(CardWidth) });
+        var columns = ColumnsFor(ActualWidth);
+        _columns = columns;
+        for (var c = 0; c < columns; c++) _cards.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(CardWidth) });
         _cards.RowDefinitions.Clear();
 
         var index = 0;
         foreach (var hit in _pane.VisibleResults)
         {
-            var row = index / Columns;
+            var row = index / columns;
             if (row >= _cards.RowDefinitions.Count) _cards.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             var card = Card(hit);
             Grid.SetRow(card, row);
             // Columns counted from the right, by hand: the grid's own FlowDirection did not mirror the assignment, and
             // the frame still showed the first result on the left under a heading on the right.
-            Grid.SetColumn(card, rtl ? Columns - 1 - (index % Columns) : index % Columns);
+            Grid.SetColumn(card, rtl ? columns - 1 - (index % columns) : index % columns);
             _cards.Children.Add(card);
             index++;
         }
@@ -310,7 +328,7 @@ public sealed class SearchScreenView : UserControl
                 };
                 AutomationProperties.SetName(skeleton, _text["search.searching"].Replace("{0}", _pane.Query));
                 Grid.SetRow(skeleton, 0);
-                Grid.SetColumn(skeleton, rtl ? Columns - 1 - i : i);
+                Grid.SetColumn(skeleton, rtl ? columns - 1 - i : i);
                 _cards.Children.Add(skeleton);
             }
         }
