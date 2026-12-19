@@ -25,12 +25,12 @@ namespace Downseed.App;
 public sealed class BrowseScreenView : UserControl
 {
     private readonly BrowsePane _pane;
-    private readonly TextBlock _title = new() { FontSize = 20, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold };
+    private readonly TextBlock _title = new() { FontSize = Sizes.Title, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold };
 
     /// <summary>The heading this screen has when the page cannot give one - the destination's own name, from the
     /// catalogue. A heading that collapses to a different word on a failure reads as a second fault.</summary>
     public string FallbackTitle { get; set; } = "";
-    private readonly TextBlock _line = new() { FontSize = 16, TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
+    private readonly TextBlock _line = new() { FontSize = Sizes.Card, TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
     private readonly StackPanel _rows = new() { Spacing = 24 };
     // The home's hero and his own panel live above the first row. The view owns where they sit, the shell owns what
     // they say, so the feed's own rendering stays one function.
@@ -194,14 +194,14 @@ public sealed class BrowseScreenView : UserControl
             state.Children.Add(new TextBlock
             {
                 Text = _text["browse.offline.title"],
-                FontSize = 17,
+                FontSize = Sizes.Label,
                 FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
                 Foreground = (Brush)Application.Current.Resources["TextPrimary"],
             });
             state.Children.Add(new TextBlock
             {
                 Text = reason,
-                FontSize = 16,
+                FontSize = Sizes.Card,
                 TextWrapping = TextWrapping.Wrap,
                 Foreground = (Brush)Application.Current.Resources["TextPrimary"],
             });
@@ -219,7 +219,7 @@ public sealed class BrowseScreenView : UserControl
             state.Children.Add(new TextBlock
             {
                 Text = _text["browse.offline.local"],
-                FontSize = 16,
+                FontSize = Sizes.Card,
                 TextWrapping = TextWrapping.Wrap,
                 Foreground = (Brush)Application.Current.Resources["TextSecondary"],
             });
@@ -339,7 +339,7 @@ public sealed class BrowseScreenView : UserControl
         head.Children.Add(new TextBlock
         {
             Text = row.Title,
-            FontSize = 17,
+            FontSize = Sizes.Label,
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             Foreground = (Brush)Application.Current.Resources["TextPrimary"],
         });
@@ -437,7 +437,7 @@ public sealed class BrowseScreenView : UserControl
                 Content = new TextBlock
                 {
                     Text = choice.Label,
-                    FontSize = 16,
+                    FontSize = Sizes.Card,
                     LineHeight = 16,
                     Foreground = (Brush)Application.Current.Resources[chosen ? "TextPrimary" : "TextMuted"],
                 },

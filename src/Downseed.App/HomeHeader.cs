@@ -79,7 +79,7 @@ internal static class HomeHeader
         };
         var title = new TextBlock
         {
-            FontSize = 24,
+            FontSize = Sizes.Hero,
             LineHeight = 32,
             FontWeight = Microsoft.UI.Text.FontWeights.Bold,
             MaxLines = 2,
@@ -89,7 +89,7 @@ internal static class HomeHeader
         };
         var note = new TextBlock
         {
-            FontSize = 16,
+            FontSize = Sizes.Card,
             LineHeight = 16,
             MaxLines = 2,
             TextWrapping = TextWrapping.Wrap,
@@ -246,7 +246,7 @@ internal static class HomeHeader
             tiles.Children.Add(new TextBlock
             {
                 Text = text["downloads.empty.title"],
-                FontSize = 16,
+                FontSize = Sizes.Card,
                 LineHeight = 18,
                 FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
                 Foreground = (Brush)Application.Current.Resources["TextSecondary"],
@@ -276,7 +276,7 @@ internal static class HomeHeader
                 Child = new TextBlock
                 {
                     Text = row.Title.Length > 0 ? row.Title[..1] : "",
-                    FontSize = 20,
+                    FontSize = Sizes.Title,
                     Opacity = 0.30,
                     HorizontalAlignment = HorizontalAlignment.Center,
                     VerticalAlignment = VerticalAlignment.Center,
@@ -288,7 +288,7 @@ internal static class HomeHeader
             tile.Children.Add(new TextBlock
             {
                 Text = row.Title,
-                FontSize = 16,
+                FontSize = Sizes.Card,
                 LineHeight = 18,
                 FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
                 MaxLines = 1,
@@ -316,7 +316,7 @@ internal static class HomeHeader
             if (i > 0 && !piece.Glue) line.Children.Add(new TextBlock
             {
                 Text = "·",
-                FontSize = 16,
+                FontSize = Sizes.Card,
                 Foreground = (Brush)Application.Current.Resources["TextMuted"],
                 Margin = new Thickness(6, 0, 6, 0),
                 VerticalAlignment = VerticalAlignment.Center,
@@ -324,7 +324,7 @@ internal static class HomeHeader
             line.Children.Add(new TextBlock
             {
                 Text = piece.Text,
-                FontSize = 16,
+                FontSize = Sizes.Card,
                 LineHeight = 16,
                 Foreground = (Brush)Application.Current.Resources["TextMuted"],
                 VerticalAlignment = VerticalAlignment.Center,

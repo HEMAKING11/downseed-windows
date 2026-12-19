@@ -2081,7 +2081,7 @@ public sealed partial class ShellView : UserControl
         var line = new TextBlock
         {
             Text = _text["categories.empty"],
-            FontSize = 16,
+            FontSize = Sizes.Card,
             TextWrapping = TextWrapping.Wrap,
             Foreground = (Brush)Application.Current.Resources["TextSecondary"],
         };
@@ -2115,7 +2115,7 @@ public sealed partial class ShellView : UserControl
             BorderBrush = (Brush)Application.Current.Resources["Line"],
             BorderThickness = new Thickness(1),
             Foreground = (Brush)Application.Current.Resources["TextPrimary"],
-            FontSize = 16,
+            FontSize = Sizes.Card,
         };
         AutomationProperties.SetName(button, title);
         button.Click += async (_, _) => await OpenCategoryAsync(url);
@@ -2776,7 +2776,7 @@ public sealed partial class ShellView : UserControl
             radio.Content = label;
             radio.Tag = link;
             radio.GroupName = "quality";
-            radio.FontSize = 16;
+            radio.FontSize = Sizes.Card;
             radios.Add(radio);
             panel.Children.Add(radio);
         }
@@ -2800,7 +2800,7 @@ public sealed partial class ShellView : UserControl
                 Spacing = 12,
                 Children =
                 {
-                    new TextBlock { Text = result.Title, FontSize = 16, Foreground = (Brush)Application.Current.Resources["TextSecondary"], TextWrapping = TextWrapping.Wrap },
+                    new TextBlock { Text = result.Title, FontSize = Sizes.Card, Foreground = (Brush)Application.Current.Resources["TextSecondary"], TextWrapping = TextWrapping.Wrap },
                     new ScrollViewer { Content = panel, MaxHeight = 280, VerticalScrollBarVisibility = ScrollBarVisibility.Auto },
                 },
             },
@@ -3581,7 +3581,7 @@ public sealed partial class ShellView : UserControl
         var refreshPending = false;
         var linksOf = new Dictionary<string, IReadOnlyList<QualityLink>>(StringComparer.OrdinalIgnoreCase);
         var ticked = new List<EpisodeInfo>();
-        var loading = new TextBlock { Text = "", FontSize = 16, Foreground = (Brush)Application.Current.Resources["TextSecondary"], TextWrapping = TextWrapping.Wrap };
+        var loading = new TextBlock { Text = "", FontSize = Sizes.Card, Foreground = (Brush)Application.Current.Resources["TextSecondary"], TextWrapping = TextWrapping.Wrap };
         AutomationProperties.SetLiveSetting(loading, AutomationLiveSetting.Polite);
         // The footer is a line of pieces, not a paragraph. «3 من 12 · 1.2 جيجا» joined into one string is the shape
         // that read «GB 1.3» in the group header: a number, a neutral dot and a size in one paragraph, and the
@@ -3602,7 +3602,7 @@ public sealed partial class ShellView : UserControl
         // choices at all. The combo is one control, keyboard first, and its items are the dialog's items.
         var qualityBox = new ComboBox
         {
-            FontSize = 16,
+            FontSize = Sizes.Card,
             MinHeight = 32,
             MinWidth = 200,
             HorizontalAlignment = HorizontalAlignment.Stretch,
@@ -3622,7 +3622,7 @@ public sealed partial class ShellView : UserControl
         // season filler writes it, and added to the dialog further down.
         var haveLine = new TextBlock
         {
-            FontSize = 15,
+            FontSize = Sizes.Body,
             TextWrapping = TextWrapping.Wrap,
             Foreground = (Brush)Application.Current.Resources["TextSecondary"],
             Visibility = Visibility.Collapsed,
@@ -3948,7 +3948,7 @@ public sealed partial class ShellView : UserControl
             Say(haveLine);
             if (episodes.Count == 0)
             {
-                panel.Children.Add(new TextBlock { Text = _text[emptyKey], FontSize = 16, TextWrapping = TextWrapping.Wrap });
+                panel.Children.Add(new TextBlock { Text = _text[emptyKey], FontSize = Sizes.Card, TextWrapping = TextWrapping.Wrap });
                 Refresh();
                 return;
             }
@@ -3967,7 +3967,7 @@ public sealed partial class ShellView : UserControl
                 // clicking «حلقة 1» expects the box to tick, and a 20px square is a target to miss.
                 var box = AccentBox();
                 box.Content = label;
-                box.FontSize = 16;
+                box.FontSize = Sizes.Card;
                 box.Tag = episode;
                 box.MinHeight = 28;
                 box.VerticalAlignment = VerticalAlignment.Center;
@@ -3983,7 +3983,7 @@ public sealed partial class ShellView : UserControl
                     : string.Format(_text["series.episodeName"], label, seasonName);
                 AutomationProperties.SetName(box, boxName);
                 baseNames[box] = boxName;
-                var note = new TextBlock { FontSize = 16, VerticalAlignment = VerticalAlignment.Center, Foreground = (Brush)Application.Current.Resources["ErrorText"] };
+                var note = new TextBlock { FontSize = Sizes.Card, VerticalAlignment = VerticalAlignment.Center, Foreground = (Brush)Application.Current.Resources["ErrorText"] };
                 Grid.SetColumn(note, 1);
                 Button? escape = null;
 
@@ -3996,7 +3996,7 @@ public sealed partial class ShellView : UserControl
                     box.IsEnabled = false;
                     box.Content = label + "  ·  " + _text["series.have"];
                     AutomationProperties.SetName(box, boxName + " · " + _text["series.have"]);
-                    escape = new Button { Content = _text["series.again"], FontSize = 16, MinHeight = 28 };
+                    escape = new Button { Content = _text["series.again"], FontSize = Sizes.Card, MinHeight = 28 };
                     AutomationProperties.SetName(escape, label + " · " + _text["series.again"]);
                     AutomationProperties.SetHelpText(escape, _text["series.haveHint"]);
                     Grid.SetColumn(escape, 1);
@@ -4043,13 +4043,13 @@ public sealed partial class ShellView : UserControl
             : "series.noEpisodes");
 
         var content = new StackPanel { Spacing = 12 };
-        content.Children.Add(new TextBlock { Text = series.Title, FontSize = 16, Foreground = (Brush)Application.Current.Resources["TextSecondary"], TextWrapping = TextWrapping.Wrap });
+        content.Children.Add(new TextBlock { Text = series.Title, FontSize = Sizes.Card, Foreground = (Brush)Application.Current.Resources["TextSecondary"], TextWrapping = TextWrapping.Wrap });
         content.Children.Add(loading);
 
         var seasonRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         if (series.Seasons.Count > 1)
         {
-            var seasons = new ComboBox { FontSize = 16, MinWidth = 240, HorizontalAlignment = HorizontalAlignment.Left };
+            var seasons = new ComboBox { FontSize = Sizes.Card, MinWidth = 240, HorizontalAlignment = HorizontalAlignment.Left };
             AutomationProperties.SetName(seasons, _text["series.season"]);
             foreach (var season in series.Seasons) seasons.Items.Add(season.Name.Length > 0 ? season.Name : _text["series.season"] + " " + season.Number);
             var current = series.Seasons.FirstOrDefault(x => x.Selected) ?? series.Seasons[0];
@@ -4099,7 +4099,7 @@ public sealed partial class ShellView : UserControl
         }
         else if (series.SeasonSource == SeasonListSource.Named && series.SeriesUrl.Length > 0)
         {
-            var open = new Button { Content = _text["series.openSeries"], FontSize = 16, MinHeight = 28 };
+            var open = new Button { Content = _text["series.openSeries"], FontSize = Sizes.Card, MinHeight = 28 };
             open.Click += (_, _) =>
             {
                 LinkBox.Text = series.SeriesUrl;
@@ -4107,7 +4107,7 @@ public sealed partial class ShellView : UserControl
                 dialog?.Hide();
             };
             seasonRow.Children.Add(open);
-            content.Children.Add(new TextBlock { Text = _text["series.namedOnly"], FontSize = 16, TextWrapping = TextWrapping.Wrap, Foreground = (Brush)Application.Current.Resources["TextSecondary"] });
+            content.Children.Add(new TextBlock { Text = _text["series.namedOnly"], FontSize = Sizes.Card, TextWrapping = TextWrapping.Wrap, Foreground = (Brush)Application.Current.Resources["TextSecondary"] });
         }
         content.Children.Add(seasonRow);
         content.Children.Add(haveLine);
@@ -4310,7 +4310,7 @@ public sealed partial class ShellView : UserControl
             {
                 XamlRoot = Root.XamlRoot,
                 FlowDirection = Root.FlowDirection,
-                Content = new TextBlock { Text = question, FontSize = 15, TextWrapping = TextWrapping.Wrap, Foreground = (Brush)Application.Current.Resources["TextPrimary"] },
+                Content = new TextBlock { Text = question, FontSize = Sizes.Body, TextWrapping = TextWrapping.Wrap, Foreground = (Brush)Application.Current.Resources["TextPrimary"] },
                 PrimaryButtonText = _text["common.yes"],
                 CloseButtonText = _text["common.no"],
                 // The safe answer is the default and the one that holds the focus: the destructive press has to be
@@ -4384,7 +4384,7 @@ public sealed partial class ShellView : UserControl
             XamlRoot = Root.XamlRoot,
             FlowDirection = Root.FlowDirection,
             Title = title ?? _text["app.name"],
-            Content = new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, FontSize = 16 },
+            Content = new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, FontSize = Sizes.Card },
             // The blocked-page sentence tells the person to open the link in a browser. Saying that and giving him
             // nothing to press is the dialog telling him to do the work it could have done for him.
             PrimaryButtonText = openUrl is { Length: > 0 } ? _text["scan.blocked.open"]
@@ -5477,7 +5477,7 @@ public sealed partial class ShellView : UserControl
         }
         // A ComboBox in the dialog's own tree, not a flyout: a popup root is outside the tree a keyboard and a
         // reader walk, which is the same reason the episode picker's quality is a combo.
-        var box = new ComboBox { FontSize = 16, MinWidth = 220, HorizontalAlignment = HorizontalAlignment.Stretch };
+        var box = new ComboBox { FontSize = Sizes.Card, MinWidth = 220, HorizontalAlignment = HorizontalAlignment.Stretch };
         AutomationProperties.SetName(box, _text["quality.other"]);
         foreach (var link in others)
             box.Items.Add(link.Quality + " · " + (link.SizeBytes > 0 ? Fmt.Size(link.SizeBytes, _text.Language) : link.SizeText));
@@ -8135,7 +8135,7 @@ public sealed partial class ShellView : UserControl
                 var banner = new TextBlock
                 {
                     Text = SavedAnswerWorkflow.Label,
-                    FontSize = 16,
+                    FontSize = Sizes.Card,
                     Margin = new Thickness(0, 0, 0, 8),
                     Foreground = (Brush)Application.Current.Resources["AccentText"],
                 };
@@ -8723,7 +8723,7 @@ public sealed partial class ShellView : UserControl
             var banner = new TextBlock
             {
                 Text = SavedAnswerWorkflow.Label,
-                FontSize = 16,
+                FontSize = Sizes.Card,
                 Margin = new Thickness(0, 0, 0, 8),
                 Foreground = (Brush)Application.Current.Resources["AccentText"],
             };

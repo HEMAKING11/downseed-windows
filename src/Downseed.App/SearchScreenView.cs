@@ -26,13 +26,13 @@ public sealed class SearchScreenView : UserControl
     private readonly SearchPane _pane;
     private Text _text;
 
-    private readonly TextBlock _line = new() { FontSize = 16, TextWrapping = TextWrapping.Wrap, Foreground = null };
+    private readonly TextBlock _line = new() { FontSize = Sizes.Card, TextWrapping = TextWrapping.Wrap, Foreground = null };
     // The line under the sentence: what the search does, or what to do when it found nothing. Muted, because the
     // sentence above it is the thing being said and this is the thing being explained.
-    private readonly TextBlock _help = new() { FontSize = 15, TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
+    private readonly TextBlock _help = new() { FontSize = Sizes.Body, TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
     private bool _retryMode;
-    private readonly TextBlock _heading = new() { FontSize = 20, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold };
-    private readonly TextBlock _count = new() { FontSize = 16 };
+    private readonly TextBlock _heading = new() { FontSize = Sizes.Title, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold };
+    private readonly TextBlock _count = new() { FontSize = Sizes.Card };
     private readonly Button _again = new() { Visibility = Visibility.Collapsed };
     private readonly StackPanel _tabs = new() { Orientation = Orientation.Horizontal, Spacing = 8 };
     private readonly Grid _cards = new() { RowSpacing = 14, ColumnSpacing = 12 };
@@ -194,7 +194,7 @@ public sealed class SearchScreenView : UserControl
         if (filteredOut)
         {
             _line.Text = _text["search.year.none"].Replace("{0}", _pane.YearFilter.ToString(System.Globalization.CultureInfo.InvariantCulture));
-            _line.FontSize = 17;
+            _line.FontSize = Sizes.Label;
             _line.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
             _line.Visibility = Visibility.Visible;
             AutomationProperties.SetName(_line, _line.Text);
@@ -205,7 +205,7 @@ public sealed class SearchScreenView : UserControl
             // The review ruled on 17 Dec: in this state the sentence is the title, at the title's own size and weight,
             // and there is no body under it. It is his own sentence and it names the query, so no title had to be
             // written for a state the catalogue had no title key for.
-            _line.FontSize = 17;
+            _line.FontSize = Sizes.Label;
             _line.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
             _line.Visibility = Visibility.Visible;
             AutomationProperties.SetName(_line, _line.Text);
@@ -213,7 +213,7 @@ public sealed class SearchScreenView : UserControl
         else
         {
             // Every other state says its sentence at the sentence's size, which is where this line started.
-            _line.FontSize = 16;
+            _line.FontSize = Sizes.Card;
             _line.FontWeight = Microsoft.UI.Text.FontWeights.Normal;
         }
         // The line under the sentence: what search does before a word is typed. A word that found nothing used to carry
@@ -333,7 +333,7 @@ public sealed class SearchScreenView : UserControl
             var label = new TextBlock
             {
                 Text = _text["search.recent"],
-                FontSize = 15,
+                FontSize = Sizes.Body,
                 VerticalAlignment = VerticalAlignment.Center,
                 Foreground = (Brush)Application.Current.Resources["TextMuted"],
             };

@@ -136,7 +136,7 @@ internal static class Look
             Text = FirstLetter(hit.Title),
             // 24, the top of the scale: the letter on a card with no artwork is a placeholder, not a poster headline,
             // and 40 was a fifth size the system does not have.
-            FontSize = 24,
+            FontSize = Sizes.Hero,
             Opacity = 0.30,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
@@ -191,7 +191,7 @@ internal static class Look
                 {
                     Text = text,
                     FlowDirection = latin ? FlowDirection.LeftToRight : FlowDirection.RightToLeft,
-                    FontSize = 17,
+                    FontSize = Sizes.Label,
                     LineHeight = 24,
                     FontWeight = Microsoft.UI.Text.FontWeights.Bold,
                     Foreground = new SolidColorBrush(Microsoft.UI.Colors.White),
@@ -214,7 +214,7 @@ internal static class Look
             {
                 Text = hit.Title,
                 FlowDirection = direction,
-                FontSize = 17,
+                FontSize = Sizes.Label,
                 LineHeight = 24,
                 FontWeight = Microsoft.UI.Text.FontWeights.Bold,
                 MaxLines = 2,
@@ -230,7 +230,7 @@ internal static class Look
             words.Children.Add(new TextBlock
             {
                 Text = note,
-                FontSize = 16,
+                FontSize = Sizes.Card,
                 LineHeight = 20,
                 MaxLines = 1,
                 TextTrimming = TextTrimming.CharacterEllipsis,
@@ -258,7 +258,7 @@ internal static class Look
                 Child = new TextBlock
                 {
                     Text = hit.Quality,
-                    FontSize = 16,
+                    FontSize = Sizes.Card,
                     FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
                     Foreground = (Brush)Application.Current.Resources["TextPrimary"],
                 },

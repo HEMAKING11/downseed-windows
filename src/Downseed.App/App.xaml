@@ -104,6 +104,14 @@
            and a gate can refuse a drift between this and the button it holds. -->
       <x:Double x:Key="Downseed.Size.Row.SecondPress">36</x:Double>
       <!-- A glyph is not type. 16 is the icon size on the 4px grid and the Arabic floor does not govern it. -->
+      <!-- The card's note line and the tab strip: 16 is a size of its own between the 15 body and the 17 label, and it
+           had no token, so it was written as a number in nine places. -->
+      <x:Double x:Key="Downseed.Size.Card">16</x:Double>
+      <x:Double x:Key="Downseed.Size.Card.Line">22</x:Double>
+      <!-- A number: speed, size, clock. 12 sits under a 15 name, and it carries its own line so a queue row composes to
+           the same 20 the row floor is built from. -->
+      <x:Double x:Key="Downseed.Size.Number">12</x:Double>
+      <x:Double x:Key="Downseed.Size.Number.Line">18</x:Double>
       <x:Double x:Key="Downseed.Size.Icon">16</x:Double>
       <!-- A nav row and a tab: 24 of line plus 8 of padding, both on the grid. -->
       <x:Double x:Key="Downseed.Size.Nav">32</x:Double>

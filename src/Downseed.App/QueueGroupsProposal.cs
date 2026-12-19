@@ -24,7 +24,7 @@ internal static class QueueGroupsProposal
         stack.Children.Add(new TextBlock
         {
             Text = text["downloads.title"],
-            FontSize = 20,
+            FontSize = Sizes.Title,
             LineHeight = 26,
             FontWeight = Microsoft.UI.Text.FontWeights.Bold,
             Foreground = (Brush)Application.Current.Resources["TextPrimary"],
@@ -55,7 +55,7 @@ internal static class QueueGroupsProposal
         words.Children.Add(new TextBlock
         {
             Text = title,
-            FontSize = 16,
+            FontSize = Sizes.Card,
             LineHeight = 18,
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             TextTrimming = TextTrimming.CharacterEllipsis,
@@ -66,7 +66,7 @@ internal static class QueueGroupsProposal
             words.Children.Add(new TextBlock
             {
                 Text = line,
-                FontSize = 16,
+                FontSize = Sizes.Card,
                 LineHeight = 16,
                 Foreground = (Brush)Application.Current.Resources["TextMuted"],
             });
@@ -107,7 +107,7 @@ internal static class QueueGroupsProposal
             body.Children.Add(new TextBlock
             {
                 Text = member,
-                FontSize = 16,
+                FontSize = Sizes.Card,
                 LineHeight = 16,
                 Foreground = (Brush)Application.Current.Resources["TextSecondary"],
                 Margin = new Thickness(0, 4, 0, 0),
