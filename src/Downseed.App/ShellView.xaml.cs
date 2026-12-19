@@ -31,6 +31,10 @@ public sealed partial class ShellView : UserControl
     private Text _text;
     private AppSettings _saved = SettingsStore.Load();
     private bool _dialogOpen;
+
+    /// <summary>The episode picker asked for while the screen's own dialog was up: it runs when that dialog goes away
+    /// instead of the press vanishing with nothing said (the silent null this replaces, measured 2026-12-19).</summary>
+    private SeriesResult? _parkedPicker;
     /// <summary>The episode picker while it is on screen, so a still can close it again without a press.</summary>
     private ContentDialog? _openPicker;
     /// <summary>True when a screen change closed a picker the person had opened. The press it belongs to is parked, not lost.</summary>
@@ -2871,6 +2875,7 @@ public sealed partial class ShellView : UserControl
         finally
         {
             _dialogOpen = false;
+            RunParkedPicker();
         }
         if (answer != ContentDialogResult.Primary) return null;
         return radios.FirstOrDefault(r => r.IsChecked == true)?.Tag as QualityLink;
@@ -3612,6 +3617,18 @@ public sealed partial class ShellView : UserControl
     /// how many and how big before it starts anything. A row whose episode is already on disk is unticked and
     /// disabled, with its own way back in for the day he wants a second copy.
     /// </summary>
+    /// <summary>
+    /// Runs the picker a press asked for while another dialog was up. A press that produced nothing is the shape the
+    /// review called out: the person pressed "choose episodes", the picker never opened, and no line said why.
+    /// </summary>
+    private void RunParkedPicker()
+    {
+        if (_dialogOpen || _parkedPicker is not { } series) return;
+        _parkedPicker = null;
+        Diag.Log("picker: running the press that waited");
+        _ = PickEpisodesAsync(series);
+    }
+
     private async Task<List<EpisodePick>?> PickEpisodesAsync(SeriesResult series)
     {
         var panel = new StackPanel { Spacing = 2 };
@@ -4175,7 +4192,12 @@ public sealed partial class ShellView : UserControl
         _openPicker = dialog;
         Refresh();
 
-        if (_dialogOpen) return null;
+        if (_dialogOpen)
+        {
+            _parkedPicker = series;
+            Diag.Log("picker: parked behind the dialog that is up");
+            return null;
+        }
         _dialogOpen = true;
         ContentDialogResult answer;
         try
@@ -4185,6 +4207,7 @@ public sealed partial class ShellView : UserControl
         finally
         {
             _dialogOpen = false;
+            RunParkedPicker();
             _openPicker = null;
         }
         if (answer != ContentDialogResult.Primary) return null;
@@ -4409,6 +4432,7 @@ public sealed partial class ShellView : UserControl
         finally
         {
             _dialogOpen = false;
+            RunParkedPicker();
         }
     }
 
@@ -4451,6 +4475,7 @@ public sealed partial class ShellView : UserControl
         finally
         {
             _dialogOpen = false;
+            RunParkedPicker();
         }
         if (_queuedMessages.Count > 0)
         {
