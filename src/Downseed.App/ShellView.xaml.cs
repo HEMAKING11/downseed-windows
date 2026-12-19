@@ -1868,7 +1868,7 @@ public sealed partial class ShellView : UserControl
             var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(item);
             var compositor = visual.Compositor;
             var shadow = compositor.CreateDropShadow();
-            shadow.Color = Windows.UI.Color.FromArgb(255, 239, 44, 44);
+            shadow.Color = Ink.Color("Downseed.Color.AccentShadow");
             // The ruling: a light under the item, not a lamp in the room. Blur 8 at 0.15, and the sidebar is clipped to
             // itself so the glow cannot reach the content area at any width - the frame of 2026-12-16 showed it spreading
             // across the corner of an otherwise calm screen.

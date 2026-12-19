@@ -137,6 +137,27 @@
         <Setter Property="FontWeight" Value="SemiBold" />
       </Style>
 
+      <!-- The colours the window draws with. They were twenty literals inside FromArgb calls, where no gate could
+           see them and no two screens could share one: a scrim written in four stops and a badge in another file
+           had to agree by eye. -->
+      <Color x:Key="Downseed.Color.AccentShadow">#FFEF2C2C</Color>
+      <Color x:Key="Downseed.Color.BadgeFill">#B8060A12</Color>
+      <Color x:Key="Downseed.Color.CardScrimClear">#00060A12</Color>
+      <Color x:Key="Downseed.Color.CardScrimHeavy">#EB060A12</Color>
+      <Color x:Key="Downseed.Color.CardScrimMid">#78060A12</Color>
+      <Color x:Key="Downseed.Color.CardScrimUpper">#CD060A12</Color>
+      <Color x:Key="Downseed.Color.Edge">#FF23262E</Color>
+      <Color x:Key="Downseed.Color.HeroGradTop">#FF1A1E26</Color>
+      <Color x:Key="Downseed.Color.HeroNoteText">#C8FFFFFF</Color>
+      <Color x:Key="Downseed.Color.HeroScrimHeavy">#EB0B0C0F</Color>
+      <Color x:Key="Downseed.Color.HeroScrimLight">#3C0B0C0F</Color>
+      <Color x:Key="Downseed.Color.HeroScrimMid">#A00B0C0F</Color>
+      <Color x:Key="Downseed.Color.HoverEdge">#24FFFFFF</Color>
+      <Color x:Key="Downseed.Color.NoteText">#B8FFFFFF</Color>
+      <Color x:Key="Downseed.Color.Plate">#FF14161B</Color>
+      <Color x:Key="Downseed.Color.PlateHover">#FF262B33</Color>
+      <Color x:Key="Downseed.Color.ShineClear">#00FFFFFF</Color>
+      <Color x:Key="Downseed.Color.ShineMid">#12FFFFFF</Color>
       <Color x:Key="Downseed.Color.Accent.Value">#C80101</Color>
       <Color x:Key="Downseed.Color.Accent.Top.Value">#DB1616</Color>
       <Color x:Key="Downseed.Color.Accent.Pressed.Value">#A30101</Color>

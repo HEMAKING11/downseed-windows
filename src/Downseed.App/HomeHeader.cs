@@ -93,7 +93,7 @@ internal static class HomeHeader
             LineHeight = 16,
             MaxLines = 2,
             TextWrapping = TextWrapping.Wrap,
-            Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(200, 255, 255, 255)),
+            Foreground = new SolidColorBrush(Ink.Color("Downseed.Color.HeroNoteText")),
         };
         var words = new StackPanel { Spacing = 8, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(24, 0, 24, 0), MaxWidth = 640 };
         words.Children.Add(title);
@@ -130,9 +130,9 @@ internal static class HomeHeader
             StartPoint = new Windows.Foundation.Point(0, 0.5),
             EndPoint = new Windows.Foundation.Point(1, 0.5),
         };
-        scrim.GradientStops.Add(new GradientStop { Offset = 0, Color = Windows.UI.Color.FromArgb(235, 11, 12, 15) });
-        scrim.GradientStops.Add(new GradientStop { Offset = 0.55, Color = Windows.UI.Color.FromArgb(160, 11, 12, 15) });
-        scrim.GradientStops.Add(new GradientStop { Offset = 1, Color = Windows.UI.Color.FromArgb(60, 11, 12, 15) });
+        scrim.GradientStops.Add(new GradientStop { Offset = 0, Color = Ink.Color("Downseed.Color.HeroScrimHeavy") });
+        scrim.GradientStops.Add(new GradientStop { Offset = 0.55, Color = Ink.Color("Downseed.Color.HeroScrimMid") });
+        scrim.GradientStops.Add(new GradientStop { Offset = 1, Color = Ink.Color("Downseed.Color.HeroScrimLight") });
         grid.Children.Add(new Border { Background = scrim });
         grid.Children.Add(words);
         grid.Children.Add(dots);
@@ -163,7 +163,7 @@ internal static class HomeHeader
                 Width = 12,
                 Height = 12,
                 CornerRadius = new CornerRadius(6),
-                Background = new SolidColorBrush(Windows.UI.Color.FromArgb(i == 0 ? (byte)255 : (byte)90, 255, 255, 255)),
+                Background = new SolidColorBrush(i == 0 ? Ink.Color("Downseed.Color.DotOn") : Ink.Color("Downseed.Color.DotOff")),
             };
             var dot = new Button
             {
@@ -199,7 +199,7 @@ internal static class HomeHeader
             pressClick = (_, _) => open(url);
             press.Click += pressClick;
             for (var i = 0; i < faces.Count; i++)
-                faces[i].Background = new SolidColorBrush(Windows.UI.Color.FromArgb(i == at ? (byte)255 : (byte)90, 255, 255, 255));
+                faces[i].Background = new SolidColorBrush(i == at ? Ink.Color("Downseed.Color.DotOn") : Ink.Color("Downseed.Color.DotOff"));
             loadPoster(poster, slide.Poster.Length > 0 ? slide.Poster : "");
             loadPoster(backdrop, slide.Poster.Length > 0 ? slide.Poster : "");
             backdrop.Opacity = 0.32;
@@ -268,9 +268,9 @@ internal static class HomeHeader
                     GradientStops =
                     {
                         new Microsoft.UI.Xaml.Media.GradientStop
-                        { Offset = 0, Color = Windows.UI.Color.FromArgb(255, 0x1A, 0x1E, 0x26) },
+                        { Offset = 0, Color = Ink.Color("Downseed.Color.HeroGradTop") },
                         new Microsoft.UI.Xaml.Media.GradientStop
-                        { Offset = 1, Color = Windows.UI.Color.FromArgb(255, 0x14, 0x16, 0x1B) },
+                        { Offset = 1, Color = Ink.Color("Downseed.Color.Plate") },
                     },
                 },
                 Child = new TextBlock
@@ -364,7 +364,7 @@ internal static class HomeHeader
         {
             Height = OwnHeight,
             CornerRadius = new CornerRadius(12),
-            Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 20, 22, 27)),
+            Background = new SolidColorBrush(Ink.Color("Downseed.Color.Plate")),
             BorderThickness = new Thickness(1),
             BorderBrush = (Brush)Application.Current.Resources["Line"],
             Child = grid,

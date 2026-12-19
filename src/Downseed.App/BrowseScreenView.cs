@@ -255,7 +255,7 @@ public sealed class BrowseScreenView : UserControl
     private UIElement Skeleton()
     {
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Look.CardGap };
-        var block = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 35, 38, 46));
+        var block = new SolidColorBrush(Ink.Color("Downseed.Color.Edge"));
         var count = 6;
         for (var i = 0; i < count; i++)
             row.Children.Add(new Border { Width = Look.CardWidth, Height = Look.PosterHeight, CornerRadius = new CornerRadius(Look.CardRadius), Background = block });
@@ -265,9 +265,9 @@ public sealed class BrowseScreenView : UserControl
             StartPoint = new Windows.Foundation.Point(0, 0),
             EndPoint = new Windows.Foundation.Point(1, 0),
         };
-        shine.GradientStops.Add(new GradientStop { Offset = 0, Color = Windows.UI.Color.FromArgb(0, 255, 255, 255) });
-        shine.GradientStops.Add(new GradientStop { Offset = 0.5, Color = Windows.UI.Color.FromArgb(18, 255, 255, 255) });
-        shine.GradientStops.Add(new GradientStop { Offset = 1, Color = Windows.UI.Color.FromArgb(0, 255, 255, 255) });
+        shine.GradientStops.Add(new GradientStop { Offset = 0, Color = Ink.Color("Downseed.Color.ShineClear") });
+        shine.GradientStops.Add(new GradientStop { Offset = 0.5, Color = Ink.Color("Downseed.Color.ShineMid") });
+        shine.GradientStops.Add(new GradientStop { Offset = 1, Color = Ink.Color("Downseed.Color.ShineClear") });
 
         var band = new Border { Width = 260, Height = Look.PosterHeight, Background = shine, HorizontalAlignment = HorizontalAlignment.Left };
         var move = new TranslateTransform { X = -260 };
@@ -446,8 +446,8 @@ public sealed class BrowseScreenView : UserControl
                 Padding = new Thickness(12, 0, 12, 0),
                 CornerRadius = new CornerRadius(6),
                 Background = new SolidColorBrush(chosen
-                    ? Windows.UI.Color.FromArgb(255, 38, 43, 51)
-                    : Windows.UI.Color.FromArgb(255, 20, 22, 27)),
+                    ? Ink.Color("Downseed.Color.PlateHover")
+                    : Ink.Color("Downseed.Color.Plate")),
                 BorderThickness = new Thickness(0, 0, 0, chosen ? 2 : 0),
                 BorderBrush = (Brush)Application.Current.Resources["AccentRim"],
             };

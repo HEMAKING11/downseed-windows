@@ -158,10 +158,10 @@ internal static class Look
         // The page colour, not the neutral grey-black this was written against: a scrim in the old grey over a navy app
         // is a grey-green cast on every card. Four stops instead of three, and the first is heavier, because the words
         // now sit on this gradient instead of on an opaque band.
-        scrim.GradientStops.Add(new GradientStop { Offset = 0, Color = Windows.UI.Color.FromArgb(235, 6, 10, 18) });
-        scrim.GradientStops.Add(new GradientStop { Offset = 0.16, Color = Windows.UI.Color.FromArgb(205, 6, 10, 18) });
-        scrim.GradientStops.Add(new GradientStop { Offset = 0.42, Color = Windows.UI.Color.FromArgb(120, 6, 10, 18) });
-        scrim.GradientStops.Add(new GradientStop { Offset = 0.62, Color = Windows.UI.Color.FromArgb(0, 6, 10, 18) });
+        scrim.GradientStops.Add(new GradientStop { Offset = 0, Color = Ink.Color("Downseed.Color.CardScrimHeavy") });
+        scrim.GradientStops.Add(new GradientStop { Offset = 0.16, Color = Ink.Color("Downseed.Color.CardScrimUpper") });
+        scrim.GradientStops.Add(new GradientStop { Offset = 0.42, Color = Ink.Color("Downseed.Color.CardScrimMid") });
+        scrim.GradientStops.Add(new GradientStop { Offset = 0.62, Color = Ink.Color("Downseed.Color.CardScrimClear") });
         plate.Children.Add(new Border { VerticalAlignment = VerticalAlignment.Bottom, Height = posterHeight * 0.62, Background = scrim });
 
         var note = Note(hit, rowTitle);
@@ -234,7 +234,7 @@ internal static class Look
                 LineHeight = 20,
                 MaxLines = 1,
                 TextTrimming = TextTrimming.CharacterEllipsis,
-                Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(184, 255, 255, 255)),
+                Foreground = new SolidColorBrush(Ink.Color("Downseed.Color.NoteText")),
             });
         }
         // The title's direction is the title's. Setting it on the panel made every line inside it take the title's
@@ -252,7 +252,7 @@ internal static class Look
                 // The card's own padding, not the card's edge: at eight pixels the badge's first letter was clipped by the
                 // corner it sat against, so "WEB-DL" read "VEB-DL" on every card in the row.
                 Margin = new Thickness(12, 10, 12, 10),
-                Background = new SolidColorBrush(Windows.UI.Color.FromArgb(184, 6, 10, 18)),
+                Background = new SolidColorBrush(Ink.Color("Downseed.Color.BadgeFill")),
                 CornerRadius = new CornerRadius(6),
                 Padding = new Thickness(8, 4, 8, 4),
                 Child = new TextBlock
@@ -270,7 +270,7 @@ internal static class Look
         // A card with no edge floats on a dark page and disappears on a dark poster. Level 1 is a hairline, and the
         // resting edge was Transparent, so the only edge a card ever had was the one the pointer brought with it.
         var restingEdge = (Brush)Application.Current.Resources["Line"];
-        var hoverEdge = new SolidColorBrush(Windows.UI.Color.FromArgb(36, 255, 255, 255));
+        var hoverEdge = new SolidColorBrush(Ink.Color("Downseed.Color.HoverEdge"));
         var accent = (Brush)Application.Current.Resources["AccentRim"];
         var poster = new Border
         {
