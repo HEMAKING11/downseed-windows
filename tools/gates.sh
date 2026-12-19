@@ -9,6 +9,7 @@
 set -e
 echo "== style-check";      python3 tools/style-check.py
 echo "== a11y-check";       python3 tools/a11y-check.py .
+echo "== text-line-check";  python3 tools/text-line-check.py
 echo "== copy-check";       python3 tools/copy-check.py
 echo "== placeholder-check"; python3 tools/placeholder-check.py
 echo "== bind-check";       python3 tools/bind-check.py

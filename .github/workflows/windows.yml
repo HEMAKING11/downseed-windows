@@ -55,6 +55,7 @@ jobs:
           python3 tools/bind-check.py .
           python3 tools/style-check.py
           python3 tools/a11y-check.py .
+          python3 tools/text-line-check.py
           python3 tools/a11y-check.py . --fixtures-only
           python3 tools/placeholder-check.py
           # The row copy: the critic's forbidden words and the twelve-word limit, on every Arabic sentence a row can
