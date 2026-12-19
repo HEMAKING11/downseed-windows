@@ -171,29 +171,55 @@ internal static class Look
         // transfer works. The scrim stays for when there IS a poster under it.
         var words = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(12, 0, 12, 10) };
         var direction = DirectionOf(hit.Title);
-        // A title that mixes the two scripts is logged with its code points escaped, because a frame can only show that
-        // a title reads wrong - not whether it arrived wrong, lost its isolates on the way, or was re-ordered by the
-        // layout. Two cards' worth of this line answers that; the escape is there so an invisible character is visible
-        // in a log. (Measured 2026-12-19: the isolate was added and the pixels did not change, so the question is
-        // exactly which of the three it is.)
-        if (hit.Title.Any(ch => ch >= '\u0590' && ch <= '\u08FF') && hit.Title.Any(ch => ch is >= 'A' and <= 'Z' or >= 'a' and <= 'z'))
-            Diag.Log("card title dir=" + direction + " raw=" + Escape(hit.Title) + " drawn="
-                     + Escape(Downseed.Copy.Text.IsolateLatinRuns(hit.Title)));
-        words.Children.Add(new TextBlock
+        // A title with Arabic and Latin in it is drawn as one piece per script, each with its direction pinned - the way
+        // the queue line in the header is drawn. Measured 2026-12-19: a left-to-right isolate around the Latin run did
+        // nothing on a frame (the isolates were in the string at the TextBlock and the title still drew «Honey مسلسل
+        // Country»), because one TextBlock lays the whole line out as one paragraph and the run gets re-ordered against
+        // the Arabic around it. Pieces cannot be re-ordered: each one is its own paragraph.
+        if (Downseed.Copy.ScriptTitle.HasBothScripts(hit.Title))
         {
-            // A title with Arabic and Latin in it is one piece per script: the site writes «مسلسل Sheriff Country
-            // الموسم الثاني» and without the isolate the Latin run was split around the Arabic word and drew
-            // «Sheriff مسلسل Country» - measured on the series screen's frame, 2026-12-19.
-            Text = Downseed.Copy.Text.IsolateLatinRuns(hit.Title),
-            FlowDirection = direction,
-            FontSize = 17,
-            LineHeight = 24,
-            FontWeight = Microsoft.UI.Text.FontWeights.Bold,
-            MaxLines = 2,
-            TextWrapping = TextWrapping.Wrap,
-            TextTrimming = TextTrimming.CharacterEllipsis,
-            Foreground = new SolidColorBrush(Microsoft.UI.Colors.White),
-        });
+            var pieces = new WrapPanel
+            {
+                FlowDirection = FlowDirection.RightToLeft,
+                Spacing = 5,
+                RowSpacing = 0,
+                MaxHeight = 48,   // two lines at the title's 24, which is what the single TextBlock allowed
+            };
+            foreach (var (text, latin) in Downseed.Copy.ScriptTitle.Pieces(hit.Title))
+            {
+                pieces.Children.Add(new TextBlock
+                {
+                    Text = text,
+                    FlowDirection = latin ? FlowDirection.LeftToRight : FlowDirection.RightToLeft,
+                    FontSize = 17,
+                    LineHeight = 24,
+                    FontWeight = Microsoft.UI.Text.FontWeights.Bold,
+                    Foreground = new SolidColorBrush(Microsoft.UI.Colors.White),
+                    VerticalAlignment = VerticalAlignment.Bottom,
+                });
+            }
+            // The whole title, because the card shows at most two lines of it and a name cut at «الحلقة...» has no way
+            // back to the rest.
+            ToolTipService.SetToolTip(pieces, hit.Title);
+            words.Children.Add(pieces);
+        }
+        else
+        {
+            var title = new TextBlock
+            {
+                Text = hit.Title,
+                FlowDirection = direction,
+                FontSize = 17,
+                LineHeight = 24,
+                FontWeight = Microsoft.UI.Text.FontWeights.Bold,
+                MaxLines = 2,
+                TextWrapping = TextWrapping.Wrap,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                Foreground = new SolidColorBrush(Microsoft.UI.Colors.White),
+            };
+            ToolTipService.SetToolTip(title, hit.Title);
+            words.Children.Add(title);
+        }
         if (note.Length > 0)
         {
             words.Children.Add(new TextBlock
