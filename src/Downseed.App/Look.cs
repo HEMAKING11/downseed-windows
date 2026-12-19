@@ -122,7 +122,10 @@ internal static class Look
     {
         var cardWidth = width > 0 ? width : CardWidth;
         var posterHeight = Math.Round(cardWidth * PosterHeight / CardWidth);
-        var plate = new Grid();
+        // The plate carries the surface, so a card with no artwork still has a navy plate under its letter. The
+        // opaque band that used to sit over the bottom of every poster was the only place in the app where a flat
+        // fill sat on top of a photograph, and the scrim below already does the same job without cutting the art.
+        var plate = new Grid { Background = (Brush)Application.Current.Resources["Surface"] };
 
         // No art yet - or no art at all on a host this machine cannot reach. The plate says which film it is with the
         // film's own first letter rather than showing a camera glyph: a broken-image icon is a picture of a failure,
@@ -152,9 +155,13 @@ internal static class Look
             StartPoint = new Windows.Foundation.Point(0, 1),
             EndPoint = new Windows.Foundation.Point(0, 0),
         };
-        scrim.GradientStops.Add(new GradientStop { Offset = 0, Color = Windows.UI.Color.FromArgb(219, 11, 12, 15) });
-        scrim.GradientStops.Add(new GradientStop { Offset = 0.18, Color = Windows.UI.Color.FromArgb(140, 11, 12, 15) });
-        scrim.GradientStops.Add(new GradientStop { Offset = 0.52, Color = Windows.UI.Color.FromArgb(0, 11, 12, 15) });
+        // The page colour, not the neutral grey-black this was written against: a scrim in the old grey over a navy app
+        // is a grey-green cast on every card. Four stops instead of three, and the first is heavier, because the words
+        // now sit on this gradient instead of on an opaque band.
+        scrim.GradientStops.Add(new GradientStop { Offset = 0, Color = Windows.UI.Color.FromArgb(235, 6, 10, 18) });
+        scrim.GradientStops.Add(new GradientStop { Offset = 0.16, Color = Windows.UI.Color.FromArgb(205, 6, 10, 18) });
+        scrim.GradientStops.Add(new GradientStop { Offset = 0.42, Color = Windows.UI.Color.FromArgb(120, 6, 10, 18) });
+        scrim.GradientStops.Add(new GradientStop { Offset = 0.62, Color = Windows.UI.Color.FromArgb(0, 6, 10, 18) });
         plate.Children.Add(new Border { VerticalAlignment = VerticalAlignment.Bottom, Height = posterHeight * 0.62, Background = scrim });
 
         var note = Note(hit, rowTitle);
@@ -162,12 +169,6 @@ internal static class Look
         // connection, a dead image host, a title with no artwork - used to leave a nameless dark rectangle, and a card
         // that only makes sense when the picture loads is the same defect as a row that only makes sense when the
         // transfer works. The scrim stays for when there IS a poster under it.
-        plate.Children.Add(new Border
-        {
-            VerticalAlignment = VerticalAlignment.Bottom,
-            Background = (Brush)Application.Current.Resources["Surface"],
-            Padding = new Thickness(12, 8, 12, 10),
-        });
         var words = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(12, 0, 12, 10) };
         var direction = DirectionOf(hit.Title);
         // A title that mixes the two scripts is logged with its code points escaped, because a frame can only show that
@@ -235,7 +236,9 @@ internal static class Look
 
         var cardName = hit.Quality.Length > 0 ? hit.Title + " · " + hit.Quality : hit.Title;
 
-        var restingEdge = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        // A card with no edge floats on a dark page and disappears on a dark poster. Level 1 is a hairline, and the
+        // resting edge was Transparent, so the only edge a card ever had was the one the pointer brought with it.
+        var restingEdge = (Brush)Application.Current.Resources["Line"];
         var hoverEdge = new SolidColorBrush(Windows.UI.Color.FromArgb(36, 255, 255, 255));
         var accent = (Brush)Application.Current.Resources["AccentRim"];
         var poster = new Border
