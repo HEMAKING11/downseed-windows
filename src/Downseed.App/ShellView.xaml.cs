@@ -4556,7 +4556,12 @@ public sealed partial class ShellView : UserControl
                 return;
             }
             if (!string.Equals(target, folder, StringComparison.OrdinalIgnoreCase))
+            {
                 Diag.Log("folder open: " + folder + " is not there, opened " + target);
+                // One line, where every other notice in the window is said, and no dialog: the person is not quietly
+                // shown a different place than the one the row named.
+                SayInPlace(_text["folder.missingNotice"]);
+            }
             var opened = Process.Start(new ProcessStartInfo { FileName = target, UseShellExecute = true });
             if (opened is null) { Diag.Log("folder open: shell gave no process"); return; }
             opened.EnableRaisingEvents = true;

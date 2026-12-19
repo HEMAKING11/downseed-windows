@@ -376,6 +376,9 @@ public sealed partial class Text
         "row.deleteAsk" => "تمسح الملف من الجهاز كمان؟",
 
         "folder.open" => "افتح مجلد التحميل",
+        // Said when the folder a row names is not on the disk: the press opens the nearest folder above it, and a
+        // person who is shown a different place than the one the row named has to be told why.
+        "folder.missingNotice" => "فولدر التحميل مش موجود، فتحت اللي فوقه.",
         "quality.more" => "باقي الجودات",
         "downloads.subtitle" => "كل تحميل بينزل في مجلده جوه مجلد التحميل.",
         "downloads.empty.title" => "الصق رابط الحلقة أو الفيلم فوق",
@@ -972,6 +975,7 @@ public sealed partial class Text
         "row.deleteAsk" => "Delete the file from disk as well?",
 
         "folder.open" => "Open the download folder",
+        "folder.missingNotice" => "The download folder is not there, so I opened the one above it.",
         "quality.more" => "Other qualities",
         "downloads.subtitle" => "Each download lands in its own folder inside your downloads folder.",
         "downloads.empty.title" => "Paste an episode or movie link above",
