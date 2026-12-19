@@ -408,6 +408,9 @@
             <TextBox x:Name="SearchBox" Height="32" Margin="0,8,0,0" FontSize="{StaticResource Downseed.Size.Body}" CornerRadius="6" IsSpellCheckEnabled="False"
                      HorizontalAlignment="Stretch" FlowDirection="RightToLeft" TextAlignment="Right"
                      KeyDown="SearchBox_KeyDown" AutomationProperties.Name="البحث" />
+            <!-- Enter was the only way to search: a field with no press beside it reads as a filter, not as a search. -->
+            <Button x:Name="SearchPress" Style="{StaticResource QuietButton}" Height="28" Padding="12,4,12,4" Margin="0,6,0,0"
+                    HorizontalAlignment="Left" Click="SearchPress_Click" />
           </StackPanel>
 
           <StackPanel Grid.Row="1" Spacing="2">
@@ -507,6 +510,10 @@
                 <ColumnDefinition Width="Auto" />
               </Grid.ColumnDefinitions>
               <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                <!-- A card or a search result opens this page, and Escape was the only way back. The press names where
+                     it goes and appears only when the last move came from one of those screens. -->
+                <Button x:Name="DownloadsBack" Style="{StaticResource QuietButton}" Height="28" Padding="12,4,12,4"
+                        Visibility="Collapsed" VerticalAlignment="Center" Click="DownloadsBack_Click" />
                 <!-- The queue line is drawn as pieces, not as one string: a size is a number and a Latin unit, and
                      in one Arabic string the paragraph pushes the unit past the number. See QueuePieces. -->
                 <StackPanel x:Name="PageSummaryRow" Orientation="Horizontal" VerticalAlignment="Center" />
@@ -704,6 +711,8 @@
               <TextBlock x:Name="EmptyTitle" FontSize="{StaticResource Downseed.Size.Label}" LineHeight="{StaticResource Downseed.Size.Label.Line}" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}" HorizontalAlignment="Center" TextAlignment="Center" />
               <TextBlock x:Name="EmptyBody" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" Foreground="{StaticResource TextMuted}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="320" Margin="0,4,0,0" />
               <Button x:Name="EmptyPress" Style="{StaticResource QuietButton}" Height="36" HorizontalAlignment="Center" Margin="0,16,0,0" Click="EmptyPress_Click" />
+              <TextBlock x:Name="EmptyBrowseLine" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" Foreground="{StaticResource TextMuted}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="320" Margin="0,12,0,0" />
+              <Button x:Name="EmptyBrowsePress" Style="{StaticResource QuietButton}" Height="36" HorizontalAlignment="Center" Margin="0,12,0,0" Click="EmptyBrowsePress_Click" />
             </StackPanel>
           </Grid>
         </Grid>

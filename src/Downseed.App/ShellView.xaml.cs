@@ -1294,6 +1294,12 @@ public sealed partial class ShellView : UserControl
         EmptyBody.Text = _text["downloads.empty.body"];
         EmptyPress.Content = _text["downloads.empty.press"];
         AutomationProperties.SetName(EmptyPress, _text["downloads.empty.press"]);
+        EmptyBrowseLine.Text = _text["downloads.empty.browse"];
+        EmptyBrowsePress.Content = _text["downloads.empty.browsePress"];
+        AutomationProperties.SetName(EmptyBrowsePress, _text["downloads.empty.browsePress"]);
+        SearchBox.PlaceholderText = _text["search.placeholder"];
+        SearchPress.Content = _text["search.press"];
+        AutomationProperties.SetName(SearchPress, _text["search.press"]);
 
         SettingsFolderLabel.Text = _text["settings.folder"];
         SettingsLanguageLabel.Text = _text["settings.language"];
@@ -1509,6 +1515,7 @@ public sealed partial class ShellView : UserControl
         // stays where it is and is still reachable - it is the first stop after the page's own controls.
         AnimateIn(settings ? SettingsPage : downloads ? DownloadsPage : files ? FilesPage : browse ? FilmsPage : categories ? CategoriesPage : SearchPage);
         _ = DispatcherQueue.TryEnqueue(() => FocusPageFirst(page));
+        if (downloads) PaintDownloadsBack();
         if (files) RefreshFiles();
         if (categories) RefreshCategories();
 
@@ -2007,6 +2014,43 @@ public sealed partial class ShellView : UserControl
         // The field is in the rail, so it is on every screen and the shortcut has nowhere to send the person first.
         SearchBox.Focus(FocusState.Programmatic);
         SearchBox.SelectAll();
+    }
+
+    /// <summary>The press beside the field does what Enter does, in one place.</summary>
+    private void SearchPress_Click(object sender, RoutedEventArgs e)
+    {
+        var word = SearchBox.Text;
+        if (word.Trim().Length == 0) return;
+        _ = RunSearchAsync(word);
+    }
+
+    /// <summary>The empty screen's second press: browsing needs no link, and the screen never said so.</summary>
+    private void EmptyBrowsePress_Click(object sender, RoutedEventArgs e) => ShowBrowse("home");
+
+    private void DownloadsBack_Click(object sender, RoutedEventArgs e) => GoBack();
+
+    /// <summary>
+    /// The downloads page's back press names where it goes, and only appears when the page was opened from a card or a
+    /// search result - the two moves that leave a person on a screen with no way back except Escape.
+    /// </summary>
+    private void PaintDownloadsBack()
+    {
+        var from = _pageHistory.Count > 0 ? _pageHistory[^1] : "";
+        var label = from switch
+        {
+            "browse" => _dest switch
+            {
+                "home" => _text["downloads.back.home"],
+                "series" => _text["downloads.back.series"],
+                _ => _text["downloads.back.plain"],
+            },
+            "categories" => _text["downloads.back.categories"],
+            "search" => _text["downloads.back.search"],
+            _ => "",
+        };
+        DownloadsBack.Content = label;
+        DownloadsBack.Visibility = label.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (label.Length > 0) AutomationProperties.SetName(DownloadsBack, label);
     }
 
     private void SearchBox_KeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
