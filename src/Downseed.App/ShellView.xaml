@@ -405,8 +405,7 @@
         LineHeight="{StaticResource Downseed.Size.Body.Line}" Foreground="{StaticResource TextMuted}" />
             <!-- Search belongs to the window, not to the first line of every page: in the rail it is in one place, every
                  page keeps its own title as the first thing on the screen, and Ctrl+K still reaches it. -->
-            <TextBox x:Name="SearchBox" Height="32" Margin="0,8,0,0" FontSize="{StaticResource Downseed.Size.Body}"
-        LineHeight="{StaticResource Downseed.Size.Body.Line}" CornerRadius="6" IsSpellCheckEnabled="False"
+            <TextBox x:Name="SearchBox" Height="32" Margin="0,8,0,0" FontSize="{StaticResource Downseed.Size.Body}" CornerRadius="6" IsSpellCheckEnabled="False"
                      HorizontalAlignment="Stretch" FlowDirection="RightToLeft" TextAlignment="Right"
                      KeyDown="SearchBox_KeyDown" AutomationProperties.Name="البحث" />
           </StackPanel>
@@ -586,7 +585,6 @@
                  on the control itself, which is the lookup that cannot be missed. -->
             <Grid Grid.Column="0">
             <AutoSuggestBox x:Name="LinkBox" AutomationProperties.Name="رابط الحلقة أو الفيلم" Height="38" CornerRadius="8" FontSize="{StaticResource Downseed.Size.Label}"
-        LineHeight="{StaticResource Downseed.Size.Label.Line}"
                             Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}"
                             TextChanged="LinkBox_TextChanged" QuerySubmitted="LinkBox_QuerySubmitted"
                             SuggestionChosen="LinkBox_SuggestionChosen" GotFocus="LinkBox_GotFocus">
@@ -633,7 +631,6 @@
             <!-- The other qualities are a list of choices, so they are a combo the dialog owns rather than a
                  flyout: a popup root is outside the link bar's tree and a keyboard cannot reach into it. -->
             <ComboBox x:Name="QualityBox" Grid.Column="2" Height="38" MinWidth="150" CornerRadius="8" FontSize="{StaticResource Downseed.Size.Label}"
-        LineHeight="{StaticResource Downseed.Size.Label.Line}"
                       AutomationProperties.Name="الجودة" PlaceholderText="الجودة"
                       SelectionChanged="QualityBox_SelectionChanged" Visibility="Collapsed" />
             <!-- A fetch that takes a minute says so here, beside the button that started it, and counts. The cancel
@@ -645,7 +642,6 @@
                          Foreground="{StaticResource TextSecondary}" Visibility="Collapsed"
                          AutomationProperties.LiveSetting="Polite" />
               <Button x:Name="ScanCancel" Height="30" Padding="12,0" CornerRadius="6" FontSize="{StaticResource Downseed.Size.Label}"
-        LineHeight="{StaticResource Downseed.Size.Label.Line}"
                       Style="{StaticResource QuietButton}" Click="ScanCancel_Click" Visibility="Collapsed" />
             </StackPanel>
             <!-- One sentence while the field is empty, and the press that needs it is not pressable: the empty
@@ -896,8 +892,7 @@
                         <TextBlock x:Name="SettingsQualityLabel" FontSize="{StaticResource Downseed.Size.Label}" LineHeight="{StaticResource Downseed.Size.Label.Line}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
                         <TextBlock x:Name="SettingsQualityHelper" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" />
                       </StackPanel>
-                      <ComboBox AutomationProperties.Name="الجودة الافتراضية" x:Name="QualityModeBox" FontSize="{StaticResource Downseed.Size.Body}"
-        LineHeight="{StaticResource Downseed.Size.Body.Line}" MinWidth="180" Grid.Column="1" VerticalAlignment="Center" SelectionChanged="QualityMode_Changed" />
+                      <ComboBox AutomationProperties.Name="الجودة الافتراضية" x:Name="QualityModeBox" FontSize="{StaticResource Downseed.Size.Body}" MinWidth="180" Grid.Column="1" VerticalAlignment="Center" SelectionChanged="QualityMode_Changed" />
                     </Grid>
 
                     <Border Height="1" Background="{StaticResource Line}" />
@@ -911,8 +906,7 @@
                         <TextBlock x:Name="SettingsSpeedCapLabel" FontSize="{StaticResource Downseed.Size.Label}" LineHeight="{StaticResource Downseed.Size.Label.Line}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
                         <TextBlock x:Name="SettingsSpeedCapHelper" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" />
                       </StackPanel>
-                      <ComboBox x:Name="SpeedCapBox" FontSize="{StaticResource Downseed.Size.Body}"
-        LineHeight="{StaticResource Downseed.Size.Body.Line}" MinWidth="180" Grid.Column="1" VerticalAlignment="Center" SelectionChanged="SpeedCap_Changed" />
+                      <ComboBox x:Name="SpeedCapBox" FontSize="{StaticResource Downseed.Size.Body}" MinWidth="180" Grid.Column="1" VerticalAlignment="Center" SelectionChanged="SpeedCap_Changed" />
                     </Grid>
 
                     <Border Height="1" Background="{StaticResource Line}" />

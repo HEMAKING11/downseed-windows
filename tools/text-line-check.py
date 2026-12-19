@@ -44,12 +44,20 @@ def main():
             for m in TAG.finditer(text):
                 tag = m.group(0)
                 line = text.count("\n", 0, m.start()) + 1
+                # Only a TextBlock takes a LineHeight. A TextBox, an AutoSuggestBox and a ComboBox set a size and draw
+                # one line inside their own chrome, so a missing LineHeight there is not a defect.
+                element = re.match(r"<([A-Za-z][\w.]*)", tag)
+                text_element = bool(element) and element.group(1) in ("TextBlock", "RichTextBlock")
                 for size in SIZE.finditer(tag):
                     token = size.group(1)
-                    if token not in TEXT_SIZES:
+                    if token not in TEXT_SIZES or not text_element:
                         continue
                     if "LineHeight=" not in tag:
                         problems.append(f"{rel}:{line} sets {token} with no LineHeight")
+                # LineHeight exists on TextBlock and RichTextBlock, not on a Button, a ComboBox or a TextBox: the first
+                # pass of this check added it to those and the XAML compiler refused the build (2026-12-19, WMC0011).
+                if "LineHeight=" in tag and element and element.group(1) not in ("TextBlock", "RichTextBlock"):
+                    problems.append(f"{rel}:{line} sets LineHeight on {element.group(1)}, which has no LineHeight")
                 for lit in LITERAL.finditer(tag):
                     problems.append(f"{rel}:{line} sets FontSize=\"{lit.group(1)}\" as a number, not a size token")
 
