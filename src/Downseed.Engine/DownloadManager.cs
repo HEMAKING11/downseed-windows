@@ -1257,10 +1257,7 @@ public sealed class DownloadManager : IDownloadEngine
         foreach (var job in SnapshotJobs())
         {
             if (only is not null && !only.Contains(job.Id)) continue;
-            // A cancelled row that kept its bytes waits for the same press a paused one does. It was skipped before, so
-            // the window offered «كمّل», the press was accepted, and nothing happened - the person could not tell
-            // whether it worked.
-            if (job.State is not (DownloadState.Paused or DownloadState.Canceled)) continue;
+            if (job.State != DownloadState.Paused) continue;
             // CanResume is what the window reads to hide the press, so the engine must not perform what the window
             // refuses to offer: a row waiting on a person would be walked into the same gate again and counted as
             // resumed, which is the one number a person uses to check that the button did something.
@@ -1379,10 +1376,7 @@ public sealed class DownloadManager : IDownloadEngine
         Job? job;
         lock (_lock) job = _jobs.FirstOrDefault(j => j.Id == id);
         if (job is null) return Task.CompletedTask;
-        // A cancelled row is resumable: it kept its bytes, the sentence under it says so, and the press that says
-        // «كمّل» has to mean it. Only a done row is refused here; everything else that reaches this point is a press
-        // the window offered and the engine must perform.
-        if (job.State is DownloadState.Done) return Task.CompletedTask;
+        if (job.State is DownloadState.Done or DownloadState.Canceled) return Task.CompletedTask;
         if (job.State == DownloadState.Running) return Task.CompletedTask;
         // A row that stopped at a gate is waiting on the site's page, not on this press: resuming it would walk the
         // same gates and end in the same sentence. The window hides the control; the engine refuses it as well, so

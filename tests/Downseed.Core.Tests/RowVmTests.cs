@@ -253,29 +253,6 @@ public class RowTitleTests
         Assert.Equal("resume", vm.PrimaryAction);
     }
 
-    /// <summary>
-    /// The critic's fixture cancelled a row at 5.7%: it kept 2.2 MB, said «اتلغى، واللي نزل محفوظ.», and offered no
-    /// press at all. The bytes were on the disk and the engine can continue them, so the press is Continue.
-    /// </summary>
-    [Fact]
-    public void ACancelledRowThatKeptItsBytesOffersResume()
-    {
-        var vm = new DownloadRowVm(Episodic("مسلسل الهيبة S04E01", "S04E01", DownloadState.Canceled) with
-        {
-            BytesDone = 2_200_000,
-            TotalBytes = 40_000_000,
-            SizeKnown = true,
-        }, new Text(UiLanguage.Arabic));
-        Assert.Equal("resume", vm.PrimaryAction);
-    }
-
-    [Fact]
-    public void ACancelledRowWithNothingOnDiskOffersNoResume()
-    {
-        var vm = new DownloadRowVm(Episodic("مسلسل الهيبة S04E01", "S04E01", DownloadState.Canceled), new Text(UiLanguage.Arabic));
-        Assert.NotEqual("resume", vm.PrimaryAction);
-    }
-
     [Fact]
     public void ARowTitleEndsOnTheNameAndNotOnASeparator()
     {

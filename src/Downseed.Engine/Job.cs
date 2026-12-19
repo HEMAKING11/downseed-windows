@@ -544,10 +544,8 @@ internal sealed class Job
         && !Saving && !ForceSingle;
     // A row waiting on a person is not waiting on a press: the press it needs is on the site's own page, which this
     // build does not offer, so resuming it would only walk the same gates again and end in the same sentence.
-    // A cancelled row that kept its bytes waits for the same press a paused one does. The window offered «كمّل» on a
-    // row it called resumable and the engine refused it, so the press was accepted and changed nothing.
-    public bool CanResume => State is DownloadState.Paused or DownloadState.Failed or DownloadState.Canceled
-                             && !RestoreFailed && NoteCode != "needs_the_person";
+    public bool CanResume => State is DownloadState.Paused or DownloadState.Failed && !RestoreFailed
+                             && NoteCode != "needs_the_person";
 
     /// <summary>
     /// Whether the bytes already on the disk can be continued, as opposed to whether the row can be started again.
@@ -558,7 +556,7 @@ internal sealed class Job
     public ResumeState ResumeStateOf()
     {
         if (RestoreFailed) return ResumeState.Impossible;
-        if (State is DownloadState.Done) return ResumeState.Impossible;
+        if (State is DownloadState.Done or DownloadState.Canceled) return ResumeState.Impossible;
         if (Mode == JobMode.Segmented && Chunks.Count > 0 && RangeClient.IsStrongEtag(Etag)) return ResumeState.Possible;
         // A single-connection row with a date from the server can be continued: If-Range carries the date and a
         // changed file comes back whole. Without a date there is nothing to guard the join, so it stays impossible.
