@@ -9,10 +9,15 @@ namespace Downseed.Harness;
 ///
 ///   downseed-engine run &lt;url&gt; [--page P] [--quality Q] [--title T] [--out FOLDER] [--queue FILE]
 ///                          [--connections N] [--expected N] [--json] [--timeout SECONDS] [--alloc]
+///                          [--pause-after-bytes N] [--cancel-after-bytes N]
 ///   downseed-engine list [--queue FILE]
 ///   downseed-engine resume &lt;id&gt; [--queue FILE] [--timeout SECONDS]
+///   downseed-engine pause &lt;id&gt; [--queue FILE] [--system]
+///   downseed-engine cancel &lt;id&gt; [--queue FILE] [--delete-bytes]
 ///
 /// Exit codes: 0 done, 2 paused or failed (the row says why), 3 canceled, 4 timed out.
+/// pause and cancel answer with the row they left behind: 0 when the engine did it, 2 when it refused, 66 for no such
+/// row. The refusal is a result, not an error - see the note on pause below.
 /// </summary>
 public static class Program
 {
@@ -35,6 +40,10 @@ public static class Program
                 return await ListAsync(options).ConfigureAwait(false);
             case "resume":
                 return await ResumeAsync(options).ConfigureAwait(false);
+            case "pause":
+                return await PauseAsync(options).ConfigureAwait(false);
+            case "cancel":
+                return await CancelAsync(options).ConfigureAwait(false);
             case "probe":
                 return await ProbeAsync(options).ConfigureAwait(false);
             case "mirrors":
@@ -279,6 +288,12 @@ public static class Program
         var manager = BuildManager(options, out var queueFile);
         var done = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
         long firstSeenBytes = -1;
+        // The person's press, made by the process that owns the row. A press from a second manager on the same queue
+        // is a different thing: that manager restores the row first, and a restored row comes back marked as stopped
+        // by the machine, so its answer to the press cannot be the answer a live press gets. This is the live one.
+        long pauseAfter = long.TryParse(Get(options, "pause-after-bytes", "0"), out var pa) ? pa : 0;
+        long cancelAfter = long.TryParse(Get(options, "cancel-after-bytes", "0"), out var ca) ? ca : 0;
+        int pressed = 0;
 
         manager.RowAdded += (_, row) => Print(row, json);
         manager.RowChanged += (_, row) =>
@@ -286,6 +301,38 @@ public static class Program
             if (firstSeenBytes < 0 && row.State == DownloadState.Running && row.BytesDone > 0)
                 firstSeenBytes = row.BytesDone;
             Print(row, json);
+            if (row.State == DownloadState.Running && row.BytesDone > 0 && Interlocked.Exchange(ref pressed, 1) == 0)
+            {
+                if (pauseAfter > 0 && row.BytesDone >= pauseAfter)
+                {
+                    Console.WriteLine($"PRESS pause at bytes={row.BytesDone} fromServer={row.BytesFromServer}");
+                    Console.Out.Flush();
+                    var pressedId = row.Id;
+                    _ = Task.Run(async () =>
+                    {
+                        var bulk = await manager.PauseRowsAsync(new[] { pressedId }).ConfigureAwait(false);
+                        Console.WriteLine($"PRESS result pause affected={bulk.Affected} skipped={bulk.Skipped} firstSkipped={bulk.FirstSkippedId}");
+                        Console.Out.Flush();
+                    });
+                }
+                else if (cancelAfter > 0 && row.BytesDone >= cancelAfter)
+                {
+                    Console.WriteLine($"PRESS cancel at bytes={row.BytesDone} fromServer={row.BytesFromServer}");
+                    Console.Out.Flush();
+                    var pressedId = row.Id;
+                    _ = Task.Run(async () =>
+                    {
+                        await manager.CancelAsync(pressedId, deleteBytes: false).ConfigureAwait(false);
+                        var settled = manager.Get(pressedId);
+                        Console.WriteLine($"PRESS result cancel state={(settled is null ? "gone" : settled.State.ToString().ToLowerInvariant())} reasonCode={settled?.ReasonCode}");
+                        Console.Out.Flush();
+                    });
+                }
+                else
+                {
+                    Interlocked.Exchange(ref pressed, 0); // below the threshold: the next change looks again
+                }
+            }
             if (IsSettled(row))
                 done.TrySetResult(row.State switch
                 {
@@ -369,11 +416,12 @@ public static class Program
     private static async Task<int> ResumeAsync(Dictionary<string, string> options)
     {
         double timeoutSeconds = double.TryParse(Get(options, "timeout", "600"), out var t) ? t : 600;
+        bool json = Get(options, "json") == "true";
         var manager = BuildManager(options, out _);
         var done = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
         manager.RowChanged += (_, row) =>
         {
-            Print(row, json: false);
+            Print(row, json);
             if (IsSettled(row)) done.TrySetResult(row.State == DownloadState.Done ? 0 : 2);
         };
         await manager.StartAsync().ConfigureAwait(false);
@@ -403,6 +451,70 @@ public static class Program
         if (final is not null) Console.WriteLine($"EXIT {final.State.ToString().ToLowerInvariant()} {final.StatusKey} {final.ReasonCode} {final.FinalPath}");
         await manager.DisposeAsync().ConfigureAwait(false);
         return code;
+    }
+
+    /// <summary>
+    /// The press a person makes on a moving row, from the outside. It prints what the engine did with the press,
+    /// including the answer that matters most: a row whose server cannot continue loses its bytes to a pause, so the
+    /// engine refuses the press instead of taking them, and the row keeps running. That refusal comes back as
+    /// `skipped`, and it is printed rather than swallowed - a command that reported success there would hide the one
+    /// case this verb exists to catch, where the press that is supposed to be safe is the one that costs the download.
+    /// </summary>
+    private static async Task<int> PauseAsync(Dictionary<string, string> options)
+    {
+        bool system = Get(options, "system") == "true";
+        var manager = BuildManager(options, out _);
+        await manager.StartAsync().ConfigureAwait(false);
+        var id = Get(options, "url");
+        var row = manager.Get(id);
+        if (row is null)
+        {
+            Console.Error.WriteLine($"no row {id} in {manager.QueueFile}");
+            await manager.DisposeAsync().ConfigureAwait(false);
+            return 66;
+        }
+        Print(row, json: false);
+        var bulk = await manager.PauseRowsAsync(new[] { id }, system).ConfigureAwait(false);
+        var after = manager.Get(id);
+        if (after is not null) Print(after, json: false);
+        Console.WriteLine($"PAUSE affected={bulk.Affected} skipped={bulk.Skipped} firstSkipped={bulk.FirstSkippedId} partsKept={bulk.PartsKept}");
+        if (after is not null)
+            Console.WriteLine($"EXIT {after.State.ToString().ToLowerInvariant()} {after.StatusKey} {after.ReasonCode} {after.FinalPath}");
+        Console.Out.Flush();
+        await manager.DisposeAsync().ConfigureAwait(false);
+        return bulk.Affected > 0 ? 0 : 2;
+    }
+
+    /// <summary>
+    /// The person's own cancel, from the outside. The bytes stay unless the caller asks for them to go: the press on a
+    /// row is not by itself a request to delete what already came down. A row that was already committing its rename
+    /// answers with cancel_missed and stays finished, which is the engine undoing nothing.
+    /// </summary>
+    private static async Task<int> CancelAsync(Dictionary<string, string> options)
+    {
+        bool deleteBytes = Get(options, "delete-bytes") == "true";
+        var manager = BuildManager(options, out _);
+        await manager.StartAsync().ConfigureAwait(false);
+        var id = Get(options, "url");
+        var row = manager.Get(id);
+        if (row is null)
+        {
+            Console.Error.WriteLine($"no row {id} in {manager.QueueFile}");
+            await manager.DisposeAsync().ConfigureAwait(false);
+            return 66;
+        }
+        Print(row, json: false);
+        await manager.CancelAsync(id, deleteBytes).ConfigureAwait(false);
+        var after = manager.Get(id);
+        if (after is not null)
+        {
+            Print(after, json: false);
+            Console.WriteLine($"CANCEL state={after.State.ToString().ToLowerInvariant()} reasonCode={after.ReasonCode}");
+            Console.WriteLine($"EXIT {after.State.ToString().ToLowerInvariant()} {after.StatusKey} {after.ReasonCode} {after.FinalPath}");
+        }
+        Console.Out.Flush();
+        await manager.DisposeAsync().ConfigureAwait(false);
+        return after is not null && after.State == DownloadState.Canceled ? 0 : 2;
     }
 
     /// <summary>
@@ -444,6 +556,13 @@ public static class Program
                 waitingOnClock = row.WaitingOnClock,
                 attempt = row.Attempt,
                 maxAttempts = row.MaxAttempts,
+                // The press the row offers, straight from the engine's own answer: a scenario that says "the person is
+                // offered Continue here" has to read it from the thing that decides it, not infer it from the state.
+                canPause = row.CanPause,
+                canResume = row.CanResume,
+                canRetry = row.CanRetry,
+                canCancel = row.CanCancel,
+                httpStatus = row.HttpStatus,
                 finalPath = row.FinalPath,
                 folder = row.Folder,
             }, JsonOptions));

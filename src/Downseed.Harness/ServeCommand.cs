@@ -6,7 +6,13 @@ namespace Downseed.Harness;
 /// A range server for the live job, in the same executable, so a measurement of resume and retry depends on nothing
 /// outside the job: no site, no shared server, no other lane's process being alive at the right moment.
 ///
-///   downseed-engine serve [--bytes N] [--rate R] [--port P] [--seconds S]
+///   downseed-engine serve [--bytes N] [--rate R] [--rate-total R] [--port P] [--seconds S]
+///                         [--cut-after N] [--refuse /p:404,/q:410] [--html /p] [--stall /p]
+///
+/// Every path used to answer with the same file, so a link that does not exist came back `done` with a good checksum
+/// and no failure screen could be staged at all. Three switches fix that, each naming the paths it applies to:
+/// --refuse gives a named path a status instead of bytes, --html gives it a page instead of a file, and --stall sends
+/// the headers and then nothing. Everything not named still gets the file, so one server can stage both.
 ///
 /// The body is a pattern, not a random file: byte i is (byte)(i % 251), so the test can hash what should have arrived
 /// without holding two hundred megabytes to compare against. The rate is bytes per second for the whole server, and
@@ -30,6 +36,9 @@ internal static class ServeCommand
         // hits at two in the morning, in the one place a test can make it happen on purpose. 0 never cuts.
         long cutAfter = long.TryParse(Get(options, "cut-after"), out var c) && c > 0 ? c : 0;
         CutState cut = new(cutAfter);
+        // What a named path answers with instead of the file. One server can stage a missing file, a page that is not
+        // a file and a server that says nothing after its headers, all beside the working link.
+        var staged = new Staged(options);
 
         var listener = new HttpListener();
         listener.Prefixes.Add($"http://127.0.0.1:{port}/");
@@ -38,6 +47,7 @@ internal static class ServeCommand
             + (rateTotal > 0 ? $" and {rateTotal} bytes/s for the whole server" : "")
             + ", pattern byte i = i % 251"
             + (cutAfter > 0 ? $", cutting one connection after {cutAfter} bytes" : ""));
+        if (staged.Any) Console.WriteLine("serve: staged " + staged.Describe());
         Console.Out.Flush();
 
         var stop = DateTime.UtcNow.AddSeconds(seconds);
@@ -48,7 +58,7 @@ internal static class ServeCommand
                 HttpListenerContext context;
                 try { context = await listener.GetContextAsync().ConfigureAwait(false); }
                 catch (Exception) { return; }
-                _ = Task.Run(() => AnswerAsync(context, bytes, rate, throttle, cut));
+                _ = Task.Run(() => AnswerAsync(context, bytes, rate, throttle, cut, staged, seconds));
             }
         });
 
@@ -91,11 +101,46 @@ internal static class ServeCommand
         }
     }
 
-    private static async Task AnswerAsync(HttpListenerContext context, long bytes, long rate, Throttle throttle, CutState cut)
+    private static async Task AnswerAsync(HttpListenerContext context, long bytes, long rate, Throttle throttle, CutState cut,
+        Staged staged, int seconds)
     {
         var response = context.Response;
         try
         {
+            // A named path answers with what it was told to answer with, before any of the file logic runs.
+            var path = Staged.Normalize(context.Request.Url?.AbsolutePath ?? "/");
+            if (staged.Refuse.TryGetValue(path, out var refuseStatus))
+            {
+                var refused = System.Text.Encoding.UTF8.GetBytes("refused");
+                response.StatusCode = refuseStatus;
+                response.ContentType = "text/plain; charset=utf-8";
+                response.ContentLength64 = refused.Length;
+                await response.OutputStream.WriteAsync(refused).ConfigureAwait(false);
+                response.Close();
+                return;
+            }
+            if (staged.Html.Contains(path))
+            {
+                var page = System.Text.Encoding.UTF8.GetBytes(Staged.HtmlBody);
+                response.StatusCode = 200;
+                response.ContentType = "text/html; charset=utf-8";
+                response.ContentLength64 = page.Length;
+                await response.OutputStream.WriteAsync(page).ConfigureAwait(false);
+                response.Close();
+                return;
+            }
+            if (staged.Stall.Contains(path))
+            {
+                // Headers and then nothing: the client waits, and its own timeout is the branch under test.
+                response.StatusCode = 200;
+                response.ContentType = "application/octet-stream";
+                response.AddHeader("Accept-Ranges", "bytes");
+                response.ContentLength64 = bytes;
+                await response.OutputStream.FlushAsync().ConfigureAwait(false);
+                await Task.Delay(TimeSpan.FromSeconds(seconds)).ConfigureAwait(false);
+                try { response.Abort(); } catch (Exception) { }
+                return;
+            }
             long from = 0, to = bytes - 1;
             bool ranged = false;
             string? range = context.Request.Headers["Range"];
@@ -156,6 +201,53 @@ internal static class ServeCommand
         {
             // A client that was killed mid-body lands here. That is the test working, not a failure of the server.
             try { response.Abort(); } catch (Exception) { }
+        }
+    }
+
+    /// <summary>
+    /// The paths a server was told to treat differently, and how. Everything else is the file, so a single server can
+    /// put a working link beside a missing one and beside a page that is not a file.
+    /// </summary>
+    private sealed class Staged
+    {
+        public const string HtmlBody =
+            "<!doctype html><html lang=\"ar\" dir=\"rtl\"><head><meta charset=\"utf-8\"><title>صفحة مش ملف</title></head>"
+            + "<body><h1>الصفحة دي مش ملف</h1><p>مفيش حاجة تتحمّل من هنا.</p></body></html>";
+
+        public Dictionary<string, int> Refuse { get; } = new(StringComparer.OrdinalIgnoreCase);
+        public HashSet<string> Html { get; } = new(StringComparer.OrdinalIgnoreCase);
+        public HashSet<string> Stall { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        public bool Any => Refuse.Count > 0 || Html.Count > 0 || Stall.Count > 0;
+
+        public Staged(Dictionary<string, string> options)
+        {
+            // --refuse /nope.bin:404,/gone.bin:410 - the status is after the last colon, so a path may contain one.
+            foreach (var item in Split(options, "refuse"))
+            {
+                int colon = item.LastIndexOf(':');
+                if (colon <= 0) continue;
+                if (!int.TryParse(item[(colon + 1)..], out var status) || status < 100 || status > 599) continue;
+                Refuse[Normalize(item[..colon])] = status;
+            }
+            foreach (var item in Split(options, "html")) Html.Add(Normalize(item));
+            foreach (var item in Split(options, "stall")) Stall.Add(Normalize(item));
+        }
+
+        private static IEnumerable<string> Split(Dictionary<string, string> o, string key) =>
+            o.TryGetValue(key, out var v) && v.Length > 0 && v != "true"
+                ? v.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                : Array.Empty<string>();
+
+        public static string Normalize(string path) => path.StartsWith('/') ? path : "/" + path;
+
+        public string Describe()
+        {
+            var parts = new List<string>();
+            foreach (var (p, status) in Refuse) parts.Add(p + "=" + status);
+            foreach (var p in Html) parts.Add(p + "=html");
+            foreach (var p in Stall) parts.Add(p + "=stall");
+            return string.Join(" ", parts);
         }
     }
 
