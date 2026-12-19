@@ -195,12 +195,22 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     /// <summary>
     /// The size the person already chose in the dialog is a real fact about this download, so the row shows it
     /// from the first moment instead of saying the size is not known yet.
+    ///
+    /// A cancelled row is the one exception, and it is the whole reason the column needed a rule: its file on the
+    /// disk is the whole allocation, so the total says 38.1 MB while only 4.5 MB ever arrived - measured on the
+    /// fixture, cancelled at 4,718,592 of 40,000,000. Two different sizes of the same thing on one row, and the one
+    /// that matters to a person deciding whether to keep the file is what actually arrived. The sentence beside it
+    /// names the same bytes, so the row and its sentence agree. A cancelled row that never received a byte keeps the
+    /// size the person chose, because there is nothing else true to say and the sentence already says nothing came.
     /// </summary>
-    public string SizeText => _row.SizeKnown && _row.TotalBytes > 0
-        ? Fmt.Size(_row.TotalBytes, _text.Language)
-        : _row.ExpectedSize > 0
-            ? Fmt.Size(_row.ExpectedSize, _text.Language)
-            : _text["row.unknownSize"];
+    public string SizeText =>
+        _row.State == DownloadState.Canceled && _row.BytesDone > 0
+            ? Fmt.Size(_row.BytesDone, _text.Language)
+            : _row.SizeKnown && _row.TotalBytes > 0
+                ? Fmt.Size(_row.TotalBytes, _text.Language)
+                : _row.ExpectedSize > 0
+                    ? Fmt.Size(_row.ExpectedSize, _text.Language)
+                    : _text["row.unknownSize"];
 
     public double ProgressValue => double.IsNaN(_row.Progress) ? 0 : Math.Clamp(_row.Progress, 0, 1) * 100;
 
