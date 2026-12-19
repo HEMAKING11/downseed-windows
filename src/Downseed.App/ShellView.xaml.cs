@@ -5807,13 +5807,10 @@ public sealed partial class ShellView : UserControl
             // was the one asking about a delete.
             StyleDialog(dialog);
             var answer = await dialog.ShowAsync();
-            if (answer != ContentDialogResult.Primary)
-            {
-                // Close is the answer "leave it alone". The removal ran after the dialog whatever was pressed, so the
-                // button that reads «اقفل» deleted the row - neither of the two things the dialog offered.
-                Diag.Log("row: delete dialog closed, nothing removed");
-                return;
-            }
+            // «اقفل» is the default button and it means the row stays. The removal used to sit outside this test, so
+            // closing the dialog took the row out of the list anyway - the file stayed on the disk, the row did not,
+            // and the person had just said no. Everything below is the delete the primary button asked for.
+            if (answer != ContentDialogResult.Primary) return;
             try
             {
                 if (File.Exists(vm.Row.FinalPath)) File.Delete(vm.Row.FinalPath);
