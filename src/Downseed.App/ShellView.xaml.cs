@@ -9830,6 +9830,13 @@ public sealed partial class ShellView : UserControl
         // must not offer a press that promises otherwise. No still covered this state at all, which is how a sentence
         // about an incomplete file could have been changed and shipped without a frame.
         _rows.Add(new DownloadRowVm(P("s10", "فيلم The Reckoning 2026 مترجم", "1080p", DownloadState.Canceled, 40_000_000, 4_718_592, 0, "canceled", ""), _text));
+        // The same cancel on a row whose chunk map tiles the file: the bytes it kept are a map the engine can continue
+        // from, so the row offers the press a paused row offers and its sentence says pressing helps. Seeded right below
+        // the row that cannot, because the difference between the two rows is the whole point and a still of one without
+        // the other cannot show it. CanResume and Resume are the engine's own facts on a real row, set here by hand
+        // because a still has no engine behind it.
+        _rows.Add(new DownloadRowVm(P("s11", "فيلم The Long Night 2026 مترجم", "1080p", DownloadState.Canceled, 40_000_248, 4_718_592, 0, "canceled", "")
+            with { CanResume = true, Resume = ResumeState.Possible }, _text));
         _rows.Add(new DownloadRowVm(P("s4", "فيلم 6 ساعات 2026 مترجم", "1080p", DownloadState.Verifying, 3_221_225_472, 3_221_225_472, 0, "verifying", poster), _text));
         _rows.Add(new DownloadRowVm(P("s5", "مسلسل The Reckoning", "480p", DownloadState.Failed, 524_288_000, 209_715_200, 0, "failed", "",
             Arabic.Sentence("not_a_file"), "not_a_file") with { ManualUrl = "https://gate.example/landing/7" }, _text));
