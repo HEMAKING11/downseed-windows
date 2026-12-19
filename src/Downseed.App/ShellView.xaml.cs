@@ -8217,8 +8217,11 @@ public sealed partial class ShellView : UserControl
 
             // The year filter: the cards already on screen, filtered by the year each one prints in its own label. The
             // frame is the only proof that a filter removes cards and not just colours a chip.
-            await RunSearchAsync("clayface");
-            await Task.Delay(1500);
+            // A word whose results carry more than one year: «clayface» answers with five cards that all print 2026, so
+            // a filter over them removes nothing and the frame proves only that the control is drawn. «the» is the
+            // widest word the site's own search answers, and its cards run across years.
+            await RunSearchAsync("the");
+            await Task.Delay(1800);
             var years = _search?.Years ?? (IReadOnlyList<int>)Array.Empty<int>();
             File.AppendAllText(Path.Combine(dir, "shots-notes.txt"),
                 "year filter: years printed by these results=" + string.Join(",", years)
@@ -8236,7 +8239,7 @@ public sealed partial class ShellView : UserControl
 
                 // The empty state is reached the way a person reaches it: a year stays chosen and the next search's
                 // cards are all from other years. Not by asking for a year nobody printed, which no chip can offer.
-                await RunSearchAsync("good daughter");
+                await RunSearchAsync("clayface");
                 await Task.Delay(1800);
                 File.AppendAllText(Path.Combine(dir, "shots-notes.txt"),
                     "year filter after a new search: chosen=" + _search.YearFilter
