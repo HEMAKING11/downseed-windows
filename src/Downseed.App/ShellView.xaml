@@ -812,8 +812,15 @@
         </Grid>
 
         <!-- Categories are the links the pages' own row headings carry; there is no index page on the site. -->
-        <ScrollViewer x:Name="CategoriesPage" Grid.Row="1" Padding="24,16,24,16" Visibility="Collapsed">
-          <StackPanel x:Name="CategoriesList" Spacing="8" MaxWidth="720" HorizontalAlignment="Center" />
+        <ScrollViewer x:Name="CategoriesPage" Grid.Row="1" Padding="24,16,24,16" Visibility="Collapsed"
+                      HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
+          <!-- The list fills the page and is capped at 720 so a button is not a line across a wide window. It used to
+               sit in a centred StackPanel, which sizes itself to its content: the buttons then took the width of their
+               own text and the whole screen was a 154-pixel column in the middle of a 1366 window (frame, 2026-12-19).
+               A Grid stretches to the viewport, so the StackPanel inside it stretches too. -->
+          <Grid>
+            <StackPanel x:Name="CategoriesList" Spacing="8" MaxWidth="720" HorizontalAlignment="Stretch" />
+          </Grid>
         </ScrollViewer>
 
         <!-- Settings is a desktop page, not a phone column: content starts at 24 from the content edge like every
