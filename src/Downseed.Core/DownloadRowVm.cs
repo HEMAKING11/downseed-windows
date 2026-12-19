@@ -499,6 +499,9 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         DownloadState.Paused or DownloadState.Pausing when _row.ReasonCode == "user_pause" => "resume",
         DownloadState.Paused or DownloadState.Pausing when _row.ReasonCode.Length > 0 => "retry",
         DownloadState.Paused or DownloadState.Pausing => "resume",
+        // A cancelled row that kept its bytes has a press that does something: the engine continues it from where it
+        // stopped. The sentence already promised the bytes were kept, and until now nothing could act on that promise.
+        DownloadState.Canceled when _row.BytesDone > 0 => "resume",
         DownloadState.Running or DownloadState.Retrying => "pause",
         // A verifying row can neither pause nor be removed: the engine refuses a removal while the integrity read
         // runs. Cancel is the one thing that works, and it is also the only way out of a verifier that never
