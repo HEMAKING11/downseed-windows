@@ -26,11 +26,14 @@ public enum SearchPhase
 /// card sits on the site, the genre is what the work is - and a card can have one without the other.
 /// </summary>
 public sealed record SearchHitRow(string Title, string Url, string Poster, string Kind, string Category, string Genre,
-    string Quality, bool IsEpisode)
+    string Quality, bool IsEpisode, int Year = 0)
 {
     public static SearchHitRow Of(SearchHit hit) =>
         new(hit.Title, hit.Url, hit.Poster, hit.Kind.ToString().ToLowerInvariant(), hit.Category, hit.Genre, hit.Quality,
-            hit.IsEpisode);
+            hit.IsEpisode, hit.Year);
+
+    /// <summary>True when the card prints a year of its own. A card that prints none is never filtered out.</summary>
+    public bool HasYear => Year > 0;
 
     public bool HasPoster => Poster.Length > 0;
 
@@ -94,6 +97,38 @@ public sealed class SearchPane : INotifyPropertyChanged
     public bool Busy { get; private set; }
 
     public IReadOnlyList<SearchHitRow> Results => _results;
+
+    /// <summary>
+    /// The year the screen is filtered to, or 0 for every year. A filter over the cards already on screen: the site
+    /// has no year parameter to send, so there is nothing to ask it - the year each card prints in its own label is the
+    /// only fact there is, and a card that prints none stays visible under every year.
+    /// </summary>
+    public int YearFilter { get; private set; }
+
+    /// <summary>The cards the filter leaves. The same list when no year is chosen.</summary>
+    public IReadOnlyList<SearchHitRow> VisibleResults => YearFilter == 0
+        ? _results
+        : _results.Where(r => !r.HasYear || r.Year == YearFilter).ToList();
+
+    /// <summary>
+    /// True when the results arrived, a year was chosen, and every card was filtered out. The screen needs this as its
+    /// own fact: a blank list under a filter reads as a search that found nothing, and the search found plenty.
+    /// </summary>
+    public bool FilteredToNothing => YearFilter != 0 && _results.Count > 0 && VisibleResults.Count == 0;
+
+    /// <summary>The years the current results print, newest first, for the control to offer. Only years that are on
+    /// the screen: offering a year nobody printed is a control that can only empty the list.</summary>
+    public IReadOnlyList<int> Years => _results.Where(r => r.HasYear).Select(r => r.Year).Distinct()
+        .OrderByDescending(y => y).ToList();
+
+    /// <summary>Filter the cards on screen to one year, or 0 to show every year again.</summary>
+    public void SetYearFilter(int year)
+    {
+        var wanted = year < 0 ? 0 : year;
+        if (wanted == YearFilter) return;
+        YearFilter = wanted;
+        RaiseAll();
+    }
 
     public IReadOnlyList<SearchTabRow> Tabs => _tabs;
 
@@ -261,6 +296,7 @@ public sealed class SearchPane : INotifyPropertyChanged
                  {
                      nameof(Query), nameof(Phase), nameof(Busy), nameof(Results), nameof(Tabs),
                      nameof(ActiveType), nameof(HasMore), nameof(ReasonCode),
+                     nameof(VisibleResults), nameof(YearFilter), nameof(Years), nameof(FilteredToNothing),
                  })
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
     }
