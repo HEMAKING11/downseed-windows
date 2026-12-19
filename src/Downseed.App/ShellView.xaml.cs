@@ -4531,8 +4531,26 @@ public sealed partial class ShellView : UserControl
         try
         {
             if (folder.Length == 0) return;
-            Directory.CreateDirectory(folder);
-            var opened = Process.Start(new ProcessStartInfo { FileName = folder, UseShellExecute = true });
+            // Opening a folder is not a reason to make one. This press called CreateDirectory first, so a person who
+            // had deleted the download folder pressed "open folder" and got a new empty folder in their Downloads and
+            // an Explorer window in it - the app quietly deciding their files had a home they had removed. A folder
+            // that is not there now opens at the nearest folder above it that is, so the press still shows something
+            // and the disk is left as the person left it.
+            var target = folder;
+            while (target.Length > 0 && !Directory.Exists(target))
+            {
+                var up = Path.GetDirectoryName(target.TrimEnd('\\', '/'));
+                if (string.IsNullOrEmpty(up) || string.Equals(up, target, StringComparison.OrdinalIgnoreCase)) break;
+                target = up;
+            }
+            if (!Directory.Exists(target))
+            {
+                Diag.Log("folder open: no folder above " + folder + " exists");
+                return;
+            }
+            if (!string.Equals(target, folder, StringComparison.OrdinalIgnoreCase))
+                Diag.Log("folder open: " + folder + " is not there, opened " + target);
+            var opened = Process.Start(new ProcessStartInfo { FileName = target, UseShellExecute = true });
             if (opened is null) { Diag.Log("folder open: shell gave no process"); return; }
             opened.EnableRaisingEvents = true;
             var pid = opened.Id;
