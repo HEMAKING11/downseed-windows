@@ -7979,8 +7979,9 @@ public sealed partial class ShellView : UserControl
         // question is whether the button works and not whether the page can be opened.
         try
         {
-            var navDir = Path.Combine(dir, "nav");
-            Directory.CreateDirectory(navDir);
+            // In the stills folder itself, not a subfolder: the artifact upload takes shots/design/*.png and does not
+            // recurse, so a frame written one directory down is a frame nobody ever sees. Measured the hard way - the
+            // first walk ran, took its seven frames and left nothing in the artifact.
             var stops = new (string Name, Action Press)[]
             {
                 ("home", () => NavHome_Click(this, new RoutedEventArgs())),
@@ -8003,7 +8004,7 @@ public sealed partial class ShellView : UserControl
                     await Task.Delay(500);
                 }
                 await Task.Delay(400);
-                await CaptureAsync(Path.Combine(navDir, "nav-" + stop.Name + ".png"));
+                await CaptureAsync(Path.Combine(dir, "nav-" + stop.Name + ".png"));
                 notes.Append("nav ").Append(stop.Name)
                      .Append(" page=").Append(_currentPage)
                      .Append(" dest=").Append(_dest)
