@@ -834,7 +834,7 @@ FIXTURES = [
     # The anchor follows the code it targets: the combo's own font size moved onto the four-size scale, and a fixture
     # that no longer matches anything is a self-test that passes by testing nothing.
     ("combo name removed", "D5 combo name", "src/Downseed.App/ShellView.xaml.cs",
-     r'(var box = new ComboBox \{ FontSize = (?:\d+|Sizes\.\w+), MinWidth = 220[^\n]*\n)(\s*AutomationProperties\.SetName\(box,[^\n]*\n)',
+     r'(var box = new ComboBox \{ FontSize = [^,]+, MinWidth = 220[^\n]*\n)(\s*AutomationProperties\.SetName\(box,[^\n]*\n)',
      r'\1'),
     ("raise before visible", "G2 raise while collapsed", "src/Downseed.App/ShellView.xaml.cs",
      r'(\n\s*)BatchNote\.Visibility = Visibility\.Visible;(\n\s*Say\(BatchNote\);)',

@@ -5524,7 +5524,14 @@ public sealed partial class ShellView : UserControl
         var box = new ComboBox { FontSize = Sizes.Card, MinWidth = 220, HorizontalAlignment = HorizontalAlignment.Stretch };
         AutomationProperties.SetName(box, _text["quality.other"]);
         foreach (var link in others)
-            box.Items.Add(link.Quality + " · " + (link.SizeBytes > 0 ? Fmt.Size(link.SizeBytes, _text.Language) : link.SizeText));
+        {
+            // The same two facts the link bar's list draws, drawn the same way. Welded into one string this row hands
+            // the paragraph a Latin quality, a neutral dot and a number, and every row of the list reads «GB 1.2» for
+            // the reason the group header read «GB 1.3» on the frame of 2026-12-15.
+            var item = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            PaintPieces(item, _text.QualityPieces(link.Quality, link.SizeBytes > 0 ? Fmt.Size(link.SizeBytes, _text.Language) : link.SizeText), Sizes.Card, "TextPrimary");
+            box.Items.Add(item);
+        }
         box.SelectedIndex = 0;
         var dialog = new ContentDialog
         {
