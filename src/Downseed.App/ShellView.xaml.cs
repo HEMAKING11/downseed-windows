@@ -3622,7 +3622,7 @@ public sealed partial class ShellView : UserControl
         // season filler writes it, and added to the dialog further down.
         var haveLine = new TextBlock
         {
-            FontSize = 12,
+            FontSize = 15,
             TextWrapping = TextWrapping.Wrap,
             Foreground = (Brush)Application.Current.Resources["TextSecondary"],
             Visibility = Visibility.Collapsed,

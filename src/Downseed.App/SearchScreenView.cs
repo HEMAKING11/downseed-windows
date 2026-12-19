@@ -29,7 +29,7 @@ public sealed class SearchScreenView : UserControl
     private readonly TextBlock _line = new() { FontSize = 16, TextWrapping = TextWrapping.Wrap, Foreground = null };
     // The line under the sentence: what the search does, or what to do when it found nothing. Muted, because the
     // sentence above it is the thing being said and this is the thing being explained.
-    private readonly TextBlock _help = new() { FontSize = 14, TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
+    private readonly TextBlock _help = new() { FontSize = 15, TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
     private bool _retryMode;
     private readonly TextBlock _heading = new() { FontSize = 20, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold };
     private readonly TextBlock _count = new() { FontSize = 16 };
@@ -333,7 +333,7 @@ public sealed class SearchScreenView : UserControl
             var label = new TextBlock
             {
                 Text = _text["search.recent"],
-                FontSize = 14,
+                FontSize = 15,
                 VerticalAlignment = VerticalAlignment.Center,
                 Foreground = (Brush)Application.Current.Resources["TextMuted"],
             };

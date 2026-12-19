@@ -196,6 +196,11 @@ internal static class Look
                     FontWeight = Microsoft.UI.Text.FontWeights.Bold,
                     Foreground = new SolidColorBrush(Microsoft.UI.Colors.White),
                     VerticalAlignment = VerticalAlignment.Bottom,
+                    // A Latin run is one paragraph so its words keep their order; given the card's own width it can
+                    // wrap inside itself instead of running off the card. Measured 2026-12-19: «The Fight Rages On»
+                    // drew as «he Fight Rages On», the first letter cut by the card's edge.
+                    MaxWidth = cardWidth - 24,
+                    TextWrapping = TextWrapping.Wrap,
                 });
             }
             // The whole title, because the card shows at most two lines of it and a name cut at «الحلقة...» has no way
@@ -226,7 +231,7 @@ internal static class Look
             {
                 Text = note,
                 FontSize = 16,
-                LineHeight = 16,
+                LineHeight = 20,
                 MaxLines = 1,
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(184, 255, 255, 255)),
@@ -247,7 +252,7 @@ internal static class Look
                 // The card's own padding, not the card's edge: at eight pixels the badge's first letter was clipped by the
                 // corner it sat against, so "WEB-DL" read "VEB-DL" on every card in the row.
                 Margin = new Thickness(12, 10, 12, 10),
-                Background = new SolidColorBrush(Windows.UI.Color.FromArgb(184, 11, 12, 15)),
+                Background = new SolidColorBrush(Windows.UI.Color.FromArgb(184, 6, 10, 18)),
                 CornerRadius = new CornerRadius(6),
                 Padding = new Thickness(8, 4, 8, 4),
                 Child = new TextBlock

@@ -152,22 +152,34 @@ internal static class HomeHeader
         RoutedEventHandler? pressClick = null;
         var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(7) };
         var dotsList = new List<Button>();
+        var faces = new List<Border>();
         for (var i = 0; i < slides.Count; i++)
         {
             var index = i;
-            var dot = new Button
+            // The press is 28 square and the dot inside it is 12: a 12px target is not a target, and the row of them
+            // sits on top of a photograph where a miss opens the film instead of changing the slide.
+            var face = new Border
             {
                 Width = 12,
                 Height = 12,
-                MinWidth = 0,
-                Padding = new Thickness(0),
                 CornerRadius = new CornerRadius(6),
                 Background = new SolidColorBrush(Windows.UI.Color.FromArgb(i == 0 ? (byte)255 : (byte)90, 255, 255, 255)),
+            };
+            var dot = new Button
+            {
+                Width = 28,
+                Height = 28,
+                MinWidth = 0,
+                Padding = new Thickness(0),
+                CornerRadius = new CornerRadius(0),
+                Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
                 BorderThickness = new Thickness(0),
+                Content = face,
             };
             AutomationProperties.SetName(dot, slides[i].Title);
             dot.Click += (_, _) => { at = index; Paint(); };
             dotsList.Add(dot);
+            faces.Add(face);
             dotsOut.Add(dot);
             dots.Children.Add(dot);
         }
@@ -186,8 +198,8 @@ internal static class HomeHeader
             var url = slide.Url;
             pressClick = (_, _) => open(url);
             press.Click += pressClick;
-            for (var i = 0; i < dotsList.Count; i++)
-                dotsList[i].Background = new SolidColorBrush(Windows.UI.Color.FromArgb(i == at ? (byte)255 : (byte)90, 255, 255, 255));
+            for (var i = 0; i < faces.Count; i++)
+                faces[i].Background = new SolidColorBrush(Windows.UI.Color.FromArgb(i == at ? (byte)255 : (byte)90, 255, 255, 255));
             loadPoster(poster, slide.Poster.Length > 0 ? slide.Poster : "");
             loadPoster(backdrop, slide.Poster.Length > 0 ? slide.Poster : "");
             backdrop.Opacity = 0.32;
