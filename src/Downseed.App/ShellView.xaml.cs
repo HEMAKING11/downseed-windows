@@ -1555,6 +1555,22 @@ public sealed partial class ShellView : UserControl
         }
     }
 
+    /// <summary>
+    /// Which rail item the window is drawing as current, read off the buttons themselves. A log that recomputed the
+    /// answer from <see cref="_currentPage"/> could agree with the code and disagree with the frame; this reads the
+    /// marker the frame shows - the 2px accent edge the selected item carries - so the two cannot drift.
+    /// </summary>
+    private string CurrentNavItem()
+    {
+        var items = new (string Name, Button Btn)[]
+        {
+            ("home", NavHome), ("films", NavFilms), ("series", NavSeries), ("categories", NavCategories),
+            ("downloads", NavDownloads), ("files", NavLibrary), ("settings", NavSettings),
+        };
+        var marked = items.Where(i => i.Btn.BorderThickness.Left > 0).Select(i => i.Name).ToArray();
+        return marked.Length == 1 ? marked[0] : marked.Length == 0 ? "none" : string.Join("+", marked);
+    }
+
     private void NavDownloads_Click(object sender, RoutedEventArgs e) => ShowPage("downloads");
 
     /// <summary>
@@ -7955,6 +7971,50 @@ public sealed partial class ShellView : UserControl
         catch (Exception ex)
         {
             Diag.Log("shots: home feed shot failed " + ex.GetType().Name);
+        }
+
+        // The seven destinations, each reached by its own press. What this proves is the two things a frame can prove and
+        // a test cannot: every item in the rail leads to a screen with something on it, and the item that was pressed is
+        // the one drawn as current. The press goes through the button's own handler, not through ShowPage, because the
+        // question is whether the button works and not whether the page can be opened.
+        try
+        {
+            var navDir = Path.Combine(dir, "nav");
+            Directory.CreateDirectory(navDir);
+            var stops = new (string Name, Action Press)[]
+            {
+                ("home", () => NavHome_Click(this, new RoutedEventArgs())),
+                ("films", () => NavFilms_Click(this, new RoutedEventArgs())),
+                ("series", () => NavSeries_Click(this, new RoutedEventArgs())),
+                ("categories", () => NavCategories_Click(this, new RoutedEventArgs())),
+                ("downloads", () => NavDownloads_Click(this, new RoutedEventArgs())),
+                ("files", () => NavFiles_Click(this, new RoutedEventArgs())),
+                ("settings", () => NavSettings_Click(this, new RoutedEventArgs())),
+            };
+            var notes = new System.Text.StringBuilder();
+            foreach (var stop in stops)
+            {
+                stop.Press();
+                // Bounded wait for a browse screen's answer: the still must show the screen, not its skeleton.
+                for (var waitedSeconds = 0; waitedSeconds < 12; waitedSeconds++)
+                {
+                    var (pane, _) = ScreenFor(stop.Name);
+                    if (!pane.Busy && (pane.Rows.Count > 0 || pane.ReasonCode.Length > 0)) break;
+                    await Task.Delay(500);
+                }
+                await Task.Delay(400);
+                await CaptureAsync(Path.Combine(navDir, "nav-" + stop.Name + ".png"));
+                notes.Append("nav ").Append(stop.Name)
+                     .Append(" page=").Append(_currentPage)
+                     .Append(" dest=").Append(_dest)
+                     .Append(" current=").Append(CurrentNavItem())
+                     .Append(Environment.NewLine);
+            }
+            File.WriteAllText(Path.Combine(dir, "nav-walk.txt"), notes.ToString());
+        }
+        catch (Exception ex)
+        {
+            Diag.Log("shots: the nav walk failed " + ex.GetType().Name);
         }
 
         // The chips, as two frames of the same row: before a press and after it, so the still shows the row's cards
