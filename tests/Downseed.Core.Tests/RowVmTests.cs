@@ -237,6 +237,22 @@ public class RowTitleTests
     /// belonged to, which reads as broken rather than as shortened. The dash now travels with the word after it, so a
     /// trimmed title ends on the name.
     /// </summary>
+    /// <summary>
+    /// The row the bug hunt killed at 8s said «وقف لما البرنامج اتقفل. اضغط كمّل وهيكمّل من مكانه» with a button reading
+    /// «حاول تاني». The engine can bring an interrupted row back as Queued or Failed, and the press is Continue in every
+    /// one of those states.
+    /// </summary>
+    [Theory]
+    [InlineData(DownloadState.Paused)]
+    [InlineData(DownloadState.Queued)]
+    [InlineData(DownloadState.Failed)]
+    public void AnInterruptedRowOffersResumeWhateverStateItComesBackIn(DownloadState state)
+    {
+        var row = Episodic("مسلسل الهيبة S04E01", "S04E01", state) with { ReasonCode = "interrupted" };
+        var vm = new DownloadRowVm(row, new Text(UiLanguage.Arabic));
+        Assert.Equal("resume", vm.PrimaryAction);
+    }
+
     [Fact]
     public void ARowTitleEndsOnTheNameAndNotOnASeparator()
     {

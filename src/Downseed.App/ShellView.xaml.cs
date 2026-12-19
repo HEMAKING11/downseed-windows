@@ -5751,16 +5751,20 @@ public sealed partial class ShellView : UserControl
             // was the one asking about a delete.
             StyleDialog(dialog);
             var answer = await dialog.ShowAsync();
-            if (answer == ContentDialogResult.Primary)
+            if (answer != ContentDialogResult.Primary)
             {
-                try
-                {
-                    if (File.Exists(vm.Row.FinalPath)) File.Delete(vm.Row.FinalPath);
-                }
-                catch
-                {
-                    // A locked file stays; the row still leaves the list.
-                }
+                // Close is the answer "leave it alone". The removal ran after the dialog whatever was pressed, so the
+                // button that reads «اقفل» deleted the row - neither of the two things the dialog offered.
+                Diag.Log("row: delete dialog closed, nothing removed");
+                return;
+            }
+            try
+            {
+                if (File.Exists(vm.Row.FinalPath)) File.Delete(vm.Row.FinalPath);
+            }
+            catch
+            {
+                // A locked file stays; the row still leaves the list.
             }
         }
         await _engine.RemoveAsync(vm.Id, keepFile: true);
@@ -7071,8 +7075,16 @@ public sealed partial class ShellView : UserControl
                     + " dialog=" + (dialogUp ? "shown" : "NOT SHOWN") + " focus=" + focusSaid + Environment.NewLine);
                 if (dialogUp)
                 {
+                    // The press that says «leave it alone» must leave it alone. Before the fix the removal ran after the
+                    // dialog whatever was pressed, so this line is the proof and it is a count, not a picture: the rows
+                    // before, the answer given, and the rows after.
+                    var before = _rows.Count;
                     ClickByName(_text["common.no"]);
-                    await Task.Delay(500);
+                    await Task.Delay(700);
+                    var after = _rows.Count;
+                    File.AppendAllText(notePath,
+                        "delete dialog close: rowsBefore=" + before + " answer=close rowsAfter=" + after
+                        + " removed=" + (before - after) + Environment.NewLine);
                 }
             }
         }

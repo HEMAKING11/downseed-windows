@@ -477,6 +477,10 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         DownloadState.Done => "openfile",
         // A page that answered with a web page instead of the file will answer the same way again: retrying is not a
         // press that can work. When the engine read an address, the press that opens it is the one the row offers.
+        // An interrupted row is resumed whatever state it comes back in. It was Paused when the person left it and the
+        // engine may restore it as Queued or Failed; the press it waits for is Continue in all three, and a row that
+        // says «هيكمّل من مكانه» with a button reading «حاول تاني» makes the app say one thing and do another.
+        _ when IsInterrupted => "resume",
         DownloadState.Failed when _row.ReasonCode == "not_a_file" && _row.ManualUrl.Length > 0 => "openlink",
         DownloadState.Failed => "retry",
         // Interrupted is not a wall the person has to get around: the machine stopped the row, and the press it
