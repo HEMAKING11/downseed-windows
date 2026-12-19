@@ -28,8 +28,13 @@ public sealed class ResumePlanTests
     [Fact]
     public async Task A_resume_at_a_different_connection_count_does_not_re_cut_the_plan()
     {
-        var body = TestMedia.Mp4(mediaBytes: 8 * 1024 * 1024);
-        await using var server = new FakeFileServer(body) { ThrottleBytesPerSecond = 4 * 1024 * 1024 };
+        // Sized so the pause cannot race the finish. The fixture used to be 8 MB at 4 MB/s with the pause taken at
+        // 5 MB: two seconds of transfer and less than one second between the pause and the end, so on a loaded runner
+        // the row finished first and the test then failed on numbers that were right for a finished file. At 32 MB and
+        // 2 MB/s the pause is taken with thirteen seconds of file still to come, and the assertions below refuse a run
+        // where the row had already finished - so a race fails loudly instead of passing for the wrong reason.
+        var body = TestMedia.Mp4(mediaBytes: 32 * 1024 * 1024);
+        await using var server = new FakeFileServer(body) { ThrottleBytesPerSecond = 2 * 1024 * 1024 };
         var folder = TestFolders.New("resume-plan");
         Directory.CreateDirectory(folder);
         var queue = Path.Combine(folder, "queue.json");
@@ -43,11 +48,16 @@ public sealed class ResumePlanTests
             var row = await first.AddAsync(new DownloadRequest { Url = server.UrlFor("movie.mp4"), Title = "movie.mp4", Folder = folder });
             id = row.Id;
             var deadline = DateTime.UtcNow.AddSeconds(90);
-            while (DateTime.UtcNow < deadline && first.Get(id)!.BytesDone < 5 * 1024 * 1024) await Task.Delay(25);
+            while (DateTime.UtcNow < deadline && first.Get(id)!.BytesDone < 6 * 1024 * 1024) await Task.Delay(25);
+            var atPause = first.Get(id)!;
+            Assert.True(atPause.State == DownloadState.Running,
+                "the row was " + atPause.State + " when the pause was pressed, so the pause proved nothing about a transfer in flight");
             await first.PauseAsync(id);
             await WaitFor(first, id, r => r.State is DownloadState.Paused, 60);
             await first.ShutdownAsync();
             claimed = JsonNode.Parse(File.ReadAllText(queue))!["jobs"]![0]!["bytes"]!.GetValue<long>();
+            Assert.True(claimed > 0 && claimed < body.Length,
+                "the record claims " + claimed + " of " + body.Length + ", which is not a paused transfer");
         }
 
         // The person comes back with a different number in Settings. The plan already on the disk is the plan.

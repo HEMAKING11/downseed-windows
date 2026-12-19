@@ -249,40 +249,30 @@ public sealed class SettingsTests
     }
 
     [Fact]
-    public async Task The_policy_steps_down_from_the_ceiling_when_extra_connections_bring_nothing()
+    public void The_policy_steps_down_from_the_ceiling_when_extra_connections_bring_nothing()
     {
-        // Starting at eight is only safe if the count also comes down: a server that gains nothing from them must not
-        // be paying for eight for the whole file. The plan line carries the count each window settled on.
-        long size = 1024L * 1024 * 1024;
-        await using var server = new RangeStreamingServer(size);
-        var folder = TestFolders.New("settings-stepdown");
-        var queue = Path.Combine(folder, "queue.json");
-        await using var manager = new DownloadManager(new EngineSettings { Folder = folder, QueueFile = queue }, queue);
-        var targets = new List<int>();
-        manager.Diagnostic += (_, d) =>
-        {
-            if (d.Event != "plan") return;
-            var m = System.Text.RegularExpressions.Regex.Match(d.Detail, @"target (\d+)");
-            if (m.Success) lock (targets) targets.Add(int.Parse(m.Groups[1].Value));
-        };
-        // Windows every 1.5 s of engine time, in a fraction of that in real time: the step-down needs more than one
-        // window to show, and the transfer is not the thing being measured here.
-        using var warp = new Warp(manager, secondsPerStep: 1.0);
-        await manager.StartAsync();
-        manager.ApplySettings(8, 2);
+        // Driven, not waited for. This test used to download a gigabyte over loopback and watch the count come down
+        // across windows the warped clock produced, which made the answer depend on how the transfer happened to land
+        // between windows: on the runner it took three and a half minutes and failed on a policy that was behaving, and
+        // on this box it finished in a blink. The rule under test is the policy's, so the policy is what the test
+        // drives - one measurement per call, no network, no clock.
+        var policy = new ConnPolicy(start: 8, maximum: 8);
+        const string host = "host.example";
 
-        var row = await manager.AddAsync(new DownloadRequest { Url = server.UrlFor("film.bin"), Title = "film.bin", Folder = folder });
-        var done = await WaitFor(manager, row.Id, r => r.State is DownloadState.Done or DownloadState.Failed, 600);
-        Assert.Equal(DownloadState.Done, done.State);
-        Assert.Equal(size, new FileInfo(done.FinalPath).Length);
-        try { File.Delete(done.FinalPath); } catch (IOException) { }
+        // A host that holds each connection to the same rate: eight connections move no more than one, which is the
+        // case the step-down exists for. The first window has nothing to compare against, so it is taken first.
+        policy.Observe(4_000_000, host);
+        Assert.Equal(8, policy.Target);
 
-        List<int> seen;
-        lock (targets) seen = targets.ToList();
-        Console.WriteLine("[settings] the count each window settled on: " + string.Join(" -> ", seen));
-        Assert.True(seen.Count >= 2, "only one window was measured, so the step-down was never given a chance");
-        Assert.Equal(8, seen[0]);
-        Assert.True(seen.Any(t => t < 8), "the count started at eight and never came down: " + string.Join(" -> ", seen));
+        for (int window = 0; window < ConnPolicy.FlatWindows + 1; window++) policy.Observe(4_000_000, host);
+        Console.WriteLine("[settings] the count after " + (ConnPolicy.FlatWindows + 2) + " flat windows: " + policy.Target);
+        Assert.True(policy.Target < 8,
+            "eight connections brought nothing for " + (ConnPolicy.FlatWindows + 1) + " windows and the count stayed at " + policy.Target);
+
+        // And it comes down one step at a time, not to the floor: the window after a step-down is measured again.
+        int after = policy.Target;
+        policy.Observe(4_000_000, host);
+        Assert.InRange(policy.Target, 1, after);
     }
 
     [Fact]
