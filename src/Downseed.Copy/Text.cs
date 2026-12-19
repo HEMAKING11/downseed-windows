@@ -1171,7 +1171,7 @@ public sealed partial class Text
         "sentence.paused" => "Paused by you. It picks up where it stopped.",
         "sentence.interrupted" => "Stopped when the app closed. Press resume and it picks up where it stopped.",
         "sentence.canceled" => "Cancelled. The file is incomplete ({size}) and will not continue on its own.",
-        "sentence.canceled.continue" => "Cancelled. The file is incomplete ({size}). It will not continue on its own - press resume.",
+        "sentence.canceled.continue" => "Cancelled. The file is incomplete ({size}). It will not continue on its own - press Resume.",
         "sentence.canceled.none" => "Cancelled. Nothing had arrived yet.",
         "sentence.done" => "Done. The file is in {folderName}.",
         "sentence.done.plain" => "Done.",
