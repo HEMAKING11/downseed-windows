@@ -808,6 +808,7 @@ public sealed partial class ShellView : UserControl
         // The measurement switch: the same list and the same scroll with this pass off. Nothing else changes, so the
         // difference between the two reports is this pass's own cost and nothing else.
         if (App.ScrollNoPaint) return;
+        CountBarResizesForOneTransfer();
         // A header's numbers are read from its rows on the same paint that writes a row's words, so the two cannot
         // disagree about how far the group has got.
         foreach (var group in _groups) group.Refresh();
@@ -1072,6 +1073,36 @@ public sealed partial class ShellView : UserControl
     /// while the row's progress lines stay at 24.
     /// </summary>
     private static int _fillResizes;
+    private string? _countedRow;
+
+    /// <summary>
+    /// One transfer, one number. The counter used to run for a whole session, so it counted every fill in every frame
+    /// and could not move with the thing it was meant to measure - a number nobody can read is worse than none, because
+    /// it gets cited. It is reset when a row starts moving bytes and printed once when that row is done.
+    /// </summary>
+    private void CountBarResizesForOneTransfer()
+    {
+        if (_countedRow is null)
+        {
+            foreach (var vm in _rows)
+            {
+                if (vm.Row.State is not (DownloadState.Running or DownloadState.Retrying)) continue;
+                if (vm.Row.BytesDone <= 0) continue;
+                _countedRow = vm.Id;
+                _fillResizes = 0;
+                Diag.Log("bar-fill: transfer started row=" + vm.Id);
+                break;
+            }
+            return;
+        }
+        var counted = _rows.FirstOrDefault(r => r.Id == _countedRow);
+        if (counted is null) { _countedRow = null; return; }
+        if (counted.Row.State is DownloadState.Done or DownloadState.Canceled or DownloadState.Failed)
+        {
+            Diag.Log("bar-fill: transfer done row=" + _countedRow + " resizes=" + _fillResizes);
+            _countedRow = null;
+        }
+    }
 
     private void ProgressFill_SizeChanged(object sender, SizeChangedEventArgs e)
     {
