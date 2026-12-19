@@ -729,7 +729,12 @@ public sealed class DownloadManager : IDownloadEngine
             if (onDisk is null || onDisk.Value < job.RecordedBytes) job.RecordedBytes = 0;
         }
 
-        if (job.RestoreFailed)
+        // A cancelled row that kept its bytes was written as a transfer, not as history, so it comes back as a
+        // transfer - and it comes back cancelled, because that is what the person did to it. It is not a pause he
+        // never pressed, and it must not read as one.
+        bool cancelledRecord = string.Equals(r.Status, "canceled", StringComparison.OrdinalIgnoreCase);
+
+        if (job.RestoreFailed && !cancelledRecord)
         {
             job.State = DownloadState.Failed;
             job.SetNote("restore_missing", Arabic.Say("restore_missing", ("folder", job.DestDir)));
@@ -737,6 +742,19 @@ public sealed class DownloadManager : IDownloadEngine
             // The part this row needs is not on the disk, so the number goes with it: a record that kept it
             // would let a later build promise a continuation from a file that is not there.
             job.RecordedBytes = 0;
+        }
+        else if (cancelledRecord)
+        {
+            job.State = DownloadState.Canceled;
+            job.DeleteBytesOnStop = false;
+            if (job.RestoreFailed)
+            {
+                // The part the record names is not on the disk. The row is still cancelled - nothing was lost that
+                // was his - and the map goes with the bytes rather than outliving them.
+                job.Chunks = new List<Chunk>();
+                job.ForgetBytes();
+            }
+            if (job.NoteCode.Length == 0) job.SetNote("cancel_kept");
         }
         else
         {
@@ -1376,7 +1394,10 @@ public sealed class DownloadManager : IDownloadEngine
         Job? job;
         lock (_lock) job = _jobs.FirstOrDefault(j => j.Id == id);
         if (job is null) return Task.CompletedTask;
-        if (job.State is DownloadState.Done or DownloadState.Canceled) return Task.CompletedTask;
+        if (job.State == DownloadState.Done) return Task.CompletedTask;
+        // A cancelled row is continued only where its own map says the bytes are there to continue from. A press on a
+        // cancelled row that kept nothing is not a continuation: that is a new download, and AddAsync's job.
+        if (job.State == DownloadState.Canceled && !job.CanContinueAfterCancel) return Task.CompletedTask;
         if (job.State == DownloadState.Running) return Task.CompletedTask;
         // A row that stopped at a gate is waiting on the site's page, not on this press: resuming it would walk the
         // same gates and end in the same sentence. The window hides the control; the engine refuses it as well, so
@@ -1531,7 +1552,32 @@ public sealed class DownloadManager : IDownloadEngine
             catch { /* the worker's own failure is already on the row */ }
         }
         if (deleteBytes) DeletePartAndReport(job);
-        SaveNow();
+        else KeepPartOnDisk(job);
+        SaveNow(flush: true);
+    }
+
+    /// <summary>
+    /// A cancelled row that keeps its bytes has to leave the disk and the record in agreement before the record is
+    /// written: the record names chunk positions, and a position that only reached the operating system's cache is a
+    /// byte a power cut takes. The save that follows skips a row that is not running, so the flush happens here.
+    /// A flush that fails is not hidden: the record then vouches for no bytes, and the row starts its part again.
+    /// </summary>
+    private void KeepPartOnDisk(Job job)
+    {
+        if (job.PartPath.Length == 0) return;
+        try
+        {
+            job.Recount();
+            FlushPartToDisk(job.PartPath);
+            job.LastFlushedBytes = job.BytesDone;
+            job.PartDurable = true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            job.PartDurable = false;
+            job.NoteWhy = e.Message;
+            Diag(job, "cancel", "the part a cancelled row kept would not flush to the disk; the record vouches for no bytes");
+        }
     }
 
     /// <summary>Remove the bytes a cancelled row was holding, and put the failure on the row if it will not go.</summary>

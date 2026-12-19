@@ -548,6 +548,16 @@ internal sealed class Job
                              && NoteCode != "needs_the_person";
 
     /// <summary>
+    /// Whether this row can go on from bytes it already has after the person cancelled it. Separate from
+    /// <see cref="CanResume"/> on purpose: what the window offers on a cancelled row is a copy decision, and the engine
+    /// fact it will need is this one. A cancelled row qualifies only when it kept its bytes and its own map says every
+    /// byte between the first and the last is one this row wrote - a preallocated part is the whole file's length
+    /// from the first second, so its length proves nothing.
+    /// </summary>
+    public bool CanContinueAfterCancel => State == DownloadState.Canceled && !DeleteBytesOnStop
+                                          && ResumeStateOf() == ResumeState.Possible;
+
+    /// <summary>
     /// Whether the bytes already on the disk can be continued, as opposed to whether the row can be started again.
     /// A single-connection file has no plan to continue from: the next run writes it from zero. That is a rule of
     /// the engine - without a strong validator there is no way to know the file did not change underneath us - and
@@ -556,7 +566,19 @@ internal sealed class Job
     public ResumeState ResumeStateOf()
     {
         if (RestoreFailed) return ResumeState.Impossible;
-        if (State is DownloadState.Done or DownloadState.Canceled) return ResumeState.Impossible;
+        if (State == DownloadState.Done) return ResumeState.Impossible;
+        // A cancelled row that kept its bytes is continued from its own chunk map, and from nothing else: the map
+        // tiling the file is the only proof that the bytes between the first and the last are this row's. Trusting the
+        // part's length instead is exactly the mistake this gate exists to stop - a segmented part is preallocated to
+        // the whole file, so a cancelled row at 11.8% of 40 MB has a 40 MB file on the disk and 4.7 MB of real bytes.
+        if (State == DownloadState.Canceled)
+        {
+            if (DeleteBytesOnStop) return ResumeState.Impossible;
+            if (Mode == JobMode.Segmented && Chunks.Count > 0 && RangeClient.IsStrongEtag(Etag)
+                && Total is > 0 && ChunkPlan.Tile(Chunks, Total.Value))
+                return ResumeState.Possible;
+            return ResumeState.Impossible;
+        }
         if (Mode == JobMode.Segmented && Chunks.Count > 0 && RangeClient.IsStrongEtag(Etag)) return ResumeState.Possible;
         // A single-connection row with a date from the server can be continued: If-Range carries the date and a
         // changed file comes back whole. Without a date there is nothing to guard the join, so it stays impossible.

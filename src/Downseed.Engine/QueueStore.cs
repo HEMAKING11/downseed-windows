@@ -221,9 +221,16 @@ internal sealed class QueueStore
                 bool published = j.State == DownloadState.Done && FileIsThere(j);
                 // A row that is Done with no file on the disk is not finished, so it is written like a failed row
                 // with bytes: kept in the jobs list, with its chunks, and restored paused.
-                bool kept = (j.State == DownloadState.Failed && j.Chunks.Count > 0 && j.PartPath.Length > 0)
+                // A cancelled row that kept its bytes is a transfer that can still be continued: the part is on the
+                // disk and the chunk map says which of its bytes are real. Writing it into the history instead is how a
+                // cancelled row came back with no map at all - and a restart that had only the part's length to go on
+                // would have called a preallocated 40 MB part a finished 40 MB file with 35 MB of zeros inside it.
+                bool cancelledWithMap = j.State == DownloadState.Canceled && !j.DeleteBytesOnStop
+                                        && j.Chunks.Count > 0 && j.PartPath.Length > 0;
+                bool kept = cancelledWithMap
+                            || (j.State == DownloadState.Failed && j.Chunks.Count > 0 && j.PartPath.Length > 0)
                             || (j.State == DownloadState.Done && !published && j.Chunks.Count > 0 && j.PartPath.Length > 0);
-                if (j.State == DownloadState.Canceled || published)
+                if ((j.State == DownloadState.Canceled && !cancelledWithMap) || published)
                 {
                     // The newest rows are the ones a person looks for; the oldest fall off the front.
                     shape.History.Add(HistoryRecord(j));
@@ -244,7 +251,10 @@ internal sealed class QueueStore
                     LastModified = j.LastModified,
                     // A row that is Done but whose file is not on the disk is not finished: it is written as a
                     // paused transfer, with its chunks, so the next start can continue it.
-                    Status = published ? j.State.ToString().ToLowerInvariant() : "paused",
+                    // A cancelled row that kept its bytes stays cancelled across the restart: it did not pause, and a
+                    // row that came back paused would be the queue telling the person something he never did. A Done row
+                    // whose file is not on the disk is written as paused, because the file it names is not there.
+                    Status = published || cancelledWithMap ? j.State.ToString().ToLowerInvariant() : "paused",
                     // The larger of where this run got to and where the record already said the download got to.
                     // A restored row cannot rebuild its watermark (no chunk plan), so writing BytesDone alone
                     // would erase the one number a restart cannot recover - and with it every future resume.
