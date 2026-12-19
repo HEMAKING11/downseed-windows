@@ -4458,7 +4458,14 @@ public sealed partial class ShellView : UserControl
         {
             QualityBox.Items.Clear();
             foreach (var link in result.Links)
-                QualityBox.Items.Add(link.Quality + "   ·   " + Fmt.Size(link.SizeBytes, _text.Language));
+            {
+                // The item is the same two facts as the press, drawn the same way. Welded into one Arabic string the
+                // quality and the size hand the paragraph a Latin word, a neutral dot and a number, and every row of
+                // this list read «GB 1.2» for the reason the group header read «GB 1.3».
+                var item = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+                PaintPieces(item, _text.QualityPieces(link.Quality, Fmt.Size(link.SizeBytes, _text.Language)), 15, "TextPrimary");
+                QualityBox.Items.Add(item);
+            }
             QualityBox.SelectedIndex = -1;
         }
         finally { _fillingQualities = false; }

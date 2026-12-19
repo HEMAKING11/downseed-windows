@@ -88,6 +88,17 @@ public sealed partial class Text
     };
 
     /// <summary>
+    /// One quality and its size: the two facts each row of the quality list offers. Both are pinned, because a quality
+    /// is a Latin word and a size is a number with a Latin unit, and an Arabic paragraph puts either of them on the
+    /// wrong side of what it sits beside.
+    /// </summary>
+    public IReadOnlyList<QueuePiece> QualityPieces(string quality, string size) => new List<QueuePiece>
+    {
+        new(quality, Pinned: true),
+        new(size, Pinned: true),
+    };
+
+    /// <summary>
     /// Two facts on one line, each its own element, with the dot between them as a third. The dot is the part the
     /// paragraph got wrong when it was a character inside one string: the page summary read «15· شغال» on the frame of
     /// 2026-12-18, a separator sitting against the count instead of between the two items.
