@@ -767,6 +767,14 @@ public sealed partial class Text
     /// value that has to become words (a wait, a status) is turned here and not at the call site. A gate test fails
     /// on any placeholder in the catalogue that is missing from this table, so a new one cannot slip through.
     /// </summary>
+    /// <summary>
+    /// A Latin value inside an Arabic sentence, kept as one run. «4.5 MB» is a number and a unit, and an Arabic
+    /// paragraph is free to place the unit first: the still of 87083b5 read «الملف ناقص (MB 4.5)» and «1.0 GB فاضي»
+    /// as «GB 1.0», which is the same reorder that read «GB 1.3» in a season header. An isolate is not text, so
+    /// nothing on screen changes but the order, and the value reads the way it was written.
+    /// </summary>
+    public static string LatinRun(string value) => value.Length == 0 ? value : "\u2066" + value + "\u2069";
+
     public static readonly IReadOnlyDictionary<string, PlaceholderRule> PlaceholderRules =
         new Dictionary<string, PlaceholderRule>(StringComparer.Ordinal)
         {
@@ -792,12 +800,13 @@ public sealed partial class Text
             // nothing done to it - and without this line the settings row printed a brace at a person.
             ["mb"] = new((value, _) => value, "raw: the sentence names the unit, so the number is printed as it is"),
             ["secs"] = new((value, _) => value, "raw: the sentence already names the unit, so the number needs nothing"),
-            ["got"] = new((value, _) => value, "raw: a byte count, printed with Latin digits"),
-            ["want"] = new((value, _) => value, "raw: a byte count, printed with Latin digits"),
-            ["need"] = new((value, _) => value, "raw: a size, printed with its own unit"),
+            ["got"] = new((value, arabic) => arabic ? LatinRun(value) : value, "raw: a byte count, printed with Latin digits"),
+            ["want"] = new((value, arabic) => arabic ? LatinRun(value) : value, "raw: a byte count, printed with Latin digits"),
+            ["need"] = new((value, arabic) => arabic ? LatinRun(value) : value, "raw: a size, printed with its own unit"),
             // The bytes a row already has, for the sentence that says what a cancel kept. The row formats it with the
-            // same size renderer the rest of the screen uses, so the number and its unit arrive together.
-            ["size"] = new((value, _) => value, "raw: a size, already printed with its own unit"),
+            // same size renderer the rest of the screen uses, so the number and its unit arrive together - and inside
+            // an Arabic sentence they have to arrive as one run, or the paragraph puts the unit in front of the number.
+            ["size"] = new((value, arabic) => arabic ? LatinRun(value) : value, "raw: a size, already printed with its own unit"),
             ["free"] = new((value, _) => value, "raw: a size, printed with its own unit"),
             ["tried"] = new((value, _) => value, "raw: a count of servers, printed with Latin digits"),
             ["have"] = new((value, _) => value, "raw: a count, printed with Latin digits"),

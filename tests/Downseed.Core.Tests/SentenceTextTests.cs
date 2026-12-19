@@ -106,6 +106,25 @@ public sealed class SentenceTextTests
     }
 
     [Fact]
+    public void ASizeInsideAnArabicSentenceKeepsItsNumberInFrontOfItsUnit()
+    {
+        // Measured on the still of 87083b5: the sentence drew «الملف ناقص (MB 4.5)» and the space row drew «GB 1.0»,
+        // because a number and a Latin unit inside an Arabic paragraph are two runs and the paragraph places the unit
+        // first. The size column beside it read «4.5 MB» correctly, so the row and its sentence disagreed on screen.
+        var text = new Text(UiLanguage.Arabic);
+        var said = text.Say("sentence.canceled", ("size", Fmt.Size(4_718_592, UiLanguage.Arabic)));
+
+        Assert.Contains("\u20664.5 MB\u2069", said);
+        // The isolate is invisible: the sentence a person reads is unchanged.
+        Assert.Contains("اتلغى. الملف ناقص (", said.Replace("\u2066", "").Replace("\u2069", ""));
+        // English is left alone: its paragraph runs the other way and needs nothing.
+        var english = new Text(UiLanguage.English).Say("sentence.canceled", ("size", Fmt.Size(4_718_592, UiLanguage.English)));
+        // Ordinal, not xUnit's culture-aware Contains: a bidi control is ignorable to a culture compare, so
+        // DoesNotContain would find it in every string.
+        Assert.False(english.Contains('\u2066'));
+    }
+
+    [Fact]
     public void A_row_with_a_code_says_the_code_s_sentence_and_not_the_state_s()
     {
         var row = Row(DownloadState.Failed, code: "no_file");

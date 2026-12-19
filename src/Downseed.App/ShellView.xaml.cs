@@ -3071,7 +3071,7 @@ public sealed partial class ShellView : UserControl
         if (skipped.Count > 0 || dropped.Count > 0 || notQueued.Count > 0 || spaceLow)
         {
             var sentences = new List<string>();
-            if (spaceLow) sentences.Add(string.Format(_text["space.low"], Fmt.Size(freeBytes ?? 0, _text.Language), Fmt.Size(plannedBytes, _text.Language)));
+            if (spaceLow) sentences.Add(string.Format(_text["space.low"], Text.LatinRun(Fmt.Size(freeBytes ?? 0, _text.Language)), Text.LatinRun(Fmt.Size(plannedBytes, _text.Language))));
             if (skipped.Count > 0) sentences.Add(string.Format(_text["series.skipped"], string.Join(_text["list.separator"], skipped)));
             if (dropped.Count > 0) sentences.Add(string.Format(_text["series.dropped"], string.Join(_text["list.separator"], dropped)));
             if (notQueued.Count > 0) sentences.Add(string.Format(_text["series.notQueued"], string.Join(_text["list.separator"], notQueued)));
@@ -9843,7 +9843,7 @@ public sealed partial class ShellView : UserControl
         // rows that lose their second line are the ones that say what to do next, and those only appear on a real
         // failure. This row is the repro, and the measurement beside its still is what says whether it needs two lines.
         _rows.Add(new DownloadRowVm(P("s9", "فيلم 6 ساعات 2026 مترجم", "1080p", DownloadState.Failed, 3_221_225_472, 805_306_368, 0, "failed", "",
-            _text["space.low"].Replace("{0}", Fmt.Size(1_073_741_824, _text.Language)).Replace("{1}", Fmt.Size(3_221_225_472, _text.Language)),
+            _text["space.low"].Replace("{0}", Text.LatinRun(Fmt.Size(1_073_741_824, _text.Language))).Replace("{1}", Text.LatinRun(Fmt.Size(3_221_225_472, _text.Language))),
             "space_low"), _text));
         _rows.Add(new DownloadRowVm(P("s7", "مسلسل Clayface", "720p", DownloadState.Done, 812_646_400, 812_646_400, 0, "done", "",
             Arabic.Sentence("file_gone"), "file_gone"), _text));
