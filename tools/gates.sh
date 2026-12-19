@@ -9,6 +9,7 @@
 set -e
 echo "== style-check";      python3 tools/style-check.py
 echo "== a11y-check";       python3 tools/a11y-check.py .
+echo "== a11y fixtures";   python3 tools/a11y-check.py . --fixtures-only
 echo "== text-line-check";  python3 tools/text-line-check.py
 echo "== size-literal-check"; python3 tools/size-literal-check.py
 echo "== color-literal-check"; python3 tools/color-literal-check.py
