@@ -1073,7 +1073,7 @@ public sealed partial class ShellView : UserControl
     /// </summary>
     private static int _fillResizes;
 
-    private static void ProgressFill_SizeChanged(object sender, SizeChangedEventArgs e)
+    private void ProgressFill_SizeChanged(object sender, SizeChangedEventArgs e)
     {
         _fillResizes++;
         Diag.Log("bar-fill: resize n=" + _fillResizes);
