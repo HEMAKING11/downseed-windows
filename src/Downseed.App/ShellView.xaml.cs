@@ -31,6 +31,8 @@ public sealed partial class ShellView : UserControl
     private Text _text;
     private AppSettings _saved = SettingsStore.Load();
     private bool _dialogOpen;
+    /// <summary>The episode picker while it is on screen, so a still can close it again without a press.</summary>
+    private ContentDialog? _openPicker;
     /// <summary>True when a screen change closed a picker the person had opened. The press it belongs to is parked, not lost.</summary>
     private bool _pressParked;
     // What could not be said while a dialog was open, in the order it arrived.
@@ -4077,6 +4079,7 @@ public sealed partial class ShellView : UserControl
         };
         StyleDialog(dialog);
         dialog.Background = (Brush)Application.Current.Resources["Surface"];
+        _openPicker = dialog;
         Refresh();
 
         if (_dialogOpen) return null;
@@ -4089,6 +4092,7 @@ public sealed partial class ShellView : UserControl
         finally
         {
             _dialogOpen = false;
+            _openPicker = null;
         }
         if (answer != ContentDialogResult.Primary) return null;
 
@@ -7171,6 +7175,44 @@ public sealed partial class ShellView : UserControl
             await Task.Delay(900);
         }
         catch (Exception ex) { Diag.Log("shots: empty library still failed " + ex.GetType().Name); }
+
+        // The episode picker with a Latin episode title in it. The checkbox label is one string - «حلقة 1» + " · " +
+        // the episode's own words - so a foreign episode hands the paragraph a number run, a neutral dot and a Latin
+        // run inside one string, which is the shape that read «GB 1.3» in the group header and «15· شغال» in the
+        // summary. One still is the answer to whether bidi places it correctly, and no still has ever shown it.
+        try
+        {
+            Host?.AppWindow.ResizeClient(new Windows.Graphics.SizeInt32(1366, 768));
+            Root.Width = 1366;
+            Root.Height = 768;
+            var season = new SeasonInfo(1, 1, "الموسم الأول", "http://127.0.0.1:9/season/1", "", true);
+            var pickerSeries = new SeriesResult(
+                "مسلسل The Reckoning",
+                "مسلسل The Reckoning",
+                "",
+                "http://127.0.0.1:9/series",
+                "http://127.0.0.1:9/series",
+                "http://127.0.0.1:9/season/1",
+                "الموسم الأول",
+                "",
+                new[] { season },
+                new[]
+                {
+                    new EpisodeInfo(1, "The Long Night", "http://127.0.0.1:9/ep/1", 1, "الموسم الأول"),
+                    new EpisodeInfo(2, "", "http://127.0.0.1:9/ep/2", 1, "الموسم الأول"),
+                    new EpisodeInfo(3, "Pilot", "http://127.0.0.1:9/ep/3", 1, "الموسم الأول"),
+                },
+                null,
+                SeasonListSource.Named,
+                EpisodeListSource.Page);
+            _ = PickEpisodesAsync(pickerSeries);
+            await Task.Delay(1500);
+            await CaptureAsync(Path.Combine(dir, "23-episode-picker-latin.png"));
+            await ResizeAndCaptureAsync(dir, "23b-episode-picker-latin-1024.png", 1024, 768);
+            _openPicker?.Hide();
+            await Task.Delay(800);
+        }
+        catch (Exception ex) { Diag.Log("shots: episode picker still failed " + ex.GetType().Name); }
 
         // The same page at the small window, because the question the big frame cannot answer is whether the presses a
         // finished row carries still fit at 1024. Every 1024 still before this one came from the twenty-row list, where
