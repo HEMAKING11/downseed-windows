@@ -86,6 +86,10 @@ public sealed partial class ShellView : UserControl
     private EngineSettings _settings;
     private bool _scanning;
 
+    /// <summary>Which press a scan belongs to, so a second press is not lost and a walk does not store its page
+    /// under another card's address. The rule and its test live in Core (PressQueue).</summary>
+    private readonly Downseed.Core.PressQueue _presses = new();
+
     /// <summary>
     /// The browse screen: the site's rows, drawn over the page the way the search pane is. The state is
     /// <see cref="BrowsePane"/> (site layer); this hosts its view and the nav entry.
@@ -2400,12 +2404,20 @@ public sealed partial class ShellView : UserControl
         // the session, so a "not enough space" sentence sat under a folder line after a download that went through
         // fine, and the screen was saying two things at once.
         ClearBatchNote();
-        if (_scanning) return;
+        // A press that lands while a scan is walking is not dropped: the walk belongs to the address it read, and when
+        // it ends the field's address is read (EndPress). Before this the second press vanished here and the first
+        // scan stored its page under the second card's title (measured 2026-12-19).
+        if (!_presses.TryBegin(LinkValue()))
+        {
+            Diag.Log("press: second press waits for the running scan");
+            return;
+        }
         // One rule, in Core, for what a pasted link is: it reads the address the person meant - a bare host, a link a
         // chat app wrapped in quotes, a sentence's trailing comma - and refuses only what is not a link at all.
         var url = Downseed.Core.LinkShape.Read(LinkValue()) ?? "";
         if (url.Length == 0)
         {
+            _presses.End();
             if (LinkValue().Trim().Length > 0) await ShowMessageAsync(_text["paste.invalid"]);
             return;
         }
@@ -2418,6 +2430,7 @@ public sealed partial class ShellView : UserControl
         {
             Diag.Log("door: refused host family, len=" + url.Length);
             SayInPlace(_text[Downseed.Core.Door.Refused]);
+            _presses.End();
             return;
         }
 
@@ -2427,6 +2440,7 @@ public sealed partial class ShellView : UserControl
             // result is the same press in both flows - the list was read, and this is the press that starts it.
             var chosen = waiting.Links.FirstOrDefault();
             if (chosen is not null) await StartQualityAsync(waiting, chosen);
+            EndPress();
             return;
         }
 
@@ -2482,6 +2496,7 @@ public sealed partial class ShellView : UserControl
             // This is the external download - a link from outside the site, downloaded by our own engine.
             if (IsDirectFile(outcome.Result))
             {
+                if (!PressStillMine(url)) { Diag.Log("press: the field moved to another address under this scan, dropped"); return; }
                 EndResolving();
                 _pendingScan = outcome.Result;
                 _pendingScanUrl = url;
@@ -2494,6 +2509,7 @@ public sealed partial class ShellView : UserControl
 
             if (App.FastFlow)
             {
+                if (!PressStillMine(url)) { Diag.Log("press: the field moved to another address under this scan, dropped"); return; }
                 // The scan is done and the row it made is not the row that will download: the press that starts the
                 // download is the next one, and that row is the engine's.
                 EndResolving();
@@ -2527,6 +2543,7 @@ public sealed partial class ShellView : UserControl
                 EndResolving();
                 return;
             }
+            if (!PressStillMine(url)) { Diag.Log("press: the field moved to another address under this scan, dropped"); return; }
             _pressParked = false;
             ResumeClock(pending, Resolving.Phase.Extracting);
 
@@ -2547,7 +2564,23 @@ public sealed partial class ShellView : UserControl
             _scanCts?.Dispose();
             _scanCts = null;
             SetScanning(false);
+            EndPress();
         }
+    }
+
+    /// <summary>True while the field still holds the address this press read.</summary>
+    private bool PressStillMine(string url) => _presses.StillMine(LinkValue());
+
+    /// <summary>
+    /// Ends the press. A press that arrived while this one ran is not lost: the field's address is read again, which is
+    /// what that second press meant.
+    /// </summary>
+    private void EndPress()
+    {
+        if (!_presses.End()) return;
+        if (LinkValue().Trim().Length == 0) return;
+        Diag.Log("press: reading the field again for the press that waited");
+        ScanButton_Click(ScanButton, new RoutedEventArgs());
     }
 
     /// <summary>
