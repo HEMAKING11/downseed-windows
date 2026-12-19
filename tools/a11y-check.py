@@ -855,6 +855,25 @@ FIXTURES = [
     ("icon button built in code", "A1 name", "src/Downseed.App/ShellView.xaml.cs",
      r'var footerButton = new Button \{ Content = footer,',
      'var orphan = new Button { Content = new FontIcon { Glyph = "P" } };\n        var footerButton = new Button { Content = footer,'),
+    ("expander out of the tab order", "A6 expander tab stop", "src/Downseed.App/ShellView.xaml",
+     r'(<ScrollViewer x:Name="CategoriesPage")',
+     r'<Expander x:Name="FixtureExpander" IsTabStop="False"><TextBlock Text="x" /></Expander>\n        \1'),
+    ("panel opened by a pointer only", "A7 mouse-only panel", "src/Downseed.App/ShellView.xaml.cs",
+     r'(private void Card_PointerPressed[^}]*?Resources\["RowPressed"\];)',
+     r'\1 BatchNote.Visibility = Visibility.Collapsed;'),
+    ("name carries a property dump", "B1 name is a label", "src/Downseed.App/ShellView.xaml",
+     r'AutomationProperties\.Name="الرئيسية"',
+     r'AutomationProperties.Name="الرئيسية Minimum1 Maximum4"'),
+    ("one field in the tree twice", "B2 one field, one element", "src/Downseed.App/ShellView.xaml",
+     r'(<ScrollViewer x:Name="CategoriesPage")',
+     r'<Button AutomationProperties.Name="FixtureDup"><Button AutomationProperties.Name="FixtureDup" /></Button>\n        \1'),
+    ("tooltip repeats a printed label", "B3 tooltip repeats the name", "src/Downseed.App/ShellView.xaml.cs",
+     r'(AutomationProperties\.SetName\(FilesBox, _text\["settings\.filesAtOnce"\]\);)',
+     r'\1\n        ToolTipService.SetToolTip(FilesBox, _text["settings.filesAtOnce"]);'),
+    ("field named but not labelled", "B4 field is not labelled by its label", "src/Downseed.App/ShellView.xaml.cs",
+     r'AutomationProperties\.SetName\(LinkBox, _text\["paste\.field"\]\);',
+     r'AutomationProperties.SetName(LinkBox, _text["settings.filesAtOnce"]);'),
+
 ]
 
 
@@ -880,6 +899,9 @@ def run_checks(root):
     check_raise_when_visible(root)
     check_reason_sentences(root)
     check_row_action_maps(root)
+    check_expandable_surfaces(root)
+    check_accessible_names(root)
+    check_names_and_labels(root)
     check_note_call_sites(root)
     return list(FAIL)
 
@@ -1014,6 +1036,165 @@ def check_row_action_maps(root):
              "and says another is worse than one that does not build" % catch_all.group(1))
 
 
+FIELD_TAGS = {"NumberBox", "ComboBox", "TextBox", "AutoSuggestBox", "Slider"}
+FOCUSABLE = {"Button", "CheckBox", "ComboBox", "TextBox", "NumberBox", "RadioButton", "Slider",
+             "ToggleSwitch", "HyperlinkButton", "ToggleButton", "ListViewItem", "Expander", "AppBarButton"}
+NAME_DUMP = re.compile(r"\b(Minimum|Maximum|Value|Width|Height|ActualWidth|ActualHeight|IsEnabled|IsTabStop|"
+                       r"FontSize|Margin|Padding|Tag|Name)\s*[-:=]?\s*\d", re.I)
+NAME_PROPERTY = re.compile(r"\.(Minimum|Maximum|ActualWidth|ActualHeight|IsEnabled|IsTabStop|Value|Width|Height)\b")
+
+
+def _matching_close(text, start, tag):
+    """The index of the close tag that ends the element opening at start, or None.
+
+    A self-closing element opens and closes in the same tag, so it never changes the depth.
+    """
+    depth = 0
+    for m in re.finditer(r"<(/?)(%s)\b([^>]*?)(/?)>" % re.escape(tag), text[start:]):
+        if m.group(1):
+            depth -= 1
+            if depth == 0:
+                return start + m.start()
+        elif not m.group(4):
+            depth += 1
+    return None
+
+
+def _xaml_tags(xaml):
+    """x:Name to element tag, so a name in the code can be asked what kind of control it is."""
+    tags = {}
+    for m in re.finditer(r"<(\w+)\b([^>]*)>", xaml):
+        n = re.search(r'x:Name="(\w+)"', m.group(2))
+        if n:
+            tags.setdefault(n.group(1), m.group(1))
+    return tags
+
+
+def check_expandable_surfaces(root):
+    """A6/A7 - a surface a person has to open must be openable from the keyboard.
+
+    An Expander opens from its header, which WinUI builds as a ToggleButton: Tab reaches it and Enter or Space
+    toggles it, and the tree exposes ExpandCollapse and Toggle rather than Invoke. Setting IsTabStop false on the
+    expander or its header removes the only way in. A panel whose Visibility is changed from a pointer handler on
+    something that cannot take focus has the same problem one step earlier: there is no control to reach at all.
+    """
+    xaml_path = os.path.join(root, "src/Downseed.App/ShellView.xaml")
+    app_path = os.path.join(root, "src/Downseed.App/App.xaml")
+    code_path = os.path.join(root, "src/Downseed.App/ShellView.xaml.cs")
+    if not (os.path.exists(xaml_path) and os.path.exists(code_path)):
+        return
+    xaml = read(xaml_path)
+    code = read(code_path)
+
+    for m in re.finditer(r"<Expander\b([^>]*)>", xaml):
+        attrs = m.group(1)
+        head = re.search(r"<Expander\.Header>(.*?)</Expander\.Header>", xaml[m.end(): m.end() + 2000], re.S)
+        if re.search(r'IsTabStop="False"', attrs) or (head and re.search(r'IsTabStop="False"', head.group(1))):
+            line = xaml[: m.start()].count("\n") + 1
+            fail("A6 expander tab stop", "src/Downseed.App/ShellView.xaml:%d" % line,
+                 "the expander's header is out of the tab order, and it is the only way into everything it holds: "
+                 "a keyboard user cannot open it at all")
+    if os.path.exists(app_path):
+        app = read(app_path)
+        for m in re.finditer(r'<Style TargetType="(Expander|ExpanderHeader)"[^>]*>(.*?)</Style>', app, re.S):
+            if re.search(r'<Setter Property="IsTabStop" Value="False"', m.group(2)):
+                fail("A6 expander tab stop", "src/Downseed.App/App.xaml",
+                     "a style takes every %s out of the tab order" % m.group(1))
+
+    for m in re.finditer(r"<(\w+)\b([^>]*?)\b(Tapped|PointerPressed|DoubleTapped|PointerReleased)="
+                         r'"(\w+)"([^>]*)>', xaml, re.S):
+        tag, handler = m.group(1), m.group(4)
+        if tag in FOCUSABLE:
+            continue
+        fn = re.search(r"private void %s\(" % handler, code)
+        if not fn:
+            continue
+        body = _block_after(code, code.index("{", fn.end()))
+        if "Visibility =" not in body and "Visibility=" not in body:
+            continue
+        line = xaml[: m.start()].count("\n") + 1
+        fail("A7 mouse-only panel", "src/Downseed.App/ShellView.xaml:%d" % line,
+             "a <%s> that cannot take focus opens or closes a panel from a pointer handler (%s): there is no "
+             "control a keyboard can reach to do the same thing" % (tag, handler))
+
+
+def check_accessible_names(root):
+    """B1/B2 - a name is the label a person reads, and one field is not in the tree twice."""
+    app_dir = os.path.join(root, "src/Downseed.App")
+    paths = sorted(glob.glob(os.path.join(app_dir, "*.xaml"))) + sorted(glob.glob(os.path.join(app_dir, "*.cs")))
+    for path in paths:
+        text = read(path)
+        rel = os.path.relpath(path, root).replace(os.sep, "/")
+        for m in re.finditer(r'AutomationProperties\.(?:Name|HelpText)\s*=\s*"([^"]*)"', text):
+            if NAME_DUMP.search(m.group(1)):
+                line = text[: m.start()].count("\n") + 1
+                fail("B1 name is a label", "%s:%d" % (rel, line),
+                     "the accessible name carries a property dump (%r): a reader says it on every focus, in the "
+                     "middle of the label" % m.group(1)[:70])
+        for m in re.finditer(r"AutomationProperties\.Set(?:Name|HelpText)\((.*?)\);", text, re.S):
+            arg = m.group(1)
+            if NAME_DUMP.search(arg) or NAME_PROPERTY.search(arg):
+                line = text[: m.start()].count("\n") + 1
+                fail("B1 name is a label", "%s:%d" % (rel, line),
+                     "the accessible name is built from a control's own property: the reader announces the value "
+                     "as part of the name")
+
+    xaml_path = os.path.join(app_dir, "ShellView.xaml")
+    if not os.path.exists(xaml_path):
+        return
+    xaml = read(xaml_path)
+    for m in re.finditer(r'<(\w+)\b([^>]*AutomationProperties\.Name="([^"]+)"[^>]*)>', xaml):
+        tag, name = m.group(1), m.group(3)
+        if tag not in FOCUSABLE:
+            continue
+        close = _matching_close(xaml, m.start(), tag)
+        if close is None:
+            continue
+        if re.search(r'<\w+\b[^>]*AutomationProperties\.Name="%s"' % re.escape(name), xaml[m.end(): close]):
+            line = xaml[: m.start()].count("\n") + 1
+            fail("B2 one field, one element", "src/Downseed.App/ShellView.xaml:%d" % line,
+                 "two focusable elements announce the same name (%r): the field is in the tree twice and a "
+                 "keyboard meets it twice" % name)
+
+
+def check_names_and_labels(root):
+    """B3/B4 - the words on screen and the words a reader hears are one thing, said once."""
+    app = os.path.join(root, "src/Downseed.App")
+    xaml_path = os.path.join(app, "ShellView.xaml")
+    code_path = os.path.join(app, "ShellView.xaml.cs")
+    if not (os.path.exists(xaml_path) and os.path.exists(code_path)):
+        return
+    tags = _xaml_tags(read(xaml_path))
+    code = read(code_path)
+    rel = "src/Downseed.App/ShellView.xaml.cs"
+    name, tip, printed = {}, {}, {}
+    for m in re.finditer(r'AutomationProperties\.SetName\((\w+),\s*_text\["([^"]+)"\]\);', code):
+        name[m.group(1)] = (m.group(2), code[: m.start()].count("\n") + 1)
+    for m in re.finditer(r'ToolTipService\.SetToolTip\((\w+),\s*_text\["([^"]+)"\]\);', code):
+        tip[m.group(1)] = (m.group(2), code[: m.start()].count("\n") + 1)
+    for m in re.finditer(r'(\w+)\.(?:Text|Content)\s*=\s*_text\["([^"]+)"\];', code):
+        printed.setdefault(m.group(2), []).append(m.group(1))
+    labeled = set(re.findall(r"SetLabeledBy\((\w+),", code))
+
+    for ctl, (key, line) in sorted(tip.items()):
+        named = name.get(ctl)
+        if not named or named[0] != key or not printed.get(key):
+            continue
+        fail("B3 tooltip repeats the name", "%s:%d" % (rel, line),
+             "%s's tooltip is the same words as its accessible name, and those words are already printed on screen: "
+             "a reader says the label twice on every focus" % ctl)
+
+    for ctl, (key, line) in sorted(name.items()):
+        if tags.get(ctl) not in FIELD_TAGS or ctl in labeled:
+            continue
+        labels = [e for e in printed.get(key, []) if e != ctl]
+        if not labels:
+            continue
+        fail("B4 field is not labelled by its label", "%s:%d" % (rel, line),
+             "%s takes its name from the catalogue while %s prints the same words beside it, and there is no "
+             "SetLabeledBy: the field and its label are two elements with nothing joining them" % (ctl, labels[0]))
+
+
 def check_note_call_sites(root):
     """C7 - a call site has to pass every value the sentence it selects carries.
 
@@ -1063,3 +1244,4 @@ def main():
 
 if __name__ == "__main__":
     sys.exit(main())
+
