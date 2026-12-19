@@ -518,6 +518,11 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         // runs. Cancel is the one thing that works, and it is also the only way out of a verifier that never
         // returns, so it is the row's primary action for exactly that state.
         DownloadState.Verifying => "cancel",
+        // A cancelled row whose bytes are a map the engine can continue from waits for the same press a pause waits
+        // for, and the row that cannot continue has no press at all: the engine's own answer is the only thing that
+        // decides, so the button and the sentence cannot disagree about what pressing would do.
+        DownloadState.Canceled when _row.CanResume => "resume",
+        DownloadState.Canceled => "",
         _ => "",
     };
 

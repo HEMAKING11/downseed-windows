@@ -28,6 +28,9 @@ public class CancelledRowPressTests
         // characters are invisible, and an expected string without them is a different string.
         Assert.Equal("اتلغى. الملف ناقص (\u20664.5 MB\u2069). مش هيكمّل لوحده — دوس كمّل.", vm.SentenceText);
         Assert.True(vm.ShowResume);
+        // The press a person sees is the row's primary action, drawn from the same fact.
+        Assert.Equal("resume", vm.PrimaryAction);
+        Assert.True(vm.HasPrimaryAction);
         Assert.Contains(vm.MenuActions(), e => e.Action == "resume");
     }
 
@@ -37,6 +40,8 @@ public class CancelledRowPressTests
         var vm = Vm(canResume: false);
         Assert.Equal("اتلغى. الملف ناقص (\u20664.5 MB\u2069) ومش هيكمّل لوحده.", vm.SentenceText);
         Assert.False(vm.ShowResume);
+        Assert.Equal("", vm.PrimaryAction);
+        Assert.False(vm.HasPrimaryAction);
         Assert.DoesNotContain(vm.MenuActions(), e => e.Action == "resume");
         // And no restart pair either: the engine's restart refuses a cancelled row, so those two items would be two
         // controls that can only be refused.
