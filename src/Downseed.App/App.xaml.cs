@@ -26,6 +26,13 @@ public partial class App : Application
     public static bool NotifyProbe { get; private set; }
 
     /// <summary>
+    /// The announce run marks its panel of pieces and raises nothing, so the client's count drops by exactly the two
+    /// raises the panel owes. That run is what makes the other one a measurement: a probe that counts two for a
+    /// TextBlock and two for a silent panel is not counting anything.
+    /// </summary>
+    public static bool LiveSilent { get; private set; }
+
+    /// <summary>
     /// --notify-action-probe: build the argument string exactly as the toast does, resolve it the way a press does, and
     /// say whether it lands on the file and the folder it should. The OS hop is the only part this cannot prove.
     /// </summary>
@@ -145,7 +152,7 @@ public partial class App : Application
                 or "--film-browse" or "--film-series" or "--film-one" or "--film-fast" or "--film-pause"
                 or "--chain" or "--scroll-perf" or "--scroll-perf-bare" or "--scroll-perf-nopaint" or "--perf"
                 or "--challenge-probe" or "--probe" or "--picker-diag" or "--direct"
-                or "--tray-probe" or "--notify-probe" or "--notify-action-probe")
+                or "--tray-probe" or "--notify-probe" or "--notify-action-probe" or "--live-silent")
                 Harness = true;
         if (!Harness)
         {
@@ -166,6 +173,7 @@ public partial class App : Application
             if (commandLine[i] == "--lang" && i + 1 < commandLine.Length) ShotLanguage = commandLine[i + 1];
             if (commandLine[i] == "--tray-probe") TrayProbe = true;
             if (commandLine[i] == "--notify-probe") NotifyProbe = true;
+            if (commandLine[i] == "--live-silent") LiveSilent = true;
             if (commandLine[i] == "--notify-action-probe") NotifyActionProbe = true;
             if (commandLine[i] == "--size" && i + 1 < commandLine.Length)
                 SizeOverride = commandLine[i + 1];

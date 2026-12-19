@@ -6563,7 +6563,40 @@ public sealed partial class ShellView : UserControl
         Say(BatchNote);
         await Task.Delay(2500);
 
-        Diag.Log("announce: done changes=2 refresh=1");
+        // 4. The shape the season footer became. The footer was a TextBlock and is now a panel of pieces painted by
+        //    PaintPieces, and whether a marked element that is not text still reaches a client is a runtime fact no
+        //    reading of the code settles. This raises on the footer's own shape twice, so the count the probe makes is
+        //    four for four changes; with --live-silent the panel is marked and nothing is raised and the count is two,
+        //    which is what proves the four are the app's raises.
+        var probeHost = new StackPanel
+        {
+            Height = 2,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Top,
+            IsHitTestVisible = false,
+        };
+        var probeLine = new StackPanel { Orientation = Orientation.Horizontal };
+        PaintPieces(probeLine, _text.TwoFactsPieces("1080p", Fmt.Size(1_300_000_000, _text.Language), pinSecond: true), 12, "TextPrimary");
+        AutomationProperties.SetLiveSetting(probeLine, AutomationLiveSetting.Polite);
+        probeHost.Children.Add(probeLine);
+        Root.Children.Add(probeHost);
+        await Task.Delay(1500);
+        if (App.LiveSilent)
+        {
+            Diag.Log("announce: the panel is marked and nothing is raised (--live-silent)");
+            await Task.Delay(1500);
+        }
+        else
+        {
+            Diag.Log("announce: raising on the panel, first");
+            Say(probeLine);
+            await Task.Delay(2000);
+            Diag.Log("announce: raising on the panel, second");
+            Say(probeLine);
+            await Task.Delay(2000);
+        }
+
+        Diag.Log("announce: done changes=2 refresh=1 panel=" + (App.LiveSilent ? "silent" : "2"));
         Application.Current.Exit();
     }
 

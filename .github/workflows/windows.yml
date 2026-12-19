@@ -1198,8 +1198,15 @@ jobs:
           $probe = (Resolve-Path 'tools\AnnounceProbe\bin\Release\net8.0-windows\AnnounceProbe.exe').Path
           $app = (Resolve-Path 'publish\Downseed.exe').Path
           # The probe starts the app, attaches to its window and counts the events a screen reader would receive.
-          & $probe $app --expect 2 -- --shot announce --shots $dir --lang ar
+          # Four: two changes on the footer's TextBlock, and two on the panel of pieces the season footer became.
+          & $probe $app --expect 4 -- --shot announce --shots $dir --lang ar
           $probeExit = $LASTEXITCODE
+
+          # The same run with the panel marked and never raised. It must count exactly the TextBlock's two, which is
+          # the only thing that says the four above are the app's raises and not the client agreeing with itself.
+          & $probe $app --expect 2 -- --shot announce --shots $dir --lang ar --live-silent
+          $probeSilentExit = $LASTEXITCODE
+          if ($probeSilentExit -ne 0) { throw "the silent-panel run counted something: the probe is not measuring the app's raises (probe exit $probeSilentExit)" }
 
           $log = Join-Path $dir 'downseed-shot.log'
           if (Test-Path $log) {
