@@ -29,7 +29,37 @@ public sealed record SearchHit(string Title, string Url, string Poster, SearchKi
     /// part of a name, not a field.
     /// </summary>
     public string Genre { get; init; } = "";
+
+    /// <summary>
+    /// The year the card itself prints in its category label - «مسلسلات رمضان 2026» says 2026 - and 0 when it prints
+    /// none. Deliberately not read from the title: a year inside a name is part of the name («2001: A Space Odyssey»
+    /// is not a 2001 release), so a filter built on titles would remove cards on a fact that is not a fact. A card
+    /// that prints no year is 0 and stays visible under every year, which is what "only removes cards that visibly
+    /// are not that year" means.
+    /// </summary>
+    public int Year { get; init; }
+
     public bool HasPoster => Poster.Length > 0;
+
+    /// <summary>The last four-digit year a label prints, or 0. Last, because a category label ends with the year it
+    /// belongs to («مسلسلات رمضان 2026») and a label that carried two would mean the newer one.</summary>
+    public static int YearIn(string text)
+    {
+        if (string.IsNullOrEmpty(text)) return 0;
+        var found = 0;
+        for (var i = 0; i + 4 <= text.Length; i++)
+        {
+            if (!char.IsAsciiDigit(text[i]) || !char.IsAsciiDigit(text[i + 1]) || !char.IsAsciiDigit(text[i + 2])
+                || !char.IsAsciiDigit(text[i + 3])) continue;
+            // A year is a whole number: 12026 or 20261 is not one, and neither is a fragment of a longer digit run.
+            if (i > 0 && char.IsAsciiDigit(text[i - 1])) continue;
+            if (i + 4 < text.Length && char.IsAsciiDigit(text[i + 4])) continue;
+            var year = int.Parse(text.AsSpan(i, 4));
+            if (year is >= 1950 and <= 2100) found = year;
+            i += 3;
+        }
+        return found;
+    }
 }
 
 /// <summary>One of the page's own tabs (الكل / افلام / مسلسلات / حلقات / ممثلين).</summary>
@@ -224,6 +254,7 @@ public static class SearchPage
                 Html.Collapse(card.QuerySelector(".__quality")?.TextContent))
             {
                 Genre = Html.Collapse(card.QuerySelector(".__genre")?.TextContent),
+                Year = SearchHit.YearIn(Html.Collapse(card.QuerySelector(".post__category")?.TextContent)),
             };
         }
 
@@ -245,6 +276,7 @@ public static class SearchPage
                 Html.Collapse(card.QuerySelector(".badge-quality, .__quality")?.TextContent))
             {
                 Genre = Html.Collapse(card.QuerySelector(".__genre")?.TextContent),
+                Year = SearchHit.YearIn(Html.Collapse(card.QuerySelector(".post__category")?.TextContent)),
             };
         }
 
@@ -267,6 +299,7 @@ public static class SearchPage
             Html.Collapse(card.QuerySelector(".__quality")?.TextContent))
         {
             Genre = Html.Collapse(card.QuerySelector(".__genre")?.TextContent),
+            Year = SearchHit.YearIn(Html.Collapse(card.QuerySelector(".post__category")?.TextContent)),
         };
     }
 
