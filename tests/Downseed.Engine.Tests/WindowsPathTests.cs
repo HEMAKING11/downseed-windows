@@ -40,9 +40,11 @@ public sealed class WindowsPathTests
         // running when the test looked) left it behind. QueueStore now deletes its temp file in a finally, which
         // is the actual fix; this exclusion is the belt to that braces, and the reason it is needed is written
         // down here so nobody has to rediscover it.
-        Directory.GetFiles(folder)
-            .Where(f => !f.EndsWith(".part") && !f.EndsWith(".json") && !f.EndsWith(".tmp"))
-            .ToArray();
+        // A media file is a file with a media extension - the engine's own list, not a blocklist of things we happen
+        // to have thought of. The blocklist version counted the queue's own backup (queue.json.bak) as a stray media
+        // file, so two of these tests failed on a folder that held nothing but the engine's own records, and the
+        // failure said the engine had left a file behind when it had not.
+        Directory.GetFiles(folder).Where(FileNames.HasMediaExtension).ToArray();
 
     [Fact]
     public void The_windows_disk_full_codes_are_recognised()

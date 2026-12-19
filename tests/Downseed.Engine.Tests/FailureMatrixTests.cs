@@ -48,9 +48,10 @@ public sealed class FailureMatrixTests
         // running when the test looked) left it behind. QueueStore now deletes its temp file in a finally, which
         // is the actual fix; this exclusion is the belt to that braces, and the reason it is needed is written
         // down here so nobody has to rediscover it.
-        Directory.GetFiles(folder)
-            .Where(f => !f.EndsWith(".part") && !f.EndsWith(".json") && !f.EndsWith(".tmp"))
-            .ToArray();
+        // A media file is a file with a media extension, using the engine's own list. The blocklist this replaces
+        // counted the queue's own backup file as a stray media file, so the test failed on a folder holding nothing
+        // but the engine's records and read as if a download had been left behind.
+        Directory.GetFiles(folder).Where(FileNames.HasMediaExtension).ToArray();
 
     // ---- 1. a disk that fills in the middle of a download -------------------------------------------
     [Fact]

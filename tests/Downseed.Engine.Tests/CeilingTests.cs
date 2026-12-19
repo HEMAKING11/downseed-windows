@@ -282,7 +282,11 @@ public sealed class CeilingTests
         Assert.Equal(DownloadState.Paused, stopped.State);
         Assert.False(stopped.WaitingOnClock);      // it is stopped, not counting down to another attempt
         Assert.True(stopped.BytesDone > 0, "the bytes on the disk were thrown away");
-        Assert.Contains("طلب تحقق من المتصفح", stopped.ReasonArabic);
+        // The catalogue's own sentence, not a copy of it: the copy changed («الموقع طلب تحقق. جرّب تاني بعد شوية أو
+        // افتح اللينك في المتصفح.») and this test went on asserting the older wording, so it was red for a copy edit
+        // rather than for anything the engine did. A test that spells out a sentence drifts every time the sentence
+        // is improved; one that asks the catalogue cannot.
+        Assert.Contains(Arabic.Sentence("access_challenge"), stopped.ReasonArabic);
 
         var part = StrOf(JobOf(manager, row.Id), "PartPath");
         Assert.True(File.Exists(part));
