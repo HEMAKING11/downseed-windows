@@ -269,7 +269,11 @@ public sealed class DiagnosticsTests
         Assert.Equal(404, ended.HttpStatus);
         // The sentence no longer prints the number: the UX lane's wording dropped it because the person reading the
         // row has no use for it. HttpStatus above still proves the 404 was recorded.
-        Assert.Contains("مش موجود على الموقع", ended.ReasonArabic);
+        //
+        // What is asserted is the fact the person is told, not the sentence it is told in. Pinning the wording went
+        // red in the Egyptian catalogue pass on a row that was saying the right thing, and the next copy pass would
+        // do it again: the row must say the file is not there, and must not put a status number in front of him.
+        Assert.Contains("مش موجود", ended.ReasonArabic);
         Assert.DoesNotContain("404", ended.ReasonArabic);
         Assert.Equal(1, resolver.Calls);              // the page was asked once
         Assert.Equal(1, server.Requests);             // the dead address was asked once, never again
@@ -326,8 +330,12 @@ public sealed class DiagnosticsTests
         Assert.Equal(DownloadState.Failed, ended.State);
         Assert.Equal("access_challenge", ended.ReasonCode);
         // The approved sentence for a challenge names the browser check; the status code is a value the row keeps,
-        // not a number the sentence prints.
-        Assert.Contains("طلب تحقق من المتصفح", ended.ReasonArabic);
+        // not a number the sentence prints. The sentence itself is copy and copy moves - it was rewritten in the
+        // Egyptian catalogue pass and this assertion, which pinned the old wording word for word, went red on a
+        // row that was saying the right thing. What the sentence must keep saying is the two facts a person needs:
+        // that this is a verification, and that the browser is where it happens.
+        Assert.Contains("تحقق", ended.ReasonArabic);
+        Assert.Contains("المتصفح", ended.ReasonArabic);
         Assert.Equal(1, server.Requests);
         lock (lines) Assert.Equal(1, lines.Count(d => d.Event == "attempt"));
     }

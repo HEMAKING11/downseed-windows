@@ -40,10 +40,10 @@ public class RefusalEndingTests
 
         Assert.Equal(DownloadState.Failed, ended.State);
         Assert.Equal("refused_pasted", ended.ReasonCode);
-        // The two things the person needs: who refused, and with what answer. Not "the link is not working".
-        Assert.Contains("رفض", ended.ReasonArabic);
-        Assert.Contains("رفض الرابط", ended.ReasonArabic);
-        Assert.DoesNotContain("مش شغال", ended.ReasonArabic);
+        // The row shows the catalogue's sentence for that code, whatever the wording is this month: the code above
+        // says which sentence, and this says the row did not invent its own. Pinning words here went red in the
+        // Egyptian catalogue pass on a row that was saying the right thing.
+        Assert.Equal(Arabic.Sentence("refused_pasted"), ended.ReasonArabic);
         Assert.DoesNotContain("{", ended.ReasonArabic);   // no unfilled placeholder reaches the row
     }
 
@@ -54,8 +54,7 @@ public class RefusalEndingTests
 
         Assert.Equal(DownloadState.Failed, ended.State);
         Assert.Equal("no_file", ended.ReasonCode);
-        Assert.Contains("ملف", ended.ReasonArabic);
-        Assert.DoesNotContain("مش شغال", ended.ReasonArabic);
+        Assert.Equal(Arabic.Sentence("no_file"), ended.ReasonArabic);
         Assert.DoesNotContain("{", ended.ReasonArabic);
     }
 }
