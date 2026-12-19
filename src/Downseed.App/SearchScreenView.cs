@@ -44,6 +44,11 @@ public sealed class SearchScreenView : UserControl
     // a press is one tap, and retyping a word the app already knows is work it can do instead.
     private readonly StackPanel _chips = new() { Orientation = Orientation.Horizontal, Spacing = 8, Visibility = Visibility.Collapsed };
 
+    // The years the results on screen actually print, with an "all years" way back. The site has no year parameter to
+    // send - its search form carries word and type only - so this filters the cards already here, by the year each one
+    // prints in its own label, and a card that prints none is never removed.
+    private readonly StackPanel _years = new() { Orientation = Orientation.Horizontal, Spacing = 8, Visibility = Visibility.Collapsed };
+
     /// <summary>Raised when a card is opened: the shell scans the title's own page the way a pasted link does.</summary>
     public event EventHandler<SearchHitRow>? CardOpened;
 
@@ -119,6 +124,7 @@ public sealed class SearchScreenView : UserControl
         _again.Margin = new Thickness(0, 4, 0, 0);
         head.Children.Add(_again);
         head.Children.Add(_chips);
+        head.Children.Add(_years);
         root.Children.Add(head);
 
         _tabs.Visibility = Visibility.Collapsed;
@@ -181,8 +187,19 @@ public sealed class SearchScreenView : UserControl
 
         // Nothing found is a state with words, not an empty rectangle: the query comes back, one sentence says there is
         // nothing, and a press changes the word. This is the moment a first-time user is most likely to quit.
+        // A filter that removed everything is not a search that found nothing: the search found plenty. The screen
+        // says which of the two happened, and the way back is the "all years" chip that is still on it.
+        var filteredOut = _pane.FilteredToNothing;
         var nothing = _pane.Phase == SearchPhase.NoResults && _pane.Query.Length > 0;
-        if (nothing)
+        if (filteredOut)
+        {
+            _line.Text = _text["search.year.none"].Replace("{0}", _pane.YearFilter.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            _line.FontSize = 17;
+            _line.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
+            _line.Visibility = Visibility.Visible;
+            AutomationProperties.SetName(_line, _line.Text);
+        }
+        else if (nothing)
         {
             _line.Text = _text["search.empty"].Replace("{0}", _pane.Query);
             // The review ruled on 17 Dec: in this state the sentence is the title, at the title's own size and weight,
@@ -214,7 +231,7 @@ public sealed class SearchScreenView : UserControl
         var press = failed ? _text["search.failed.again"] : _text["search.empty.again"];
         _again.Content = press;
         AutomationProperties.SetName(_again, press);
-        _again.Visibility = nothing || failed ? Visibility.Visible : Visibility.Collapsed;
+        _again.Visibility = (nothing && !filteredOut) || failed ? Visibility.Visible : Visibility.Collapsed;
 
         // The site sends tabs with its results, and the pane has no way to switch them: a tab that cannot be pressed
         // is worse than no tab, because the person presses it, nothing happens, and the program looks broken. They
@@ -233,7 +250,7 @@ public sealed class SearchScreenView : UserControl
         _cards.RowDefinitions.Clear();
 
         var index = 0;
-        foreach (var hit in _pane.Results)
+        foreach (var hit in _pane.VisibleResults)
         {
             var row = index / Columns;
             if (row >= _cards.RowDefinitions.Count) _cards.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -247,6 +264,7 @@ public sealed class SearchScreenView : UserControl
         }
 
         PaintChips();
+        PaintYears();
 
         _more.Visibility = _pane.HasMore ? Visibility.Visible : Visibility.Collapsed;
 
@@ -341,6 +359,46 @@ public sealed class SearchScreenView : UserControl
             chip.Click += (_, _) => CategoryRequested?.Invoke(this, target);
             _chips.Children.Add(chip);
         }
+    }
+
+    /// <summary>
+    /// The year row: "all years" and one chip per year the results print. Only years that are on the screen, because a
+    /// year nobody printed is a control that can only empty the list. The selected chip carries the accent edge the
+    /// rail's selected item carries, so "which filter am I under" is answered by the same mark everywhere.
+    /// </summary>
+    private void PaintYears()
+    {
+        _years.Children.Clear();
+        var years = _pane.Years;
+        var show = years.Count > 0 && _pane.Phase is SearchPhase.Results or SearchPhase.NoResults;
+        _years.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        if (!show) return;
+
+        var accentSoft = (Brush)Application.Current.Resources["AccentSoft"];
+        var accentRim = (Brush)Application.Current.Resources["AccentRim"];
+        var clear = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+
+        Button Chip(string label, int year)
+        {
+            var chip = new Button
+            {
+                Content = label,
+                Height = 32,
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(12, 0, 12, 0),
+            };
+            var selected = _pane.YearFilter == year;
+            chip.Background = selected ? accentSoft : clear;
+            chip.BorderBrush = selected ? accentRim : clear;
+            chip.BorderThickness = new Thickness(selected ? 1 : 0);
+            AutomationProperties.SetName(chip, label);
+            chip.Click += (_, _) => _pane.SetYearFilter(year);
+            return chip;
+        }
+
+        _years.Children.Add(Chip(_text["search.year.all"], 0));
+        foreach (var year in years)
+            _years.Children.Add(Chip(year.ToString(System.Globalization.CultureInfo.InvariantCulture), year));
     }
 
     /// <summary>One card: poster, name, and the words the site gave about it. The press opens the title.</summary>
