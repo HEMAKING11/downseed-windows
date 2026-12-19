@@ -779,6 +779,51 @@ public sealed partial class Text
     /// </summary>
     public static string LatinRun(string value) => value.Length == 0 ? value : "\u2066" + value + "\u2069";
 
+    /// <summary>
+    /// Every run of Latin letters, digits and the spaces between them, wrapped in a left-to-right isolate.
+    ///
+    /// A card title the site writes as «مسلسل Sheriff Country الموسم الثاني» is one string with three runs in it. Laid
+    /// out right-to-left the Latin run is ordered correctly on its own, but the moment the line wraps or the run sits
+    /// between two Arabic words, the two halves are placed on either side of the Arabic and the title reads
+    /// «Sheriff مسلسل Country» - measured on the series screen's own frame, 2026-12-19. An isolate makes the run one
+    /// object: it is placed as a unit and its insides are never re-ordered, whatever the paragraph direction is.
+    /// Pure-Arabic text comes back untouched, so nothing that already read correctly changes.
+    /// </summary>
+    public static string IsolateLatinRuns(string value)
+    {
+        if (string.IsNullOrEmpty(value)) return value ?? "";
+        // Nothing to isolate when there is no right-to-left text to be re-ordered against.
+        var hasRtl = false;
+        foreach (var ch in value) if (ch >= '\u0590' && ch <= '\u08FF') { hasRtl = true; break; }
+        if (!hasRtl) return value;
+
+        var outText = new System.Text.StringBuilder(value.Length + 8);
+        var i = 0;
+        while (i < value.Length)
+        {
+            if (!IsLatinLetterOrDigit(value[i])) { outText.Append(value[i]); i++; continue; }
+            var start = i;
+            var last = i;
+            // A run is letters and digits with the spaces, punctuation and hyphens inside it - "Sheriff Country",
+            // "NCIS 24", "Spider-Man". A space after the last word belongs to the Arabic around it, not to the run.
+            while (i < value.Length && IsLatinRunChar(value[i]))
+            {
+                if (!char.IsWhiteSpace(value[i])) last = i;
+                i++;
+            }
+            outText.Append('\u2066').Append(value, start, last - start + 1).Append('\u2069');
+            if (last + 1 < i) outText.Append(value, last + 1, i - last - 1);
+        }
+        return outText.ToString();
+    }
+
+    private static bool IsLatinLetterOrDigit(char ch) =>
+        (ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9');
+
+    private static bool IsLatinRunChar(char ch) =>
+        (ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch == ' '
+        || ch == '-' || ch == '.' || ch == ':' || ch == '\'' || ch == '&' || ch == '!' || ch == '?';
+
     public static readonly IReadOnlyDictionary<string, PlaceholderRule> PlaceholderRules =
         new Dictionary<string, PlaceholderRule>(StringComparer.Ordinal)
         {

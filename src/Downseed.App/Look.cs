@@ -159,7 +159,10 @@ internal static class Look
         var direction = DirectionOf(hit.Title);
         words.Children.Add(new TextBlock
         {
-            Text = hit.Title,
+            // A title with Arabic and Latin in it is one piece per script: the site writes «مسلسل Sheriff Country
+            // الموسم الثاني» and without the isolate the Latin run was split around the Arabic word and drew
+            // «Sheriff مسلسل Country» - measured on the series screen's frame, 2026-12-19.
+            Text = Downseed.Copy.Text.IsolateLatinRuns(hit.Title),
             FlowDirection = direction,
             FontSize = 17,
             LineHeight = 24,
