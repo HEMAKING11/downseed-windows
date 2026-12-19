@@ -128,6 +128,16 @@ internal sealed class GroupHeaderVm : INotifyPropertyChanged
     /// name - "Downseed.App.GroupHeaderVm" - which is what a screen reader was being told the group was called.
     /// </summary>
     public string AccessibleName => _line.Length > 0 ? Title + " · " + _line : Title;
+
+    /// <summary>
+    /// The same name, under the property the list container binds.
+    ///
+    /// The container style names every item with <c>RowAccessibleName</c>, and a header is an item now. The binding
+    /// found no such property on this type, so the header item had no name at all and the tree fell back to the type
+    /// name - the exact fault the header template's own comment says was fixed for the panel, moved up to the item a
+    /// keyboard actually lands on.
+    /// </summary>
+    public string RowAccessibleName => AccessibleName;
     public string ControlText => _control;
     public double ProgressPercent => _percent;
 

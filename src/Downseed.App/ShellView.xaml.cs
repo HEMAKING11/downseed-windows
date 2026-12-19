@@ -4649,8 +4649,17 @@ public sealed partial class ShellView : UserControl
     /// </summary>
     private void SetRowFocus(Microsoft.UI.Xaml.Controls.Primitives.SelectorItem container, bool focused)
     {
-        if (container.ContentTemplateRoot is not Border border) return;
         if (container.IsSelected) return;
+        if (container.ContentTemplateRoot is not Border border)
+        {
+            // A group header is a StackPanel, and the container style takes the system visual off every item, so a
+            // header that took the keyboard drew nothing at all: the row has its SelectBar, the header had no element
+            // to put one in. The container rings itself instead, in the same colour the app rings a focused control.
+            container.BorderThickness = focused ? new Thickness(1) : new Thickness(0);
+            if (focused) container.BorderBrush = (Brush)Application.Current.Resources["TextPrimary"];
+            else container.ClearValue(Control.BorderBrushProperty);
+            return;
+        }
         // Keyboard focus is the same bar in the muted tone: a person can see where they are, and the row does not move
         // to say it.
         if (border.Child is Grid grid && FindInGrid(grid, "SelectBar") is Border bar)
@@ -4862,9 +4871,16 @@ public sealed partial class ShellView : UserControl
             return;
         }
 
-        // Enter is the row's own press. The row is the only thing in it a keyboard can reach now - its two buttons are
-        // out of the tab order - so Enter does what the primary button does, and a finished file still opens.
+        // Enter is the item's own press. The row is the only thing in it a keyboard can reach now - its two buttons are
+        // out of the tab order - so Enter does what the primary button does, and a finished file still opens. A group
+        // header's one press is its fold, which is otherwise on a button inside it.
         if (e.Key != Windows.System.VirtualKey.Enter) return;
+        if (RowsList.SelectedItem is GroupHeaderVm headerItem)
+        {
+            headerItem.ToggleCollapse();
+            e.Handled = true;
+            return;
+        }
         if (RowsList.SelectedItem is not DownloadRowVm vm) return;
         if (vm.Row.State == DownloadState.Done && !vm.FileGone)
         {
