@@ -90,6 +90,19 @@ internal static class Look
         return FlowDirection.RightToLeft;   // a title with no letters at all takes the app's own direction
     }
 
+    /// <summary>A string with every character outside plain ASCII written as its code point, so a log line can be read
+    /// for the characters a frame cannot show.</summary>
+    private static string Escape(string text)
+    {
+        var outText = new System.Text.StringBuilder(text.Length + 8);
+        foreach (var ch in text)
+        {
+            if (ch is >= ' ' and <= '~') outText.Append(ch);
+            else outText.Append("\\u").Append(((int)ch).ToString("x4"));
+        }
+        return outText.ToString();
+    }
+
     /// <summary>The first thing a title starts with that can be shown on its own: one grapheme, letter or digit.</summary>
     private static string FirstLetter(string title)
     {
@@ -157,6 +170,14 @@ internal static class Look
         });
         var words = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(12, 0, 12, 10) };
         var direction = DirectionOf(hit.Title);
+        // A title that mixes the two scripts is logged with its code points escaped, because a frame can only show that
+        // a title reads wrong - not whether it arrived wrong, lost its isolates on the way, or was re-ordered by the
+        // layout. Two cards' worth of this line answers that; the escape is there so an invisible character is visible
+        // in a log. (Measured 2026-12-19: the isolate was added and the pixels did not change, so the question is
+        // exactly which of the three it is.)
+        if (hit.Title.Any(ch => ch >= '\u0590' && ch <= '\u08FF') && hit.Title.Any(ch => ch is >= 'A' and <= 'Z' or >= 'a' and <= 'z'))
+            Diag.Log("card title dir=" + direction + " raw=" + Escape(hit.Title) + " drawn="
+                     + Escape(Downseed.Copy.Text.IsolateLatinRuns(hit.Title)));
         words.Children.Add(new TextBlock
         {
             // A title with Arabic and Latin in it is one piece per script: the site writes «مسلسل Sheriff Country
