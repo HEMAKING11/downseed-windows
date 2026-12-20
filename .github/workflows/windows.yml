@@ -1107,7 +1107,7 @@ jobs:
           # «%d9%81%d9%8a%d9%84%d9%85-clayface-2026...» is the word «فيلم» and carries no ASCII «film» at all - so a
           # search for the word found nothing on a page that was full of films. What every page link has in common is
           # its shape: one path segment ending in a slash, and not one of the site's own sections.
-          $skip = 'category/|movies/|series/|find/|wp-content/|wp-admin/|wp-json/|feed/|page/|trend/|recently/|main/|tag/|author/'
+          $skip = @('category','movies','series','find','trend','recently','main','page','tag','author','search','feed','wp-content','wp-admin','wp-json')
           $candidates = @()
           foreach ($listPage in @('https://m.myseed.tv/movies/', 'https://m.myseed.tv/series/')) {
             try {
@@ -1116,13 +1116,23 @@ jobs:
               Row ('list ' + $listPage) ("unreadable: " + $_.Exception.Message)
               continue
             }
-            # The site's own pages link to https://myseed.tv/... even when they are served from m.myseed.tv, so the
-            # host is optional in the pattern and the path is what is kept. A page is one path segment ending in a
-            # slash that is not one of the site's sections.
-            $pattern = 'href="(?:https?://(?:m\.)?myseed\.tv)?(/(?!' + $skip + ')[^"/]+/)"'
-            $hits = [regex]::Matches($front.Content, $pattern) | ForEach-Object { 'https://m.myseed.tv' + $_.Groups[1].Value }
-            Row ('list ' + $listPage) ("{0}, {1} bytes, {2} page links" -f [int]$front.StatusCode, $front.Content.Length, ($hits | Select-Object -Unique).Count)
-            $candidates += $hits
+            # Every href on the page, resolved against the page it came from, and a page is the one whose path is a
+            # single segment that is not one of the site's own sections. No assumption about the host: the fixtures
+            # show the site writing myseed.tv in links it serves from m.myseed.tv, and a regex that assumed one host
+            # found nothing twice.
+            $hrefs = [regex]::Matches($front.Content, 'href="([^"]{2,300})"') | ForEach-Object { $_.Groups[1].Value }
+            $pages = @()
+            foreach ($h in $hrefs) {
+              try { $u = [System.Uri]::new([System.Uri]::new($listPage), $h) } catch { continue }
+              if ($u.Host -notmatch 'myseed\.tv$') { continue }
+              $seg = $u.AbsolutePath.Trim('/')
+              if ($seg.Length -eq 0 -or $seg.Contains('/')) { continue }
+              if ($skip -contains $seg) { continue }
+              $pages += ('https://m.myseed.tv/' + $seg + '/')
+            }
+            $pages = @($pages | Select-Object -Unique)
+            Row ('list ' + $listPage) ("{0}, {1} bytes, {2} hrefs, {3} page links" -f [int]$front.StatusCode, $front.Content.Length, $hrefs.Count, $pages.Count)
+            $candidates += $pages
           }
           $candidates = @($candidates | Select-Object -Unique -First 8)
           if (-not $candidates) { Done 'the catalogue pages carried no page link' }
