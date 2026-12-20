@@ -140,13 +140,54 @@ $closeSeconds = [math]::Round($closeSw.Elapsed.TotalSeconds, 1)
 if (-not $exitedOnClose) { Stop-Process -Id $run.Id -Force -ErrorAction SilentlyContinue }
 $closeLine = "closed the window, exited in $closeSeconds s, code $($run.ExitCode)"
 if (-not $asked) { $closeLine = 'the window refused the close' }
-elseif (-not $exitedOnClose) { $closeLine = 'still running 30 s after the close, ended by force' }
+elseif (-not $exitedOnClose) {
+  # Not a fault: the window's close hides the app to its tray icon (MainWindow.xaml.cs, AppWindow.Closing ->
+  # AppWindow.Hide) and the app keeps running, which is what a tray app does. The window itself is checked for
+  # being gone, and the process is ended so the uninstall can run.
+  $run.Refresh()
+  $hidden = $run.MainWindowHandle -eq [IntPtr]::Zero
+  $closeLine = if ($hidden) { 'the window went away into the tray, the app kept running as designed, then ended so the uninstall could run' }
+               else { 'the window stayed on screen 30 s after the close, ended by force' }
+}
 Write-Host ("close: " + $closeLine)
 
 $report.Add("| launch | a window after $launchSeconds s, ${winW}x${winH}, title '$title' |")
 $report.Add("| the app's own log | ``$layoutLine`` |")
 $report.Add("| still of the window | $([math]::Round((Get-Item $still -ErrorAction SilentlyContinue).Length / 1KB, 0)) KB, $colors distinct colours |")
 $report.Add("| closed by the window's close | $closeLine |")
+
+# A frame out of the installed copy itself, so "it draws" has pixels and not only log lines. `--shot` renders the page
+# to a PNG and then does not exit on this runner, so the signal waited for is the file appearing on disk, not the
+# process ending: the picture is the proof, the exit is a separate question and it is written down as it happened.
+$frame = Join-Path $shotsOut 'installed-frame.png'
+Remove-Item $frame -ErrorAction SilentlyContinue
+$frameSw = [Diagnostics.Stopwatch]::StartNew()
+$fp = Start-Process -FilePath $exe -ArgumentList @('--shot', $frame, '--lang', 'ar') -PassThru
+$frameDeadline = (Get-Date).AddSeconds(90)
+while (-not (Test-Path $frame) -and (Get-Date) -lt $frameDeadline -and -not $fp.HasExited) { Start-Sleep -Milliseconds 300 }
+$frameSw.Stop()
+$frameSeconds = [math]::Round($frameSw.Elapsed.TotalSeconds, 1)
+$wroteFrame = Test-Path $frame
+$exitedItself = $fp.HasExited
+if (-not $exitedItself) { Stop-Process -Id $fp.Id -Force -ErrorAction SilentlyContinue }
+$frameLine = 'wrote no frame in 90 s'
+if ($wroteFrame) {
+  $frameSize = '?'
+  try {
+    Add-Type -AssemblyName System.Drawing
+    $img = [System.Drawing.Image]::FromFile($frame)
+    $frameSize = "$($img.Width)x$($img.Height)"
+    $img.Dispose()
+  } catch { }
+  $exitPart = if ($exitedItself) { 'and the app exited' } else { 'the app did not exit by itself and was ended' }
+  $frameLine = "wrote $([math]::Round((Get-Item $frame).Length / 1KB, 0)) KB at $frameSize after $frameSeconds s, $exitPart"
+} elseif (-not $exitedItself) {
+  $frameLine = 'wrote no frame in 90 s and did not exit'
+} else {
+  $frameLine = "exited $($fp.ExitCode) with no frame"
+}
+Write-Host ("frame from the installed copy: " + $frameLine)
+$report.Add("| frame from the installed copy (`--shot`) | $frameLine |")
 
 # What the app remembers and what it has queued, so the uninstall has something of the user's to remove.
 New-Item -ItemType Directory -Force -Path $dataDir | Out-Null
