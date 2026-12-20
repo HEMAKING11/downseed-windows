@@ -8982,7 +8982,7 @@ public sealed partial class ShellView : UserControl
             var done = _rows.FirstOrDefault(r => r.Id.Length > 0 && r.Title.StartsWith("slowfile", StringComparison.Ordinal));
             var path = done?.Row.FinalPath ?? "";
             if (path.Length > 0 && File.Exists(path))
-                File.AppendAllText(notes, "disk: file=" + Path.GetFileName(path) + " bytes=" + new FileInfo(path).Length
+                File.AppendAllText(notes, "disk: file=" + Path.GetFileName(path) + " bytes=" + new System.IO.FileInfo(path).Length
                     + " in=" + Path.GetDirectoryName(path) + Environment.NewLine);
             else
                 File.AppendAllText(notes, "disk: no file at " + (path.Length > 0 ? path : "(no path on the row)") + Environment.NewLine);

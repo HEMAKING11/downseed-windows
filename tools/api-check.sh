@@ -110,7 +110,10 @@ if [ -z "$shots" ]; then
   echo "api-check: the shots build printed nothing, so the shots sources were not compiled" >&2
   exit 1
 fi
-shoterr=$(printf '%s\n' "$shots" | grep -E "error CS(0117|0535|1061|1501|1503|7036)" || true)
+# The shots build has its own rule now: every error is real unless it is the missing XAML generation's noise. It was a
+# list before, and CS0104 (an ambiguous name between Downseed.Site.FileInfo and System.IO.FileInfo, in code only the
+# shots build compiles) reached the runner red on 2ae2f27 while this pass called the window clean.
+shoterr=$(printf '%s\n' "$shots" | grep -E "error CS[0-9]{4}" | grep -vE "error (CS0103|CS5001|CS0117)" || true)
 # CS0117 against a name the XAML declares is the same Linux noise as CS0103: without generation the identifier resolves
 # to a type of that name instead of a field, and the error reads "'SearchPage' does not contain a definition for
 # 'Children'" - a real field on Windows, a class name here. Only the names the XAML does not declare are real.
