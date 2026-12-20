@@ -6535,7 +6535,12 @@ public sealed partial class ShellView : UserControl
                 // A capture run is not a person's window: the stills are the design width even when the session's
                 // desktop is smaller, because the frame is rendered from the tree and a 1008-wide review image is
                 // not the picture the layout was drawn for. The clamp stays for every window a person sees.
-                bool capture = App.ShotsDir is { Length: > 0 } || App.FilmDir is { Length: > 0 };
+                // A single frame is a capture too. This read only the shots directory and the film directory, so a
+                // `--shot` run clamped its window to the session's work area - and on a runner whose session exposes no
+                // display modes that area is nothing, the window was laid out at nothing, and RenderAsync never
+                // returned: the installed app "did not exit within 90 s" and both publishes "did not finish in 90s"
+                // (package runs on dee913f and 8cc90a4) while every --shots run drew its frames.
+                bool capture = App.ShotsDir is { Length: > 0 } || App.FilmDir is { Length: > 0 } || App.ShotPath is { Length: > 0 };
                 int wantWidth = capture ? (int)(1366 * scale) : (int)Math.Min(1366 * scale, work.Width);
                 int wantHeight = capture ? (int)(768 * scale) : (int)Math.Min(768 * scale, work.Height);
                 // A capture run can ask for a size: the same screens on a 1024 panel and on a 1366 one is how the
