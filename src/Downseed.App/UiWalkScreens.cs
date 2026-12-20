@@ -55,7 +55,13 @@ public sealed partial class ShellView
             if (card is null) return false;
             var clock = System.Diagnostics.Stopwatch.StartNew();
             var pointer = ClickElement(card, out var at);
-            var answered = () => _qualityDialog is not null || QualityBox.Visibility == Visibility.Visible || _rows.Count > 0;
+            // The rows already on the list are not this press's answer: the film step runs first and its row is still
+            // downloading when the episode is pressed, so "a row exists" made the episode report the film's bytes
+            // (screens10: "episode: download started=yes" on a row titled Rain Catcher). This step counts only the rows
+            // that were not there before the press.
+            var before = _rows.Select(r => r.Row.Id).ToHashSet(StringComparer.Ordinal);
+            var answered = () => _qualityDialog is not null || _openPicker is not null
+                || QualityBox.Visibility == Visibility.Visible || _rows.Any(r => !before.Contains(r.Row.Id));
             var appeared = await WaitFor(answered, 20);
             Note(label + ": press pointer=" + (pointer ? "sent at " + at : "not sent") + " app-answered=" + (appeared ? "yes" : "no"));
             if (!appeared)
@@ -67,8 +73,9 @@ public sealed partial class ShellView
             // The answer has two shapes: a page with one quality puts it and its size on the press itself, and a page
             // with several opens the picker. Waiting for a combo only filed the picker's own frame as "no" (screens7).
             var scanningName = AutomationProperties.GetName(ScanButton);
-            await WaitFor(() => _qualityDialog is not null || AutomationProperties.GetName(ScanButton) != scanningName
-                || QualityBox.Visibility == Visibility.Visible || _rows.Any(r => r.Row.BytesDone > 0), 60);
+            await WaitFor(() => _qualityDialog is not null || _openPicker is not null
+                || AutomationProperties.GetName(ScanButton) != scanningName
+                || QualityBox.Visibility == Visibility.Visible || _rows.Any(r => !before.Contains(r.Row.Id)), 60);
             Note(label + ": the app answered in " + Math.Round(clock.Elapsed.TotalSeconds, 1) + " s; picker="
                 + (_qualityDialog is not null ? "up" : "not up") + " press now reads \""
                 + AutomationProperties.GetName(ScanButton) + "\" qualities combo="
@@ -86,6 +93,17 @@ public sealed partial class ShellView
                 Note(label + ": pressed \"" + _text["quality.download"] + "\" found=\"" + hit + "\" sent="
                     + (hit.Length > 0 ? "yes" : "no") + " picker closed=" + (closed ? "yes" : "no"));
             }
+            else if (_openPicker is not null)
+            {
+                // An episode page opens the series picker, not the quality picker: the episodes it offers are ticked and
+                // one press starts the batch. The walk presses that press by its words, inside the popup.
+                Note(label + ": series picker up; pressing \"" + _text["series.downloadNeutral"] + "\"");
+                await Frame(pickerFrame);
+                var hit = PressInPopup(_text["series.downloadNeutral"]);
+                var closed = await WaitFor(() => _openPicker is null, 20);
+                Note(label + ": pressed \"" + _text["series.downloadNeutral"] + "\" found=\"" + hit + "\" sent="
+                    + (hit.Length > 0 ? "yes" : "no") + " picker closed=" + (closed ? "yes" : "no"));
+            }
             else
             {
                 Note(label + ": qualities shown=" + (QualityBox.Visibility == Visibility.Visible ? "yes" : "no")
@@ -98,18 +116,19 @@ public sealed partial class ShellView
                 Note(label + ": download press=\"" + pressName + "\" invoke=" + (started ? "sent" : "not sent"));
             }
 
-            var moving = await WaitFor(() => _rows.Any(r => r.Row.BytesDone > 0), 150);
+            var moving = await WaitFor(() => _rows.Any(r => !before.Contains(r.Row.Id) && r.Row.BytesDone > 0), 150);
             Note(label + ": download started=" + (moving ? "yes" : "no") + " bar=\"" + ScanStatus.Text + "\" barVisible="
-                + (ScanStatus.Visibility == Visibility.Visible ? "yes" : "no") + " rows=" + _rows.Count);
+                + (ScanStatus.Visibility == Visibility.Visible ? "yes" : "no") + " new rows="
+                + _rows.Count(r => !before.Contains(r.Row.Id)));
             if (moving)
             {
-                var row = _rows.Last(r => r.Row.BytesDone > 0);
+                var row = _rows.Last(r => !before.Contains(r.Row.Id) && r.Row.BytesDone > 0);
                 Note(label + ": row=\"" + row.Row.Title + "\" quality=" + row.Row.Quality + " bytes=" + row.Row.BytesDone
                     + " server=" + row.Row.TotalBytes + " state=" + row.Row.State);
             }
-            else if (_rows.Count > 0)
+            else if (_rows.Any(r => !before.Contains(r.Row.Id)))
             {
-                var row = _rows.Last();
+                var row = _rows.Last(r => !before.Contains(r.Row.Id));
                 Note(label + ": row stayed at bytes=" + row.Row.BytesDone + " state=" + row.Row.State
                     + " quality=" + row.Row.Quality + " title=\"" + row.Row.Title + "\"");
             }
