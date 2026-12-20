@@ -674,6 +674,38 @@ public sealed class BrowseScreenView : UserControl
     }
 
     /// <summary>
+    /// What a row's cards came out as, as numbers the harness can print: the strip's own width, the width the cards
+    /// were fitted to, and the first card's size beside the height of the words inside it. A frame can show a title
+    /// missing and say nothing about why; these numbers separate a card that is too short from words that were never
+    /// added and from a strip wider than the viewport.
+    /// </summary>
+    public string CardProbeLine()
+    {
+        if (_cards.Count == 0) return "cards=0 strip=" + _scroll.ActualWidth.ToString("0") + " fit=" + _cardFit.ToString("0");
+        var (box, poster) = _cards[0];
+        var wordsH = FindStackPanel(box)?.ActualHeight ?? -1;
+        return "cards=" + _cards.Count
+               + " strip=" + _scroll.ActualWidth.ToString("0")
+               + " fit=" + _cardFit.ToString("0")
+               + " card=" + box.ActualWidth.ToString("0") + "x" + box.ActualHeight.ToString("0")
+               + " poster=" + poster.ActualHeight.ToString("0")
+               + " wordsH=" + wordsH.ToString("0");
+    }
+
+    private static StackPanel? FindStackPanel(DependencyObject root)
+    {
+        var count = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(root);
+        for (var i = 0; i < count; i++)
+        {
+            var child = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(root, i);
+            if (child is StackPanel panel && panel.Spacing == 2) return panel;
+            var deeper = FindStackPanel(child);
+            if (deeper is not null) return deeper;
+        }
+        return null;
+    }
+
+    /// <summary>
     /// The cards the person can see, and how many of them are showing their picture at this moment. A deferred load is
     /// only correct if a card that comes onto the screen fills quickly; a still frame cannot say how long a plate stood
     /// empty, and this number can.

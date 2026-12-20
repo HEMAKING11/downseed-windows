@@ -1021,6 +1021,7 @@ jobs:
             # column's alignment and position - and the job only prints the tail of the app log, so a measurement
             # written only to the log can be cut off before anyone reads it. Twice today.
             shots/design/shots-notes.txt
+            shots/design/nav-narrow.txt
             # The nav walk's own log: one line per rail item - the page it landed on and the item the buttons show as
             # current - because a frame proves the screen and only this line proves which item was pressed.
             shots/design/nav-walk.txt

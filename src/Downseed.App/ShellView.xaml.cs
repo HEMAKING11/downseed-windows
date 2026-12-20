@@ -140,8 +140,8 @@ public sealed partial class ShellView : UserControl
             }
             UpdateLinkHint();
         };
-        // The page follows the window: below CompactUnder the sidebar keeps its icons and drops its words, so a
-        // narrow window is narrow rather than cut off.
+        // The page follows the window: the rail keeps its labels at every width (one rail, one width, 220 - see
+        // ApplySidebarWidth), and what a narrow window changes is the column beside it.
         Root.SizeChanged += (_, e) =>
         {
             // The column is sized before anything else in this handler: the still of 5e4b51b reported
@@ -8239,6 +8239,7 @@ public sealed partial class ShellView : UserControl
                            .Append(" page=").Append(_currentPage)
                            .Append(" current=").Append(CurrentNavItem())
                            .Append(" root=").Append(Root.Width.ToString("0"))
+                           .Append(" ").Append(ScreenFor(stop.Name).View.CardProbeLine())
                            .Append(Environment.NewLine);
             }
             File.WriteAllText(Path.Combine(dir, "nav-narrow.txt"), narrowNotes.ToString());
