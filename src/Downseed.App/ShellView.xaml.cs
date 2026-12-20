@@ -7762,7 +7762,10 @@ public sealed partial class ShellView : UserControl
             SetLink("https://m.myseed.tv/second.film-download/");
             ScanButton_Click(ScanButton, new RoutedEventArgs());
             await Task.Delay(200);
-            var firstStillOwnsField = _presses.StillMine(firstUrl);
+            // The field, not the queue's own copy: StillMine(firstUrl) asks the queue about itself and is true by
+            // construction. What the step has to report is whether the field still holds the address the first press
+            // read, which is the question the store points ask.
+            var firstStillOwnsField = PressStillMine(firstUrl);
             var rowTitle = _rows.Count > 0 ? _rows[0].Row.Title : "";
             var pressWaited = _presses.End();
             var doubleSaid = "double press: began=" + (began ? "yes" : "no")
