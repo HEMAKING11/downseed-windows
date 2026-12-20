@@ -6580,8 +6580,21 @@ public sealed partial class ShellView : UserControl
                 // A capture run renders the page, not the window, so the page keeps the design size even when the
                 // window the desktop allowed is smaller. Without this the stills came out at the window's width
                 // (1028) and a review image was never the size the layout was drawn for.
-                Root.Width = capture ? 1366 : client.Width / scale;
-                Root.Height = capture ? 768 : client.Height / scale;
+                // A capture that asks for a size renders the page at that size. `--size 1024x768` used to resize the
+                // window only, so a run «at 1024» came back with the same 1366 stills as a run at 1366 and the narrow
+                // layout was argued about instead of photographed.
+                int pageWidth = 1366, pageHeight = 768;
+                if (capture && App.SizeOverride.Length > 0)
+                {
+                    var want = App.SizeOverride.Split('x');
+                    if (want.Length == 2 && int.TryParse(want[0], out int ow) && int.TryParse(want[1], out int oh))
+                    {
+                        pageWidth = ow;
+                        pageHeight = oh;
+                    }
+                }
+                Root.Width = capture ? pageWidth : client.Width / scale;
+                Root.Height = capture ? pageHeight : client.Height / scale;
             }
         }
         catch (Exception ex)
