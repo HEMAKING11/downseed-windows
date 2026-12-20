@@ -199,13 +199,25 @@ internal static class Look
                     LineHeight = Sizes.Label + 7,
                     FontWeight = Microsoft.UI.Text.FontWeights.Bold,
                     FlowDirection = run.Latin ? FlowDirection.LeftToRight : FlowDirection.RightToLeft,
+                    // The family the window draws with. A TextBlock built in code is not in the tree yet, so the
+                    // implicit style has not reached it and it measures in the fallback font - wider than the app's,
+                    // which trimmed «مسلسل Sheriff Country» to an ellipsis it never needed (frame 24c4953).
+                    FontFamily = (Microsoft.UI.Xaml.Media.FontFamily)Application.Current.Resources["AppText"],
                 };
                 probe.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
                 return probe.DesiredSize.Width;
             }).ToList();
             var fit = Downseed.Copy.ScriptTitle.Fit(widths, cardWidth - 24, 5, 2);
             var trimmed = fit < runs.Count;
-            if (trimmed) runs = runs.Take(Math.Max(1, fit)).ToList();
+            if (trimmed)
+            {
+                runs = runs.Take(Math.Max(1, fit)).ToList();
+                // The ellipsis is the last piece's own text, not a piece of its own: a separate element in a
+                // right-to-left panel lands at the left of the line, which for a Latin name reads as a prefix
+                // («… Sheriff Country»).
+                var last = runs[^1];
+                runs[^1] = (last.Text + "…", last.Latin);
+            }
             foreach (var (text, latin) in runs)
             {
                 pieces.Children.Add(new TextBlock
@@ -224,16 +236,6 @@ internal static class Look
                     TextWrapping = TextWrapping.Wrap,
                 });
             }
-            if (trimmed)
-                pieces.Children.Add(new TextBlock
-                {
-                    Text = "…",
-                    FlowDirection = FlowDirection.RightToLeft,
-                    FontSize = Sizes.Label,
-                    FontWeight = Microsoft.UI.Text.FontWeights.Bold,
-                    Foreground = new SolidColorBrush(Microsoft.UI.Colors.White),
-                    VerticalAlignment = VerticalAlignment.Bottom,
-                });
             // The whole title, because the card shows at most two lines of it and a name cut at «الحلقة...» has no way
             // back to the rest.
             ToolTipService.SetToolTip(pieces, hit.Title);
