@@ -159,8 +159,7 @@ public sealed class SearchScreenView : UserControl
     /// How many cards fit in a width, from the card's own width and the gap between them. The main agent's rule
     /// 2026-12-19: at least two columns, so a narrow window still reads as a grid rather than a list.
     /// </summary>
-    private static int ColumnsFor(double width)
-        => width <= 0 ? 6 : Math.Max(2, (int)((width + Look.CardGap) / (CardWidth + Look.CardGap)));
+    private static int ColumnsFor(double width) => Downseed.Core.SearchGrid.ColumnsFor(width, CardWidth, Look.CardGap);
 
     private void Render()
     {

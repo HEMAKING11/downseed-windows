@@ -210,14 +210,60 @@ internal static class Look
                 piece.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
                 titlePieces.Add(piece);
             }
-            var fit = Downseed.Copy.ScriptTitle.Fit(titlePieces.Select(p => p.DesiredSize.Width).ToList(), cardWidth - 24, 5, 2);
-            if (fit < titlePieces.Count)
+            // Two lines, and the second one ends in «…» when any of the name is not on the card - not when a piece was
+            // dropped by arithmetic. A Latin run wraps inside itself (TextWrapping), so a piece can be taller than one
+            // line and run past the box: on b247a0a «مسلسل City of God: The Fight Rages On» showed «City of God: The»
+            // and lost the rest with no mark at all (main's note 2026-12-20).
+            var maxWidth = cardWidth - 24;
+            const int maxLines = 2;
+            var spans = titlePieces.Select(p => Math.Max(1, (int)Math.Ceiling(p.DesiredSize.Width / maxWidth))).ToList();
+            var line = 1;
+            var used = 0.0;
+            var overflowAt = -1;
+            for (var i = 0; i < titlePieces.Count; i++)
             {
-                // The ellipsis is the last kept piece's own text, not a piece of its own: a separate element in a
-                // right-to-left panel lands at the left of the line, which for a Latin name reads as a prefix
-                // («… Sheriff Country»).
-                var keep = titlePieces.Take(Math.Max(1, fit)).ToList();
-                keep[^1].Text += "…";
+                var w = titlePieces[i].DesiredSize.Width;
+                if (used > 0 && used + 5 + w > maxWidth) { line++; used = 0; }
+                if (line + spans[i] - 1 > maxLines) { overflowAt = i; break; }
+                line += spans[i] - 1;
+                used = spans[i] == 1 ? used + (used > 0 ? 5 : 0) + w : w - (spans[i] - 1) * maxWidth;
+            }
+            if (overflowAt >= 0)
+            {
+                var keep = titlePieces.Take(overflowAt).ToList();
+                var room = Math.Max(1, maxLines - line + 1);
+                var over = titlePieces[overflowAt];
+                // The piece that does not fit is cut by characters until what is left, plus its own «…», fits the lines
+                // that are still free. Measured, not guessed: the same family and weight the card draws.
+                var text = over.Text;
+                var low = 0;
+                var high = text.Length;
+                while (low < high)
+                {
+                    var mid = (low + high + 1) / 2;
+                    var probe = new TextBlock
+                    {
+                        Text = text[..mid].TrimEnd() + "…",
+                        FontSize = Sizes.Label,
+                        LineHeight = Sizes.Label + 7,
+                        FontWeight = Microsoft.UI.Text.FontWeights.Bold,
+                        FlowDirection = over.FlowDirection,
+                        FontFamily = (Microsoft.UI.Xaml.Media.FontFamily)Application.Current.Resources["AppText"],
+                        MaxWidth = maxWidth,
+                        TextWrapping = TextWrapping.Wrap,
+                    };
+                    probe.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+                    if (probe.DesiredSize.Width <= room * maxWidth) low = mid; else high = mid - 1;
+                }
+                if (low > 0)
+                {
+                    over.Text = text[..low].TrimEnd() + "…";
+                    keep.Add(over);
+                }
+                else if (keep.Count > 0)
+                {
+                    keep[^1].Text += "…";
+                }
                 titlePieces = keep;
             }
             foreach (var piece in titlePieces) pieces.Children.Add(piece);
