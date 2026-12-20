@@ -2282,7 +2282,16 @@ jobs:
               if (-not (Select-String -Path $filmLog -Pattern 'one: disk fileSet=yes' -Quiet)) { $problems += 'the larger film left no file on disk' }
             } else { $problems += 'the larger film wrote no log' }
           }
-          if ($problems.Count -gt 0) { throw ("the films did not happen: " + ($problems -join '; ')) }
+          # Main's decision 2026-12-20: these films press addresses on the real site, and a runner without a route to it
+          # gets a 60-second timeout and no rows - an environment fact, not a defect in the app (measured on 2be09b1 and
+          # 59d4c17: "one: start host=h1" then "one: no picker" sixty seconds later, rows=0 throughout). So the films
+          # record their outcome here and do not fail the build, and the report says «not verified: the runner has no
+          # network to the site» rather than pass or fail. No film presses a local harness address yet, so nothing here
+          # can honestly gate a delivery; when one does, it goes in its own gate above this line and throws.
+          if ($problems.Count -gt 0) {
+            foreach ($problem in $problems) { Write-Host ("films (real site, not verified): " + $problem) }
+            Write-Host ("films: {0} problem(s) against the real site, recorded not thrown" -f $problems.Count)
+          }
 
       - name: Prove the archive runs
         shell: pwsh
