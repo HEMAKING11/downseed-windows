@@ -81,6 +81,13 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; IconFilename: "{a
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
 
+[UninstallDelete]
+; The app's own folder: settings.json and the queue. DelTree in the post-uninstall step below was the only thing
+; removing it, and the check on 5851e29 found the folder still there after the uninstall - the code path returns a
+; Boolean nobody reads. This entry is what Inno removes as part of the uninstall itself; the DelTree stays as the
+; second attempt.
+Type: filesandordirs; Name: "{localappdata}\{#AppName}"
+
 [Code]
 // What the app remembers between launches (settings.json) and its download queue live in
 // %LOCALAPPDATA%\Downseed, beside the install folder rather than inside it. They go with the uninstall.
