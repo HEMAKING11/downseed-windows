@@ -118,7 +118,7 @@ internal static class Look
     /// machine. The mark glyph stands under the artwork while it has not arrived - or cannot arrive on a host this box
     /// cannot reach - so a missing poster reads as a picture on its way rather than as a hole in the row.
     /// </summary>
-    public static Button Card(SearchHitRow hit, Action<SearchHitRow> open, Action<Border, string> loadPoster, double width = 0, string rowTitle = "")
+    public static Button Card(SearchHitRow hit, Action<SearchHitRow> open, Action<Image, string> loadPoster, double width = 0, string rowTitle = "")
     {
         var cardWidth = width > 0 ? width : CardWidth;
         var posterHeight = Math.Round(cardWidth * PosterHeight / CardWidth);
@@ -380,7 +380,11 @@ internal static class Look
         button.LostFocus += (_, _) => poster.BorderBrush = restingEdge;
         button.PointerPressed += (_, _) => { if (Motion.Enabled) button.Scale = new System.Numerics.Vector3(0.99f, 0.99f, 1f); };
         button.PointerReleased += (_, _) => button.Scale = System.Numerics.Vector3.One;
-        if (hit.Poster.Length > 0) loadPoster(poster, hit.Poster);
+        // The picture goes into the card's own image slot, not over the card. Handing the loader the poster Border
+        // and letting it set that Border's Child replaced the whole plate - letter, scrim, title, quality badge and the
+        // progress bar - with a bare picture, so every card whose artwork arrived lost its name. It was invisible on a
+        // 1366 frame because the posters had not arrived when the still was taken, and plain on a 1024 one where they had.
+        if (hit.Poster.Length > 0) loadPoster(image, hit.Poster);
 
         AutomationProperties.SetName(button, note.Length > 0 ? hit.Title + " · " + note : hit.Title);
         var url = hit.Url;

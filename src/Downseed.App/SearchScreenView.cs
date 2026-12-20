@@ -422,15 +422,17 @@ public sealed class SearchScreenView : UserControl
     /// <summary>The one card, drawn by the one place that draws cards, so this screen cannot drift from the feed.</summary>
     private Button Card(SearchHitRow hit) => Look.Card(hit, opened => CardOpened?.Invoke(this, opened), LoadPoster);
 
-    private void LoadPoster(Border host, string url) => _ = LoadPosterAsync(host, url);
+    // The card's own image slot, handed over by Look.Card. This used to take the poster Border and look for an Image
+    // child, which the card does not have - its child is the plate - so a search card never showed a picture at all.
+    private void LoadPoster(Image target, string url) => _ = LoadPosterAsync(target, url);
 
-    private static async Task LoadPosterAsync(Border host, string url)
+    private static async Task LoadPosterAsync(Image target, string url)
     {
         try
         {
             var bitmap = new BitmapImage(new Uri(url));
             await Task.Yield();
-            if (host.Child is Image image) image.Source = bitmap;
+            target.Source = bitmap;
         }
         catch
         {

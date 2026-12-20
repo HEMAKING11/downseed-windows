@@ -49,7 +49,7 @@ public sealed class BrowseScreenView : UserControl
     // The card's button and the plate inside it. The plate is the button's content, not a StackPanel: the old check
     // looked for a StackPanel and never matched, so this list was empty for every page - FitCards could not size a
     // card, and the fill line could not see one. Both were blind for as long as that check was wrong.
-    private readonly List<(Button Box, Border Poster)> _cards = new();
+    private readonly List<(Button Box, Border Poster, Image Picture)> _cards = new();
     // How many cards have asked for a picture, and how many times this view has been painted. A card whose picture was
     // fetched and then thrown away by the next paint looks exactly like a card whose picture never came.
     private int _asked;
@@ -321,10 +321,34 @@ public sealed class BrowseScreenView : UserControl
         }
     }
 
-    /// <summary>The one poster loader, so a block outside this view (the home's hero) loads pictures the same way.</summary>
+    /// <summary>
+    /// The hero's own loader: a hero slide is an empty Border and its picture is that Border's child, which is not the
+    /// same shape as a card - a card already has a plate with a letter, a scrim, a title and a badge on it, and the
+    /// picture belongs in the slot between them.
+    /// </summary>
     public void LoadPosterInto(Border host, string url)
     {
-        if (url.Length > 0) LoadPoster(host, url);
+        if (url.Length > 0) _ = LoadHeroPosterAsync(host, url);
+    }
+
+    private static async Task LoadHeroPosterAsync(Border host, string url)
+    {
+        try
+        {
+            var png = await PosterLoader.LoadPngAsync(url);
+            if (png is null) return;
+            var bitmap = new BitmapImage
+            {
+                DecodePixelWidth = Math.Max(1, (int)Math.Round(host.ActualWidth > 0 ? host.ActualWidth : Look.CardWidth)),
+            };
+            using var stream = new MemoryStream(png);
+            await bitmap.SetSourceAsync(stream.AsRandomAccessStream());
+            host.Child = new Image { Source = bitmap, Stretch = Stretch.UniformToFill };
+        }
+        catch (Exception ex)
+        {
+            Diag.Log("hero poster: " + ex.GetType().Name);
+        }
     }
 
     /// <summary>
@@ -634,7 +658,11 @@ public sealed class BrowseScreenView : UserControl
         var button = Look.Card(card, hit => CardOpened?.Invoke(this, hit), LoadPoster, _cardFit, rowTitle);
         if (button.Content is Border plate)
         {
-            _cards.Add((button, plate));
+            // The card's own image slot, so a picture that arrives fills the card instead of replacing it.
+            var picture = plate.Child is Grid surface
+                ? surface.Children.OfType<Image>().FirstOrDefault()
+                : null;
+            if (picture is not null) _cards.Add((button, plate, picture));
             if (!_firstCardDrawn)
             {
                 _firstCardDrawn = true;
@@ -661,48 +689,74 @@ public sealed class BrowseScreenView : UserControl
         // cannot hold that many at the card's own size - at 1024 it cannot - so 1366 is the document's geometry exactly
         // and a narrower window gets smaller cards rather than a card cut in half.
         var fit = Math.Max(1, (int)Math.Floor((usable + gap) / (Look.CardWidth + gap)));
-        var width = Math.Min(Look.CardWidth, Math.Floor((usable - (fit - 1) * gap) / fit));
+        var share = Math.Floor((usable - (fit - 1) * gap) / fit);
+        var width = Math.Min(Look.CardWidth, share);
+        // A card that shows as a sliver at the edge reads as a broken card, not as a row with more in it - the same
+        // defect the chip strip had before it wrapped. When the leftover is less than a third of a card, the cards take
+        // the slack so a whole number of them fills the viewport and nothing is sliced: 756 at 1024 gives four 180-wide
+        // cards and no sliver, while 1104 at 1366 leaves nothing over and keeps the design's 174 exactly.
+        if (usable - (fit * (width + gap) - gap) < width / 3) width = share;
         if (Math.Abs(width - _cardFit) < 0.5 && _cardFit > 0) return;
         _cardFit = width;
         var height = Math.Round(width * Look.PosterHeight / Look.CardWidth);
-        foreach (var (box, poster) in _cards)
+        foreach (var (box, poster, picture) in _cards)
         {
             box.Width = width;
             poster.Width = width;
             poster.Height = height;
+            picture.Width = width;
+            picture.Height = height;
         }
     }
 
     /// <summary>
     /// What a row's cards came out as, as numbers the harness can print: the strip's own width, the width the cards
-    /// were fitted to, and the first card's size beside the height of the words inside it. A frame can show a title
-    /// missing and say nothing about why; these numbers separate a card that is too short from words that were never
-    /// added and from a strip wider than the viewport.
+    /// were fitted to, and the first card's tree with every child's size and where it sits inside the card. A frame can
+    /// show a title missing and say nothing about why; this separates a card that is too short from words that were
+    /// never added, from words that are there and drawn outside the card, from a picture drawn over them.
     /// </summary>
     public string CardProbeLine()
     {
         if (_cards.Count == 0) return "cards=0 strip=" + _scroll.ActualWidth.ToString("0") + " fit=" + _cardFit.ToString("0");
-        var (box, poster) = _cards[0];
-        var wordsH = FindStackPanel(box)?.ActualHeight ?? -1;
-        return "cards=" + _cards.Count
-               + " strip=" + _scroll.ActualWidth.ToString("0")
-               + " fit=" + _cardFit.ToString("0")
-               + " card=" + box.ActualWidth.ToString("0") + "x" + box.ActualHeight.ToString("0")
-               + " poster=" + poster.ActualHeight.ToString("0")
-               + " wordsH=" + wordsH.ToString("0");
+        var (box, poster, _) = _cards[0];
+        var line = new System.Text.StringBuilder();
+        line.Append("cards=").Append(_cards.Count)
+            .Append(" strip=").Append(_scroll.ActualWidth.ToString("0"))
+            .Append(" fit=").Append(_cardFit.ToString("0"))
+            .Append(" card=").Append(box.ActualWidth.ToString("0")).Append('x').Append(box.ActualHeight.ToString("0"))
+            .Append(" poster=").Append(poster.ActualHeight.ToString("0"))
+            .Append(" tree=[");
+        Walk(box, box, line, 0);
+        line.Append(']');
+        return line.ToString();
     }
 
-    private static StackPanel? FindStackPanel(DependencyObject root)
+    private static void Walk(DependencyObject root, UIElement origin, System.Text.StringBuilder line, int depth)
     {
+        if (depth > 4) return;
         var count = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(root);
         for (var i = 0; i < count; i++)
         {
             var child = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(root, i);
-            if (child is StackPanel panel && panel.Spacing == 2) return panel;
-            var deeper = FindStackPanel(child);
-            if (deeper is not null) return deeper;
+            if (child is not UIElement element) continue;
+            var kind = element.GetType().Name;
+            // The template's own furniture (a ContentPresenter, a panel inside a button) is skipped by name so the line
+            // stays about the card: the poster, its plate and the things drawn on it.
+            var interesting = kind is "Border" or "Grid" or "StackPanel" or "Image" or "TextBlock" or "WrapPanel";
+            if (interesting)
+            {
+                var y = -1.0;
+                try { y = element.TransformToVisual(origin).TransformPoint(new Windows.Foundation.Point(0, 0)).Y; } catch { }
+                if (line.Length > 4096) return;
+                line.Append(kind).Append(':')
+                    .Append(element.ActualWidth.ToString("0")).Append('x').Append(element.ActualHeight.ToString("0"))
+                    .Append('@').Append(y.ToString("0"));
+                if (element is TextBlock text) line.Append('«').Append(text.Text.Length > 14 ? text.Text[..14] : text.Text).Append('»');
+                if (element is Image { Source: not null }) line.Append("(picture)");
+                line.Append(' ');
+            }
+            Walk(child, origin, line, depth + 1);
         }
-        return null;
     }
 
     /// <summary>
@@ -714,12 +768,12 @@ public sealed class BrowseScreenView : UserControl
     {
         var withPicture = 0;
         var plates = 0;
-        foreach (var (_, poster) in _cards)
+        foreach (var (_, _, picture) in _cards)
         {
             // A picture is a source that arrived, not an element that exists: main's rule on 2026-12-15. The plate is
             // replaced by an Image only once the bytes have been decoded and handed over, and this checks the source
             // as well, so a counter that cannot come out false cannot happen twice.
-            if (poster.Child is Image { Source: not null }) withPicture++;
+            if (picture.Source is not null) withPicture++;
             else plates++;
         }
         // The check is the image, not the plate: the plate is always there (it holds the title letter), so counting it
@@ -738,13 +792,13 @@ public sealed class BrowseScreenView : UserControl
         _scroll.ChangeView(null, Math.Max(0, _scroll.VerticalOffset + by), null, true);
     }
 
-    private void LoadPoster(Border holder, string url)
+    private void LoadPoster(Image target, string url)
     {
         _asked++;
-        _ = LoadPosterAsync(holder, url);
+        _ = LoadPosterAsync(target, url);
     }
 
-    private async Task LoadPosterAsync(Border holder, string url)
+    private async Task LoadPosterAsync(Image target, string url)
     {
         try
         {
@@ -760,7 +814,7 @@ public sealed class BrowseScreenView : UserControl
             // visited pages of eighty-odd cards is where most of it can come from.
             var bitmap = new BitmapImage
             {
-                DecodePixelWidth = Math.Max(1, (int)Math.Round(holder.ActualWidth > 0 ? holder.ActualWidth : Look.CardWidth)),
+                DecodePixelWidth = Math.Max(1, (int)Math.Round(target.ActualWidth > 0 ? target.ActualWidth : Look.CardWidth)),
             };
             // The decode is the half of the picture cost that happens on this thread, and until it was measured the
             // only number anyone had was "six seconds instead of seventeen" with no idea which stage it came from.
@@ -771,7 +825,7 @@ public sealed class BrowseScreenView : UserControl
             _bitmapMs += bitmapClock.ElapsedMilliseconds;
             _bitmaps++;
             MarkFirstPicture();
-            holder.Child = new Image { Source = bitmap, Stretch = Stretch.UniformToFill };
+            target.Source = bitmap;
         }
         catch (Exception ex)
         {

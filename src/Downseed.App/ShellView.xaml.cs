@@ -8196,6 +8196,7 @@ public sealed partial class ShellView : UserControl
                      .Append(" page=").Append(_currentPage)
                      .Append(" dest=").Append(_dest)
                      .Append(" current=").Append(CurrentNavItem())
+                     .Append(' ').Append(ScreenFor(stop.Name).View.CardProbeLine())
                      .Append(Environment.NewLine);
             }
             File.WriteAllText(Path.Combine(dir, "nav-walk.txt"), notes.ToString());
