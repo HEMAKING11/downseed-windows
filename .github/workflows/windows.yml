@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'empty for the full build; engine-tests, soak, live, mem, shots, perf, perf-rows, package, announce'
+        description: 'empty for the full build; reach, engine-tests, soak, live, mem, shots, perf, perf-rows, package, announce'
         default: ''
       size:
         description: 'window size for a capture run, WxH - 1024x768 photographs the narrow layout'
@@ -1067,6 +1067,67 @@ jobs:
           Get-ChildItem $design -Filter *.log -ErrorAction SilentlyContinue | ForEach-Object {
             Write-Host ("--- app log " + $_.Name + " ---"); Get-Content $_.FullName -Tail 30
           }
+
+  site-reach:
+    # Main's instruction 2026-12-20: before any job tries to download from the real site, one step says whether this
+    # runner can reach it at all. It is a measurement, not a gate: a 403, a timeout or a block page is an answer about
+    # the runner, and failing the run for it would only hide the answer. Nothing here is retried and nothing is routed
+    # around: if the runner cannot see the site, that is the fact to report.
+    if: ${{ inputs.mode == 'reach' }}
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - name: Can this runner reach the site
+        shell: pwsh
+        run: |
+          $site = 'https://m.myseed.tv/'
+          $rows = @()
+          function Row($what, $value) { $script:rows += "| $what | $value |"; Write-Host ("{0}: {1}" -f $what, $value) }
+
+          # The address the outside world sees, so a refusal can be reported with the address it was refused from.
+          try {
+            $ip = (Invoke-RestMethod -Uri 'https://api.ipify.org?format=json' -TimeoutSec 20).ip
+            Row 'external ip' $ip
+          } catch {
+            Row 'external ip' ("could not be read: " + $_.Exception.Message)
+          }
+
+          try {
+            $dns = [System.Net.Dns]::GetHostAddresses('m.myseed.tv') | ForEach-Object { $_.IPAddressToString }
+            Row 'dns' ($dns -join ', ')
+          } catch {
+            Row 'dns' ("did not resolve: " + $_.Exception.Message)
+          }
+
+          foreach ($method in @('HEAD', 'GET')) {
+            $clock = [Diagnostics.Stopwatch]::StartNew()
+            try {
+              $resp = Invoke-WebRequest -Uri $site -Method $method -TimeoutSec 30 -MaximumRedirection 5 `
+                -UseBasicParsing -SkipHttpErrorCheck -Headers @{ 'User-Agent' = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Downseed/0.2.0' }
+              $clock.Stop()
+              $ms = [math]::Round($clock.Elapsed.TotalMilliseconds)
+              $len = 0
+              if ($resp.Content) { $len = $resp.Content.Length }
+              Row ("{0} status" -f $method) ("{0} after {1} ms, {2} bytes, {3}" -f [int]$resp.StatusCode, $ms, $len, $resp.Headers['Content-Type'])
+              $server = $resp.Headers['Server']; if ($server) { Row ("{0} server" -f $method) $server }
+              $ray = $resp.Headers['CF-RAY']; if ($ray) { Row ("{0} cloudflare ray" -f $method) $ray }
+              if ($method -eq 'GET' -and $resp.Content) {
+                $head = ($resp.Content -replace '\s+', ' ')
+                if ($head.Length -gt 240) { $head = $head.Substring(0, 240) }
+                Row 'first 240 characters' $head
+                $blocked = @('Just a moment', 'cf-browser-verification', 'Attention Required', 'Access denied', 'captcha', 'Forbidden')
+                $hit = $blocked | Where-Object { $resp.Content -match [regex]::Escape($_) }
+                $looks = 'no'
+                if ($hit) { $looks = $hit -join ', ' }
+                Row 'looks like a block page' $looks
+              }
+            } catch {
+              $clock.Stop()
+              Row ("{0} request" -f $method) ("failed after {0} ms: {1}" -f [math]::Round($clock.Elapsed.TotalMilliseconds), $_.Exception.Message)
+            }
+          }
+
+          @('| what | value |', '| --- | --- |') + $rows | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
 
   package:
     # A build to try and nothing else: no live site, no screens, no registry, no release. The zip is what a person
