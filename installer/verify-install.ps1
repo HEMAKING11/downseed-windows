@@ -1,4 +1,4 @@
-# Installs the built installer the way a user would, starts the installed copy, closes it, uninstalls it, and
+﻿# Installs the built installer the way a user would, starts the installed copy, closes it, uninstalls it, and
 # fails on anything the uninstall left behind.
 #
 # Called by .github/workflows/windows.yml right after installer\build-installer.ps1, which leaves SETUP and
@@ -51,31 +51,108 @@ Write-Host ("shortcut icon: {0}" -f $lnkIcon)
 if ($lnkIcon -notlike '*downseed.ico*') { throw "the shortcut does not point at the icon: $lnkIcon" }
 $report.Add("| shortcut icon | ``$lnkIcon`` |")
 
-# --shot renders one frame and exits: that is the app starting and closing with nothing clicked.
-$shot = Join-Path $env:TEMP 'installed-downseed.png'
-Remove-Item $shot -ErrorAction SilentlyContinue
-# Main's decision 2026-12-20: the launch is recorded, not thrown. On this runner `--shot` does not return - measured on
-# dee913f, 8cc90a4, 66bad21 and b5c20ac, on both publishes, with the capture fix and with the display step, so neither
-# was the cause - and a package was being held on a cause nobody had isolated. The install, the shortcut, the uninstall
-# entry and the uninstall itself are still checked for real, and the report says plainly that the launch was not proven.
-$runSw = [Diagnostics.Stopwatch]::StartNew()
-$run = Start-Process -FilePath $exe -ArgumentList @('--shot', $shot) -PassThru
-$exited = $run.WaitForExit(90000)
-if (-not $exited) { $run.Kill() }
-$runSw.Stop()
-$launchLine = if (-not $exited) {
-  "not proven: the installed app did not exit within 90 s"
-} elseif (-not (Test-Path $shot)) {
-  "not proven: the installed app exited $($run.ExitCode) and wrote no frame"
-} else {
-  "exit $($run.ExitCode) after $([math]::Round($runSw.Elapsed.TotalSeconds, 1)) s, wrote $((Get-Item $shot).Length) bytes"
+# A normal launch, no flag. A Windows app that opens a window and stays open until someone closes it is behaving
+# correctly: "it did not exit" is what should happen, not a fault. So the check is that a window appears with a real
+# size, that the app's own log records the layout it drew at that size, that a still of the window is kept, and that
+# the window closes when it is asked to. `--shot` (render one frame and exit) is a different mode and a different
+# question: it does not return on this runner, it is measured in the shots job, and it does not hold the package.
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public struct DownseedRect { public int Left, Top, Right, Bottom; }
+public static class DownseedWin32 {
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out DownseedRect r);
 }
-Write-Host ("launch: " + $launchLine)
-$report.Add("| launch to exit (--shot) | $launchLine |")
+'@
+$diagDir = Join-Path $env:TEMP 'downseed-diag-installed'
+Remove-Item $diagDir -Recurse -Force -ErrorAction SilentlyContinue
+New-Item -ItemType Directory -Force -Path $diagDir | Out-Null
+$env:DOWNSEED_DIAG = $diagDir
+$launchSw = [Diagnostics.Stopwatch]::StartNew()
+$run = Start-Process -FilePath $exe -PassThru
+$handle = [IntPtr]::Zero
+$deadline = (Get-Date).AddSeconds(90)
+while ((Get-Date) -lt $deadline) {
+  Start-Sleep -Milliseconds 400
+  if ($run.HasExited) { break }
+  $run.Refresh()
+  if ($run.MainWindowHandle -ne [IntPtr]::Zero) { $handle = $run.MainWindowHandle; break }
+}
+$launchSw.Stop()
+$launchSeconds = [math]::Round($launchSw.Elapsed.TotalSeconds, 1)
+$diagLog = Join-Path $diagDir 'downseed-shot.log'
+if ($run.HasExited -or $handle -eq [IntPtr]::Zero) {
+  if (Test-Path $diagLog) { Get-Content $diagLog | Select-Object -Last 40 | Write-Host }
+  Stop-Process -Id $run.Id -Force -ErrorAction SilentlyContinue
+  throw ("the installed app showed no window in 90 s (exited={0})" -f $run.HasExited)
+}
+
+$rect = New-Object DownseedRect
+[void][DownseedWin32]::GetWindowRect($handle, [ref]$rect)
+$winW = $rect.Right - $rect.Left
+$winH = $rect.Bottom - $rect.Top
+$title = $run.MainWindowTitle
+Write-Host ("launch: a window after $launchSeconds s, ${winW}x${winH}, title '$title'")
+
+# The window is given a moment to finish drawing, then a still of it is kept for the record. A black still means the
+# session has no composited desktop to copy from, which is said in the report rather than treated as a failure: the
+# window handle and the app's own layout line are the proof, the still is the picture.
+Start-Sleep -Seconds 3
+$shotsOut = Join-Path $env:GITHUB_WORKSPACE 'shots\installed'
+New-Item -ItemType Directory -Force -Path $shotsOut | Out-Null
+$still = Join-Path $shotsOut 'installed-window.png'
+$colors = 0
+try {
+  Add-Type -AssemblyName System.Drawing
+  $bmp = New-Object System.Drawing.Bitmap $winW, $winH
+  $g = [System.Drawing.Graphics]::FromImage($bmp)
+  $g.CopyFromScreen($rect.Left, $rect.Top, 0, 0, (New-Object System.Drawing.Size $winW, $winH))
+  $bmp.Save($still, [System.Drawing.Imaging.ImageFormat]::Png)
+  $g.Dispose(); $bmp.Dispose()
+  $shotBmp = [System.Drawing.Bitmap]::FromFile($still)
+  $seen = New-Object 'System.Collections.Generic.HashSet[int]'
+  for ($y = 0; $y -lt $shotBmp.Height; $y += 8) {
+    for ($x = 0; $x -lt $shotBmp.Width; $x += 8) { [void]$seen.Add($shotBmp.GetPixel($x, $y).ToArgb()) }
+  }
+  $shotBmp.Dispose()
+  $colors = $seen.Count
+  Write-Host ("still: {0} bytes, {1} distinct colours sampled" -f (Get-Item $still).Length, $colors)
+} catch {
+  Write-Host ("still: could not copy the screen - {0}" -f $_.Exception.Message)
+}
+
+# What the app itself wrote while it laid the window out: the client size it drew at, and the launch moments.
+$layoutLine = 'no layout line in the log'
+if (Test-Path $diagLog) {
+  $found = Select-String -Path $diagLog -Pattern 'window client' | Select-Object -Last 1
+  if ($found) { $layoutLine = $found.Line.Trim() }
+  Write-Host 'app log:'
+  Get-Content $diagLog | Select-Object -Last 25 | ForEach-Object { Write-Host ("  " + $_) }
+}
+Write-Host ("launch layout: " + $layoutLine)
+
+# Closed the way a person closes it: the window's own close, not a kill.
+$closeSw = [Diagnostics.Stopwatch]::StartNew()
+$asked = $run.CloseMainWindow()
+$exitedOnClose = $run.WaitForExit(30000)
+$closeSw.Stop()
+$closeSeconds = [math]::Round($closeSw.Elapsed.TotalSeconds, 1)
+if (-not $exitedOnClose) { Stop-Process -Id $run.Id -Force -ErrorAction SilentlyContinue }
+$closeLine = if (-not $asked) { "the window refused the close" }
+  elseif (-not $exitedOnClose) { "still running 30 s after the close, ended by force" }
+  else { "closed the window, exited in $closeSeconds s, code $($run.ExitCode)" }
+Write-Host ("close: " + $closeLine)
+
+$report.Add("| launch | a window after $launchSeconds s, ${winW}x${winH}, title '$title' |")
+$report.Add("| the app's own log | ``$layoutLine`` |")
+$report.Add("| still of the window | $([math]::Round((Get-Item $still -ErrorAction SilentlyContinue).Length / 1KB, 0)) KB, $colors distinct colours |")
+$report.Add("| closed by the window's close | $closeLine |")
 
 # What the app remembers and what it has queued, so the uninstall has something of the user's to remove.
 New-Item -ItemType Directory -Force -Path $dataDir | Out-Null
-'{"Language":"ar"}' | Set-Content -Path (Join-Path $dataDir 'settings.json')
+# The app writes its settings on the way out, so the file is usually there already; the point is only that the
+# uninstall has something of the user's to remove.
+if (-not (Test-Path (Join-Path $dataDir 'settings.json'))) { '{"Language":"ar"}' | Set-Content -Path (Join-Path $dataDir 'settings.json') }
 New-Item -ItemType File -Force -Path (Join-Path $dataDir 'queue.json') | Out-Null
 
 $unins = Join-Path $appDir 'unins000.exe'

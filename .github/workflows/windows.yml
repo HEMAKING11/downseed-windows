@@ -1255,6 +1255,14 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
+          # The installed app's own window, copied off the desktop while it was open. The proof of «it opens and
+          # draws» is the window handle and the layout line the app wrote; this is the picture that goes with them.
+          name: downseed-installed-window
+          path: shots/installed
+          if-no-files-found: warn
+
+      - uses: actions/upload-artifact@v4
+        with:
           name: downseed-build
           path: downseed-*-win-x64*.zip
           if-no-files-found: error
