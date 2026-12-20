@@ -50,6 +50,12 @@ public sealed class BrowseScreenView : UserControl
     // looked for a StackPanel and never matched, so this list was empty for every page - FitCards could not size a
     // card, and the fill line could not see one. Both were blind for as long as that check was wrong.
     private readonly List<(Button Box, Border Poster, Image Picture)> _cards = new();
+
+    /// <summary>
+    /// Whether a row draws its filter chips. Off while the site refuses the filter and the cards carry nothing a chip
+    /// could match; see the note where it is read for the evidence and the way back.
+    /// </summary>
+    private const bool ChipsEnabled = false;
 #if DOWNSEED_SHOTS
     /// <summary>
     /// The button of the nth card this view drew, in the order it drew them, so a capture run can press a card the
@@ -403,8 +409,18 @@ public sealed class BrowseScreenView : UserControl
         }
         block.Children.Add(head);
 
-        var chips = Chips(row);
-        if (chips is not null) block.Children.Add(chips);
+        // THE CHIPS ARE OFF THE SCREEN (main's decision, 2026-12-20). Twelve of the thirteen choices on the first row
+        // kept zero cards when they filtered what was already loaded: a card carries a title, a kind, a category, a
+        // genre and a quality, and none of them says «تركي» or «نتفليكس», so a chip could only promise. The site's own
+        // filter is not an alternative: it answers HTTP 200 with {"type":"error","message":"unauthorized request"} even
+        // with the token its own page carries, and the Android app has no feed row filter to copy from. Chips() is kept,
+        // and this is the one line that brings them back: the day the endpoint answers, restore this call, take the
+        // LocalFilter branch out of BrowsePane.ApplyFilterAsync, and the strip returns as the site's own filter.
+        if (ChipsEnabled)
+        {
+            var chips = Chips(row);
+            if (chips is not null) block.Children.Add(chips);
+        }
 
         var track = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Look.CardGap };
         _tracks.Add(track);
