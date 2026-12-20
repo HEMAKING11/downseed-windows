@@ -275,7 +275,10 @@ public sealed class SearchScreenView : UserControl
             Grid.SetRow(card, row);
             // Columns counted from the right, by hand: the grid's own FlowDirection did not mirror the assignment, and
             // the frame still showed the first result on the left under a heading on the right.
-            Grid.SetColumn(card, rtl ? columns - 1 - (index % columns) : index % columns);
+            // The grid carries the view's own flow direction, so its columns are already counted from the right in
+            // Arabic. Mirroring the index here as well mirrored them twice: one result sat at the left edge with the
+            // screen empty to its right, under a heading on the right (main, from the search frame, 2026-12-20).
+            Grid.SetColumn(card, index % columns);
             _cards.Children.Add(card);
             index++;
         }

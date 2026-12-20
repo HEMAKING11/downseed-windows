@@ -118,6 +118,12 @@ public sealed partial class ShellView
                 Note("search: word=clayface results=" + _search.Results.Count + " busy=" + _search.Busy + " found=" + (found ? "yes" : "no"));
                 foreach (var hit in _search.Results.Take(5)) Note("search hit=\"" + hit.Title + "\" quality=" + hit.Quality);
             }
+            // The posters arrive after the results do. The frame is taken once they have had their moment, and the
+            // count of cards that carry a picture is written down beside it: an empty plate in a frame is a fact about
+            // the frame unless the note says the picture never came.
+            await Task.Delay(3000);
+            var images = WalkTree(SearchPage).OfType<Image>().ToList();
+            Note("search: cards with a picture=" + images.Count(i => i.Source is not null) + " of " + images.Count);
             await Frame("sw-03-search-results.png");
 
             // 4. A film page: the films row's first card, pressed, then the qualities the app lists with their sizes.
@@ -134,6 +140,7 @@ public sealed partial class ShellView
             Note("film: card#" + (offset + 1) + " name=\"" + filmName + "\"");
             if (filmButton is not null)
             {
+                var scanClock = System.Diagnostics.Stopwatch.StartNew();
                 var pointer = ClickElement(filmButton, out var at);
                 var appeared = await WaitFor(() => QualityBox.Visibility == Visibility.Visible || _rows.Count > 0, 20);
                 Note("film: press pointer=" + (pointer ? "sent at " + at : "not sent") + " app-answered=" + (appeared ? "yes" : "no"));
@@ -144,6 +151,7 @@ public sealed partial class ShellView
                     await WaitFor(() => QualityBox.Visibility == Visibility.Visible || _rows.Count > 0, 45);
                 }
                 var offered = await WaitFor(() => QualityBox.Visibility == Visibility.Visible || _rows.Any(r => r.Row.BytesDone > 0), 150);
+                Note("film: scan took " + Math.Round(scanClock.Elapsed.TotalSeconds, 1) + " s to answer");
                 Note("film: qualities shown=" + (QualityBox.Visibility == Visibility.Visible ? "yes" : "no")
                     + " count=" + QualityBox.Items.Count + " rows=" + _rows.Count);
                 for (var i = 0; i < QualityBox.Items.Count; i++)
