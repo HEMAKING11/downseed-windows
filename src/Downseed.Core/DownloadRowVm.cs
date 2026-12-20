@@ -73,6 +73,11 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         _row = row;
         _shellNoteKey = "";
         _resolving = "";
+        // The row the press made stops being the window's own here. The flag was never cleared, so every row that
+        // started as a press - which is every row a person makes - reported «pending» for its whole life: its primary
+        // action stayed «cancel», and a running download had no pause button at all, only the cancel (the window's own
+        // walk from the installed copy, 2026-12-20, drew exactly that and found no button to press).
+        _isPending = false;
         _retryAnchor = row.RetryInSeconds is null ? null : DateTimeOffset.UtcNow;
         RaiseAll();
     }

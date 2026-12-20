@@ -678,6 +678,8 @@ public class RowThreeStatesTests
             Id = "pending-1", Title = "t", Quality = "", State = DownloadState.Queued, SizeKnown = false, StatusKey = "queued",
         }, text);
         vm.SetShellNote("quality.gone");
+        // The press marks the row as the window's own, which is the state the engine row takes over from.
+        vm.MarkPending();
         var before = vm;
 
         // The engine row arrives and takes it over: the same object, the same place, and the engine's identity now.
@@ -692,6 +694,12 @@ public class RowThreeStatesTests
         Assert.Equal(DownloadState.Running, vm.Row.State);
         // The note from the waiting state does not outlive it.
         Assert.False(vm.HasReason);
+        // Neither does the waiting itself. A row that kept reporting «pending» kept offering only «cancel», so a
+        // running download had no pause button: the frame from the window's walk (2026-12-20) drew one X and nothing
+        // else, and the walk found no pause to press on a 571 MB download.
+        Assert.False(vm.IsResolving);
+        Assert.Equal("pause", vm.PrimaryAction);
+        Assert.Equal(text["row.pause"], vm.PrimaryActionName);
     }
 
     [Fact]
