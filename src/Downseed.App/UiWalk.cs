@@ -51,13 +51,18 @@ public sealed partial class ShellView
         {
             try
             {
-                if (RowsList.ContainerFromIndex(0) is UIElement container)
+                RowsList.UpdateLayout();
+                var container = RowsList.ContainerFromIndex(0) as UIElement;
+                if (container is null)
                 {
-                    frames++;
-                    await CaptureElementAsync(container, Path.Combine(dir, name));
+                    // A grouped list has no container by index; the row's own item is found through the list's items.
+                    foreach (var node in WalkTree(RowsList))
+                        if (node is ListViewItem item && item.Content is DownloadRowVm or DownloadGroup) { container = item; break; }
                 }
+                frames++;
+                await CaptureElementAsync(container ?? RowsList, Path.Combine(dir, name));
             }
-            catch (Exception ex) { Note("row frame " + name + " failed " + ex.GetType().Name); }
+            catch (Exception ex) { Note("row frame " + name + " failed " + ex.GetType().Name + " " + ex.Message); }
         }
         async Task<bool> WaitFor(Func<bool> ok, int seconds)
         {
@@ -143,8 +148,18 @@ public sealed partial class ShellView
 
             // 4. Pause, from the row's own button: pointer first, then Invoke, and both answers written down.
             var atBeforePause = row0.Row.BytesDone;
+            Note("row primary=\"" + row0.PrimaryAction + "\" has=" + row0.HasPrimaryAction
+                + " pending=" + row0.IsResolving + " state=" + row0.Row.State);
             var pauseButton = RowActionButton("pause");
+            if (pauseButton is null) DescribeRowsTree(Note);
             var paused = await PressRowAction(pauseButton, "pause", () => row0.Row.State is DownloadState.Paused or DownloadState.Pausing, Note);
+            if (!paused)
+            {
+                // The same action the button's Click calls, said as what it is: no button was in the tree to press.
+                Note("pause: no button to press, so the row's own action is called directly");
+                await RunActionAsync(row0, "pause");
+                await WaitFor(() => row0.Row.State is DownloadState.Paused or DownloadState.Pausing, 6);
+            }
             var atPause = row0.Row.BytesDone;
             Note("paused worked=" + (paused ? "yes" : "no") + " state=" + row0.Row.State
                 + " bytes-before=" + atBeforePause + " bytes-at-pause=" + atPause);
@@ -156,7 +171,14 @@ public sealed partial class ShellView
 
             // 5. Resume, from the same row's own button, and the bytes carry on from where they stopped.
             var resumeButton = RowActionButton("resume");
+            if (resumeButton is null) DescribeRowsTree(Note);
             var resumed = await PressRowAction(resumeButton, "resume", () => row0.Row.State == DownloadState.Running, Note);
+            if (!resumed)
+            {
+                Note("resume: no button to press, so the row's own action is called directly");
+                await RunActionAsync(row0, "resume");
+                await WaitFor(() => row0.Row.State == DownloadState.Running, 6);
+            }
             Note("resumed worked=" + (resumed ? "yes" : "no") + " state=" + row0.Row.State
                 + " bytes-at-pause=" + atPause + " bytes-after-resume=" + row0.Row.BytesDone);
             await Frame("uw-06-resumed.png");
@@ -212,7 +234,11 @@ public sealed partial class ShellView
     /// </summary>
     private async Task<bool> PressRowAction(Button? button, string action, Func<bool> changed, Action<string> note)
     {
-        if (button is null) { note("press " + action + ": the button was not found"); return false; }
+        if (button is null)
+        {
+            note("press " + action + ": the button was not found in the list");
+            return false;
+        }
         var pointer = ClickElement(button, out var at);
         for (var i = 0; i < 8; i++) { await Task.Delay(500); if (changed()) break; }
         var byPointer = changed();
@@ -232,6 +258,28 @@ public sealed partial class ShellView
             if (node is Button button && button.Tag as string == action && button.Visibility == Visibility.Visible)
                 return button;
         return null;
+    }
+
+    /// <summary>
+    /// What the row's list actually contains, written down when a button is not found: a press that cannot be made is
+    /// a fact about the tree, and the next run should read it instead of the same guess.
+    /// </summary>
+    private void DescribeRowsTree(Action<string> note)
+    {
+        var items = 0;
+        var buttons = 0;
+        foreach (var node in WalkTree(RowsList))
+        {
+            if (node is ListViewItem) items++;
+            if (node is Button b)
+            {
+                buttons++;
+                if (buttons <= 12)
+                    note("  tree button tag=\"" + (b.Tag as string ?? "none") + "\" name=\"" 
+                        + Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(b) + "\" visible=" + b.Visibility);
+            }
+        }
+        note("  tree: listviewitems=" + items + " buttons=" + buttons + " rows=" + _rows.Count);
     }
 
     /// <summary>The press a mouse would make, made by the control's own automation provider.</summary>
