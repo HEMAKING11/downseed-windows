@@ -3754,6 +3754,23 @@ public sealed class DownloadManager : IDownloadEngine
         // are, the row keeps its progress, and the way forward is the person's press.
         if (e is BadCopyException bad)
         {
+            // Nothing came down, so there is no copy to check and nothing kept: the first answer was not a file, which
+            // is the same evidence as any other attempt that produced no byte. It gets the same three attempts and the
+            // sentence that names the cause, and only a row with bytes on the disk reaches the bad-copy ending below
+            // (main, 2026-12-20). Without this the row skipped the three attempts entirely and told the person about a
+            // file that was never written.
+            if (job.BytesDone == 0)
+            {
+                job.ZeroByteAttempts++;
+                Diag(job, "no-byte", "the first answer was not a file (code=" + bad.Code + "), attempt " + job.ZeroByteAttempts);
+                if (job.ZeroByteAttempts >= 3)
+                {
+                    StopNoBytes(job, bad.Why, bad.Code);
+                    return;
+                }
+                CountFailedAttempt(job, "not-a-file", bad.Why, Now());
+                return;
+            }
             job.GateFails++;
             // A readback that disagrees with what was written is not a copy the site sent wrong: it is the bytes as they
             // landed, and the same press that fixes a bad download cannot fix a disk that writes them back differently.
