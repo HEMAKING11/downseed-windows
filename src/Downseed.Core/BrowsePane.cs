@@ -82,6 +82,14 @@ public sealed class BrowsePane : INotifyPropertyChanged
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
+    /// <summary>
+    /// Where a failure's own cause goes. The pane answers a failed load with a catalogue key - «no connection» among
+    /// them - and that sentence is a claim about the world: it must be possible to check whether a connection really
+    /// failed or something else threw. Main asked for exactly this after a frame showed «مفيش نت» on a row whose
+    /// request had just answered 200 (2026-12-20). The app wires it to its log; nothing else listens.
+    /// </summary>
+    public static Action<string>? Diagnostic;
+
     public async Task LoadAsync(string url)
     {
         var address = (url ?? "").Trim();
@@ -131,9 +139,10 @@ public sealed class BrowsePane : INotifyPropertyChanged
             if (gen != _generation) return;
             Fail(ex.Kind == SiteFailureKind.Refused ? SearchPhase.Refused : SearchPhase.Failed, SiteReason.For(ex.Kind), append: false);
         }
-        catch (Exception)
+        catch (Exception ex)
         {
             if (gen != _generation) return;
+            Diagnostic?.Invoke("browse: failed loading a row's list " + ex.GetType().Name + ": " + ex.Message);
             Fail(SearchPhase.Failed, SiteReason.Network, append: false);
         }
         finally
@@ -169,9 +178,10 @@ public sealed class BrowsePane : INotifyPropertyChanged
             if (gen != _generation) return;
             ReasonCode = SiteReason.For(ex.Kind);
         }
-        catch (Exception)
+        catch (Exception ex)
         {
             if (gen != _generation) return;
+            Diagnostic?.Invoke("browse: failed loading " + ex.GetType().Name + ": " + ex.Message);
             ReasonCode = SiteReason.Network;
         }
         finally

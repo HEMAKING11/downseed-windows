@@ -8,6 +8,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Downseed.Core;
+using Downseed.Site;
 
 namespace Downseed.App;
 
@@ -51,15 +52,46 @@ public sealed partial class ShellView
             Note("home rows=" + pane.Rows.Count + " cards=" + pane.Rows.Sum(r => r.Count));
             await Frame("sw-01-home.png");
 
-            // 2. A chip: the row's own filter, pressed. The helper keeps the pair of frames only when the cards really
-            //    change, and it writes what it saw into the same folder.
-            var before = pane.Rows.Sum(r => r.Count);
-            var rowWithChoices = pane.Rows.FirstOrDefault(r => r.Choices.Count > 1);
-            Note("chips: row=\"" + (rowWithChoices?.Title ?? "none") + "\" choices=" + (rowWithChoices?.Choices.Count ?? 0) + " cards-before=" + before);
-            await ChipPressAsync(pane, view, dir);
-            await Task.Delay(1500);
-            Note("chips: cards-after=" + pane.Rows.Sum(r => r.Count) + " (frames chip-*.png in this folder)");
-            await Frame("sw-02-after-a-chip.png");
+            // 2. A chip: one choice of one row's own filter, pressed. The chip is chosen for a set that cannot be the
+            //    one already on screen - a narrower kind of series - because a press that returns the same 84 cards
+            //    proves nothing about a filter (main, 2026-12-20). The row's first three titles before and after are
+            //    written down, so a change is readable in the notes as well as in the frame.
+            var beforeCards = pane.Rows.Sum(r => r.Count);
+            var beforeFirst = string.Join(" | ", pane.Rows.FirstOrDefault()?.Rows.Take(3).Select(c => c.Title) ?? Enumerable.Empty<string>());
+            var chipRow = pane.Rows.FirstOrDefault(r => r.Choices.Count > 1 && r.Choices.Any(c => !c.Selected));
+            FeedFilterItem? chip = null;
+            if (chipRow is not null)
+                chip = chipRow.Choices.FirstOrDefault(c => !c.Selected && (c.Label.Contains("تركي") || c.Label.Contains("هندي")))
+                       ?? chipRow.Choices.FirstOrDefault(c => !c.Selected);
+            Note("chip: row=\"" + (chipRow?.Title ?? "none") + "\" choices=" + (chipRow?.Choices.Count ?? 0)
+                + " label=\"" + (chip?.Label ?? "none") + "\" cards-before=" + beforeCards);
+            Note("chip: first-before=\"" + beforeFirst + "\"");
+            if (chipRow is not null && chip is not null)
+            {
+                var chipName = chip.Label + " · " + chipRow.Title;
+                var chipButton = FindByAutomationName(view, chipName);
+                if (chipButton is null) Note("chip: no button named \"" + chipName + "\" in the row's chips");
+                else
+                {
+                    var changed = () => pane.Rows.Sum(r => r.Count) != beforeCards
+                        || !string.Equals(string.Join(" | ", pane.Rows.FirstOrDefault()?.Rows.Take(3).Select(c => c.Title) ?? Enumerable.Empty<string>()), beforeFirst, StringComparison.Ordinal);
+                    var pointer = ClickElement(chipButton, out var at);
+                    var byPointer = await WaitFor(changed, 12);
+                    Note("chip: pointer=" + (pointer ? "sent at " + at : "not sent") + " worked=" + (byPointer ? "yes" : "no"));
+                    if (!byPointer)
+                    {
+                        var invoked = Invoke(chipButton);
+                        Note("chip: invoke=" + (invoked ? "sent" : "not sent"));
+                        await WaitFor(changed, 40);
+                    }
+                    await Task.Delay(1500);
+                    var afterCards = pane.Rows.Sum(r => r.Count);
+                    Note("chip: cards-after=" + afterCards + " changed=" + (afterCards != beforeCards ? "count" : "not-by-count")
+                        + " paneReason=" + (pane.ReasonCode.Length > 0 ? pane.ReasonCode : "none"));
+                    Note("chip: first-after=\"" + string.Join(" | ", pane.Rows.FirstOrDefault()?.Rows.Take(3).Select(c => c.Title) ?? Enumerable.Empty<string>()) + "\"");
+                    await Frame("sw-02-after-a-chip.png");
+                }
+            }
 
             // 3. Search, from the field: the word is typed into the box and Enter is a real key press.
             ShowBrowse("home");
@@ -134,6 +166,14 @@ public sealed partial class ShellView
 
         await Task.Delay(400);
         Application.Current.Exit();
+    }
+
+    /// <summary>The first control under a root whose automation name is exactly this.</summary>
+    private static Button? FindByAutomationName(DependencyObject root, string name)
+    {
+        foreach (var node in WalkTree(root))
+            if (node is Button button && AutomationProperties.GetName(button) == name) return button;
+        return null;
     }
 
     /// <summary>The words an item of the quality list is drawn with, read off the element the app built.</summary>
