@@ -443,6 +443,10 @@ public sealed partial class Text
         "scan.refused.body" => "الموقع رفض فتح الصفحة. يمكن الرابط قديم، أو الصفحة محتاجة تسجيل دخول، أو محجوبة من مكانك. جرّب تفتحها من المتصفح الأول.",
         "scan.listing.title" => "الرابط ده وصّل لقايمة عناوين",
         "scan.listing.body" => "الصفحة اللي وصلها الرابط فيها قايمة أفلام ومسلسلات، مش صفحة فيلم واحد. افتح الفيلم اللي عايزه من القايمة وانسخ رابطه.",
+        // Main's own sentence, 2026-12-20, for a scan that runs out of its fifteen seconds: the row
+        // must stop saying «بيفحص الرابط…» and say this, with the catalogue's own retry press under it.
+        "scan.slow.title" => "مقدرتش ألاقي رابط شغال",
+        "scan.slow.body" => "وقفت المحاولة بعد 15 ثانية.",
         "scan.unknown.title" => "معرفتش أقرأ الصفحة",
         "scan.unknown.body" => "حصلت مشكلة وأنا بقرا الصفحة. جرّب تاني بعد شوية.",
         "row.pause" => "وقّف",
