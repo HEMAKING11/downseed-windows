@@ -68,10 +68,16 @@ public sealed partial class ShellView
             SearchBox.Text = "clayface";
             await Task.Delay(300);
             Native.SendEnter();
-            var found = await WaitFor(() => _search.Results.Count > 0 || !_search.Busy, 45);
+            // The search pane is built the first time a search runs, so it is null until the Enter above has done its
+            // work - reading it before that threw the NullReferenceException this walk ended on in its first run.
+            var found = await WaitFor(() => _search is not null && (_search.Results.Count > 0 || !_search.Busy), 45);
             await Task.Delay(1200);
-            Note("search: word=clayface results=" + _search.Results.Count + " busy=" + _search.Busy + " found=" + (found ? "yes" : "no"));
-            foreach (var hit in _search.Results.Take(5)) Note("search hit=\"" + hit.Title + "\" quality=" + hit.Quality);
+            if (_search is null) Note("search: the search pane was never built; found=" + (found ? "yes" : "no"));
+            else
+            {
+                Note("search: word=clayface results=" + _search.Results.Count + " busy=" + _search.Busy + " found=" + (found ? "yes" : "no"));
+                foreach (var hit in _search.Results.Take(5)) Note("search hit=\"" + hit.Title + "\" quality=" + hit.Quality);
+            }
             await Frame("sw-03-search-results.png");
 
             // 4. A film page: the films row's first card, pressed, then the qualities the app lists with their sizes.
