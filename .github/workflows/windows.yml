@@ -1103,6 +1103,879 @@ jobs:
           $site = 'https://m.myseed.tv/'
           $ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
 
+          # A page to try, from the site's own catalogue. The homepage's film links are percent-encoded Arabic slugs -
+          # «%d9%81%d9%8a%d9%84%d9%85-clayface-2026...» is the word «فيلم» and contains no ASCII «film» at all - so a
+          # search for the word found nothing on a page that was full of films. What every page link has in common is
+          # its shape: one path segment ending in a slash, and not one of the site's own sections.
+          $skip = 'category/|movies/|series/|find/|wp-content/|wp-admin/|wp-json/|feed/|page/'
+          $candidates = @()
+          foreach ($listPage in @('https://m.myseed.tv/movies/', 'https://m.myseed.tv/series/')) {
+            try {
+              $front = Invoke-WebRequest -Uri $listPage -UseBasicParsing -TimeoutSec 30 -Headers @{ 'User-Agent' = $ua }
+            } catch {
+              Row ('list ' + $listPage) ("unreadable: " + $_.Exception.Message)
+              continue
+            }
+            $pattern = 'href="(https://m\.myseed\.tv/(?!' + $skip + ')[^"/]+/)"'
+            $hits = [regex]::Matches($front.Content, $pattern) | ForEach-Object { $_.Groups[1].Value }
+            Row ('list ' + $listPage) ("{0}, {1} bytes, {2} page links" -f [int]$front.StatusCode, $front.Content.Length, ($hits | Select-Object -Unique).Count)
+            $candidates += $hits
+          }
+          $candidates = @($candidates | Select-Object -Unique -First 8)
+          if (-not $candidates) { Done 'the catalogue pages carried no page link' }
+          Row 'candidate pages' ($candidates.Count)
+
+          $exe = (Resolve-Path publish\Downseed.exe).Path
+          $saved = Join-Path $env:GITHUB_WORKSPACE 'tests/Downseed.Site.Tests/Fixtures'
+          $p = Start-Process -FilePath $exe -PassThru -ArgumentList @('--shots', $dir, '--lang', 'ar', '--size', '1366x768', '--saved-answers', $saved)
+          if (-not $p.WaitForExit(120000)) { $p.Kill(); Write-Host 'the window did not finish in 120s' }
+          $marker = Join-Path $dir 'reached-onlaunched.txt'
+          $log = Join-Path $dir 'downseed-shot.log'
+          $xamlFailed = $false
+          if (Test-Path $log) {
+            $hit = Select-String -Path $log -Pattern 'XAML FAILED' | Select-Object -First 1
+            if ($hit) { $xamlFailed = $true; Write-Host $hit.Line }
+          }
+          Write-Host ("window: reached-onlaunched={0} xamlFailed={1} frames={2}" -f (Test-Path $marker), $xamlFailed, (Get-ChildItem $dir -Filter *.png).Count)
+          if ($xamlFailed) { throw 'the window failed to load: the XAML compiles and the window does not open' }
+          if (-not (Test-Path $marker)) { throw 'OnLaunched was never reached: the process started and nothing ran' }
+          if ((Get-ChildItem $dir -Filter *.png).Count -lt 1) { throw 'the window opened and drew nothing' }
+
+  # The engine suite, split in two on 16 Dec: one job of 7.9 minutes was the longest thing in a run, and the two
+  # halves are independent - each binds its own loopback ports and spawns its own processes. The split is by class
+  # name, written out here so a class added tomorrow belongs to a shard by its name and never by chance.
+  engine-tests-a:
+    needs: gates
+    # The engine suite on the platform it ships to. It spawns processes and binds loopback, so Windows is where
+    # the answer counts; a local Linux run of the same suite stalls in the later classes.
+    #
+    # It runs on a full build too, and it does not wait on the build job: a film that fails to encode is a missing
+    # picture, and the engine suite is the evidence that a download keeps going. A presentation gate that stops the
+    # evidence from running is the same disease as a gate that cannot fail.
+    if: ${{ inputs.mode == 'engine-tests' || inputs.mode == '' }}
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Cache NuGet
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: The engine suite (shard A of two)
+        shell: pwsh
+        run: |
+          # Detailed output so a failing test carries its own diagnostics into this log: the park line the engine
+          # lane needs ("host asked for Ns; parked until then") only exists inside a test's captured output.
+          dotnet test tests/Downseed.Engine.Tests/Downseed.Engine.Tests.csproj --nologo --logger "console;verbosity=detailed" --filter "Category!=Soak&Category!=Timing&(FullyQualifiedName~ArabicCatalogueTests.|FullyQualifiedName~ArabicTests.|FullyQualifiedName~AutoQualityTests.|FullyQualifiedName~BurstAndReopenTests.|FullyQualifiedName~BusyBreakerTests.|FullyQualifiedName~CancelAtFivePercentTests.|FullyQualifiedName~CancelKeepsTheMapTests.|FullyQualifiedName~CeilingTests.|FullyQualifiedName~ChunkAndPolicyTests.|FullyQualifiedName~CloseAndReopenTests.|FullyQualifiedName~CommitTests.|FullyQualifiedName~CompletedHonestyTests.|FullyQualifiedName~ConnectionCountTests.|FullyQualifiedName~ConnectionsOverrideTests.|FullyQualifiedName~CutAndContinueTests.|FullyQualifiedName~DeadEndTests.|FullyQualifiedName~DiagnosticsTests.|FullyQualifiedName~DiskSafetyTests.|FullyQualifiedName~DropLadderTests.|FullyQualifiedName~DurableRecordTests.|FullyQualifiedName~EngineBehaviourTests.|FullyQualifiedName~FailureMatrixTests.|FullyQualifiedName~FakeFileServer.|FullyQualifiedName~FileNameTests.|FullyQualifiedName~FilmIdentityTests.|FullyQualifiedName~FinishedRowTests.|FullyQualifiedName~FirstBytesTests.|FullyQualifiedName~GluedTextTests.|FullyQualifiedName~HostProfileTests.|FullyQualifiedName~IntegrityTests.|FullyQualifiedName~IntegrityVerdictTests.|FullyQualifiedName~KillAndResumeTests.|FullyQualifiedName~KillPointsTests.|FullyQualifiedName~LadderTests.|FullyQualifiedName~LargeFileTests.|FullyQualifiedName~LastModifiedResumeTests.|FullyQualifiedName~LinkAnswersTests.|FullyQualifiedName~LinkRefreshCountTests.|FullyQualifiedName~LinkRenewalTests.|FullyQualifiedName~LongRunTests.)"
+          if ($LASTEXITCODE -ne 0) { throw "the engine suite failed (exit $LASTEXITCODE)" }
+          # The count is named, not implied: the suite holds 292 tests, this gate runs the stable ones, and the
+          # quarantined ones run in engine-timing and are named there. A green here is not 292/292 and must not read
+          # as if it were.
+          Write-Host 'engine gate: the Timing category is excluded here and runs in engine-timing, named in that job' 
+
+      - name: What the disk-full tests left behind
+        if: always()
+        shell: pwsh
+        run: |
+          # The two disk-full failures listed a folder as not empty. This prints what was in it, by name and size,
+          # so the engine lane gets evidence rather than a hypothesis. Names and sizes only: no file contents.
+          $roots = @($env:TEMP) + @("$env:LOCALAPPDATA\Temp")
+          foreach ($root in $roots) {
+            if (-not (Test-Path $root)) { continue }
+            Get-ChildItem $root -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -like 'down*' } | ForEach-Object {
+              Write-Host ("dir: {0} entries {1}" -f $_.Name, (Get-ChildItem $_.FullName -Recurse -ErrorAction SilentlyContinue).Count)
+              Get-ChildItem $_.FullName -Recurse -ErrorAction SilentlyContinue | ForEach-Object {
+                Write-Host ("  {0} {1} bytes" -f $_.Name, $(if ($_.PSIsContainer) { 'dir' } else { $_.Length }))
+              }
+            }
+          }
+
+  engine-tests-b:
+    needs: gates
+    # The engine suite on the platform it ships to. It spawns processes and binds loopback, so Windows is where
+    # the answer counts; a local Linux run of the same suite stalls in the later classes.
+    #
+    # It runs on a full build too, and it does not wait on the build job: a film that fails to encode is a missing
+    # picture, and the engine suite is the evidence that a download keeps going. A presentation gate that stops the
+    # evidence from running is the same disease as a gate that cannot fail.
+    if: ${{ inputs.mode == 'engine-tests' || inputs.mode == '' }}
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Cache NuGet
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: The engine suite (shard B of two)
+        shell: pwsh
+        run: |
+          # Detailed output so a failing test carries its own diagnostics into this log: the park line the engine
+          # lane needs ("host asked for Ns; parked until then") only exists inside a test's captured output.
+          dotnet test tests/Downseed.Engine.Tests/Downseed.Engine.Tests.csproj --nologo --logger "console;verbosity=detailed" --filter "Category!=Soak&Category!=Timing&(FullyQualifiedName~ManualGateRowTests.|FullyQualifiedName~MemoryProfileTests.|FullyQualifiedName~MenuActionTests.|FullyQualifiedName~MirrorSwitchTests.|FullyQualifiedName~NoPageRowTests.|FullyQualifiedName~NoteValuesTests.|FullyQualifiedName~PageUnreadableTests.|FullyQualifiedName~ParallelFilesTests.|FullyQualifiedName~PartFileTests.|FullyQualifiedName~PauseStopPathTests.|FullyQualifiedName~PoolFreshConnectionTests.|FullyQualifiedName~PressRaceTests.|FullyQualifiedName~QueueRecoveryTests.|FullyQualifiedName~ProgressTests.|FullyQualifiedName~QualityAnswerEndingTests.|FullyQualifiedName~QueueFileTests.|FullyQualifiedName~RangeIgnoredTests.|FullyQualifiedName~RangeStreamingServer.|FullyQualifiedName~RecordSizeTests.|FullyQualifiedName~RecordedBytesTests.|FullyQualifiedName~RedactionTests.|FullyQualifiedName~RefusalEndingTests.|FullyQualifiedName~RestartAndBulkTests.|FullyQualifiedName~ResumePlanTests.|FullyQualifiedName~ResumeProofTests.|FullyQualifiedName~RowNeverWalksBackwardsTests.|FullyQualifiedName~SavedNameTests.|FullyQualifiedName~ScriptedResolver.|FullyQualifiedName~SeasonPersistenceTests.|FullyQualifiedName~SerialTimingCollection.|FullyQualifiedName~SettingsTests.|FullyQualifiedName~ShorterPressTests.|FullyQualifiedName~SingleModeHonestyTests.|FullyQualifiedName~SpaceEdgeTests.|FullyQualifiedName~SpeedDisplayTests.|FullyQualifiedName~ThroughputTests.|FullyQualifiedName~UndoClearTests.|FullyQualifiedName~UserFacingTextTests.|FullyQualifiedName~WindowsPathTests.)"
+          if ($LASTEXITCODE -ne 0) { throw "the engine suite failed (exit $LASTEXITCODE)" }
+          # The count is named, not implied: the suite holds 292 tests, this gate runs the stable ones, and the
+          # quarantined ones run in engine-timing and are named there. A green here is not 292/292 and must not read
+          # as if it were.
+          Write-Host 'engine gate: the Timing category is excluded here and runs in engine-timing, named in that job' 
+
+      - name: What the disk-full tests left behind
+        if: always()
+        shell: pwsh
+        run: |
+          # The two disk-full failures listed a folder as not empty. This prints what was in it, by name and size,
+          # so the engine lane gets evidence rather than a hypothesis. Names and sizes only: no file contents.
+          $roots = @($env:TEMP) + @("$env:LOCALAPPDATA\Temp")
+          foreach ($root in $roots) {
+            if (-not (Test-Path $root)) { continue }
+            Get-ChildItem $root -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -like 'down*' } | ForEach-Object {
+              Write-Host ("dir: {0} entries {1}" -f $_.Name, (Get-ChildItem $_.FullName -Recurse -ErrorAction SilentlyContinue).Count)
+              Get-ChildItem $_.FullName -Recurse -ErrorAction SilentlyContinue | ForEach-Object {
+                Write-Host ("  {0} {1} bytes" -f $_.Name, $(if ($_.PSIsContainer) { 'dir' } else { $_.Length }))
+              }
+            }
+          }
+
+  engine-timing:
+    # The tests that assert a wall-clock window while the work runs on a warped clock. On a shared runner they go red
+    # about once a dispatch, a different one each time: three runs of one head failed DiskSafety, then DropLadder,
+    # then LongRun and KillPoints. They still run, they are named here, and this job is allowed to be red - which is
+    # not the same as deleting them. A test that stops running anywhere is the failure this project already paid for
+    # once, when engine-tests was conditioned on a mode and every "all green" was a green over an empty room.
+    needs: gates
+    if: ${{ inputs.mode == '' || inputs.mode == 'engine-tests' }}
+    continue-on-error: true
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: The timing-sensitive tests, named
+        shell: pwsh
+        run: |
+          $out = dotnet test tests/Downseed.Engine.Tests/Downseed.Engine.Tests.csproj --nologo --logger "console;verbosity=normal" --filter "Category=Timing" 2>&1 | Tee-Object -Variable lines
+          $out | ForEach-Object { Write-Host $_ }
+          $named = $lines | Select-String -Pattern '^\s+(Passed|Failed)\s+(?<name>Downseed\.Engine\.Tests\.\S+)'
+          {
+            echo "## Quarantined timing tests"
+            echo ""
+            echo "These run here and only here. The engine gate excludes them by category and counts them separately."
+            echo ""
+            foreach ($m in $named) { echo "- $($m.Matches[0].Groups['name'].Value)" }
+          } >> $env:GITHUB_STEP_SUMMARY
+
+  soak-tests:
+    # The long run, on its own line and its own dispatch: an hour of engine time for the download that must keep going
+    # and land byte for byte. The gate keeps a five-minute version of the same property, so a leak or a stop is caught
+    # on every dispatch; this one is for the question the short one cannot answer, which is whether an hour changes
+    # anything. Nobody waits on it to merge.
+    needs: gates
+    if: ${{ inputs.mode == 'soak' || github.event_name == 'schedule' }}
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: The soak
+        shell: pwsh
+        run: |
+          $out = dotnet test tests/Downseed.Engine.Tests/Downseed.Engine.Tests.csproj --nologo --logger "console;verbosity=detailed" --filter "Category=Soak" 2>&1 | Tee-Object -Variable lines
+          $out | ForEach-Object { Write-Host $_ }
+          if ($LASTEXITCODE -ne 0) {
+            # The schedule runs on the default branch, which can be a branch where the soak does not exist yet. That is
+            # not a failure and it is not a pass: it says so, out loud, in this log.
+            if (($lines -join "`n") -match 'No test matches the given testcase filter') {
+              Write-Host 'no soak tests on this branch - nothing ran'
+              exit 0
+            }
+            throw "the soak failed (exit $LASTEXITCODE)"
+          }
+
+  challenge:
+    # One experiment and nothing around it: does the site's managed challenge hand out a cookie a plain HttpClient on
+    # this machine can use? It runs against the real site - no hosts redirect, no saved answers - and it writes numbers
+    # only: whether the cookie arrived and its length, the status, the body size. Never the cookie's value, never a
+    # body, never an address.
+    if: ${{ inputs.mode == 'challenge' }}
+    runs-on: windows-latest
+    timeout-minutes: 20
+    needs: gates
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Cache NuGet
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Publish app
+        run: dotnet publish src/Downseed.App/Downseed.App.csproj -c Release -r win-x64 -p:Platform=x64 -p:ShotsHarness=true -o publish --nologo
+
+      - name: Is the WebView2 runtime on this runner
+        shell: pwsh
+        run: |
+          $roots = @(
+            "${env:ProgramFiles(x86)}\Microsoft\EdgeWebView\Application",
+            "$env:ProgramFiles\Microsoft\EdgeWebView\Application"
+          )
+          $found = $false
+          foreach ($r in $roots) { if (Test-Path $r) { $found = $true; Write-Host ("webview2 runtime: {0}" -f ((Get-ChildItem $r -Directory | Select-Object -Last 1).Name)) } }
+          if (-not $found) { Write-Host 'webview2 runtime: not found in the usual places' }
+
+      - name: The challenge experiment
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:GITHUB_WORKSPACE 'shots\challenge'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $env:DOWNSEED_DIAG = $dir
+          $exe = (Resolve-Path publish\Downseed.exe).Path
+          $p = Start-Process -FilePath $exe -ArgumentList @('--challenge-probe', $dir, '--lang', 'ar') -PassThru
+          if (-not $p.WaitForExit(180000)) { $p.Kill(); Write-Host 'the challenge probe was killed at 180s' }
+          Write-Host ("exit code: {0}" -f $p.ExitCode)
+          $notes = Join-Path $dir 'challenge-notes.txt'
+          if (Test-Path $notes) { Get-Content $notes | Write-Host } else { Write-Host 'challenge: no notes written' }
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: challenge-probe
+          path: |
+            shots/challenge/challenge-notes.txt
+
+  probes:
+    # The three things a screenshot cannot show, in their own job: the shell accepts the tray icon, the app has a
+    # notification identity and a toast it will deliver, and a press on that toast resolves to the file and the folder
+    # it names. They publish the same build the shots job does, which costs a couple of minutes and keeps both jobs
+    # inside a budget that reflects the work each one actually does.
+    if: ${{ inputs.mode == 'shots' }}
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Cache NuGet
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Restore
+        run: dotnet restore src/Downseed.App/Downseed.App.csproj -p:Platform=x64
+
+      - name: Publish app
+        run: dotnet publish src/Downseed.App/Downseed.App.csproj -c Release -r win-x64 -p:Platform=x64 -p:ShotsHarness=true -o publish --nologo
+
+      - name: The tray icon is accepted by the shell
+        # A tray icon is the one thing a screenshot cannot show, so the run says it in words a job can check. It runs
+        # in the shots job because that is the job that publishes and then launches this build.
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:GITHUB_WORKSPACE 'shots\tray'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $env:DOWNSEED_DIAG = $dir
+          $exe = (Resolve-Path publish\Downseed.exe).Path
+          $p = Start-Process -FilePath $exe -ArgumentList @('--tray-probe') -PassThru
+          if (-not $p.WaitForExit(60000)) { $p.Kill(); throw 'the tray probe did not finish' }
+          $log = Join-Path $dir 'downseed-shot.log'
+          if (-not (Test-Path $log)) { throw 'the tray probe wrote no log' }
+          if (-not (Select-String -Path $log -Pattern 'tray probe: added=True' -Quiet)) {
+            Get-Content $log -Tail 20
+            throw 'the shell did not accept the tray icon'
+          }
+          Write-Host 'tray probe: the shell accepted the icon'
+
+      - name: The notification identity and a toast that the shell accepts
+        # An unpackaged app has no AUMID unless the process sets one, and a toast from an app with no identity is
+        # dropped in silence: registration succeeds and nothing appears. So the run proves the identity and the send.
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:GITHUB_WORKSPACE 'shots\notify'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $env:DOWNSEED_DIAG = $dir
+          $exe = (Resolve-Path publish\Downseed.exe).Path
+          $p = Start-Process -FilePath $exe -ArgumentList @('--notify-probe') -PassThru
+          if (-not $p.WaitForExit(60000)) { $p.Kill(); throw 'the notification probe did not finish' }
+          $log = Join-Path $dir 'downseed-shot.log'
+          if (-not (Test-Path $log)) { throw 'the notification probe wrote no log' }
+          Get-Content $log -Tail 20
+          if (-not (Select-String -Path $log -Pattern 'notify: aumid=' -Quiet)) { throw 'no notification identity was set' }
+          if (-not (Select-String -Path $log -Pattern 'notify: registered' -Quiet)) { throw 'registration was refused' }
+          Write-Host 'notify probe: identity set and registered'
+
+      - name: A press on a toast resolves to the file and the folder it names
+        # The OS delivering the toast is proven by the step above; this proves the other half - that the argument string
+        # the toast carries resolves to the right file and the right folder - with the same BuildAction the toast uses.
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:GITHUB_WORKSPACE 'shots\action'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $env:DOWNSEED_DIAG = $dir
+          $exe = (Resolve-Path publish\Downseed.exe).Path
+          $p = Start-Process -FilePath $exe -ArgumentList @('--notify-action-probe') -PassThru
+          if (-not $p.WaitForExit(60000)) { $p.Kill(); throw 'the action probe did not finish' }
+          $log = Join-Path $dir 'downseed-shot.log'
+          if (-not (Test-Path $log)) { throw 'the action probe wrote no log' }
+          Get-Content $log -Tail 5
+          if (-not (Select-String -Path $log -Pattern 'notify action probe: file=True folder=True' -Quiet)) {
+            throw 'a press on the toast does not resolve to the file and the folder'
+          }
+          if ($p.ExitCode -ne 0) { throw "the action probe exited $($p.ExitCode)" }
+
+
+  shots:
+    # The design stills and nothing else: the app renders itself, so this is the page as it is drawn.
+    # `perf` runs this job for two steps only - the scroll timing and the second launch - so a measurement run
+    # costs two minutes instead of six. The film and still steps below are guarded on the mode.
+    if: ${{ inputs.mode == 'shots' || inputs.mode == 'perf' }}
+    runs-on: windows-latest
+    # 25 was the budget before this job carried the tray, notification and action probes as well as every still. The
+    # job was cancelled at exactly 25 minutes twice on 2026-12-16, after the probes had passed and while the stills were
+    # still being drawn - so the budget was the thing that failed, not the app. The probes move to their own job next;
+    # until then this is the honest number.
+    timeout-minutes: 40
+    needs: gates
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Cache NuGet
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Publish app
+        # ShotsHarness=true is what compiles the saved-answer pane in. Without it that file is not part of the app at
+        # all, which is the only way to be sure a release build cannot reach it.
+        run: dotnet publish src/Downseed.App/Downseed.App.csproj -c Release -r win-x64 -p:Platform=x64 -p:ShotsHarness=true -o publish --nologo
+
+      - name: The site's own saved answers, at the site's own addresses
+        if: ${{ inputs.mode != 'perf' }}
+        # The browse and home screens cannot be photographed without a site, and a Windows runner does not get one.
+        # So the harness redirects the host names at the network layer - a hosts entry and a local TLS server - and
+        # the app makes the request it makes in production, to the same address. No line of the app knows this
+        # exists; if one did, the still would stop proving anything about the path. The caption stamped on those
+        # stills afterwards says the page shown is a saved answer, and no report may read it as the site answering
+        # from a Windows runner: those are two different claims and only one of them is tested here.
+        shell: pwsh
+        run: |
+          $openssl = 'C:\Program Files\Git\usr\bin\openssl.exe'
+          & $openssl req -x509 -newkey rsa:2048 -nodes -keyout site-key.pem -out site-cert.pem -days 2 `
+              -subj '/CN=myseed.tv' -addext 'subjectAltName=DNS:myseed.tv,DNS:m.myseed.tv' `
+              -addext 'extendedKeyUsage=serverAuth' -addext 'basicConstraints=critical,CA:FALSE' 2>$null
+          if (-not (Test-Path site-cert.pem)) { throw 'no certificate was made' }
+          # Both stores: the machine one for the service, the user one because the app runs as the runner's user and
+          # a trust the app cannot see is a harness the app cannot reach.
+          Import-Certificate -FilePath site-cert.pem -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
+          Import-Certificate -FilePath site-cert.pem -CertStoreLocation Cert:\CurrentUser\Root | Out-Null
+          $hosts = Join-Path $env:SystemRoot 'System32\drivers\etc\hosts'
+          Add-Content -Path $hosts -Value "127.0.0.1 myseed.tv`r`n127.0.0.1 m.myseed.tv"
+          # -u because a redirected stdout is block-buffered: without it the harness log can end mid-file and a
+          # request the app did make would look like one it never made. That mistake cost a whole night's theory.
+          $server = Start-Process -FilePath python -PassThru -RedirectStandardOutput site-server.log -RedirectStandardError site-server.err `
+              -ArgumentList @('-u','tools/site-server.py','--port','443','--fixtures','tests/Downseed.Site.Tests/Fixtures','--cert','site-cert.pem','--key','site-key.pem')
+          Set-Content -Path site-server.pid -Value $server.Id
+          # The server is watched, not assumed. It is started detached, so its exit code and its stderr are the only
+          # evidence of why it died - and this step threw both away and reported a refused connection, which names the
+          # symptom and not the cause. A run on 62a1db2 failed here in three minutes with nothing else to read.
+          # Paths are redacted from everything printed: this log is public.
+          $probe = $null
+          for ($i = 0; $i -lt 15; $i++) {
+            if ($server.HasExited) {
+              Write-Host ("harness: the server exited before it listened, exit code {0}" -f $server.ExitCode)
+              break
+            }
+            try {
+              $probe = Invoke-WebRequest -Uri 'https://myseed.tv/main/' -UseBasicParsing -TimeoutSec 5
+              break
+            } catch {
+              Start-Sleep -Seconds 2
+            }
+          }
+          if ($null -eq $probe) {
+            foreach ($f in @('site-server.err','site-server.log')) {
+              if (-not (Test-Path $f)) { Write-Host ("harness: no {0}" -f $f); continue }
+              $lines = Get-Content $f -TotalCount 20
+              if ($lines.Count -eq 0) { Write-Host ("harness: {0} is empty" -f $f); continue }
+              $said = ($lines -join ' / ') -replace '[A-Za-z]:\\[^\s"]*', '<path>'
+              Write-Host ("harness: {0}: {1}" -f $f, $said)
+            }
+            throw 'the site server never listened'
+          }
+          Write-Host ("saved answer at the site's own address: {0} bytes" -f $probe.RawContentLength)
+          $row = (Invoke-WebRequest -Uri 'https://myseed.tv/series/' -UseBasicParsing).RawContentLength
+          Write-Host ("second page: {0} bytes" -f $row)
+
+      # A rule, because it cost three runs to learn: a frame is taken at a size that fits the thing being
+      # photographed. Nothing in a still may depend on a scroll position - bringing a row into view was tried three
+      # ways in one night and none of them moved the view, while a taller frame cannot fail that way. The home feed is
+      # 2400 high at 1366 wide, and the notes file records the size every frame came out at.
+      - name: The app photographs its own pages
+        if: ${{ inputs.mode != 'perf' }}
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:GITHUB_WORKSPACE 'shots\design'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $env:DOWNSEED_DIAG = $dir
+          $exe = (Resolve-Path publish\Downseed.exe).Path
+          $size = if ('${{ inputs.size }}') { '${{ inputs.size }}' } else { '1366x768' }
+          $saved = Join-Path $env:GITHUB_WORKSPACE 'tests/Downseed.Site.Tests/Fixtures'
+          # The saved-answer server is started in an earlier step, and the runner kills what a step leaves behind: it
+          # answered the two probe requests made inside its own step and refused every request the app made afterwards,
+          # which is what "2 handshakes, 2 GETs" for a whole job means. So it is started here, in the step that runs the
+          # app, if it is not already answering - the app must meet the same host and the same TLS it meets in production.
+          $alive = $false
+          try { $null = Invoke-WebRequest -Uri 'https://myseed.tv/main/' -UseBasicParsing -TimeoutSec 5; $alive = $true } catch { $alive = $false }
+          if (-not $alive) {
+            $server = Start-Process -FilePath python -PassThru -RedirectStandardOutput site-server.log -RedirectStandardError site-server.err `
+                -ArgumentList @('-u','tools/site-server.py','--port','443','--fixtures','tests/Downseed.Site.Tests/Fixtures','--cert','site-cert.pem','--key','site-key.pem')
+            Set-Content -Path site-server.pid -Value $server.Id
+            Start-Sleep -Seconds 3
+            try { $null = Invoke-WebRequest -Uri 'https://myseed.tv/main/' -UseBasicParsing -TimeoutSec 5; Write-Host 'saved-answer server: restarted for the app step' }
+            catch { Write-Host 'saved-answer server: still not answering, and the stills will say so' }
+          } else { Write-Host 'saved-answer server: already answering' }
+          # The connections proof needs bytes from a server that answers ranges, in this same step: the app itself has
+          # to be the one downloading, and the runner kills what a step leaves behind. Published here for that reason.
+          dotnet publish src/Downseed.Harness/Downseed.Harness.csproj -c Release -r win-x64 -o publish-harness --nologo
+          $connPort = 8123
+          $connServer = Start-Process -FilePath (Resolve-Path publish-harness\downseed-engine.exe).Path -PassThru `
+            -RedirectStandardOutput conn-server.log -RedirectStandardError conn-server.err `
+            -ArgumentList @('serve', '--bytes', '209715200', '--rate', '8000000', '--port', "$connPort", '--seconds', '600')
+          $env:DOWNSEED_CONN_PROOF_URL = "http://127.0.0.1:$connPort/file.bin"
+          $connReady = $false
+          for ($i = 0; $i -lt 40; $i++) {
+            Start-Sleep -Milliseconds 500
+            try { $r = Invoke-WebRequest -Uri $env:DOWNSEED_CONN_PROOF_URL -Headers @{ Range = 'bytes=0-9' } -TimeoutSec 3; if ($r.StatusCode -eq 206) { $connReady = $true; break } } catch { }
+          }
+          if (-not $connReady) { Write-Host 'connections: the byte server never answered, and the proof line will say so' }
+          $p = Start-Process -FilePath $exe -ArgumentList @('--shots', $dir, '--lang', 'ar', '--size', $size, '--saved-answers', $saved) -PassThru
+          # The kill is expected, and it is not a failure: the shot run writes every still and then does not exit, so
+          # this watchdog ends it at 300 seconds. Twenty-eight stills written and this line in the log is a clean pass.
+          # Read the count on the next line, not the exit code.
+          if (-not $p.WaitForExit(300000)) { $p.Kill(); Write-Host 'the shot run was killed at 300s, after its stills - expected' }
+          try { $connServer | Stop-Process -Force } catch { }
+          Write-Host ("exit code: {0}" -f $p.ExitCode)
+          Write-Host ("stills written: {0}" -f (Get-ChildItem $dir -Filter *.png).Count)
+
+      - name: What the app's own page requests did, as counts and its own structured lines
+        # Counts and my own `shots:` fields only: no addresses, no page bodies, no free-form detail. The harness log
+        # says whether a request ever arrived at all, which is the question a still cannot answer. Kept in perf mode:
+        # a count line is the cheapest part of the job and it says whether the app reached the page at all.
+        if: always()
+        shell: pwsh
+        run: |
+          $log = Join-Path $env:GITHUB_WORKSPACE 'site-server.log'
+          if (Test-Path $log) {
+            $lines = Get-Content $log
+            $tls = ($lines | Select-String -Pattern 'TLS ok' -SimpleMatch).Count
+            $gets = ($lines | Select-String -Pattern 'GET ' -SimpleMatch).Count
+            Write-Host ("harness: {0} handshakes, {1} GETs, {2} log lines" -f $tls, $gets, $lines.Count)
+          } else { Write-Host 'harness: no server log' }
+          $err = Join-Path $env:GITHUB_WORKSPACE 'site-server.err'
+          if (Test-Path $err) {
+            $bad = (Get-Content $err | Select-String -Pattern 'handshake','SSL','TLS' -SimpleMatch).Count
+            Write-Host ("harness: {0} TLS-side complaints" -f $bad)
+          }
+          $diag = Get-ChildItem -Path (Join-Path $env:GITHUB_WORKSPACE 'shots\design') -Filter *.log -ErrorAction SilentlyContinue
+          $notes = Join-Path $env:GITHUB_WORKSPACE 'shots\design\shots-notes.txt'
+          if (Test-Path $notes) { Get-Content $notes | ForEach-Object { Write-Host $_ } }
+          else { Write-Host 'shots: no notes file was written' }
+
+      - name: The caption says what those two frames are
+        if: ${{ inputs.mode != 'perf' }}
+        # On the image, not only in a message: anyone who finds the frame later, with nothing attached, has to be
+        # able to tell that the page in it is the site's saved answer and not the site. A caption line at the edge,
+        # not a watermark across the picture.
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          $dir = Join-Path $env:GITHUB_WORKSPACE 'shots\design'
+          $caption = "Saved answer: the site's own page of 2026-12-14, served locally by the harness - not a live site"
+          # Only when a page actually arrived. The first version of this step stamped the caption on a frame that was
+          # showing the connection error, which is a caption telling the reader the opposite of what the picture says.
+          $arrived = Join-Path $dir 'page-arrived.txt'
+          if (-not (Test-Path $arrived)) {
+            Write-Host 'no page arrived on this run, so no caption is stamped: the frames say what they say'
+            exit 0
+          }
+          if ((Get-Content $arrived -Raw).Trim() -ne 'yes') {
+            Write-Host 'the frames came from the saved answer on disk, which is labelled in Arabic inside the picture'
+            exit 0
+          }
+          foreach ($name in @('14-home-feed.png','14b-chips-before.png','14c-chips-after.png')) {
+            $path = Join-Path $dir $name
+            if (-not (Test-Path $path)) { Write-Host ("no {0} to caption" -f $name); continue }
+            $image = [System.Drawing.Image]::FromFile($path)
+            $height = 26
+            $bitmap = New-Object System.Drawing.Bitmap $image.Width, ($image.Height + $height)
+            $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+            $graphics.Clear([System.Drawing.Color]::FromArgb(11,12,15))
+            $graphics.DrawImage($image, 0, 0, $image.Width, $image.Height)
+            $font = New-Object System.Drawing.Font 'Segoe UI', 10
+            $brush = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(200,200,205))
+            $graphics.DrawString($caption, $font, $brush, 12, ($image.Height + 6))
+            $graphics.Dispose(); $image.Dispose()
+            $bitmap.Save($path, [System.Drawing.Imaging.ImageFormat]::Png)
+            $bitmap.Dispose()
+            Write-Host ("captioned {0}" -f $name)
+          }
+
+      - name: Install ffmpeg for the walk film
+        if: ${{ inputs.mode != 'perf' }}
+        shell: pwsh
+        run: |
+          if (Get-Command ffmpeg -ErrorAction SilentlyContinue) { Write-Host 'ffmpeg already present'; exit 0 }
+          choco install ffmpeg -y --no-progress
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) { throw 'ffmpeg install did not put ffmpeg on PATH' }
+
+      - name: The walk film - sidebar, Ctrl+K, a chip press, the feed rows
+        if: ${{ inputs.mode != 'perf' }}
+        # He reads video, not stills. This is the same walk as the stills, recorded as frames and encoded here, with
+        # no narration and no seeding: the presses are real keystrokes and real button presses.
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:GITHUB_WORKSPACE 'shots\walk'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $exe = (Resolve-Path publish\Downseed.exe).Path
+          $saved = Join-Path $env:GITHUB_WORKSPACE 'tests/Downseed.Site.Tests/Fixtures'
+          # 1024x768, not 1366: the pointer walk needs the whole window inside the session's screen, because
+          # SetCursorPos clamps at the screen edge and a 1366-wide window on a 1024 screen puts the cards out of the
+          # pointer's reach - which is exactly how the first hover film showed no hover at all.
+          # The walk writes its own log here, and the job prints the picture lines from it: a card with no picture has a
+          # reason in that file, and reading it from the job log is one round trip instead of an artifact download.
+          $env:DOWNSEED_DIAG = $dir
+          # The pictures are asked for by their real addresses, so the walk needs the same server the stills need - and
+          # the runner kills what a step leaves behind, so the one started earlier in the job is gone by now. Its own
+          # log said so on 198ed0a: socket=ConnectionRefused at=https://myseed.tv:443 for every card, which is a stage
+          # with no server, not an app that cannot draw a picture.
+          $alive = $false
+          try { $null = Invoke-WebRequest -Uri 'https://myseed.tv/main/' -UseBasicParsing -TimeoutSec 5; $alive = $true } catch { $alive = $false }
+          if (-not $alive) {
+            $server = Start-Process -FilePath python -PassThru -RedirectStandardOutput site-server.log -RedirectStandardError site-server.err `
+                -ArgumentList @('-u','tools/site-server.py','--port','443','--fixtures','tests/Downseed.Site.Tests/Fixtures','--cert','site-cert.pem','--key','site-key.pem')
+            Set-Content -Path site-server.pid -Value $server.Id
+            Start-Sleep -Seconds 3
+            try { $null = Invoke-WebRequest -Uri 'https://myseed.tv/main/' -UseBasicParsing -TimeoutSec 5; Write-Host 'walk: saved-answer server started for this step' }
+            catch { Write-Host 'walk: saved-answer server still not answering, and the frames will say so' }
+          } else { Write-Host 'walk: saved-answer server already answering' }
+          $p = Start-Process -FilePath $exe -ArgumentList @('--film-browse', $dir, '--lang', 'ar', '--size', '1024x768', '--saved-answers', $saved) -PassThru
+          if (-not $p.WaitForExit(180000)) { $p.Kill(); Write-Host 'the walk was killed at 180s' }
+          $frames = (Get-ChildItem $dir -Filter 'f*.png').Count
+          Write-Host ("walk frames: {0}" -f $frames)
+          $notes = Join-Path $dir 'film-notes.txt'
+          if (Test-Path $notes) { Get-Content $notes | Write-Host } else { Write-Host 'walk: no notes written' }
+          $walkLog = Join-Path $dir 'downseed-shot.log'
+          if (Test-Path $walkLog) {
+            $poster = Get-Content $walkLog | Select-String -Pattern 'poster:' | Select-Object -First 12
+            if ($poster) { $poster | ForEach-Object { Write-Host ("walk log: " + $_) } }
+            else { Write-Host 'walk log: no picture lines' }
+          } else { Write-Host 'walk log: none written' }
+          if ($frames -lt 6) { throw ("the walk wrote only {0} frames" -f $frames) }
+          $ff = Get-Command ffmpeg -ErrorAction SilentlyContinue
+          if (-not $ff) { throw 'ffmpeg is not on this runner, so the frames cannot become a film' }
+          $mp4 = Join-Path $env:GITHUB_WORKSPACE 'shots\walk.mp4'
+          & ffmpeg -y -framerate 1 -i (Join-Path $dir 'f%03d.png') -c:v libx264 -pix_fmt yuv420p -vf "scale=trunc(iw/2)*2:trunc(ih/2)*2" $mp4 2>&1 | Select-Object -Last 3 | Write-Host
+          if (-not (Test-Path $mp4)) { throw 'no film was written' }
+          $probe = & ffprobe -v error -count_frames -select_streams v:0 -show_entries stream=nb_read_frames,duration -of csv=p=0 $mp4 2>$null
+          Write-Host ("walk film: {0} bytes, {1}" -f (Get-Item $mp4).Length, $probe)
+
+      - name: The chips film - one row, cropped, held before and after the press
+        if: ${{ inputs.mode != 'perf' }}
+        # The proof Hema asked for in his own words: the films row alone, its titles readable, the press happening
+        # while the film runs, and the new titles held as long as the old ones were.
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:GITHUB_WORKSPACE 'shots\chipsfilm'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $exe = (Resolve-Path publish\Downseed.exe).Path
+          $saved = Join-Path $env:GITHUB_WORKSPACE 'tests/Downseed.Site.Tests/Fixtures'
+          $p = Start-Process -FilePath $exe -ArgumentList @('--film-chips', $dir, '--lang', 'ar', '--saved-answers', $saved) -PassThru
+          if (-not $p.WaitForExit(180000)) { $p.Kill(); Write-Host 'the chips film was killed at 180s' }
+          $frames = (Get-ChildItem $dir -Filter 'f*.png').Count
+          Write-Host ("chips film frames: {0}" -f $frames)
+          $notes = Join-Path $dir 'film-notes.txt'
+          if (Test-Path $notes) { Get-Content $notes | Write-Host } else { Write-Host 'chips film: no notes written' }
+          if ($frames -lt 6) { throw ("the chips film wrote only {0} frames" -f $frames) }
+          $ff = Get-Command ffmpeg -ErrorAction SilentlyContinue
+          if (-not $ff) { throw 'ffmpeg is not on this runner' }
+          $mp4 = Join-Path $env:GITHUB_WORKSPACE 'shots\chips-film.mp4'
+          & ffmpeg -y -framerate 1 -i (Join-Path $dir 'f%03d.png') -c:v libx264 -pix_fmt yuv420p -vf "scale=trunc(iw/2)*2:trunc(ih/2)*2" $mp4 2>&1 | Select-Object -Last 2 | Write-Host
+          $probe = & ffprobe -v error -count_frames -select_streams v:0 -show_entries stream=nb_read_frames,duration,width,height -of csv=p=0 $mp4 2>$null
+          Write-Host ("chips film: {0} bytes, {1}" -f (Get-Item $mp4).Length, $probe)
+
+      - name: Scroll frame timing on the downloads list
+        # The number the premium layer has to leave alone, and the question the row work cannot answer: is the list
+        # virtualising? Sixty, a hundred and twenty and four hundred rows, the same scroll each time, with the count of
+        # rows that actually exist as elements in the same report. A virtualising list keeps that count near the
+        # viewport; a list that keeps every row grows with the collection, and the user's own list is 146 rows.
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $exe = (Resolve-Path publish\Downseed.exe).Path
+          foreach ($rows in @(60, 120, 400)) {
+            $dir = Join-Path $env:GITHUB_WORKSPACE ("shots\scrollperf-" + $rows)
+            New-Item -ItemType Directory -Force -Path $dir | Out-Null
+            $env:DOWNSEED_DIAG = $dir
+            $p = Start-Process -FilePath $exe -ArgumentList @('--scroll-perf', $dir, '--lang', 'ar', '--scroll-rows', "$rows") -PassThru
+            if (-not $p.WaitForExit(180000)) { $p.Kill(); Write-Host ("the {0}-row measurement was killed at 180s" -f $rows) }
+            $report = Join-Path $dir 'scroll-perf.txt'
+            Write-Host ("--- {0} rows ---" -f $rows)
+            if (Test-Path $report) { Get-Content $report | Write-Host } else { Write-Host ("scroll perf {0}: no report written" -f $rows) }
+          }
+
+      - name: No host name in anything this run uploads
+        # A gate that runs after the publish is a notification, not a gate: this ran after the first upload once and the
+        # artifact went public with host names in it. It now sits before every upload in this job and a failure here stops
+        # the whole job, so the next leak of this kind publishes nothing at all.
+        if: always()
+        shell: bash
+        run: |
+          python3 tools/log-host-check.py shots
+          echo "host-check: nothing this run produced names a host"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: scroll-perf
+          path: |
+            shots/scrollperf-60/scroll-perf.txt
+            shots/scrollperf-120/scroll-perf.txt
+            shots/scrollperf-400/scroll-perf.txt
+
+      - name: The grouped downloads list, as a proposal
+        if: ${{ inputs.mode != 'perf' }}
+        # A still for a decision, not a screen: the grouping is not wired, and the notes file says so.
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:GITHUB_WORKSPACE 'shots\groups'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $exe = (Resolve-Path publish\Downseed.exe).Path
+          $p = Start-Process -FilePath $exe -ArgumentList @('--shot-groups', $dir, '--lang', 'ar') -PassThru
+          if (-not $p.WaitForExit(120000)) { $p.Kill(); Write-Host 'the groups still was killed at 120s' }
+          $png = Join-Path $dir 'queue-groups-proposal.png'
+          if (Test-Path $png) { Write-Host ("groups still: {0} bytes" -f (Get-Item $png).Length) } else { Write-Host 'groups still: nothing written' }
+          $notes = Join-Path $dir 'groups-notes.txt'
+          if (Test-Path $notes) { Get-Content $notes | Write-Host }
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: queue-groups
+          path: |
+            shots/groups/queue-groups-proposal.png
+            shots/groups/groups-notes.txt
+
+      - name: The home film - the hero, his panel and the first row, at 1366x900
+        if: ${{ inputs.mode != 'perf' }}
+        # The home is a composition, and a composition is not reviewed from a log line. The frames are the whole window
+        # at a size that holds the hero and one whole row of cards without a scroll.
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:GITHUB_WORKSPACE 'shots\homefilm'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $exe = (Resolve-Path publish\Downseed.exe).Path
+          $saved = Join-Path $env:GITHUB_WORKSPACE 'tests/Downseed.Site.Tests/Fixtures'
+          $p = Start-Process -FilePath $exe -ArgumentList @('--film-home', $dir, '--lang', 'ar', '--saved-answers', $saved) -PassThru
+          if (-not $p.WaitForExit(180000)) { $p.Kill(); Write-Host 'the home film was killed at 180s' }
+          $frames = (Get-ChildItem $dir -Filter 'f*.png').Count
+          Write-Host ("home film frames: {0}" -f $frames)
+          $notes = Join-Path $dir 'film-notes.txt'
+          if (Test-Path $notes) { Get-Content $notes | Write-Host } else { Write-Host 'home film: no notes written' }
+          if ($frames -lt 6) { throw ("the home film wrote only {0} frames" -f $frames) }
+          $ff = Get-Command ffmpeg -ErrorAction SilentlyContinue
+          if (-not $ff) { throw 'ffmpeg is not on this runner' }
+          $mp4 = Join-Path $env:GITHUB_WORKSPACE 'shots\home-film.mp4'
+          & ffmpeg -y -framerate 1 -i (Join-Path $dir 'f%03d.png') -c:v libx264 -pix_fmt yuv420p -vf "scale=trunc(iw/2)*2:trunc(ih/2)*2" $mp4 2>&1 | Select-Object -Last 2 | Write-Host
+          $probe = & ffprobe -v error -count_frames -select_streams v:0 -show_entries stream=nb_read_frames,duration,width,height -of csv=p=0 $mp4 2>$null
+          Write-Host ("home film: {0} bytes, {1}" -f (Get-Item $mp4).Length, $probe)
+
+      - name: The second launch fetches no pictures
+        # The disk cache's whole claim, measured instead of described: the same app, the same feed, two launches. The
+        # first pays for its pictures; the second reads them off the disk. If the second line is not fetches=0 the
+        # cache is not doing what it says, and that is the number this step exists to print.
+        shell: pwsh
+        run: |
+          $exe = (Resolve-Path publish\Downseed.exe).Path
+          $saved = Join-Path $env:GITHUB_WORKSPACE 'tests/Downseed.Site.Tests/Fixtures'
+          $lines = @()
+          for ($run = 1; $run -le 2; $run++) {
+            $dir = Join-Path $env:GITHUB_WORKSPACE ("shots\cache-" + $run)
+            New-Item -ItemType Directory -Force -Path $dir | Out-Null
+            $env:DOWNSEED_DIAG = $dir
+            $p = Start-Process -FilePath $exe -PassThru -ArgumentList @('--film-home', $dir, '--lang', 'ar', '--saved-answers', $saved)
+            $killed = $false
+            if (-not $p.WaitForExit(180000)) { $p.Kill(); $killed = $true; Write-Host ("launch {0} was killed at 180s" -f $run) }
+            $log = Join-Path $dir 'downseed-shot.log'
+            $poster = ''
+            if (Test-Path $log) { $poster = (Select-String -Path $log -Pattern 'posters: asks=' | Select-Object -Last 1).Line }
+            # Why a launch said nothing, in its own words: the exit code and the last lines of its log, so the next red
+            # run explains itself instead of leaving the cache to be blamed.
+            Write-Host ("launch {0}: exit={1} killed={2} log={3} line='{4}'" -f $run, $p.ExitCode, $killed, (Test-Path $log), $poster)
+            if (-not $poster -and (Test-Path $log)) {
+              Write-Host "--- the last lines of that launch's log ---"
+              Get-Content $log -Tail 8 | ForEach-Object { Write-Host ($_ -replace '[A-Za-z]:\\[^\s"]+', '<path>') }
+            }
+            $lines += $poster
+          }
+          $env:DOWNSEED_DIAG = ''
+          if ($lines.Count -lt 2 -or $lines[1] -notmatch 'fetches=0') {
+            throw ("the second launch still fetched pictures: {0}" -f ($lines -join ' | '))
+          }
+          if ($lines[1] -notmatch 'disk: hits=[1-9]') {
+            throw ("the second launch fetched nothing but read nothing off the disk either: {0}" -f $lines[1])
+          }
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: home-film
+          path: |
+            shots/home-film.mp4
+            shots/homefilm/film-notes.txt
+            shots/homefilm/home-1366.png
+            shots/homefilm/row-1366.png
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: chips-film
+          path: |
+            shots/chips-film.mp4
+            shots/chipsfilm/film-notes.txt
+          if-no-files-found: warn
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: walk-film
+          path: |
+            shots/walk.mp4
+            shots/walk/film-notes.txt
+            # The walk's own log, for the same reason as the stills': a picture that did not arrive says why in there,
+            # and the walk is the stage that shows the real page.
+            shots/walk/downseed-shot.log
+          if-no-files-found: warn
+
+      - uses: actions/upload-artifact@v4
+        # In perf mode the stills step never ran, so there is nothing to upload and the uploader says so as an error.
+        if: always() && inputs.mode != 'perf'
+        with:
+          name: design-stills
+          path: |
+            shots/design/*.png
+            shots/design/automation-queue.txt
+            # The notes file carries the measurements the stills cannot show - the chip strip's widths, the settings
+            # column's alignment and position - and the job only prints the tail of the app log, so a measurement
+            # written only to the log can be cut off before anyone reads it. Twice today.
+            shots/design/shots-notes.txt
+            shots/design/nav-narrow.txt
+            # The nav walk's own log: one line per rail item - the page it landed on and the item the buttons show as
+            # current - because a frame proves the screen and only this line proves which item was pressed.
+            shots/design/nav-walk.txt
+            # The window's own log. It carries the lines that say why a picture did not arrive - the exception type, the
+            # host it could not reach, the address that redirected - and until it was uploaded, a card with no picture
+            # and a picture that would not decode looked the same from outside. One run was spent on exactly that.
+            shots/design/downseed-shot.log
+          if-no-files-found: error
+
+      - name: The harness puts the runner back
+        if: always()
+        shell: pwsh
+        run: |
+          if (Test-Path site-server.pid) {
+            $id = Get-Content site-server.pid
+            Stop-Process -Id $id -ErrorAction SilentlyContinue
+          }
+          $hosts = Join-Path $env:SystemRoot 'System32\drivers\etc\hosts'
+          $kept = Get-Content $hosts | Where-Object { $_ -notmatch 'myseed\.tv' }
+          Set-Content -Path $hosts -Value $kept
+          # Both streams and the app's own log: a TLS handshake that never reached a handler leaves its reason on
+          # stderr only, and the app's diag says which address it asked for and what it got.
+          if (Test-Path site-server.log) { Write-Host '--- site-server out ---'; Get-Content site-server.log -Tail 60 }
+          if (Test-Path site-server.err) { Write-Host '--- site-server err ---'; Get-Content site-server.err -Tail 40 }
+          $design = Join-Path $env:GITHUB_WORKSPACE 'shots\design'
+          Get-ChildItem $design -Filter *.log -ErrorAction SilentlyContinue | ForEach-Object {
+            Write-Host ("--- app log " + $_.Name + " ---"); Get-Content $_.FullName -Tail 30
+          }
+
+  site-download:
+    # Main's instruction 2026-12-20: with the site reachable from this runner, the engine downloads one real file here,
+    # with no window, and the numbers are recorded. It is NOT a gate and it never fails the run: the site changes, a
+    # film is taken down, a link expires, and a red run over a page that moved would teach nobody anything. Every step
+    # ends in a summary line whatever happened, and the numbers are the result.
+    if: ${{ inputs.mode == 'real-download' }}
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Build the harness, which is the engine with no window
+        shell: pwsh
+        run: dotnet build src/Downseed.Harness/Downseed.Harness.csproj -c Release --nologo
+
+      - name: Download one real file with the engine
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $rows = @()
+          function Row($what, $value) { $script:rows += "| $what | $value |"; Write-Host ("{0}: {1}" -f $what, $value) }
+          function Done($why) {
+            @('| what | value |', '| --- | --- |') + $script:rows | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            Write-Host ("real download: " + $why)
+            exit 0
+          }
+
+          $site = 'https://m.myseed.tv/'
+          $ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
+
           # A page to try, from the site's own homepage. Nothing is assumed about which film is there today: the first
           # few film and series links are taken and tried in order, and a page that offers nothing small enough is
           # skipped with its reason written down.
