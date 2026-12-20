@@ -63,7 +63,10 @@ public sealed class BrowseScreenView : UserControl
     private int _failedPictures;
     private string _firstFailure = "";
     private double _cardFit;
-    private double _gapFit = Look.CardGap;
+    /// <summary>What the last fit produced, so a size that changes nothing does not rebuild every card.</summary>
+    private string _fitSignature = "";
+    /// <summary>The first row's plan, for the harness: columns, gap and the piece of the next card at the edge.</summary>
+    private Downseed.Core.RowFit.Plan _firstPlan;
 
     private Text _text;
 
@@ -692,28 +695,26 @@ public sealed class BrowseScreenView : UserControl
         if (usable <= 0 || _cards.Count == 0) return;
         const double gap = Look.CardGap;
         // The visual language's card is 174 wide with a 12 gap, six across at 1366. The width only shrinks when the row
-        // cannot hold that many at the card's own size - at 1024 it cannot - so 1366 is the document's geometry exactly
-        // and a narrower window gets smaller cards rather than a card cut in half.
+        // cannot hold that many at the card's own size, so 1366 is the document's geometry exactly and a narrower
+        // window gets smaller cards rather than a card cut in half.
         var fit = Math.Max(1, (int)Math.Floor((usable + gap) / (Look.CardWidth + gap)));
         var share = Math.Floor((usable - (fit - 1) * gap) / fit);
         var width = Math.Min(Look.CardWidth, share);
-        // Main's rule 2026-12-20: the card stays 174 and the slack never goes into the cards. A strip that scrolls
-        // should show that it scrolls, so a leftover of 45% of a card or more stays a card at the edge - a piece wide
-        // enough to read as «there are more». Less than that reads as a broken drawing, so the leftover is shared out
-        // between the cards as gap instead, and the row ends flush with no sliver: 756 at 1024 is four 174-wide cards
-        // and 20 between them, and 1104 at 1366 leaves nothing over.
-        var leftover = usable - (fit * (width + gap) - gap);
-        var spacing = gap;
-        if (leftover < width * 0.45 && fit > 1) spacing = gap + leftover / (fit - 1);
-        // The gap is part of the fit: a window that changes the slack without changing the card width still needs the
-        // row rebuilt, or the sliver stays where it was.
-        if (Math.Abs(width - _cardFit) < 0.5 && Math.Abs(spacing - _gapFit) < 0.5 && _cardFit > 0) return;
+
+        // The rule itself lives in Downseed.Core.RowFit, where a test walks every width the window can be and refuses
+        // a piece of a card at the edge that reads as a cut card rather than as a row with more in it. The view only
+        // applies what it decides: the card keeps its 174, and the gap is what gives.
+        var plans = new List<(StackPanel Strip, Downseed.Core.RowFit.Plan Plan)>();
+        foreach (var strip in _tracks) plans.Add((strip, Downseed.Core.RowFit.For(usable, width, gap, strip.Children.Count)));
+        var signature = width.ToString("0.##") + "|"
+            + string.Join(",", plans.Select(p => p.Plan.Columns + ":" + p.Plan.Spacing.ToString("0.##") + ":" + p.Plan.Sliver.ToString("0.##")));
+        if (signature == _fitSignature) return;
+        _fitSignature = signature;
         _cardFit = width;
-        if (Math.Abs(spacing - _gapFit) > 0.5)
-        {
-            _gapFit = spacing;
-            foreach (var strip in _tracks) strip.Spacing = spacing;
-        }
+        _firstPlan = plans.Count > 0 ? plans[0].Plan : default;
+        foreach (var (strip, plan) in plans)
+            if (Math.Abs(strip.Spacing - plan.Spacing) > 0.01) strip.Spacing = plan.Spacing;
+
         var height = Math.Round(width * Look.PosterHeight / Look.CardWidth);
         foreach (var (box, poster, picture) in _cards)
         {
@@ -739,6 +740,9 @@ public sealed class BrowseScreenView : UserControl
         line.Append("cards=").Append(_cards.Count)
             .Append(" strip=").Append(_scroll.ActualWidth.ToString("0"))
             .Append(" fit=").Append(_cardFit.ToString("0"))
+            .Append(" cols=").Append(_firstPlan.Columns)
+            .Append(" gap=").Append(_firstPlan.Spacing.ToString("0"))
+            .Append(" sliver=").Append(_firstPlan.Sliver.ToString("0"))
             .Append(" card=").Append(box.ActualWidth.ToString("0")).Append('x').Append(box.ActualHeight.ToString("0"))
             .Append(" poster=").Append(poster.ActualHeight.ToString("0"))
             .Append(" tree=[");
