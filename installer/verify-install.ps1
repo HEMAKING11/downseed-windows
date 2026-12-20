@@ -138,9 +138,9 @@ $exitedOnClose = $run.WaitForExit(30000)
 $closeSw.Stop()
 $closeSeconds = [math]::Round($closeSw.Elapsed.TotalSeconds, 1)
 if (-not $exitedOnClose) { Stop-Process -Id $run.Id -Force -ErrorAction SilentlyContinue }
-$closeLine = if (-not $asked) { "the window refused the close" }
-  elseif (-not $exitedOnClose) { "still running 30 s after the close, ended by force" }
-  else { "closed the window, exited in $closeSeconds s, code $($run.ExitCode)" }
+$closeLine = "closed the window, exited in $closeSeconds s, code $($run.ExitCode)"
+if (-not $asked) { $closeLine = 'the window refused the close' }
+elseif (-not $exitedOnClose) { $closeLine = 'still running 30 s after the close, ended by force' }
 Write-Host ("close: " + $closeLine)
 
 $report.Add("| launch | a window after $launchSeconds s, ${winW}x${winH}, title '$title' |")
