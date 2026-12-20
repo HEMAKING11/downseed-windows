@@ -285,7 +285,7 @@ public sealed partial class ShellView : UserControl
             // The experiment, and nothing around it: the app stays open just long enough to answer one question.
             try
             {
-                await ChallengeProbe.RunAsync(Root, probeDir, "https://m.myseed.tv/", Diag.Log);
+                await ChallengeProbe.RunAsync(Root, probeDir, "https://arabseed.com/main", Diag.Log);
             }
             catch (Exception ex)
             {
@@ -1661,11 +1661,14 @@ public sealed partial class ShellView : UserControl
     /// </summary>
     private static readonly (string Dest, string Url)[] Destinations =
     {
-        ("home", "https://myseed.tv/main/"),
-        ("trend", "https://myseed.tv/trend/"),
-        ("recently", "https://myseed.tv/recently/"),
-        ("films", "https://myseed.tv/movies/"),
-        ("series", "https://myseed.tv/series/"),
+        // Main's decision 2026-12-20: the site the app reads is arabseed.com - the one the Android app reads on his
+        // phone - not the myseed mirror. On the runner the same reader read arabseed.com/main into 5 rows and 10
+        // cards and m.myseed.tv into nothing at all.
+        ("home", "https://arabseed.com/main/"),
+        ("trend", "https://arabseed.com/trend/"),
+        ("recently", "https://arabseed.com/recently/"),
+        ("films", "https://arabseed.com/movies/"),
+        ("series", "https://arabseed.com/series/"),
     };
 
     /// <summary>
@@ -8542,7 +8545,7 @@ public sealed partial class ShellView : UserControl
 
         // A real series page: the episodes the site lists, inside the app.
         _pastedUrl = null;
-        LinkBox.Text = "https://m.myseed.tv/selary/%d9%85%d8%b3%d9%84%d8%b3%d9%84-%d8%a7%d9%84%d9%87%d9%8a%d8%a8%d8%a9/";
+        LinkBox.Text = "https://arabseed.com/selary/%d9%85%d8%b3%d9%84%d8%b3%d9%84-%d8%a7%d9%84%d9%87%d9%8a%d8%a8%d8%a9/";
         ScanButton_Click(ScanButton, new RoutedEventArgs());
         var listed = await WaitForButtonAsync(_text["series.download"], 60000);
         Diag.Log("shots: series dialog shown=" + listed);
@@ -8553,7 +8556,7 @@ public sealed partial class ShellView : UserControl
 
         // Prove the second half without downloading a whole episode: the first listed episode resolves through
         // the ordinary scanner, and the identity the row would carry is computed and logged.
-        var proof = await _series.ScanSeriesAsync("https://m.myseed.tv/selary/%d9%85%d8%b3%d9%84%d8%b3%d9%84-%d8%a7%d9%84%d9%87%d9%8a%d8%a8%d8%a9/");
+        var proof = await _series.ScanSeriesAsync("https://arabseed.com/selary/%d9%85%d8%b3%d9%84%d8%b3%d9%84-%d8%a7%d9%84%d9%87%d9%8a%d8%a8%d8%a9/");
         if (proof.Ok && proof.Result is { } proofSeries && proofSeries.Episodes.Count > 0)
         {
             var proofEpisode = proofSeries.Episodes[0];

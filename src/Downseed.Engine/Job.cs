@@ -55,7 +55,7 @@ internal sealed class Job
         }
     }
 
-    public const string DefaultReferer = "https://m.myseed.tv/";
+    public const string DefaultReferer = "https://arabseed.com/";
     /// <summary>
     /// The most connections a row can be given. It is the connection policy's own ceiling, not a larger
     /// number: a row that says 16 while the engine never asks for more than 8 is a row telling a lie.

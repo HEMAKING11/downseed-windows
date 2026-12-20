@@ -1104,6 +1104,16 @@ jobs:
           if (-not $exe) { Done 'the harness was not built' }
           Row 'harness' (Split-Path $exe -Leaf)
 
+          # Main's decision 2026-12-20: the app reads arabseed.com now, so the three things a person does first are
+          # measured on the real site with the app's own readers - the home feed's rows by name, a search, and a
+          # title page's qualities with their sizes.
+          $measure = & $exe measure --word clayface 2>&1 | Out-String
+          Write-Host $measure
+          foreach ($line in ($measure -split "`n")) {
+            $t = $line.Trim()
+            if ($t.StartsWith('measure:')) { Row 'measure' $t.Substring(8).Trim() }
+          }
+
           $out = Join-Path $env:RUNNER_TEMP 'real-download'
           New-Item -ItemType Directory -Force -Path $out | Out-Null
 

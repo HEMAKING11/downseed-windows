@@ -61,6 +61,10 @@ public static class Program
             // job that calls this never has to know a page address, and no address reaches the log.
             case "fetch-one":
                 return await FetchOneAsync(options).ConfigureAwait(false);
+            // The three things a person does first, on the real site, with the app's own readers: the home feed's rows
+            // by name, a search, and a title page's qualities with their sizes. Nothing is downloaded here.
+            case "measure":
+                return await MeasureAsync(options).ConfigureAwait(false);
             case "mirrors":
                 return await MirrorsAsync(options).ConfigureAwait(false);
             // The engine lane's own local server, for the wire tests that need a server it controls.
@@ -254,9 +258,39 @@ public static class Program
         return 0;
     }
 
+    private static async Task<int> MeasureAsync(Dictionary<string, string> options)
+    {
+        var home = Get(options, "url", "https://arabseed.com/main");
+        var word = Get(options, "word", "clayface");
+        var pane = new Downseed.Core.BrowsePane(
+            new Downseed.Site.SiteWorkflow(new Downseed.Site.SiteClient(), new Downseed.Site.SeriesClient(), new Downseed.Site.SearchClient()));
+        await pane.LoadAsync(home).ConfigureAwait(false);
+        Console.WriteLine("measure: home rows=" + pane.Rows.Count + " why=" + (pane.ReasonCode.Length > 0 ? pane.ReasonCode : "none"));
+        foreach (var row in pane.Rows)
+            Console.WriteLine("measure: home row=" + row.Title + " cards=" + row.Rows.Count
+                + " first=" + (row.Rows.Count > 0 ? row.Rows[0].Title : "none"));
+
+        var search = new Downseed.Core.SearchPane(new Downseed.Site.SiteWorkflow(new Downseed.Site.SiteClient(), new Downseed.Site.SeriesClient(), new Downseed.Site.SearchClient()));
+        await search.SearchAsync(word).ConfigureAwait(false);
+        Console.WriteLine("measure: search word=" + word + " results=" + search.Results.Count
+            + " why=" + (search.ReasonCode.Length > 0 ? search.ReasonCode : "none"));
+        foreach (var hit in search.Results.Take(3))
+            Console.WriteLine("measure: search hit=" + hit.Title + " quality=" + hit.Quality);
+
+        var card = pane.Rows.SelectMany(r => r.Rows).FirstOrDefault(c => c.Url.Length > 0);
+        if (card is null) { Console.WriteLine("measure: no card to open"); return 0; }
+        var site = new Downseed.Site.SiteClient();
+        var outcome = await site.ScanAsync(card.Url).ConfigureAwait(false);
+        var links = outcome.Result?.Links.Where(l => l.DirectUrl.Length > 0).ToList() ?? new();
+        Console.WriteLine("measure: page title=" + card.Title + " ok=" + outcome.Ok + " links=" + links.Count);
+        foreach (var link in links)
+            Console.WriteLine("measure: quality=" + link.Quality + " size=" + link.SizeText + " bytes=" + link.SizeBytes);
+        return 0;
+    }
+
     private static async Task<int> FetchOneAsync(Dictionary<string, string> options)
     {
-        var home = Get(options, "url", "https://m.myseed.tv/");
+        var home = Get(options, "url", "https://arabseed.com/main");
         var ceiling = long.TryParse(Get(options, "max-bytes", "400000000"), out var mb) ? mb : 400_000_000;
         // What the page looks like to this machine, before anything is concluded from a reader that said «changed»: the
         // page's size, whether it still carries the token the feed asks with, and which of the markers the reader looks
@@ -345,7 +379,7 @@ public static class Program
 
     private static async Task<int> FeedAsync(Dictionary<string, string> options)
     {
-        var url = Get(options, "url", "https://m.myseed.tv/");
+        var url = Get(options, "url", "https://arabseed.com/main");
         var pane = new Downseed.Core.BrowsePane(
             new Downseed.Site.SiteWorkflow(new Downseed.Site.SiteClient(), new Downseed.Site.SeriesClient(), new Downseed.Site.SearchClient()));
         await pane.LoadAsync(url).ConfigureAwait(false);

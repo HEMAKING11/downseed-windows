@@ -34,7 +34,10 @@ public interface ISearchClient
 public sealed class SearchClient : ISearchClient, IDisposable
 {
     /// <summary>The site the app talks to. Search lives on the same host as every other page.</summary>
-    public const string DefaultSite = "https://m.myseed.tv";
+    // Main's decision 2026-12-20: the app reads arabseed.com, the address the Android app on his phone reads every
+    // day. Measured on the runner the same day: the same reader got 5 rows and 10 cards from arabseed.com/main and
+    // zero rows from m.myseed.tv, whose page no longer carries a single one of the markers the reader looks for.
+    public const string DefaultSite = "https://arabseed.com";
 
     private readonly string _siteUrl;
     private readonly string _userAgent;
