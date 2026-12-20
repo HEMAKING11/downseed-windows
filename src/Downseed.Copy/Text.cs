@@ -1099,6 +1099,8 @@ public sealed partial class Text
         "scan.refused.body" => "The site refused to open the page. The link may be old, the page may need a sign-in, or it may be blocked from where you are. Try opening it in a browser first.",
         "scan.listing.title" => "That link landed on a list",
         "scan.listing.body" => "The page behind it lists films and series rather than being one title's page. Open the one you want from the list and copy its link.",
+        "scan.slow.title" => "I could not find a working link",
+        "scan.slow.body" => "The attempt stopped after 15 seconds.",
         "scan.unknown.title" => "The page could not be read",
         "scan.unknown.body" => "Something went wrong while reading the page. Try again in a moment.",
         "row.pause" => "Pause",

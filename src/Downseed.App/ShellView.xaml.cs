@@ -2531,6 +2531,9 @@ public sealed partial class ShellView : UserControl
         BeginScanWait();
         var pending = BeginResolving(TitleForPress(url));
         _scanCts = new CancellationTokenSource();
+        // Main's decision 2026-12-20: a press answers within fifteen seconds, always. On the runner a film page's scan
+        // took 171.3 s and the button still read «بيفحص الرابط…», which is the endless spinner this cap removes.
+        _scanCts.CancelAfter(TimeSpan.FromSeconds(15));
         // Progress captures this thread's context, so the mark lands on the UI thread once per report rather than in
         // each handler. The walk reports as each server's turn starts; after the first quality it goes quiet by design,
         // and the clock keeps running with no count.
@@ -2557,7 +2560,23 @@ public sealed partial class ShellView : UserControl
 
             // The first press lists the qualities and their sizes and stops: the walk belongs to the row that downloads,
             // not to the press, so the person gets the list in two requests instead of nine to fifteen.
-            var outcome = await _site.ScanAsync(url, _scanCts.Token, progress, listOnly: true);
+            var scanClock = System.Diagnostics.Stopwatch.StartNew();
+            ScanOutcome outcome;
+            try
+            {
+                outcome = await _site.ScanAsync(url, _scanCts.Token, progress, listOnly: true);
+            }
+            catch (OperationCanceledException)
+            {
+                scanClock.Stop();
+                Diag.Log("scan took " + Math.Round(scanClock.Elapsed.TotalSeconds, 1) + " s then stopped at the fifteen-second cap");
+                EndResolving();
+                await ShowMessageAsync(_text["scan.slow.body"], _text["scan.slow.title"], null, true);
+                return;
+            }
+            scanClock.Stop();
+            // Every scan's duration, every time: the number is the only way to compare one build with the next.
+            Diag.Log("scan took " + Math.Round(scanClock.Elapsed.TotalSeconds, 1) + " s ok=" + outcome.Ok + " kind=" + outcome.Kind);
             if (!outcome.Ok || outcome.Result is null)
             {
                 EndResolving();
