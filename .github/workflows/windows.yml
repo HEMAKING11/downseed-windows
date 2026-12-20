@@ -1107,13 +1107,15 @@ jobs:
           # few film and series links are taken and tried in order, and a page that offers nothing small enough is
           # skipped with its reason written down.
           try {
-            $home = Invoke-WebRequest -Uri $site -UseBasicParsing -TimeoutSec 30 -Headers @{ 'User-Agent' = $ua }
+            # Not $home: that name is read-only in PowerShell, and it failed the step with «Cannot overwrite variable
+            # HOME» before a single request went out.
+            $front = Invoke-WebRequest -Uri $site -UseBasicParsing -TimeoutSec 30 -Headers @{ 'User-Agent' = $ua }
           } catch {
             Row 'homepage' ("unreadable: " + $_.Exception.Message)
             Done 'no homepage, so nothing was tried'
           }
-          Row 'homepage' ("{0}, {1} bytes" -f [int]$home.StatusCode, $home.Content.Length)
-          $candidates = [regex]::Matches($home.Content, 'href="(https://m\.myseed\.tv/[^"]*(?:film|selary|series)[^"]*)"') |
+          Row 'homepage' ("{0}, {1} bytes" -f [int]$front.StatusCode, $front.Content.Length)
+          $candidates = [regex]::Matches($front.Content, 'href="(https://m\.myseed\.tv/[^"]*(?:film|selary|series)[^"]*)"') |
             ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique -First 6
           if (-not $candidates) { Done 'the homepage carried no film or series link' }
           Row 'candidate pages' ($candidates.Count)
