@@ -219,7 +219,7 @@ internal static class Look
             // How many lines a piece takes is its measured HEIGHT, not its width: a piece carries its own MaxWidth and
             // wraps, so its width is capped at the box and a width-based count says every piece is one line - which is
             // how «مسلسل City of God: The Fight Rages On» still lost its tail with no «…» on 7539530.
-            const double lineHeight = Sizes.Label + 7;
+            var lineHeight = Sizes.Label + 7;
             var spans = titlePieces.Select(p => Math.Max(1, (int)Math.Round(p.DesiredSize.Height / lineHeight))).ToList();
             var line = 1;
             var used = 0.0;
