@@ -61,14 +61,22 @@ public sealed partial class ShellView
             var chipRow = pane.Rows.FirstOrDefault(r => r.Choices.Count > 1 && r.Choices.Any(c => !c.Selected));
             FeedFilterItem? chip = null;
             if (chipRow is not null)
-                chip = chipRow.Choices.FirstOrDefault(c => !c.Selected && (c.Label.Contains("تركي") || c.Label.Contains("هندي")))
-                       ?? chipRow.Choices.FirstOrDefault(c => !c.Selected);
+            {
+                // A chip is named by its own label alone, so a label that two rows share cannot say which row was
+                // pressed. The first run of this walk looked for a composed name that no chip carries. The label is
+                // taken only when it belongs to one row.
+                var preferred = chipRow.Choices.Where(c => !c.Selected
+                    && (c.Label.Contains("تركي") || c.Label.Contains("هندي"))).Select(c => (FeedFilterItem?)c)
+                    .Concat(chipRow.Choices.Where(c => !c.Selected).Select(c => (FeedFilterItem?)c));
+                chip = preferred.FirstOrDefault(c => c is not null
+                    && pane.Rows.Count(r => r.Choices.Any(x => x.Label == c.Label)) == 1);
+            }
             Note("chip: row=\"" + (chipRow?.Title ?? "none") + "\" choices=" + (chipRow?.Choices.Count ?? 0)
                 + " label=\"" + (chip?.Label ?? "none") + "\" cards-before=" + beforeCards);
             Note("chip: first-before=\"" + beforeFirst + "\"");
             if (chipRow is not null && chip is not null)
             {
-                var chipName = chip.Label + " · " + chipRow.Title;
+                var chipName = chip.Label;
                 var chipButton = FindByAutomationName(view, chipName);
                 if (chipButton is null) Note("chip: no button named \"" + chipName + "\" in the row's chips");
                 else
@@ -135,7 +143,7 @@ public sealed partial class ShellView
                     Note("film: press invoke=" + (invoked ? "sent" : "not sent"));
                     await WaitFor(() => QualityBox.Visibility == Visibility.Visible || _rows.Count > 0, 45);
                 }
-                var offered = await WaitFor(() => QualityBox.Visibility == Visibility.Visible || _rows.Count > 0, 45);
+                var offered = await WaitFor(() => QualityBox.Visibility == Visibility.Visible || _rows.Any(r => r.Row.BytesDone > 0), 150);
                 Note("film: qualities shown=" + (QualityBox.Visibility == Visibility.Visible ? "yes" : "no")
                     + " count=" + QualityBox.Items.Count + " rows=" + _rows.Count);
                 for (var i = 0; i < QualityBox.Items.Count; i++)
@@ -145,7 +153,7 @@ public sealed partial class ShellView
                 // The press that starts the download: the button that carries the chosen quality and its size.
                 var pressName = AutomationProperties.GetName(ScanButton);
                 var started = Invoke(ScanButton);
-                var moving = await WaitFor(() => _rows.Any(r => r.Row.BytesDone > 0), 60);
+                var moving = await WaitFor(() => _rows.Any(r => r.Row.BytesDone > 0), 150);
                 Note("film: download press=\"" + pressName + "\" invoke=" + (started ? "sent" : "not sent") + " started=" + (moving ? "yes" : "no"));
                 if (moving)
                 {
