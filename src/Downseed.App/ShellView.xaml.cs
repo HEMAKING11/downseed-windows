@@ -56,6 +56,11 @@ public sealed partial class ShellView : UserControl
     /// </summary>
     private DownloadRowVm? _pendingVm;
 
+    /// <summary>The quality picker while it is up, and the lines it offers. The walk reads the app's own list rather
+    /// than guessing at a picture; nothing else in the program reads these.</summary>
+    private ContentDialog? _qualityDialog;
+    private List<string> _qualityOffered = new List<string>();
+
     /// <summary>Cancels the scan the pending row belongs to. The row's cancel press cancels this, nothing else.</summary>
     private CancellationTokenSource? _scanCts;
 
@@ -2878,7 +2883,14 @@ public sealed partial class ShellView : UserControl
     {
         if (result.Links.Count == 0)
         {
-            await ShowMessageAsync(_text["quality.none"]);
+            // The scan answered, and the answer is nothing. Leaving the bar counting and the row pending behind this
+            // sentence is the same defect as the dialog's: the wait ends where the answer lands, every time.
+            EndScanWait();
+            SetScanning(false);
+            EndResolving();
+            // The sentence is main's, and the press that reads the page again sits under it: a message that says
+            // "nothing here" and leaves the person with only a close button makes him do the work again by hand.
+            await ShowMessageAsync(_text["quality.none"], retry: true);
             return null;
         }
 
@@ -2936,6 +2948,14 @@ public sealed partial class ShellView : UserControl
         // at the moment of pressing.
 
         _dialogOpen = true;
+        // The picker IS the end of the scan: the answer arrived, and it is a list of qualities with their sizes. The bar
+        // behind it went on counting to 176 seconds because the wait had its own timer and the dialog had its own end
+        // (main, reading the frame, 2026-12-20). One state, one exit. The row stays - it is the row the download will
+        // use, and its clock is already paused while he decides.
+        _qualityDialog = dialog;
+        _qualityOffered = radios.Select(r => r.Content as string ?? "").ToList();
+        EndScanWait();
+        SetScanning(false);
         ContentDialogResult answer;
         try
         {
@@ -2944,6 +2964,8 @@ public sealed partial class ShellView : UserControl
         finally
         {
             _dialogOpen = false;
+            _qualityDialog = null;
+            _qualityOffered = new List<string>();
             RunParkedPicker();
         }
         if (answer != ContentDialogResult.Primary) return null;

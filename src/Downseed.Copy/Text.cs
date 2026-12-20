@@ -427,7 +427,8 @@ public sealed partial class Text
         "quality.subtitle" => "الجودة اللي على الصفحة:",
         "quality.download" => "حمّل",
         "quality.cancel" => "إلغاء",
-        "quality.none" => "مفيش جودات ظهرت على الصفحة. جرّب تحديث الصفحة على الموقع أو رابط تاني.",
+        // Main's words, 2026-12-20: the scan answered and the answer is nothing. The press under it reads the page again.
+        "quality.none" => "مفيش جودات على الصفحة دي",
         "quality.scanFailed" => "معرفتش أقرأ الصفحة.",
         "scan.blocked.title" => "الموقع طلب تحقق",
         "scan.blocked.body" => "الموقع طلب تحقق إنك مش روبوت، والتطبيق مش بيعدّي التحقق ده لوحده. افتح الرابط في المتصفح، عدّي التحقق، وجرّب تاني هنا.",
@@ -1094,7 +1095,7 @@ public sealed partial class Text
         "quality.subtitle" => "Qualities found on the page:",
         "quality.download" => "Download",
         "quality.cancel" => "Cancel",
-        "quality.none" => "No qualities came back from that page. Try refreshing the page on the site or another link.",
+        "quality.none" => "No qualities on this page.",
         "quality.scanFailed" => "The page could not be read.",
         "scan.blocked.title" => "The site asked for a check",
         "scan.blocked.body" => "The site showed an anti-bot challenge. The app does not get past it. Open the link in a browser, clear the check, then try again here.",
