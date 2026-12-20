@@ -94,6 +94,9 @@ public sealed partial class ShellView : UserControl
     /// under another card's address. The rule and its test live in Core (PressQueue).</summary>
     private readonly Downseed.Core.PressQueue _presses = new();
 
+    /// <summary>How deep the re-press chain is: one press that waited is read once, never a chain.</summary>
+    private int _rePressDepth;
+
     /// <summary>
     /// The browse screen: the site's rows, drawn over the page the way the search pane is. The state is
     /// <see cref="BrowsePane"/> (site layer); this hosts its view and the nav entry.
@@ -2488,7 +2491,7 @@ public sealed partial class ShellView : UserControl
             // result is the same press in both flows - the list was read, and this is the press that starts it.
             var chosen = waiting.Links.FirstOrDefault();
             if (chosen is not null) await StartQualityAsync(waiting, chosen);
-            EndPress();
+            EndPress(url);
             return;
         }
 
@@ -2612,7 +2615,7 @@ public sealed partial class ShellView : UserControl
             _scanCts?.Dispose();
             _scanCts = null;
             SetScanning(false);
-            EndPress();
+            EndPress(url);
         }
     }
 
@@ -2623,12 +2626,25 @@ public sealed partial class ShellView : UserControl
     /// Ends the press. A press that arrived while this one ran is not lost: the field's address is read again, which is
     /// what that second press meant.
     /// </summary>
-    private void EndPress()
+    private void EndPress(string readUrl)
     {
         if (!_presses.End()) return;
-        if (LinkValue().Trim().Length == 0) return;
-        Diag.Log("press: reading the field again for the press that waited");
-        ScanButton_Click(ScanButton, new RoutedEventArgs());
+        var field = LinkValue().Trim();
+        if (field.Length == 0) return;
+        // Only a press that carries a different address is the one that waited: a second press on the same address has
+        // already been answered by the scan that just ended. Without this the film's own presses chained - each ended
+        // press started another, and the walk hung until the runner killed it at 300s (2026-12-20).
+        if (string.Equals(field, readUrl.Trim(), StringComparison.Ordinal)) return;
+        // One chain is the whole promise: a press that waited gets read once. A bound here means a bug in that rule
+        // cannot become a loop that eats a runner.
+        if (_rePressDepth >= 1) { Diag.Log("press: a press waited twice, dropped"); return; }
+        _rePressDepth++;
+        try
+        {
+            Diag.Log("press: reading the field again for the press that waited");
+            ScanButton_Click(ScanButton, new RoutedEventArgs());
+        }
+        finally { _rePressDepth--; }
     }
 
     /// <summary>
