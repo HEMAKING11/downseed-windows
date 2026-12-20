@@ -74,6 +74,9 @@ jobs:
           # The one mistake that cost two runs: a value returned by EnqueueAsync is a DownloadRow, and it has no .Row.
           # Nothing on this side compiles the app (the XAML compiler is a Windows binary), so this runs here instead.
           python3 tools/row-field-check.py .
+          # The print that can carry a host name, refused in the source instead of in the artifact after a run has
+          # already published it. It was in tools/gates.sh and in no job, like the three above it.
+          python3 tools/host-source-check.py
 
   dotnet-gates:
     # Everything here needs the .NET SDK, and every other job needs only the python gates above. They were one job,
@@ -141,6 +144,20 @@ jobs:
         # The App project is not in the solution and cannot be built here, so this step works on Linux.
         shell: bash
         run: dotnet build Downseed.sln --nologo
+
+      - name: The app compiles against the WinUI surface
+        # Main's instruction 2026-12-20, after a CS1061 in the app took a whole run down: a gate that only runs when
+        # someone remembers is not a gate. This compiles the C# of the window against stubs of the WinUI surface, and
+        # says in its own line that the XAML compiler is proven on the runner only.
+        shell: bash
+        run: sh tools/api-check.sh
+
+      - name: Every engine test class is run by a job
+        # The test that measures the cancel at five percent existed and no filter selected it, so it never ran in any
+        # job - and the check that says so lived in tools/gates.sh, which no job runs. Both halves are here now: the
+        # list is read from the built assembly (compiled by the step above) and compared with the filters.
+        shell: bash
+        run: python3 tools/engine-test-list-check.py
 
       - name: The Core tests, which no job has ever run
         # They are the tests of the rules the window itself applies - the queue line, the row states, the press
