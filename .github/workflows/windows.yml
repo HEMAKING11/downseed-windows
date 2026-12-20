@@ -1132,6 +1132,10 @@ jobs:
             }
             $pages = @($pages | Select-Object -Unique)
             Row ('list ' + $listPage) ("{0}, {1} bytes, {2} hrefs, {3} page links" -f [int]$front.StatusCode, $front.Content.Length, $hrefs.Count, $pages.Count)
+            # Three of the hrefs, with the host cut out of them, so the next attempt is written against what the page
+            # actually says rather than against a guess about it.
+            $sample = @($hrefs | Select-Object -First 3 | ForEach-Object { ($_ -replace 'https?://[^/]+', '') })
+            Row ('href sample ' + $listPage) ($sample -join ' | ')
             $candidates += $pages
           }
           $candidates = @($candidates | Select-Object -Unique -First 8)
