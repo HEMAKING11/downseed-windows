@@ -394,6 +394,18 @@ public sealed partial class ShellView : UserControl
         // The design shots are the default for a --shots directory, not a catch-all: a named --shot mode that also
         // takes a directory was being swallowed here, so the mode never ran and the job looked at stills from a
         // different run. A mode has to be asked for by name before this branch sees it.
+#if DOWNSEED_SHOTS
+        // The whole path on the real site, from the window: the feed, a real card pressed, the row it makes, the bytes
+        // moving, a pause and a resume, and the file. It has its own directory and its own mode so the stills run is
+        // untouched by it.
+        if (App.UiWalkDir is { Length: > 0 } uiWalkDir)
+        {
+            try { await UiWalkAsync(uiWalkDir); }
+            catch (Exception ex) { Diag.Log("UI WALK FAILED: " + ex); Application.Current.Exit(); }
+            return;
+        }
+#endif
+
         if ((App.ShotPath is null or "shots") && App.ShotsDir is { Length: > 0 } shotsDir)
         {
             try

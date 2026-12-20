@@ -50,6 +50,13 @@ public sealed class BrowseScreenView : UserControl
     // looked for a StackPanel and never matched, so this list was empty for every page - FitCards could not size a
     // card, and the fill line could not see one. Both were blind for as long as that check was wrong.
     private readonly List<(Button Box, Border Poster, Image Picture)> _cards = new();
+#if DOWNSEED_SHOTS
+    /// <summary>
+    /// The button of the nth card this view drew, in the order it drew them, so a capture run can press a card the
+    /// way the automation tree does. Only the shots harness can reach it: the app has no caller.
+    /// </summary>
+    internal Button? CardButtonAt(int index) => index >= 0 && index < _cards.Count ? _cards[index].Box : null;
+#endif
     /// <summary>One strip per row, so the fit can give the slack to the gaps instead of to the cards.</summary>
     private readonly List<StackPanel> _tracks = new();
     // How many cards have asked for a picture, and how many times this view has been painted. A card whose picture was

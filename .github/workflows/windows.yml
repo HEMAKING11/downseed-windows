@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'empty for the full build; reach, real-download, engine-tests, soak, live, mem, shots, perf, perf-rows, package, announce'
+        description: 'empty for the full build; reach, real-download, ui-walk, engine-tests, soak, live, mem, shots, perf, perf-rows, package, announce'
         default: ''
       size:
         description: 'window size for a capture run, WxH - 1024x768 photographs the narrow layout'
@@ -1184,6 +1184,78 @@ jobs:
             Row 'throughput' ("{0} MB/s" -f [math]::Round(($len / 1MB) / $clock.Elapsed.TotalSeconds, 2))
           }
           Done 'finished'
+
+  ui-walk:
+    # Main's instruction 2026-12-20: the last thing missing before the app can be called working is the path taken from
+    # the window, not from the harness - the feed, a press on a real card, the row, the bytes moving on the screen, a
+    # pause and a resume, and the file on the disk. It runs the app itself, built the way the stills run builds it.
+    if: ${{ inputs.mode == 'ui-walk' }}
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Publish the app with the walk in it
+        shell: pwsh
+        run: dotnet publish src/Downseed.App/Downseed.App.csproj -c Release -r win-x64 -p:Platform=x64 -p:ShotsHarness=true -o publish --nologo
+
+      - name: Walk the whole path on the real site, from the window
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $dir = Join-Path $env:GITHUB_WORKSPACE 'ui-walk'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $env:DOWNSEED_DIAG = $dir
+          $exe = (Resolve-Path publish\Downseed.exe).Path
+          $clock = [Diagnostics.Stopwatch]::StartNew()
+          & $exe --ui-walk $dir --size 1366x768 2>&1 | Out-String | Write-Host
+          $clock.Stop()
+          Write-Host ("ui-walk: the window closed after {0} s" -f [math]::Round($clock.Elapsed.TotalSeconds, 1))
+          $notes = Join-Path $dir 'ui-walk-notes.txt'
+          if (Test-Path $notes) { Get-Content $notes | Write-Host }
+
+      - name: The film, from the frames the window wrote
+        if: always()
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:GITHUB_WORKSPACE 'ui-walk'
+          $frames = Get-ChildItem -Path $dir -Filter 'uw-*.png' | Sort-Object Name
+          Write-Host ("frames: {0}" -f $frames.Count)
+          if ($frames.Count -lt 2) { Write-Host 'no film: fewer than two frames were written'; exit 0 }
+          # ffmpeg is not on the runner; the zip build is small and needs no installer.
+          $zip = Join-Path $env:RUNNER_TEMP 'ffmpeg.zip'
+          try {
+            Invoke-WebRequest -Uri 'https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip' -OutFile $zip -TimeoutSec 300
+            Expand-Archive -Path $zip -DestinationPath (Join-Path $env:RUNNER_TEMP 'ffmpeg') -Force
+            $ffmpeg = (Get-ChildItem -Path (Join-Path $env:RUNNER_TEMP 'ffmpeg') -Recurse -Filter 'ffmpeg.exe' | Select-Object -First 1).FullName
+          } catch {
+            Write-Host ("ffmpeg could not be fetched: " + $_.Exception.Message)
+            exit 0
+          }
+          # Numbered copies, because the glob demuxer is not in every Windows build and a silent empty film is worse
+          # than none. The frames are not equally spaced: the walk waits for the site and then samples the download,
+          # and two frames a second keeps every one readable and the movement visible.
+          $seq = Join-Path $env:RUNNER_TEMP 'seq'
+          New-Item -ItemType Directory -Force -Path $seq | Out-Null
+          $n = 0
+          foreach ($f in $frames) { $n++; Copy-Item $f.FullName (Join-Path $seq ("seq-{0:d4}.png" -f $n)) }
+          & $ffmpeg -y -framerate 2 -i (Join-Path $seq 'seq-%04d.png') -vf 'scale=1366:-2,format=yuv420p' -r 30 (Join-Path $dir 'ui-walk.mp4') 2>&1 | Select-Object -Last 5 | Write-Host
+          if (Test-Path (Join-Path $dir 'ui-walk.mp4')) {
+            Write-Host ("film: {0} bytes" -f (Get-Item (Join-Path $dir 'ui-walk.mp4')).Length)
+          }
+
+      - name: Upload the walk
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-walk
+          path: ui-walk/
+          if-no-files-found: warn
 
   site-reach:
     # Main's instruction 2026-12-20: before any job tries to download from the real site, one step says whether this
