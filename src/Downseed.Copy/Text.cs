@@ -361,7 +361,8 @@ public sealed partial class Text
         "scan.looking" => "بيدوّر على رابط شغال… {0}",
         "scan.cancel" => "إلغاء",
         "series.needQuality" => "اختار الجودة الأول",
-        "series.retry" => "جرّب تاني",
+        // Main unified the retry press on one word, 2026-12-20: «حاول تاني», the catalogue's own.
+        "series.retry" => "حاول تاني",
         "series.namedOnly" => "الموقع بيسمّي الموسم ده بس؛ باقي المواسم على صفحة المسلسل.",
         "series.openSeries" => "افتح صفحة المسلسل",
         "season.noToken" => "الصفحة ناقصة حاجة الموقع محتاجها، فمفيش حلقات اتطلبت. افتحها تاني وجرّب.",

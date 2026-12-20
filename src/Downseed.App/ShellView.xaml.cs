@@ -2570,6 +2570,12 @@ public sealed partial class ShellView : UserControl
             {
                 scanClock.Stop();
                 Diag.Log("scan took " + Math.Round(scanClock.Elapsed.TotalSeconds, 1) + " s then stopped at the fifteen-second cap");
+                // One state, one exit: the wait ends through the same call the person's own cancel uses, so the bar
+                // cannot keep counting after the attempt is over. The dialog knew the attempt had ended and the bar
+                // did not, and the frame showed both at once: the sentence and a counter at 176 seconds (main,
+                // 2026-12-20).
+                EndScanWait();
+                SetScanning(false);
                 EndResolving();
                 await ShowMessageAsync(_text["scan.slow.body"], _text["scan.slow.title"], null, true);
                 return;

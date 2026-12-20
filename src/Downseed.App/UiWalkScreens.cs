@@ -74,7 +74,24 @@ public sealed partial class ShellView
             Note("chip: row=\"" + (chipRow?.Title ?? "none") + "\" choices=" + (chipRow?.Choices.Count ?? 0)
                 + " label=\"" + (chip?.Label ?? "none") + "\" cards-before=" + beforeCards);
             Note("chip: first-before=\"" + beforeFirst + "\"");
-            if (chipRow is not null && chip is not null)
+            // Every chip of the row, one press each: main's rule is a count over all of them, not over the one a walk
+            // happened to pick (7 or more with no match means the chips come off the screen).
+            if (chipRow is not null)
+            {
+                for (var c = 0; c < chipRow.Choices.Count; c++)
+                {
+                    var choice = chipRow.Choices[c];
+                    var button = FindByAutomationName(view, choice.Label);
+                    if (button is null) { Note("chip#" + (c + 1) + " label=\"" + choice.Label + "\" no button"); continue; }
+                    Invoke(button);
+                    await Task.Delay(700);
+                    var rowNow = pane.Rows.FirstOrDefault(r => r.Title == chipRow.Title);
+                    Note("chip#" + (c + 1) + " label=\"" + choice.Label + "\" kept=" + (rowNow?.Rows.Count ?? -1)
+                        + " of=" + (rowNow?.Unfiltered.Count ?? -1) + " local=" + (rowNow?.LocalFilter ?? false));
+                }
+                await Frame("sw-02-after-a-chip.png");
+            }
+            if (false)
             {
                 var chipName = chip.Label;
                 var chipButton = FindByAutomationName(view, chipName);

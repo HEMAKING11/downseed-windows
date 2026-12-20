@@ -231,7 +231,7 @@ public sealed class BrowsePane : INotifyPropertyChanged
                 Unfiltered = row.LocalFilter && row.Unfiltered.Count > 0 ? row.Unfiltered : source,
             };
             Phase = kept.Count == 0 ? SearchPhase.NoResults : SearchPhase.Results;
-            Diagnostic?.Invoke("filter: local label=\"" + item.Label + "\" of=" + source.Count + " kept=" + kept.Count);
+            Diagnostic?.Invoke("filter: local row=\"" + row.Title + "\" label=\"" + item.Label + "\" of=" + source.Count + " kept=" + kept.Count);
             return;
         }
         try
