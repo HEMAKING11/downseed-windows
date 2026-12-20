@@ -263,10 +263,14 @@ public static class Program
         // for are on it. A reader that fails and a page that changed look the same from the outside, and only these
         // numbers say which one happened.
         var pages = new List<string> { home };
+        // The log names each address by its place in the list: PathShape reduces every host to h1, so two addresses
+        // printed the same «page=//» and the comparison they were in could not be read back.
+
         foreach (var extra in Get(options, "compare", "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             if (!pages.Contains(extra)) pages.Add(extra);
-        foreach (var page in pages)
+        for (var pi = 0; pi < pages.Count; pi++)
         {
+            var page = pages[pi];
             foreach (var browser in new[] { false, true })
             {
                 try
@@ -286,13 +290,13 @@ public static class Program
                     var html = await plain.GetStringAsync(page).ConfigureAwait(false);
                     var markers = new[] { "csrf__token", "filter__posts", "episoeds__slider", "series__filter", "download__item", "__NEXT_DATA__", "wp-json", "<noscript" };
                     var present = markers.Select(m => m + "=" + (html.Contains(m, StringComparison.Ordinal) ? "yes" : "no"));
-                    Console.WriteLine("fetch-one: page=" + PathShape(page) + " mode=" + (browser ? "browser-headers" : "reader-headers")
+                    Console.WriteLine("fetch-one: page#" + (pi + 1) + "=" + PathShape(page) + " mode=" + (browser ? "browser-headers" : "reader-headers")
                         + " bytes=" + html.Length + " token=" + (Downseed.Site.FeedRows.TokenOf(html).Length > 0)
                         + " markers=" + string.Join(" ", present));
                 }
                 catch (Exception ex)
                 {
-                    Console.WriteLine("fetch-one: page=" + PathShape(page) + " mode=" + (browser ? "browser-headers" : "reader-headers")
+                    Console.WriteLine("fetch-one: page#" + (pi + 1) + "=" + PathShape(page) + " mode=" + (browser ? "browser-headers" : "reader-headers")
                         + " unreadable " + ex.GetType().Name);
                 }
             }
@@ -300,14 +304,15 @@ public static class Program
         // Each address is read by the same pane the window uses, so the answer is about the reader and the page and not
         // about a regular expression: how many rows, how many cards, and the reason when there are none.
         List<Downseed.Core.SearchHitRow> cards = new();
-        foreach (var page in pages)
+        for (var pi = 0; pi < pages.Count; pi++)
         {
+            var page = pages[pi];
             var reader = new Downseed.Core.BrowsePane(
                 new Downseed.Site.SiteWorkflow(new Downseed.Site.SiteClient(), new Downseed.Site.SeriesClient(), new Downseed.Site.SearchClient()));
             try { await reader.LoadAsync(page).ConfigureAwait(false); }
-            catch (Exception ex) { Console.WriteLine("fetch-one: read=" + PathShape(page) + " threw " + ex.GetType().Name); continue; }
+            catch (Exception ex) { Console.WriteLine("fetch-one: read#" + (pi + 1) + "=" + PathShape(page) + " threw " + ex.GetType().Name); continue; }
             var read = reader.Rows.SelectMany(r => r.Rows).Where(c => c.Url.Length > 0).Take(10).ToList();
-            Console.WriteLine("fetch-one: read=" + PathShape(page) + " rows=" + reader.Rows.Count + " cards=" + read.Count
+            Console.WriteLine("fetch-one: read#" + (pi + 1) + "=" + PathShape(page) + " rows=" + reader.Rows.Count + " cards=" + read.Count
                 + " busy=" + reader.Busy + " why=" + (reader.ReasonCode.Length > 0 ? reader.ReasonCode : "none"));
             if (read.Count > 0 && cards.Count == 0) cards = read;
         }

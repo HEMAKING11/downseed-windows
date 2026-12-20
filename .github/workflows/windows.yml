@@ -1113,7 +1113,9 @@ jobs:
           $clock = [Diagnostics.Stopwatch]::StartNew()
           # Two addresses in one run: the mirror the Windows reader is pointed at, and the domain the Android app uses
           # on his phone every day. The same reader reads both, so the answer is which page this reader can read.
-          $runOut = & $exe fetch-one --compare https://arabseed.com/ --max-bytes 400000000 --out $out --timeout 1200 --json 2>&1 | Out-String
+          # Page #1 is the mirror the Windows reader opens. Page #2 is the address the Android app reads on his phone
+          # (arabseed.com/main), which is the one path known to work today. Same reader, same run, same headers.
+          $runOut = & $exe fetch-one --compare https://arabseed.com/main --max-bytes 400000000 --out $out --timeout 1200 --json 2>&1 | Out-String
           $clock.Stop()
           $code = $LASTEXITCODE
           Write-Host $runOut
