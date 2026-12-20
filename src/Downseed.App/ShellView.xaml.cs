@@ -398,6 +398,13 @@ public sealed partial class ShellView : UserControl
         // The whole path on the real site, from the window: the feed, a real card pressed, the row it makes, the bytes
         // moving, a pause and a resume, and the file. It has its own directory and its own mode so the stills run is
         // untouched by it.
+        if (App.UiWalkScreensDir is { Length: > 0 } screensDir)
+        {
+            try { await UiWalkScreensAsync(screensDir); }
+            catch (Exception ex) { Diag.Log("SCREENS WALK FAILED: " + ex); Application.Current.Exit(); }
+            return;
+        }
+
         if (App.UiWalkDir is { Length: > 0 } uiWalkDir)
         {
             try { await UiWalkAsync(uiWalkDir); }

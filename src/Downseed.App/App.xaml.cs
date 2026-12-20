@@ -73,6 +73,9 @@ public partial class App : Application
 
     /// <summary>Where the real-site walk writes its frames and its notes. Set only by --ui-walk.</summary>
     public static string? UiWalkDir { get; private set; }
+
+    /// <summary>Where the other screens' walk writes its frames and its notes. Set only by --ui-walk-screens.</summary>
+    public static string? UiWalkScreensDir { get; private set; }
     /// <summary>A capture run's window size, "1024x768", so the same screens can be photographed on two screens.</summary>
     public static string SizeOverride { get; private set; } = "";
     public static string? FilmDir { get; private set; }
@@ -184,6 +187,7 @@ public partial class App : Application
             // The walk a person makes on the real site, from the window: feed, card press, row, bytes, pause, resume,
             // file. Its own directory, because its frames are a film and not the stills the other mode writes.
             if (commandLine[i] == "--ui-walk" && i + 1 < commandLine.Length) UiWalkDir = commandLine[i + 1];
+            if (commandLine[i] == "--ui-walk-screens" && i + 1 < commandLine.Length) UiWalkScreensDir = commandLine[i + 1];
             if (commandLine[i] == "--chain" && i + 1 < commandLine.Length) ChainUrl = commandLine[i + 1];
             if (commandLine[i] == "--film" && i + 1 < commandLine.Length) FilmDir = commandLine[i + 1];
             if (commandLine[i] == "--scroll-perf" && i + 1 < commandLine.Length)

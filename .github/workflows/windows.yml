@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'empty for the full build; reach, real-download, ui-walk, engine-tests, soak, live, mem, shots, perf, perf-rows, package, announce'
+        description: 'empty for the full build; reach, real-download, ui-walk, ui-walk-screens, engine-tests, soak, live, mem, shots, perf, perf-rows, package, announce'
         default: ''
       size:
         description: 'window size for a capture run, WxH - 1024x768 photographs the narrow layout'
@@ -1184,6 +1184,65 @@ jobs:
             Row 'throughput' ("{0} MB/s" -f [math]::Round(($len / 1MB) / $clock.Elapsed.TotalSeconds, 2))
           }
           Done 'finished'
+
+  ui-walk-screens:
+    # Main's instruction 2026-12-20, after the download path was proven from the window: the other screens on the real
+    # site - a search from the field, a film page whose qualities and their sizes are listed before anything downloads,
+    # and a chip that filters a row. Same shape as ui-walk: the installer is built and installed, and the walk runs the
+    # binary a person presses.
+    if: ${{ inputs.mode == 'ui-walk-screens' }}
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Publish the app with the walks in it
+        shell: pwsh
+        run: dotnet publish src/Downseed.App/Downseed.App.csproj -c Release -r win-x64 -p:Platform=x64 -p:ShotsHarness=true -o publish --nologo
+
+      - name: Build the installer
+        shell: pwsh
+        run: ./installer/build-installer.ps1
+
+      - name: Install it silently, the way a person does
+        shell: pwsh
+        run: |
+          $setup = $env:SETUP
+          if (-not $setup -or -not (Test-Path $setup)) { throw "no installer to install: SETUP is '$setup'" }
+          $log = Join-Path $env:TEMP 'ui-walk-screens-install.log'
+          $inst = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$log" -Wait -PassThru
+          Write-Host ("install: exit {0}" -f $inst.ExitCode)
+          if ($inst.ExitCode -ne 0) { throw "the silent install failed with exit code $($inst.ExitCode)" }
+          $exe = Join-Path $env:LOCALAPPDATA 'Programs\Downseed\Downseed.exe'
+          if (-not (Test-Path $exe)) { throw "nothing at $exe after the install" }
+
+      - name: Walk the search, the film page and the chips
+        continue-on-error: true
+        timeout-minutes: 20
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:GITHUB_WORKSPACE 'ui-walk-screens'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $env:DOWNSEED_DIAG = $dir
+          $exe = Join-Path $env:LOCALAPPDATA 'Programs\Downseed\Downseed.exe'
+          $clock = [Diagnostics.Stopwatch]::StartNew()
+          & $exe --ui-walk-screens $dir --size 1366x768 2>&1 | Out-String | Write-Host
+          $clock.Stop()
+          Write-Host ("screens walk: the window closed after {0} s" -f [math]::Round($clock.Elapsed.TotalSeconds, 1))
+          $notes = Join-Path $dir 'ui-walk-screens-notes.txt'
+          if (Test-Path $notes) { Get-Content $notes | Write-Host }
+
+      - name: Upload the screens
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-walk-screens
+          path: ui-walk-screens/
+          if-no-files-found: warn
 
   ui-walk:
     # Main's instruction 2026-12-20: the last thing missing before the app can be called working is the path taken from
