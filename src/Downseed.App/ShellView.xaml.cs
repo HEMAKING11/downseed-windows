@@ -7736,6 +7736,47 @@ public sealed partial class ShellView : UserControl
             Diag.Log(said);
             File.AppendAllText(Path.Combine(dir, "shots-notes.txt"), said + Environment.NewLine);
             await CaptureAsync(Path.Combine(dir, "20-parked-press.png"));
+
+            // Two presses in quick succession (the review of 2026-12-19): the first card's scan is still walking when
+            // the second card is pressed. The first result must be dropped and the field's own address read - before
+            // this, the second press vanished and the first page was stored under the second card's title.
+            //
+            // Staged, not scanned: a live scan is challenged from a runner, and what is under test is the queue, not
+            // the site. The first press is given the field by hand, the second press goes through the real handler,
+            // and the notes say what the queue did with it.
+            ShowPage("downloads");
+            _rows.Clear();
+            RefreshEmptyState();
+            QueuePaint();
+            await Task.Delay(300);
+            _pressTitle = "First Film";
+            _pressQuality = "1080p";
+            SetLink("https://m.myseed.tv/first.film-download/");
+            var firstUrl = LinkValue();
+            var began = _presses.TryBegin(firstUrl);
+            BeginResolving("First Film");
+            await Task.Delay(150);
+            // The second card, pressed while the first is still walking.
+            _pressTitle = "Second Film";
+            _pressQuality = "720p";
+            SetLink("https://m.myseed.tv/second.film-download/");
+            ScanButton_Click(ScanButton, new RoutedEventArgs());
+            await Task.Delay(200);
+            var firstStillOwnsField = _presses.StillMine(firstUrl);
+            var rowTitle = _rows.Count > 0 ? _rows[0].Row.Title : "";
+            var pressWaited = _presses.End();
+            var doubleSaid = "double press: began=" + (began ? "yes" : "no")
+                             + " fieldChanged=" + (firstStillOwnsField ? "no" : "yes")
+                             + " rowTitle=" + rowTitle
+                             + " aPressWaited=" + (pressWaited ? "yes" : "no");
+            Diag.Log(doubleSaid);
+            File.AppendAllText(Path.Combine(dir, "shots-notes.txt"), doubleSaid + Environment.NewLine);
+            await CaptureAsync(Path.Combine(dir, "20b-double-press.png"));
+            EndResolving();
+            _rows.Clear();
+            SeedStates();
+            QueuePaint();
+            await Task.Delay(200);
             // The list goes back to the shape the rest of the pass expects.
             EndResolving();
             _rows.Clear();
