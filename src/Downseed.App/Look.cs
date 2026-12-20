@@ -187,55 +187,40 @@ internal static class Look
             };
             // Two lines, and the second one ends in an ellipsis when the name is longer: cut by height alone, the name
             // reads as the whole name (main's call 2026-12-20), and a tooltip is no answer to a reader who never stops
-            // the pointer on a card. The widths are measured before anything is drawn, so the count is the same one the
-            // frame will show.
-            var runs = Downseed.Copy.ScriptTitle.Pieces(hit.Title).ToList();
-            var widths = runs.Select(run =>
+            // the pointer on a card.
+            //
+            // The pieces are the elements that will be drawn, measured before they are added: a probe built beside them
+            // measured wider than the real thing and trimmed names that fit («مسلسل Sheriff Country» lost its third word
+            // on the still of e2a9302), because a TextBlock outside the tree is not the one the panel lays out.
+            var titlePieces = new List<TextBlock>();
+            foreach (var (text, latin) in Downseed.Copy.ScriptTitle.Pieces(hit.Title))
             {
-                var probe = new TextBlock
-                {
-                    Text = run.Text,
-                    FontSize = Sizes.Label,
-                    LineHeight = Sizes.Label + 7,
-                    FontWeight = Microsoft.UI.Text.FontWeights.Bold,
-                    FlowDirection = run.Latin ? FlowDirection.LeftToRight : FlowDirection.RightToLeft,
-                    // The family the window draws with. A TextBlock built in code is not in the tree yet, so the
-                    // implicit style has not reached it and it measures in the fallback font - wider than the app's,
-                    // which trimmed «مسلسل Sheriff Country» to an ellipsis it never needed (frame 24c4953).
-                    FontFamily = (Microsoft.UI.Xaml.Media.FontFamily)Application.Current.Resources["AppText"],
-                };
-                probe.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
-                return probe.DesiredSize.Width;
-            }).ToList();
-            var fit = Downseed.Copy.ScriptTitle.Fit(widths, cardWidth - 24, 5, 2);
-            var trimmed = fit < runs.Count;
-            if (trimmed)
-            {
-                runs = runs.Take(Math.Max(1, fit)).ToList();
-                // The ellipsis is the last piece's own text, not a piece of its own: a separate element in a
-                // right-to-left panel lands at the left of the line, which for a Latin name reads as a prefix
-                // («… Sheriff Country»).
-                var last = runs[^1];
-                runs[^1] = (last.Text + "…", last.Latin);
-            }
-            foreach (var (text, latin) in runs)
-            {
-                pieces.Children.Add(new TextBlock
+                var piece = new TextBlock
                 {
                     Text = text,
                     FlowDirection = latin ? FlowDirection.LeftToRight : FlowDirection.RightToLeft,
                     FontSize = Sizes.Label,
-                    LineHeight = 24,
+                    LineHeight = Sizes.Label + 7,
                     FontWeight = Microsoft.UI.Text.FontWeights.Bold,
                     Foreground = new SolidColorBrush(Microsoft.UI.Colors.White),
                     VerticalAlignment = VerticalAlignment.Bottom,
-                    // A Latin run is one paragraph so its words keep their order; given the card's own width it can
-                    // wrap inside itself instead of running off the card. Measured 2026-12-19: «The Fight Rages On»
-                    // drew as «he Fight Rages On», the first letter cut by the card's edge.
                     MaxWidth = cardWidth - 24,
                     TextWrapping = TextWrapping.Wrap,
-                });
+                };
+                piece.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+                titlePieces.Add(piece);
             }
+            var fit = Downseed.Copy.ScriptTitle.Fit(titlePieces.Select(p => p.DesiredSize.Width).ToList(), cardWidth - 24, 5, 2);
+            if (fit < titlePieces.Count)
+            {
+                // The ellipsis is the last kept piece's own text, not a piece of its own: a separate element in a
+                // right-to-left panel lands at the left of the line, which for a Latin name reads as a prefix
+                // («… Sheriff Country»).
+                var keep = titlePieces.Take(Math.Max(1, fit)).ToList();
+                keep[^1].Text += "…";
+                titlePieces = keep;
+            }
+            foreach (var piece in titlePieces) pieces.Children.Add(piece);
             // The whole title, because the card shows at most two lines of it and a name cut at «الحلقة...» has no way
             // back to the rest.
             ToolTipService.SetToolTip(pieces, hit.Title);
