@@ -510,6 +510,88 @@ jobs:
       - name: Publish app
         run: dotnet publish src/Downseed.App/Downseed.App.csproj -c Release -r win-x64 -p:Platform=x64 -p:ShotsHarness=true -o publish --nologo
 
+      - name: Make the virtual display 1366x768
+        # The runner's desktop is 1024x768, so the window the app opens is 1028x780 whatever it asks for, and a step
+        # named 1366 that quietly produces 1028 is worse than no step: it makes a log look reviewed. This changes the
+        # real display mode and fails out loud when the driver will not give it, listing what it does offer.
+        shell: pwsh
+        run: |
+          Add-Type -TypeDefinition @'
+          using System;
+          using System.Runtime.InteropServices;
+          public class Disp {
+            [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Ansi)]
+            public struct DEVMODE {
+              [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmDeviceName;
+              public short dmSpecVersion, dmDriverVersion, dmSize, dmDriverExtra;
+              public int dmFields;
+              public int dmPositionX, dmPositionY, dmDisplayOrientation, dmDisplayFixedOutput;
+              public short dmColor, dmDuplex, dmYResolution, dmTTOption, dmCollate;
+              [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmFormName;
+              public short dmLogPixels;
+              public int dmBitsPerPel, dmPelsWidth, dmPelsHeight, dmDisplayFlags, dmDisplayFrequency;
+              public int dmICMMethod, dmICMIntent, dmMediaType, dmDitherType, dmReserved1, dmReserved2, dmPanningWidth, dmPanningHeight;
+            }
+            [DllImport("user32.dll")] public static extern bool EnumDisplaySettings(string device, int mode, ref DEVMODE devMode);
+            [DllImport("user32.dll")] public static extern int ChangeDisplaySettingsEx(string device, ref DEVMODE devMode, IntPtr hwnd, int flags, IntPtr param);
+            [DllImport("user32.dll")] public static extern int GetSystemMetrics(int index);
+          }
+          '@
+          $w = [Disp]::GetSystemMetrics(0)
+          $h = [Disp]::GetSystemMetrics(1)
+          Write-Host ("display before: {0}x{1}" -f $w, $h)
+          if ($w -ge 1366 -and $h -ge 768) { Write-Host 'already wide enough'; exit 0 }
+
+          $modes = New-Object System.Collections.Generic.List[object]
+          for ($i = 0; $i -lt 512; $i++) {
+            $dm = New-Object Disp+DEVMODE
+            $dm.dmSize = [System.Runtime.InteropServices.Marshal]::SizeOf($dm)
+            if (-not [Disp]::EnumDisplaySettings($null, $i, [ref]$dm)) { break }
+            if ($dm.dmBitsPerPel -ne 32) { continue }
+            if ($dm.dmPelsWidth -lt 1366 -or $dm.dmPelsHeight -lt 768) { continue }
+            if ($modes | Where-Object { $_.w -eq $dm.dmPelsWidth -and $_.h -eq $dm.dmPelsHeight }) { continue }
+            $modes.Add([pscustomobject]@{ w = $dm.dmPelsWidth; h = $dm.dmPelsHeight })
+          }
+
+          $want = $modes | Sort-Object @{e={ $_.w * $_.h }} | Select-Object -First 1
+          if (-not $want) {
+            $all = @()
+            for ($i = 0; $i -lt 512; $i++) {
+              $dm = New-Object Disp+DEVMODE
+              $dm.dmSize = [System.Runtime.InteropServices.Marshal]::SizeOf($dm)
+              if (-not [Disp]::EnumDisplaySettings($null, $i, [ref]$dm)) { break }
+              $all += ("{0}x{1}" -f $dm.dmPelsWidth, $dm.dmPelsHeight)
+            }
+            $offered = ($all | Sort-Object -Unique) -join ', '
+            # A runner whose session exposes no display modes at all cannot be resized by anyone: the desktop stays
+            # 1024x768 and saying so once is the honest answer. The stills are not lost with it - the app renders the
+            # tree at 1366x768 whatever the desktop is, and the step after the screens reads the PNG headers to prove
+            # it. A driver that does offer modes and refuses the one asked for is a different matter and still throws.
+            if ([string]::IsNullOrWhiteSpace($offered)) {
+              Write-Host 'the session exposes no display modes, so the desktop stays 1024x768; the stills are rendered at 1366x768 by the app and the next gate reads their headers'
+              exit 0
+            }
+            throw ("the display driver offers no mode at or above 1366x768; it offers: {0}" -f $offered)
+          }
+
+          $target = New-Object Disp+DEVMODE
+          $target.dmSize = [System.Runtime.InteropServices.Marshal]::SizeOf($target)
+          for ($i = 0; $i -lt 512; $i++) {
+            $dm = New-Object Disp+DEVMODE
+            $dm.dmSize = [System.Runtime.InteropServices.Marshal]::SizeOf($dm)
+            if (-not [Disp]::EnumDisplaySettings($null, $i, [ref]$dm)) { break }
+            if ($dm.dmPelsWidth -eq $want.w -and $dm.dmPelsHeight -eq $want.h -and $dm.dmBitsPerPel -eq 32) { $target = $dm; break }
+          }
+
+          $rc = [Disp]::ChangeDisplaySettingsEx($null, [ref]$target, [IntPtr]::Zero, 1, [IntPtr]::Zero)
+          $w = [Disp]::GetSystemMetrics(0)
+          $h = [Disp]::GetSystemMetrics(1)
+          Write-Host ("asked for {0}x{1}, ChangeDisplaySettingsEx returned {2}, display now {3}x{4}" -f $want.w, $want.h, $rc, $w, $h)
+          if ($rc -ne 0) { throw ("the display refused the change (code {0}); it is still {1}x{2}" -f $rc, $w, $h) }
+          if ($w -lt 1366 -or $h -lt 768) { throw ("the display still reports {0}x{1} after the change" -f $w, $h) }
+          Write-Host 'display is wide enough for the stills'
+
+
       - name: The tray icon is accepted by the shell
         # A tray icon is the one thing a screenshot cannot show, so the run says it in words a job can check. It runs
         # in the shots job because that is the job that publishes and then launches this build.
