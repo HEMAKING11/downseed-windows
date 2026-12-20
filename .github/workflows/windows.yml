@@ -1107,7 +1107,7 @@ jobs:
           # «%d9%81%d9%8a%d9%84%d9%85-clayface-2026...» is the word «فيلم» and carries no ASCII «film» at all - so a
           # search for the word found nothing on a page that was full of films. What every page link has in common is
           # its shape: one path segment ending in a slash, and not one of the site's own sections.
-          $skip = 'category/|movies/|series/|find/|wp-content/|wp-admin/|wp-json/|feed/|page/'
+          $skip = 'category/|movies/|series/|find/|wp-content/|wp-admin/|wp-json/|feed/|page/|trend/|recently/|main/|tag/|author/'
           $candidates = @()
           foreach ($listPage in @('https://m.myseed.tv/movies/', 'https://m.myseed.tv/series/')) {
             try {
@@ -1116,8 +1116,11 @@ jobs:
               Row ('list ' + $listPage) ("unreadable: " + $_.Exception.Message)
               continue
             }
-            $pattern = 'href="(https://m\.myseed\.tv/(?!' + $skip + ')[^"/]+/)"'
-            $hits = [regex]::Matches($front.Content, $pattern) | ForEach-Object { $_.Groups[1].Value }
+            # The site's own pages link to https://myseed.tv/... even when they are served from m.myseed.tv, so the
+            # host is optional in the pattern and the path is what is kept. A page is one path segment ending in a
+            # slash that is not one of the site's sections.
+            $pattern = 'href="(?:https?://(?:m\.)?myseed\.tv)?(/(?!' + $skip + ')[^"/]+/)"'
+            $hits = [regex]::Matches($front.Content, $pattern) | ForEach-Object { 'https://m.myseed.tv' + $_.Groups[1].Value }
             Row ('list ' + $listPage) ("{0}, {1} bytes, {2} page links" -f [int]$front.StatusCode, $front.Content.Length, ($hits | Select-Object -Unique).Count)
             $candidates += $hits
           }
