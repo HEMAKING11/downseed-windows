@@ -8192,6 +8192,64 @@ public sealed partial class ShellView : UserControl
             Diag.Log("shots: the nav walk failed " + ex.GetType().Name);
         }
 
+        // The same destinations at a narrow window. The rail drops its words under 1100 and that shape had only ever
+        // been photographed on the downloads list: home, categories and series had no frame at 1024 at all, so the
+        // compact rail was being argued about instead of looked at. `--size 1024x768` does not do this by itself -
+        // it resizes the window, while a capture renders the page at 1366 whatever the window is.
+        try
+        {
+            Host?.AppWindow.ResizeClient(new Windows.Graphics.SizeInt32(1024, 768));
+            Root.Width = 1024;
+            Root.Height = 768;
+            Root.UpdateLayout();
+            await Task.Delay(800);
+            var narrow = new (string Name, Action Press)[]
+            {
+                ("home", () => NavHome_Click(this, new RoutedEventArgs())),
+                ("categories", () => NavCategories_Click(this, new RoutedEventArgs())),
+                ("series", () => NavSeries_Click(this, new RoutedEventArgs())),
+            };
+            var narrowNotes = new System.Text.StringBuilder();
+            foreach (var stop in narrow)
+            {
+                stop.Press();
+                for (var waitedSeconds = 0; waitedSeconds < 12; waitedSeconds++)
+                {
+                    var (pane, _) = ScreenFor(stop.Name);
+                    if (!pane.Busy && (pane.Rows.Count > 0 || pane.ReasonCode.Length > 0)) break;
+                    await Task.Delay(500);
+                }
+                await Task.Delay(500);
+                Root.UpdateLayout();
+                await CaptureAsync(Path.Combine(dir, "nav-" + stop.Name + "-1024.png"));
+                narrowNotes.Append("narrow ").Append(stop.Name)
+                           .Append(" page=").Append(_currentPage)
+                           .Append(" current=").Append(CurrentNavItem())
+                           .Append(" root=").Append(Root.Width.ToString("0"))
+                           .Append(Environment.NewLine);
+            }
+            File.WriteAllText(Path.Combine(dir, "nav-narrow.txt"), narrowNotes.ToString());
+        }
+        catch (Exception ex)
+        {
+            Diag.Log("shots: the narrow nav walk failed " + ex.GetType().Name);
+        }
+        finally
+        {
+            try
+            {
+                Host?.AppWindow.ResizeClient(new Windows.Graphics.SizeInt32(1366, 768));
+                Root.Width = double.NaN;
+                Root.Height = double.NaN;
+                Root.UpdateLayout();
+                await Task.Delay(500);
+            }
+            catch (Exception ex)
+            {
+                Diag.Log("shots: restore after the narrow walk failed " + ex.GetType().Name);
+            }
+        }
+
         // The chips, as two frames of the same row: before a press and after it, so the still shows the row's cards
         // changing and not only a chip changing colour. The press goes through the chip's own button. If the page did
         // not arrive there is no row to photograph, and the log says so rather than the shot pretending otherwise.
@@ -8370,6 +8428,29 @@ public sealed partial class ShellView : UserControl
             await RunSearchAsync("clayface");
             await Task.Delay(1500);
             await CaptureAsync(Path.Combine(dir, "17-search-after-a-word.png"));
+
+            // The same answer at a narrow window: the result grid's column count is what the width decides, and no
+            // frame had ever shown it below 1366.
+            try
+            {
+                Host?.AppWindow.ResizeClient(new Windows.Graphics.SizeInt32(1024, 768));
+                Root.Width = 1024;
+                Root.Height = 768;
+                Root.UpdateLayout();
+                await Task.Delay(900);
+                await CaptureAsync(Path.Combine(dir, "17b-search-after-a-word-1024.png"));
+                File.AppendAllText(Path.Combine(dir, "shots-notes.txt"),
+                    "search at 1024: results=" + _search.VisibleResults.Count
+                    + " root=" + Root.Width.ToString("0") + Environment.NewLine);
+            }
+            finally
+            {
+                Host?.AppWindow.ResizeClient(new Windows.Graphics.SizeInt32(1366, 768));
+                Root.Width = double.NaN;
+                Root.Height = double.NaN;
+                Root.UpdateLayout();
+                await Task.Delay(600);
+            }
 
             await RunSearchAsync("");
             await Task.Delay(700);
