@@ -1147,7 +1147,7 @@ jobs:
             try { $row = $t | ConvertFrom-Json } catch { }
           }
           if ($row) {
-            foreach ($name in @('state','bytes','expected','speed','seconds','file','quality','reason')) {
+            foreach ($name in @('state','bytes','expected','speed','seconds','file','quality','reason','reasonCode','reasonArabic')) {
               $v = $row.$name
               if ($null -ne $v) { Row ("row." + $name) $v }
             }

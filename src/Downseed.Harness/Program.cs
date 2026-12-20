@@ -400,6 +400,9 @@ public static class Program
                 ["timeout"] = Get(options, "timeout", "1200"),
                 ["json"] = "true",
                 ["title"] = card.Title,
+                // The trace switch is the run's, and this dictionary is what reaches RunAsync: without this line the flag
+                // was accepted and dropped, and a whole run printed no wire lines at all.
+                ["trace"] = Get(options, "trace", ""),
             };
             return await RunAsync(opts).ConfigureAwait(false);
         }
