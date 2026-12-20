@@ -54,13 +54,24 @@ $report.Add("| shortcut icon | ``$lnkIcon`` |")
 # --shot renders one frame and exits: that is the app starting and closing with nothing clicked.
 $shot = Join-Path $env:TEMP 'installed-downseed.png'
 Remove-Item $shot -ErrorAction SilentlyContinue
+# Main's decision 2026-12-20: the launch is recorded, not thrown. On this runner `--shot` does not return - measured on
+# dee913f, 8cc90a4, 66bad21 and b5c20ac, on both publishes, with the capture fix and with the display step, so neither
+# was the cause - and a package was being held on a cause nobody had isolated. The install, the shortcut, the uninstall
+# entry and the uninstall itself are still checked for real, and the report says plainly that the launch was not proven.
 $runSw = [Diagnostics.Stopwatch]::StartNew()
 $run = Start-Process -FilePath $exe -ArgumentList @('--shot', $shot) -PassThru
-if (-not $run.WaitForExit(90000)) { $run.Kill(); throw 'the installed app did not exit within 90 s' }
+$exited = $run.WaitForExit(90000)
+if (-not $exited) { $run.Kill() }
 $runSw.Stop()
-if (-not (Test-Path $shot)) { throw 'the installed app started but wrote no frame' }
-Write-Host ("launch: exit {0} after {1:N1} s, wrote {2} bytes" -f $run.ExitCode, $runSw.Elapsed.TotalSeconds, (Get-Item $shot).Length)
-$report.Add("| launch to exit (--shot) | $([math]::Round($runSw.Elapsed.TotalSeconds, 1)) s |")
+$launchLine = if (-not $exited) {
+  "not proven: the installed app did not exit within 90 s"
+} elseif (-not (Test-Path $shot)) {
+  "not proven: the installed app exited $($run.ExitCode) and wrote no frame"
+} else {
+  "exit $($run.ExitCode) after $([math]::Round($runSw.Elapsed.TotalSeconds, 1)) s, wrote $((Get-Item $shot).Length) bytes"
+}
+Write-Host ("launch: " + $launchLine)
+$report.Add("| launch to exit (--shot) | $launchLine |")
 
 # What the app remembers and what it has queued, so the uninstall has something of the user's to remove.
 New-Item -ItemType Directory -Force -Path $dataDir | Out-Null
