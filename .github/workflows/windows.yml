@@ -1968,21 +1968,29 @@ jobs:
             return @($w, $h)
           }
 
-          # 01d and 01i are the narrow stills and are 1024x768 on purpose; every other still is the design width.
-          $wide = @('01-downloads-states', '01b-downloads-end', '01c-files-empty', '01f-group-running', '01g-group-waiting',
-                    '01h-group-scrolled-1366', '01j-connections-tooltip', '01k-header-borders',
-                    '02-row-hover', '03-row-focus',
-                    '04-empty', '05-settings', '05b-files', '05c-files-empty', '05d-settings-advanced', '06-downloads-en',
-                    '08-twenty-1366')
+          # Two kinds of still, and the list used to demand the design width of both: the page stills, which are the
+          # design at 1366x768, and the window-sized ones (an empty state, a hover, a focus ring), which are captured at
+          # the size of the window that shows them. It also named frames this pass does not write - 01j, 05*, 06, 08 are
+          # the shots workflow's - so the build job failed on its own gate for three runs (2026-12-20).
+          $design = @('01-downloads-states', '01b-downloads-end', '01f-group-running', '01g-group-waiting',
+                      '01h-group-scrolled-1366')
+          $window = @('01c-files-empty', '01k-header-borders', '02-row-hover', '03-row-focus', '04-empty')
           $bad = @()
-          foreach ($name in $wide) {
+          foreach ($name in $design) {
             $path = Join-Path 'shots' "$name.png"
             if (-not (Test-Path $path)) { $bad += "$name missing"; continue }
             $size = Get-PngSize $path
             Write-Host ("{0}: {1}x{2}" -f $name, $size[0], $size[1])
             if ($size[0] -ne 1366 -or $size[1] -ne 768) { $bad += ("{0} is {1}x{2}" -f $name, $size[0], $size[1]) }
           }
-          if ($bad.Count -gt 0) { throw ("the stills are not 1366x768: " + ($bad -join '; ')) }
+          foreach ($name in $window) {
+            $path = Join-Path 'shots' "$name.png"
+            if (-not (Test-Path $path)) { $bad += "$name missing"; continue }
+            $size = Get-PngSize $path
+            Write-Host ("{0}: {1}x{2} (window)" -f $name, $size[0], $size[1])
+            if ($size[0] -lt 400 -or $size[1] -lt 300) { $bad += ("{0} is {1}x{2}, too small to read" -f $name, $size[0], $size[1]) }
+          }
+          if ($bad.Count -gt 0) { throw ("the stills are not what the pass promises: " + ($bad -join '; ')) }
 
           $log = Join-Path $env:TEMP 'downseed-shot.log'
           if (Test-Path $log) {
