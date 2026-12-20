@@ -297,6 +297,13 @@
         <Setter Property="CornerRadius" Value="2" />
       </Style>
 
+      <!-- The same bar for a row that is not moving: the person stopped it, or the machine did. Muted, not the
+           accent, because the accent is a red and a red bar reads as a failure (main, 2026-12-20). -->
+      <Style x:Key="ProgressFillStopped" TargetType="Border">
+        <Setter Property="Background" Value="{StaticResource TextMuted}" />
+        <Setter Property="CornerRadius" Value="2" />
+      </Style>
+
       <!-- One implicit style for every TextBlock in the window, and it is where the family is decided: a Grid has no
            FontFamily of its own, so this is the only place a single resource can govern all the text. -->
       <Style TargetType="TextBlock">

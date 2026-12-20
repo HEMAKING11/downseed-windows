@@ -473,7 +473,22 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     /// with a reason the two were drawn on top of each other (reported from a frame, 2026-12-15). The size is not lost:
     /// it is in the row's own name and in its meta line.
     /// </summary>
-    public bool ShowSize => !HasReasonRegion;
+    public bool ShowSize => !HasReasonRegion || StoppedByThePerson;
+
+    /// <summary>
+    /// A row the person stopped themselves. Its sentence is two words long and sits under the name, so the size keeps
+    /// its column: a paused row that lost «597 MB» read as a row that had forgotten what it was downloading (main,
+    /// from the paused frame of the installed copy's walk, 2026-12-20).
+    /// </summary>
+    private bool StoppedByThePerson => _row.State is DownloadState.Paused or DownloadState.Pausing
+        && _row.ReasonCode == "user_pause" && _row.SizeKnown && _row.TotalBytes > 0;
+
+    /// <summary>
+    /// Whether the bar is drawn as a stopped row rather than a moving one. The accent this app paints a transfer with is
+    /// a red, and a red bar at 53% reads as a failure; a row the person stopped is not a failure, so its fill is the
+    /// muted text colour instead and the accent is left to a transfer that is actually running (main, 2026-12-20).
+    /// </summary>
+    public bool BarStopped => _row.State is DownloadState.Paused or DownloadState.Pausing;
 
     public bool IsActive => _row.State is DownloadState.Running or DownloadState.Retrying or DownloadState.Verifying;
 
@@ -914,7 +929,7 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         nameof(Title), nameof(RowTitle), nameof(Marker), nameof(HasMarker), nameof(Quality), nameof(SizeText), nameof(ProgressValue), nameof(PercentText),
         nameof(SpeedText), nameof(EtaText), nameof(HasSpeed), nameof(HasEta), nameof(StatusText), nameof(StatusTone),
         nameof(ShowPause), nameof(ShowResume), nameof(ShowRetry), nameof(ShowCancel), nameof(ShowOpenFolder),
-        nameof(ShowProgressBar), nameof(ShowEmptyTrack), nameof(ShowRowLine), nameof(HasReasonRegion), nameof(ShowSize), nameof(BarFraction), nameof(SecondaryAction), nameof(HasSecondaryAction), nameof(SecondaryActionName), nameof(SecondaryGlyph), nameof(IsActive), nameof(AttemptText), nameof(HasAttempt), nameof(ReasonText), nameof(HasReason),
+        nameof(ShowProgressBar), nameof(BarStopped), nameof(ShowEmptyTrack), nameof(ShowRowLine), nameof(HasReasonRegion), nameof(ShowSize), nameof(BarFraction), nameof(SecondaryAction), nameof(HasSecondaryAction), nameof(SecondaryActionName), nameof(SecondaryGlyph), nameof(IsActive), nameof(AttemptText), nameof(HasAttempt), nameof(ReasonText), nameof(HasReason),
         nameof(ReasonTone), nameof(PosterUrl), nameof(HasPoster), nameof(PosterLetter), nameof(EpisodeLabel), nameof(HasEpisodeLabel), nameof(Folder),
         nameof(PrimaryAction), nameof(HasPrimaryAction), nameof(CanPickAnotherQuality), nameof(IsPauseAction), nameof(IsRetryAction), nameof(PrimaryGlyphTone), nameof(PrimaryGlyph), nameof(StateGlyph), nameof(HasStateGlyph), nameof(ShowPausedBars), nameof(StateGlyphTone), nameof(PercentOrEmpty), nameof(HasPercent), nameof(PrimaryActionName), nameof(ProgressAutomationName), nameof(ShowVerifyingBar), nameof(ShowWaitingBar), nameof(VerifyingText), nameof(FileGone), nameof(HasVerifyingText), nameof(DoneClock), nameof(HasDoneClock), nameof(MetaLine), nameof(RowAccessibleName), nameof(ServerMark), nameof(HasServerMark), nameof(RetryText), nameof(HasRetryCountdown), nameof(RetrySecondsLeft), nameof(ConnectionsText), nameof(HasConnections), nameof(ConnectionsTip),
         // The row's sentence had the same fault as its count: computed from the same snapshot, never raised with it, so

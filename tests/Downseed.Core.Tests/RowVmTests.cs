@@ -703,6 +703,44 @@ public class RowThreeStatesTests
     }
 
     [Fact]
+    public void AStoppedRowKeepsItsSizeAndItsBarInTheMutedColour()
+    {
+        var text = new Text(UiLanguage.Arabic);
+        // A row the person stopped: its sentence is two words and sits under the name, so the size keeps its column -
+        // the paused frame of the installed copy's walk showed «720p» alone and no size at all (main, 2026-12-20).
+        var paused = new DownloadRowVm(new DownloadRow
+        {
+            Id = "job-1", Title = "t", Quality = "720p", State = DownloadState.Paused, SizeKnown = true,
+            TotalBytes = 625736827, BytesDone = 334478796, Progress = 0.53, StatusKey = "paused",
+            ReasonCode = "user_pause", ReasonArabic = "وقّفته. هيكمّل من مكانه.",
+        }, text);
+        Assert.True(paused.HasReasonRegion);
+        Assert.True(paused.ShowSize);
+        Assert.Equal("597 MB", paused.SizeText);
+        // And the bar it stopped at is drawn muted: the accent is a red, and a red bar reads as a failure.
+        Assert.True(paused.BarStopped);
+        Assert.Equal(53, Math.Round(paused.ProgressValue));
+
+        // A failed row is the opposite: the sentence needs the width, and the bar is not a position.
+        var failed = new DownloadRowVm(new DownloadRow
+        {
+            Id = "job-2", Title = "t", Quality = "720p", State = DownloadState.Failed, SizeKnown = true,
+            TotalBytes = 625736827, StatusKey = "failed", ReasonCode = "no_bytes", ReasonArabic = "الرابط مش شغال.",
+        }, text);
+        Assert.False(failed.ShowSize);
+        Assert.False(failed.BarStopped);
+
+        // A row stopped by the machine keeps the sentence's width too: only the person's own pause keeps the size.
+        var blocked = new DownloadRowVm(new DownloadRow
+        {
+            Id = "job-3", Title = "t", Quality = "720p", State = DownloadState.Paused, SizeKnown = true,
+            TotalBytes = 625736827, StatusKey = "paused", ReasonCode = "blocked_folder", ReasonArabic = "المسار مرفوض.",
+        }, text);
+        Assert.False(blocked.ShowSize);
+        Assert.True(blocked.BarStopped);
+    }
+
+    [Fact]
     public void AFinishedRowOffersTheFileItFinished()
     {
         var text = new Text(UiLanguage.Arabic);

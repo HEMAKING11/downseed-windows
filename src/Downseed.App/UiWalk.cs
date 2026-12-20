@@ -47,20 +47,28 @@ public sealed partial class ShellView
         }
         // The row on its own, large: a byte count that cannot be read in a 1366-wide frame is not evidence, and the
         // number that has to move is on the row.
+        // The row on its own, large, cut out of the window's own frame: a byte count that cannot be read in a
+        // 1366-wide picture is not evidence, and the number that has to move is on the row. Rendering the row's
+        // container on its own threw «Value does not fall within the expected range» on every frame of two runs, so
+        // the row is cut from the frame that did render.
         async Task RowFrame(string name)
         {
             try
             {
-                RowsList.UpdateLayout();
-                var container = RowsList.ContainerFromIndex(0) as UIElement;
-                if (container is null)
-                {
-                    // A grouped list has no container by index; the row's own item is found through the list's items.
-                    foreach (var node in WalkTree(RowsList))
-                        if (node is ListViewItem item && item.Content is DownloadRowVm or DownloadGroup) { container = item; break; }
-                }
+                var container = RowContainer();
+                if (container is null) { Note("row frame " + name + ": no row container"); return; }
+                var at = container.TransformToVisual(Root).TransformPoint(new Windows.Foundation.Point(0, 0));
+                var (pixels, width, height) = await RenderAsync(Root);
+                var x = Math.Max(0, (int)Math.Round(at.X));
+                var y = Math.Max(0, (int)Math.Round(at.Y));
+                var w = Math.Min((int)Math.Round(container.ActualWidth), width - x);
+                var h = Math.Min((int)Math.Round(container.ActualHeight), height - y);
+                if (w <= 0 || h <= 0) { Note("row frame " + name + ": empty rect " + w + "x" + h); return; }
+                var crop = new byte[w * h * 4];
+                for (var line = 0; line < h; line++)
+                    Array.Copy(pixels, ((y + line) * width + x) * 4, crop, line * w * 4, w * 4);
                 frames++;
-                await CaptureElementAsync(container ?? RowsList, Path.Combine(dir, name));
+                await WritePngAsync(crop, w, h, Path.Combine(dir, name));
             }
             catch (Exception ex) { Note("row frame " + name + " failed " + ex.GetType().Name + " " + ex.Message); }
         }
@@ -249,6 +257,34 @@ public sealed partial class ShellView
         var byInvoke = changed();
         note("press " + action + ": invoke=" + (invoked ? "sent" : "not sent") + " worked=" + (byInvoke ? "yes" : "no"));
         return byInvoke;
+    }
+
+    /// <summary>The first row in the list, as an element whose bounds can be cut out of the frame.</summary>
+    private FrameworkElement? RowContainer()
+    {
+        RowsList.UpdateLayout();
+        if (RowsList.ContainerFromIndex(0) is FrameworkElement byIndex) return byIndex;
+        foreach (var node in WalkTree(RowsList))
+            if (node is ListViewItem item && item.Content is DownloadRowVm) return item;
+        return null;
+    }
+
+    /// <summary>One PNG from pixels the window rendered, cropped or whole.</summary>
+    private static async Task WritePngAsync(byte[] pixels, int width, int height, string path)
+    {
+        using var stream = new Windows.Storage.Streams.InMemoryRandomAccessStream();
+        var encoder = await Windows.Graphics.Imaging.BitmapEncoder.CreateAsync(
+            Windows.Graphics.Imaging.BitmapEncoder.PngEncoderId, stream);
+        encoder.SetPixelData(Windows.Graphics.Imaging.BitmapPixelFormat.Bgra8,
+            Windows.Graphics.Imaging.BitmapAlphaMode.Premultiplied, (uint)width, (uint)height, 96, 96, pixels);
+        await encoder.FlushAsync();
+        var size = (int)stream.Size;
+        using var input = stream.GetInputStreamAt(0);
+        using var reader = new Windows.Storage.Streams.DataReader(input);
+        await reader.LoadAsync((uint)size);
+        var png = new byte[size];
+        reader.ReadBytes(png);
+        await File.WriteAllBytesAsync(path, png);
     }
 
     /// <summary>The row's own action button, found in the list's visual tree by the action it carries.</summary>

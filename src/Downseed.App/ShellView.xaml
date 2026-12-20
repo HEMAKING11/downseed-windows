@@ -120,7 +120,18 @@
                            transform is composited and costs the layout nothing. -->
                       <Border Style="{StaticResource ProgressFill}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
                               RenderTransformOrigin="0,0.5" Loaded="ProgressFill_Loaded"
-                              SizeChanged="ProgressFill_SizeChanged">
+                              SizeChanged="ProgressFill_SizeChanged"
+                              Visibility="{x:Bind BarStopped, Mode=OneWay, Converter={StaticResource BoolToVisCollapsed}}">
+                        <Border.RenderTransform>
+                          <ScaleTransform ScaleX="{x:Bind BarFraction, Mode=OneWay}" />
+                        </Border.RenderTransform>
+                      </Border>
+                      <!-- A stopped row keeps its bar at the fraction it stopped at, in a muted fill: the accent this
+                           app paints a transfer with is a red, and a red bar reads as a failure. Same geometry, same
+                           transform, one different colour, so the row still shows how far it got. -->
+                      <Border Style="{StaticResource ProgressFillStopped}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                              RenderTransformOrigin="0,0.5" Loaded="ProgressFill_Loaded"
+                              Visibility="{x:Bind BarStopped, Mode=OneWay, Converter={StaticResource BoolToVis}}">
                         <Border.RenderTransform>
                           <ScaleTransform ScaleX="{x:Bind BarFraction, Mode=OneWay}" />
                         </Border.RenderTransform>
