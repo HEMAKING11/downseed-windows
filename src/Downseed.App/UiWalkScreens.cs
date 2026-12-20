@@ -150,8 +150,15 @@ public sealed partial class ShellView
                     Note("film: press invoke=" + (invoked ? "sent" : "not sent"));
                     await WaitFor(() => QualityBox.Visibility == Visibility.Visible || _rows.Count > 0, 45);
                 }
-                var offered = await WaitFor(() => QualityBox.Visibility == Visibility.Visible || _rows.Any(r => r.Row.BytesDone > 0), 150);
-                Note("film: scan took " + Math.Round(scanClock.Elapsed.TotalSeconds, 1) + " s to answer");
+                // The app answers a film page's press in about a second (the log says "scan took 1.2 s ok=True"), and
+                // what it does next is not always a combo: a page with one quality puts that quality and its size on the
+                // press itself and keeps the combo hidden. So the walk waits for the press to stop saying «بيفحص
+                // الرابط…», which is the app saying it has an answer, whatever shape the answer takes.
+                var scanningName = AutomationProperties.GetName(ScanButton);
+                var offered = await WaitFor(() => AutomationProperties.GetName(ScanButton) != scanningName
+                    || QualityBox.Visibility == Visibility.Visible || _rows.Any(r => r.Row.BytesDone > 0), 30);
+                Note("film: the app answered in " + Math.Round(scanClock.Elapsed.TotalSeconds, 1) + " s; press now reads \""
+                    + AutomationProperties.GetName(ScanButton) + "\" qualities combo=" + (QualityBox.Visibility == Visibility.Visible ? "shown" : "hidden"));
                 Note("film: qualities shown=" + (QualityBox.Visibility == Visibility.Visible ? "yes" : "no")
                     + " count=" + QualityBox.Items.Count + " rows=" + _rows.Count);
                 for (var i = 0; i < QualityBox.Items.Count; i++)
