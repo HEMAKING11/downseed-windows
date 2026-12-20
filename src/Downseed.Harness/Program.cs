@@ -231,6 +231,16 @@ public static class Program
             }
         }
         Console.WriteLine("probe: download status=" + status + " bytes=" + bytes + " verdict=" + verdict);
+
+        // Every quality the page offers, with its own size, and no address: the size is what decides whether a real
+        // download can be tried on this machine at all, and a list of qualities is the one thing the counts above
+        // cannot say. The host is reduced to h1 like every other line this harness prints.
+        if (Get(options, "links") == "true" && result is not null)
+        {
+            foreach (var link in result.Links)
+                Console.WriteLine("probe: link quality=" + link.Quality + " size=" + link.SizeText
+                    + " bytes=" + link.SizeBytes + " direct=" + (link.DirectUrl.Length > 0));
+        }
         return 0;
     }
 

@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'empty for the full build; reach, engine-tests, soak, live, mem, shots, perf, perf-rows, package, announce'
+        description: 'empty for the full build; reach, real-download, engine-tests, soak, live, mem, shots, perf, perf-rows, package, announce'
         default: ''
       size:
         description: 'window size for a capture run, WxH - 1024x768 photographs the narrow layout'
@@ -1067,6 +1067,130 @@ jobs:
           Get-ChildItem $design -Filter *.log -ErrorAction SilentlyContinue | ForEach-Object {
             Write-Host ("--- app log " + $_.Name + " ---"); Get-Content $_.FullName -Tail 30
           }
+
+  site-download:
+    # Main's instruction 2026-12-20: with the site reachable from this runner, the engine downloads one real file here,
+    # with no window, and the numbers are recorded. It is NOT a gate and it never fails the run: the site changes, a
+    # film is taken down, a link expires, and a red run over a page that moved would teach nobody anything. Every step
+    # ends in a summary line whatever happened, and the numbers are the result.
+    if: ${{ inputs.mode == 'real-download' }}
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Build the harness, which is the engine with no window
+        shell: pwsh
+        run: dotnet build src/Downseed.Harness/Downseed.Harness.csproj -c Release --nologo
+
+      - name: Download one real file with the engine
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $rows = @()
+          function Row($what, $value) { $script:rows += "| $what | $value |"; Write-Host ("{0}: {1}" -f $what, $value) }
+          function Done($why) {
+            @('| what | value |', '| --- | --- |') + $script:rows | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            Write-Host ("real download: " + $why)
+            exit 0
+          }
+
+          $site = 'https://m.myseed.tv/'
+          $ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
+
+          # A page to try, from the site's own homepage. Nothing is assumed about which film is there today: the first
+          # few film and series links are taken and tried in order, and a page that offers nothing small enough is
+          # skipped with its reason written down.
+          try {
+            $home = Invoke-WebRequest -Uri $site -UseBasicParsing -TimeoutSec 30 -Headers @{ 'User-Agent' = $ua }
+          } catch {
+            Row 'homepage' ("unreadable: " + $_.Exception.Message)
+            Done 'no homepage, so nothing was tried'
+          }
+          Row 'homepage' ("{0}, {1} bytes" -f [int]$home.StatusCode, $home.Content.Length)
+          $candidates = [regex]::Matches($home.Content, 'href="(https://m\.myseed\.tv/[^"]*(?:film|selary|series)[^"]*)"') |
+            ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique -First 6
+          if (-not $candidates) { Done 'the homepage carried no film or series link' }
+          Row 'candidate pages' ($candidates.Count)
+
+          $exe = (Resolve-Path 'src\Downseed.Harness\bin\Release\net8.0\downseed-engine.exe' -ErrorAction SilentlyContinue).Path
+          if (-not $exe) {
+            $exe = (Get-ChildItem -Path 'src\Downseed.Harness\bin\Release' -Recurse -Filter 'downseed-engine.exe' | Select-Object -First 1).FullName
+          }
+          if (-not $exe) { Done 'the harness was not built' }
+          Row 'harness' (Split-Path $exe -Leaf)
+
+          $chosen = $null
+          foreach ($page in $candidates) {
+            $probe = & $exe probe $page --links 2>&1 | Out-String
+            $kind = ([regex]::Match($probe, 'probe: ok=(\S+)')).Groups[1].Value
+            $links = [regex]::Matches($probe, 'probe: link quality=(\S+) size=(\S+(?: \S+)?) bytes=(\d+) direct=(\w+)')
+            Row 'probe' ("kind=" + $kind + " links=" + $links.Count)
+            foreach ($m in $links) {
+              if ($m.Groups[4].Value -ne 'True') { continue }
+              $bytes = [long]$m.Groups[3].Value
+              if ($bytes -lt 1MB -or $bytes -gt 400MB) { continue }
+              $chosen = @{ Page = $page; Quality = $m.Groups[1].Value; Size = $bytes; SizeText = $m.Groups[2].Value }
+              break
+            }
+            if ($chosen) { break }
+          }
+          if (-not $chosen) { Done 'no page offered a file between 1 MB and 400 MB' }
+          Row 'chosen quality' ("{0}, {1} bytes ({2})" -f $chosen.Quality, $chosen.Size, $chosen.SizeText)
+
+          $out = Join-Path $env:RUNNER_TEMP 'real-download'
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          $clock = [Diagnostics.Stopwatch]::StartNew()
+          $runOut = & $exe run $chosen.Page --quality $chosen.Quality --expected $chosen.Size --out $out --timeout 1200 --json 2>&1 | Out-String
+          $clock.Stop()
+          $code = $LASTEXITCODE
+          Write-Host $runOut
+          Row 'engine exit' $code
+          Row 'wall clock' ("{0} s" -f [math]::Round($clock.Elapsed.TotalSeconds, 1))
+
+          # The row the engine printed, as fields, so the numbers are the engine's own and not a reading of its prose.
+          $row = $null
+          foreach ($line in ($runOut -split "`n")) {
+            $t = $line.Trim()
+            if (-not $t.StartsWith('{')) { continue }
+            try { $row = $t | ConvertFrom-Json } catch { }
+          }
+          if ($row) {
+            foreach ($name in @('state','bytes','expected','speed','seconds','file','quality','reason')) {
+              $v = $row.$name
+              if ($null -ne $v) { Row ("row." + $name) $v }
+            }
+          } else {
+            Row 'row' 'no json row was printed'
+          }
+
+          # The file itself: what is on the disk, whether it is the size the site said, and whether its first bytes are
+          # a container rather than a page that was saved with a video's name.
+          $file = $null
+          if ($row -and $row.file) { $file = $row.file }
+          if (-not $file) { $file = (Get-ChildItem -Path $out -Recurse -File | Sort-Object Length -Descending | Select-Object -First 1).FullName }
+          if (-not $file -or -not (Test-Path $file)) { Done 'no file was written' }
+          $len = (Get-Item $file).Length
+          Row 'file on disk' ("{0} bytes" -f $len)
+          $sameSize = 'no'
+          if ($len -eq $chosen.Size) { $sameSize = 'yes' }
+          Row 'size matches the site' $sameSize
+          $head = [System.IO.File]::ReadAllBytes($file)[0..11]
+          $hex = ($head | ForEach-Object { $_.ToString('x2') }) -join ''
+          $container = 'unknown'
+          if ($hex.StartsWith('0000001') -or $hex.Contains('66747970')) { $container = 'mp4 (ftyp)' }
+          elseif ($hex.StartsWith('1a45dfa3')) { $container = 'matroska (ebml)' }
+          Row 'first 12 bytes' $hex
+          Row 'container' $container
+          if ($clock.Elapsed.TotalSeconds -gt 0) {
+            Row 'throughput' ("{0} MB/s" -f [math]::Round(($len / 1MB) / $clock.Elapsed.TotalSeconds, 2))
+          }
+          Done 'finished'
 
   site-reach:
     # Main's instruction 2026-12-20: before any job tries to download from the real site, one step says whether this
