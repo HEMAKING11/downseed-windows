@@ -18,14 +18,19 @@ public class DoorTests
         Assert.True(Door.Allowed("https://cdn.arabseed.com/watch/12345"));
 
     [Fact]
-    public void A_page_from_the_old_mirror_is_refused()
+    public void A_page_from_the_old_mirror_is_turned_into_the_site()
     {
-        // The app reads arabseed.com since 2026-12-20, so a myseed address is no longer a page it can read: the mirror's
-        // own page carried none of the markers the reader looks for. The refusal is the door's, with its one sentence,
-        // and a pasted file address from anywhere still gets through.
-        Assert.False(Door.Allowed("https://m.myseed.tv/watch/12345"));
-        Assert.True(Door.Allowed("https://files.myseed.tv/movie.mp4"));
+        // Main's decision 2026-12-20: the mirror is written in the site's own rows and text, so a pasted address from
+        // it is normalised rather than refused. The path is kept; the host is the one the app reads.
+        Assert.Equal("https://arabseed.com/main/", Door.Normalize("https://m.myseed.tv/main/"));
+        Assert.Equal("https://arabseed.com/watch/12345", Door.Normalize("https://myseed.tv/watch/12345"));
+        Assert.Equal("https://arabseed.com/watch/1", Door.Normalize("https://cdn.myseed.tv/watch/1"));
+        Assert.True(Door.Allowed(Door.Normalize("https://m.myseed.tv/watch/12345")));
     }
+
+    [Fact]
+    public void An_address_from_anywhere_else_is_left_alone() =>
+        Assert.Equal("https://example.com/watch/1", Door.Normalize("https://example.com/watch/1"));
 
     [Fact]
     public void A_page_from_another_site_is_refused() =>

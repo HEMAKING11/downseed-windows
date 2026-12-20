@@ -2441,7 +2441,9 @@ public sealed partial class ShellView : UserControl
 
     private void SetLink(string raw)
     {
-        _pastedUrl = raw;
+        // A pasted address from the site's old mirror is turned into the one the app reads, rather than refused: the
+        // mirror is written in the site's own rows and text, so people paste it (main, 2026-12-20).
+        raw = Downseed.Core.Door.Normalize(raw);
         LinkBox.Text = Readable(raw);
     }
 

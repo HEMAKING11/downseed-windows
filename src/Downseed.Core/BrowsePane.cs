@@ -248,8 +248,13 @@ public sealed class BrowsePane : INotifyPropertyChanged
         if (!append) _rows.Clear();
         // A row's filter list belongs to the row whose heading the page printed above it, matched by that heading:
         // two rows with the same heading are one row to the site as well.
-        _rows.AddRange(page.Rows.Select(row => BrowseRowView.Of(row,
-            page.RowFilters.FirstOrDefault(f => f.RowTitle == row.Title))));
+        // Main's rule 2026-12-20: a row with no cards is not shown at all. The site printed the heading and the reader
+        // read no card under it - «المسلسلات» on the real homepage did exactly that - and an empty row on screen is a
+        // promise of content that is not there. The page's own filters still attach to the rows that are drawn.
+        _rows.AddRange(page.Rows
+            .Where(row => row.Cards.Count > 0)
+            .Select(row => BrowseRowView.Of(row,
+                page.RowFilters.FirstOrDefault(f => f.RowTitle == row.Title))));
         if (Title.Length == 0) Title = page.Title.Length > 0 ? page.Title : page.Url;
         Kind = page.Kind == BrowseKind.Unknown ? Kind : page.Kind;
         Page = page.Page > 0 ? page.Page : Page;

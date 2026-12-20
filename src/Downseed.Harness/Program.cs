@@ -361,6 +361,29 @@ public static class Program
                             .OrderBy(l => l.SizeBytes).FirstOrDefault();
             if (pick is null) continue;
             Console.WriteLine("fetch-one: picked quality=" + pick.Quality + " bytes=" + pick.SizeBytes);
+            // What the file host answers this machine, before the engine asks it: one ranged read of the first 1024
+            // bytes, with the page as the referer. The engine ended this row with no byte and no status, and the answer
+            // is either in this line or the host never answered at all.
+            try
+            {
+                using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+                using var request = new System.Net.Http.HttpRequestMessage(System.Net.Http.HttpMethod.Get, pick.DirectUrl);
+                request.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(0, 1023);
+                if (pick.Referer.Length > 0) request.Headers.TryAddWithoutValidation("Referer", pick.Referer);
+                request.Headers.TryAddWithoutValidation("User-Agent",
+                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
+                using var answer = await http.SendAsync(request, System.Net.Http.HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false);
+                using var body = await answer.Content.ReadAsStreamAsync().ConfigureAwait(false);
+                var buffer = new byte[1024];
+                var got = await body.ReadAsync(buffer, 0, buffer.Length).ConfigureAwait(false);
+                Console.WriteLine("fetch-one: host status=" + (int)answer.StatusCode + " bytes=" + got
+                    + " type=" + (answer.Content.Headers.ContentType?.MediaType ?? "none")
+                    + " range=" + (answer.Content.Headers.ContentRange?.ToString() ?? "none"));
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("fetch-one: host unreadable " + ex.GetType().Name);
+            }
             var opts = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
             {
                 ["url"] = card.Url,

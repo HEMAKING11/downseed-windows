@@ -32,6 +32,23 @@ public static class Door
         return domain.Length > 0 && (host == domain || host.EndsWith("." + domain, StringComparison.Ordinal));
     }
 
+    /// <summary>
+    /// The address the app actually reads, when a person pastes one of the site's old mirrors. Main's decision
+    /// 2026-12-20: myseed.tv is written in rows and text on the site itself and people will paste what they have, so a
+    /// known mirror is turned into the address the app reads instead of being refused. Anything else is left alone.
+    /// </summary>
+    public static string Normalize(string url)
+    {
+        var trimmed = url.Trim();
+        if (trimmed.Length == 0) return trimmed;
+        if (!Uri.TryCreate(trimmed, UriKind.Absolute, out var parsed)) return trimmed;
+        var host = parsed.Host.ToLowerInvariant();
+        if (!host.Equals("myseed.tv", StringComparison.Ordinal) && !host.EndsWith(".myseed.tv", StringComparison.Ordinal))
+            return trimmed;
+        var builder = new UriBuilder(parsed) { Host = "arabseed.com", Scheme = "https", Port = -1 };
+        return builder.Uri.ToString();
+    }
+
     /// <summary>The sentence a refused address gets, as a catalogue key.</summary>
     public const string Refused = "link.unsupported";
 }
