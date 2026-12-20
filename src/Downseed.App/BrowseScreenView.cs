@@ -50,6 +50,8 @@ public sealed class BrowseScreenView : UserControl
     // looked for a StackPanel and never matched, so this list was empty for every page - FitCards could not size a
     // card, and the fill line could not see one. Both were blind for as long as that check was wrong.
     private readonly List<(Button Box, Border Poster, Image Picture)> _cards = new();
+    /// <summary>One strip per row, so the fit can give the slack to the gaps instead of to the cards.</summary>
+    private readonly List<StackPanel> _tracks = new();
     // How many cards have asked for a picture, and how many times this view has been painted. A card whose picture was
     // fetched and then thrown away by the next paint looks exactly like a card whose picture never came.
     private int _asked;
@@ -61,6 +63,7 @@ public sealed class BrowseScreenView : UserControl
     private int _failedPictures;
     private string _firstFailure = "";
     private double _cardFit;
+    private double _gapFit = Look.CardGap;
 
     private Text _text;
 
@@ -230,6 +233,7 @@ public sealed class BrowseScreenView : UserControl
         _rows.Children.Clear();
         _rowBlocks.Clear();
         _cards.Clear();
+        _tracks.Clear();
 
         // Nothing yet and a read in flight is not an empty feed: the screen fills with the shape of what is coming, so
         // the page does not jump from nothing to everything when the answer lands.
@@ -393,6 +397,7 @@ public sealed class BrowseScreenView : UserControl
         if (chips is not null) block.Children.Add(chips);
 
         var track = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Look.CardGap };
+        _tracks.Add(track);
         var cards = row.Rows.Select(card => Card(card, row.Title)).ToList();
         for (var i = 0; i < cards.Count; i++)
         {
@@ -676,9 +681,10 @@ public sealed class BrowseScreenView : UserControl
     }
 
     /// <summary>
-    /// Cards take their width from the row's usable width, not from a fixed 132. A whole number of cards fits the
-    /// viewport and each takes an equal share of the slack, so no card is ever half cut off at the right edge - which
-    /// is what the eighth card was at 1366.
+    /// Cards are 174 wide and a whole number of them fits the viewport; what happens to the slack is the difference
+    /// between a strip that scrolls and a strip that looks broken. A leftover wide enough to read as a card at the edge
+    /// is left there, because it is how a person knows there is more; a leftover too thin for that is shared out as gap
+    /// so the row ends flush and nothing is sliced. The width itself never grows past 174 (main's rule, 2026-12-20).
     /// </summary>
     private void FitCards()
     {
@@ -691,13 +697,23 @@ public sealed class BrowseScreenView : UserControl
         var fit = Math.Max(1, (int)Math.Floor((usable + gap) / (Look.CardWidth + gap)));
         var share = Math.Floor((usable - (fit - 1) * gap) / fit);
         var width = Math.Min(Look.CardWidth, share);
-        // A card that shows as a sliver at the edge reads as a broken card, not as a row with more in it - the same
-        // defect the chip strip had before it wrapped. When the leftover is less than a third of a card, the cards take
-        // the slack so a whole number of them fills the viewport and nothing is sliced: 756 at 1024 gives four 180-wide
-        // cards and no sliver, while 1104 at 1366 leaves nothing over and keeps the design's 174 exactly.
-        if (usable - (fit * (width + gap) - gap) < width / 3) width = share;
-        if (Math.Abs(width - _cardFit) < 0.5 && _cardFit > 0) return;
+        // Main's rule 2026-12-20: the card stays 174 and the slack never goes into the cards. A strip that scrolls
+        // should show that it scrolls, so a leftover of 45% of a card or more stays a card at the edge - a piece wide
+        // enough to read as «there are more». Less than that reads as a broken drawing, so the leftover is shared out
+        // between the cards as gap instead, and the row ends flush with no sliver: 756 at 1024 is four 174-wide cards
+        // and 20 between them, and 1104 at 1366 leaves nothing over.
+        var leftover = usable - (fit * (width + gap) - gap);
+        var spacing = gap;
+        if (leftover < width * 0.45 && fit > 1) spacing = gap + leftover / (fit - 1);
+        // The gap is part of the fit: a window that changes the slack without changing the card width still needs the
+        // row rebuilt, or the sliver stays where it was.
+        if (Math.Abs(width - _cardFit) < 0.5 && Math.Abs(spacing - _gapFit) < 0.5 && _cardFit > 0) return;
         _cardFit = width;
+        if (Math.Abs(spacing - _gapFit) > 0.5)
+        {
+            _gapFit = spacing;
+            foreach (var strip in _tracks) strip.Spacing = spacing;
+        }
         var height = Math.Round(width * Look.PosterHeight / Look.CardWidth);
         foreach (var (box, poster, picture) in _cards)
         {

@@ -430,8 +430,17 @@ public sealed class SearchScreenView : UserControl
     {
         try
         {
-            var bitmap = new BitmapImage(new Uri(url));
-            await Task.Yield();
+            // The same loader the feed uses, not a second one: this went straight at the URL with a BitmapImage, so a
+            // search card's picture came from the network while the feed's came from the cache and the saved answers,
+            // and on a machine with no route to the site every search card stayed a plate.
+            var png = await PosterLoader.LoadPngAsync(url);
+            if (png is null) return;
+            var bitmap = new BitmapImage
+            {
+                DecodePixelWidth = Math.Max(1, (int)Math.Round(target.ActualWidth > 0 ? target.ActualWidth : Look.CardWidth)),
+            };
+            using var stream = new MemoryStream(png);
+            await bitmap.SetSourceAsync(stream.AsRandomAccessStream());
             target.Source = bitmap;
         }
         catch
