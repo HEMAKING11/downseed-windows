@@ -44,6 +44,11 @@ public static class Program
                 return await PauseAsync(options).ConfigureAwait(false);
             case "cancel":
                 return await CancelAsync(options).ConfigureAwait(false);
+            // The live cancel: the transfer is started and stopped in this one process, which is the only way to cancel
+            // a transfer that is actually running. `cancel` above stops a row it finds in the queue file, and a row in
+            // a second process is a copy - the transfer in the first process never hears about it.
+            case "cancel-live":
+                return await CancelLiveAsync(options).ConfigureAwait(false);
             case "probe":
                 return await ProbeAsync(options).ConfigureAwait(false);
             case "mirrors":
@@ -515,6 +520,55 @@ public static class Program
         Console.Out.Flush();
         await manager.DisposeAsync().ConfigureAwait(false);
         return after is not null && after.State == DownloadState.Canceled ? 0 : 2;
+    }
+
+    /// <summary>
+    /// Start a transfer, stop it from inside the same process, and print what the row is left with.
+    /// </summary>
+    private static async Task<int> CancelLiveAsync(Dictionary<string, string> options)
+    {
+        var url = Get(options, "url");
+        if (url.Length == 0)
+        {
+            Console.Error.WriteLine("cancel-live needs a url");
+            return 64;
+        }
+        bool json = Get(options, "json") == "true";
+        double afterSeconds = double.TryParse(Get(options, "after", "6"), out var a) ? a : 6;
+        var manager = BuildManager(options, out _);
+        await manager.StartAsync().ConfigureAwait(false);
+        var request = new DownloadRequest
+        {
+            Url = url,
+            Title = Get(options, "title", ""),
+            Quality = Get(options, "quality", ""),
+            Folder = Get(options, "out", DownloadManager.DefaultFolder()),
+        };
+        var added = await manager.AddAsync(request).ConfigureAwait(false);
+        Console.WriteLine($"cancel-live added {added.Id} after {afterSeconds}s");
+        await Task.Delay(TimeSpan.FromSeconds(afterSeconds)).ConfigureAwait(false);
+        var before = manager.Get(added.Id);
+        if (before is not null)
+            Console.WriteLine($"before-cancel state={before.State.ToString().ToLowerInvariant()} bytes={before.BytesDone}");
+        await manager.CancelAsync(added.Id, deleteBytes: false).ConfigureAwait(false);
+        var cancelled = manager.Get(added.Id);
+        if (cancelled is not null)
+        {
+            Print(cancelled, json);
+            Console.WriteLine($"after-cancel state={cancelled.State.ToString().ToLowerInvariant()} reason={cancelled.ReasonCode} " +
+                              $"canResume={cancelled.CanResume} canRetry={cancelled.CanRetry} resume={cancelled.Resume} " +
+                              $"bytes={cancelled.BytesDone}");
+        }
+        await manager.ResumeAsync(added.Id).ConfigureAwait(false);
+        var resumed = manager.Get(added.Id);
+        if (resumed is not null)
+            Console.WriteLine($"after-resume-press state={resumed.State.ToString().ToLowerInvariant()} reason={resumed.ReasonCode} bytes={resumed.BytesDone}");
+        await Task.Delay(3000).ConfigureAwait(false);
+        var later = manager.Get(added.Id);
+        if (later is not null)
+            Console.WriteLine($"3s-later state={later.State.ToString().ToLowerInvariant()} bytes={later.BytesDone}");
+        await manager.DisposeAsync().ConfigureAwait(false);
+        return 0;
     }
 
     /// <summary>
