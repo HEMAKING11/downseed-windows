@@ -68,15 +68,31 @@ public static class FeedRows
         return await session.FetchAsync(row, ct).ConfigureAwait(false);
     }
 
+    /// <summary>The first 200 characters of an answer on one line, so a log line stays a line.</summary>
+    private static string Head(string body)
+    {
+        var flat = (body ?? "").Replace("\r", " ").Replace("\n", " ");
+        return flat.Length <= 200 ? flat : flat.Substring(0, 200) + "…";
+    }
+
     internal sealed record Ask(bool Ok, string Html, bool Unauthorized, string Note)
     {
         public FeedRowAnswer ToAnswer(int requests) => new(Ok, Html, requests, Note);
     }
 
+    /// <summary>
+    /// Where one row's request and the first of its answer go. A filter press that returns the same cards as before is
+    /// not a naming problem: it is a request whose answer has to be read. Main asked for the call itself - the address,
+    /// the status and the start of the answer - and this is the only place that has all three (2026-12-20).
+    /// </summary>
+    public static Action<string>? Diagnostic;
+
     internal static async Task<Ask> AskAsync(ISiteHttp http, string homeUrl, FeedRowRequest row, string token, CancellationToken ct)
     {
         var url = homeUrl.TrimEnd('/') + "/" + row.Endpoint + "/";
         var response = await http.PostAsync(url, FormOf(row, token), ct).ConfigureAwait(false);
+        Diagnostic?.Invoke("filter: post " + url + " term=" + row.Term + " exc=" + row.Exc + " type=" + row.Type
+            + " status=" + response.Status + " body=" + Head(response.Body));
         if (response.Status != 200) return new Ask(false, "", false, "the row's request answered " + response.Status);
         try
         {

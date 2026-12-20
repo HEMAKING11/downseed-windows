@@ -125,6 +125,7 @@ public sealed partial class ShellView : UserControl
         // A pane that says «no connection» is making a claim about the world, so what actually threw goes to the log
         // with it. Without this a frame showed the sentence and no line anywhere could say whether it was true.
         BrowsePane.Diagnostic ??= line => Diag.Log(line);
+        Downseed.Site.FeedRows.Diagnostic ??= line => Diag.Log(line);
 
         Root.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler(Root_KeyDown), true);
         // The field and the press it feeds are kept in step from one place, whatever filled the field: a paste, a
