@@ -23,7 +23,12 @@ public static class Door
         var site = UrlUtils.Host(SearchClient.DefaultSite);
         if (host.Length == 0 || site.Length == 0) return false;
         if (host == site) return true;
-        var domain = site[(site.IndexOf('.') + 1)..];
+        // The last two labels, not "everything after the first dot". The old line took m.myseed.tv apart into
+        // «myseed.tv», which was right by luck: the app reads arabseed.com now, and the same arithmetic turned it into
+        // «com», which let every .com address in the world through the door. The gate caught it on the first run after
+        // the address changed, which is what it is for.
+        var labels = site.Split('.');
+        var domain = labels.Length >= 2 ? labels[^2] + "." + labels[^1] : site;
         return domain.Length > 0 && (host == domain || host.EndsWith("." + domain, StringComparison.Ordinal));
     }
 

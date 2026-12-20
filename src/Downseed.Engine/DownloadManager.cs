@@ -3599,7 +3599,13 @@ public sealed class DownloadManager : IDownloadEngine
         // A transfer that has never received a byte is not a link having a bad minute: it is a link that does not
         // work. Three attempts with nothing at all, and the row stops with the reason instead of sitting in
         // "retrying" for the rest of the evening. Bad copies and folder problems have their own ending below.
-        if (job.BytesDone == 0 && e is not (BadCopyException or FolderException or RangeLostException or BusyException))
+        // Main's rule 2026-12-20, and the defect that named it: a BadCopyException was excluded from this rule, so a
+        // row whose very first answer was not a file at all - a host that answered with a page, an empty body - skipped
+        // the three attempts that every other no-byte failure gets and landed on «الملف اللي نزل مش سليم، بس محفوظ»
+        // with bytes=0, httpStatus=0 and no file on the disk. That sentence describes a file that does not exist and
+        // hides the cause that does. A bad copy is a file that came down and is wrong; with nothing down there is no
+        // file to be wrong, and the cause goes to the same rule as every other attempt that produced nothing.
+        if (job.BytesDone == 0 && e is not (FolderException or RangeLostException or BusyException))
         {
             job.ZeroByteAttempts++;
             Diag(job, "no-byte", "attempt " + job.ZeroByteAttempts + " produced nothing");

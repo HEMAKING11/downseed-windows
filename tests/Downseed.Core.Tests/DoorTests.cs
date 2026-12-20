@@ -11,11 +11,21 @@ public class DoorTests
 {
     [Fact]
     public void A_page_from_the_site_is_allowed() =>
-        Assert.True(Door.Allowed("https://m.myseed.tv/watch/12345"));
+        Assert.True(Door.Allowed("https://arabseed.com/main"));
 
     [Fact]
     public void A_subdomain_of_the_site_is_allowed() =>
-        Assert.True(Door.Allowed("https://cdn.myseed.tv/watch/12345"));
+        Assert.True(Door.Allowed("https://cdn.arabseed.com/watch/12345"));
+
+    [Fact]
+    public void A_page_from_the_old_mirror_is_refused()
+    {
+        // The app reads arabseed.com since 2026-12-20, so a myseed address is no longer a page it can read: the mirror's
+        // own page carried none of the markers the reader looks for. The refusal is the door's, with its one sentence,
+        // and a pasted file address from anywhere still gets through.
+        Assert.False(Door.Allowed("https://m.myseed.tv/watch/12345"));
+        Assert.True(Door.Allowed("https://files.myseed.tv/movie.mp4"));
+    }
 
     [Fact]
     public void A_page_from_another_site_is_refused() =>
