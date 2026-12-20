@@ -8921,6 +8921,37 @@ public sealed partial class ShellView : UserControl
                 Title = "slowfile.mp4",
                 Folder = _settings.Folder,
             });
+            // Pause and resume, on the film, through the row's own press, while the transfer is still running. This is
+            // the shape of the complaint that repeats, and the film is what main asked for: the whole path with a stop
+            // and a continue in it. Pressed as soon as the row is moving - a press after the file has finished is a
+            // press on a done row, which is what the first version of this step photographed.
+            for (var wait = 0; wait < 40; wait++)
+            {
+                await Task.Delay(150);
+                var moving = _rows.FirstOrDefault(r => r.Id.Length > 0 && r.Title.StartsWith("slowfile", StringComparison.Ordinal));
+                if (moving is not null && moving.Row.StatusKey == "downloading" && moving.Row.BytesDone > 0) break;
+            }
+            {
+                var live = _rows.FirstOrDefault(r => r.Id.Length > 0 && r.Title.StartsWith("slowfile", StringComparison.Ordinal));
+                if (live is not null && live.Row.StatusKey == "downloading")
+                {
+                    var pausedFrom = live.Row.BytesDone;
+                    await RunActionAsync(live, "pause");
+                    await Task.Delay(1200);
+                    await Shot("the row paused by its own press");
+                    File.AppendAllText(notes, "pause: action=" + live.PrimaryAction + " state=" + live.Row.StatusKey
+                        + " bytes=" + live.Row.BytesDone + " from=" + pausedFrom + Environment.NewLine);
+                    await RunActionAsync(live, "resume");
+                    await Task.Delay(1200);
+                    await Shot("the row continued from where it stopped");
+                    File.AppendAllText(notes, "resume: action=" + live.PrimaryAction + " state=" + live.Row.StatusKey
+                        + " bytes=" + live.Row.BytesDone + " kept=" + (live.Row.BytesDone >= pausedFrom ? "yes" : "no") + Environment.NewLine);
+                }
+                else
+                {
+                    File.AppendAllText(notes, "pause: the row was not moving when the press was due" + Environment.NewLine);
+                }
+            }
             var seen = new List<string>();
             for (var i = 0; i < 14; i++)
             {
@@ -8942,33 +8973,6 @@ public sealed partial class ShellView : UserControl
             }
             await Shot("the row a real download made");
             File.AppendAllText(notes, "row name readings=" + seen.Count + Environment.NewLine);
-        }
-
-        // Pause and resume, on the film, through the row's own press. This is the shape of the complaint that repeats -
-        // a transfer that stops when the person asks and carries on from where it stopped - and the film is what main
-        // asked for: the whole path, with a stop and a continue in it, not a download running to the end.
-        {
-            var live = _rows.FirstOrDefault(r => r.Id.Length > 0 && r.Title.StartsWith("slowfile", StringComparison.Ordinal));
-            if (live is not null)
-            {
-                await Task.Delay(400);
-                var pausedFrom = live.Row.BytesDone;
-                await RunActionAsync(live, "pause");
-                await Task.Delay(900);
-                await Shot("the row paused by its own press");
-                File.AppendAllText(notes, "pause: action=" + live.PrimaryAction + " state=" + live.Row.StatusKey
-                    + " bytes=" + live.Row.BytesDone + " from=" + pausedFrom + Environment.NewLine);
-                await Task.Delay(700);
-                await RunActionAsync(live, "resume");
-                await Task.Delay(900);
-                await Shot("the row continued from where it stopped");
-                File.AppendAllText(notes, "resume: action=" + live.PrimaryAction + " state=" + live.Row.StatusKey
-                    + " bytes=" + live.Row.BytesDone + " kept=" + (live.Row.BytesDone >= pausedFrom ? "yes" : "no") + Environment.NewLine);
-            }
-            else
-            {
-                File.AppendAllText(notes, "pause: no row to press" + Environment.NewLine);
-            }
         }
 
         // A fast scroll, and the picture question with it: the cards that come onto the screen have to fill quickly, not
