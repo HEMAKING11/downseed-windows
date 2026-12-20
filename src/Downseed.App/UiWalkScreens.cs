@@ -5,6 +5,8 @@ using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
+using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Downseed.Core;
@@ -190,11 +192,14 @@ public sealed partial class ShellView
                         Note("film quality#" + (i + 1) + "=\"" + _qualityOffered[i] + "\"");
                     await Frame("sw-04-film-qualities.png");
 
-                    // The press the person makes: the picker's own primary button, by its words.
-                    var pressed = ClickByNamePrefix(_text["quality.download"]);
+                    // The press the person makes: the picker's own primary button, by its words - and inside the popup
+                    // only. Searching the whole window found the downloads row's own button first (screens8: the press
+                    // went to a control behind the dialog, which a person cannot reach while a dialog is modal, and it
+                    // logged "second press waits for the running scan"). The dialog is the thing being walked.
+                    var hit = PressInPopup(_text["quality.download"]);
                     var closed = await WaitFor(() => _qualityDialog is null, 20);
-                    Note("film: pressed \"" + _text["quality.download"] + "\" sent=" + (pressed ? "yes" : "no")
-                        + " picker closed=" + (closed ? "yes" : "no"));
+                    Note("film: pressed \"" + _text["quality.download"] + "\" found=\"" + hit + "\" sent="
+                        + (hit.Length > 0 ? "yes" : "no") + " picker closed=" + (closed ? "yes" : "no"));
                 }
                 else
                 {
@@ -249,5 +254,34 @@ public sealed partial class ShellView
         var parts = panel.Children.OfType<TextBlock>().Select(t => t.Text).Where(t => t.Length > 0);
         return string.Join(" ", parts);
     }
+
+    /// <summary>
+    /// Press a button that lives in an open popup - a dialog's own button - and say which label was pressed. The walk
+    /// needs this because a dialog is modal for a person and not for an automation Invoke: the window behind it still
+    /// answers a press, so a search that starts at the window finds the wrong button (screens8).
+    /// </summary>
+    private string PressInPopup(string prefix)
+    {
+        var xamlRoot = Root.XamlRoot;
+        if (xamlRoot is null) return "";
+        foreach (var popup in VisualTreeHelper.GetOpenPopupsForXamlRoot(xamlRoot))
+        {
+            if (popup.Child is not DependencyObject child) continue;
+            foreach (var node in Walk(child))
+            {
+                if (node is not Button button || !button.IsEnabled || button.Visibility != Visibility.Visible) continue;
+                var label = AutomationProperties.GetName(button);
+                if (label.Length == 0) label = button.Content as string ?? "";
+                if (!label.StartsWith(prefix, StringComparison.Ordinal)) continue;
+                if (new ButtonAutomationPeer(button).GetPattern(PatternInterface.Invoke) is IInvokeProvider invoke)
+                {
+                    invoke.Invoke();
+                    return label;
+                }
+            }
+        }
+        return "";
+    }
+
 }
 #endif
