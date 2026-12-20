@@ -672,6 +672,10 @@ public sealed partial class Text
         "reason.refused" => "الموقع رفض. بنجيب رابط جديد وبنحاول.",
         // Main's own words, 2026-12-20, for a filter the site refuses: not «مفيش نت», because there is a
         // connection and the site answered - with an error body and a 200.
+        // Main's words, 2026-12-20: one quiet line beside a chosen chip, and the sentence a row shows when
+        // nothing in it matches. Neither may claim the site did the filtering.
+        "filter.localNote" => "فلتر محلي على اللي محمّل",
+        "filter.localEmpty" => "مفيش في الصف ده",
         "reason.filter_refused" => "الفلتر مش شغال دلوقتي عند الموقع. حاول تاني.",
         "reason.network" => "مفيش نت. بنحاول تاني لوحدنا {countdown}.",
         "reason.bad_copy_kept" => "الملف اللي نزل مش سليم، بس محفوظ.",
@@ -1333,6 +1337,8 @@ public sealed partial class Text
         // and there is no filled English one to hand, so the English line says the same thing without the values.
         "reason.needs_the_person" => "Not direct from here; open the link and download it yourself.",
         "reason.refused" => "The site refused the request.",
+        "filter.localNote" => "Local filter on what is loaded",
+        "filter.localEmpty" => "Nothing in this row",
         "reason.filter_refused" => "The filter is not working at the site right now. Try again.",
         "reason.network" => "There is no connection. It tries again {countdown}.",
         "reason.bad_copy_kept" => "Stopped: the file that came down is not sound, but it is kept.",

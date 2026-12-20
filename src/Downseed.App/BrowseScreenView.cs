@@ -459,6 +459,19 @@ public sealed class BrowseScreenView : UserControl
         // Wraps instead of scrolling sideways: the strip measured 1848 wide in a 1106 column, so a third of the
         // filters sat behind an edge nobody could see and the chip at that edge was sliced mid-word.
         var strip = new WrapPanel { Spacing = 8, RowSpacing = 8 };
+        // One quiet line, not a warning: the site refuses this row's filter, so a chosen chip narrows what is already
+        // loaded, and the screen may not let the person believe the site did it (main, 2026-12-20).
+        if (row.LocalFilter && row.ChosenLabel.Length > 0)
+        {
+            strip.Children.Add(new TextBlock
+            {
+                Text = _text["filter.localNote"],
+                FontSize = Sizes.Body,
+                Foreground = (Brush)Application.Current.Resources["TextMuted"],
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(8, 0, 0, 0),
+            });
+        }
         var chosenFlags = row.Choices
             .Select(c => row.ChosenLabel.Length > 0 ? c.Label == row.ChosenLabel : c.Selected)
             .ToList();

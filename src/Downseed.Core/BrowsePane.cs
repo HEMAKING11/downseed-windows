@@ -24,6 +24,16 @@ public sealed record BrowseRowView(string Title, string MoreUrl, IReadOnlyList<S
     /// <summary>The choice the row is currently showing, by its label.</summary>
     public string ChosenLabel { get; init; } = "";
 
+    /// <summary>
+    /// True when the cards on screen were narrowed by this app and not by the site. The site refuses the row filter
+    /// (HTTP 200 with «unauthorized request», measured 2026-12-20), so a chosen chip filters what is already loaded and
+    /// the row says so in one quiet line. Main's decision: it may not pretend the site did it.
+    /// </summary>
+    public bool LocalFilter { get; init; }
+
+    /// <summary>The cards this row had before a local filter narrowed them, so a second press filters the whole row.</summary>
+    public IReadOnlyList<SearchHitRow> Unfiltered { get; init; } = Array.Empty<SearchHitRow>();
+
     /// <summary>How many cards the row holds.</summary>
     public int Count => Rows.Count;
 
@@ -203,6 +213,27 @@ public sealed class BrowsePane : INotifyPropertyChanged
         Busy = true;
         ReasonCode = SiteReason.None;
         RaiseAll();
+        // THE TWO MODES, in one place. Local is what runs today: the site answers this row's filter with HTTP 200 and
+        // {"type":"error","message":"unauthorized request"} even with the token its own page carries, and the Android
+        // app has no feed row filter to copy from (2026-12-20). When the site's endpoint answers again, the only change
+        // here is calling ReadFeedRowAsync and dropping LocalFilter - the cards, the row and the screen stay as they are.
+        var useServer = false;
+        if (!useServer)
+        {
+            var source = row.LocalFilter && row.Unfiltered.Count > 0 ? row.Unfiltered : row.Rows;
+            var kept = source.Where(card => MatchesLocally(card, item.Label)).ToList();
+            if (index >= _rows.Count) return;
+            _rows[index] = row with
+            {
+                Rows = kept,
+                ChosenLabel = item.Label,
+                LocalFilter = true,
+                Unfiltered = row.LocalFilter && row.Unfiltered.Count > 0 ? row.Unfiltered : source,
+            };
+            Phase = kept.Count == 0 ? SearchPhase.NoResults : SearchPhase.Results;
+            Diagnostic?.Invoke("filter: local label=\"" + item.Label + "\" of=" + source.Count + " kept=" + kept.Count);
+            return;
+        }
         try
         {
             var cards = await _workflow.ReadFeedRowAsync(Url, row.Filter!.Request(item), ct).ConfigureAwait(true);
@@ -249,6 +280,28 @@ public sealed class BrowsePane : INotifyPropertyChanged
         if (Phase == SearchPhase.Searching) Phase = SearchPhase.Idle;
         RaiseAll();
     }
+
+    /// <summary>
+    /// What a chip can honestly match against in a card this app already holds: its title, its kind, its category, its
+    /// genre and its quality. The site's term is a category id, and the card carries no id, so a label whose words do
+    /// not appear in any of those five fields matches nothing - and the row says «مفيش في الصف ده» rather than keeping
+    /// a card that does not belong. The generic words are dropped: «مسلسلات تركية» asks about «تركية».
+    /// </summary>
+    public static bool MatchesLocally(SearchHitRow card, string label)
+    {
+        var words = label.Split(new[] { ' ', '·', '-', '،' }, StringSplitOptions.RemoveEmptyEntries)
+            .Where(w => w.Length >= 3 && !GenericWords.Contains(w))
+            .ToList();
+        if (words.Count == 0) return true;   // a chip with no word of its own is «الكل»
+        var haystack = card.Title + " " + card.Kind + " " + card.Category + " " + card.Genre + " " + card.Quality;
+        return words.All(w => haystack.Contains(w, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static readonly HashSet<string> GenericWords = new(StringComparer.Ordinal)
+    {
+        "مسلسلات", "مسلسل", "افلام", "أفلام", "فيلم", "حلقات", "حلقة", "الكل", "عروض", "مترجم", "مترجمة",
+        "series", "movies", "movie", "all", "episodes",
+    };
 
     private int Next()
     {

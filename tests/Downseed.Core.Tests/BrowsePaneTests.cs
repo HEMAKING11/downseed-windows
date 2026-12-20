@@ -300,34 +300,33 @@ public class BrowseRowFilterTests
     }
 
     [Fact]
-    public async Task Pressing_a_choice_asks_the_site_for_that_choice_and_replaces_only_that_row()
+    public async Task Pressing_a_choice_narrows_that_row_in_place_and_asks_the_site_nothing()
     {
+        // Main's decision, 2026-12-20: the site refuses this row's filter (HTTP 200 with «unauthorized request», even
+        // with the token its own page carries), so a chosen chip filters what is already loaded and the row says so.
+        // The site is not asked at all, and the row that was not pressed keeps its cards in its own place.
         var site = new FakeSiteWorkflow
         {
             OnBrowse = (_, _) => Task.FromResult(Page()),
-            OnFeedRow = (_, _) => Task.FromResult<IReadOnlyList<SearchHit>>(new[]
-            {
-                new SearchHit("أكشن 1", "https://example.test/p/x1", "", SearchKind.Movie, "أكشن", "1080p"),
-            }),
+            OnFeedRow = (_, _) => throw new InvalidOperationException("the filter must not ask the site"),
         };
         var pane = new BrowsePane(site);
         await pane.LoadAsync(MainUrl);
         var other = pane.Rows[1];
+        var before = pane.Rows[0].Rows.Count;
 
         await pane.ApplyFilterAsync("أفلام أجنبية", pane.Rows[0].Choices[1]);
 
-        Assert.Equal(FeedRows.FilmsEndpoint, site.LastFeedRequest!.Endpoint);
-        Assert.Equal("term-1", site.LastFeedRequest.Term);
-        Assert.Equal("2496", site.LastFeedRequest.Exc);
-        Assert.Equal(10, site.LastFeedRequest.PerPage);
-
-        Assert.Single(pane.Rows[0].Rows);
-        Assert.Equal("أكشن 1", pane.Rows[0].Rows[0].Title);
+        Assert.Null(site.LastFeedRequest);
         Assert.Equal("أكشن", pane.Rows[0].ChosenLabel);
-        // The row that was not asked keeps its cards, in its own place.
+        Assert.True(pane.Rows[0].LocalFilter);
+        Assert.Equal(before, pane.Rows[0].Unfiltered.Count);
         Assert.Equal(other.Rows.Count, pane.Rows[1].Rows.Count);
         Assert.Equal("مسلسلات", pane.Rows[1].Title);
-        Assert.Equal(SearchPhase.Results, pane.Phase);
+
+        // A second press filters the whole row again, not what the first press left.
+        await pane.ApplyFilterAsync("أفلام أجنبية", pane.Rows[0].Choices[0]);
+        Assert.Equal(before, pane.Rows[0].Rows.Count);
     }
 
     [Fact]
@@ -346,5 +345,17 @@ public class BrowseRowFilterTests
 
         Assert.Equal(0, asked);
         Assert.Equal(2, pane.Rows.Count);
+    }
+
+    [Fact]
+    public void ALocalFilterMatchesACardsOwnWordsAndSaysWhenNothingDoes()
+    {
+        var card = new SearchHitRow("مسلسل حب اسود الحلقة 56", "u", "", "episode", "مسلسلات", "دراما تركية", "720p", true);
+        // The label's generic words are dropped, so «مسلسلات تركية» asks about «تركية» - which this card carries.
+        Assert.True(BrowsePane.MatchesLocally(card, "مسلسلات تركية"));
+        // A word the card does not carry matches nothing, and the row will say so instead of keeping the card.
+        Assert.False(BrowsePane.MatchesLocally(card, "مسلسلات هندية"));
+        // A chip with no word of its own is «الكل»: nothing is hidden.
+        Assert.True(BrowsePane.MatchesLocally(card, "الكل"));
     }
 }
