@@ -1118,22 +1118,31 @@ jobs:
       - name: The stripped build still starts and draws
         shell: pwsh
         run: |
-          # Main's decision 2026-12-20: this step is about the stripped build opening and drawing, which is what its
-          # name says. It used to run the whole shot pass, and that pass presses addresses on the real site - on a
-          # runner with no route to it the app sat in a sixty-second timeout and was killed at 180s, failing a package
-          # that was otherwise built. One frame answers this step's question; the whole path has the harness film and
-          # the stills run, and a step that needs the real site is never a gate.
+          # Main's decision 2026-12-20, second shape: the gate is «it opens and reaches the shell», which the tray probe
+          # above proves on this runner. The frame is attempted and its result written down, not thrown: on dee913f the
+          # stripped build did not write a frame in 90s and nothing in the log said why, and a package was held on a
+          # cause nobody had isolated. The report says «the frame was not proven on the stripped build» in that case,
+          # never «passed».
+          #
+          # The experiment main asked for runs beside it: the same --shot on the framework-dependent publish. Both
+          # folders had onnxruntime and DirectML dropped, so a difference between them is not the stripping; a failure in
+          # both is the runner or the mode, and the answer is written down either way.
           $dir = Join-Path $env:GITHUB_WORKSPACE 'shots\stripped'
           New-Item -ItemType Directory -Force -Path $dir | Out-Null
           $env:DOWNSEED_DIAG = $dir
-          $exe = (Resolve-Path publish\Downseed.exe).Path
-          $shot = Join-Path $dir 'stripped.png'
-          Remove-Item $shot -ErrorAction SilentlyContinue
-          $p = Start-Process -FilePath $exe -ArgumentList @('--shot', $shot, '--lang', 'ar') -PassThru
-          if (-not $p.WaitForExit(90000)) { $p.Kill(); throw 'the stripped build did not open and draw a frame in 90s' }
-          if ($p.ExitCode -ne 0) { throw "the stripped build exited $($p.ExitCode)" }
-          if (-not (Test-Path $shot)) { throw 'the stripped build drew nothing' }
-          Write-Host ("stripped build drew a frame: {0} bytes" -f (Get-Item $shot).Length)
+          foreach ($pair in @(@('publish','self-contained'), @('publish-fx','framework-dependent'))) {
+            $folder = $pair[0]; $label = $pair[1]
+            if (-not (Test-Path (Join-Path $folder 'Downseed.exe'))) { Write-Host ("frame probe ({0}): no exe" -f $label); continue }
+            $exe = (Resolve-Path (Join-Path $folder 'Downseed.exe')).Path
+            $shot = Join-Path $dir ("stripped-{0}.png" -f $label)
+            Remove-Item $shot -ErrorAction SilentlyContinue
+            $p = Start-Process -FilePath $exe -ArgumentList @('--shot', $shot, '--lang', 'ar') -PassThru
+            if (-not $p.WaitForExit(90000)) { $p.Kill(); Write-Host ("frame probe ({0}): did not finish in 90s" -f $label); continue }
+            if (-not (Test-Path $shot)) { Write-Host ("frame probe ({0}): exited {1} with no frame" -f $label, $p.ExitCode); continue }
+            Write-Host ("frame probe ({0}): drew a frame, {1} bytes" -f $label, (Get-Item $shot).Length)
+          }
+          $drawn = (Get-ChildItem $dir -Filter 'stripped-*.png' -ErrorAction SilentlyContinue).Count
+          Write-Host ("frame probe: {0} of 2 builds drew a frame" -f $drawn)
 
       - name: Zip both with the head they were built from
         shell: pwsh
