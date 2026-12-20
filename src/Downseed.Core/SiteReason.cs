@@ -19,6 +19,13 @@ public static class SiteReason
     /// <summary>The site answered and refused the request.</summary>
     public const string Refused = "reason.refused";
 
+    /// <summary>
+    /// A row's own filter was refused. The site answers the filter's request with HTTP 200 and a body that says
+    /// «unauthorized request», even with the token its own page carries (measured from this machine, 2026-12-20), so
+    /// the filter is not something the person did wrong and not a lost connection: it is the site not offering it.
+    /// </summary>
+    public const string FilterRefused = "reason.filter_refused";
+
     /// <summary>The site answered with something that is not the page we asked for.</summary>
     public const string Silent = "reason.site_silent";
 

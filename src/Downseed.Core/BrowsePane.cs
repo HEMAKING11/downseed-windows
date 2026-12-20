@@ -212,7 +212,12 @@ public sealed class BrowsePane : INotifyPropertyChanged
         }
         catch (SiteHttpException ex)
         {
-            ReasonCode = SiteReason.For(ex.Kind);
+            // The rows already on screen stay exactly as they are: a filter the site will not run is not a reason to
+            // empty the screen the person was reading (main, 2026-12-20). And a refusal is not a lost connection.
+            ReasonCode = ex.Message.Contains("unauthorized", StringComparison.OrdinalIgnoreCase)
+                ? SiteReason.FilterRefused
+                : SiteReason.For(ex.Kind);
+            Diagnostic?.Invoke("filter: refused kind=" + ex.Kind + " message=" + ex.Message);
         }
         catch (OperationCanceledException)
         {
