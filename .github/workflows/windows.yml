@@ -1165,9 +1165,14 @@ jobs:
           Row 'file on disk' ("{0} bytes" -f $len)
           $sameSize = 'no'
           $expectedBytes = 0
-          if ($row -and $row.expected) { $expectedBytes = [long]$row.expected }
+          # The server's own number is the one the file has to match, and it is not the page's: the page said
+          # 349,396,008 for this file and the host said 349,398,380, which is what landed on the disk. The row carries
+          # both - bytesFromServer and total - and this line used to read a field the row never printed, so every run
+          # said "no (expected 0)" about a file that matched exactly.
+          if ($row -and $row.bytesFromServer) { $expectedBytes = [long]$row.bytesFromServer }
+          elseif ($row -and $row.total) { $expectedBytes = [long]$row.total }
           if ($expectedBytes -gt 0 -and $len -eq $expectedBytes) { $sameSize = 'yes' }
-          Row 'size matches the site' ($sameSize + ' (expected ' + $expectedBytes + ')')
+          Row 'size matches the server' ($sameSize + ' (server ' + $expectedBytes + ', page ' + $(if ($row -and $row.total) { $row.total } else { '?' }) + ')')
           $head = [System.IO.File]::ReadAllBytes($file)[0..11]
           $hex = ($head | ForEach-Object { $_.ToString('x2') }) -join ''
           $container = 'unknown'
