@@ -258,12 +258,59 @@ public static class Program
     {
         var home = Get(options, "url", "https://m.myseed.tv/");
         var ceiling = long.TryParse(Get(options, "max-bytes", "400000000"), out var mb) ? mb : 400_000_000;
-        var pane = new Downseed.Core.BrowsePane(
-            new Downseed.Site.SiteWorkflow(new Downseed.Site.SiteClient(), new Downseed.Site.SeriesClient(), new Downseed.Site.SearchClient()));
-        await pane.LoadAsync(home).ConfigureAwait(false);
-        var cards = pane.Rows.SelectMany(r => r.Rows).Where(c => c.Url.Length > 0).Take(10).ToList();
-        Console.WriteLine("fetch-one: rows=" + pane.Rows.Count + " cards=" + cards.Count + " busy=" + pane.Busy);
-        if (pane.ReasonCode.Length > 0) Console.WriteLine("fetch-one: why=" + pane.ReasonCode);
+        // What the page looks like to this machine, before anything is concluded from a reader that said «changed»: the
+        // page's size, whether it still carries the token the feed asks with, and which of the markers the reader looks
+        // for are on it. A reader that fails and a page that changed look the same from the outside, and only these
+        // numbers say which one happened.
+        var pages = new List<string> { home };
+        foreach (var extra in Get(options, "compare", "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            if (!pages.Contains(extra)) pages.Add(extra);
+        foreach (var page in pages)
+        {
+            foreach (var browser in new[] { false, true })
+            {
+                try
+                {
+                    using var plain = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+                    plain.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent",
+                        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
+                    if (browser)
+                    {
+                        // What a real browser sends and the app does not: the language the site is written in, and the
+                        // page it says it came from. A site that builds its page from either of these answers a
+                        // different page to a reader that sends neither.
+                        plain.DefaultRequestHeaders.TryAddWithoutValidation("Accept-Language", "ar,en;q=0.9");
+                        plain.DefaultRequestHeaders.TryAddWithoutValidation("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8");
+                        plain.DefaultRequestHeaders.TryAddWithoutValidation("Referer", page);
+                    }
+                    var html = await plain.GetStringAsync(page).ConfigureAwait(false);
+                    var markers = new[] { "csrf__token", "filter__posts", "episoeds__slider", "series__filter", "download__item", "__NEXT_DATA__", "wp-json", "<noscript" };
+                    var present = markers.Select(m => m + "=" + (html.Contains(m, StringComparison.Ordinal) ? "yes" : "no"));
+                    Console.WriteLine("fetch-one: page=" + PathShape(page) + " mode=" + (browser ? "browser-headers" : "reader-headers")
+                        + " bytes=" + html.Length + " token=" + (Downseed.Site.FeedRows.TokenOf(html).Length > 0)
+                        + " markers=" + string.Join(" ", present));
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine("fetch-one: page=" + PathShape(page) + " mode=" + (browser ? "browser-headers" : "reader-headers")
+                        + " unreadable " + ex.GetType().Name);
+                }
+            }
+        }
+        // Each address is read by the same pane the window uses, so the answer is about the reader and the page and not
+        // about a regular expression: how many rows, how many cards, and the reason when there are none.
+        List<Downseed.Core.SearchHitRow> cards = new();
+        foreach (var page in pages)
+        {
+            var reader = new Downseed.Core.BrowsePane(
+                new Downseed.Site.SiteWorkflow(new Downseed.Site.SiteClient(), new Downseed.Site.SeriesClient(), new Downseed.Site.SearchClient()));
+            try { await reader.LoadAsync(page).ConfigureAwait(false); }
+            catch (Exception ex) { Console.WriteLine("fetch-one: read=" + PathShape(page) + " threw " + ex.GetType().Name); continue; }
+            var read = reader.Rows.SelectMany(r => r.Rows).Where(c => c.Url.Length > 0).Take(10).ToList();
+            Console.WriteLine("fetch-one: read=" + PathShape(page) + " rows=" + reader.Rows.Count + " cards=" + read.Count
+                + " busy=" + reader.Busy + " why=" + (reader.ReasonCode.Length > 0 ? reader.ReasonCode : "none"));
+            if (read.Count > 0 && cards.Count == 0) cards = read;
+        }
         var site = new Downseed.Site.SiteClient();
         foreach (var card in cards)
         {
