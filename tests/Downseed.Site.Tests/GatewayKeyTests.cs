@@ -102,6 +102,28 @@ public class GatewayKeyTests
     }
 
     [Fact]
+    public async Task The_wrapper_hop_carries_the_page_it_was_read_from_as_its_referer()
+    {
+        // The site's wrapper is anti-hotlink: with no Referer it answers 200 and a single newline, and every mirror of a
+        // film's quality page died there on the runner (2026-12-20 22:36, four mirrors, all 0x0A). The Android app sends
+        // this referer before walking server links. This test fails on the build that computed it and never set it.
+        var http = new MapHttp(url => url switch
+        {
+            Wrapper => MapHttp.Redirect(Wrapper, GatewayUrl),
+            GatewayUrl => MapHttp.Html(GatewayUrl,
+                "<html><body><a class=\"downloadbtn\" href=\"" + Destination + "\">تحميل</a></body></html>"),
+            _ => null,
+        });
+        var gateway = new Gateway(new Fetcher(http), http);
+        var anchor = Html.Parse("<html><body><a href=\"" + Wrapper + "\" class=\"download__item\">سيرفر</a></body></html>")
+            .QuerySelectorAll("a[href]").First();
+
+        await gateway.DownloadInfoAsync(new[] { new Anchor(anchor, Wrapper) }, Site, Site, CancellationToken.None);
+
+        Assert.Contains(Site, http.Referers);
+    }
+
+    [Fact]
     public async Task A_wrapper_that_answers_with_a_gateway_on_another_host_is_still_found()
     {
         const string otherGateway = "https://cdn-mirror.example/category/dl/?r=987654";

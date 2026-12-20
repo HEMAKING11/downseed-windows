@@ -668,6 +668,16 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     /// </summary>
     public bool IsRetryAction => PrimaryAction == "retry";
 
+    /// <summary>
+    /// A retry is written, not drawn. The row's one press is a glyph for pause, resume and open because the icon and
+    /// the tooltip say the same thing and the row stays quiet; a circular arrow alone said nothing to the person who
+    /// read the frame, while the screen reader read «حاول تاني» - a name the screen did not show (main, 2026-12-21).
+    /// </summary>
+    public bool IsPauseOrRetryAction => IsPauseAction || IsRetryAction;
+
+    /// <summary>The press is 32 square for a glyph and as wide as its words for a retry. NaN is the framework's auto.</summary>
+    public double PrimaryPressWidth => IsRetryAction ? double.NaN : 32d;
+
     public string PrimaryGlyphTone => IsRetryAction && !ToneSuppressed ? "primary" : "";
 
     /// <summary>
@@ -931,7 +941,7 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         nameof(ShowPause), nameof(ShowResume), nameof(ShowRetry), nameof(ShowCancel), nameof(ShowOpenFolder),
         nameof(ShowProgressBar), nameof(BarStopped), nameof(ShowEmptyTrack), nameof(ShowRowLine), nameof(HasReasonRegion), nameof(ShowSize), nameof(BarFraction), nameof(SecondaryAction), nameof(HasSecondaryAction), nameof(SecondaryActionName), nameof(SecondaryGlyph), nameof(IsActive), nameof(AttemptText), nameof(HasAttempt), nameof(ReasonText), nameof(HasReason),
         nameof(ReasonTone), nameof(PosterUrl), nameof(HasPoster), nameof(PosterLetter), nameof(EpisodeLabel), nameof(HasEpisodeLabel), nameof(Folder),
-        nameof(PrimaryAction), nameof(HasPrimaryAction), nameof(CanPickAnotherQuality), nameof(IsPauseAction), nameof(IsRetryAction), nameof(PrimaryGlyphTone), nameof(PrimaryGlyph), nameof(StateGlyph), nameof(HasStateGlyph), nameof(ShowPausedBars), nameof(StateGlyphTone), nameof(PercentOrEmpty), nameof(HasPercent), nameof(PrimaryActionName), nameof(ProgressAutomationName), nameof(ShowVerifyingBar), nameof(ShowWaitingBar), nameof(VerifyingText), nameof(FileGone), nameof(HasVerifyingText), nameof(DoneClock), nameof(HasDoneClock), nameof(MetaLine), nameof(RowAccessibleName), nameof(ServerMark), nameof(HasServerMark), nameof(RetryText), nameof(HasRetryCountdown), nameof(RetrySecondsLeft), nameof(ConnectionsText), nameof(HasConnections), nameof(ConnectionsTip),
+        nameof(PrimaryAction), nameof(HasPrimaryAction), nameof(CanPickAnotherQuality), nameof(IsPauseAction), nameof(IsRetryAction), nameof(IsPauseOrRetryAction), nameof(PrimaryPressWidth), nameof(PrimaryGlyphTone), nameof(PrimaryGlyph), nameof(StateGlyph), nameof(HasStateGlyph), nameof(ShowPausedBars), nameof(StateGlyphTone), nameof(PercentOrEmpty), nameof(HasPercent), nameof(PrimaryActionName), nameof(ProgressAutomationName), nameof(ShowVerifyingBar), nameof(ShowWaitingBar), nameof(VerifyingText), nameof(FileGone), nameof(HasVerifyingText), nameof(DoneClock), nameof(HasDoneClock), nameof(MetaLine), nameof(RowAccessibleName), nameof(ServerMark), nameof(HasServerMark), nameof(RetryText), nameof(HasRetryCountdown), nameof(RetrySecondsLeft), nameof(ConnectionsText), nameof(HasConnections), nameof(ConnectionsTip),
         // The row's sentence had the same fault as its count: computed from the same snapshot, never raised with it, so
         // a frame showed 37% and 82.6 MB/s above «مستني دوره في القائمة» - the sentence from the moment the row was
         // made. One update, one paint: everything the row draws is raised together or it disagrees with itself.

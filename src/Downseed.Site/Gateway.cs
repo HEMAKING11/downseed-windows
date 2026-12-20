@@ -854,6 +854,12 @@ public sealed class Gateway
             }
             tried++;
             var referer = UrlUtils.BaseUrl(mirror.QualityPageUrl) + "/";
+            // The wrapper is anti-hotlink: asked with no Referer it answers 200 with a single newline and no redirect,
+            // and the gateway it would have handed over is then unreachable. Measured on the runner 2026-12-20 22:36:
+            // every mirror of a film's quality page answered 0x0A while the same site served its pages normally. The
+            // Android app sets this same referer before it walks a quality's server links (scraper Scraper.kt:
+            // http.setReferer("$base/")). This value has been computed here since the mirror patch and never applied.
+            _http?.SetReferer(referer);
             var name = Name(mirror);
             LastFailurePage = "";
             LastFailureUrl = "";

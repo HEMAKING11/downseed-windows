@@ -258,7 +258,7 @@
                          browse mode, and they are out of the tab order because a queue of twenty rows was twenty tab
                          presses before the keyboard reached anything else. The keyboard reaches these two through the
                          row's menu, and the primary one on Enter. -->
-                    <Button Style="{StaticResource RowIconButton}" Width="32" Height="32" IsTabStop="False"
+                    <Button Style="{StaticResource RowIconButton}" Width="{x:Bind PrimaryPressWidth, Mode=OneWay}" Height="32" MinWidth="32" IsTabStop="False"
                             AutomationProperties.Name="{x:Bind PrimaryActionName, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind PrimaryActionName, Mode=OneWay}" Tag="{x:Bind PrimaryAction, Mode=OneWay}"
                             Click="PrimaryAction_Click"
                             Visibility="{x:Bind HasPrimaryAction, Mode=OneWay, Converter={StaticResource BoolToVis}}">
@@ -267,7 +267,14 @@
                       <Grid>
                         <FontIcon Glyph="{x:Bind PrimaryGlyph, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Icon}"
                                   Foreground="{x:Bind PrimaryGlyphTone, Mode=OneWay, Converter={StaticResource ToneToBrush}}"
-                                  Visibility="{x:Bind IsPauseAction, Mode=OneWay, Converter={StaticResource BoolToVisCollapsed}}" />
+                                  Visibility="{x:Bind IsPauseOrRetryAction, Mode=OneWay, Converter={StaticResource BoolToVisCollapsed}}" />
+                        <!-- The retry is the one row press that is a sentence: a word the screen shows and the reader
+                             says the same. It takes the icon's place instead of sitting beside it, so the row keeps one
+                             press. -->
+                        <TextBlock Text="{x:Bind PrimaryActionName, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Card}"
+                                   Foreground="{x:Bind PrimaryGlyphTone, Mode=OneWay, Converter={StaticResource ToneToBrush}}"
+                                   Padding="10,0" VerticalAlignment="Center"
+                                   Visibility="{x:Bind IsRetryAction, Mode=OneWay, Converter={StaticResource BoolToVis}}" />
                         <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center"
                                     Visibility="{x:Bind IsPauseAction, Mode=OneWay, Converter={StaticResource BoolToVis}}">
                           <Border Width="4" Height="14" CornerRadius="2" Background="{StaticResource TextPrimary}" />

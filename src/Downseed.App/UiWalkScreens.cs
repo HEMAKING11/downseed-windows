@@ -43,6 +43,80 @@ public sealed partial class ShellView
             return ok();
         }
 
+        // One card, pressed, all the way to a row: the picker it opens read where the app keeps it, its own primary
+        // button pressed inside the popup, and the row's bytes. It runs twice in one walk - a film and an episode -
+        // because "the film path is broken" and "the download path is broken" are different answers and one run can
+        // tell them apart (main, 2026-12-21).
+        async Task<bool> PressAndDownloadAsync(BrowseScreenView view, string label, int offset,
+            string pickerFrame, string rowFrame)
+        {
+            var card = view.CardButtonAt(offset);
+            Note(label + ": card#" + (offset + 1) + " name=\"" + (card is null ? "none" : AutomationProperties.GetName(card)) + "\"");
+            if (card is null) return false;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var pointer = ClickElement(card, out var at);
+            var answered = () => _qualityDialog is not null || QualityBox.Visibility == Visibility.Visible || _rows.Count > 0;
+            var appeared = await WaitFor(answered, 20);
+            Note(label + ": press pointer=" + (pointer ? "sent at " + at : "not sent") + " app-answered=" + (appeared ? "yes" : "no"));
+            if (!appeared)
+            {
+                var invoked = Invoke(card);
+                Note(label + ": press invoke=" + (invoked ? "sent" : "not sent"));
+                await WaitFor(answered, 45);
+            }
+            // The answer has two shapes: a page with one quality puts it and its size on the press itself, and a page
+            // with several opens the picker. Waiting for a combo only filed the picker's own frame as "no" (screens7).
+            var scanningName = AutomationProperties.GetName(ScanButton);
+            await WaitFor(() => _qualityDialog is not null || AutomationProperties.GetName(ScanButton) != scanningName
+                || QualityBox.Visibility == Visibility.Visible || _rows.Any(r => r.Row.BytesDone > 0), 60);
+            Note(label + ": the app answered in " + Math.Round(clock.Elapsed.TotalSeconds, 1) + " s; picker="
+                + (_qualityDialog is not null ? "up" : "not up") + " press now reads \""
+                + AutomationProperties.GetName(ScanButton) + "\" qualities combo="
+                + (QualityBox.Visibility == Visibility.Visible ? "shown" : "hidden"));
+            Note(label + ": the bar behind the picker reads \"" + ScanStatus.Text + "\" visible="
+                + (ScanStatus.Visibility == Visibility.Visible ? "yes" : "no") + " waiting row=" + (_pendingVm is null ? "no" : "yes"));
+
+            if (_qualityDialog is not null)
+            {
+                Note(label + ": picker title=\"" + _text["quality.title"] + "\" qualities=" + _qualityOffered.Count);
+                for (var i = 0; i < _qualityOffered.Count; i++) Note(label + " quality#" + (i + 1) + "=\"" + _qualityOffered[i] + "\"");
+                await Frame(pickerFrame);
+                var hit = PressInPopup(_text["quality.download"]);
+                var closed = await WaitFor(() => _qualityDialog is null, 20);
+                Note(label + ": pressed \"" + _text["quality.download"] + "\" found=\"" + hit + "\" sent="
+                    + (hit.Length > 0 ? "yes" : "no") + " picker closed=" + (closed ? "yes" : "no"));
+            }
+            else
+            {
+                Note(label + ": qualities shown=" + (QualityBox.Visibility == Visibility.Visible ? "yes" : "no")
+                    + " count=" + QualityBox.Items.Count + " rows=" + _rows.Count);
+                for (var i = 0; i < QualityBox.Items.Count; i++)
+                    Note(label + " quality#" + (i + 1) + "=\"" + TextOf(QualityBox.Items[i]) + "\"");
+                await Frame(pickerFrame);
+                var pressName = AutomationProperties.GetName(ScanButton);
+                var started = Invoke(ScanButton);
+                Note(label + ": download press=\"" + pressName + "\" invoke=" + (started ? "sent" : "not sent"));
+            }
+
+            var moving = await WaitFor(() => _rows.Any(r => r.Row.BytesDone > 0), 150);
+            Note(label + ": download started=" + (moving ? "yes" : "no") + " bar=\"" + ScanStatus.Text + "\" barVisible="
+                + (ScanStatus.Visibility == Visibility.Visible ? "yes" : "no") + " rows=" + _rows.Count);
+            if (moving)
+            {
+                var row = _rows.Last(r => r.Row.BytesDone > 0);
+                Note(label + ": row=\"" + row.Row.Title + "\" quality=" + row.Row.Quality + " bytes=" + row.Row.BytesDone
+                    + " server=" + row.Row.TotalBytes + " state=" + row.Row.State);
+            }
+            else if (_rows.Count > 0)
+            {
+                var row = _rows.Last();
+                Note(label + ": row stayed at bytes=" + row.Row.BytesDone + " state=" + row.Row.State
+                    + " quality=" + row.Row.Quality + " title=\"" + row.Row.Title + "\"");
+            }
+            await Frame(rowFrame);
+            return moving;
+        }
+
         try
         {
             Note("screens walk started " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " exe=" + Environment.ProcessPath);
@@ -145,87 +219,21 @@ public sealed partial class ShellView
             Note("search: cards with a picture=" + images.Count(i => i.Source is not null) + " of " + images.Count);
             await Frame("sw-03-search-results.png");
 
-            // 4. A film page: the films row's first card, pressed, then the qualities the app lists with their sizes.
+            // 4. A film page, then 5. one episode, in the same run and with the same steps: the film's row and the
+            // episode's row are printed side by side, so "the film path" and "the download path" cannot be confused.
             ShowBrowse("home");
             await Task.Delay(800);
-            var offset = 0;
+            var filmAt = 0;
             foreach (var row in pane.Rows)
             {
                 if (row.Title.Contains("الافلام", StringComparison.Ordinal)) break;
-                offset += row.Count;
+                filmAt += row.Count;
             }
-            var filmButton = view.CardButtonAt(offset);
-            var filmName = filmButton is null ? "none" : AutomationProperties.GetName(filmButton);
-            Note("film: card#" + (offset + 1) + " name=\"" + filmName + "\"");
-            if (filmButton is not null)
-            {
-                var scanClock = System.Diagnostics.Stopwatch.StartNew();
-                var pointer = ClickElement(filmButton, out var at);
-                var appeared = await WaitFor(() => _qualityDialog is not null || QualityBox.Visibility == Visibility.Visible || _rows.Count > 0, 20);
-                Note("film: press pointer=" + (pointer ? "sent at " + at : "not sent") + " app-answered=" + (appeared ? "yes" : "no"));
-                if (!appeared)
-                {
-                    var invoked = Invoke(filmButton);
-                    Note("film: press invoke=" + (invoked ? "sent" : "not sent"));
-                    await WaitFor(() => _qualityDialog is not null || QualityBox.Visibility == Visibility.Visible || _rows.Count > 0, 45);
-                }
-                // The app answers a film page's press in a second when the site answers, and what it does next has two
-                // shapes: a page with one quality puts that quality and its size on the press itself, and a page with
-                // several opens the quality picker. This walk waited for a combo on both, so the picker's own frame was
-                // filed as "qualities shown=no" (screens7). The picker is read where the app keeps it, and the press
-                // name is the other end of the wait.
-                var scanningName = AutomationProperties.GetName(ScanButton);
-                var offered = await WaitFor(() => _qualityDialog is not null
-                    || AutomationProperties.GetName(ScanButton) != scanningName
-                    || QualityBox.Visibility == Visibility.Visible || _rows.Any(r => r.Row.BytesDone > 0), 60);
-                Note("film: the app answered in " + Math.Round(scanClock.Elapsed.TotalSeconds, 1) + " s; picker="
-                    + (_qualityDialog is not null ? "up" : "not up") + " press now reads \""
-                    + AutomationProperties.GetName(ScanButton) + "\" qualities combo=" + (QualityBox.Visibility == Visibility.Visible ? "shown" : "hidden"));
-                Note("film: the bar behind the picker reads \"" + ScanStatus.Text + "\" visible="
-                    + (ScanStatus.Visibility == Visibility.Visible ? "yes" : "no") + " waiting row=" + (_pendingVm is null ? "no" : "yes"));
-
-                if (_qualityDialog is not null)
-                {
-                    // What the picker offers, read from the lines the app drew in it - not from the picture.
-                    Note("film: picker title=\"" + _text["quality.title"] + "\" qualities=" + _qualityOffered.Count);
-                    for (var i = 0; i < _qualityOffered.Count; i++)
-                        Note("film quality#" + (i + 1) + "=\"" + _qualityOffered[i] + "\"");
-                    await Frame("sw-04-film-qualities.png");
-
-                    // The press the person makes: the picker's own primary button, by its words - and inside the popup
-                    // only. Searching the whole window found the downloads row's own button first (screens8: the press
-                    // went to a control behind the dialog, which a person cannot reach while a dialog is modal, and it
-                    // logged "second press waits for the running scan"). The dialog is the thing being walked.
-                    var hit = PressInPopup(_text["quality.download"]);
-                    var closed = await WaitFor(() => _qualityDialog is null, 20);
-                    Note("film: pressed \"" + _text["quality.download"] + "\" found=\"" + hit + "\" sent="
-                        + (hit.Length > 0 ? "yes" : "no") + " picker closed=" + (closed ? "yes" : "no"));
-                }
-                else
-                {
-                    Note("film: qualities shown=" + (QualityBox.Visibility == Visibility.Visible ? "yes" : "no")
-                        + " count=" + QualityBox.Items.Count + " rows=" + _rows.Count);
-                    for (var i = 0; i < QualityBox.Items.Count; i++)
-                        Note("film quality#" + (i + 1) + "=\"" + TextOf(QualityBox.Items[i]) + "\"");
-                    await Frame("sw-04-film-qualities.png");
-
-                    // The press that starts the download on a page with one quality: the button carries it.
-                    var pressName = AutomationProperties.GetName(ScanButton);
-                    var started = Invoke(ScanButton);
-                    Note("film: download press=\"" + pressName + "\" invoke=" + (started ? "sent" : "not sent"));
-                }
-
-                var moving = await WaitFor(() => _rows.Any(r => r.Row.BytesDone > 0), 150);
-                Note("film: download started=" + (moving ? "yes" : "no") + " bar=\"" + ScanStatus.Text + "\" barVisible="
-                    + (ScanStatus.Visibility == Visibility.Visible ? "yes" : "no"));
-                if (moving)
-                {
-                    var row = _rows.Last(r => r.Row.BytesDone > 0);
-                    Note("film: row=\"" + row.Row.Title + "\" quality=" + row.Row.Quality + " bytes=" + row.Row.BytesDone
-                        + " server=" + row.Row.TotalBytes + " state=" + row.Row.State);
-                }
-                await Frame("sw-05-film-download.png");
-            }
+            var filmBytes = await PressAndDownloadAsync(view, "film", filmAt, "sw-04-film-qualities.png", "sw-05-film-download.png");
+            ShowBrowse("home");
+            await Task.Delay(1500);
+            var episodeBytes = await PressAndDownloadAsync(view, "episode", 0, "sw-06-episode-qualities.png", "sw-07-episode-download.png");
+            Note("one run, two paths: film bytes=" + (filmBytes ? "yes" : "no") + " episode bytes=" + (episodeBytes ? "yes" : "no"));
 
             Note("frames=" + frames + " seconds=" + Math.Round(clock.Elapsed.TotalSeconds, 1));
         }
