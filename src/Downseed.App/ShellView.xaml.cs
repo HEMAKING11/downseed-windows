@@ -8928,6 +8928,33 @@ public sealed partial class ShellView : UserControl
             File.AppendAllText(notes, "row name readings=" + seen.Count + Environment.NewLine);
         }
 
+        // Pause and resume, on the film, through the row's own press. This is the shape of the complaint that repeats -
+        // a transfer that stops when the person asks and carries on from where it stopped - and the film is what main
+        // asked for: the whole path, with a stop and a continue in it, not a download running to the end.
+        {
+            var live = _rows.FirstOrDefault(r => r.Id.Length > 0 && r.Title.StartsWith("slowfile", StringComparison.Ordinal));
+            if (live is not null)
+            {
+                await Task.Delay(400);
+                var pausedFrom = live.Row.BytesDone;
+                await RunActionAsync(live, "pause");
+                await Task.Delay(900);
+                await Shot("the row paused by its own press");
+                File.AppendAllText(notes, "pause: action=" + live.PrimaryAction + " state=" + live.Row.StatusKey
+                    + " bytes=" + live.Row.BytesDone + " from=" + pausedFrom + Environment.NewLine);
+                await Task.Delay(700);
+                await RunActionAsync(live, "resume");
+                await Task.Delay(900);
+                await Shot("the row continued from where it stopped");
+                File.AppendAllText(notes, "resume: action=" + live.PrimaryAction + " state=" + live.Row.StatusKey
+                    + " bytes=" + live.Row.BytesDone + " kept=" + (live.Row.BytesDone >= pausedFrom ? "yes" : "no") + Environment.NewLine);
+            }
+            else
+            {
+                File.AppendAllText(notes, "pause: no row to press" + Environment.NewLine);
+            }
+        }
+
         // A fast scroll, and the picture question with it: the cards that come onto the screen have to fill quickly, not
         // when the scroll stops. Two frames and a count at each moment, because a still cannot say how long a plate
         // stayed empty and this is the one risk the deferred load carries.
