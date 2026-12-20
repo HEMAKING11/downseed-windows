@@ -36,6 +36,9 @@ public sealed partial class ShellView
             try { File.AppendAllText(notes, line + Environment.NewLine); } catch { /* a note that cannot be written must not stop the walk */ }
         }
         var clock = System.Diagnostics.Stopwatch.StartNew();
+        // A walk that cannot finish still has to leave its notes behind: the job uploads them after the step ends, and
+        // a step that runs into the job's timeout takes the notes with it.
+        var walkCapSeconds = 900;
         var frames = 0;
         async Task Frame(string name)
         {
@@ -74,12 +77,12 @@ public sealed partial class ShellView
             // 1. The home feed, loaded by the app itself from the site, with nothing standing in for it.
             ShowBrowse("home");
             var (pane, view) = ScreenFor("home");
-            for (var i = 0; i < 60 && pane.Rows.Count == 0; i++) await Task.Delay(1000);
+            for (var i = 0; i < 45 && pane.Rows.Count == 0; i++) await Task.Delay(1000);
             if (pane.Rows.Count == 0)
             {
-                Note("home was empty after 60 s; asking it again");
+                Note("home was empty after 45 s; asking it again");
                 try { await pane.LoadAsync(UrlOf("home")); } catch (Exception ex) { Note("home load threw " + ex.GetType().Name); }
-                for (var i = 0; i < 60 && pane.Rows.Count == 0; i++) await Task.Delay(1000);
+                for (var i = 0; i < 45 && pane.Rows.Count == 0; i++) await Task.Delay(1000);
             }
             Note("home rows=" + pane.Rows.Count + " cards=" + pane.Rows.Sum(r => r.Count) + " busy=" + pane.Busy
                 + " why=" + (pane.ReasonCode.Length > 0 ? pane.ReasonCode : "none"));
@@ -106,9 +109,9 @@ public sealed partial class ShellView
                     var invoked = Invoke(button);
                     Note("press card#" + (cardIndex + 1) + " invoke=" + (invoked ? "sent" : "not sent"));
                 }
-                var moving = await WaitFor(() => _rows.LastOrDefault()?.Row.BytesDone > 0, 45);
+                var moving = await WaitFor(() => _rows.LastOrDefault()?.Row.BytesDone > 0, 30);
                 if (moving) row0 = _rows.Last();
-                else Note("card#" + (cardIndex + 1) + " made no moving row in 45 s; rows=" + _rows.Count);
+                else Note("card#" + (cardIndex + 1) + " made no moving row in 30 s; rows=" + _rows.Count);
                 if (row0 is null) await Frame("uw-02-row-resolving.png");
             }
             if (row0 is null)
@@ -165,7 +168,8 @@ public sealed partial class ShellView
 
             // 6. To the end, with frames on the way, then the file itself.
             var waited = 0;
-            while (row0.Row.State is DownloadState.Running or DownloadState.Queued or DownloadState.Paused or DownloadState.Verifying && waited < 1200)
+            while (row0.Row.State is DownloadState.Running or DownloadState.Queued or DownloadState.Paused or DownloadState.Verifying
+                   && waited < 480 && clock.Elapsed.TotalSeconds < walkCapSeconds)
             {
                 await Task.Delay(2000);
                 waited += 2;

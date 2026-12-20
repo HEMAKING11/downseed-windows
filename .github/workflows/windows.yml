@@ -1228,6 +1228,9 @@ jobs:
 
       - name: Walk the whole path on the real site, from the window
         continue-on-error: true
+        # The step's own ceiling, under the job's: a walk that hangs must end while there is still time for the film
+        # and the upload, or the job's timeout takes the notes with it and the run says nothing at all.
+        timeout-minutes: 20
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Continue'
