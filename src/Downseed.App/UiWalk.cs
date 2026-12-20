@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation.Peers;
@@ -19,10 +20,10 @@ namespace Downseed.App;
 /// card, the row that press makes, the bytes moving on the screen, a pause and a resume on that same row, and the file
 /// on the disk at the size the server named. Every frame it writes is the window's own pixels.
 ///
-/// The presses are the controls' own automation Invoke, not a mouse: measured twice on this runner (2026-12-15, at 1366
-/// and 1024 wide) pointer input never reaches the window while keys and Invoke do. An Invoke is the same Click a mouse
-/// produces - the handler runs, the row changes - but the notes say every time which press was made that way, so no
-/// frame here is read as proof that a pointer works on this session.
+/// Every press is tried twice and both attempts are written down: first as real mouse input at the control's centre,
+/// then, if the row did not change, as the control's own automation Invoke. Measured twice on this runner (2026-12-15,
+/// at 1366 and 1024 wide) pointer input never reaches the window while keys and Invoke do, so the notes say for each
+/// press which of the two did the work - and no frame here can be read as proof that a pointer works on this session.
 /// </summary>
 public sealed partial class ShellView
 {
@@ -41,10 +42,34 @@ public sealed partial class ShellView
             frames++;
             await CaptureAsync(Path.Combine(dir, name), 120);
         }
+        // The row on its own, large: a byte count that cannot be read in a 1366-wide frame is not evidence, and the
+        // number that has to move is on the row.
+        async Task RowFrame(string name)
+        {
+            try
+            {
+                if (RowsList.ContainerFromIndex(0) is UIElement container)
+                {
+                    frames++;
+                    await CaptureElementAsync(container, Path.Combine(dir, name));
+                }
+            }
+            catch (Exception ex) { Note("row frame " + name + " failed " + ex.GetType().Name); }
+        }
+        async Task<bool> WaitFor(Func<bool> ok, int seconds)
+        {
+            for (var i = 0; i < seconds * 2; i++)
+            {
+                if (ok()) return true;
+                await Task.Delay(500);
+            }
+            return ok();
+        }
 
         try
         {
-            Note("ui-walk started " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " size=" + Root.Width + "x" + Root.Height);
+            Note("ui-walk started " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " size=" + Root.Width + "x" + Root.Height
+                + " exe=" + Environment.ProcessPath);
 
             // 1. The home feed, loaded by the app itself from the site, with nothing standing in for it.
             ShowBrowse("home");
@@ -71,20 +96,20 @@ public sealed partial class ShellView
                 var button = view.CardButtonAt(cardIndex);
                 if (button is null) { Note("card#" + (cardIndex + 1) + " not built"); continue; }
                 var label = Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(button);
-                var pressed = Invoke(button);
-                Note("press card#" + (cardIndex + 1) + " via=" + (pressed ? "automation-invoke" : "none")
-                    + " name=\"" + label + "\"");
-                if (!pressed) continue;
                 var before = _rows.Count;
-                for (var i = 0; i < 45 && row0 is null; i++)
+                var pointer = ClickElement(button, out var at);
+                var byPointer = await WaitFor(() => _rows.Count > before, 20);
+                Note("press card#" + (cardIndex + 1) + " name=\"" + label + "\" pointer=" + (pointer ? "sent at " + at : "not sent")
+                    + " row-appeared=" + (byPointer ? "yes" : "no"));
+                if (!byPointer)
                 {
-                    await Task.Delay(1000);
-                    var candidate = _rows.LastOrDefault();
-                    if (candidate is null) continue;
-                    if (candidate.Row.BytesDone > 0) { row0 = candidate; break; }
-                    if (i == 20) await Frame("uw-02-row-resolving.png");
+                    var invoked = Invoke(button);
+                    Note("press card#" + (cardIndex + 1) + " invoke=" + (invoked ? "sent" : "not sent"));
                 }
-                if (row0 is null) Note("card#" + (cardIndex + 1) + " made no moving row in 45 s; rows=" + _rows.Count + " was=" + before);
+                var moving = await WaitFor(() => _rows.LastOrDefault()?.Row.BytesDone > 0, 45);
+                if (moving) row0 = _rows.Last();
+                else Note("card#" + (cardIndex + 1) + " made no moving row in 45 s; rows=" + _rows.Count);
+                if (row0 is null) await Frame("uw-02-row-resolving.png");
             }
             if (row0 is null)
             {
@@ -96,48 +121,51 @@ public sealed partial class ShellView
             Note("row title=\"" + row0.Row.Title + "\" state=" + row0.Row.State + " bytes=" + row0.Row.BytesDone
                 + " expected=" + row0.Row.ExpectedSize + " server=" + row0.Row.TotalBytes);
             await Frame("uw-03-row-starting.png");
+            await RowFrame("uw-03-row-starting-row.png");
 
-            // 3. The bytes moving, read off the row the screen draws, with a frame each time so the movement is in the
-            //    pictures and not only in the notes.
+            // 3. The bytes moving, read off the row the screen draws, with a frame of the whole window and a frame of
+            //    the row alone each time, so the movement is in the pictures and not only in the notes.
             long firstBytes = row0.Row.BytesDone;
             var progressFrames = 0;
-            while (row0.Row.State == DownloadState.Running && progressFrames < 12 && clock.Elapsed.TotalSeconds < 300)
+            while (row0.Row.State == DownloadState.Running && progressFrames < 10 && clock.Elapsed.TotalSeconds < 300)
             {
                 await Task.Delay(1500);
                 progressFrames++;
                 Note("progress " + progressFrames + " bytes=" + row0.Row.BytesDone + " speed=" + row0.Row.BytesPerSecond
                     + " state=" + row0.Row.State);
                 await Frame("uw-04-progress-" + progressFrames.ToString("00") + ".png");
+                await RowFrame("uw-04-progress-" + progressFrames.ToString("00") + "-row.png");
             }
             Note("bytes moved before the pause=" + (row0.Row.BytesDone - firstBytes));
 
-            // 4. Pause, from the row's own button.
+            // 4. Pause, from the row's own button: pointer first, then Invoke, and both answers written down.
+            var atBeforePause = row0.Row.BytesDone;
             var pauseButton = RowActionButton("pause");
-            var paused = Invoke(pauseButton);
-            Note("press pause via=" + (paused ? "automation-invoke" : "none") + " (button " + (pauseButton is null ? "not found" : "found") + ")");
-            await Task.Delay(1200);
+            var paused = await PressRowAction(pauseButton, "pause", () => row0.Row.State is DownloadState.Paused or DownloadState.Pausing, Note);
             var atPause = row0.Row.BytesDone;
-            Note("paused state=" + row0.Row.State + " bytes=" + atPause);
+            Note("paused worked=" + (paused ? "yes" : "no") + " state=" + row0.Row.State
+                + " bytes-before=" + atBeforePause + " bytes-at-pause=" + atPause);
             await Frame("uw-05-paused.png");
+            await RowFrame("uw-05-paused-row.png");
             await Task.Delay(6000);
             Note("paused +6s state=" + row0.Row.State + " bytes=" + row0.Row.BytesDone
                 + " moved while paused=" + (row0.Row.BytesDone - atPause));
 
             // 5. Resume, from the same row's own button, and the bytes carry on from where they stopped.
             var resumeButton = RowActionButton("resume");
-            var resumed = Invoke(resumeButton);
-            Note("press resume via=" + (resumed ? "automation-invoke" : "none") + " (button " + (resumeButton is null ? "not found" : "found") + ")");
-            await Task.Delay(1200);
-            Note("after resume state=" + row0.Row.State + " bytes=" + row0.Row.BytesDone
-                + " (was " + atPause + " at the pause)");
+            var resumed = await PressRowAction(resumeButton, "resume", () => row0.Row.State == DownloadState.Running, Note);
+            Note("resumed worked=" + (resumed ? "yes" : "no") + " state=" + row0.Row.State
+                + " bytes-at-pause=" + atPause + " bytes-after-resume=" + row0.Row.BytesDone);
             await Frame("uw-06-resumed.png");
+            await RowFrame("uw-06-resumed-row.png");
             await Task.Delay(5000);
             Note("resumed +5s state=" + row0.Row.State + " bytes=" + row0.Row.BytesDone
-                + " from the pause=" + (row0.Row.BytesDone - atPause));
+                + " grown-since-pause=" + (row0.Row.BytesDone - atPause)
+                + " restarted-from-zero=" + (row0.Row.BytesDone < atPause ? "yes" : "no"));
 
             // 6. To the end, with frames on the way, then the file itself.
             var waited = 0;
-            while (row0.Row.State is DownloadState.Running or DownloadState.Queued or DownloadState.Paused && waited < 1200)
+            while (row0.Row.State is DownloadState.Running or DownloadState.Queued or DownloadState.Paused or DownloadState.Verifying && waited < 1200)
             {
                 await Task.Delay(2000);
                 waited += 2;
@@ -146,6 +174,7 @@ public sealed partial class ShellView
             Note("final state=" + row0.Row.State + " bytes=" + row0.Row.BytesDone
                 + " reasonCode=" + (row0.Row.ReasonCode.Length > 0 ? row0.Row.ReasonCode : "none"));
             await Frame("uw-07-done.png");
+            await RowFrame("uw-07-done-row.png");
 
             var file = row0.Row.FinalPath;
             if (file is { Length: > 0 } && File.Exists(file))
@@ -170,6 +199,26 @@ public sealed partial class ShellView
 
         await Task.Delay(500);
         Application.Current.Exit();
+    }
+
+    /// <summary>
+    /// A press on one of the row's own buttons: real mouse input at the control's centre first, and only when the row
+    /// did not change, the control's own automation Invoke. Both attempts are written down, because a press that only
+    /// works one way is a fact about this runner that the film cannot show.
+    /// </summary>
+    private async Task<bool> PressRowAction(Button? button, string action, Func<bool> changed, Action<string> note)
+    {
+        if (button is null) { note("press " + action + ": the button was not found"); return false; }
+        var pointer = ClickElement(button, out var at);
+        for (var i = 0; i < 8; i++) { await Task.Delay(500); if (changed()) break; }
+        var byPointer = changed();
+        note("press " + action + ": pointer=" + (pointer ? "sent at " + at : "not sent") + " worked=" + (byPointer ? "yes" : "no"));
+        if (byPointer) return true;
+        var invoked = Invoke(button);
+        for (var i = 0; i < 8; i++) { await Task.Delay(500); if (changed()) break; }
+        var byInvoke = changed();
+        note("press " + action + ": invoke=" + (invoked ? "sent" : "not sent") + " worked=" + (byInvoke ? "yes" : "no"));
+        return byInvoke;
     }
 
     /// <summary>The row's own action button, found in the list's visual tree by the action it carries.</summary>
@@ -199,6 +248,43 @@ public sealed partial class ShellView
             Diag.Log("ui-walk: invoke failed " + ex.GetType().Name);
         }
         return false;
+    }
+
+    // ---- real mouse input -------------------------------------------------------------------------------------------
+
+    [DllImport("user32.dll")] private static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] private static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extra);
+    [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hwnd, out Rect rect);
+    [StructLayout(LayoutKind.Sequential)] private struct Rect { public int Left, Top, Right, Bottom; }
+
+    /// <summary>
+    /// A real mouse press at the centre of a control, in screen pixels. The control's own position is in the window's
+    /// layout units, so it is scaled by the window's rasterisation scale before it is added to the window's origin.
+    /// </summary>
+    private bool ClickElement(FrameworkElement element, out string at)
+    {
+        at = "";
+        try
+        {
+            var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(Host);
+            Native.Foreground(hwnd);
+            if (!GetWindowRect(hwnd, out var rect)) return false;
+            var scale = Root.XamlRoot?.RasterizationScale ?? 1.0;
+            var centre = element.TransformToVisual(null).TransformPoint(
+                new Windows.Foundation.Point(element.ActualWidth / 2, element.ActualHeight / 2));
+            var x = rect.Left + (int)Math.Round(centre.X * scale);
+            var y = rect.Top + (int)Math.Round(centre.Y * scale);
+            at = "(" + x + "," + y + ")";
+            if (!SetCursorPos(x, y)) return false;
+            mouse_event(0x0002, 0, 0, 0, UIntPtr.Zero);   // left down
+            mouse_event(0x0004, 0, 0, 0, UIntPtr.Zero);   // left up
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Diag.Log("ui-walk: click failed " + ex.GetType().Name);
+            return false;
+        }
     }
 }
 #endif

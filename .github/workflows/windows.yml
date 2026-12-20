@@ -1203,6 +1203,29 @@ jobs:
         shell: pwsh
         run: dotnet publish src/Downseed.App/Downseed.App.csproj -c Release -r win-x64 -p:Platform=x64 -p:ShotsHarness=true -o publish --nologo
 
+      # Main's instruction 2026-12-20: the walk runs the copy under Program Files, because that is the one a person
+      # double-clicks. The installer is built from this publish folder and installed silently, the same way the package
+      # job installs it, and the walk then runs the installed binary. Nothing from this job is shipped: the installer
+      # built here stays on the runner and only the frames and the film are uploaded.
+      - name: Build the installer
+        shell: pwsh
+        run: ./installer/build-installer.ps1
+
+      - name: Install it silently, the way a person does
+        shell: pwsh
+        run: |
+          $setup = $env:SETUP
+          if (-not $setup -or -not (Test-Path $setup)) { throw "no installer to install: SETUP is '$setup'" }
+          $log = Join-Path $env:TEMP 'ui-walk-install.log'
+          $sw = [Diagnostics.Stopwatch]::StartNew()
+          $inst = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$log" -Wait -PassThru
+          $sw.Stop()
+          Write-Host ("install: exit {0} in {1} s" -f $inst.ExitCode, [math]::Round($sw.Elapsed.TotalSeconds, 1))
+          if ($inst.ExitCode -ne 0) { if (Test-Path $log) { Get-Content $log | Select-Object -Last 40 | Write-Host }; throw "the silent install failed with exit code $($inst.ExitCode)" }
+          $exe = Join-Path $env:LOCALAPPDATA 'Programs\Downseed\Downseed.exe'
+          if (-not (Test-Path $exe)) { throw "nothing at $exe after the install" }
+          Write-Host ("installed exe: {0} ({1:N0} bytes)" -f $exe, (Get-Item $exe).Length)
+
       - name: Walk the whole path on the real site, from the window
         continue-on-error: true
         shell: pwsh
@@ -1211,7 +1234,9 @@ jobs:
           $dir = Join-Path $env:GITHUB_WORKSPACE 'ui-walk'
           New-Item -ItemType Directory -Force -Path $dir | Out-Null
           $env:DOWNSEED_DIAG = $dir
-          $exe = (Resolve-Path publish\Downseed.exe).Path
+          # The installed copy, not the build folder: the binary under Program Files is the one the person presses.
+          $exe = Join-Path $env:LOCALAPPDATA 'Programs\Downseed\Downseed.exe'
+          if (-not (Test-Path $exe)) { throw "the installed app is not at $exe" }
           $clock = [Diagnostics.Stopwatch]::StartNew()
           & $exe --ui-walk $dir --size 1366x768 2>&1 | Out-String | Write-Host
           $clock.Stop()
@@ -1224,8 +1249,10 @@ jobs:
         shell: pwsh
         run: |
           $dir = Join-Path $env:GITHUB_WORKSPACE 'ui-walk'
-          $frames = Get-ChildItem -Path $dir -Filter 'uw-*.png' | Sort-Object Name
-          Write-Host ("frames: {0}" -f $frames.Count)
+          # Two films: the window, and the row on its own where the byte count is big enough to read.
+          $frames = Get-ChildItem -Path $dir -Filter 'uw-*.png' | Where-Object { $_.Name -notlike '*-row.png' } | Sort-Object Name
+          $rowFrames = Get-ChildItem -Path $dir -Filter '*-row.png' | Sort-Object Name
+          Write-Host ("frames: {0} window, {1} row" -f $frames.Count, $rowFrames.Count)
           if ($frames.Count -lt 2) { Write-Host 'no film: fewer than two frames were written'; exit 0 }
           # ffmpeg is not on the runner; the zip build is small and needs no installer.
           $zip = Join-Path $env:RUNNER_TEMP 'ffmpeg.zip'
@@ -1240,13 +1267,16 @@ jobs:
           # Numbered copies, because the glob demuxer is not in every Windows build and a silent empty film is worse
           # than none. The frames are not equally spaced: the walk waits for the site and then samples the download,
           # and two frames a second keeps every one readable and the movement visible.
-          $seq = Join-Path $env:RUNNER_TEMP 'seq'
-          New-Item -ItemType Directory -Force -Path $seq | Out-Null
-          $n = 0
-          foreach ($f in $frames) { $n++; Copy-Item $f.FullName (Join-Path $seq ("seq-{0:d4}.png" -f $n)) }
-          & $ffmpeg -y -framerate 2 -i (Join-Path $seq 'seq-%04d.png') -vf 'scale=1366:-2,format=yuv420p' -r 30 (Join-Path $dir 'ui-walk.mp4') 2>&1 | Select-Object -Last 5 | Write-Host
-          if (Test-Path (Join-Path $dir 'ui-walk.mp4')) {
-            Write-Host ("film: {0} bytes" -f (Get-Item (Join-Path $dir 'ui-walk.mp4')).Length)
+          foreach ($pair in @(@($frames, 'ui-walk.mp4', 'scale=1366:-2'), @($rowFrames, 'ui-walk-row.mp4', 'scale=1366:-2'))) {
+            $list = $pair[0]; $name = $pair[1]; $scale = $pair[2]
+            if ($list.Count -lt 2) { Write-Host ("no {0}: fewer than two frames" -f $name); continue }
+            $seq = Join-Path $env:RUNNER_TEMP ('seq-' + [IO.Path]::GetFileNameWithoutExtension($name))
+            New-Item -ItemType Directory -Force -Path $seq | Out-Null
+            $n = 0
+            foreach ($f in $list) { $n++; Copy-Item $f.FullName (Join-Path $seq ("seq-{0:d4}.png" -f $n)) }
+            $out = Join-Path $dir $name
+            & $ffmpeg -y -framerate 2 -i (Join-Path $seq 'seq-%04d.png') -vf ($scale + ',format=yuv420p') -r 30 $out 2>&1 | Select-Object -Last 4 | Write-Host
+            if (Test-Path $out) { Write-Host ("film {0}: {1:N0} bytes" -f $name, (Get-Item $out).Length) }
           }
 
       - name: Upload the walk
