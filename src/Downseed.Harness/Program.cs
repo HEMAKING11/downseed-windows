@@ -368,32 +368,56 @@ public static class Program
                             .OrderBy(l => l.SizeBytes).FirstOrDefault();
             if (pick is null) continue;
             Console.WriteLine("fetch-one: picked quality=" + pick.Quality + " bytes=" + pick.SizeBytes);
-            // What the file host answers this machine, before the engine asks it: one ranged read of the first 1024
-            // bytes, with the page as the referer. The engine ended this row with no byte and no status, and the answer
-            // is either in this line or the host never answered at all.
-            try
+            // What the file host answers this machine, before the engine asks it: the same ranged read of the first
+            // 1024 bytes with four header sets - this engine's, and the three the phone's own engine sends. The first
+            // sixteen bytes in hex say whether a 206 carried a video or a page, and only the set that carries video is
+            // worth comparing further. Nothing here prints the address.
+            foreach (var (label, agent, accept, encoding, end, close) in new[]
             {
-                using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(30) };
-                using var request = new System.Net.Http.HttpRequestMessage(System.Net.Http.HttpMethod.Get, pick.DirectUrl);
-                request.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(0, 1023);
-                if (pick.Referer.Length > 0) request.Headers.TryAddWithoutValidation("Referer", pick.Referer);
-                request.Headers.TryAddWithoutValidation("User-Agent",
-                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
-                using var answer = await http.SendAsync(request, System.Net.Http.HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false);
-                using var body = await answer.Content.ReadAsStreamAsync().ConfigureAwait(false);
-                var buffer = new byte[1024];
-                var got = await body.ReadAsync(buffer, 0, buffer.Length).ConfigureAwait(false);
-                Console.WriteLine("fetch-one: host status=" + (int)answer.StatusCode + " bytes=" + got
-                    + " type=" + (answer.Content.Headers.ContentType?.MediaType ?? "none")
-                    + " range=" + (answer.Content.Headers.ContentRange?.ToString() ?? "none"));
-            }
-            catch (Exception ex)
+                ("engine", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36", "*/*", "identity", 1023L, false),
+                ("phone", "Ketch/0.10.5", "", "identity", 1023L, false),
+                ("probe", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36", "*/*", "identity", 0L, true),
+                ("probe-ketch", "Ketch/0.10.5", "", "identity", 0L, true),
+            })
             {
-                Console.WriteLine("fetch-one: host unreadable " + ex.GetType().Name);
+                try
+                {
+                    using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+                    using var request = new System.Net.Http.HttpRequestMessage(System.Net.Http.HttpMethod.Get, pick.DirectUrl);
+                    request.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(0, end);
+                    if (close) request.Headers.ConnectionClose = true;
+                    if (pick.Referer.Length > 0) request.Headers.TryAddWithoutValidation("Referer", pick.Referer);
+                    request.Headers.TryAddWithoutValidation("User-Agent", agent);
+                    if (accept.Length > 0) request.Headers.TryAddWithoutValidation("Accept", accept);
+                    request.Headers.TryAddWithoutValidation("Accept-Encoding", encoding);
+                    using var answer = await http.SendAsync(request, System.Net.Http.HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false);
+                    using var body = await answer.Content.ReadAsStreamAsync().ConfigureAwait(false);
+                    var buffer = new byte[1024];
+                    var got = await body.ReadAsync(buffer, 0, buffer.Length).ConfigureAwait(false);
+                    var hex = string.Concat(Enumerable.Range(0, Math.Min(16, got)).Select(i => buffer[i].ToString("x2")));
+                    var kind = got >= 8 && System.Text.Encoding.ASCII.GetString(buffer, 4, 4) == "ftyp" ? "mp4"
+                        : got >= 4 && buffer[0] == 0x1a && buffer[1] == 0x45 && buffer[2] == 0xdf && buffer[3] == 0xa3 ? "mkv"
+                        : got >= 1 && (buffer[0] == 0x3c || buffer[0] == 0x0a || buffer[0] == 0x20) ? "page"
+                        : got >= 1 && (buffer[0] == 0x7b || buffer[0] == 0x5b) ? "json" : "other";
+                    Console.WriteLine("fetch-one: host set=" + label + " status=" + (int)answer.StatusCode + " bytes=" + got
+                        + " type=" + (answer.Content.Headers.ContentType?.MediaType ?? "none")
+                        + " range=" + (answer.Content.Headers.ContentRange?.ToString() ?? "none")
+                        + " first=" + hex + " kind=" + kind
+                        + " encoding=" + (answer.Content.Headers.ContentEncoding.Count > 0 ? string.Join(",", answer.Content.Headers.ContentEncoding) : "none"));
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine("fetch-one: host set=" + label + " unreadable " + ex.GetType().Name);
+                }
             }
             var opts = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
             {
-                ["url"] = card.Url,
+                // The file's own address, not the page's: the engine takes the address it is given as the file and
+                // probes it, so a page address here made every run ask a web page for bytes and end at html_page.
+                // The app hands over link.DirectUrl and the link's referer; this line is the same hand-over.
+                ["url"] = pick.DirectUrl,
+                ["page"] = card.Url,
+                ["referer"] = pick.Referer,
                 ["quality"] = pick.Quality,
                 ["expected"] = pick.SizeBytes.ToString(),
                 ["out"] = Get(options, "out", System.IO.Path.Combine(System.IO.Path.GetTempPath(), "downseed-real")),
@@ -494,6 +518,14 @@ public static class Program
         double timeoutSeconds = double.TryParse(Get(options, "timeout", "600"), out var t) ? t : 600;
 
         var manager = BuildManager(options, out var queueFile);
+        // The engine's own reasons, which no row shows: a row prints its state, and the account of why it got there
+        // lives only here. A run that has to name a cause subscribes, and the lines carry no address.
+        if (Get(options, "trace") == "true")
+        {
+            Downseed.Engine.WireTrace.Sink ??= line => Console.WriteLine("wire: " + line);
+            manager.Diagnostic += (_, d) => Console.WriteLine("diag: " + d.Event + " attempt=" + d.Attempt + " " + d.Detail);
+            Console.WriteLine("trace: on");
+        }
         var done = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
         long firstSeenBytes = -1;
         // The person's press, made by the process that owns the row. A press from a second manager on the same queue
@@ -556,6 +588,7 @@ public static class Program
         {
             Url = url,
             PageUrl = Get(options, "page") is { Length: > 0 } page ? page : null,
+            Referer = Get(options, "referer", ""),
             Title = Get(options, "title", ""),
             Quality = Get(options, "quality", ""),
             ExpectedSize = long.TryParse(Get(options, "expected", "0"), out var e) ? e : 0,
