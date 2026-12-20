@@ -754,7 +754,7 @@ public sealed class BrowseScreenView : UserControl
         for (var i = 0; i < count; i++)
         {
             var child = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(root, i);
-            if (child is not UIElement element) continue;
+            if (child is not FrameworkElement element) continue;
             var kind = element.GetType().Name;
             // The template's own furniture (a ContentPresenter, a panel inside a button) is skipped by name so the line
             // stays about the card: the poster, its plate and the things drawn on it.
