@@ -8975,6 +8975,22 @@ public sealed partial class ShellView : UserControl
             File.AppendAllText(notes, "row name readings=" + seen.Count + Environment.NewLine);
         }
 
+        // The last step of the path, and the one the film was missing: the file itself, on the disk. The library page
+        // is the app's own view of the folder, and the notes carry the path and the size read from the file system, so
+        // the picture and the number say the same thing.
+        {
+            var done = _rows.FirstOrDefault(r => r.Id.Length > 0 && r.Title.StartsWith("slowfile", StringComparison.Ordinal));
+            var path = done?.Row.FinalPath ?? "";
+            if (path.Length > 0 && File.Exists(path))
+                File.AppendAllText(notes, "disk: file=" + Path.GetFileName(path) + " bytes=" + new FileInfo(path).Length
+                    + " in=" + Path.GetDirectoryName(path) + Environment.NewLine);
+            else
+                File.AppendAllText(notes, "disk: no file at " + (path.Length > 0 ? path : "(no path on the row)") + Environment.NewLine);
+            ShowPage("files");
+            await Task.Delay(1800);
+            await Shot("the file in the library, read from the disk");
+        }
+
         // A fast scroll, and the picture question with it: the cards that come onto the screen have to fill quickly, not
         // when the scroll stops. Two frames and a count at each moment, because a still cannot say how long a plate
         // stayed empty and this is the one risk the deferred load carries.
