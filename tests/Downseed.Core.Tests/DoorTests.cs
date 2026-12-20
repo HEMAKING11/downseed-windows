@@ -26,6 +26,12 @@ public class DoorTests
         Assert.Equal("https://arabseed.com/watch/12345", Door.Normalize("https://myseed.tv/watch/12345"));
         Assert.Equal("https://arabseed.com/watch/1", Door.Normalize("https://cdn.myseed.tv/watch/1"));
         Assert.True(Door.Allowed(Door.Normalize("https://m.myseed.tv/watch/12345")));
+        // The feed's own cards: every card on arabseed.com/main links to myseed.sbs, so a press on a real card was
+        // refused at the door and made no row at all until this host was known (the window's walk, 2026-12-20).
+        Assert.Equal("https://arabseed.com/مسلسل-ورود-وذنوب-الموسم-الثاني-الحلقة-14/",
+            Door.Normalize("https://myseed.sbs/مسلسل-ورود-وذنوب-الموسم-الثاني-الحلقة-14/"));
+        Assert.True(Door.Allowed(Door.Normalize("https://myseed.sbs/watch/12345")));
+        Assert.True(Door.Allowed(Door.Normalize("https://www.myseed.sbs/watch/12345")));
     }
 
     [Fact]

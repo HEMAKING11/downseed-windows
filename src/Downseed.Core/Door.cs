@@ -43,11 +43,19 @@ public static class Door
         if (trimmed.Length == 0) return trimmed;
         if (!Uri.TryCreate(trimmed, UriKind.Absolute, out var parsed)) return trimmed;
         var host = parsed.Host.ToLowerInvariant();
-        if (!host.Equals("myseed.tv", StringComparison.Ordinal) && !host.EndsWith(".myseed.tv", StringComparison.Ordinal))
-            return trimmed;
+        if (!IsMirror(host)) return trimmed;
         var builder = new UriBuilder(parsed) { Host = "arabseed.com", Scheme = "https", Port = -1 };
         return builder.Uri.ToString();
     }
+
+    /// <summary>
+    /// The hosts the site serves its own pages from besides the address the app reads. myseed.sbs was found on the
+    /// site itself: every card on arabseed.com/main links to it, so without this the press on a real card from the
+    /// feed was refused at the door and made no row at all (the window's own walk, 2026-12-20).
+    /// </summary>
+    private static bool IsMirror(string host) =>
+        host.Equals("myseed.tv", StringComparison.Ordinal) || host.EndsWith(".myseed.tv", StringComparison.Ordinal)
+        || host.Equals("myseed.sbs", StringComparison.Ordinal) || host.EndsWith(".myseed.sbs", StringComparison.Ordinal);
 
     /// <summary>The sentence a refused address gets, as a catalogue key.</summary>
     public const string Refused = "link.unsupported";
