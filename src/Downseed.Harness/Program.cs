@@ -51,6 +51,16 @@ public static class Program
                 return await CancelLiveAsync(options).ConfigureAwait(false);
             case "probe":
                 return await ProbeAsync(options).ConfigureAwait(false);
+            // The same read the window does when it opens: the homepage's rows and the cards in them, with the address
+            // each card would open. A real download has to start from a page the site itself is offering today, and a
+            // regex over the HTML found nothing three times on pages that were full of films.
+            case "feed":
+                return await FeedAsync(options).ConfigureAwait(false);
+            // The whole real path in one command: read the homepage the way the window reads it, take a card the site
+            // is offering today, ask that page for its qualities, and download the smallest file under a ceiling. The
+            // job that calls this never has to know a page address, and no address reaches the log.
+            case "fetch-one":
+                return await FetchOneAsync(options).ConfigureAwait(false);
             case "mirrors":
                 return await MirrorsAsync(options).ConfigureAwait(false);
             // The engine lane's own local server, for the wire tests that need a server it controls.
@@ -241,6 +251,70 @@ public static class Program
                 Console.WriteLine("probe: link quality=" + link.Quality + " size=" + link.SizeText
                     + " bytes=" + link.SizeBytes + " direct=" + (link.DirectUrl.Length > 0));
         }
+        return 0;
+    }
+
+    private static async Task<int> FetchOneAsync(Dictionary<string, string> options)
+    {
+        var home = Get(options, "url", "https://m.myseed.tv/");
+        var ceiling = long.TryParse(Get(options, "max-bytes", "400000000"), out var mb) ? mb : 400_000_000;
+        var pane = new Downseed.Core.BrowsePane(
+            new Downseed.Site.SiteWorkflow(new Downseed.Site.SiteClient(), new Downseed.Site.SeriesClient(), new Downseed.Site.SearchClient()));
+        await pane.LoadAsync(home).ConfigureAwait(false);
+        var cards = pane.Rows.SelectMany(r => r.Rows).Where(c => c.Url.Length > 0).Take(10).ToList();
+        Console.WriteLine("fetch-one: rows=" + pane.Rows.Count + " cards=" + cards.Count + " busy=" + pane.Busy);
+        if (pane.ReasonCode.Length > 0) Console.WriteLine("fetch-one: why=" + pane.ReasonCode);
+        var site = new Downseed.Site.SiteClient();
+        foreach (var card in cards)
+        {
+            var outcome = await site.ScanAsync(card.Url).ConfigureAwait(false);
+            var links = outcome.Result?.Links.Where(l => l.DirectUrl.Length > 0).ToList() ?? new();
+            Console.WriteLine("fetch-one: card=" + card.Title + " kind=" + card.Kind + " ok=" + outcome.Ok + " links=" + links.Count);
+            if (outcome.Message.Length > 0) Console.WriteLine("fetch-one: scan=" + outcome.Message);
+            var pick = links.Where(l => l.SizeBytes >= 1_000_000 && l.SizeBytes <= ceiling)
+                            .OrderBy(l => l.SizeBytes).FirstOrDefault();
+            if (pick is null) continue;
+            Console.WriteLine("fetch-one: picked quality=" + pick.Quality + " bytes=" + pick.SizeBytes);
+            var opts = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["url"] = card.Url,
+                ["quality"] = pick.Quality,
+                ["expected"] = pick.SizeBytes.ToString(),
+                ["out"] = Get(options, "out", System.IO.Path.Combine(System.IO.Path.GetTempPath(), "downseed-real")),
+                ["timeout"] = Get(options, "timeout", "1200"),
+                ["json"] = "true",
+                ["title"] = card.Title,
+            };
+            return await RunAsync(opts).ConfigureAwait(false);
+        }
+        Console.WriteLine("fetch-one: no card offered a file between 1 MB and " + ceiling + " bytes");
+        return 2;
+    }
+
+    private static async Task<int> FeedAsync(Dictionary<string, string> options)
+    {
+        var url = Get(options, "url", "https://m.myseed.tv/");
+        var pane = new Downseed.Core.BrowsePane(
+            new Downseed.Site.SiteWorkflow(new Downseed.Site.SiteClient(), new Downseed.Site.SeriesClient(), new Downseed.Site.SearchClient()));
+        await pane.LoadAsync(url).ConfigureAwait(false);
+        Console.WriteLine("feed: url=h1 rows=" + pane.Rows.Count + " busy=" + pane.Busy);
+        if (pane.ReasonCode.Length > 0) Console.WriteLine("feed: why=" + pane.ReasonCode);
+        var limit = int.TryParse(Get(options, "limit", "40"), out var n) ? n : 40;
+        var shown = 0;
+        foreach (var row in pane.Rows)
+        {
+            foreach (var card in row.Rows)
+            {
+                if (shown++ >= limit) break;
+                // The address is the fact this command exists for, so it is printed - with its host reduced to h1, the
+                // way every other line in this harness prints an address.
+                Console.WriteLine("feed: row=" + row.Title + " title=" + card.Title
+                    + " kind=" + card.Kind + " quality=" + card.Quality
+                    + " page=" + (card.Url.Length > 0 ? "h1" + PathShape(card.Url) : "none"));
+            }
+            if (shown >= limit) break;
+        }
+        Console.WriteLine("feed: cards=" + shown);
         return 0;
     }
 

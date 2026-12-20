@@ -14,6 +14,8 @@
     <ProjectReference Include="..\Downseed.Engine\Downseed.Engine.csproj" />
     <!-- probe reads a link the way the app reads it, which is the site library's job, not the engine's. -->
     <ProjectReference Include="..\Downseed.Site\Downseed.Site.csproj" />
+    <!-- feed reads the homepage the way the window reads it: the pane, its rows and the address each card opens. -->
+    <ProjectReference Include="..\Downseed.Core\Downseed.Core.csproj" />
   </ItemGroup>
 
 </Project>

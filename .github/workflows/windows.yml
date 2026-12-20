@@ -1100,80 +1100,28 @@ jobs:
             exit 0
           }
 
-          $site = 'https://m.myseed.tv/'
-          $ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
-
-          # A page to try, from the site's own catalogue. The homepage's film links are percent-encoded Arabic slugs -
-          # «%d9%81%d9%8a%d9%84%d9%85-clayface-2026...» is the word «فيلم» and carries no ASCII «film» at all - so a
-          # search for the word found nothing on a page that was full of films. What every page link has in common is
-          # its shape: one path segment ending in a slash, and not one of the site's own sections.
-          $skip = @('category','movies','series','find','trend','recently','main','page','tag','author','search','feed','wp-content','wp-admin','wp-json')
-          $candidates = @()
-          foreach ($listPage in @('https://m.myseed.tv/movies/', 'https://m.myseed.tv/series/')) {
-            try {
-              $front = Invoke-WebRequest -Uri $listPage -UseBasicParsing -TimeoutSec 30 -Headers @{ 'User-Agent' = $ua }
-            } catch {
-              Row ('list ' + $listPage) ("unreadable: " + $_.Exception.Message)
-              continue
-            }
-            # Every href on the page, resolved against the page it came from, and a page is the one whose path is a
-            # single segment that is not one of the site's own sections. No assumption about the host: the fixtures
-            # show the site writing myseed.tv in links it serves from m.myseed.tv, and a regex that assumed one host
-            # found nothing twice.
-            $hrefs = [regex]::Matches($front.Content, 'href="([^"]{2,300})"') | ForEach-Object { $_.Groups[1].Value }
-            $pages = @()
-            foreach ($h in $hrefs) {
-              try { $u = [System.Uri]::new([System.Uri]::new($listPage), $h) } catch { continue }
-              if ($u.Host -notmatch 'myseed\.tv$') { continue }
-              $seg = $u.AbsolutePath.Trim('/')
-              if ($seg.Length -eq 0 -or $seg.Contains('/')) { continue }
-              if ($skip -contains $seg) { continue }
-              $pages += ('https://m.myseed.tv/' + $seg + '/')
-            }
-            $pages = @($pages | Select-Object -Unique)
-            Row ('list ' + $listPage) ("{0}, {1} bytes, {2} hrefs, {3} page links" -f [int]$front.StatusCode, $front.Content.Length, $hrefs.Count, $pages.Count)
-            # Three of the hrefs, with the host cut out of them, so the next attempt is written against what the page
-            # actually says rather than against a guess about it.
-            $sample = @($hrefs | Select-Object -First 3 | ForEach-Object { ($_ -replace 'https?://[^/]+', '') })
-            Row ('href sample ' + $listPage) ($sample -join ' | ')
-            $candidates += $pages
-          }
-          $candidates = @($candidates | Select-Object -Unique -First 8)
-          if (-not $candidates) { Done 'the catalogue pages carried no page link' }
-          Row 'candidate pages' ($candidates.Count)
-
-          $exe = (Resolve-Path 'src\Downseed.Harness\bin\Release\net8.0\downseed-engine.exe' -ErrorAction SilentlyContinue).Path
-          if (-not $exe) {
-            $exe = (Get-ChildItem -Path 'src\Downseed.Harness\bin\Release' -Recurse -Filter 'downseed-engine.exe' | Select-Object -First 1).FullName
-          }
+          $exe = (Get-ChildItem -Path 'src\Downseed.Harness\bin\Release' -Recurse -Filter 'downseed-engine.exe' -ErrorAction SilentlyContinue | Select-Object -First 1).FullName
           if (-not $exe) { Done 'the harness was not built' }
           Row 'harness' (Split-Path $exe -Leaf)
 
-          $chosen = $null
-          foreach ($page in $candidates) {
-            $probe = & $exe probe $page --links 2>&1 | Out-String
-            $kind = ([regex]::Match($probe, 'probe: ok=(\S+)')).Groups[1].Value
-            $links = [regex]::Matches($probe, 'probe: link quality=(\S+) size=(\S+(?: \S+)?) bytes=(\d+) direct=(\w+)')
-            Row 'probe' ("kind=" + $kind + " links=" + $links.Count)
-            foreach ($m in $links) {
-              if ($m.Groups[4].Value -ne 'True') { continue }
-              $bytes = [long]$m.Groups[3].Value
-              if ($bytes -lt 1MB -or $bytes -gt 400MB) { continue }
-              $chosen = @{ Page = $page; Quality = $m.Groups[1].Value; Size = $bytes; SizeText = $m.Groups[2].Value }
-              break
-            }
-            if ($chosen) { break }
-          }
-          if (-not $chosen) { Done 'no page offered a file between 1 MB and 400 MB' }
-          Row 'chosen quality' ("{0}, {1} bytes ({2})" -f $chosen.Quality, $chosen.Size, $chosen.SizeText)
-
           $out = Join-Path $env:RUNNER_TEMP 'real-download'
           New-Item -ItemType Directory -Force -Path $out | Out-Null
+
+          # One command does the whole path: the homepage's rows, a card the site is offering today, that page's
+          # qualities, and the smallest file under the ceiling. Nothing here knows a page address, and no address
+          # reaches the log - the harness prints hosts as h1 like every other line it writes.
           $clock = [Diagnostics.Stopwatch]::StartNew()
-          $runOut = & $exe run $chosen.Page --quality $chosen.Quality --expected $chosen.Size --out $out --timeout 1200 --json 2>&1 | Out-String
+          $runOut = & $exe fetch-one --max-bytes 400000000 --out $out --timeout 1200 --json 2>&1 | Out-String
           $clock.Stop()
           $code = $LASTEXITCODE
           Write-Host $runOut
+          foreach ($line in ($runOut -split "`n")) {
+            $t = $line.Trim()
+            if ($t.StartsWith('fetch-one:')) {
+              $kv = $t.Substring(10).Trim()
+              Row 'fetch-one' $kv
+            }
+          }
           Row 'engine exit' $code
           Row 'wall clock' ("{0} s" -f [math]::Round($clock.Elapsed.TotalSeconds, 1))
 
@@ -1202,8 +1150,10 @@ jobs:
           $len = (Get-Item $file).Length
           Row 'file on disk' ("{0} bytes" -f $len)
           $sameSize = 'no'
-          if ($len -eq $chosen.Size) { $sameSize = 'yes' }
-          Row 'size matches the site' $sameSize
+          $expectedBytes = 0
+          if ($row -and $row.expected) { $expectedBytes = [long]$row.expected }
+          if ($expectedBytes -gt 0 -and $len -eq $expectedBytes) { $sameSize = 'yes' }
+          Row 'size matches the site' ($sameSize + ' (expected ' + $expectedBytes + ')')
           $head = [System.IO.File]::ReadAllBytes($file)[0..11]
           $hex = ($head | ForEach-Object { $_.ToString('x2') }) -join ''
           $container = 'unknown'
