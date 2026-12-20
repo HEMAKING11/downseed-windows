@@ -120,6 +120,13 @@ public static class Program
     {
         var url = Get(options, "url");
         var outPath = Get(options, "out");
+        // The engine's own account of the wire, when a run has to answer why a request did not deliver: the sink is the
+        // only place those lines exist, and a job that prints them is the difference between a guess and a reading.
+        if (Get(options, "trace") == "true")
+        {
+            Downseed.Engine.WireTrace.Sink = line => Console.WriteLine("wire: " + line);
+            Console.WriteLine("trace: on");
+        }
         if (url.Length == 0 || outPath.Length == 0)
         {
             Console.Error.WriteLine("mirrors needs a url and --out");

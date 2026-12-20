@@ -1125,7 +1125,7 @@ jobs:
           # on his phone every day. The same reader reads both, so the answer is which page this reader can read.
           # Page #1 is the mirror the Windows reader opens. Page #2 is the address the Android app reads on his phone
           # (arabseed.com/main), which is the one path known to work today. Same reader, same run, same headers.
-          $runOut = & $exe fetch-one --compare https://arabseed.com/main --max-bytes 400000000 --out $out --timeout 1200 --json 2>&1 | Out-String
+          $runOut = & $exe fetch-one --trace true --max-bytes 400000000 --out $out --timeout 1200 --json 2>&1 | Out-String
           $clock.Stop()
           $code = $LASTEXITCODE
           Write-Host $runOut

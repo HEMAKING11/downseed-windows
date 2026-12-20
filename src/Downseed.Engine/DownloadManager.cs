@@ -2503,12 +2503,21 @@ public sealed class DownloadManager : IDownloadEngine
     /// decides whether a file is whole. Only a body too small to be the download at all is refused here: that
     /// is an error page wearing a file's address, not a file.
     /// </summary>
-    private static void CheckAdvertisedSize(Job job, long? served)
+    private void CheckAdvertisedSize(Job job, long? served)
     {
         if (served is not > 0 || job.ExpectedSize <= 0) return;
         long gap = Math.Abs(served.Value - job.ExpectedSize);
         if (gap <= job.SizeTolerance) return;
         job.SizeGap = gap;
+        // Main's rule 2026-12-20: the number the server serves is the file's size, and the page's claim is a hint for
+        // the row's own arithmetic. A real page on the real site claimed 349,396,008 bytes for a file the host serves
+        // at 349,398,380 - 2,372 bytes apart - and the app's job is to download the file, not to hold a page to its
+        // word. The gap is recorded and said out loud; the row takes the server's number.
+        job.Total = served;
+        job.SizeKnown = true;
+        job.TotalEstimated = false;
+        Diag(job, "size", "the page claimed " + job.ExpectedSize + " bytes, the server serves " + served.Value
+                          + "; the server's number is the row's");
         // The floor is absolute on purpose. It used to be derived from the page's own claim - min(1 MB, claim/100) -
         // so the bigger the lie the higher the floor, and a page claiming 1.2 GB for a 900 KB trailer set a 12 MB
         // floor that every real file under it failed. A page's number is a claim; this only catches a served length
