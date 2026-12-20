@@ -1220,9 +1220,17 @@ jobs:
             $shot = Join-Path $dir ("stripped-{0}.png" -f $label)
             Remove-Item $shot -ErrorAction SilentlyContinue
             $p = Start-Process -FilePath $exe -ArgumentList @('--shot', $shot, '--lang', 'ar') -PassThru
-            if (-not $p.WaitForExit(90000)) { $p.Kill(); Write-Host ("frame probe ({0}): did not finish in 90s" -f $label); continue }
-            if (-not (Test-Path $shot)) { Write-Host ("frame probe ({0}): exited {1} with no frame" -f $label, $p.ExitCode); continue }
-            Write-Host ("frame probe ({0}): drew a frame, {1} bytes" -f $label, (Get-Item $shot).Length)
+            $finished = $p.WaitForExit(90000)
+            $code = if ($finished) { $p.ExitCode } else { 'none' }
+            if (-not $finished) { $p.Kill(); [void]$p.WaitForExit(10000) }
+            # The frame and the exit are two different facts, and they were being read as one: «did not finish in
+            # 90s» said nothing about whether the render had drawn and written the picture. On a42f6d9 one of the
+            # two builds wrote its PNG and still never exited, and the line could not say which.
+            $wrote = Test-Path $shot
+            $bytes = if ($wrote) { (Get-Item $shot).Length } else { 0 }
+            $exitNote = if ($finished) { "exited $code" } else { 'still running at 90 s, ended' }
+            if ($wrote) { Write-Host ("frame probe ({0}): wrote a frame, {1} bytes; {2}" -f $label, $bytes, $exitNote) }
+            else { Write-Host ("frame probe ({0}): wrote no frame; {1}" -f $label, $exitNote) }
           }
           $drawn = (Get-ChildItem $dir -Filter 'stripped-*.png' -ErrorAction SilentlyContinue).Count
           Write-Host ("frame probe: {0} of 2 builds drew a frame" -f $drawn)
