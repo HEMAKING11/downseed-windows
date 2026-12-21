@@ -170,6 +170,9 @@ public static class Arabic
         ["file_gone_404"] = "الملف مش موجود بالجودة دي، حتى بعد رابط جديد. اختار جودة تانية.",
         ["file_gone_410"] = "الملف اتشال بالجودة دي، حتى بعد رابط جديد. اختار جودة تانية.",
         ["no_bytes"] = "الرابط مش شغال: محاولات ومفيش بايت نزل. جرّب تاني أو الصق رابط تاني.",
+        // Main's words, 2026-12-21: the press, the row and the mirror walk share one twenty-five second budget that
+        // ends at the first byte, and this is what the row says when it runs out.
+        ["no_working_link"] = "مقدرتش ألاقي رابط شغال",
         ["dropped"] = "النت قطع. بنحاول تاني لوحدنا {countdown}.",
         ["network"] = "مفيش نت. بنحاول تاني لوحدنا {countdown}.",
 

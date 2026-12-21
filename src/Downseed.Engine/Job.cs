@@ -468,6 +468,13 @@ internal sealed class Job
     [JsonIgnore] public long HashTicks;
     [JsonIgnore] public object Sync { get; } = new();
     [JsonIgnore] public DateTimeOffset RunStartedAt { get; set; }
+
+    /// <summary>
+    /// When this row's first byte was due. Set when the row is made and again when a person presses retry; cleared the
+    /// moment a byte lands. Main's rule, 2026-12-21: twenty-five seconds from the press to the first byte, one budget
+    /// for the whole path, and no ceiling at all on the download itself.
+    /// </summary>
+    [JsonIgnore] public DateTimeOffset FirstByteFrom { get; set; }
     [JsonIgnore] public long RunBytes0 { get; set; }
     [JsonIgnore] public long LastSavedBytes { get; set; }
     [JsonIgnore] public DateTimeOffset LastSavedAt { get; set; }

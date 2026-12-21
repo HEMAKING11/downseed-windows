@@ -932,6 +932,9 @@ public sealed class DownloadManager : IDownloadEngine
                 ? Math.Max(1, asked)
                 : Math.Max(1, Math.Min(Math.Min(asked, ConnPolicy.Start), Math.Min(hostCap, _hosts.PreferredConnections(host, hostCap))));
             var job = new Job(request, folder);
+            // Only a row a press made carries a first-byte clock. A row restored from the queue file has no press
+            // behind it, and giving it one would fail it for the app being closed.
+            job.FirstByteFrom = request.FirstByteFrom;
             job.Policy = new ConnPolicy(startConnections,
                 _connectionsSetting <= 0 ? hostCap : Math.Min(hostCap, asked));
             // The plan this row is about to make uses this number, and it used to be the policy's start whatever the
@@ -1687,6 +1690,7 @@ public sealed class DownloadManager : IDownloadEngine
         {
             UpdateSpeed(job, now);
             WatchStall(job, now);
+            WatchFirstByte(job, now);
             // THE BAR FOLLOWS THE DISK. Bytes are written to the part file continuously, but a row used to hear about
             // them only when a chunk finished - and the smallest chunk is 4 MB, so an 8 MB file is two chunks and the
             // row read 0% and then 100%. This announces a running row whose bytes moved, once per tick: the event is
@@ -3432,11 +3436,40 @@ public sealed class DownloadManager : IDownloadEngine
     /// instead of sitting in "retrying" all evening. One stop, used by a refused request and by a connection that
     /// went silent, so the two cannot drift apart in what they tell the person.
     /// </summary>
-    private void StopNoBytes(Job job, string why, string code = "")
+    /// <summary>
+    /// Main's rule, 2026-12-21: one budget for the whole path, from the press to the first byte. The press, the row and
+    /// the mirror walk share it; the download itself has none. A row that has not moved a byte in twenty-five seconds
+    /// stops and says so, with the press that tries again under it, instead of sitting in "connecting" for minutes -
+    /// which is what a person reads as a hang.
+    /// </summary>
+    private void WatchFirstByte(Job job, DateTimeOffset now)
+    {
+        if (job.FirstByteFrom == default || job.BytesDone > 0)
+        {
+            // The budget is spent the moment a byte lands, and it is never spent twice.
+            if (job.BytesDone > 0) job.FirstByteFrom = default;
+            return;
+        }
+        if (job.State is not (DownloadState.Queued or DownloadState.Retrying or DownloadState.Running)) return;
+        var spent = now - job.FirstByteFrom;
+        if (spent < TimeSpan.FromMilliseconds(FirstByteBudgetMs)) return;
+        job.FirstByteFrom = default;
+        Diag(job, "press-budget", "hit=yes where=first-byte total="
+            + Math.Round(spent.TotalSeconds, 1).ToString(System.Globalization.CultureInfo.InvariantCulture)
+            + "s cap=" + (FirstByteBudgetMs / 1000) + "s bytes=0");
+        StopNoBytes(job, "the first byte did not arrive inside the press budget", "no_working_link", "no_working_link");
+        Notify(job);
+        SaveNow(flush: true);
+    }
+
+    /// <summary>The press, the row and the mirror walk: twenty-five seconds to the first byte, and no ceiling after.</summary>
+    public const int FirstByteBudgetMs = 25000;
+
+    private void StopNoBytes(Job job, string why, string code = "", string noteCode = "no_bytes")
     {
         job.State = DownloadState.Failed;
         job.NoteWhy = why;
-        job.SetNote("no_bytes", Arabic.Say("no_bytes"));
+        job.SetNote(noteCode, Arabic.Say(noteCode));
         job.UserPaused = false;
         job.AutoAt = default;
         job.RetryAt = default;

@@ -65,6 +65,34 @@ public sealed class DiagnosticsTests
     }
 
     [Fact]
+    public async Task A_row_that_has_not_moved_one_byte_inside_the_press_budget_stops_and_says_so()
+    {
+        // Main's rule, 2026-12-21: one budget from the press to the first byte. The press hands its own clock over
+        // (FirstByteFrom), so a press that spent its seconds before the row existed is already spent here. This test is
+        // red on the build that had no first-byte budget: that row sat in Queued and then Retrying for minutes.
+        var body = TestMedia.Mp4(mediaBytes: 256 * 1024);
+        await using var server = new FakeFileServer(body) { ThrottleBytesPerSecond = 1 };
+        var folder = NewFolder();
+        var queue = Path.Combine(folder, "queue.json");
+        await using var manager = new DownloadManager(new EngineSettings { Folder = folder, QueueFile = queue }, queue);
+        await manager.StartAsync();
+
+        var row = await manager.AddAsync(new DownloadRequest
+        {
+            Url = server.UrlFor("episode.mp4"),
+            Title = "episode",
+            Folder = folder,
+            FirstByteFrom = DateTimeOffset.UtcNow.AddSeconds(-30),
+        });
+        var ended = await WaitFor(manager, row.Id, r => r.State == DownloadState.Failed, 20);
+
+        Assert.Equal("no_working_link", ended.ReasonCode);
+        Assert.Contains("مقدرتش ألاقي رابط شغال", ended.ReasonArabic);
+        Assert.Equal(0, ended.BytesDone);
+        Assert.True(ended.CanRetry, "the row must offer the press that tries again");
+    }
+
+    [Fact]
     public async Task A_link_that_works_on_the_second_try_finishes_and_says_so()
     {
         var body = TestMedia.Mp4(mediaBytes: 256 * 1024);

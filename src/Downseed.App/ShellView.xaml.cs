@@ -4710,6 +4710,8 @@ public sealed partial class ShellView : UserControl
     /// </summary>
     private DownloadRequest RequestFor(ScanResult result, QualityLink link) => new()
     {
+        // One budget, one clock: the row's first byte is due twenty-five seconds after the press, not after the row.
+        FirstByteFrom = _pressStartedAt,
         Url = IsDirectFile(result) ? link.DirectUrl : "",
         PageUrl = IsDirectFile(result) ? null : result.PageUrl,
         Title = result.Title,

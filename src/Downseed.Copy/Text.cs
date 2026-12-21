@@ -704,6 +704,8 @@ public sealed partial class Text
         "reason.refused_fresh" => "الموقع رفض. بنجيب رابط جديد وبنحاول.",
         "reason.give_up" => "سايبه مستني من بدرى.",
         "reason.no_bytes" => "وقفنا: جرّبنا كتير ومفيش حاجة نزلت. الرابط مش شغال.",
+        // Main's words, 2026-12-21: the row that spent the twenty-five second budget without one byte.
+        "reason.no_working_link" => "مقدرتش ألاقي رابط شغال",
         "reason.disk_full" => "وقفنا: مفيش مساحة في {folder}.",
         "reason.too_big" => "وقفنا: مفيش مساحة في {folder}.",
         "reason.folder_missing" => "مجلد {folder} مش موجود.",
@@ -1361,6 +1363,7 @@ public sealed partial class Text
         "reason.refused_fresh" => "The site refused the request even with a fresh link. Try again in a while.",
         "reason.give_up" => "It has been waiting since earlier. Try again when the connection is back.",
         "reason.no_bytes" => "The link is not working: attempts were made and no bytes came. Try again or paste another link.",
+        "reason.no_working_link" => "I could not find a working link",
         "reason.disk_full" => "Not enough room in {folder}. Free some space or pick another folder.",
         "reason.too_big" => "The file is bigger than this folder can hold ({folder}). Pick another folder.",
         "reason.folder_missing" => "The download folder is not there ({folder}). Pick another one in settings.",

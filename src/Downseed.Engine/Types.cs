@@ -91,6 +91,12 @@ public sealed record DownloadRequest
     public int Episode { get; init; }
     /// <summary>How far the listing's own rounding can be off, in bytes.</summary>
     public long SizeTolerance { get; init; }
+
+    /// <summary>
+    /// When the press that made this row happened. The first-byte budget is measured from here and not from the row's
+    /// creation, so the press and the row are one clock and not two (main, 2026-12-21). Default means "now".
+    /// </summary>
+    public DateTimeOffset FirstByteFrom { get; init; }
 }
 
 /// <summary>
