@@ -185,3 +185,4 @@ list can always be checked against `git log`. This section starts on 2026-12-21;
 - The walk treats a ready download button as the scan answering, so a direct file is pressed instead of reported as failed
 - The two tab counts are counted from the list the view built, not from the queue behind it, and the queue's line says «مفيش تحميلات شغالة» when the finished view holds rows: one number, one source (main, 2026-12-21)
 - A card carries the person's mark: a star at the poster's top corner, filled when the title is marked, pressed to mark or unmark, keeping the name and poster the card knows (main, 2026-12-21, gap 2)
+- The walk presses a direct file the fixture site actually serves, and stops asking for the filter chips main took off the screen on 2026-12-20: both were measuring something the runner could not reach

@@ -292,38 +292,12 @@ public sealed partial class ShellView
             Note("chip: row=\"" + (chipRow?.Title ?? "none") + "\" choices=" + (chipRow?.Choices.Count ?? 0)
                 + " label=\"" + (chip?.Label ?? "none") + "\" cards-before=" + beforeCards);
             Note("chip: first-before=\"" + beforeFirst + "\"");
-            // Every chip of the row, one press each: main's rule is a count over all of them, not over the one a walk
-            // happened to pick (7 or more with no match means the chips come off the screen).
-            if (chipRow is not null)
-            {
-                var foundButtons = 0;
-                for (var c = 0; c < chipRow.Choices.Count; c++)
-                {
-                    var choice = chipRow.Choices[c];
-                    // The chosen chip's name says it is chosen (main, 2026-12-21), so the lookup asks for both forms.
-                    var button = FindByAutomationName(view, choice.Label)
-                                 ?? FindByAutomationName(view, string.Format(_text["chip.chosen"], choice.Label));
-                    if (button is null)
-                    {
-                        Note("chip#" + (c + 1) + " label=\"" + choice.Label + "\" no button");
-                        continue;
-                    }
-                    foundButtons++;
-                    Note("chip#" + (c + 1) + " control=" + button.GetType().Name
-                        + " name=\"" + (AutomationProperties.GetName(button) ?? "") + "\" help=\""
-                        + (AutomationProperties.GetHelpText(button) ?? "") + "\"");
-                    Invoke(button);
-                    await Task.Delay(700);
-                    var rowNow = pane.Rows.FirstOrDefault(r => r.Title == chipRow.Title);
-                    Note("chip#" + (c + 1) + " label=\"" + choice.Label + "\" kept=" + (rowNow?.Rows.Count ?? -1)
-                        + " of=" + (rowNow?.Unfiltered.Count ?? -1) + " local=" + (rowNow?.LocalFilter ?? false));
-                }
-                // A miss writes down what the view actually holds: "no button" alone is a note that cannot be acted on,
-                // and the run of 2026-12-21 11:36 wrote it thirteen times without saying whether the strip existed.
-                Note("chip: found=" + foundButtons + " of=" + chipRow.Choices.Count + " buttons-in-view=" + ButtonsIn(view).Count
-                    + " names=\"" + string.Join(" | ", ButtonsIn(view).Take(20)) + "\"");
-                await Frame("sw-02-after-a-chip.png");
-            }
+            // The chips are off the screen (main's decision, 2026-12-20): the strip kept zero cards when it filtered what
+            // was already loaded, so it is not built. The walk still asked for it and wrote thirteen «no button» lines on
+            // every run, measuring a control the app deliberately does not draw (the run of 2026-12-21 12:47: found=0 of
+            // 13, and the ninety-four buttons in the view were cards and navigation). The line above still says how many
+            // choices the row carries, which is data about the page; the press is gone with the strip.
+
             // 3. Search, from the field: the word is typed into the box and Enter is a real key press.
             ShowBrowse("home");
             await Task.Delay(400);
@@ -501,7 +475,13 @@ public sealed partial class ShellView
                 ShowPage("downloads");
                 await Task.Delay(800);
                 var beforeExt = _rows.Select(r => r.Row.Id).ToHashSet(StringComparer.Ordinal);
-                LinkBox.Text = "https://download.samplelib.com/mp4/sample-5s.mp4";
+                // The fixture site serves a direct file itself, and the runner cannot reach a public one: the run of
+                // 2026-12-21 12:49 pressed the button for thirty seconds and the app never answered, because the address
+                // it was given was not reachable from that machine. A path is proven with the network the walk has.
+                var directUrl = "https://download.samplelib.com/mp4/sample-5s.mp4";
+                if (Uri.TryCreate(App.FilmOneUrl, UriKind.Absolute, out var filmUri))
+                    directUrl = filmUri.Scheme + "://" + filmUri.Host + "/slowfile.mp4";
+                LinkBox.Text = directUrl;
                 await Task.Delay(600);
                 LinkBox.IsSuggestionListOpen = false;
                 // A person pastes and presses Enter, so the walk does the same first: the field's own submit is the path
@@ -587,15 +567,6 @@ public sealed partial class ShellView
 
         await Task.Delay(400);
         Application.Current.Exit();
-    }
-
-    /// <summary>Every button under a root, by name: what a lookup that found nothing can report instead of nothing.</summary>
-    private static System.Collections.Generic.List<string> ButtonsIn(DependencyObject root)
-    {
-        var names = new System.Collections.Generic.List<string>();
-        foreach (var node in WalkTree(root))
-            if (node is Button button) names.Add(AutomationProperties.GetName(button) ?? "(no name)");
-        return names;
     }
 
     /// <summary>The first control under a root whose automation name is exactly this.</summary>
