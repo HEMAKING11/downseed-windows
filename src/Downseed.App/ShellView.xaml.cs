@@ -37,6 +37,13 @@ public sealed partial class ShellView : UserControl
     /// </summary>
     private readonly Recents _recents =
         new(Path.Combine(Path.GetDirectoryName(SettingsStore.Path) ?? ".", "recents.json"));
+
+    /// <summary>
+    /// The titles this person marked. The file is beside the trail, and the store is the app's, not the site's: nothing
+    /// here reads a page, and a mark survives a launch the site never answered.
+    /// </summary>
+    private readonly Favorites _favorites =
+        new(Path.Combine(Path.GetDirectoryName(SettingsStore.Path) ?? ".", "favorites.json"));
     private bool _dialogOpen;
 
     /// <summary>The episode picker asked for while the screen's own dialog was up: it runs when that dialog goes away
@@ -2062,6 +2069,10 @@ public sealed partial class ShellView : UserControl
             "series" => _text["nav.series"],
             _ => _text["browse.title"],
         };
+        // The marks the cards draw and the press that changes them: the view asks the store, so two cards of one title
+        // cannot disagree about whether it is marked.
+        view.IsFavorite = url => _favorites.Has(url);
+        view.ToggleFavorite = hit => _favorites.Toggle(hit.Url, hit.Title, hit.Poster);
         view.CardOpened += async (_, hit) => await OpenBrowseCardAsync(hit.Url, hit.Title, hit.Quality);
         view.AddressOpened += async (_, url) => await OpenBrowseAsync(url);
         view.Closed += (_, _) => ShowPage("downloads");

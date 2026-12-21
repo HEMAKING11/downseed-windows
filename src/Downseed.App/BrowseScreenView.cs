@@ -83,6 +83,15 @@ public sealed class BrowseScreenView : UserControl
 
     private Text _text;
 
+    /// <summary>
+    /// The person's marks, handed in by the shell: the card draws the star from <see cref="IsFavorite"/> and the press
+    /// changes it through <see cref="ToggleFavorite"/>. The view never owns the file - it asks, and the answer is the
+    /// store's, so two cards of the same title cannot disagree.
+    /// </summary>
+    public Func<string, bool>? IsFavorite { get; set; }
+
+    public Func<SearchHitRow, bool>? ToggleFavorite { get; set; }
+
     /// <summary>Raised when a card is opened: the shell loads the title's own page the way a pasted link does.</summary>
     public event EventHandler<SearchHitRow>? CardOpened;
 
@@ -425,6 +434,11 @@ public sealed class BrowseScreenView : UserControl
         var track = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Look.CardGap };
         _tracks.Add(track);
         var cards = row.Rows.Select(card => Card(card, row.Title)).ToList();
+        // The mark is drawn beside the card, in the same place in every row: a star at the poster's top corner, filled
+        // when the title is marked. Only when the shell has a store to ask - a still or a film run has none.
+        var marks = IsFavorite is not null && ToggleFavorite is not null
+            ? row.Rows.Select(hit => Mark(hit)).ToList()
+            : null;
         for (var i = 0; i < cards.Count; i++)
         {
             var card = cards[i];
@@ -450,7 +464,14 @@ public sealed class BrowseScreenView : UserControl
                 cards[to].IsTabStop = true;
                 cards[to].Focus(FocusState.Keyboard);
             };
-            track.Children.Add(card);
+            if (marks is null) track.Children.Add(card);
+            else
+            {
+                var frame = new Grid();
+                frame.Children.Add(card);
+                frame.Children.Add(marks[i]);
+                track.Children.Add(frame);
+            }
         }
         var sideways = new ScrollViewer
         {
@@ -700,6 +721,42 @@ public sealed class BrowseScreenView : UserControl
     }
 
     /// <summary>The one card, drawn by the one place that draws cards.</summary>
+    /// <summary>
+    /// One card's mark: a 28 press at the poster's top corner, its glyph filled when the title is marked. It is not a
+    /// tab stop - a row of cards is one stop with the arrows moving inside it - so the keyboard path is the card's own
+    /// menu, and the name says what the press does rather than what the star looks like.
+    /// </summary>
+    private Button Mark(SearchHitRow hit)
+    {
+        var marked = IsFavorite is not null && IsFavorite(hit.Url);
+        var glyph = new FontIcon { FontSize = Sizes.Card, Glyph = marked ? "\uE735" : "\uE734" };
+        var press = new Button
+        {
+            Content = glyph,
+            Width = 28,
+            Height = 28,
+            Padding = new Thickness(0),
+            CornerRadius = new CornerRadius(6),
+            Background = new SolidColorBrush(Ink.Color("Downseed.Color.BadgeFill")),
+            BorderThickness = new Thickness(0),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(8, 8, 0, 0),
+            IsTabStop = false,
+        };
+        AutomationProperties.SetName(press, marked ? _text["favorites.remove"] : _text["favorites.add"]);
+        press.Click += (_, _) =>
+        {
+            // The whole hit, not just its address: the mark keeps the name and the poster it was made with, and the card
+            // is the only thing on the screen that knows them.
+            var now = ToggleFavorite?.Invoke(hit) ?? false;
+            glyph.Glyph = now ? "\uE735" : "\uE734";
+            AutomationProperties.SetName(press, now ? _text["favorites.remove"] : _text["favorites.add"]);
+            Diag.Log("favorite: " + (now ? "marked" : "unmarked") + " title=\"" + hit.Title + "\"");
+        };
+        return press;
+    }
+
     private Button Card(SearchHitRow card, string rowTitle = "")
     {
         var button = Look.Card(card, hit => CardOpened?.Invoke(this, hit), LoadPoster, _cardFit, rowTitle);

@@ -296,6 +296,9 @@ public sealed partial class Text
         "summary.downloads" => "{0} تحميلات",
         "favorites.title" => "المفضلة",
         "favorites.empty" => "مفيش حاجة في المفضلة لسه.",
+        // Mine, flagged to main before anything ships: the two words the mark's own name is made of.
+        "favorites.add" => "أضف للمفضلة",
+        "favorites.remove" => "شيل من المفضلة",
         "space.low" => "المساحة مش كفاية: {0} فاضي والمطلوب {1}. التحميل مكمّل، وممكن يقف في النص.",
         "season.have" => "عندك {0} من {1}",
         "browse.title" => "أفلام",
@@ -981,6 +984,8 @@ public sealed partial class Text
         "summary.downloads" => "{0} downloads",
         "favorites.title" => "Favourites",
         "favorites.empty" => "Nothing marked yet.",
+        "favorites.add" => "Add to favourites",
+        "favorites.remove" => "Remove from favourites",
         "space.low" => "Not enough space: {0} free, {1} needed. The download continues, but it may stop partway.",
         "season.have" => "You have {0} of {1}",
         "browse.title" => "Films",
