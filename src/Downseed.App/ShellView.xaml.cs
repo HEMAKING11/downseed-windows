@@ -2565,6 +2565,9 @@ public sealed partial class ShellView : UserControl
         {
             if (gen != _pressGen || !_pressRunning) return;
             _pressRunning = false;
+            // This press is over. A scan that comes back late must not open the picker on a press that has already
+            // told the person it could not find a link: the generation is what the continuation below checks.
+            _pressGen++;
             Diag.Log("press budget: page=" + Math.Round(_pressPageSeconds, 1) + "s mirrors=0.0s total="
                      + PressBudgetSeconds + "s cap=" + PressBudgetSeconds + "s hit=yes where=watchdog");
             try { _scanCts?.Cancel(); } catch (Exception ex) { Diag.Log("press budget: cancel threw " + ex.GetType().Name); }
@@ -2624,6 +2627,7 @@ public sealed partial class ShellView : UserControl
                 return;
             }
             scanClock.Stop();
+            if (gen != _pressGen) { Diag.Log("press: the scan came back after the budget ended this press, dropped"); return; }
             _pressPageSeconds = scanClock.Elapsed.TotalSeconds;
             // Every scan's duration, every time: the number is the only way to compare one build with the next.
             Diag.Log("scan took " + Math.Round(scanClock.Elapsed.TotalSeconds, 1) + " s ok=" + outcome.Ok + " kind=" + outcome.Kind);
@@ -3113,6 +3117,10 @@ public sealed partial class ShellView : UserControl
     {
         if (_scanWaits > 0) _scanWaits--;
         if (_scanWaits > 0) return;
+        // The line belongs to the press that is running. A nested wait ending early used to stop the ticker and leave
+        // «بيدوّر على رابط شغال… أقل من ثانية» frozen on screen for the rest of the press - the frame of 30518b5 shows
+        // it twenty seconds in, on a press that was still working.
+        if (_pressRunning) return;
         _scanTicker?.Stop();
         ScanStatus.Text = "";
         ScanStatus.Visibility = Visibility.Collapsed;
@@ -4710,8 +4718,10 @@ public sealed partial class ShellView : UserControl
     /// </summary>
     private DownloadRequest RequestFor(ScanResult result, QualityLink link) => new()
     {
-        // One budget, one clock: the row's first byte is due twenty-five seconds after the press, not after the row.
-        FirstByteFrom = _pressStartedAt,
+        // One budget, one clock, and it starts when the download press happens: the time a person spends reading the
+        // quality list is theirs, not the app's, and a row made five minutes after the card was pressed must not be
+        // born already spent (the runner showed one fail instantly at total=244.5s because of exactly that).
+        FirstByteFrom = DateTimeOffset.UtcNow,
         Url = IsDirectFile(result) ? link.DirectUrl : "",
         PageUrl = IsDirectFile(result) ? null : result.PageUrl,
         Title = result.Title,
