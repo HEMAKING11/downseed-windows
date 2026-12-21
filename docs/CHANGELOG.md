@@ -188,3 +188,4 @@ list can always be checked against `git log`. This section starts on 2026-12-21;
 - The walk presses a direct file the fixture site actually serves, and stops asking for the filter chips main took off the screen on 2026-12-20: both were measuring something the runner could not reach
 - The tab counts are the rows the views are made of, and the view that is showing is rebuilt from them on the same tick: counting only the built list made the hidden tab read zero (the frame of 2026-12-21 12:49 showed «مكتمل 0» over two finished files)
 - The favourites page: a sidebar entry under the library, the marked titles drawn as the feed's own cards with their posters, a mark that takes one off, the catalogue's empty sentence, the first card focused when it opens, and Escape going back (main, 2026-12-21, gap 2)
+- The walk marks a card, opens the favourites page, writes the counts it shows, and unmarks so the run leaves the store as it found it

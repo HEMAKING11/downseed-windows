@@ -298,6 +298,31 @@ public sealed partial class ShellView
             // 13, and the ninety-four buttons in the view were cards and navigation). The line above still says how many
             // choices the row carries, which is data about the page; the press is gone with the strip.
 
+            // 2b. The person's own marks (main, 2026-12-21, gap 2): the star on a card marks the title, and the sidebar's
+            //     «المفضلة» opens a page that draws it as a card. Both are written down with the counts the page shows, so
+            //     a page that opens empty while a mark was just made is a line in the notes, not a guess.
+            try
+            {
+                var starred = ClickByName(_text["favorites.add"]);
+                await Task.Delay(900);
+                var opened = ClickByName(_text["favorites.title"]);
+                await Task.Delay(1200);
+                var cards = FavoritesList.Children.OfType<WrapPanel>().Sum(w => w.Children.Count);
+                Note("favorites: starred=" + (starred ? "sent" : "not sent") + " opened=" + (opened ? "yes" : "no")
+                    + " cards=" + cards + " empty=" + (FavoritesEmpty.Visibility == Visibility.Visible ? "yes" : "no")
+                    + " title=\"" + FavoritesTitle.Text + "\"");
+                await Frame("sw-02b-favorites.png");
+                // Off again, so the run leaves the store the way it found it: a walk that leaves a mark behind changes the
+                // next run's starting state, and a page whose first frame depends on the last run is not a measurement.
+                ClickByName(_text["favorites.remove"]);
+                await Task.Delay(600);
+                Note("favorites: after the second press cards=" + FavoritesList.Children.OfType<WrapPanel>().Sum(w => w.Children.Count)
+                    + " empty=" + (FavoritesEmpty.Visibility == Visibility.Visible ? "yes" : "no"));
+                ShowPage("downloads");
+                await Task.Delay(400);
+            }
+            catch (Exception ex) { Note("favorites: threw " + ex.GetType().Name + " " + ex.Message); }
+
             // 3. Search, from the field: the word is typed into the box and Enter is a real key press.
             ShowBrowse("home");
             await Task.Delay(400);
