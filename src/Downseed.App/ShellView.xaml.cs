@@ -1049,16 +1049,20 @@ public sealed partial class ShellView : UserControl
         // Which queued rows the limit is holding rather than the queue's order. It is the rows plus the person's own
         // setting, so it is computed on the tick that already has both, before the list is read.
         ApplyHeld();
-        var doneRows = _rows.Where(r => r.Row.State == DownloadState.Done).ToList();
-        var queued = total - doneRows.Count;
         // A row that finished changes the view it belongs to without the collection changing, so the list is rebuilt on
-        // that edge. Without this the finished row stayed under a queue tab whose own count said it held nothing - the
-        // frame of 2026-12-21 12:11 shows «الانتظار 0» over a finished row.
-        if (doneRows.Count != _lastDoneCount)
+        // that edge before anything is counted. Without this the finished row stayed under a queue tab whose own count
+        // said it held nothing - the frame of 2026-12-21 12:11 shows «الانتظار 0» over a finished row.
+        var finished = _rows.Count(r => r.Row.State == DownloadState.Done);
+        if (finished != _lastDoneCount)
         {
-            _lastDoneCount = doneRows.Count;
+            _lastDoneCount = finished;
             RebuildGroups();
         }
+        // The two counts are the list's own rows, not the queue's: a tab that counts one thing while the list draws
+        // another is two sources of truth for one number, and the frame of 12:12 said «مكتمل 2» over a single row
+        // (main, 2026-12-21). Counted from what was built, they cannot disagree.
+        var doneRows = _items.OfType<DownloadRowVm>().Where(r => r.Row.State == DownloadState.Done).ToList();
+        var queued = _items.OfType<DownloadRowVm>().Count(r => r.Row.State != DownloadState.Done);
         // The two views answer different questions, so they do not share a line: the queue's is what is left and how
         // fast, and the finished view's is what those rows produced - how many, and how much disk. A cap that is on
         // says so in the queue's line, because a limit a person set and cannot see is a limit they will blame on the
@@ -1067,7 +1071,7 @@ public sealed partial class ShellView : UserControl
             ? DonePieces(doneRows)
             : totals.HasWork
                 ? _text.QueuePieces(totals).ToList()
-                : new List<QueuePiece> { new(_text.DownloadCount(queued)) };
+                : new List<QueuePiece> { new(queued > 0 ? _text.DownloadCount(queued) : _text["queue.none"]) };
         if (!_tabDone && _shutdownThisSession)
             pieces.Add(new QueuePiece(_text["queue.shutdownMark"]));
         if (!_tabDone && _settings.SpeedLimitBytesPerSecond > 0)
@@ -1379,7 +1383,11 @@ public sealed partial class ShellView : UserControl
         RowsList.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
         // The finished view's nothing is the library's sentence, because it is the library's fact: a file shows up
         // when its download finishes. Its presses start work, and there is no work to start on a receipt.
-        EmptyTitle.Text = _tabDone ? _text["files.empty.title"] : _text["downloads.empty.state"];
+        // A queue with nothing in it while the finished view holds rows is not a first run: «مفيش تحميلات» over two
+        // finished ones is three things saying three things (main, 2026-12-21). The line and the empty state say the
+        // same sentence, and it is the one that is true - nothing is running.
+        var nothingQueued = !_tabDone && _rows.Any(r => r.Row.State == DownloadState.Done);
+        EmptyTitle.Text = _tabDone ? _text["files.empty.title"] : nothingQueued ? _text["queue.none"] : _text["downloads.empty.state"];
         EmptyBody.Text = _tabDone ? _text["files.empty.body"] : _text["downloads.empty.body"];
         EmptyPress.Visibility = _tabDone ? Visibility.Collapsed : Visibility.Visible;
         EmptyBrowseLine.Visibility = _tabDone ? Visibility.Collapsed : Visibility.Visible;

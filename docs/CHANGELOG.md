@@ -183,3 +183,4 @@ list can always be checked against `git log`. This section starts on 2026-12-21;
 - The scan and season lines log the length of a site sentence instead of the sentence itself: a sentence is not a field
 - A finished row leaves the queue view on the tick it finishes: the list is rebuilt on that edge, because the row changed view without the collection changing (the frame of 2026-12-21 12:11 showed «الانتظار 0» over a finished row)
 - The walk treats a ready download button as the scan answering, so a direct file is pressed instead of reported as failed
+- The two tab counts are counted from the list the view built, not from the queue behind it, and the queue's line says «مفيش تحميلات شغالة» when the finished view holds rows: one number, one source (main, 2026-12-21)

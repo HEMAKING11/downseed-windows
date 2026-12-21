@@ -347,6 +347,9 @@ public sealed partial class Text
         // tabs, worded as the queue a person waits in and the rows that already landed.
         // Main's word, 2026-12-21: shorter than the queue's full name and the same weight as «مكتمل» beside it.
         "queue.tabQueue" => "الانتظار",
+        // Main's words, 2026-12-21: the queue's own nothing when the finished view holds rows - «مفيش تحميلات» beside
+        // «مكتمل 2» is three things saying three things.
+        "queue.none" => "مفيش تحميلات شغالة",
         "queue.tabDone" => "مكتمل",
         // Main, 2026-12-21: the chosen chip says so in the name a screen reader hears. Not a sentence on the screen -
         // the chip's own red underline is what a person sees - so this is a description, and the label stays the word.
@@ -1020,6 +1023,7 @@ public sealed partial class Text
         "nav.settings" => "Settings",
         "downloads.title" => "Downloads",
         "queue.tabQueue" => "Queue",
+        "queue.none" => "Nothing downloading",
         "queue.tabDone" => "Completed",
         "chip.chosen" => "{0}, chosen",
         "series.rangeFrom" => "From",
