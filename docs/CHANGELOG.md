@@ -191,3 +191,4 @@ list can always be checked against `git log`. This section starts on 2026-12-21;
 - The walk marks a card, opens the favourites page, writes the counts it shows, and unmarks so the run leaves the store as it found it
 - A card's own menu carries «أضف للمفضلة» / «شيل من المفضلة», so a keyboard can mark a title without the star becoming a tab stop, and the star and the menu item are repainted from the same store (main, 2026-12-21)
 - Every film mode writes the queue it opened with as its notes' first line, so the restart step reads the line it greps for instead of the first frame's name (the run of 2026-12-21 12:02 failed on that)
+- The walk presses the favourites page's own star, scoped to that page: a search over the whole window found the feed's card behind it, toggled the store and left the page unpainted

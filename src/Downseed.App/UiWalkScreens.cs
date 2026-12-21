@@ -314,7 +314,12 @@ public sealed partial class ShellView
                 await Frame("sw-02b-favorites.png");
                 // Off again, so the run leaves the store the way it found it: a walk that leaves a mark behind changes the
                 // next run's starting state, and a page whose first frame depends on the last run is not a measurement.
-                ClickByName(_text["favorites.remove"]);
+                // The press has to be the page's own star: a search over the whole window found the feed's card behind
+                // this page (same name), toggled the store and left the page unpainted - the note of 2026-12-21 13:23
+                // said cards=1 after the press while the log said the mark had gone. Scoped to the page's own list.
+                var onPage = WalkTree(FavoritesList).OfType<Button>()
+                    .FirstOrDefault(b => AutomationProperties.GetName(b) == _text["favorites.remove"]);
+                if (onPage is not null) Invoke(onPage);
                 await Task.Delay(600);
                 Note("favorites: after the second press cards=" + FavoritesList.Children.OfType<WrapPanel>().Sum(w => w.Children.Count)
                     + " empty=" + (FavoritesEmpty.Visibility == Visibility.Visible ? "yes" : "no"));
