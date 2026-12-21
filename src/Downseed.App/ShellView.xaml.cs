@@ -3168,6 +3168,11 @@ public sealed partial class ShellView : UserControl
         // «بيدوّر على رابط شغال… أقل من ثانية» frozen on screen for the rest of the press - the frame of 30518b5 shows
         // it twenty seconds in, on a press that was still working.
         if (_pressRunning) return;
+        // The one-second ticker is a thread timer that posts a repaint of the line every second. It kept running while
+        // the quality dialog was opening, and on the runner the dialog then never finished its show (run 50744382834:
+        // the press stayed in it for the whole 150 s wait with no picker). The line is about the scan, and the scan is
+        // over: it stops with the wait.
+        StopScanTicker();
         _scanTicker?.Stop();
         ScanStatus.Text = "";
         ScanStatus.Visibility = Visibility.Collapsed;
