@@ -252,7 +252,11 @@ public sealed class SiteHttp : ISiteHttp, IDisposable
         // What the jar is carrying into this request, and for which host: a cookie set on one host and sent to another
         // after a redirect is exactly the kind of thing a WAF answers with an empty document.
         var cookies = _cookies.GetCookies(trace is null ? new Uri("https://invalid/") : trace);
-        var cookieHosts = string.Join(",", cookies.Cast<System.Net.Cookie>().Select(c => c.Domain).Distinct());
+        // The hosts are marked, not named: this line is uploaded with every run's log, and a run that carried the site's
+        // own name into an artifact failed the upload check on 2026-12-21 (285 lines across 21 files). The marks keep
+        // what the line is for - which host a cookie came from, and whether it travelled to another one.
+        var cookieHosts = string.Join(",", cookies.Cast<System.Net.Cookie>()
+            .Select(c => Downseed.Engine.WireTrace.HostMark(c.Domain)).Distinct());
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
         HttpResponseMessage response;
         try

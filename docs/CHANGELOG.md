@@ -168,3 +168,4 @@ list can always be checked against `git log`. This section starts on 2026-12-21;
 - The dead code from the review is gone: `ShowPausedBars` and `CompletedRowVm.FolderActionName` removed, the engine no longer references Copy, the challenge seam is written down as intended in D-11, and the four probe classes the crash agent added are named by a CI shard - `engine-test-list-check` caught them, which is the gate dead-code item 4 asked for (no second tool was written)
 - `file_gone_all` names the case where every quality is gone, and only when there is no other quality to offer (main's decision, 2026-12-21)
 - `LoopbackMany`, the loopback HTTP server, and its only caller `PerfMockAsync` compile only in the shots harness: a listener does not ship in a build a person installs (dead-code item 4)
+- The wire line marks the cookie hosts instead of naming them: a run's log carried the site's own name into an uploaded artifact and the upload check failed on it (2026-12-21)
