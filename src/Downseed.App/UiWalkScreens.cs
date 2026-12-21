@@ -94,7 +94,10 @@ public sealed partial class ShellView
             // 20.2 s and the quality dialog opened at 22.4 s - the walk took the row for the answer, found no picker,
             // and walked away from a dialog that was on the screen in its own frame (screens32/sw-05). The picker is
             // what this step waits for; the row is only what is left behind it.
-            if (_qualityDialog is null && _openPicker is null
+            // A press that already made a row is a download, not a scan waiting for a picker: the episode card is one
+            // (screens35: the row was moving while this waited 150 s for a picker that path never opens).
+            var rowAlreadyMoving = _rows.Any(r => !before.Contains(r.Row.Id) && r.Row.BytesDone > 0);
+            if (!rowAlreadyMoving && _qualityDialog is null && _openPicker is null
                 && (ScanStatus.Visibility == Visibility.Visible
                     || AutomationProperties.GetName(ScanButton) == _text["paste.scanning"]))
             {
@@ -181,6 +184,10 @@ public sealed partial class ShellView
                 // The pointer is parked off the list before any frame of it: the paste field's tooltip sat over the row's
                 // title in screens33 and screens34 and a proof frame cannot have its own words covered.
                 try { SetCursorPos(950, 640); } catch (Exception ex) { Note(label + ": park threw " + ex.GetType().Name); }
+                // The field's suggestion list is the bubble that sat over the row's title in screens34 and screens35: the
+                // walk sets the field's text in code, nothing closes the list it opens, and a proof frame cannot have its
+                // own words covered. It is closed here, on the screen that is about to be framed.
+                try { LinkBox.IsSuggestionListOpen = false; } catch (Exception ex) { Note(label + ": suggest threw " + ex.GetType().Name); }
                 await Task.Delay(400);
                 if (pauseResume)
                 {
@@ -353,7 +360,8 @@ public sealed partial class ShellView
             // film, and a second path is not what this run is for.
             ShowPage("downloads");
             await Task.Delay(800);
-            try { SetCursorPos(950, 640); } catch { /* a frame with a tooltip over it is worse, not fatal */ }
+            try { SetCursorPos(950, 640); } catch { /* a frame with a bubble over it is worse, not fatal */ }
+            try { LinkBox.IsSuggestionListOpen = false; } catch { }
             await Task.Delay(300);
             await Frame("sw-06-downloads-end.png");
 
@@ -370,6 +378,7 @@ public sealed partial class ShellView
             ShowPage("downloads");
             await Task.Delay(800);
             try { SetCursorPos(950, 640); } catch { }
+            try { LinkBox.IsSuggestionListOpen = false; } catch { }
             await Task.Delay(300);
             await Frame("sw-09-downloads-end.png");
             Note("one path: film bytes=" + (filmBytes ? "yes" : "no") + " episode bytes=" + (episodeBytes ? "yes" : "no"));
