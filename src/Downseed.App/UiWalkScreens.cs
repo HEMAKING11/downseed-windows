@@ -296,7 +296,7 @@ public sealed partial class ShellView
             // happened to pick (7 or more with no match means the chips come off the screen).
             if (chipRow is not null)
             {
-                var found = 0;
+                var foundButtons = 0;
                 for (var c = 0; c < chipRow.Choices.Count; c++)
                 {
                     var choice = chipRow.Choices[c];
@@ -308,7 +308,7 @@ public sealed partial class ShellView
                         Note("chip#" + (c + 1) + " label=\"" + choice.Label + "\" no button");
                         continue;
                     }
-                    found++;
+                    foundButtons++;
                     Note("chip#" + (c + 1) + " control=" + button.GetType().Name
                         + " name=\"" + (AutomationProperties.GetName(button) ?? "") + "\" help=\""
                         + (AutomationProperties.GetHelpText(button) ?? "") + "\"");
@@ -320,7 +320,7 @@ public sealed partial class ShellView
                 }
                 // A miss writes down what the view actually holds: "no button" alone is a note that cannot be acted on,
                 // and the run of 2026-12-21 11:36 wrote it thirteen times without saying whether the strip existed.
-                Note("chip: found=" + found + " of=" + chipRow.Choices.Count + " buttons-in-view=" + ButtonsIn(view).Count
+                Note("chip: found=" + foundButtons + " of=" + chipRow.Choices.Count + " buttons-in-view=" + ButtonsIn(view).Count
                     + " names=\"" + string.Join(" | ", ButtonsIn(view).Take(20)) + "\"");
                 await Frame("sw-02-after-a-chip.png");
             }
