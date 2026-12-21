@@ -178,3 +178,4 @@ list can always be checked against `git log`. This section starts on 2026-12-21;
 - The episode list takes a range: two boxes («من» / «إلى») and one press beside the season's own toggle, ticking the episodes whose numbers fall between them and nothing else (main, 2026-12-21, gap 5)
 - The home carries the person's own trail: the last five titles opened, each a press that opens it again, with a clear press that asks first (main, 2026-12-21, gap 3)
 - A favourite keeps the name and the poster beside its address, so the favourites page can draw cards; the file the app wrote before this (addresses only) is still read, so an upgrade does not empty a list (main, 2026-12-21, gap 2)
+- A mark never loses the name a card gave it: a press that knows only the address keeps the name and poster this session already learned (main, 2026-12-21)

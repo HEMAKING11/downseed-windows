@@ -25,6 +25,12 @@ public sealed class Favorites
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = false };
 
     private readonly Dictionary<string, FavoriteEntry> _marks = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>
+    /// The name and poster this session has seen for an address, kept even after the mark is taken off. A mark removed
+    /// and put back by a press that knows only the address must not lose the name the person's own card gave it: the
+    /// name belongs to them, not to the last press (main, 2026-12-21). It is a session's memory, not a second file.
+    /// </summary>
+    private readonly Dictionary<string, FavoriteEntry> _known = new(StringComparer.OrdinalIgnoreCase);
     private readonly string _path;
 
     public Favorites(string path)
@@ -57,7 +63,7 @@ public sealed class Favorites
     /// The new state of the mark. A blank address is never a favourite and never written. The name and the poster are
     /// kept with the address on the press that makes the mark: a mark is made by a card, and a card knows both. A press
     /// that only knows the address still marks and still unmarks - the address is the key - and a mark made that way
-    /// has no name until a card makes it again.
+    /// keeps the name this session already learned for it instead of emptying it.
     /// </summary>
     public bool Toggle(string url, string title = "", string poster = "")
     {
@@ -79,7 +85,18 @@ public sealed class Favorites
 
     private bool Add(string key, string title, string poster)
     {
-        _marks[key] = new FavoriteEntry(key, (title ?? "").Trim(), (poster ?? "").Trim());
+        var name = (title ?? "").Trim();
+        var art = (poster ?? "").Trim();
+        // A press that knows only the address takes the name this session already learned, and a press that knows the
+        // name teaches it. A name is never replaced by nothing.
+        if (_known.TryGetValue(key, out var known))
+        {
+            if (name.Length == 0) name = known.Title;
+            if (art.Length == 0) art = known.Poster;
+        }
+        var entry = new FavoriteEntry(key, name, art);
+        _marks[key] = entry;
+        _known[key] = entry;
         return true;
     }
 
@@ -100,7 +117,9 @@ public sealed class Favorites
                 foreach (var url in JsonSerializer.Deserialize<List<string>>(text, Json) ?? new List<string>())
                 {
                     var key = Clean(url);
-                    if (key.Length > 0) _marks[key] = new FavoriteEntry(key, "", "");
+                    if (key.Length == 0) continue;
+                    _marks[key] = new FavoriteEntry(key, "", "");
+                    _known[key] = _marks[key];
                 }
                 return;
             }
@@ -110,6 +129,7 @@ public sealed class Favorites
                 var key = Clean(entry.Url);
                 if (key.Length == 0) continue;
                 _marks[key] = new FavoriteEntry(key, (entry.Title ?? "").Trim(), (entry.Poster ?? "").Trim());
+                _known[key] = _marks[key];
             }
         }
         catch

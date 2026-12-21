@@ -94,7 +94,7 @@ public class ParityStoresTests
     }
 
     [Fact]
-    public void A_mark_made_again_by_a_card_carries_its_name_again()
+    public void A_mark_never_loses_the_name_a_card_gave_it()
     {
         var path = Temp("favorites.json");
         var store = new Favorites(path);
@@ -105,12 +105,13 @@ public class ParityStoresTests
         var kept = Assert.Single(store.Items);
         Assert.Equal("فيلم أ", kept.Title);
         Assert.Equal("https://myseed.tv/a.jpg", kept.Poster);
-        // Off and on from a screen that knows only the address: the mark exists and has no name, which is what that
-        // press knew. The page shows it by its address rather than dropping it.
+        // Off and on from a screen that knows only the address: the name this session already learned stays. A press
+        // that knows nothing is not allowed to erase what a card taught (main, 2026-12-21).
         store.Toggle("https://myseed.tv/film-a/");
         store.Toggle("https://myseed.tv/film-a/");
         Assert.True(store.Has("https://myseed.tv/film-a/"));
-        Assert.Equal("", Assert.Single(store.Items).Title);
+        Assert.Equal("فيلم أ", Assert.Single(store.Items).Title);
+        Assert.Equal("https://myseed.tv/a.jpg", Assert.Single(store.Items).Poster);
     }
 
     [Fact]
