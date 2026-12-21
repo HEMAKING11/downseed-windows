@@ -1502,12 +1502,14 @@ public sealed partial class ShellView : UserControl
         NavSeriesText.Text = _text["nav.series"];
         NavCategoriesText.Text = _text["nav.categories"];
         NavLibraryText.Text = _text["nav.files"];
+        NavFavoritesText.Text = _text["favorites.title"];
         NavSettingsText.Text = _text["nav.settings"];
         AutomationProperties.SetName(NavHome, _text["nav.home"]);
         AutomationProperties.SetName(NavFilms, _text["nav.films"]);
         AutomationProperties.SetName(NavSeries, _text["nav.series"]);
         AutomationProperties.SetName(NavCategories, _text["nav.categories"]);
         AutomationProperties.SetName(NavLibrary, _text["nav.files"]);
+        AutomationProperties.SetName(NavFavorites, _text["favorites.title"]);
         // In the compact sidebar the words are hidden and seven glyphs are all there is, so every item carries its name
         // as a tooltip too: without it the narrow state is a row of symbols a person has to guess at. The keyboard is
         // unaffected - the words are collapsed, not the buttons - but the name has to be somewhere visible on hover.
@@ -1515,7 +1517,7 @@ public sealed partial class ShellView : UserControl
                  {
                      (NavHome, "nav.home"), (NavFilms, "nav.films"), (NavSeries, "nav.series"),
                      (NavCategories, "nav.categories"), (NavDownloads, "nav.downloads"),
-                     (NavLibrary, "nav.files"), (NavSettings, "nav.settings"),
+                     (NavLibrary, "nav.files"), (NavFavorites, "favorites.title"), (NavSettings, "nav.settings"),
                  })
         {
             // The tooltip stays here and only here, because in the compact sidebar the words are hidden and a glyph is
@@ -1624,6 +1626,7 @@ public sealed partial class ShellView : UserControl
         FolderButton.Content = _text["settings.folder.change"];
         AutomationProperties.SetName(NavDownloads, _text["nav.downloads"]);
         AutomationProperties.SetName(NavLibrary, _text["nav.files"]);
+        AutomationProperties.SetName(NavFavorites, _text["favorites.title"]);
         AutomationProperties.SetName(NavSettings, _text["nav.settings"]);
         AutomationProperties.SetName(LinkBox, _text["paste.field"]);
         AutomationProperties.SetName(ScanButton, _text["paste.scan"]);
@@ -1751,20 +1754,24 @@ public sealed partial class ShellView : UserControl
         var browse = page == "browse";
         var categories = page == "categories";
         var search = page == "search";
-        var settings = !downloads && !files && !browse && !categories && !search;
+        var favorites = page == "favorites";
+        var settings = !downloads && !files && !browse && !categories && !search && !favorites;
         if (settings) RefreshNotificationState();
         DownloadsPage.Visibility = downloads ? Visibility.Visible : Visibility.Collapsed;
         FilesPage.Visibility = files ? Visibility.Visible : Visibility.Collapsed;
         FilmsPage.Visibility = browse ? Visibility.Visible : Visibility.Collapsed;
         CategoriesPage.Visibility = categories ? Visibility.Visible : Visibility.Collapsed;
         SearchPage.Visibility = search ? Visibility.Visible : Visibility.Collapsed;
+        FavoritesPage.Visibility = favorites ? Visibility.Visible : Visibility.Collapsed;
         SettingsPage.Visibility = settings ? Visibility.Visible : Visibility.Collapsed;
         // A page takes the focus when it opens, so the first Tab reaches the page rather than walking the rail. The rail
         // stays where it is and is still reachable - it is the first stop after the page's own controls.
-        AnimateIn(settings ? SettingsPage : downloads ? DownloadsPage : files ? FilesPage : browse ? FilmsPage : categories ? CategoriesPage : SearchPage);
+        AnimateIn(settings ? SettingsPage : downloads ? DownloadsPage : files ? FilesPage : browse ? FilmsPage
+            : categories ? CategoriesPage : favorites ? FavoritesPage : SearchPage);
         _ = DispatcherQueue.TryEnqueue(() => FocusPageFirst(page));
         if (downloads) PaintDownloadsBack();
         if (files) RefreshFiles();
+        if (favorites) RefreshFavorites();
         if (categories) RefreshCategories();
 
         var accent = (Brush)Application.Current.Resources["AccentSoft"];
@@ -1779,6 +1786,7 @@ public sealed partial class ShellView : UserControl
         NavCategories.Background = categories ? accent : clear;
         NavDownloads.Background = downloads ? accent : clear;
         NavLibrary.Background = files ? accent : clear;
+        NavFavorites.Background = favorites ? accent : clear;
         NavSettings.Background = settings ? accent : clear;
         // The halo: the accent as a soft light under the item the person is on, and the only coloured shadow in the app.
         // It is a compositor drop shadow rather than a shadow in the template, so it costs nothing until the selection
@@ -1789,6 +1797,7 @@ public sealed partial class ShellView : UserControl
         ApplyNavHalo(NavCategories, categories);
         ApplyNavHalo(NavDownloads, downloads);
         ApplyNavHalo(NavLibrary, files);
+        ApplyNavHalo(NavFavorites, favorites);
         ApplyNavHalo(NavSettings, settings);
         NavHome.BorderBrush = feed ? marker : clear;
         NavFilms.BorderBrush = browse && _dest == "films" ? marker : clear;
@@ -1796,6 +1805,7 @@ public sealed partial class ShellView : UserControl
         NavCategories.BorderBrush = categories ? marker : clear;
         NavDownloads.BorderBrush = downloads ? marker : clear;
         NavLibrary.BorderBrush = files ? marker : clear;
+        NavFavorites.BorderBrush = favorites ? marker : clear;
         NavSettings.BorderBrush = settings ? marker : clear;
         NavHome.BorderThickness = new Thickness(feed ? 2 : 0, 0, 0, 0);
         NavFilms.BorderThickness = new Thickness(browse && _dest == "films" ? 2 : 0, 0, 0, 0);
@@ -2026,6 +2036,14 @@ public sealed partial class ShellView : UserControl
                 break;
             case "files":
                 FilesList.Focus(FocusState.Programmatic);
+                break;
+            case "favorites":
+                // The first card, so the page is reachable by keyboard the moment it opens: the cards are the only
+                // thing on it, and a page that opens with the focus in the rail is a page the keyboard has to hunt.
+                if (FavoritesList.Children.OfType<WrapPanel>().FirstOrDefault() is { } strip
+                    && strip.Children.OfType<Grid>().FirstOrDefault() is { } first
+                    && first.Children.OfType<Button>().FirstOrDefault() is { } card)
+                    card.Focus(FocusState.Programmatic);
                 break;
             default:
                 if (_browseScreens.TryGetValue(page, out var screen)) screen.View.FocusFirst();
@@ -2260,6 +2278,95 @@ public sealed partial class ShellView : UserControl
     /// Clears the trail, after asking: the sentence says what it does and what it does not touch, because «امسح» alone
     /// beside a list of films reads as a press that deletes them from the disk. Nothing here touches a file.
     /// </summary>
+    private void NavFavorites_Click(object sender, RoutedEventArgs e) => ShowPage("favorites");
+
+    /// <summary>
+    /// The person's marks, drawn as the same cards the feed draws (main, 2026-12-21, gap 2): a list of addresses is not a
+    /// favourites screen. One wrapping row, five across at the app's own width, and the mark on each card is the press
+    /// that takes it off - the page repaints on that press, because a card that stays on a page it no longer belongs to
+    /// is a page that lies.
+    /// </summary>
+    private void RefreshFavorites()
+    {
+        FavoritesList.Children.Clear();
+        FavoritesTitle.Text = _text["favorites.title"];
+        FavoritesEmptyText.Text = _text["favorites.empty"];
+        var items = _favorites.Items;
+        FavoritesEmpty.Visibility = items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        FavoritesScroll.Visibility = items.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        if (items.Count == 0) return;
+        var strip = new WrapPanel { Spacing = Look.CardGap, RowSpacing = 16 };
+        foreach (var entry in items)
+        {
+            // A mark made by a press that only knew the address has no name: the card shows the address rather than a
+            // blank surface, and the next press from a card fills the name in.
+            var hit = new Downseed.Core.SearchHitRow(
+                entry.Title.Length > 0 ? entry.Title : entry.Url,
+                entry.Url,
+                entry.Poster,
+                "", "", "", "", false);
+            var card = Look.Card(hit, target => _ = OpenBrowseCardAsync(target.Url, target.Title), LoadFavoritePoster, Look.CardWidth);
+            var mark = FavoriteMark(entry);
+            var frame = new Grid();
+            frame.Children.Add(card);
+            frame.Children.Add(mark);
+            strip.Children.Add(frame);
+        }
+        FavoritesList.Children.Add(strip);
+    }
+
+    /// <summary>
+    /// The mark on a favourites card: filled, because every card on this page is marked, and a press takes it off and
+    /// repaints the page. It is not a tab stop - the page is a list of cards, and each card is one stop - so its name
+    /// says what the press does.
+    /// </summary>
+    private Button FavoriteMark(Downseed.Core.FavoriteEntry entry)
+    {
+        var glyph = new FontIcon { FontSize = Sizes.Card, Glyph = "\uE735" };
+        var press = new Button
+        {
+            Content = glyph,
+            Width = 28,
+            Height = 28,
+            Padding = new Thickness(0),
+            CornerRadius = new CornerRadius(6),
+            Background = new SolidColorBrush(Ink.Color("Downseed.Color.BadgeFill")),
+            BorderThickness = new Thickness(0),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(8, 8, 0, 0),
+            IsTabStop = false,
+        };
+        AutomationProperties.SetName(press, _text["favorites.remove"]);
+        press.Click += (_, _) =>
+        {
+            _favorites.Toggle(entry.Url, entry.Title, entry.Poster);
+            Diag.Log("favorite: unmarked from the page title=\"" + entry.Title + "\"");
+            RefreshFavorites();
+        };
+        return press;
+    }
+
+    /// <summary>A poster for a favourites card: the loader the feed uses, into the card's own image slot.</summary>
+    private static void LoadFavoritePoster(Image image, string url) => _ = LoadFavoritePosterAsync(image, url);
+
+    private static async Task LoadFavoritePosterAsync(Image image, string url)
+    {
+        try
+        {
+            var png = await PosterLoader.LoadPngAsync(url);
+            if (png is null || png.Length == 0) return;
+            var bitmap = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage
+            {
+                DecodePixelWidth = Math.Max(1, (int)Math.Round(Look.CardWidth)),
+            };
+            using var stream = new MemoryStream(png);
+            await bitmap.SetSourceAsync(stream.AsRandomAccessStream());
+            image.Source = bitmap;
+        }
+        catch (Exception ex) { Diag.Log("favorites: poster failed " + ex.GetType().Name); }
+    }
+
     private async Task ClearRecentsAsync()
     {
         try
@@ -2304,7 +2411,7 @@ public sealed partial class ShellView : UserControl
         // A dialog owns Escape while it is up: closing the picker must not also walk the page behind it back.
         if (_dialogOpen) return;
         var backable = _currentPage is "browse" or "categories"
-            || (_currentPage is "downloads" or "search" && _pageHistory.Count > 0);
+            || (_currentPage is "downloads" or "search" or "favorites" or "files" && _pageHistory.Count > 0);
         if (!backable) return;
         e.Handled = true;
         GoBack();
