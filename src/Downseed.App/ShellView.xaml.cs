@@ -30,6 +30,13 @@ public sealed partial class ShellView : UserControl
 {
     private Text _text;
     private AppSettings _saved = SettingsStore.Load();
+
+    /// <summary>
+    /// The person's own trail, kept in the settings' folder so one uninstall takes both. It is the app's, not the
+    /// site's: nothing here reads a page, and the trail survives a launch the site never answered.
+    /// </summary>
+    private readonly Recents _recents =
+        new(Path.Combine(Path.GetDirectoryName(SettingsStore.Path) ?? ".", "recents.json"));
     private bool _dialogOpen;
 
     /// <summary>The episode picker asked for while the screen's own dialog was up: it runs when that dialog goes away
@@ -772,7 +779,10 @@ public sealed partial class ShellView : UserControl
             QueueMath.Of(_rows.Select(r => r.Row)),
             target => _ = OpenBrowseCardAsync(target),
             () => ShowPage("downloads"),
-            screen.View.LoadPosterInto)?.Root);
+            screen.View.LoadPosterInto,
+            _recents.Items,
+            url => _ = OpenBrowseCardAsync(url),
+            () => _ = ClearRecentsAsync())?.Root);
     }
 
     /// <summary>
@@ -2183,7 +2193,10 @@ public sealed partial class ShellView : UserControl
             QueueMath.Of(_rows.Select(r => r.Row)),
             target => _ = OpenBrowseCardAsync(target),
             () => ShowPage("downloads"),
-            view.LoadPosterInto)?.Root);
+            view.LoadPosterInto,
+            _recents.Items,
+            url => _ = OpenBrowseCardAsync(url),
+            () => _ = ClearRecentsAsync())?.Root);
         view.FocusFirst();
     }
 
@@ -2194,12 +2207,58 @@ public sealed partial class ShellView : UserControl
         // a row the person cannot identify, and the press that made it is the only thing that knows.
         _pressTitle = title;
         _pressQuality = quality;
+        // A title is "opened" when its card is pressed: that press is the one that reads the page and offers the
+        // qualities, and it is the moment the person chose this film over the others on the row. A press with no name
+        // or no address is not a title - the site's own card always carries both - so it does not enter the trail.
+        if (title.Length > 0 && url.Length > 0)
+        {
+            _recents.Add(new RecentEntry(title, url, quality, ""));
+            // The home's own trail is repainted from the store on the tick that already repaints the queue, so the
+            // entry a person just made is on the screen behind the download they started.
+            RefreshHomePanel();
+        }
         // A hint lives for one press. It is cleared where the press ends, not here, because the row it creates is drawn
         // after this call returns.
         SetLink(url);
         ShowPage("downloads");
         ScanButton_Click(ScanButton, new RoutedEventArgs());
         await Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// Clears the trail, after asking: the sentence says what it does and what it does not touch, because «امسح» alone
+    /// beside a list of films reads as a press that deletes them from the disk. Nothing here touches a file.
+    /// </summary>
+    private async Task ClearRecentsAsync()
+    {
+        try
+        {
+            if (_recents.Count == 0) return;
+            if (_dialogOpen) return;
+            _dialogOpen = true;
+            try
+            {
+                var dialog = new ContentDialog
+                {
+                    XamlRoot = Root.XamlRoot,
+                    FlowDirection = Root.FlowDirection,
+                    Title = _text["recents.clear"],
+                    Content = new TextBlock { Text = _text["recents.clearAsk"], TextWrapping = TextWrapping.Wrap, FontSize = Sizes.Body },
+                    PrimaryButtonText = _text["recents.clear"],
+                    CloseButtonText = _text["quality.cancel"],
+                    DefaultButton = ContentDialogButton.Close,
+                };
+                StyleDialog(dialog);
+                dialog.Background = (Brush)Application.Current.Resources["Surface"];
+                var answer = await dialog.ShowAsync();
+                if (answer != ContentDialogResult.Primary) return;
+                _recents.Clear();
+                Diag.Log("recents: cleared by the press on the home");
+                RefreshHomePanel();
+            }
+            finally { _dialogOpen = false; }
+        }
+        catch (Exception ex) { PressFailed("ClearRecentsAsync", ex); }
     }
 
     /// <summary>Esc leaves the browse screen the way the back button does, and only when it is the page showing.</summary>
@@ -9352,7 +9411,10 @@ public sealed partial class ShellView : UserControl
             _text, pane.Rows, _rows.ToList(), QueueMath.Of(_rows.Select(r => r.Row)),
             target => _ = OpenBrowseCardAsync(target),
             () => ShowPage("downloads"),
-            view.LoadPosterInto);
+            view.LoadPosterInto,
+            _recents.Items,
+            url => _ = OpenBrowseCardAsync(url),
+            () => _ = ClearRecentsAsync());
         view.SetHeader(top?.Root);
         await Task.Delay(1200);
         File.AppendAllText(notes, "window=1366x900 rows=" + pane.Rows.Count + " dots=" + (top?.Dots.Count ?? 0)

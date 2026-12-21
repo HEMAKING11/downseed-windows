@@ -38,7 +38,10 @@ internal static class HomeHeader
         QueueTotals totals,
         Action<string> open,
         Action allDownloads,
-        Action<Border, string> loadPoster)
+        Action<Border, string> loadPoster,
+        IReadOnlyList<RecentEntry>? recents = null,
+        Action<string>? openRecent = null,
+        Action? clearRecents = null)
     {
         var slides = rows
             .Where(r => r.Rows.Count >= 3)
@@ -46,7 +49,11 @@ internal static class HomeHeader
             .Take(HeroItems)
             .ToList();
         var own = mine.Take(3).ToList();
-        if (slides.Count == 0 && own.Count == 0) return null;
+        // The person's own trail (main, 2026-12-21, gap 3): the last titles he opened, newest first, under his panel. It
+        // is not the site's "recently" feed - that one is the shop's - and it is the fastest way back to something
+        // half-watched, which is why the phone keeps it and why it sits above the feed rather than inside it.
+        var trail = (recents ?? Array.Empty<RecentEntry>()).Take(RecentShown).ToList();
+        if (slides.Count == 0 && own.Count == 0 && trail.Count == 0) return null;
 
         // The home rhythm: 32 between a section and the next, 12 between a section's head and its own row. 24 was a gap
         // that read as a run-on at the feed's own scale.
@@ -59,7 +66,80 @@ internal static class HomeHeader
         // catalogue's own words for an empty downloads screen.
         var panel = Own(text, own, totals, allDownloads);
         stack.Children.Add(panel);
+        if (trail.Count > 0 && openRecent is not null) stack.Children.Add(Recents(text, trail, openRecent, clearRecents));
         return new Top(stack, hero, panel, dots);
+    }
+
+    /// <summary>How many titles the trail shows on the home. Ten are kept, and five are what fits one line above the feed.</summary>
+    private const int RecentShown = 5;
+
+    /// <summary>
+    /// The person's own trail as one line of presses: each title is a press that opens it, and the clear press sits at
+    /// the end of the line where the last thing on a line belongs. A trail with nothing in it draws nothing at all -
+    /// this is not a section that has to be learned, it is one that appears when it has something to say.
+    /// </summary>
+    private static UIElement Recents(Text text, IReadOnlyList<RecentEntry> trail, Action<string> open, Action? clear)
+    {
+        var block = new StackPanel { Spacing = 12 };
+        var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, VerticalAlignment = VerticalAlignment.Center };
+        head.Children.Add(new TextBlock
+        {
+            Text = text["recents.title"],
+            FontSize = Sizes.Card,
+            Foreground = (Brush)Application.Current.Resources["TextSecondary"],
+            VerticalAlignment = VerticalAlignment.Center,
+        });
+        if (clear is not null)
+        {
+            var clearPress = new Button
+            {
+                Content = text["recents.clear"],
+                FontSize = Sizes.Card,
+                MinHeight = 28,
+                Padding = new Thickness(8, 0, 8, 0),
+                CornerRadius = new CornerRadius(6),
+                Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+                BorderThickness = new Thickness(0),
+                Foreground = (Brush)Application.Current.Resources["TextMuted"],
+            };
+            AutomationProperties.SetName(clearPress, text["recents.clear"]);
+            clearPress.Click += (_, _) => clear();
+            head.Children.Add(clearPress);
+        }
+        block.Children.Add(head);
+        var line = new WrapPanel { Spacing = 8, RowSpacing = 8 };
+        foreach (var entry in trail)
+        {
+            var press = new Button
+            {
+                Height = 32,
+                Padding = new Thickness(12, 0, 12, 0),
+                CornerRadius = new CornerRadius(8),
+                Background = (Brush)Application.Current.Resources["Surface"],
+                BorderThickness = new Thickness(0),
+            };
+            var words = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
+            words.Children.Add(new TextBlock
+            {
+                Text = entry.Title,
+                FontSize = Sizes.Card,
+                Foreground = (Brush)Application.Current.Resources["TextPrimary"],
+                VerticalAlignment = VerticalAlignment.Center,
+                MaxLines = 1,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                MaxWidth = 260,
+            });
+            press.Content = words;
+            // The name is the title, which is what the press does: a button named «فتح» ten times over says nothing
+            // about which film it opens.
+            AutomationProperties.SetName(press, entry.Title);
+            ToolTipService.SetToolTip(press, entry.Title);
+            var url = entry.Url;
+            press.Click += (_, _) => open(url);
+            line.Children.Add(press);
+        }
+        block.Children.Add(line);
+        return block;
     }
 
     /// <summary>
