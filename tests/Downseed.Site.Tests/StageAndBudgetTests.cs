@@ -82,7 +82,9 @@ public class StageAndBudgetTests
     {
         // The numbers are derived, not chosen. A two-step walk makes two requests, each of which may take a full
         // SiteHttp.TimeoutMs and still succeed, so the idle budget must be more than twice one timeout or a working
-        // server gets cut. Three servers at their own budget is the walk.
+        // server gets cut. Three servers at their own budget is the walk. Main set the budgets on 2026-12-21 (six
+        // seconds per server, twenty-five for the press); the request timeout was cut to fit inside them rather than
+        // the other way round, and this test still holds the relationship.
         Assert.True(Discovery.ServerBudgetMs >= 2 * SiteHttp.TimeoutMs,
             "a per-server budget below two request timeouts cuts a two-step walk that is still answering");
         Assert.True(Discovery.WalkBudgetMs >= Discovery.ServerBudgetMs * 3,

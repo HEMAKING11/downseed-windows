@@ -30,14 +30,17 @@ public static class Discovery
     /// 12,000 ms and still succeed; a total-time budget of one timeout cut that walk and moved to another server
     /// while the first was still answering, which reads to a person as "it picked the wrong server".
     /// </summary>
-    public const int ServerBudgetMs = 30000;
+    // Main's decision, 2026-12-21: six seconds per server and one twenty-five second budget for the whole press. The
+    // server answers, so a long wait is ours and not its: four servers at thirty seconds each is where a press became
+    // four minutes on the runner (run 50698510686).
+    public const int ServerBudgetMs = 6000;
 
     /// <summary>
     /// Wall clock the whole mirror walk gets, across every server. The row names the server count at ten seconds and
     /// says the server is slow at twenty, so a server is never abandoned before the person has been told why.
     /// Before any clock existed the only bound was four steps per server, so three dead servers cost 144 s of wait.
     /// </summary>
-    public const int WalkBudgetMs = 100000;
+    public const int WalkBudgetMs = 25000;
 
     /// <summary>Mirrors tried for one quality before the resolver gives up on it. Bounds every walk.</summary>
     public const int MaxMirrorsPerQuality = 8;

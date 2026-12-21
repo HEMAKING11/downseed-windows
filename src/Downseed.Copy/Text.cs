@@ -359,6 +359,9 @@ public sealed partial class Text
         "series.again" => "حمّله تاني",
         "series.loadingSeason" => "بيجيب حلقات الموسم…",
         "scan.looking" => "بيدوّر على رابط شغال… {0}",
+        // Main, 2026-12-21: the line has to move, and it has to say which server it is on. The numbers come from the
+        // walk's own progress, not from a second guess.
+        "scan.mirror" => "بيدوّر على سيرفر شغال ({0} من {1}) · {2}",
         "scan.cancel" => "إلغاء",
         "series.needQuality" => "اختار الجودة الأول",
         // Main unified the retry press on one word, 2026-12-20: «حاول تاني», the catalogue's own.
@@ -448,7 +451,7 @@ public sealed partial class Text
         // Main's own sentence, 2026-12-20, for a scan that runs out of its fifteen seconds: the row
         // must stop saying «بيفحص الرابط…» and say this, with the catalogue's own retry press under it.
         "scan.slow.title" => "مقدرتش ألاقي رابط شغال",
-        "scan.slow.body" => "وقفت المحاولة بعد 15 ثانية.",
+        "scan.slow.body" => "وقفت المحاولة بعد 25 ثانية.",
         "scan.unknown.title" => "معرفتش أقرأ الصفحة",
         "scan.unknown.body" => "حصلت مشكلة وأنا بقرا الصفحة. جرّب تاني بعد شوية.",
         "row.pause" => "وقّف",
@@ -1032,6 +1035,7 @@ public sealed partial class Text
         "series.again" => "Download again",
         "series.loadingSeason" => "Fetching this season's episodes…",
         "scan.looking" => "Looking for a working link… {0}",
+        "scan.mirror" => "Looking for a working server ({0} of {1}) · {2}",
         "scan.cancel" => "Cancel",
         "series.needQuality" => "choose the quality first",
         "series.retry" => "Try again",
@@ -1113,7 +1117,7 @@ public sealed partial class Text
         "scan.listing.title" => "That link landed on a list",
         "scan.listing.body" => "The page behind it lists films and series rather than being one title's page. Open the one you want from the list and copy its link.",
         "scan.slow.title" => "I could not find a working link",
-        "scan.slow.body" => "The attempt stopped after 15 seconds.",
+        "scan.slow.body" => "The attempt stopped after 25 seconds.",
         "scan.unknown.title" => "The page could not be read",
         "scan.unknown.body" => "Something went wrong while reading the page. Try again in a moment.",
         "row.pause" => "Pause",

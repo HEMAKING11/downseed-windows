@@ -103,7 +103,11 @@ public interface ISiteHttp
 public sealed class SiteHttp : ISiteHttp, IDisposable
 {
     public const int MaxBodyBytes = 8 * 1024 * 1024;
-    public const int TimeoutMs = 12000;
+    // Main's decision, 2026-12-21: six seconds per server, so one request has to fit twice inside it. Twelve seconds
+    // was the number that made a press into four minutes: every host that never answered cost twelve, four times over.
+    // The site's own pages answered in 200-840 ms on the runner, and a host that has not spoken in 2.5 s is not going
+    // to.
+    public const int TimeoutMs = 2500;
 
     private readonly HttpClient _client;
     private readonly CookieContainer _cookies;

@@ -64,6 +64,19 @@ public sealed partial class ShellView : UserControl
     /// <summary>Cancels the scan the pending row belongs to. The row's cancel press cancels this, nothing else.</summary>
     private CancellationTokenSource? _scanCts;
 
+    /// <summary>
+    /// Main's decision, 2026-12-21: from the press to a list of qualities or a failure sentence, twenty-five seconds,
+    /// and then the press ends with a way to try again. A press that outlived its own cancel by four minutes on the
+    /// runner (run 50698510686: the page was read in 1.5 s and the picker came four minutes later) is a hang to the
+    /// person whatever the cause, so the bound is enforced from outside the press's own awaits.
+    /// </summary>
+    private const int PressBudgetSeconds = 25;
+    private System.Threading.Timer? _pressWatchdog;
+    private bool _pressRunning;
+    private int _pressGen;
+    private DateTimeOffset _pressStartedAt;
+    private double _pressPageSeconds;
+
     private DateTimeOffset _pendingStarted;
     private string _pendingMark = "";
     // The stage sink of the scan in flight, so every request the batch makes reports where it is.
@@ -201,6 +214,7 @@ public sealed partial class ShellView : UserControl
     private DateTimeOffset _lastSpacePaint;
     private DispatcherTimer? _scanTicker;
     private int _scanSeconds;
+    private (int Index, int Count) _scanStage;
     // How many scans are waiting on the screen at once, so an inner one ending does not hide the line.
     private int _scanWaits;
 
@@ -2529,6 +2543,7 @@ public sealed partial class ShellView : UserControl
         }
 
         SetScanning(true);
+        _pressStartedAt = DateTimeOffset.UtcNow;
         // Written here, after the address passed every check: the field remembers links that were actually read.
         RememberLink(url);
         // The counter is the paste path's too, not only the series path's: the button said «بيفحص الرابط…» and nothing
@@ -2536,15 +2551,38 @@ public sealed partial class ShellView : UserControl
         BeginScanWait();
         var pending = BeginResolving(TitleForPress(url));
         _scanCts = new CancellationTokenSource();
-        // Main's decision 2026-12-20: a press answers within fifteen seconds, always. On the runner a film page's scan
-        // took 171.3 s and the button still read «بيفحص الرابط…», which is the endless spinner this cap removes.
-        _scanCts.CancelAfter(TimeSpan.FromSeconds(15));
+        // Main's decision 2026-12-20: a press answers within a fixed time, always. On the runner a film page's scan took
+        // 171.3 s and the button still read «بيفحص الرابط…», which is the endless spinner this cap removes.
+        _scanCts.CancelAfter(TimeSpan.FromSeconds(PressBudgetSeconds));
+        // The cap above cancels the fetch. It does not end a press that is waiting on something else, and that is the
+        // four minutes the runner showed: the fetch was over in 1.5 s and the picker came later. The watchdog ends the
+        // press itself, from a thread that no await can hold up.
+        var gen = ++_pressGen;
+        _pressRunning = true;
+        _pressPageSeconds = 0;
+        _pressWatchdog?.Dispose();
+        _pressWatchdog = new System.Threading.Timer(_ => DispatcherQueue.TryEnqueue(() =>
+        {
+            if (gen != _pressGen || !_pressRunning) return;
+            _pressRunning = false;
+            Diag.Log("press budget: page=" + Math.Round(_pressPageSeconds, 1) + "s mirrors=0.0s total="
+                     + PressBudgetSeconds + "s cap=" + PressBudgetSeconds + "s hit=yes where=watchdog");
+            try { _scanCts?.Cancel(); } catch (Exception ex) { Diag.Log("press budget: cancel threw " + ex.GetType().Name); }
+            EndScanWait();
+            SetScanning(false);
+            EndResolving();
+            _ = ShowMessageAsync(_text["scan.slow.body"], _text["scan.slow.title"], null, true);
+        }), null, TimeSpan.FromSeconds(PressBudgetSeconds), Timeout.InfiniteTimeSpan);
         // Progress captures this thread's context, so the mark lands on the UI thread once per report rather than in
         // each handler. The walk reports as each server's turn starts; after the first quality it goes quiet by design,
         // and the clock keeps running with no count.
         var progress = new Progress<ScanServer>(server =>
         {
             _pendingMark = Resolving.ServerMark(_text.IsArabic, server.Index, server.Count, server.Label);
+            // The line moves with the walk: the server it is on and the seconds so far, both from the same report and
+            // the same counter. «أقل من ثانية» standing still for two and a half minutes is what main read as a hang.
+            if (server.Count > 1) _scanStage = (server.Index, server.Count);
+            PaintScanLine();
             // Which mirror the walk is on is a diagnostic, not a sentence: it goes to the log. The line beside the
             // button says one human thing and counts the seconds, so a person waiting reads a state rather than a
             // server map.
@@ -2586,6 +2624,7 @@ public sealed partial class ShellView : UserControl
                 return;
             }
             scanClock.Stop();
+            _pressPageSeconds = scanClock.Elapsed.TotalSeconds;
             // Every scan's duration, every time: the number is the only way to compare one build with the next.
             Diag.Log("scan took " + Math.Round(scanClock.Elapsed.TotalSeconds, 1) + " s ok=" + outcome.Ok + " kind=" + outcome.Kind);
             if (!outcome.Ok || outcome.Result is null)
@@ -2668,6 +2707,19 @@ public sealed partial class ShellView : UserControl
         }
         finally
         {
+            // One line per press, every press: the page's own seconds, the whole press, the cap and whether it was hit.
+            // Main asked for the rate, not for one case (2026-12-21). The press does not walk servers - the row does -
+            // so mirrors is zero here by construction and says so.
+            if (_pressRunning)
+            {
+                _pressRunning = false;
+                Diag.Log("press budget: page=" + Math.Round(_pressPageSeconds, 1) + "s mirrors=0.0s (the row walks them) total="
+                         + Math.Round(DateTimeOffset.UtcNow.Subtract(_pressStartedAt).TotalSeconds, 1)
+                         + "s cap=" + PressBudgetSeconds + "s hit=no");
+            }
+            _pressWatchdog?.Dispose();
+            _pressWatchdog = null;
+            _pressGen++;
             if (!parked) EndResolving();
             EndScanWait();
             _scanCts?.Dispose();
@@ -3012,11 +3064,12 @@ public sealed partial class ShellView : UserControl
         // second and at four, on a page that takes four seconds to answer, because the inner wait ended first.
         if (_scanWaits++ > 0) return;
         _scanSeconds = 0;
+        _scanStage = (0, 0);
         // The last batch's note is about the last batch: it goes when the next one starts.
         ClearBatchNote();
         // One element says one thing. The counter and the stage sentence were two readings of the same wait, and the
         // walk's mirrors are a diagnostic: they go to the log, not to the line.
-        ScanStatus.Text = string.Format(_text["scan.looking"], _text.SecondsWord(_scanSeconds));
+        PaintScanLine();
         ScanStatus.Visibility = Visibility.Visible;
         // Present from the first second and disabled, not absent: the line does not jump when the way out arrives, and a
         // person reading the screen with a keyboard or a reader is told there is a way out before they need it. It was
@@ -3029,10 +3082,19 @@ public sealed partial class ShellView : UserControl
         _scanTicker.Start();
     }
 
+    /// <summary>One line, one source: the stage the walk is on and the seconds it has taken, written together.</summary>
+    private void PaintScanLine()
+    {
+        var seconds = _text.SecondsWord(_scanSeconds);
+        ScanStatus.Text = _scanStage.Count > 1
+            ? string.Format(_text["scan.mirror"], _scanStage.Index, _scanStage.Count, seconds)
+            : string.Format(_text["scan.looking"], seconds);
+    }
+
     private void ScanTick(object? sender, object e)
     {
         _scanSeconds++;
-        ScanStatus.Text = string.Format(_text["scan.looking"], _text.SecondsWord(_scanSeconds));
+        PaintScanLine();
         // The way out becomes usable with the third second: before that a scan is usually done, and a press that comes
         // alive and dies inside a second is a flicker rather than an exit. It is already on the line and already named.
         if (_scanSeconds >= 3 && !ScanCancel.IsEnabled) ScanCancel.IsEnabled = true;
