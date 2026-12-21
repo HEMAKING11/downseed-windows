@@ -2,22 +2,29 @@ using System.Text.Json;
 
 namespace Downseed.Core;
 
+/// <summary>One title a person marked, as the favourites page draws it: where it is, and what to call it.</summary>
+public sealed record FavoriteEntry(string Url, string Title, string Poster);
+
 /// <summary>
 /// The titles this person marked as favourites, kept beside the app's own settings and read on the next launch.
 ///
 /// A favourite is the title's own page address, not its name: the same film is worded differently on two pages, and
-/// a name is not a key. Nothing here reads the site and nothing here draws: a screen asks <see cref="Has"/> when it
-/// paints a card and calls <see cref="Toggle"/> when the mark is pressed.
+/// a name is not a key. The address is the key; the name and the poster travel with it because the page that lists
+/// the marks draws cards, and a card made of addresses is a list of web links (main, 2026-12-21).
+///
+/// Nothing here reads the site and nothing here draws: a screen asks <see cref="Has"/> when it paints a card and calls
+/// <see cref="Toggle"/> when the mark is pressed.
 ///
 /// The file is the only state, and it is written on every change. A missing file is an empty list and a file that
 /// cannot be read is an empty list too - a person's favourites must never stop the app from opening, and the next
-/// press rewrites the file.
+/// press rewrites the file. The first version of this file held addresses only; it is still read, so an upgrade does
+/// not empty somebody's list.
 /// </summary>
 public sealed class Favorites
 {
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = false };
 
-    private readonly HashSet<string> _keys = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, FavoriteEntry> _marks = new(StringComparer.OrdinalIgnoreCase);
     private readonly string _path;
 
     public Favorites(string path)
@@ -29,18 +36,34 @@ public sealed class Favorites
     /// <summary>Raised after a mark changes and the file is written, so a screen can repaint what it shows.</summary>
     public event EventHandler? Changed;
 
-    public int Count => _keys.Count;
+    public int Count => _marks.Count;
 
-    public IReadOnlyCollection<string> Keys => _keys.ToArray();
+    /// <summary>The addresses, in the order the page draws them: by the name it shows, then by the address.</summary>
+    public IReadOnlyCollection<string> Keys => _marks.Keys.ToArray();
 
-    public bool Has(string url) => !string.IsNullOrWhiteSpace(url) && _keys.Contains(Clean(url));
+    /// <summary>Every mark with the name and poster it was made with, oldest name first.</summary>
+    public IReadOnlyList<FavoriteEntry> Items => _marks.Values
+        .OrderBy(e => e.Title.Length == 0 ? 1 : 0)
+        .ThenBy(e => e.Title, StringComparer.CurrentCulture)
+        .ThenBy(e => e.Url, StringComparer.OrdinalIgnoreCase)
+        .ToArray();
 
-    /// <summary>The new state of the mark. A blank address is never a favourite and never written.</summary>
-    public bool Toggle(string url)
+    public bool Has(string url) => !string.IsNullOrWhiteSpace(url) && _marks.ContainsKey(Clean(url));
+
+    /// <summary>The mark for this address, or null: a page asks for what it has, not for whether it is marked.</summary>
+    public FavoriteEntry? Get(string url) => _marks.TryGetValue(Clean(url), out var found) ? found : null;
+
+    /// <summary>
+    /// The new state of the mark. A blank address is never a favourite and never written. The name and the poster are
+    /// kept with the address on the press that makes the mark: a mark is made by a card, and a card knows both. A press
+    /// that only knows the address still marks and still unmarks - the address is the key - and a mark made that way
+    /// has no name until a card makes it again.
+    /// </summary>
+    public bool Toggle(string url, string title = "", string poster = "")
     {
         var key = Clean(url);
         if (key.Length == 0) return false;
-        var now = _keys.Contains(key) ? !_keys.Remove(key) : _keys.Add(key);
+        var now = _marks.ContainsKey(key) ? !_marks.Remove(key) : Add(key, title, poster);
         Save();
         Changed?.Invoke(this, EventArgs.Empty);
         return now;
@@ -48,10 +71,16 @@ public sealed class Favorites
 
     public void Clear()
     {
-        if (_keys.Count == 0) return;
-        _keys.Clear();
+        if (_marks.Count == 0) return;
+        _marks.Clear();
         Save();
         Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    private bool Add(string key, string title, string poster)
+    {
+        _marks[key] = new FavoriteEntry(key, (title ?? "").Trim(), (poster ?? "").Trim());
+        return true;
     }
 
     private static string Clean(string url) => (url ?? "").Trim().TrimEnd('/');
@@ -61,9 +90,27 @@ public sealed class Favorites
         try
         {
             if (!File.Exists(_path)) return;
-            var saved = JsonSerializer.Deserialize<List<string>>(File.ReadAllText(_path), Json);
-            if (saved is null) return;
-            foreach (var key in saved) if (!string.IsNullOrWhiteSpace(key)) _keys.Add(Clean(key));
+            var text = File.ReadAllText(_path);
+            // The old shape is an array of strings, the new one an array of objects: the first character inside the
+            // brackets says which without a second parse of a file that may be half written.
+            var bracket = text.IndexOf('[');
+            var head = bracket >= 0 ? text[(bracket + 1)..].TrimStart() : "";
+            if (head.StartsWith("\""))
+            {
+                foreach (var url in JsonSerializer.Deserialize<List<string>>(text, Json) ?? new List<string>())
+                {
+                    var key = Clean(url);
+                    if (key.Length > 0) _marks[key] = new FavoriteEntry(key, "", "");
+                }
+                return;
+            }
+            foreach (var entry in JsonSerializer.Deserialize<List<FavoriteEntry?>>(text, Json) ?? new List<FavoriteEntry?>())
+            {
+                if (entry is null) continue;
+                var key = Clean(entry.Url);
+                if (key.Length == 0) continue;
+                _marks[key] = new FavoriteEntry(key, (entry.Title ?? "").Trim(), (entry.Poster ?? "").Trim());
+            }
         }
         catch
         {
@@ -77,7 +124,7 @@ public sealed class Favorites
         {
             var folder = Path.GetDirectoryName(_path);
             if (!string.IsNullOrEmpty(folder)) Directory.CreateDirectory(folder);
-            File.WriteAllText(_path, JsonSerializer.Serialize(_keys.OrderBy(k => k, StringComparer.OrdinalIgnoreCase).ToList(), Json));
+            File.WriteAllText(_path, JsonSerializer.Serialize(Items, Json));
         }
         catch
         {

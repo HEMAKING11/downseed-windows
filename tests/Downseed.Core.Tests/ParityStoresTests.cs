@@ -68,6 +68,52 @@ public class ParityStoresTests
     }
 
     [Fact]
+    public void A_mark_keeps_the_name_and_the_poster_it_was_made_with()
+    {
+        var path = Temp("favorites.json");
+        var store = new Favorites(path);
+        Assert.True(store.Toggle("https://myseed.tv/film-a/", "فيلم أ", "https://myseed.tv/a.jpg"));
+        var again = new Favorites(path);
+        var kept = Assert.Single(again.Items);
+        Assert.Equal("فيلم أ", kept.Title);
+        Assert.Equal("https://myseed.tv/a.jpg", kept.Poster);
+        Assert.Equal("https://myseed.tv/film-a", kept.Url);
+    }
+
+    [Fact]
+    public void A_file_written_before_the_marks_carried_names_is_still_read()
+    {
+        // The first file this app wrote was an array of addresses. An upgrade that emptied a person's list is worse
+        // than an upgrade that has no names for it: the addresses are kept, and the next press fills a name in.
+        var path = Temp("favorites.json");
+        File.WriteAllText(path, "[" + (char)34 + "https://myseed.tv/film-a/" + (char)34 + "," + (char)34 + "https://myseed.tv/film-b" + (char)34 + "]");
+        var store = new Favorites(path);
+        Assert.Equal(2, store.Count);
+        Assert.True(store.Has("https://myseed.tv/film-a/"));
+        Assert.Equal("", Assert.Single(store.Items, e => e.Url == "https://myseed.tv/film-b").Title);
+    }
+
+    [Fact]
+    public void A_mark_made_again_by_a_card_carries_its_name_again()
+    {
+        var path = Temp("favorites.json");
+        var store = new Favorites(path);
+        store.Toggle("https://myseed.tv/film-a/", "فيلم أ", "https://myseed.tv/a.jpg");
+        // Off and on again from a card: the card knows the name, so the mark carries it.
+        store.Toggle("https://myseed.tv/film-a/");
+        store.Toggle("https://myseed.tv/film-a/", "فيلم أ", "https://myseed.tv/a.jpg");
+        var kept = Assert.Single(store.Items);
+        Assert.Equal("فيلم أ", kept.Title);
+        Assert.Equal("https://myseed.tv/a.jpg", kept.Poster);
+        // Off and on from a screen that knows only the address: the mark exists and has no name, which is what that
+        // press knew. The page shows it by its address rather than dropping it.
+        store.Toggle("https://myseed.tv/film-a/");
+        store.Toggle("https://myseed.tv/film-a/");
+        Assert.True(store.Has("https://myseed.tv/film-a/"));
+        Assert.Equal("", Assert.Single(store.Items).Title);
+    }
+
+    [Fact]
     public void An_unreadable_file_is_an_empty_list_not_a_crash()
     {
         var path = Temp("favorites.json");
