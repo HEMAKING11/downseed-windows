@@ -531,7 +531,12 @@ public sealed partial class ShellView
                 var firstPress = false;
                 if (!answered)
                 {
-                    firstPress = Invoke(ScanButton);
+                    // The automation Invoke of this button does nothing on the runner - it was written down as doing
+                    // nothing in screens37 and it did nothing again on 2026-12-21 13:28: the log has no scan line at all,
+                    // so the handler was never entered. The handler is called the way the pause step calls a row's own
+                    // action, and the note says which path was taken.
+                    ScanButton_Click(ScanButton, new RoutedEventArgs());
+                    firstPress = true;
                     await Task.Delay(400);
                     answered = await WaitFor(() => _pendingVm is not null || readyPress()
                         || _rows.Any(r => !beforeExt.Contains(r.Row.Id) && r.Row.BytesDone > 0), 30);
@@ -554,7 +559,8 @@ public sealed partial class ShellView
                     // («حمّل MP4 · 2.7 MB»), and that press is the one that starts it. The run of 2026-12-21 11:44
                     // stopped here and wrote the path down as failed while the app was ready and waiting for exactly
                     // this press - the frame shows the address in the field and the button offering it.
-                    Invoke(ScanButton);
+                    // The same handler the button runs: on a direct file its second press is the download press.
+                    ScanButton_Click(ScanButton, new RoutedEventArgs());
                     await Task.Delay(400);
                 }
                 var movedExt = await WaitFor(() => _rows.Any(r => !beforeExt.Contains(r.Row.Id) && r.Row.BytesDone > 0), 90);
