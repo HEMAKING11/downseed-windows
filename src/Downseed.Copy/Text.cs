@@ -348,6 +348,9 @@ public sealed partial class Text
         // Main's word, 2026-12-21: shorter than the queue's full name and the same weight as «مكتمل» beside it.
         "queue.tabQueue" => "الانتظار",
         "queue.tabDone" => "مكتمل",
+        // Main, 2026-12-21: the chosen chip says so in the name a screen reader hears. Not a sentence on the screen -
+        // the chip's own red underline is what a person sees - so this is a description, and the label stays the word.
+        "chip.chosen" => "{0}، مختارة",
         "series.quality" => "الجودة",
         "series.chooseQuality" => "اختار الجودة",
         "series.noQuality" => "مفيش الجودة دي",
@@ -1013,6 +1016,7 @@ public sealed partial class Text
         "downloads.title" => "Downloads",
         "queue.tabQueue" => "Queue",
         "queue.tabDone" => "Completed",
+        "chip.chosen" => "{0}, chosen",
         "series.quality" => "Quality",
         "series.chooseQuality" => "Choose the quality",
         "series.noQuality" => "not in this quality",

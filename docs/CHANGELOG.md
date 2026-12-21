@@ -173,3 +173,5 @@ list can always be checked against `git log`. This section starts on 2026-12-21;
 - A queued row the limit is holding says why it waits: «بيتحمّل ملفين في نفس الوقت», in the row's own sentence and in the name a screen reader reads (main, 2026-12-21, gap 6)
 - The walk presses the direct file's own download press and copies the engine's readback lines into its notes: the run of 2026-12-21 called the external path failed while the app was ready for the second press, and the line that closes the readback check never left the runner
 - The queue tab is called «الانتظار», main's word, the same weight as «مكتمل» beside it
+- A chip that is chosen says so in the name a screen reader hears («{الشريحة}، مختارة»), main's decision 2026-12-21; the help text stays the bare label
+- The walk reports the chip control it found and, when it finds none, every button the view holds; its unreachable `if (false)` copy of the chip press is gone

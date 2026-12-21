@@ -521,7 +521,10 @@ public sealed class BrowseScreenView : UserControl
             };
             // The chip is the filter, not the section: a chip inside «احدث الحلقات» that announces the section again says
             // the same words twice and buries the one word that differs between chips.
-            AutomationProperties.SetName(chip, choice.Label);
+            // The chosen chip says so in its name (main, 2026-12-21): its red underline is the only thing that tells a
+            // person which filter the row is showing, and a reader that hears thirteen identical shapes has not heard
+            // it. The help text stays the bare label - the state is not a help text, it is the chip's own name.
+            AutomationProperties.SetName(chip, chosen ? string.Format(_text["chip.chosen"], choice.Label) : choice.Label);
             AutomationProperties.SetHelpText(chip, choice.Label);
             // The name a reader hears is the chip's own word, because the section is already announced by the row it
             // sits in. The lookup needs both halves - two rows can carry a chip with the same label - so the pair

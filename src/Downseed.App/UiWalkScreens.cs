@@ -296,46 +296,34 @@ public sealed partial class ShellView
             // happened to pick (7 or more with no match means the chips come off the screen).
             if (chipRow is not null)
             {
+                var found = 0;
                 for (var c = 0; c < chipRow.Choices.Count; c++)
                 {
                     var choice = chipRow.Choices[c];
-                    var button = FindByAutomationName(view, choice.Label);
-                    if (button is null) { Note("chip#" + (c + 1) + " label=\"" + choice.Label + "\" no button"); continue; }
+                    // The chosen chip's name says it is chosen (main, 2026-12-21), so the lookup asks for both forms.
+                    var button = FindByAutomationName(view, choice.Label)
+                                 ?? FindByAutomationName(view, string.Format(_text["chip.chosen"], choice.Label));
+                    if (button is null)
+                    {
+                        Note("chip#" + (c + 1) + " label=\"" + choice.Label + "\" no button");
+                        continue;
+                    }
+                    found++;
+                    Note("chip#" + (c + 1) + " control=" + button.GetType().Name
+                        + " name=\"" + (AutomationProperties.GetName(button) ?? "") + "\" help=\""
+                        + (AutomationProperties.GetHelpText(button) ?? "") + "\"");
                     Invoke(button);
                     await Task.Delay(700);
                     var rowNow = pane.Rows.FirstOrDefault(r => r.Title == chipRow.Title);
                     Note("chip#" + (c + 1) + " label=\"" + choice.Label + "\" kept=" + (rowNow?.Rows.Count ?? -1)
                         + " of=" + (rowNow?.Unfiltered.Count ?? -1) + " local=" + (rowNow?.LocalFilter ?? false));
                 }
+                // A miss writes down what the view actually holds: "no button" alone is a note that cannot be acted on,
+                // and the run of 2026-12-21 11:36 wrote it thirteen times without saying whether the strip existed.
+                Note("chip: found=" + found + " of=" + chipRow.Choices.Count + " buttons-in-view=" + ButtonsIn(view).Count
+                    + " names=\"" + string.Join(" | ", ButtonsIn(view).Take(20)) + "\"");
                 await Frame("sw-02-after-a-chip.png");
             }
-            if (false)
-            {
-                var chipName = chip.Label;
-                var chipButton = FindByAutomationName(view, chipName);
-                if (chipButton is null) Note("chip: no button named \"" + chipName + "\" in the row's chips");
-                else
-                {
-                    var changed = () => pane.Rows.Sum(r => r.Count) != beforeCards
-                        || !string.Equals(string.Join(" | ", pane.Rows.FirstOrDefault()?.Rows.Take(3).Select(c => c.Title) ?? Enumerable.Empty<string>()), beforeFirst, StringComparison.Ordinal);
-                    var pointer = ClickElement(chipButton, out var at);
-                    var byPointer = await WaitFor(changed, 12);
-                    Note("chip: pointer=" + (pointer ? "sent at " + at : "not sent") + " worked=" + (byPointer ? "yes" : "no"));
-                    if (!byPointer)
-                    {
-                        var invoked = Invoke(chipButton);
-                        Note("chip: invoke=" + (invoked ? "sent" : "not sent"));
-                        await WaitFor(changed, 40);
-                    }
-                    await Task.Delay(1500);
-                    var afterCards = pane.Rows.Sum(r => r.Count);
-                    Note("chip: cards-after=" + afterCards + " changed=" + (afterCards != beforeCards ? "count" : "not-by-count")
-                        + " paneReason=" + (pane.ReasonCode.Length > 0 ? pane.ReasonCode : "none"));
-                    Note("chip: first-after=\"" + string.Join(" | ", pane.Rows.FirstOrDefault()?.Rows.Take(3).Select(c => c.Title) ?? Enumerable.Empty<string>()) + "\"");
-                    await Frame("sw-02-after-a-chip.png");
-                }
-            }
-
             // 3. Search, from the field: the word is typed into the box and Enter is a real key press.
             ShowBrowse("home");
             await Task.Delay(400);
@@ -594,6 +582,15 @@ public sealed partial class ShellView
 
         await Task.Delay(400);
         Application.Current.Exit();
+    }
+
+    /// <summary>Every button under a root, by name: what a lookup that found nothing can report instead of nothing.</summary>
+    private static System.Collections.Generic.List<string> ButtonsIn(DependencyObject root)
+    {
+        var names = new System.Collections.Generic.List<string>();
+        foreach (var node in WalkTree(root))
+            if (node is Button button) names.Add(AutomationProperties.GetName(button) ?? "(no name)");
+        return names;
     }
 
     /// <summary>The first control under a root whose automation name is exactly this.</summary>
