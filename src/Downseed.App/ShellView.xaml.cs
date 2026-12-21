@@ -2960,6 +2960,11 @@ public sealed partial class ShellView : UserControl
             return null;
         }
 
+        // Every step of building the picker is timed in the log, because the runner showed twenty to twenty-five seconds
+        // between the page answering (0.6-1.3 s) and the picker appearing, with nothing logged in between. A number per
+        // step says which one it is instead of guessing (main, 2026-12-21).
+        var pickClock = System.Diagnostics.Stopwatch.StartNew();
+        Diag.Log("picker: building for " + result.Links.Count + " link(s)");
         var panel = new StackPanel { Spacing = 4 };
         var radios = new List<RadioButton>();
         foreach (var link in result.Links)
@@ -2978,7 +2983,9 @@ public sealed partial class ShellView : UserControl
         // The saved default quality decides which one starts ticked. It did not: the first link the site listed was
         // preselected, so the setting did nothing on the one screen where quality is chosen. Manual means the person
         // has not chosen a default, and the first link is the site's own order, which is the best answer there is then.
+        Diag.Log("picker: radios built in " + pickClock.ElapsedMilliseconds + "ms");
         var pick = AutoQuality.Pick(result.Links.Select(l => l.Quality), SavedQualityMode);
+        Diag.Log("picker: quality picked in " + pickClock.ElapsedMilliseconds + "ms mode=" + SavedQualityMode);
         var chosen = pick.Chosen is { Length: > 0 }
             ? result.Links.Select((link, index) => (link, index)).FirstOrDefault(p => p.link.Quality == pick.Chosen).index
             : 0;
@@ -3008,7 +3015,9 @@ public sealed partial class ShellView : UserControl
             DefaultButton = ContentDialogButton.Primary,
         };
 
+        Diag.Log("picker: dialog object built in " + pickClock.ElapsedMilliseconds + "ms");
         StyleDialog(dialog);
+        Diag.Log("picker: styled in " + pickClock.ElapsedMilliseconds + "ms");
         // The app's own width, not WinUI's minimum: the one decision this program asks for is not a system prompt.
         dialog.Resources["ContentDialogMaxWidth"] = 480d;
         dialog.Resources["ContentDialogMinWidth"] = 480d;
@@ -3026,10 +3035,12 @@ public sealed partial class ShellView : UserControl
         _qualityOffered = radios.Select(r => r.Content as string ?? "").ToList();
         EndScanWait();
         SetScanning(false);
+        Diag.Log("picker: showing at " + pickClock.ElapsedMilliseconds + "ms");
         ContentDialogResult answer;
         try
         {
             answer = await dialog.ShowAsync();
+            Diag.Log("picker: answered at " + pickClock.ElapsedMilliseconds + "ms");
         }
         finally
         {
