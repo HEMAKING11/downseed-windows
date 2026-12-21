@@ -61,10 +61,6 @@ public sealed partial class ShellView : UserControl
     private ContentDialog? _qualityDialog;
     private List<string> _qualityOffered = new List<string>();
 
-    /// <summary>The quality panel while it is up, its press, and the answer it will give. Read by the walk.</summary>
-    private Grid? _qualityPanel;
-    private Button? _qualityPrimary;
-    private TaskCompletionSource<QualityLink?>? _qualityAnswer;
 
     /// <summary>Cancels the scan the pending row belongs to. The row's cancel press cancels this, nothing else.</summary>
     private CancellationTokenSource? _scanCts;
@@ -77,13 +73,6 @@ public sealed partial class ShellView : UserControl
     /// </summary>
     private const int PressBudgetSeconds = 25;
 
-    /// <summary>
-    /// The in-page quality panel, off. It is the right shape and it is not proven: on the runner it throws COMException
-    /// "No installed components were detected" at its first control, on the UI thread, with the dialog's own brushes
-    /// (runs 50726457534, 50728720404, 50730677289, 50734575158). The dialog it replaced is the default until the panel
-    /// draws in a run; the evidence for flipping this back is a frame of the panel with its qualities.
-    /// </summary>
-    private const bool QualityPanelEnabled = false;
     private System.Threading.Timer? _pressWatchdog;
     private System.Threading.Timer? _scanTickerThread;
     private bool _pressRunning;
@@ -1560,7 +1549,6 @@ public sealed partial class ShellView : UserControl
             if (_pageHistory.Count >= 16) _pageHistory.RemoveAt(0);
             _pageHistory.Add(_currentPage);
         }
-        var pageClock = System.Diagnostics.Stopwatch.StartNew();
         _currentPage = page;
         var downloads = page == "downloads";
         var files = page == "files";
@@ -1579,8 +1567,6 @@ public sealed partial class ShellView : UserControl
         // stays where it is and is still reachable - it is the first stop after the page's own controls.
         AnimateIn(settings ? SettingsPage : downloads ? DownloadsPage : files ? FilesPage : browse ? FilmsPage : categories ? CategoriesPage : SearchPage);
         _ = DispatcherQueue.TryEnqueue(() => FocusPageFirst(page));
-        // Measured on the next turn of the queue: the page is drawn when that turn runs, not when its visibility was set.
-        DispatcherQueue.TryEnqueue(() => UiSlow("page " + page, pageClock));
         if (downloads) PaintDownloadsBack();
         if (files) RefreshFiles();
         if (categories) RefreshCategories();
@@ -2700,7 +2686,7 @@ public sealed partial class ShellView : UserControl
             // He is deciding now, not waiting on us: the clock stops while the picker is open and starts again from the
             // same number when he picks. The row stays where it is - it is the row the download will use.
             PauseClock(pending);
-            var picked = await PickQualityAsync(outcome.Result, gen);
+            var picked = await PickQualityAsync(outcome.Result);
             if (picked is null)
             {
                 if (_pressParked)
@@ -2961,7 +2947,7 @@ public sealed partial class ShellView : UserControl
         if (!scanning && _pendingScan is not null) ShowPending();
     }
 
-    private async Task<QualityLink?> PickQualityAsync(ScanResult result, int pressGen = -1)
+    private async Task<QualityLink?> PickQualityAsync(ScanResult result)
     {
         if (result.Links.Count == 0)
         {
@@ -2976,11 +2962,6 @@ public sealed partial class ShellView : UserControl
             return null;
         }
 
-        // Every step of building the picker is timed in the log, because the runner showed twenty to twenty-five seconds
-        // between the page answering (0.6-1.3 s) and the picker appearing, with nothing logged in between. A number per
-        // step says which one it is instead of guessing (main, 2026-12-21).
-        var pickClock = System.Diagnostics.Stopwatch.StartNew();
-        Diag.Log("picker: building for " + result.Links.Count + " link(s)");
         var panel = new StackPanel { Spacing = 4 };
         var radios = new List<RadioButton>();
         foreach (var link in result.Links)
@@ -2999,63 +2980,13 @@ public sealed partial class ShellView : UserControl
         // The saved default quality decides which one starts ticked. It did not: the first link the site listed was
         // preselected, so the setting did nothing on the one screen where quality is chosen. Manual means the person
         // has not chosen a default, and the first link is the site's own order, which is the best answer there is then.
-        Diag.Log("picker: radios built in " + pickClock.ElapsedMilliseconds + "ms");
         var pick = AutoQuality.Pick(result.Links.Select(l => l.Quality), SavedQualityMode);
-        Diag.Log("picker: quality picked in " + pickClock.ElapsedMilliseconds + "ms mode=" + SavedQualityMode);
         var chosen = pick.Chosen is { Length: > 0 }
             ? result.Links.Select((link, index) => (link, index)).FirstOrDefault(p => p.link.Quality == pick.Chosen).index
             : 0;
         radios[Math.Clamp(chosen, 0, radios.Count - 1)].IsChecked = true;
 
-        if (pressGen >= 0 && pressGen != _pressGen) { Diag.Log("picker: the press that asked for this list is over, dropped"); return null; }
-
-        // Main's decision, 2026-12-21: the picker is a panel on the page, not a ContentDialog. ShowAsync took twenty-four
-        // seconds on the runner while everything that built the dialog took eleven milliseconds, and a modal that waits
-        // on a window being active is a hang the person cannot tell from a broken app. A panel in the page has no such
-        // state: it is drawn with the page it belongs to.
-        _qualityOffered = radios.Select(r => r.Content as string ?? "").ToList();
-        EndScanWait();
-        SetScanning(false);
-        QualityLink? answer;
-        if (!QualityPanelEnabled)
-        {
-            // Main's call, 2026-12-21: the dialog is the path until the panel is proven. It was seen opening with the
-            // qualities and their sizes on the runner before this work, and the only cost measured there was its speed.
-            // The panel does not draw at all yet (COMException at its first control, runs 50726457534 to 9c2102e), and a
-            // broken picker in front of Hema is worse than a slow one.
-            answer = await PickQualityInDialogAsync(result, radios).ConfigureAwait(true);
-            _qualityOffered = new List<string>();
-            return answer;
-        }
-        try
-        {
-            answer = await ShowQualityPanelAsync(result, radios, pressGen).ConfigureAwait(true);
-        }
-        catch (Exception ex)
-        {
-            // A panel that cannot be built must not take the press with it: the exception names itself in the log and the
-            // dialog answers instead, so the person still gets their list. The runner showed the press ending in 1.5 s
-            // with nothing drawn and nothing logged - this is how that stops being invisible.
-            Diag.Log("picker: the panel failed " + ex.GetType().Name + " " + ex.Message);
-            CloseQualityPanel(null);
-            answer = await PickQualityInDialogAsync(result, radios).ConfigureAwait(true);
-        }
-        _qualityOffered = new List<string>();
-        if (answer is null) return null;
-        return answer;
-    }
-
-    /// <summary>The dialog the panel replaced, kept only as the fallback when the panel cannot be built.</summary>
-    private async Task<QualityLink?> PickQualityInDialogAsync(ScanResult result, List<RadioButton> radios)
-    {
-        Diag.Log("picker: dialog entry _dialogOpen=" + _dialogOpen);
-        if (_dialogOpen)
-        {
-            // The list was dropped here with no line at all: the press ended at two seconds and the person saw nothing.
-            // Whoever holds the dialog is named by the log line above.
-            Diag.Log("picker: another dialog is up, the quality list was dropped");
-            return null;
-        }
+        if (_dialogOpen) return null;
         var dialog = new ContentDialog
         {
             XamlRoot = Root.XamlRoot,
@@ -3067,33 +2998,36 @@ public sealed partial class ShellView : UserControl
                 Children =
                 {
                     new TextBlock { Text = result.Title, FontSize = Sizes.Card, Foreground = (Brush)Application.Current.Resources["TextSecondary"], TextWrapping = TextWrapping.Wrap },
-                    new ScrollViewer { Content = new StackPanel { Spacing = 4 }, MaxHeight = 280, VerticalScrollBarVisibility = ScrollBarVisibility.Auto },
+                    new ScrollViewer { Content = panel, MaxHeight = 280, VerticalScrollBarVisibility = ScrollBarVisibility.Auto },
                 },
             },
             PrimaryButtonText = _text["quality.download"],
             CloseButtonText = _text["quality.cancel"],
             DefaultButton = ContentDialogButton.Primary,
         };
-        ((StackPanel)((ScrollViewer)((StackPanel)dialog.Content).Children[1]).Content).Children.Clear();
-        foreach (var radio in radios) ((StackPanel)((ScrollViewer)((StackPanel)dialog.Content).Children[1]).Content).Children.Add(radio);
+
         StyleDialog(dialog);
+        // The app's own width, not WinUI's minimum: the one decision this program asks for is not a system prompt.
+        dialog.Resources["ContentDialogMaxWidth"] = 480d;
+        dialog.Resources["ContentDialogMinWidth"] = 480d;
+        // The press says only what it does. It used to name the quality and the size too - «حمّل 1080p · 1.2 GB» - which
+        // put two Latin runs and a dot in one Arabic paragraph, the shape this renderer reorders; and the list above
+        // already says both, in the line the person just read. One word cannot be reordered, and it is shorter to read
+        // at the moment of pressing.
+
         _dialogOpen = true;
-        // The walk reads the picker from these two, and this method had stopped setting them: the run showed "picker=not
-        // up" on a dialog that was about to open, and the press ended at one second with no line saying why.
+        // The picker IS the end of the scan: the answer arrived, and it is a list of qualities with their sizes. The bar
+        // behind it went on counting to 176 seconds because the wait had its own timer and the dialog had its own end
+        // (main, reading the frame, 2026-12-20). One state, one exit. The row stays - it is the row the download will
+        // use, and its clock is already paused while he decides.
         _qualityDialog = dialog;
         _qualityOffered = radios.Select(r => r.Content as string ?? "").ToList();
+        EndScanWait();
+        SetScanning(false);
+        ContentDialogResult answer;
         try
         {
-            Diag.Log("picker: dialog showing");
-            var shown = await dialog.ShowAsync();
-            Diag.Log("picker: dialog answered " + shown);
-            return shown == ContentDialogResult.Primary ? radios.FirstOrDefault(r => r.IsChecked == true)?.Tag as QualityLink : null;
-        }
-        catch (Exception ex)
-        {
-            // An exception here ended a press with nothing drawn and nothing logged (run 50736937637: press over at 1.0 s).
-            Diag.Log("picker: the dialog failed " + ex.GetType().Name + " " + ex.Message);
-            return null;
+            answer = await dialog.ShowAsync();
         }
         finally
         {
@@ -3102,149 +3036,8 @@ public sealed partial class ShellView : UserControl
             _qualityOffered = new List<string>();
             RunParkedPicker();
         }
-    }
-
-    /// <summary>
-    /// The quality panel: the same list, in the page, above the queue. It answers with the chosen link, or null when the
-    /// person closed it. Nothing modal is involved, so nothing here can wait on the window.
-    /// </summary>
-    private Task<QualityLink?> ShowQualityPanelAsync(ScanResult result, List<RadioButton> radios, int pressGen)
-    {
-        // Main's diagnosis, 2026-12-21: every XAML element in WinUI belongs to the window's dispatcher, and building one
-        // after an await that resumed off the UI thread throws COMException "No installed components were detected".
-        // The scan's continuation is one of those places, so the panel is built on the queue, and the thread it came
-        // from is written down either way.
-        Diag.Log("panel: thread=" + Environment.CurrentManagedThreadId + " hasAccess=" + DispatcherQueue.HasThreadAccess);
-        if (!DispatcherQueue.HasThreadAccess)
-        {
-            var hop = new TaskCompletionSource<QualityLink?>(TaskCreationOptions.RunContinuationsAsynchronously);
-            DispatcherQueue.TryEnqueue(async () =>
-            {
-                try { hop.TrySetResult(await ShowQualityPanelAsync(result, radios, pressGen).ConfigureAwait(true)); }
-                catch (Exception ex) { hop.TrySetException(ex); }
-            });
-            return hop.Task;
-        }
-        // A key this file asks for and App.xaml does not define used to end the press with an exception nobody logged:
-        // the panel never drew and the row stayed pending. The runner caught it (run 50726457534: the press ended at
-        // 1.6 s with no panel). Any resource this builds with now says its own name when it is missing.
-        // The indexer, not TryGetValue: TryGetValue on a ResourceDictionary that carries theme dictionaries throws
-        // COMException "No installed components were detected" here (run 50732787282, on the UI thread, inside the first
-        // TextBlock). The indexer is what every other control in this file already uses and it works.
-        Brush Look(string key) => Application.Current.Resources[key] as Brush
-            ?? throw new InvalidOperationException("the panel asks for the brush \"" + key + "\" and App.xaml does not define it");
-        var clock = System.Diagnostics.Stopwatch.StartNew();
-        _qualityAnswer = new TaskCompletionSource<QualityLink?>(TaskCreationOptions.RunContinuationsAsynchronously);
-        // A probe per piece, because the first TextBlock is where the runner stops and the reason is not visible from
-        // outside: the control itself, a brush read, a brush made by hand.
-        try { _ = new TextBlock(); Diag.Log("panel: probe control ok"); } catch (Exception ex) { Diag.Log("panel: probe control failed " + ex.GetType().Name + " " + ex.Message); }
-        try { _ = Application.Current.Resources["TextPrimary"]; Diag.Log("panel: probe brush ok"); } catch (Exception ex) { Diag.Log("panel: probe brush failed " + ex.GetType().Name + " " + ex.Message); }
-        try { _ = new SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(255, 237, 238, 241)); Diag.Log("panel: probe made-brush ok"); } catch (Exception ex) { Diag.Log("panel: probe made-brush failed " + ex.GetType().Name + " " + ex.Message); }
-        Diag.Log("panel: step 1 card");
-        var card = new StackPanel { Spacing = 12, Padding = new Thickness(20), MaxWidth = 480, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
-        card.Children.Add(new TextBlock
-        {
-            Text = _text["quality.title"],
-            FontSize = Sizes.Title,
-            Foreground = (Brush)Application.Current.Resources["TextPrimary"],
-        });
-        card.Children.Add(new TextBlock
-        {
-            Text = result.Title,
-            FontSize = Sizes.Card,
-            Foreground = Look("TextSecondary"),
-            TextWrapping = TextWrapping.Wrap,
-        });
-        card.Children.Add(new ScrollViewer { Content = new StackPanel { Spacing = 4, Children = { } }, MaxHeight = 280 });
-        foreach (var radio in radios) ((StackPanel)((ScrollViewer)card.Children[2]).Content).Children.Add(radio);
-
-        Diag.Log("panel: step 2 radios");
-        var presses = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, HorizontalAlignment = HorizontalAlignment.Center };
-        var download = new Button
-        {
-            Content = _text["quality.download"],
-            Style = (Style)Application.Current.Resources["PrimaryButton"],
-            MinWidth = 120,
-        };
-        AutomationProperties.SetName(download, _text["quality.download"]);
-        download.Click += (_, _) => CloseQualityPanel(radios.FirstOrDefault(r => r.IsChecked == true)?.Tag as QualityLink);
-        var cancel = new Button { Content = _text["quality.cancel"], Style = (Style)Application.Current.Resources["QuietButton"], MinWidth = 100 };
-        AutomationProperties.SetName(cancel, _text["quality.cancel"]);
-        cancel.Click += (_, _) => CloseQualityPanel(null);
-        presses.Children.Add(download);
-        presses.Children.Add(cancel);
-        card.Children.Add(presses);
-        _qualityPrimary = download;
-
-        Diag.Log("panel: step 3 presses");
-        var face = new Border
-        {
-            Background = Look("Surface"),
-            BorderBrush = Look("Line"),
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(12),
-            Child = card,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-            MaxWidth = 520,
-        };
-        Diag.Log("panel: step 4 face");
-        var panel = new Grid
-        {
-            Background = new SolidColorBrush(Microsoft.UI.Colors.Black) { Opacity = 0.45 },
-            FlowDirection = Root.FlowDirection,
-        };
-        panel.Children.Add(face);
-        // A press on the dark area closes it, a press on the card does not.
-        panel.Tapped += (_, e) => { if (!ReferenceEquals(e.OriginalSource, panel)) return; CloseQualityPanel(null); };
-        face.Tapped += (_, e) => e.Handled = true;
-        Root.KeyDown += QualityPanel_KeyDown;
-        Grid.SetRow(panel, 1);
-        // Added last, so it draws over the page it covers: the grid's children order is the z-order, and WinUI 3 has no
-        // Panel.SetZIndex (the runner caught that one; the local stub had invented it).
-        Diag.Log("panel: step 5 grid");
-        Root.Children.Add(panel);
-        Diag.Log("panel: step 6 added");
-        _qualityPanel = panel;
-        // Nothing behind it is waiting: the line is gone and the row's clock is paused. One state, one exit.
-        _dialogOpen = true;
-        Diag.Log("picker: panel drawn in " + clock.ElapsedMilliseconds + "ms");
-        UiSlow("quality panel", clock);
-        download.Focus(FocusState.Programmatic);
-        return _qualityAnswer.Task;
-    }
-
-    private void QualityPanel_KeyDown(object sender, KeyRoutedEventArgs e)
-    {
-        if (e.Key != Windows.System.VirtualKey.Escape) return;
-        e.Handled = true;
-        CloseQualityPanel(null);
-    }
-
-    private void CloseQualityPanel(QualityLink? answer)
-    {
-        if (!DispatcherQueue.HasThreadAccess)
-        {
-            DispatcherQueue.TryEnqueue(() => CloseQualityPanel(answer));
-            return;
-        }
-        Root.KeyDown -= QualityPanel_KeyDown;
-        if (_qualityPanel is { } panel) Root.Children.Remove(panel);
-        _qualityPanel = null;
-        _qualityPrimary = null;
-        _dialogOpen = false;
-        _qualityAnswer?.TrySetResult(answer);
-        _qualityAnswer = null;
-        RunParkedPicker();
-    }
-
-    /// <summary>
-    /// Main's rule, 2026-12-21: anything on the interface that takes more than two seconds from the press to being drawn
-    /// says so in the log. The picker was one; this is how the next one is found before a person finds it.
-    /// </summary>
-    private static void UiSlow(string what, System.Diagnostics.Stopwatch clock)
-    {
-        if (clock.ElapsedMilliseconds > 2000) Diag.Log("ui-slow: what=" + what + " ms=" + clock.ElapsedMilliseconds);
+        if (answer != ContentDialogResult.Primary) return null;
+        return radios.FirstOrDefault(r => r.IsChecked == true)?.Tag as QualityLink;
     }
 
     // ---- series: a series or season link becomes a list of episodes ------------------------------------
