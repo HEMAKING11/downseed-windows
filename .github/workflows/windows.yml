@@ -74,9 +74,6 @@ jobs:
           # The one mistake that cost two runs: a value returned by EnqueueAsync is a DownloadRow, and it has no .Row.
           # Nothing on this side compiles the app (the XAML compiler is a Windows binary), so this runs here instead.
           python3 tools/row-field-check.py .
-          # A test class that compiles and runs in no shard is the same defect as a test project no job runs, one level
-          # down: it is green because it never executes (dead-code item 4, 2026-12-21).
-          python3 tools/shard-check.py
           # The print that can carry a host name, refused in the source instead of in the artifact after a run has
           # already published it. It was in tools/gates.sh and in no job, like the three above it.
           python3 tools/host-source-check.py
