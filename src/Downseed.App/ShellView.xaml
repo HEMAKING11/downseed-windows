@@ -549,12 +549,28 @@
                      it goes and appears only when the last move came from one of those screens. -->
                 <Button x:Name="DownloadsBack" Style="{StaticResource QuietButton}" Height="28" Padding="12,4,12,4"
                         Visibility="Collapsed" VerticalAlignment="Center" Click="DownloadsBack_Click" />
-                <!-- The count of finished rows, last and at 15 rather than 20: it is the one number on this line
-                     nobody acts on, and a heading-sized number at the front of a line of data reads as the line's
-                     subject. The page's name is in the sidebar, which is where a page's name belongs; this line is
-                     the queue's state. Its slot is 76 so «2 من 9» and «12 من 120» do not move the pieces before it. -->
-                <TextBlock x:Name="DownloadsTitle" Width="76" TextAlignment="Right" FontSize="{StaticResource Downseed.Size.Body}"
-        LineHeight="{StaticResource Downseed.Size.Body.Line}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center" />
+                <!-- Main's decision 2026-12-21: the queue and the finished rows are two views of one screen, each
+                     with its own count, and a finished row leaves the queue instead of sitting at the front of it. Two
+                     words and two numbers in the slot the single count held; the chosen view carries the accent's soft
+                     fill, and the counts are the rows' own, painted from them on the same tick as the queue line. -->
+                <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                  <Button x:Name="TabQueue" Style="{StaticResource TabButton}" Click="TabQueue_Click">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <TextBlock x:Name="TabQueueText" FontSize="{StaticResource Downseed.Size.Body}"
+        LineHeight="{StaticResource Downseed.Size.Body.Line}" VerticalAlignment="Center" />
+                      <TextBlock x:Name="TabQueueCount" FontSize="{StaticResource Downseed.Size.Body}"
+        LineHeight="{StaticResource Downseed.Size.Body.Line}" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Button>
+                  <Button x:Name="TabDone" Style="{StaticResource TabButton}" Click="TabDone_Click">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <TextBlock x:Name="TabDoneText" FontSize="{StaticResource Downseed.Size.Body}"
+        LineHeight="{StaticResource Downseed.Size.Body.Line}" VerticalAlignment="Center" />
+                      <TextBlock x:Name="TabDoneCount" FontSize="{StaticResource Downseed.Size.Body}"
+        LineHeight="{StaticResource Downseed.Size.Body.Line}" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Button>
+                </StackPanel>
               </StackPanel>
               <!-- The whole queue's three commands, quiet text beside the title: they are about every row at once,
                    so they belong to the list rather than to any one row's menu. -->

@@ -166,16 +166,6 @@ public sealed partial class Text
         .Select(p => p.Pinned ? "\u2066" + p.Text + "\u2069" : p.Text));
 
     /// <summary>
-    /// The downloads screen's title is the queue's own state, not the page's name: the sidebar already says which page
-    /// this is, and a title that repeats it is one of two lines saying the same thing.
-    /// </summary>
-    public string QueueTitle(int done, int total) => total <= 0
-        ? DownloadCount(0)
-        : done > 0
-            ? string.Format(CultureInfo.InvariantCulture, IsArabic ? "{0} من {1}" : "{0} of {1}", done, total)
-            : DownloadCount(total);
-
-    /// <summary>
     /// A season that has finished is a receipt, not a reading. The header said «12 من 12» over a full bar, which is a
     /// progress reading for something that already happened; this says what the season produced - how many episodes,
     /// how much disk - in the same line's shape, with the same separators.
@@ -338,6 +328,10 @@ public sealed partial class Text
         "nav.files" => "المكتبة",
         "nav.settings" => "الإعدادات",
         "downloads.title" => "التحميلات",
+        // The downloads page's two views (main, 2026-12-21). Mine, not Hema's, and flagged to him: the phone's two
+        // tabs, worded as the queue a person waits in and the rows that already landed.
+        "queue.tabQueue" => "قائمة الانتظار",
+        "queue.tabDone" => "مكتمل",
         "series.quality" => "الجودة",
         "series.chooseQuality" => "اختار الجودة",
         "series.noQuality" => "مفيش الجودة دي",
@@ -999,6 +993,8 @@ public sealed partial class Text
         "nav.files" => "Library",
         "nav.settings" => "Settings",
         "downloads.title" => "Downloads",
+        "queue.tabQueue" => "Queue",
+        "queue.tabDone" => "Completed",
         "series.quality" => "Quality",
         "series.chooseQuality" => "Choose the quality",
         "series.noQuality" => "not in this quality",

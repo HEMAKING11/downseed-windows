@@ -66,7 +66,6 @@ public class SpaceEdgeTests
             said.Add(($"EpisodeCount {n}", ar.EpisodeCount(n)));
             said.Add(($"ActiveWords {n}", ar.ActiveWords(n)));
             said.Add(($"SecondsWord {n}", ar.SecondsWord(n)));
-            said.Add(($"QueueTitle {n}", ar.QueueTitle(n, 5)));
             said.Add(($"SeasonReceipt {n}", ar.SeasonReceipt(n, 0)));
             said.Add(($"Eta {n}", Fmt.Eta(TimeSpan.FromSeconds(n), UiLanguage.Arabic)));
             said.Add(($"Fmt.Countdown {n}", Fmt.Countdown(n.ToString(CultureInfo.InvariantCulture), true)));

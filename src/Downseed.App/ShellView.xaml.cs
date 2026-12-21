@@ -46,6 +46,14 @@ public sealed partial class ShellView : UserControl
     private readonly ISeriesClient _series = new SeriesClient();
     private readonly ObservableCollection<DownloadRowVm> _rows = new();
     // What the list is bound to: one entry per group, each carrying its members.
+    /// <summary>
+    /// Which of the downloads page's two views is showing. The queue opens: a finished row is a receipt, and the
+    /// reason a person comes to this page is what is still moving. Main's decision 2026-12-21, gap 4 of the phone's
+    /// own inventory - two views with a count each, and a finished row leaves the queue instead of sitting in front of
+    /// it. The state is the page's, not the list's: the same rows are grouped and drawn either way.
+    /// </summary>
+    private bool _tabDone;
+
     private readonly ObservableCollection<GroupHeaderVm> _groups = new();
     private readonly System.Collections.ObjectModel.ObservableCollection<object> _items = new();
 
@@ -776,7 +784,10 @@ public sealed partial class ShellView : UserControl
         // Incremental on purpose: clearing an observable source raises a Reset, and a ListView that gets a Reset throws
         // away every container, drops the selection and returns the scroll to the top. Starting a thirty-episode batch
         // did that thirty times, so the first seconds of a batch were a list snapping back while it filled.
-        var wanted = QueueGrouping.Of(_rows);
+        // The view owns which rows exist for the list. A done row is the finished view's, and the queue is everything
+        // that is not done - a failed or a paused row is still the queue's work, and hiding it there would be a row a
+        // person cannot reach to retry.
+        var wanted = QueueGrouping.Of(_rows.Where(r => (r.Row.State == DownloadState.Done) == _tabDone));
         var byKey = new Dictionary<string, GroupHeaderVm>(StringComparer.Ordinal);
         foreach (var header in _groups) byKey[header.Group.Key] = header;
 
@@ -1022,14 +1033,20 @@ public sealed partial class ShellView : UserControl
         // The whole queue in one line: what is left, how fast, how long, and how far along - the question a queue
         // exists to answer. With nothing moving it falls back to the count, which is all there is to say.
         var totals = QueueMath.Of(_rows.Select(r => r.Row));
-        // A cap that is on says so, in the line that answers what the queue is doing: a limit a person set and cannot
-        // see is a limit they will blame on the site.
-        var pieces = totals.HasWork
-            ? _text.QueuePieces(totals).ToList()
-            : new List<QueuePiece> { new(_text.DownloadCount(total)) };
-        if (_shutdownThisSession)
+        var doneRows = _rows.Where(r => r.Row.State == DownloadState.Done).ToList();
+        var queued = total - doneRows.Count;
+        // The two views answer different questions, so they do not share a line: the queue's is what is left and how
+        // fast, and the finished view's is what those rows produced - how many, and how much disk. A cap that is on
+        // says so in the queue's line, because a limit a person set and cannot see is a limit they will blame on the
+        // site, and it says nothing about rows that already landed.
+        var pieces = _tabDone
+            ? DonePieces(doneRows)
+            : totals.HasWork
+                ? _text.QueuePieces(totals).ToList()
+                : new List<QueuePiece> { new(_text.DownloadCount(queued)) };
+        if (!_tabDone && _shutdownThisSession)
             pieces.Add(new QueuePiece(_text["queue.shutdownMark"]));
-        if (_settings.SpeedLimitBytesPerSecond > 0)
+        if (!_tabDone && _settings.SpeedLimitBytesPerSecond > 0)
         {
             // Two pieces, glued: the word, then the number with its unit as one run, so the unit cannot be pushed
             // away from its number by the Arabic paragraph around it.
@@ -1040,19 +1057,80 @@ public sealed partial class ShellView : UserControl
         // The same numbers on the taskbar button: a person who has the window behind something else still sees how far
         // the queue is, and a failure only turns the button red when nothing is moving.
         _taskbar.Show(totals, _rows.Count(r => r.Row.State == DownloadState.Failed));
-        // The title is the queue, not the page: the sidebar already says which page this is.
-        DownloadsTitle.Text = _text.QueueTitle(totals.Done, total);
+        // The two counts are the rows', painted on this tick like the line: the sidebar already says which page this
+        // is, so the page's head says which view is showing and how much is in it.
+        PaintQueueTabs(queued, doneRows.Count);
 
         UpdateBulkActions();
         RefreshHomePanel();
 
-        // The queue's two facts on the sidebar: how many rows are waiting, and whether one is moving now.
-        var waiting = _rows.Count;
+        // The queue's two facts on the sidebar: how many rows are waiting, and whether one is moving now. A finished
+        // row is not waiting for anything, and counting it here made the badge outlive the work it was counting.
+        var waiting = queued;
         NavDownloadsCount.Text = waiting.ToString(System.Globalization.CultureInfo.InvariantCulture);
         NavDownloadsCount.Visibility = waiting > 0 ? Visibility.Visible : Visibility.Collapsed;
         NavDownloadsDot.Visibility = _rows.Any(r => r.Row.State == DownloadState.Running)
             ? Visibility.Visible
             : Visibility.Collapsed;
+    }
+
+    /// <summary>
+    /// The finished view's one line: how many rows produced a file, and how much disk they took. Drawn as pieces for
+    /// the same reason the queue line is - a Latin size inside an Arabic sentence is reordered by the bidi algorithm.
+    /// </summary>
+    private List<QueuePiece> DonePieces(IReadOnlyList<DownloadRowVm> rows)
+    {
+        var pieces = new List<QueuePiece> { new(_text.DownloadCount(rows.Count)) };
+        var bytes = rows.Sum(r => r.Row.SizeKnown && r.Row.TotalBytes > 0 ? r.Row.TotalBytes : 0);
+        if (bytes > 0) pieces.Add(new QueuePiece(Downseed.Copy.Fmt.Size(bytes, _text.Language), Pinned: true));
+        return pieces;
+    }
+
+    private void TabQueue_Click(object sender, RoutedEventArgs e) => ShowTab(false);
+
+    private void TabDone_Click(object sender, RoutedEventArgs e) => ShowTab(true);
+
+    /// <summary>
+    /// Switches the view and rebuilds the list from the rows that view owns. The counters, the line and the empty
+    /// state are repainted from the same rows on the same press, so the page cannot say two things about one list.
+    /// </summary>
+    private void ShowTab(bool done)
+    {
+        if (_tabDone == done) return;
+        _tabDone = done;
+        RebuildGroups();
+        RefreshEmptyState();
+        UpdateSidebarStats();
+        Diag.Log("tab=" + (done ? "done" : "queue") + " rows=" + _groups.Sum(g => g.Members.Count));
+    }
+
+    /// <summary>
+    /// The two views' words, their counts, and which one is showing. One paint from the rows: the counts are the rows'
+    /// own - the rule the queue line follows - and the chosen view carries the accent's soft fill, the shape the
+    /// sidebar uses for the page a person is on.
+    /// </summary>
+    private void PaintQueueTabs(int queued, int done)
+    {
+        var accent = (Brush)Application.Current.Resources["AccentSoft"];
+        var clear = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        var on = (Brush)Application.Current.Resources["TextPrimary"];
+        var off = (Brush)Application.Current.Resources["TextMuted"];
+        var queueName = _text["queue.tabQueue"];
+        var doneName = _text["queue.tabDone"];
+        TabQueueText.Text = queueName;
+        TabDoneText.Text = doneName;
+        TabQueueCount.Text = queued.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        TabDoneCount.Text = done.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        TabQueue.Background = _tabDone ? clear : accent;
+        TabDone.Background = _tabDone ? accent : clear;
+        TabQueueText.Foreground = _tabDone ? off : on;
+        TabQueueCount.Foreground = _tabDone ? off : on;
+        TabDoneText.Foreground = _tabDone ? on : off;
+        TabDoneCount.Foreground = _tabDone ? on : off;
+        // The name is the word and the count, because that is what the control says: a reader that hears «قائمة
+        // الانتظار» alone has not heard how many are in it.
+        AutomationProperties.SetName(TabQueue, queueName + " · " + TabQueueCount.Text);
+        AutomationProperties.SetName(TabDone, doneName + " · " + TabDoneCount.Text);
     }
 
     /// <summary>
@@ -1255,9 +1333,21 @@ public sealed partial class ShellView : UserControl
 
     private void RefreshEmptyState()
     {
-        var empty = _rows.Count == 0;
-        EmptyState.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
-        RowsList.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
+        // Each view has its own nothing. A page with no rows and no sentence is the worst of the three states, and the
+        // queue's first-run sentence - «الصق رابط الحلقة أو الفيلم فوق» - is a lie on a view whose rows have all
+        // finished: there is nothing to paste, there is a receipt to read.
+        var shown = _tabDone
+            ? _rows.Any(r => r.Row.State == DownloadState.Done)
+            : _rows.Any(r => r.Row.State != DownloadState.Done);
+        EmptyState.Visibility = shown ? Visibility.Collapsed : Visibility.Visible;
+        RowsList.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
+        // The finished view's nothing is the library's sentence, because it is the library's fact: a file shows up
+        // when its download finishes. Its presses start work, and there is no work to start on a receipt.
+        EmptyTitle.Text = _tabDone ? _text["files.empty.title"] : _text["downloads.empty.state"];
+        EmptyBody.Text = _tabDone ? _text["files.empty.body"] : _text["downloads.empty.body"];
+        EmptyPress.Visibility = _tabDone ? Visibility.Collapsed : Visibility.Visible;
+        EmptyBrowseLine.Visibility = _tabDone ? Visibility.Collapsed : Visibility.Visible;
+        EmptyBrowsePress.Visibility = _tabDone ? Visibility.Collapsed : Visibility.Visible;
     }
 
     /// <summary>
@@ -1396,13 +1486,13 @@ public sealed partial class ShellView : UserControl
         SetScanButton(_scanning ? _text["paste.scanning"] : _text["paste.scan"]);
         UpdateLinkHint();
 
-        EmptyTitle.Text = _text["downloads.empty.state"];
-        EmptyBody.Text = _text["downloads.empty.body"];
         EmptyPress.Content = _text["downloads.empty.press"];
         AutomationProperties.SetName(EmptyPress, _text["downloads.empty.press"]);
         EmptyBrowseLine.Text = _text["downloads.empty.browse"];
         EmptyBrowsePress.Content = _text["downloads.empty.browsePress"];
         AutomationProperties.SetName(EmptyBrowsePress, _text["downloads.empty.browsePress"]);
+        // The empty state's own words are the view's, so they are painted by the one method that knows the view.
+        RefreshEmptyState();
         SearchBox.PlaceholderText = _text["search.placeholder"];
         SearchPress.Content = _text["search.press"];
         AutomationProperties.SetName(SearchPress, _text["search.press"]);

@@ -344,6 +344,19 @@
         <Setter Property="FontSize" Value="{StaticResource Downseed.Size.Label}" />
         <Setter Property="Padding" Value="16,7" />
       </Style>
+      <!-- The downloads page's two views. A tab is a word with its count, quiet at rest and carrying the accent's soft
+           fill when it is the one showing: the same shape the sidebar uses for the page a person is on. -->
+      <Style x:Key="TabButton" TargetType="Button">
+        <Setter Property="FontFamily" Value="{StaticResource AppText}" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="FontSize" Value="{StaticResource Downseed.Size.Body}" />
+        <Setter Property="Height" Value="32" />
+        <Setter Property="Padding" Value="12,0" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+      </Style>
       <Style x:Key="RowIconButton" TargetType="Button">
         <Setter Property="FontFamily" Value="{StaticResource AppText}" />
         <Setter Property="Width" Value="32" />
