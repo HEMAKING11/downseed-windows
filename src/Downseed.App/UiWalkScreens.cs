@@ -436,11 +436,25 @@ public sealed partial class ShellView
                 LinkBox.Text = "https://download.samplelib.com/mp4/sample-5s.mp4";
                 await Task.Delay(600);
                 LinkBox.IsSuggestionListOpen = false;
-                var firstPress = Invoke(ScanButton);
-                var staged = await WaitFor(() => _pendingVm is not null
-                    || _rows.Any(r => !beforeExt.Contains(r.Row.Id) && r.Row.BytesDone > 0), 60);
-                Note("external: first press=" + (firstPress ? "sent" : "not sent") + " staged=" + (_pendingVm is null ? "no" : "yes"));
-                if (_pendingVm is not null) { Invoke(ScanButton); }
+                // A person pastes and presses Enter, so the walk does the same first: the field's own submit is the path
+                // a person takes, and the automation Invoke of the button beside it did nothing at all in screens37 -
+                // no scan, no staged row, not one line in the log. Both are written down.
+                LinkBox.Focus(FocusState.Programmatic);
+                await Task.Delay(300);
+                Native.SendEnter();
+                var answered = await WaitFor(() => _pendingVm is not null
+                    || _rows.Any(r => !beforeExt.Contains(r.Row.Id) && r.Row.BytesDone > 0), 25);
+                var firstPress = false;
+                if (!answered)
+                {
+                    firstPress = Invoke(ScanButton);
+                    await Task.Delay(400);
+                    answered = await WaitFor(() => _pendingVm is not null
+                        || _rows.Any(r => !beforeExt.Contains(r.Row.Id) && r.Row.BytesDone > 0), 30);
+                }
+                Note("external: enter=" + (answered ? "answered" : "no answer") + " button=" + (firstPress ? "sent" : "not sent")
+                    + " buttonEnabled=" + (ScanButton.IsEnabled ? "yes" : "no") + " staged=" + (_pendingVm is null ? "no" : "yes")
+                    + " buttonText=\"" + AutomationProperties.GetName(ScanButton) + "\"");
                 var movedExt = await WaitFor(() => _rows.Any(r => !beforeExt.Contains(r.Row.Id) && r.Row.BytesDone > 0), 90);
                 var extRow = _rows.LastOrDefault(r => !beforeExt.Contains(r.Row.Id));
                 Note("external: moved=" + (movedExt ? "yes" : "no") + " row=" + (extRow is null ? "none"
