@@ -1065,11 +1065,12 @@ public sealed partial class ShellView : UserControl
             _lastDoneCount = finished;
             RebuildGroups();
         }
-        // The two counts are the list's own rows, not the queue's: a tab that counts one thing while the list draws
-        // another is two sources of truth for one number, and the frame of 12:12 said «مكتمل 2» over a single row
-        // (main, 2026-12-21). Counted from what was built, they cannot disagree.
-        var doneRows = _items.OfType<DownloadRowVm>().Where(r => r.Row.State == DownloadState.Done).ToList();
-        var queued = _items.OfType<DownloadRowVm>().Count(r => r.Row.State != DownloadState.Done);
+        // The counts are the rows the two views are made of, and the view that is showing was just rebuilt from them on
+        // this same tick - so its count and its list cannot disagree. Counting the built list alone is wrong in the other
+        // direction: one list holds one view at a time, so the tab that is not showing counted zero (the frame of
+        // 2026-12-21 12:49 said «مكتمل 0» over two finished files).
+        var doneRows = _rows.Where(r => r.Row.State == DownloadState.Done).ToList();
+        var queued = total - doneRows.Count;
         // The two views answer different questions, so they do not share a line: the queue's is what is left and how
         // fast, and the finished view's is what those rows produced - how many, and how much disk. A cap that is on
         // says so in the queue's line, because a limit a person set and cannot see is a limit they will blame on the
