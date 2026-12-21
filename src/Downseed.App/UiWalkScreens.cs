@@ -383,6 +383,79 @@ public sealed partial class ShellView
             await Frame("sw-09-downloads-end.png");
             Note("one path: film bytes=" + (filmBytes ? "yes" : "no") + " episode bytes=" + (episodeBytes ? "yes" : "no"));
 
+            // 6. Every page of the window, one visit each, and what it loaded: main's inventory is grounded in this run
+            //    and not in a reading of the code (Hema, 2026-12-04: every page has to work, the UI comes last). A page
+            //    that throws is written down as thrown and the sweep carries on to the next one.
+            foreach (var dest in new[] { "home", "films", "series" })
+            {
+                try
+                {
+                    ShowBrowse(dest);
+                    var (sweepPane, _) = ScreenFor(dest);
+                    var arrived = await WaitFor(() => sweepPane.Rows.Count > 0 || !sweepPane.Busy, 60);
+                    await Task.Delay(1200);
+                    Note("page " + dest + ": arrived=" + (arrived ? "yes" : "no") + " rows=" + sweepPane.Rows.Count
+                        + " cards=" + sweepPane.Rows.Sum(r => r.Count) + " busy=" + sweepPane.Busy
+                        + " title=\"" + sweepPane.Title + "\" url=" + (sweepPane.Url.Length > 0 ? "set" : "empty"));
+                    await Frame("sw-10-" + dest + ".png");
+                }
+                catch (Exception ex) { Note("page " + dest + ": threw " + ex.GetType().Name + " " + ex.Message); }
+            }
+            foreach (var page in new[] { "categories", "downloads", "files", "settings" })
+            {
+                try
+                {
+                    ShowPage(page);
+                    await Task.Delay(2000);
+                    var root = page switch
+                    {
+                        "categories" => (FrameworkElement)CategoriesPage,
+                        "downloads" => DownloadsPage,
+                        "files" => FilesPage,
+                        _ => SettingsPage,
+                    };
+                    var nodes = WalkTree(root).Count();
+                    var texts = WalkTree(root).OfType<TextBlock>().Select(t => t.Text).Where(t => !string.IsNullOrWhiteSpace(t)).Take(4).ToList();
+                    Note("page " + page + ": visible=" + (root.Visibility == Visibility.Visible ? "yes" : "no") + " nodes=" + nodes
+                        + " library=" + (page == "files" ? Completed.Count.ToString() : "-")
+                        + " empty=" + (page == "files" ? (FilesEmpty.Visibility == Visibility.Visible ? "yes" : "no") : "-")
+                        + " says=\"" + string.Join(" | ", texts) + "\"");
+                    await Frame("sw-11-" + page + ".png");
+                }
+                catch (Exception ex) { Note("page " + page + ": threw " + ex.GetType().Name + " " + ex.Message); }
+            }
+
+            // 7. An address from outside the site: a direct file link, pasted and pressed. It is one of the paths main
+            //    listed and no run has ever taken it. The press stages the address first (the row waits for the press
+            //    that starts it), so a staged row is pressed again rather than reported as a failure.
+            try
+            {
+                ShowPage("downloads");
+                await Task.Delay(800);
+                var beforeExt = _rows.Select(r => r.Row.Id).ToHashSet(StringComparer.Ordinal);
+                LinkBox.Text = "https://download.samplelib.com/mp4/sample-5s.mp4";
+                await Task.Delay(600);
+                LinkBox.IsSuggestionListOpen = false;
+                var firstPress = Invoke(ScanButton);
+                var staged = await WaitFor(() => _pendingVm is not null
+                    || _rows.Any(r => !beforeExt.Contains(r.Row.Id) && r.Row.BytesDone > 0), 60);
+                Note("external: first press=" + (firstPress ? "sent" : "not sent") + " staged=" + (_pendingVm is null ? "no" : "yes"));
+                if (_pendingVm is not null) { Invoke(ScanButton); }
+                var movedExt = await WaitFor(() => _rows.Any(r => !beforeExt.Contains(r.Row.Id) && r.Row.BytesDone > 0), 90);
+                var extRow = _rows.LastOrDefault(r => !beforeExt.Contains(r.Row.Id));
+                Note("external: moved=" + (movedExt ? "yes" : "no") + " row=" + (extRow is null ? "none"
+                    : "\"" + extRow.Row.Title + "\" bytes=" + extRow.Row.BytesDone + " state=" + extRow.Row.State));
+                if (movedExt && extRow is not null)
+                {
+                    var extDone = await WaitFor(() => _rows.FirstOrDefault(r => r.Row.Id == extRow.Row.Id)?.Row.State == DownloadState.Done, 180);
+                    var doneRow = _rows.FirstOrDefault(r => r.Row.Id == extRow.Row.Id);
+                    Note("external: done=" + (extDone ? "yes" : "no") + " bytes=" + (doneRow?.Row.BytesDone ?? 0)
+                        + " state=" + (doneRow?.Row.State.ToString() ?? "gone"));
+                }
+                await Frame("sw-12-external.png");
+            }
+            catch (Exception ex) { Note("external: threw " + ex.GetType().Name + " " + ex.Message); }
+
             Note("frames=" + frames + " seconds=" + Math.Round(clock.Elapsed.TotalSeconds, 1));
         }
         catch (Exception ex)
