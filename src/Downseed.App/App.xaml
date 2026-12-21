@@ -304,6 +304,12 @@
         <Setter Property="CornerRadius" Value="2" />
       </Style>
 
+      <!-- The bar of a row that failed: the failure token, at the fraction it reached. -->
+      <Style x:Key="ProgressFillFailed" TargetType="Border">
+        <Setter Property="Background" Value="{StaticResource ErrorText}" />
+        <Setter Property="CornerRadius" Value="2" />
+      </Style>
+
       <!-- One implicit style for every TextBlock in the window, and it is where the family is decided: a Grid has no
            FontFamily of its own, so this is the only place a single resource can govern all the text. -->
       <Style TargetType="TextBlock">

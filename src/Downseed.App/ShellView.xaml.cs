@@ -5012,6 +5012,13 @@ public sealed partial class ShellView : UserControl
     }
 
     /// <summary>The last two parts of a path: "Downloads\Downseed", not a name that belongs to this machine.</summary>
+    /// <summary>The last segment of a path: the folder's own name.</summary>
+    private static string LeafOfPath(string path)
+    {
+        var parts = path.Split(new[] { '\\', '/' }, StringSplitOptions.RemoveEmptyEntries);
+        return parts.Length == 0 ? path : parts[^1];
+    }
+
     private static string TailOfPath(string path)
     {
         var parts = path.Split(new[] { '\\', '/' }, StringSplitOptions.RemoveEmptyEntries);
@@ -5021,7 +5028,11 @@ public sealed partial class ShellView : UserControl
 
     private void UpdateFolderLine()
     {
-        FolderLineText.Text = TailOfPath(_settings.Folder);
+        // The name of the folder, not two segments of the path: the line is LTR with CharacterEllipsis, so a long path
+        // was cut at its end - the one part of it that says which folder this is (main, 2026-12-21). The whole path is
+        // still one hover away.
+        FolderLineText.Text = LeafOfPath(_settings.Folder);
+        ToolTipService.SetToolTip(FolderLine, _settings.Folder);
         FolderLine.Visibility = _settings.Folder.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         Diag.Log("folder line: " + FolderLine.Visibility + " " + _settings.Folder);
     }

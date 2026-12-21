@@ -136,6 +136,16 @@
                           <ScaleTransform ScaleX="{x:Bind BarFraction, Mode=OneWay}" />
                         </Border.RenderTransform>
                       </Border>
+                      <!-- A failed row keeps its bar too, at the position it stopped at, in the failure token: a row that
+                           failed at 40% and one that failed at 2% are different facts, and the empty band said neither
+                           (main, 2026-12-21). -->
+                      <Border Style="{StaticResource ProgressFillFailed}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                              RenderTransformOrigin="0,0.5" Loaded="ProgressFill_Loaded"
+                              Visibility="{x:Bind BarFailed, Mode=OneWay, Converter={StaticResource BoolToVis}}">
+                        <Border.RenderTransform>
+                          <ScaleTransform ScaleX="{x:Bind BarFraction, Mode=OneWay}" />
+                        </Border.RenderTransform>
+                      </Border>
                     </Grid>
 
                     <!-- Waiting on the site has no length either: a row that is running with nothing received yet slides the
@@ -523,6 +533,13 @@
 
           <StackPanel Spacing="4">
             <Grid>
+              <!-- Main's decision 2026-12-21: the queue's line gets a row of its own under the title. Beside the title it
+                   ran out of room at 1024 and the last pieces - the speed and the time left - were the ones cut, which
+                   are the two numbers a person acts on. It also clears the overlap the same line had at 1366. -->
+              <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+              </Grid.RowDefinitions>
               <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
@@ -532,9 +549,6 @@
                      it goes and appears only when the last move came from one of those screens. -->
                 <Button x:Name="DownloadsBack" Style="{StaticResource QuietButton}" Height="28" Padding="12,4,12,4"
                         Visibility="Collapsed" VerticalAlignment="Center" Click="DownloadsBack_Click" />
-                <!-- The queue line is drawn as pieces, not as one string: a size is a number and a Latin unit, and
-                     in one Arabic string the paragraph pushes the unit past the number. See QueuePieces. -->
-                <StackPanel x:Name="PageSummaryRow" Orientation="Horizontal" VerticalAlignment="Center" />
                 <!-- The count of finished rows, last and at 15 rather than 20: it is the one number on this line
                      nobody acts on, and a heading-sized number at the front of a line of data reads as the line's
                      subject. The page's name is in the sidebar, which is where a page's name belongs; this line is
@@ -564,6 +578,10 @@
                   </MenuFlyout>
                 </Button.Flyout>
               </Button>
+              <!-- The queue line is drawn as pieces, not as one string: a size is a number and a Latin unit, and in one
+                   Arabic string the paragraph pushes the unit past the number. See QueuePieces. -->
+              <StackPanel x:Name="PageSummaryRow" Grid.Row="1" Grid.ColumnSpan="2" Orientation="Horizontal"
+                          VerticalAlignment="Center" Margin="0,2,0,0" />
             </Grid>
             <!-- The folder is where the files actually go, so it belongs on the screen that lists them. -->
             <Button x:Name="FolderLine" Background="Transparent" BorderThickness="0" Padding="0" HorizontalAlignment="Right" Tag="folderline"
