@@ -2684,7 +2684,7 @@ public sealed partial class ShellView : UserControl
             // He is deciding now, not waiting on us: the clock stops while the picker is open and starts again from the
             // same number when he picks. The row stays where it is - it is the row the download will use.
             PauseClock(pending);
-            var picked = await PickQualityAsync(outcome.Result);
+            var picked = await PickQualityAsync(outcome.Result, gen);
             if (picked is null)
             {
                 if (_pressParked)
@@ -2945,7 +2945,7 @@ public sealed partial class ShellView : UserControl
         if (!scanning && _pendingScan is not null) ShowPending();
     }
 
-    private async Task<QualityLink?> PickQualityAsync(ScanResult result)
+    private async Task<QualityLink?> PickQualityAsync(ScanResult result, int pressGen = -1)
     {
         if (result.Links.Count == 0)
         {
@@ -2988,7 +2988,7 @@ public sealed partial class ShellView : UserControl
         // This picker belongs to a press. If the budget ended that press while the list was being built, the person has
         // already been told there is no link and this dialog would open on top of that sentence (screens13: the film's
         // picker arrived a minute after its press had ended).
-        if (!_pressRunning) { Diag.Log("picker: the press that asked for this list is over, dropped"); return null; }
+        if (pressGen >= 0 && pressGen != _pressGen) { Diag.Log("picker: the press that asked for this list is over, dropped"); return null; }
         var dialog = new ContentDialog
         {
             XamlRoot = Root.XamlRoot,

@@ -2189,6 +2189,11 @@ public sealed class DownloadManager : IDownloadEngine
             job.Checking = true;
             job.CheckStartedAt = Now();
             Notify(job);
+            // The gate reads the part file through its own handle, and the writer's handle still had bytes in its
+            // buffer: a readback that disagrees with what was written can be the file's buffer and not the disk. Main's
+            // call, 2026-12-21, after a 1.3 GB film came back readback_mismatch at 100%: flush before anything reads.
+            try { part.Flush(false); }
+            catch (IOException e) { Diag(job, "gate", "the flush before the readback failed " + e.GetType().Name); }
             await GateAsync(job, ct).ConfigureAwait(false);
             job.Checking = false;
 
@@ -3301,7 +3306,32 @@ public sealed class DownloadManager : IDownloadEngine
                 pos += n;
                 left -= n;
             }
-            if (!expected.GetHashAndReset().AsSpan().SequenceEqual(actual.GetHashAndReset())) return false;
+            var claimed = expected.GetHashAndReset();
+            var got = actual.GetHashAndReset();
+            if (!claimed.AsSpan().SequenceEqual(got))
+            {
+                // One number, as main asked (2026-12-21): where the disagreement is, and whether the disk gives the same
+                // bytes twice. Same twice means the bytes on disk are stable and differ from what was hashed on the way
+                // in (a write-path question); different twice means the read itself is not reliable.
+                var again = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+                long left2 = chunk.End - chunk.Start + 1, pos2 = chunk.Start;
+                while (left2 > 0)
+                {
+                    int want2 = (int)Math.Min(left2, buffer.Length);
+                    int n2 = await RandomAccess.ReadAsync(fs.SafeFileHandle, buffer.AsMemory(0, want2), pos2, ct).ConfigureAwait(false);
+                    if (n2 <= 0) break;
+                    again.AppendData(buffer, 0, n2);
+                    pos2 += n2;
+                    left2 -= n2;
+                }
+                var second = again.GetHashAndReset();
+                Diag(job, "readback", "mismatch at chunk start=" + chunk.Start + " end=" + chunk.End
+                     + " claimed=" + Convert.ToHexString(claimed)[..16]
+                     + " read=" + Convert.ToHexString(got)[..16]
+                     + " secondRead=" + Convert.ToHexString(second)[..16]
+                     + " stable=" + (second.AsSpan().SequenceEqual(got) ? "yes" : "no"));
+                return false;
+            }
         }
         return true;
     }

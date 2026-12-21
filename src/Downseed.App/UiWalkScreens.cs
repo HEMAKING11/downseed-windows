@@ -279,10 +279,14 @@ public sealed partial class ShellView
                 filmAt += row.Count;
             }
             var filmBytes = await PressAndDownloadAsync(view, "film", filmAt, "sw-04-film-qualities.png", "sw-05-film-download.png");
-            ShowBrowse("home");
-            await Task.Delay(1500);
-            var episodeBytes = await PressAndDownloadAsync(view, "episode", 0, "sw-06-episode-qualities.png", "sw-07-episode-download.png");
-            Note("one run, two paths: film bytes=" + (filmBytes ? "yes" : "no") + " episode bytes=" + (episodeBytes ? "yes" : "no"));
+            // One path, end to end, on the screen that shows it (main, 2026-12-21): the film's own press, its qualities,
+            // its «حمّل», its row, and the row when the file is written - framed on the downloads list, not on the home
+            // screen. The episode step came out: the film's late picker opened during it, so "episode" was measuring the
+            // film, and a second path is not what this run is for.
+            ShowPage("downloads");
+            await Task.Delay(800);
+            await Frame("sw-06-downloads-end.png");
+            Note("one path: film bytes=" + (filmBytes ? "yes" : "no"));
 
             Note("frames=" + frames + " seconds=" + Math.Round(clock.Elapsed.TotalSeconds, 1));
         }

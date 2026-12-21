@@ -1236,6 +1236,40 @@ jobs:
           $notes = Join-Path $dir 'ui-walk-screens-notes.txt'
           if (Test-Path $notes) { Get-Content $notes | Write-Host }
 
+      # Main's order, 2026-12-21: the file is judged from outside the app. A readback that disagrees with what was
+      # written is either a file that is wrong on the disk or a check that is wrong in the app, and only a hash taken by
+      # something other than the app can tell the two apart. This runs even when the walk failed, so a row that ended
+      # as readback_mismatch still has its bytes measured.
+      - name: The file on the disk, from outside the app
+        if: always()
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:GITHUB_WORKSPACE 'ui-walk-screens'
+          $notes = Join-Path $dir 'disk-check.txt'
+          $root = Join-Path $env:USERPROFILE 'Downloads\Downseed'
+          "folder: $root" | Out-File -FilePath $notes -Encoding utf8
+          if (Test-Path $root) {
+            Get-ChildItem $root -Recurse -File | ForEach-Object {
+              $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash
+              $head = ''
+              $tail = ''
+              $fs = [IO.File]::OpenRead($_.FullName)
+              try {
+                $buf = New-Object byte[] ([Math]::Min(10485760, $fs.Length))
+                [void]$fs.Read($buf, 0, $buf.Length)
+                $head = [BitConverter]::ToString((New-Object Security.Cryptography.SHA256Managed).ComputeHash($buf)).Replace('-','')
+                if ($fs.Length -gt 10485760) {
+                  $fs.Seek(-10485760, [IO.SeekOrigin]::End) | Out-Null
+                  $buf2 = New-Object byte[] 10485760
+                  [void]$fs.Read($buf2, 0, $buf2.Length)
+                  $tail = [BitConverter]::ToString((New-Object Security.Cryptography.SHA256Managed).ComputeHash($buf2)).Replace('-','')
+                }
+              } finally { $fs.Dispose() }
+              "file: $($_.Name) bytes: $($_.Length) sha256: $hash head10MB: $head tail10MB: $tail" | Out-File -FilePath $notes -Append -Encoding utf8
+            }
+          } else { "the downloads folder is not there" | Out-File -FilePath $notes -Append -Encoding utf8 }
+          Get-Content $notes | Write-Host
+
       - name: Upload the screens
         if: always()
         uses: actions/upload-artifact@v4
