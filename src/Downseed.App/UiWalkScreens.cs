@@ -149,6 +149,19 @@ public sealed partial class ShellView
                     + " quality=" + row.Row.Quality + " title=\"" + row.Row.Title + "\"");
             }
             await Frame(rowFrame);
+
+            // The whole path, to the end: main sends this to Hema in the morning, so the walk waits for the file to be
+            // written and frames it, instead of stopping at the first byte. A film is 1.2 GB and the runner did 3-10
+            // MB/s, so this is minutes, not seconds - and a download has no budget of its own.
+            if (moving)
+            {
+                var id = _rows.Last(r => !before.Contains(r.Row.Id) && r.Row.BytesDone > 0).Row.Id;
+                var finished = await WaitFor(() => _rows.FirstOrDefault(r => r.Row.Id == id)?.Row.State == DownloadState.Done, 600);
+                var row = _rows.FirstOrDefault(r => r.Row.Id == id);
+                Note(label + ": finished=" + (finished ? "yes" : "no") + " bytes=" + (row?.Row.BytesDone ?? 0)
+                    + " server=" + (row?.Row.TotalBytes ?? 0) + " state=" + (row?.Row.State.ToString() ?? "gone"));
+                await Frame(rowFrame.Replace(".png", "-done.png"));
+            }
             return moving;
         }
 

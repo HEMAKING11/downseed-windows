@@ -358,10 +358,12 @@ public sealed partial class Text
         "series.downloadCount" => "حمّل {0}",
         "series.again" => "حمّله تاني",
         "series.loadingSeason" => "بيجيب حلقات الموسم…",
-        "scan.looking" => "بيدوّر على رابط شغال… {0}",
+        // Main, 2026-12-21: a sentence that cannot be wrong beats a number that moves. The seconds are gone from the
+        // line; the stage it is on is what it says.
+        "scan.looking" => "بيدوّر على رابط شغال…",
         // Main, 2026-12-21: the line has to move, and it has to say which server it is on. The numbers come from the
         // walk's own progress, not from a second guess.
-        "scan.mirror" => "بيدوّر على سيرفر شغال ({0} من {1}) · {2}",
+        "scan.mirror" => "بيدوّر على سيرفر شغال ({0} من {1})…",
         "scan.cancel" => "إلغاء",
         "series.needQuality" => "اختار الجودة الأول",
         // Main unified the retry press on one word, 2026-12-20: «حاول تاني», the catalogue's own.
@@ -1036,8 +1038,8 @@ public sealed partial class Text
         "series.downloadCount" => "Download {0}",
         "series.again" => "Download again",
         "series.loadingSeason" => "Fetching this season's episodes…",
-        "scan.looking" => "Looking for a working link… {0}",
-        "scan.mirror" => "Looking for a working server ({0} of {1}) · {2}",
+        "scan.looking" => "Looking for a working link…",
+        "scan.mirror" => "Looking for a working server ({0} of {1})…",
         "scan.cancel" => "Cancel",
         "series.needQuality" => "choose the quality first",
         "series.retry" => "Try again",

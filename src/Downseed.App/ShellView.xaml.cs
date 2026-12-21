@@ -3127,10 +3127,12 @@ public sealed partial class ShellView : UserControl
     /// <summary>One line, one source: the stage the walk is on and the seconds it has taken, written together.</summary>
     private void PaintScanLine()
     {
-        var seconds = _text.SecondsWord(_scanSeconds);
+        // No number on the line (main, 2026-12-21). The counter was the one thing on this screen that could be wrong -
+        // a second that does not move reads as a hang - and the number that matters is in the log. The line says the
+        // stage and nothing it cannot keep.
         ScanStatus.Text = _scanStage.Count > 1
-            ? string.Format(_text["scan.mirror"], _scanStage.Index, _scanStage.Count, seconds)
-            : string.Format(_text["scan.looking"], seconds);
+            ? string.Format(_text["scan.mirror"], _scanStage.Index, _scanStage.Count)
+            : _text["scan.looking"];
     }
 
     private void ScanTick(object? sender, object e)
