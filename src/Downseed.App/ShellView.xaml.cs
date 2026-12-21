@@ -3071,8 +3071,30 @@ public sealed partial class ShellView : UserControl
         foreach (var radio in radios) ((StackPanel)((ScrollViewer)((StackPanel)dialog.Content).Children[1]).Content).Children.Add(radio);
         StyleDialog(dialog);
         _dialogOpen = true;
-        try { return await dialog.ShowAsync() == ContentDialogResult.Primary ? radios.FirstOrDefault(r => r.IsChecked == true)?.Tag as QualityLink : null; }
-        finally { _dialogOpen = false; RunParkedPicker(); }
+        // The walk reads the picker from these two, and this method had stopped setting them: the run showed "picker=not
+        // up" on a dialog that was about to open, and the press ended at one second with no line saying why.
+        _qualityDialog = dialog;
+        _qualityOffered = radios.Select(r => r.Content as string ?? "").ToList();
+        try
+        {
+            Diag.Log("picker: dialog showing");
+            var shown = await dialog.ShowAsync();
+            Diag.Log("picker: dialog answered " + shown);
+            return shown == ContentDialogResult.Primary ? radios.FirstOrDefault(r => r.IsChecked == true)?.Tag as QualityLink : null;
+        }
+        catch (Exception ex)
+        {
+            // An exception here ended a press with nothing drawn and nothing logged (run 50736937637: press over at 1.0 s).
+            Diag.Log("picker: the dialog failed " + ex.GetType().Name + " " + ex.Message);
+            return null;
+        }
+        finally
+        {
+            _dialogOpen = false;
+            _qualityDialog = null;
+            _qualityOffered = new List<string>();
+            RunParkedPicker();
+        }
     }
 
     /// <summary>
