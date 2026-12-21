@@ -76,6 +76,13 @@ public sealed partial class ShellView : UserControl
     private System.Threading.Timer? _pressWatchdog;
     private System.Threading.Timer? _scanTickerThread;
     private bool _pressRunning;
+
+    /// <summary>
+    /// True once the scan has answered. The twenty-five second budget is for the network: a picker that is slow to draw
+    /// is not a network wait, and ending the press on it is what made the qualities disappear from the frame (run
+    /// 50740768609 on the restored picker: page answered in 1.0 s, the watchdog fired at 25 s, the dialog never showed).
+    /// </summary>
+    private bool _pressAnswered;
     private int _pressGen;
     private DateTimeOffset _pressStartedAt;
     private double _pressPageSeconds;
@@ -2569,11 +2576,12 @@ public sealed partial class ShellView : UserControl
         // press itself, from a thread that no await can hold up.
         var gen = ++_pressGen;
         _pressRunning = true;
+        _pressAnswered = false;
         _pressPageSeconds = 0;
         _pressWatchdog?.Dispose();
         _pressWatchdog = new System.Threading.Timer(_ => DispatcherQueue.TryEnqueue(() =>
         {
-            if (gen != _pressGen || !_pressRunning) return;
+            if (gen != _pressGen || !_pressRunning || _pressAnswered) return;
             _pressRunning = false;
             // This press is over. A scan that comes back late must not open the picker on a press that has already
             // told the person it could not find a link: the generation is what the continuation below checks.
@@ -2638,6 +2646,7 @@ public sealed partial class ShellView : UserControl
                 return;
             }
             scanClock.Stop();
+            _pressAnswered = true;
             if (gen != _pressGen) { Diag.Log("press: the scan came back after the budget ended this press, dropped"); return; }
             _pressPageSeconds = scanClock.Elapsed.TotalSeconds;
             // Every scan's duration, every time: the number is the only way to compare one build with the next.
