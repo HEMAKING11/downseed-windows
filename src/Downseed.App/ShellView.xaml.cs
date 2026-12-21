@@ -3177,11 +3177,11 @@ public sealed partial class ShellView : UserControl
         // The line belongs to the press that is running. A nested wait ending early used to stop the ticker and leave
         // «بيدوّر على رابط شغال… أقل من ثانية» frozen on screen for the rest of the press - the frame of 30518b5 shows
         // it twenty seconds in, on a press that was still working.
-        if (_pressRunning) return;
         // The one-second ticker is a thread timer that posts a repaint of the line every second. It kept running while
-        // the quality dialog was opening, and on the runner the dialog then never finished its show (run 50744382834:
-        // the press stayed in it for the whole 150 s wait with no picker). The line is about the scan, and the scan is
-        // over: it stops with the wait.
+        // the quality dialog was opening, and on the runner the dialog then never finished its show: run 50751940500
+        // stops at "picker: showing" and never comes back, with the only thing alive being that timer. The line is about
+        // the scan, the scan is over, and nothing is left to count: it stops with the wait, always - the earlier guard
+        // that kept it alive for the press was the reason the dialog hung.
         StopScanTicker();
         _scanTicker?.Stop();
         ScanStatus.Text = "";
