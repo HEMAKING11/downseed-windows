@@ -618,6 +618,12 @@ public sealed partial class ShellView : UserControl
     private void UpdateRow(DownloadRow row)
     {
         var existing = _rows.FirstOrDefault(r => r.Id == row.Id);
+        // The state the row had before this change. A pause, a resume or a settle moves the queue's own line - «1 شغال»
+        // is a claim about the rows - and the line used to wait for the one-second space paint to hear about it, so a
+        // frame taken the moment the row was paused still read «1 شغال» over a paused row (screens34, main's rule: the
+        // counter reads the rows, it does not keep its own). The numbers were already the rows' (QueueMath.Of); only the
+        // repaint was late. A state change repaints it now, and a state change is rare, so this costs nothing.
+        var stateBefore = existing?.Row.State;
         if (existing is null)
         {
             if (_pendingVm is { } pending) { _pendingVm = null; pending.TakeOver(row); }
@@ -698,7 +704,8 @@ public sealed partial class ShellView : UserControl
         var settled = row.State is DownloadState.Done or DownloadState.Failed or DownloadState.Canceled;
         if (settled) { RefreshScheduleRows(); ArmShutdownIfOwed(); }
         var now = DateTimeOffset.UtcNow;
-        if (settled || now - _lastSpacePaint > TimeSpan.FromSeconds(1))
+        var stateMoved = stateBefore is { } was && was != row.State;
+        if (settled || stateMoved || now - _lastSpacePaint > TimeSpan.FromSeconds(1))
         {
             _lastSpacePaint = now;
             UpdateSidebarStats();

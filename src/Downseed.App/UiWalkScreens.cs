@@ -202,6 +202,10 @@ public sealed partial class ShellView
                     Note(label + ": paused worked=" + (paused ? "yes" : "no") + " state=" + (ThisRow()?.Row.State.ToString() ?? "gone")
                         + " bytes-at-pause=" + atPause);
                     await Frame(rowFrame.Replace(".png", "-paused.png"));
+                    // Two frames a second apart, main's measurement: the row's word and the queue's line beside it. A
+                    // line that still says «1 شغال» over a paused row is the counter keeping its own truth.
+                    await Task.Delay(1000);
+                    await Frame(rowFrame.Replace(".png", "-paused-1s.png"));
                     await Task.Delay(6000);
                     Note(label + ": paused +6s state=" + (ThisRow()?.Row.State.ToString() ?? "gone")
                         + " bytes=" + (ThisRow()?.Row.BytesDone ?? 0)
@@ -218,6 +222,8 @@ public sealed partial class ShellView
                     Note(label + ": resumed worked=" + (resumed ? "yes" : "no") + " state=" + (ThisRow()?.Row.State.ToString() ?? "gone")
                         + " bytes-at-pause=" + atPause + " bytes-after-resume=" + (ThisRow()?.Row.BytesDone ?? 0));
                     await Frame(rowFrame.Replace(".png", "-resumed.png"));
+                    await Task.Delay(1000);
+                    await Frame(rowFrame.Replace(".png", "-resumed-1s.png"));
                 }
                 var finished = await WaitFor(() => ThisRow()?.Row.State == DownloadState.Done, finishCapSeconds);
                 var row = ThisRow();
