@@ -3020,6 +3020,12 @@ public sealed partial class ShellView : UserControl
     /// </summary>
     private Task<QualityLink?> ShowQualityPanelAsync(ScanResult result, List<RadioButton> radios, int pressGen)
     {
+        // A key this file asks for and App.xaml does not define used to end the press with an exception nobody logged:
+        // the panel never drew and the row stayed pending. The runner caught it (run 50726457534: the press ended at
+        // 1.6 s with no panel). Any resource this builds with now says its own name when it is missing.
+        Brush Look(string key) => Application.Current.Resources.TryGetValue(key, out var value) && value is Brush brush
+            ? brush
+            : throw new InvalidOperationException("the panel asks for the brush \"" + key + "\" and App.xaml does not define it");
         var clock = System.Diagnostics.Stopwatch.StartNew();
         _qualityAnswer = new TaskCompletionSource<QualityLink?>(TaskCreationOptions.RunContinuationsAsynchronously);
         var card = new StackPanel { Spacing = 12, Padding = new Thickness(20), MaxWidth = 480, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
@@ -3033,7 +3039,7 @@ public sealed partial class ShellView : UserControl
         {
             Text = result.Title,
             FontSize = Sizes.Card,
-            Foreground = (Brush)Application.Current.Resources["TextSecondary"],
+            Foreground = Look("TextSecondary"),
             TextWrapping = TextWrapping.Wrap,
         });
         card.Children.Add(new ScrollViewer { Content = new StackPanel { Spacing = 4, Children = { } }, MaxHeight = 280 });
@@ -3058,8 +3064,8 @@ public sealed partial class ShellView : UserControl
 
         var face = new Border
         {
-            Background = (Brush)Application.Current.Resources["Surface"],
-            BorderBrush = (Brush)Application.Current.Resources["Hairline"],
+            Background = Look("Surface"),
+            BorderBrush = Look("Line"),
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(12),
             Child = card,
