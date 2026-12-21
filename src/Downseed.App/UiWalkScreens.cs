@@ -50,6 +50,12 @@ public sealed partial class ShellView
         async Task<bool> PressAndDownloadAsync(BrowseScreenView view, string label, int offset,
             string pickerFrame, string rowFrame)
         {
+            // A step begins only when the screen is free. In screens11 the film's scan outlived the film step's wait,
+            // the walk moved on, and the film's own picker opened during the episode step - so "episode" reported the
+            // film's row. Two presses on one screen cannot be told apart after the fact; this keeps them apart.
+            var free = await WaitFor(() => _qualityDialog is null && _openPicker is null && _pendingVm is null
+                && ScanStatus.Visibility != Visibility.Visible, 90);
+            Note(label + ": screen free=" + (free ? "yes" : "no") + " rows=" + _rows.Count);
             var card = view.CardButtonAt(offset);
             Note(label + ": card#" + (offset + 1) + " name=\"" + (card is null ? "none" : AutomationProperties.GetName(card)) + "\"");
             if (card is null) return false;
@@ -74,8 +80,8 @@ public sealed partial class ShellView
             // with several opens the picker. Waiting for a combo only filed the picker's own frame as "no" (screens7).
             var scanningName = AutomationProperties.GetName(ScanButton);
             await WaitFor(() => _qualityDialog is not null || _openPicker is not null
-                || AutomationProperties.GetName(ScanButton) != scanningName
-                || QualityBox.Visibility == Visibility.Visible || _rows.Any(r => !before.Contains(r.Row.Id)), 60);
+                || (AutomationProperties.GetName(ScanButton) != scanningName && ScanStatus.Visibility != Visibility.Visible)
+                || QualityBox.Visibility == Visibility.Visible || _rows.Any(r => !before.Contains(r.Row.Id)), 150);
             Note(label + ": the app answered in " + Math.Round(clock.Elapsed.TotalSeconds, 1) + " s; picker="
                 + (_qualityDialog is not null ? "up" : "not up") + " press now reads \""
                 + AutomationProperties.GetName(ScanButton) + "\" qualities combo="
@@ -112,8 +118,18 @@ public sealed partial class ShellView
                     Note(label + " quality#" + (i + 1) + "=\"" + TextOf(QualityBox.Items[i]) + "\"");
                 await Frame(pickerFrame);
                 var pressName = AutomationProperties.GetName(ScanButton);
-                var started = Invoke(ScanButton);
-                Note(label + ": download press=\"" + pressName + "\" invoke=" + (started ? "sent" : "not sent"));
+                // The field's button says what it is doing. Pressing it while it says «بيفحص الرابط...» is a second scan,
+                // not a download: screens11 pressed it there and the log answered "second press waits for the running
+                // scan" - the walk pressing the wrong control again, this time the field's.
+                if (pressName == _text["paste.scanning"])
+                {
+                    Note(label + ": the press still reads \"" + pressName + "\", so it is a scan and not a download; not pressing");
+                }
+                else
+                {
+                    var started = Invoke(ScanButton);
+                    Note(label + ": download press=\"" + pressName + "\" invoke=" + (started ? "sent" : "not sent"));
+                }
             }
 
             var moving = await WaitFor(() => _rows.Any(r => !before.Contains(r.Row.Id) && r.Row.BytesDone > 0), 150);
