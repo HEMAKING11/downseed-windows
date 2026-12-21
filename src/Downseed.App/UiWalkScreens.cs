@@ -49,7 +49,7 @@ public sealed partial class ShellView
         // because "the film path is broken" and "the download path is broken" are different answers and one run can
         // tell them apart (main, 2026-12-21).
         async Task<bool> PressAndDownloadAsync(BrowseScreenView view, string label, int offset,
-            string pickerFrame, string rowFrame)
+            string pickerFrame, string rowFrame, bool pauseResume = true, int finishCapSeconds = 600)
         {
             // A step begins only when the screen is free. In screens11 the film's scan outlived the film step's wait,
             // the walk moved on, and the film's own picker opened during the episode step - so "episode" reported the
@@ -178,41 +178,48 @@ public sealed partial class ShellView
                 // the downloads list, so the list is brought up before they are pressed.
                 ShowPage("downloads");
                 await Task.Delay(600);
-                var grew = await WaitFor(() => (ThisRow()?.Row.BytesDone ?? 0) > 4194304, 90);
-                var atBeforePause = ThisRow()?.Row.BytesDone ?? 0;
-                Note(label + ": pause starts at bytes=" + atBeforePause + " grown=" + (grew ? "yes" : "no")
-                    + " primary=\"" + (ThisRow()?.PrimaryAction ?? "") + "\" state=" + (ThisRow()?.Row.State.ToString() ?? "gone"));
-                var pauseButton = RowActionButton("pause");
-                if (pauseButton is null) DescribeRowsTree(Note);
-                var paused = await PressRowAction(pauseButton, "pause",
-                    () => ThisRow()?.Row.State is DownloadState.Paused or DownloadState.Pausing, Note);
-                if (!paused && ThisRow() is { } pausing)
+                // The pointer is parked off the list before any frame of it: the paste field's tooltip sat over the row's
+                // title in screens33 and screens34 and a proof frame cannot have its own words covered.
+                try { SetCursorPos(950, 640); } catch (Exception ex) { Note(label + ": park threw " + ex.GetType().Name); }
+                await Task.Delay(400);
+                if (pauseResume)
                 {
-                    Note(label + ": pause: no button to press, calling the row's own action");
-                    await RunActionAsync(pausing, "pause");
-                    await WaitFor(() => ThisRow()?.Row.State is DownloadState.Paused or DownloadState.Pausing, 6);
+                    var grew = await WaitFor(() => (ThisRow()?.Row.BytesDone ?? 0) > 4194304, 90);
+                    var atBeforePause = ThisRow()?.Row.BytesDone ?? 0;
+                    Note(label + ": pause starts at bytes=" + atBeforePause + " grown=" + (grew ? "yes" : "no")
+                        + " primary=\"" + (ThisRow()?.PrimaryAction ?? "") + "\" state=" + (ThisRow()?.Row.State.ToString() ?? "gone"));
+                    var pauseButton = RowActionButton("pause");
+                    if (pauseButton is null) DescribeRowsTree(Note);
+                    var paused = await PressRowAction(pauseButton, "pause",
+                        () => ThisRow()?.Row.State is DownloadState.Paused or DownloadState.Pausing, Note);
+                    if (!paused && ThisRow() is { } pausing)
+                    {
+                        Note(label + ": pause: no button to press, calling the row's own action");
+                        await RunActionAsync(pausing, "pause");
+                        await WaitFor(() => ThisRow()?.Row.State is DownloadState.Paused or DownloadState.Pausing, 6);
+                    }
+                    var atPause = ThisRow()?.Row.BytesDone ?? 0;
+                    Note(label + ": paused worked=" + (paused ? "yes" : "no") + " state=" + (ThisRow()?.Row.State.ToString() ?? "gone")
+                        + " bytes-at-pause=" + atPause);
+                    await Frame(rowFrame.Replace(".png", "-paused.png"));
+                    await Task.Delay(6000);
+                    Note(label + ": paused +6s state=" + (ThisRow()?.Row.State.ToString() ?? "gone")
+                        + " bytes=" + (ThisRow()?.Row.BytesDone ?? 0)
+                        + " moved-while-paused=" + ((ThisRow()?.Row.BytesDone ?? 0) - atPause));
+                    var resumeButton = RowActionButton("resume");
+                    if (resumeButton is null) DescribeRowsTree(Note);
+                    var resumed = await PressRowAction(resumeButton, "resume", () => ThisRow()?.Row.State == DownloadState.Running, Note);
+                    if (!resumed && ThisRow() is { } stopping)
+                    {
+                        Note(label + ": resume: no button to press, calling the row's own action");
+                        await RunActionAsync(stopping, "resume");
+                        await WaitFor(() => ThisRow()?.Row.State == DownloadState.Running, 6);
+                    }
+                    Note(label + ": resumed worked=" + (resumed ? "yes" : "no") + " state=" + (ThisRow()?.Row.State.ToString() ?? "gone")
+                        + " bytes-at-pause=" + atPause + " bytes-after-resume=" + (ThisRow()?.Row.BytesDone ?? 0));
+                    await Frame(rowFrame.Replace(".png", "-resumed.png"));
                 }
-                var atPause = ThisRow()?.Row.BytesDone ?? 0;
-                Note(label + ": paused worked=" + (paused ? "yes" : "no") + " state=" + (ThisRow()?.Row.State.ToString() ?? "gone")
-                    + " bytes-at-pause=" + atPause);
-                await Frame(rowFrame.Replace(".png", "-paused.png"));
-                await Task.Delay(6000);
-                Note(label + ": paused +6s state=" + (ThisRow()?.Row.State.ToString() ?? "gone")
-                    + " bytes=" + (ThisRow()?.Row.BytesDone ?? 0)
-                    + " moved-while-paused=" + ((ThisRow()?.Row.BytesDone ?? 0) - atPause));
-                var resumeButton = RowActionButton("resume");
-                if (resumeButton is null) DescribeRowsTree(Note);
-                var resumed = await PressRowAction(resumeButton, "resume", () => ThisRow()?.Row.State == DownloadState.Running, Note);
-                if (!resumed && ThisRow() is { } stopping)
-                {
-                    Note(label + ": resume: no button to press, calling the row's own action");
-                    await RunActionAsync(stopping, "resume");
-                    await WaitFor(() => ThisRow()?.Row.State == DownloadState.Running, 6);
-                }
-                Note(label + ": resumed worked=" + (resumed ? "yes" : "no") + " state=" + (ThisRow()?.Row.State.ToString() ?? "gone")
-                    + " bytes-at-pause=" + atPause + " bytes-after-resume=" + (ThisRow()?.Row.BytesDone ?? 0));
-                await Frame(rowFrame.Replace(".png", "-resumed.png"));
-                var finished = await WaitFor(() => ThisRow()?.Row.State == DownloadState.Done, 600);
+                var finished = await WaitFor(() => ThisRow()?.Row.State == DownloadState.Done, finishCapSeconds);
                 var row = ThisRow();
                 Note(label + ": finished=" + (finished ? "yes" : "no") + " bytes=" + (row?.Row.BytesDone ?? 0)
                     + " server=" + (row?.Row.TotalBytes ?? 0) + " state=" + (row?.Row.State.ToString() ?? "gone"));
@@ -340,8 +347,26 @@ public sealed partial class ShellView
             // film, and a second path is not what this run is for.
             ShowPage("downloads");
             await Task.Delay(800);
+            try { SetCursorPos(950, 640); } catch { /* a frame with a tooltip over it is worse, not fatal */ }
+            await Task.Delay(300);
             await Frame("sw-06-downloads-end.png");
-            Note("one path: film bytes=" + (filmBytes ? "yes" : "no"));
+
+            // 5. An episode, the same steps on a series page: the series picker offers its episodes and one press starts
+            // it. This step came out of the walk while the film's late picker was still being measured (8452328); the
+            // picker is waited for properly now, so the second path goes back in and its row is printed beside the
+            // film's.
+            ShowBrowse("home");
+            await Task.Delay(800);
+            // The episode is the second path, not the pause: pause and resume were proven on the film's row in this
+            // same build (screens34), and a series press can start more than one episode, so its wait is bounded.
+            var episodeBytes = await PressAndDownloadAsync(view, "episode", 0,
+                "sw-07-episode-qualities.png", "sw-08-episode-download.png", pauseResume: false, finishCapSeconds: 420);
+            ShowPage("downloads");
+            await Task.Delay(800);
+            try { SetCursorPos(950, 640); } catch { }
+            await Task.Delay(300);
+            await Frame("sw-09-downloads-end.png");
+            Note("one path: film bytes=" + (filmBytes ? "yes" : "no") + " episode bytes=" + (episodeBytes ? "yes" : "no"));
 
             Note("frames=" + frames + " seconds=" + Math.Round(clock.Elapsed.TotalSeconds, 1));
         }
