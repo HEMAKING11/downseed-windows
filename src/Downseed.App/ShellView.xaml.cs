@@ -72,6 +72,7 @@ public sealed partial class ShellView : UserControl
     /// </summary>
     private const int PressBudgetSeconds = 25;
     private System.Threading.Timer? _pressWatchdog;
+    private System.Threading.Timer? _scanTickerThread;
     private bool _pressRunning;
     private int _pressGen;
     private DateTimeOffset _pressStartedAt;
@@ -2554,10 +2555,7 @@ public sealed partial class ShellView : UserControl
         // stood still at «أقل من ثانية» for the whole press (screens13 and screens14, both at twenty seconds). This
         // starts the clock for the press unconditionally.
         _scanSeconds = 0;
-        _scanTicker ??= new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
-        _scanTicker.Tick -= ScanTick;
-        _scanTicker.Tick += ScanTick;
-        _scanTicker.Start();
+        StartScanTicker();
         PaintScanLine();
         var pending = BeginResolving(TitleForPress(url));
         _scanCts = new CancellationTokenSource();
@@ -2581,6 +2579,7 @@ public sealed partial class ShellView : UserControl
             Diag.Log("press budget: page=" + Math.Round(_pressPageSeconds, 1) + "s mirrors=0.0s total="
                      + PressBudgetSeconds + "s cap=" + PressBudgetSeconds + "s hit=yes where=watchdog");
             try { _scanCts?.Cancel(); } catch (Exception ex) { Diag.Log("press budget: cancel threw " + ex.GetType().Name); }
+            StopScanTicker();
             EndScanWait();
             SetScanning(false);
             EndResolving();
@@ -2733,6 +2732,7 @@ public sealed partial class ShellView : UserControl
             }
             _pressWatchdog?.Dispose();
             _pressWatchdog = null;
+            StopScanTicker();
             _pressGen++;
             if (!parked) EndResolving();
             EndScanWait();
@@ -3098,6 +3098,30 @@ public sealed partial class ShellView : UserControl
         _scanTicker.Tick -= ScanTick;
         _scanTicker.Tick += ScanTick;
         _scanTicker.Start();
+    }
+
+    /// <summary>
+    /// The press's own second. It is a thread timer that posts to the dispatcher, not a DispatcherTimer: the watchdog on
+    /// the same runner fires at exactly twenty-five seconds through this shape, while the DispatcherTimer's tick never
+    /// arrived - the line stood at «أقل من ثانية» for a whole press in four runs (screens12 to screens15). One mechanism
+    /// that is proven to run on the runner is worth more than a nicer one that does not.
+    /// </summary>
+    private void StartScanTicker()
+    {
+        _scanTickerThread?.Dispose();
+        _scanTickerThread = new System.Threading.Timer(_ => DispatcherQueue.TryEnqueue(() =>
+        {
+            if (!_pressRunning) return;
+            _scanSeconds++;
+            PaintScanLine();
+            if (_scanSeconds >= 3 && !ScanCancel.IsEnabled) ScanCancel.IsEnabled = true;
+        }), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
+    }
+
+    private void StopScanTicker()
+    {
+        _scanTickerThread?.Dispose();
+        _scanTickerThread = null;
     }
 
     /// <summary>One line, one source: the stage the walk is on and the seconds it has taken, written together.</summary>
