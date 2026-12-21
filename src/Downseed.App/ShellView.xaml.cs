@@ -3088,6 +3088,11 @@ public sealed partial class ShellView : UserControl
             ?? throw new InvalidOperationException("the panel asks for the brush \"" + key + "\" and App.xaml does not define it");
         var clock = System.Diagnostics.Stopwatch.StartNew();
         _qualityAnswer = new TaskCompletionSource<QualityLink?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        // A probe per piece, because the first TextBlock is where the runner stops and the reason is not visible from
+        // outside: the control itself, a brush read, a brush made by hand.
+        try { _ = new TextBlock(); Diag.Log("panel: probe control ok"); } catch (Exception ex) { Diag.Log("panel: probe control failed " + ex.GetType().Name + " " + ex.Message); }
+        try { _ = Application.Current.Resources["TextPrimary"]; Diag.Log("panel: probe brush ok"); } catch (Exception ex) { Diag.Log("panel: probe brush failed " + ex.GetType().Name + " " + ex.Message); }
+        try { _ = new SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(255, 237, 238, 241)); Diag.Log("panel: probe made-brush ok"); } catch (Exception ex) { Diag.Log("panel: probe made-brush failed " + ex.GetType().Name + " " + ex.Message); }
         Diag.Log("panel: step 1 card");
         var card = new StackPanel { Spacing = 12, Padding = new Thickness(20), MaxWidth = 480, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
         card.Children.Add(new TextBlock
