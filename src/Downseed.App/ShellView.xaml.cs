@@ -3063,6 +3063,21 @@ public sealed partial class ShellView : UserControl
     /// </summary>
     private Task<QualityLink?> ShowQualityPanelAsync(ScanResult result, List<RadioButton> radios, int pressGen)
     {
+        // Main's diagnosis, 2026-12-21: every XAML element in WinUI belongs to the window's dispatcher, and building one
+        // after an await that resumed off the UI thread throws COMException "No installed components were detected".
+        // The scan's continuation is one of those places, so the panel is built on the queue, and the thread it came
+        // from is written down either way.
+        Diag.Log("panel: thread=" + Environment.CurrentManagedThreadId + " hasAccess=" + DispatcherQueue.HasThreadAccess);
+        if (!DispatcherQueue.HasThreadAccess)
+        {
+            var hop = new TaskCompletionSource<QualityLink?>(TaskCreationOptions.RunContinuationsAsynchronously);
+            DispatcherQueue.TryEnqueue(async () =>
+            {
+                try { hop.TrySetResult(await ShowQualityPanelAsync(result, radios, pressGen).ConfigureAwait(true)); }
+                catch (Exception ex) { hop.TrySetException(ex); }
+            });
+            return hop.Task;
+        }
         // A key this file asks for and App.xaml does not define used to end the press with an exception nobody logged:
         // the panel never drew and the row stayed pending. The runner caught it (run 50726457534: the press ended at
         // 1.6 s with no panel). Any resource this builds with now says its own name when it is missing.
@@ -3154,6 +3169,11 @@ public sealed partial class ShellView : UserControl
 
     private void CloseQualityPanel(QualityLink? answer)
     {
+        if (!DispatcherQueue.HasThreadAccess)
+        {
+            DispatcherQueue.TryEnqueue(() => CloseQualityPanel(answer));
+            return;
+        }
         Root.KeyDown -= QualityPanel_KeyDown;
         if (_qualityPanel is { } panel) Root.Children.Remove(panel);
         _qualityPanel = null;
