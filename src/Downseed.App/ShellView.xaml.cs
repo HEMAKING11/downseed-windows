@@ -3345,6 +3345,29 @@ public sealed partial class ShellView : UserControl
                 }
             }
 
+            // One episode, pressed by its own card: its quality is the person's to choose, exactly as it is for a film
+            // (main, 2026-12-21 - the phone asks for an episode's quality too, so this is the two clients agreeing and
+            // not a new design). The saved default is ticked in the list, and the list, «حمّل» and «إلغاء» are the film's
+            // own dialog. A batch keeps the saved default and opens nothing: a dialog between the plan and the rows is a
+            // batch that never starts, which is why nothing else in this loop may show one.
+            if (picks.Count == 1 && scanned is not null && scanned.Links.Count > 0 && link is not null)
+            {
+                // The press has answered: it resolved this episode and it is asking which quality. The twenty-five second
+                // watchdog ends a press that is still waiting on the network, and a dialog a person is reading is not a
+                // press that hung - without this line the budget would fire over the picker and put «مقدرتش ألاقي رابط
+                // شغال» on the screen behind it while the list was up.
+                _pressAnswered = true;
+                var chosen = await PickQualityAsync(scanned);
+                if (chosen is null)
+                {
+                    Diag.Log("series: the picker was closed on the one episode; nothing queued episode=" + episodeNumber);
+                    dropped.Add(episodeNumber > 0 ? episodeNumber.ToString() : episodeUrl);
+                    continue;
+                }
+                Diag.Log("series: picked quality=" + chosen.Quality + " of " + scanned.Links.Count + " for episode=" + episodeNumber);
+                link = chosen;
+            }
+
             var label = seasonNumber > 0 && episodeNumber > 0
                 ? "S" + seasonNumber.ToString("00") + "E" + episodeNumber.ToString("00")
                 : "";
