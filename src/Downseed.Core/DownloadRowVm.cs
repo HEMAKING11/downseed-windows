@@ -441,6 +441,56 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         _ => "normal",
     };
 
+    /// <summary>
+    /// A finished row says it finished, in a mark of its own: the status line is one sentence among several the row
+    /// can say, and the phone puts a check and a word beside it because "did this one land?" is the question a
+    /// finished download is asked. It never appears over a file that has gone - that row is a warning, not a finish.
+    /// </summary>
+    public bool ShowCompletionMark => _row.State == DownloadState.Done && !FileGone;
+
+    public string CompletionText => _text["row.completed"];
+
+    /// <summary>A finished row can be opened, and it says so: a row whose only visible actions do not open the file
+    /// is a row that hides the one thing a finished download is for.</summary>
+    public bool ShowOpen => _row.State == DownloadState.Done && !FileGone;
+
+    public string OpenText => _text["row.open"];
+
+    /// <summary>
+    /// Set by the window on every paint, from <see cref="QueueHeld"/>: true when this queued row waits for a slot
+    /// rather than for its turn. The engine's snapshot cannot say it, and a held row that says nothing reads as a
+    /// row that is stuck.
+    /// </summary>
+    public bool IsHeld { get; private set; }
+
+    public string HeldReason => IsHeld ? string.Format(_text["row.held"], _heldFilesAtOnce) : "";
+
+    public bool HasHeldReason => HeldReason.Length > 0;
+
+    private int _heldFilesAtOnce;
+
+    public void SetHeld(bool held, int filesAtOnce)
+    {
+        var changed = held != IsHeld || filesAtOnce != _heldFilesAtOnce;
+        IsHeld = held;
+        _heldFilesAtOnce = filesAtOnce;
+        if (!changed) return;
+        Raise(nameof(IsHeld));
+        Raise(nameof(HeldReason));
+        Raise(nameof(HasHeldReason));
+    }
+
+    /// <summary>
+    /// running | paused | waiting - what the progress bar is painted with. The phone changes the fill by state; one
+    /// colour for all three makes the bar say "something is happening" over a row that is doing nothing at all.
+    /// </summary>
+    public string BarTone => _row.State switch
+    {
+        DownloadState.Running or DownloadState.Retrying or DownloadState.Verifying => "running",
+        DownloadState.Paused or DownloadState.Pausing => "paused",
+        _ => "waiting",
+    };
+
     public bool ShowPause => _row.CanPause;
     public bool ShowResume => _row.CanResume;
     public bool ShowRetry => _row.CanRetry;

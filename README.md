@@ -7,14 +7,31 @@ Dark Fluent shell, right-side navigation, downloads built from rows.
 
 | Project | Target | What it is |
 | --- | --- | --- |
-| `src/Downseed.App` | net8.0-windows | The WinUI 3 window, navigation, downloads screen, settings. |
-| `src/Downseed.Core` | net8.0 | Row view models, copy (Arabic/English), number formatting. No UI dependency, tested on Linux. |
-| `src/Downseed.Site` | net8.0 | The site integration: page fetch, download page, quality list, gateway chain, direct CDN link. |
-| `src/Downseed.Engine` | net8.0 | The download engine behind `IDownloadEngine`, with 312 tests of its own. |
-| `tests/*` | net8.0 | Unit tests: 276 for Core and 298 for Site, all green on Linux. |
+| `src/Downseed.App` | net8.0-windows | The WinUI 3 window: six screens, dialogs, tray, notifications, posters, settings, the screenshot harness. |
+| `src/Downseed.Core` | net8.0 | The row view model, the panes, and the small rules with no UI in them. Tested on Linux. |
+| `src/Downseed.Site` | net8.0 | The site integration: transport, page reading, search, browse feeds, series and seasons, the quality gateway chain. |
+| `src/Downseed.Engine` | net8.0 | The download engine behind `IDownloadEngine`: queue, transfer, resume, integrity, retries, mirrors, host policy. |
+| `src/Downseed.Copy` | net8.0 | The copy catalogue: every sentence, in Arabic and English, plus number and duration formatting. |
+| `src/Downseed.Copy.Generator` | netstandard2.0 | The source generator that turns catalogue keys into typed members, so a missing key is a compile error. |
+| `src/Downseed.Harness` | net8.0 | `downseed-engine`: the engine without a window, for CI. |
+| `tests/*` | net8.0 | xunit: the Core, Site and Engine suites, all green on Linux. |
 
 The shell talks to the engine only through `IDownloadEngine`: rows arrive as immutable snapshots on a worker
-thread, and the window never derives a state from counters.
+thread, and the window never derives a state from counters. How the projects relate, who owns which state, and where
+each kind of change belongs: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## Documentation
+
+| Start here | What it is |
+| --- | --- |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | The layers, the dependency direction, who owns state, the flows, the extension points, the invariants. |
+| [docs/DECISIONS.md](docs/DECISIONS.md) | Every decision that shaped the tree, with the rejected alternative and what would reopen it. |
+| [docs/CHANGELOG.md](docs/CHANGELOG.md) | What changed, per release. |
+| [docs/DEAD-CODE.md](docs/DEAD-CODE.md) | What is dead, prepared and unreachable, or written twice, with locations. |
+| [docs/README.md](docs/README.md) | Every other document, and when to read it. |
+
+Each module has its own README: `src/*/README.md`, `tests/README.md`, `tools/README.md`, `installer/README.md`,
+`.github/workflows/README.md`.
 
 ## Build
 

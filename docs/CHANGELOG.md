@@ -1,9 +1,113 @@
 # Changelog
 
-One line per change, written in the commit that makes it. The rule is main's (2026-12-21): no change without a line.
-The subjects below are the commits themselves, so the list can always be checked against `git log`.
+All notable changes to Downseed for Windows. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## 2026-12-21
+The version lives in `src/Downseed.App/Downseed.App.csproj`. A release is: bump it, run `sh tools/gates.sh`, dispatch the
+`windows.yml` `package` job, and publish the installer with its SHA-256 from the job summary.
+
+## [0.3.0] - unreleased
+
+The version in the project file is 0.3.0 on this branch (bumped 2026-12-21); bumping it is the first step of every
+release. The entries below were written against `47a0a13` and this branch has moved since.
+
+### Added
+
+- **Home and browse.** The site's own rows on the home screen (hero, the editor's pick, most watched, recently added), the
+  films and series listings, categories, and the three feed tabs. Cards are one component (`Look.Card`) on every screen.
+- **Search.** A search screen with the four ruled states (before typing, searching, no results, failed), recent searches as
+  chips, and Ctrl+K from anywhere.
+- **The library.** A files page listing every finished download, open or reveal in its folder, double-click or Enter.
+- **Groups in the downloads list.** A series is one group with one control; the header's numbers are painted by the same pass
+  as the rows', so a header and its members cannot disagree.
+- **The row, rebuilt.** Two lines: the title on its own line, the numbers under it. State glyphs, a per-row menu, the keyboard
+  route, a live retry countdown, the server mark, a connections line, and a reason that carries the values it names.
+- **Series.** An episode picker with seasons, a batch that queues the episodes the person ticked, and a "you have 3 of 8"
+  counter that reads the engine's finished files.
+- **Settings, to the spec.** Three cards (التحميل / التطبيق / متقدم), 24px page edge, a 720 cap at the leading edge, a helper
+  under every row, and: notifications, speed cap, default quality, connections per file, a start/stop schedule, shutdown when
+  done, the language in force named under its button, and the version as the last row of Advanced.
+- **Notifications and the tray.** A toast when a download finishes while the app is not in front, with actions that open the
+  file or the folder; a tray icon that states the queue; closing hides the window while there is work; a single instance.
+- **The schedule and the shutdown countdown.** Two wall-clock times the queue starts and stops itself, and a sixty-second
+  cancellable countdown before the machine goes down.
+- **The door.** A pasted page from a site this app does not read is refused before a row exists, in place, with its own
+  sentence.
+- **The installer.** `DownseedSetup-<version>.exe`, per user, no elevation, verified by installing, starting, closing and
+  uninstalling it in CI. See `docs/INSTALLER.md`.
+- **The harness and its servers.** Screenshot modes for every screen, and film modes that drive the app end to end (paste,
+  press, watch a file land), with a local site server and a paced file server so CI has a site and bytes without the internet.
+- **The gates.** `copy-check` (forbidden words and the twelve-word limit), `placeholder-check`, `resource-check`,
+  `handler-check`, `control-accent-check`, `row-field-check`, `api-check` (the window's C# compiled against a stubbed XAML),
+  and `tools/gates.sh`, which runs them all in CI's order.
+
+### Changed
+
+- **The type scale** is four sizes (24, 20, 17, 15) with a 15px Arabic floor, from a measured threshold; every size, gap,
+  radius and colour in the app now comes from a token in `App.xaml`.
+- **The row's column rule** is one function in Core (`RowColumns`), under test, replacing two functions in the window that
+  disagreed with each other and with the template.
+- **The settings column** is a cap measured from the page, not a window that has not been laid out.
+- **The site layer** fetches a page in one place (`PageFetching`) with one rule: a fault is retried, an answer is not.
+- **The engine** gained per-host connection policy with a ceiling and a step-down, mirror switching, a typed failure ladder,
+  and an integrity gate before a file is named and moved into place.
+- **The engine suite** is split into two shards that run side by side: 5m18s for the gate instead of 7m54s.
+- **The copy catalogue** was rebuilt sentence by sentence: one sentence per row state, 35 reason codes that had no Arabic,
+  and templates with named placeholders so a value cannot go missing.
+- **The queue line** is composed of pieces, so a size keeps its unit and a number never splits across the line.
+- **Contrast, focus and RTL** were measured and fixed: the focus ring is the app's own red, drawn by the app because the
+  system's stayed white through two overrides; the accent halo stops at the sidebar; the checked radio is no longer blue.
+
+### Fixed
+
+- A reason template read through the plain indexer printed its placeholder («{countdown}») on the screen, and in a window
+  that followed the person to Settings. It is built through `Text.Reason` with its value, said in place above the list, and a
+  gate now fails the build on any reason template read through the indexer.
+- A refused row's sentence never reached the window; the refusal is now taken while the window is still shut and the row says
+  it.
+- The selection border narrowed the row by four pixels and moved its text.
+- The poster never drew, because the artwork was not copied with the app.
+- The countdown was said twice.
+- The settings column was never sized, because every comparison with NaN is false.
+- The row's rate and countdown were lost at 1024; the drop order is the standard's, and it is tested.
+- The quality dialog opened on the wrong item; it now obeys the saved default, and says when the default is not offered.
+- A cancelled row printed a dash where the size goes.
+- A row blocked on its folder was refused; it is now moved.
+- The disk-space sentence says the folder and the numbers, and is shorter.
+- The empty screen's mark, its press and the caret in the search field were each wrong once, and each has a still now.
+
+### Removed
+
+- The hidden WebView2 challenge solver. A check that asks for a person is not answered by a browser nobody can see
+  (`docs/cloudflare-session.md` records what was proven and what was not).
+- The poster-cache row from Settings (the cache itself stays, at a 60 MB cap). Its four sentences are still in the
+  catalogue and are listed as dead in `docs/DEAD-CODE.md`.
+- Dead members, twelve doc comments that documented nothing, the package's symbols, and the store assets nothing used.
+- The retired type scale, from `STYLE.md`.
+
+### Docs
+
+`docs/ARCHITECTURE.md`, `docs/DECISIONS.md`, `docs/DEAD-CODE.md` and this file; `docs/UX-STANDARD.md` (22 sections, the
+rules every screen is measured against), `docs/UX-AUDIT-2026-12-16.md` (the scored audit), `docs/SETTINGS.md`,
+`docs/search-and-settings-spec.md`, `docs/COST.md`, `docs/INSTALLER.md`, `docs/cloudflare-session.md`,
+`docs/after-tonight.md`, and a README in every module.
+
+### Known gaps
+
+Not defects found after the fact: things that were specified and are not built, or built and not reachable, are listed with
+their locations in `docs/DEAD-CODE.md`.
+
+## [0.2.0] - 2026-12-12
+
+The baseline this changelog counts from: the download engine and its queue, the site reader and the quality gateway chain,
+the downloads screen with rows and the quality dialog, the settings page, the reason catalogue in both languages, the
+accessibility pass (names on every control, a real progress bar, insets), saved settings, the English render, and the first
+gates.
+
+## Every change, by commit (from 2026-12-21)
+
+The rule from main: no change without a line in the same commit. The subjects below are the commits themselves, so the
+list can always be checked against `git log`. This section starts on 2026-12-21; earlier work is described above.
 
 - `4ecb476` readback: the passing check is written down with the chunks and bytes it covered - a thing is closed by evidence, not by the absence of a complaint (main, 2026-12-21)
 - `08341c7` walk: the two paths the sweep only looked at - «المزيد» at the foot of a row, and a category pressed inside الأقسام
@@ -54,3 +158,5 @@ The subjects below are the commits themselves, so the list can always be checked
 - The walk covers what the film never did: seven sidebar items, a section inside الأقسام, a row's «المزيد», the way back from a film and a series page, three malformed searches, and three pasted links (walk agent patch, applied with main's decision on the timeouts)
 - The walk gets 300 s instead of 180, and a second launch reads the queue the first one left behind at 120 s
 - The external-link step presses Enter for the staged row too: the button's automation Invoke does nothing on the runner, and the app itself staged the file correctly (screens38)
+- Favourites, the recently-opened store with a cap of ten, the row facts (held/held reason/bar tone/open/completion) and `QueueHeld` land in Core, with 27 parity tests (gaps agent patch, merged by hand where the catalogue moved)
+- The documentation the delivery requires: ARCHITECTURE, DECISIONS, DEAD-CODE, a README per module and the root README (docs agent patch, merged with this branch's changelog)
