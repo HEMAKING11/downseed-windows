@@ -160,3 +160,7 @@ list can always be checked against `git log`. This section starts on 2026-12-21;
 - The external-link step presses Enter for the staged row too: the button's automation Invoke does nothing on the runner, and the app itself staged the file correctly (screens38)
 - Favourites, the recently-opened store with a cap of ten, the row facts (held/held reason/bar tone/open/completion) and `QueueHeld` land in Core, with 27 parity tests (gaps agent patch, merged by hand where the catalogue moved)
 - The documentation the delivery requires: ARCHITECTURE, DECISIONS, DEAD-CODE, a README per module and the root README (docs agent patch, merged with this branch's changelog)
+- Every async void handler is wrapped: a press that throws is logged, the press state is put back, and the person gets one sentence instead of a closed window; the folder picker refuses a second press (crash agent P1, 2026-12-21)
+- The walk presses the folder button twice and narrows the window to 900 while a transfer runs
+- The site chain: the /download/ page retries 429 and 5xx instead of reading the error body as the page, and a non-200 after the retries is Refused with the number; the file_gone sentences name the removed file (site agent patch)
+- 33 dead catalogue keys removed from both tables; the parity gate is what proves both

@@ -232,6 +232,20 @@ public sealed partial class ShellView
                     await Task.Delay(1000);
                     await Frame(rowFrame.Replace(".png", "-resumed-1s.png"));
                 }
+                // The window at its narrowest while a transfer is running: the crash agent's second repro. A row that
+                // throws on a resize takes the window with it, and this is the state it would throw in.
+                try
+                {
+                    var wide = Root.ActualWidth;
+                    Root.Width = 900;
+                    await Task.Delay(1500);
+                    Note(label + ": narrow width=" + Math.Round(Root.ActualWidth) + " from=" + Math.Round(wide)
+                        + " rows=" + _rows.Count + " state=" + (ThisRow()?.Row.State.ToString() ?? "gone"));
+                    await Frame(rowFrame.Replace(".png", "-narrow.png"));
+                    Root.Width = double.NaN;
+                    await Task.Delay(600);
+                }
+                catch (Exception ex) { Note(label + ": narrow threw " + ex.GetType().Name); }
                 var finished = await WaitFor(() => ThisRow()?.Row.State == DownloadState.Done, finishCapSeconds);
                 var row = ThisRow();
                 Note(label + ": finished=" + (finished ? "yes" : "no") + " bytes=" + (row?.Row.BytesDone ?? 0)
@@ -540,6 +554,21 @@ public sealed partial class ShellView
                 await Frame("sw-12-external.png");
             }
             catch (Exception ex) { Note("external: threw " + ex.GetType().Name + " " + ex.Message); }
+
+            // 8. Two presses on the folder button in one breath: the press that closed the app. It runs last because the
+            //    picker it opens is a shell dialog nothing in this walk can dismiss, and every frame after it would be a
+            //    picture of that dialog. The guard under test is the one that must answer the second press.
+            try
+            {
+                ShowPage("settings");
+                await Task.Delay(1000);
+                var first = Invoke(FolderButton);
+                var second = Invoke(FolderButton);
+                await Task.Delay(2000);
+                Note("folder: press1=" + (first ? "sent" : "not sent") + " press2=" + (second ? "sent" : "not sent")
+                    + " page=" + _currentPage + " alive=yes");
+            }
+            catch (Exception ex) { Note("folder: double press threw " + ex.GetType().Name); }
 
             Note("frames=" + frames + " seconds=" + Math.Round(clock.Elapsed.TotalSeconds, 1));
         }

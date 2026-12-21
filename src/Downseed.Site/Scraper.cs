@@ -162,7 +162,35 @@ public sealed class Scraper
 
             var qualityPage = downloadPage.Url;
             _http.SetReferer(UrlUtils.BaseUrl(pageUrl) + "/");
-            var qualityResponse = await _fetch.BoundedGetAsync(qualityPage, true, ct).ConfigureAwait(false);
+            // The door is the one page in the chain that is fetched for every film, and it used to be the one page
+            // asked exactly once: a 429 ("slow down") or a 5xx ended the whole scan as a refusal, on the page most
+            // likely to be busy. A busy edge answers the same request a moment later, so it gets the same short
+            // waits the page reader gives a 5xx, and only a real answer ends the hop.
+            SiteResponse qualityResponse;
+            for (var attempt = 0; ; attempt++)
+            {
+                var wait = attempt < PageFetching.DefaultRetryDelays.Length;
+                try
+                {
+                    qualityResponse = await _fetch.BoundedGetAsync(qualityPage, true, ct).ConfigureAwait(false);
+                }
+                catch (SiteHttpException ex) when (wait && ex.Kind is SiteFailureKind.Timeout or SiteFailureKind.NoConnection)
+                {
+                    await Task.Delay(PageFetching.DefaultRetryDelays[attempt], ct).ConfigureAwait(false);
+                    continue;
+                }
+                if (wait && (qualityResponse.Status == 429 || qualityResponse.Status >= 500))
+                {
+                    await Task.Delay(PageFetching.DefaultRetryDelays[attempt], ct).ConfigureAwait(false);
+                    continue;
+                }
+                break;
+            }
+            // A status that is not 200 has no page in it. Without this line the error body was parsed as if it were
+            // the door, and a busy edge ended as "unsupported quality-page shape" - the site's markup blamed for the
+            // site being busy. Measured 2026-12-21: a door answering 429 three times reported MarkupChanged.
+            if (qualityResponse.Status != 200)
+                return ScanOutcome.Fail("server returned status " + qualityResponse.Status, KindOf(qualityResponse.Status));
             if (qualityResponse.Truncated) return ScanOutcome.Fail("the quality page did not arrive whole", SiteFailureKind.MarkupChanged);
             if (Fetcher.LooksLikeChallenge(qualityResponse)) return ScanOutcome.Fail("blocked by the site's anti-bot challenge on the quality page", SiteFailureKind.Refused, challenged: true);
 

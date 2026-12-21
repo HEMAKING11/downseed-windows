@@ -137,7 +137,12 @@ public sealed class SiteHttp : ISiteHttp, IDisposable
             AutomaticDecompression = DecompressionMethods.All,
         };
 
-    public SiteHttp(string userAgent = DefaultUserAgent)
+    /// <summary>
+    /// The wait for one page. Twelve seconds is the number, and it is a rule rather than a preference: a page that
+    /// arrives inside it is a page, and one that does not is the site not answering. It is a parameter only so a test
+    /// can prove both sides of that line at a scale a suite can afford - the shipped value is <see cref="TimeoutMs"/>.
+    /// </summary>
+    public SiteHttp(string userAgent = DefaultUserAgent, int? timeoutMs = null)
     {
         _userAgent = userAgent;
         _cookies = new CookieContainer();
@@ -152,7 +157,7 @@ public sealed class SiteHttp : ISiteHttp, IDisposable
             CookieContainer = _cookies,
             AutomaticDecompression = DecompressionMethods.All,
         };
-        _client = new HttpClient(handler) { Timeout = TimeSpan.FromMilliseconds(TimeoutMs) };
+        _client = new HttpClient(handler) { Timeout = TimeSpan.FromMilliseconds(timeoutMs ?? TimeoutMs) };
         _client.DefaultRequestHeaders.UserAgent.ParseAdd(_userAgent);
         _client.DefaultRequestHeaders.Accept.ParseAdd("text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8");
         _client.DefaultRequestHeaders.AcceptLanguage.ParseAdd("ar,en;q=0.8");

@@ -82,6 +82,8 @@ public sealed partial class ShellView : UserControl
     /// is not a network wait, and ending the press on it is what made the qualities disappear from the frame (run
     /// 50740768609 on the restored picker: page answered in 1.0 s, the watchdog fired at 25 s, the dialog never showed).
     /// </summary>
+    /// <summary>True while the folder picker is up: the second press of a double press must not open a second one.</summary>
+    private bool _folderPickerOpen;
     private bool _pressAnswered;
     private int _pressGen;
     private DateTimeOffset _pressStartedAt;
@@ -845,6 +847,8 @@ public sealed partial class ShellView : UserControl
 
     private async void GroupControl_Click(object sender, RoutedEventArgs e)
     {
+        try
+        {
         if (sender is not FrameworkElement element || element.DataContext is not GroupHeaderVm header) return;
         if (header.ControlAction == "open")
         {
@@ -873,6 +877,9 @@ public sealed partial class ShellView : UserControl
             ReportBulk(resumed, "bulk.resumed", "bulk.resumedSkipped");
         }
         RebuildGroups();
+        }
+        catch (Exception ex) { PressFailed("GroupControl_Click", ex); }
+
     }
 
     private void PaintRowWords()
@@ -946,6 +953,31 @@ public sealed partial class ShellView : UserControl
             if (child is ListViewItem row && row.Content is DownloadRowVm) yield return row;
             else if (child is Panel nested)
                 foreach (var inner in RealizedIn(nested)) yield return inner;
+        }
+    }
+
+    /// <summary>
+    /// A press that throws is caught here instead of ending the process. An async void handler reports its exception to
+    /// the dispatcher, and with nothing set to handle it the window closes: the folder picker threw on a second press and
+    /// took the app with it (crash agent, 2026-12-21). Every handler in this file is wrapped, and the state a press sets
+    /// is put back, so one failed press is one sentence rather than a dead window.
+    /// </summary>
+    private void PressFailed(string where, Exception ex)
+    {
+        try
+        {
+            Diag.Log("press failed: " + where + " " + ex.GetType().Name + " " + ex.Message);
+            // Half-done state is the second half of the defect: a press that threw left the scan line running and the
+            // press guard closed, so the field answered nothing until the next launch.
+            try { SetScanning(false); } catch (Exception inner) { Diag.Log("press failed: SetScanning threw " + inner.GetType().Name); }
+            try { EndScanWait(); } catch (Exception inner) { Diag.Log("press failed: EndScanWait threw " + inner.GetType().Name); }
+            try { EndResolving(); } catch (Exception inner) { Diag.Log("press failed: EndResolving threw " + inner.GetType().Name); }
+            try { _presses.End(); } catch (Exception inner) { Diag.Log("press failed: End threw " + inner.GetType().Name); }
+            _ = ShowMessageAsync(_text["press.failed"]);
+        }
+        catch (Exception again)
+        {
+            Diag.Log("press failed: the recovery threw too " + again.GetType().Name);
         }
     }
 
@@ -1232,6 +1264,8 @@ public sealed partial class ShellView : UserControl
     /// </summary>
     private async void EmptyPress_Click(object sender, RoutedEventArgs e)
     {
+        try
+        {
         LinkBox.Focus(FocusState.Programmatic);
         PutCaretAtEndOfLinkBox();
         try
@@ -1247,6 +1281,8 @@ public sealed partial class ShellView : UserControl
             Diag.Log("empty press: a one-line address went into the field, and nothing started");
         }
         catch (Exception ex) { Diag.Log("empty press: the clipboard was not readable " + ex.GetType().Name); }
+        }
+        catch (Exception ex) { PressFailed("EmptyPress_Click", ex); }
     }
 
     /// <summary>
@@ -2306,6 +2342,8 @@ public sealed partial class ShellView : UserControl
 
     private async void OpenCompleted(CompletedRowVm row)
     {
+        try
+        {
         // The disk is asked first. This screen builds its rows from the engine's record of finished files, so a file the
         // person deleted outside the app was still listed and pressing it did nothing at all - the quietest kind of
         // failure. The sentence is the one the queue's rows already carry for this.
@@ -2324,6 +2362,9 @@ public sealed partial class ShellView : UserControl
             Diag.Log("files: open failed " + ex.GetType().Name);
             await ShowMessageAsync(_text["reason.file_gone"]);
         }
+        }
+        catch (Exception ex) { PressFailed("OpenCompleted", ex); }
+
     }
 
     /// <summary>
@@ -2522,6 +2563,8 @@ public sealed partial class ShellView : UserControl
 
     private async void ScanButton_Click(object sender, RoutedEventArgs e)
     {
+        try
+        {
         // The note under the folder line belongs to the press that wrote it. It used to stay on screen for the rest of
         // the session, so a "not enough space" sentence sat under a folder line after a download that went through
         // fine, and the screen was saying two things at once.
@@ -2766,6 +2809,9 @@ public sealed partial class ShellView : UserControl
             SetScanning(false);
             EndPress(url);
         }
+        }
+        catch (Exception ex) { PressFailed("ScanButton_Click", ex); }
+
     }
 
     /// <summary>True while the field still holds the address this press read.</summary>
@@ -4750,8 +4796,13 @@ public sealed partial class ShellView : UserControl
 
     private async void PasteAccelerator_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
+        try
+        {
         args.Handled = true;
         await PasteAndScanAsync();
+        }
+        catch (Exception ex) { PressFailed("PasteAccelerator_Invoked", ex); }
+
     }
 
     private async Task PasteAndScanAsync()
@@ -4782,6 +4833,8 @@ public sealed partial class ShellView : UserControl
     {
         try
         {
+        try
+        {
             string? text = null;
             if (e.DataView.Contains(StandardDataFormats.WebLink))
             {
@@ -4799,6 +4852,9 @@ public sealed partial class ShellView : UserControl
         {
             Diag.Log("fast: drop failed " + ex.GetType().Name);
         }
+        }
+        catch (Exception ex) { PressFailed("LinkBar_Drop", ex); }
+
     }
 
     /// <summary>
@@ -4955,11 +5011,16 @@ public sealed partial class ShellView : UserControl
 
     private async void QualityBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        try
+        {
         if (_fillingQualities) return;
         if (_pendingScan is not { } result) return;
         if (QualityBox.SelectedIndex < 0 || QualityBox.SelectedIndex >= result.Links.Count) return;
         var link = result.Links[QualityBox.SelectedIndex];
         await StartQualityAsync(result, link);
+        }
+        catch (Exception ex) { PressFailed("QualityBox_SelectionChanged", ex); }
+
     }
 
     /// <summary>The line is only in the way when there is a list and nothing is being typed into it.</summary>
@@ -5583,6 +5644,10 @@ public sealed partial class ShellView : UserControl
 
     private async void OpenFile(DownloadRowVm vm)
     {
+
+        try
+
+        {
         var path = vm.Row.FinalPath;
         if (path.Length == 0 || !File.Exists(path))
         {
@@ -5601,6 +5666,12 @@ public sealed partial class ShellView : UserControl
             Diag.Log("row: open failed " + ex.GetType().Name);
             await ShowMessageAsync(_text["reason.file_gone"]);
         }
+
+        }
+
+        catch (Exception ex) { PressFailed("OpenFile", ex); }
+
+
     }
 
     /// <summary>The second press on a finished row: its folder. Same path the menu uses, so the two cannot drift.</summary>
@@ -5612,20 +5683,35 @@ public sealed partial class ShellView : UserControl
 
     private async void PrimaryAction_Click(object sender, RoutedEventArgs e)
     {
+        try
+        {
         if (sender is not Button button || button.DataContext is not DownloadRowVm vm) return;
         await RunActionAsync(vm, button.Tag as string ?? vm.PrimaryAction);
+        }
+        catch (Exception ex) { PressFailed("PrimaryAction_Click", ex); }
+
     }
 
     private async void MenuAction_Click(object sender, RoutedEventArgs e)
     {
+        try
+        {
         if (sender is not MenuFlyoutItem item || item.DataContext is not DownloadRowVm vm) return;
         await RunActionAsync(vm, item.Tag as string ?? "");
+        }
+        catch (Exception ex) { PressFailed("MenuAction_Click", ex); }
+
     }
 
     private async void RowAction_Click(object sender, RoutedEventArgs e)
     {
+        try
+        {
         if (sender is not Button button || button.DataContext is not DownloadRowVm vm) return;
         await RunActionAsync(vm, button.Tag as string ?? "");
+        }
+        catch (Exception ex) { PressFailed("RowAction_Click", ex); }
+
     }
 
     /// <summary>
@@ -5637,6 +5723,8 @@ public sealed partial class ShellView : UserControl
     /// </summary>
     private async void BringIntoViewSoon(string id)
     {
+        try
+        {
         for (var attempt = 0; attempt < 10; attempt++)
         {
             var row = _rows.FirstOrDefault(r => r.Id == id);
@@ -5649,6 +5737,8 @@ public sealed partial class ShellView : UserControl
             await Task.Delay(120);
         }
         Diag.Log("press: the row never appeared in the list");
+        }
+        catch (Exception ex) { PressFailed("BringIntoViewSoon", ex); }
     }
 
     /// <summary>
@@ -6132,23 +6222,35 @@ public sealed partial class ShellView : UserControl
 
     private async void BulkPauseAll_Click(object sender, RoutedEventArgs e)
     {
+        try
+        {
         // A row whose server cannot resume is left running, and the line names it: a pause that silently threw a
         // transfer's progress away is worse than one that left the row alone and said so.
         var result = await _engine.PauseAllAsync();
         Diag.Log("bulk: pause affected=" + result.Affected + " skipped=" + result.Skipped);
         ReportBulk(result, "bulk.paused", "bulk.pausedSkipped");
+        }
+        catch (Exception ex) { PressFailed("BulkPauseAll_Click", ex); }
+
     }
 
     private async void BulkResumeAll_Click(object sender, RoutedEventArgs e)
     {
+        try
+        {
         // A row parked on a clock keeps its place and is not dragged forward: it is already on its way back.
         var result = await _engine.ResumeAllAsync();
         Diag.Log("bulk: resume affected=" + result.Affected + " skipped=" + result.Skipped);
         ReportBulk(result, "bulk.resumed", "bulk.resumedSkipped");
+        }
+        catch (Exception ex) { PressFailed("BulkResumeAll_Click", ex); }
+
     }
 
     private async void BulkClearFinished_Click(object sender, RoutedEventArgs e)
     {
+        try
+        {
         // Nothing is deleted, and the line says how many part files stayed, because those bytes are the only thing
         // a retry can use and a person who clears the list should not have to guess what it cost.
         var result = await _engine.ClearFinishedAsync();
@@ -6162,14 +6264,22 @@ public sealed partial class ShellView : UserControl
         // The way back, offered while the sentence that says what happened is still on the screen. A clear never
         // touches a file, so this is the action that gets forgiveness instead of a question.
         ShowUndoClear(result.Affected > 0);
+        }
+        catch (Exception ex) { PressFailed("BulkClearFinished_Click", ex); }
+
     }
 
     private async void UndoClearButton_Click(object sender, RoutedEventArgs e)
     {
+        try
+        {
         var result = await _engine.UndoClearFinishedAsync();
         Diag.Log("bulk: undo-clear affected=" + result.Affected);
         SayLine(result.Affected > 0 ? string.Format(_text["bulk.undone"], result.Affected) : _text["bulk.nothing"]);
         ShowUndoClear(false);
+        }
+        catch (Exception ex) { PressFailed("UndoClearButton_Click", ex); }
+
     }
 
     /// <summary>
@@ -6341,12 +6451,24 @@ public sealed partial class ShellView : UserControl
 
     private async void FolderButton_Click(object sender, RoutedEventArgs e)
     {
+        // A second press while the picker is up opened a second picker and threw; a press before the window existed threw
+        // on its handle. Both end the same way - the app closed on a press whose only job is choosing a folder - so the
+        // guard is here, before anything is created (crash agent, 2026-12-21).
+        if (_folderPickerOpen) { Diag.Log("folder picker: a press arrived while one is open; ignored"); return; }
+        if (Host is null) { Diag.Log("folder picker: no window to own it; ignored"); return; }
+        _folderPickerOpen = true;
+        try
+        {
         var picker = new FolderPicker();
         picker.FileTypeFilter.Add("*");
         WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(Host));
         var folder = await picker.PickSingleFolderAsync();
         if (folder is null) return;
         ApplyPickedFolder(folder.Path);
+        }
+        catch (Exception ex) { PressFailed("FolderButton_Click", ex); }
+        finally { _folderPickerOpen = false; }
+
     }
 
     /// <summary>One place a chosen folder becomes the folder, whether a person picked it or a test drove the dialog.</summary>
@@ -6695,9 +6817,14 @@ public sealed partial class ShellView : UserControl
 
     private async void NotificationsOpenSettings_Click(object sender, RoutedEventArgs e)
     {
+        try
+        {
         // The system's own notifications page, where the switch that actually refuses them lives.
         try { await Windows.System.Launcher.LaunchUriAsync(new Uri("ms-settings:notifications")); }
         catch (Exception ex) { Diag.Log("notify: open settings failed " + ex.GetType().Name); }
+        }
+        catch (Exception ex) { PressFailed("NotificationsOpenSettings_Click", ex); }
+
     }
 
     private void SpeedCap_Changed(object sender, SelectionChangedEventArgs e)

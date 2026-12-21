@@ -23,16 +23,35 @@ public sealed partial class ShellView
 {
     private async void RowDeleteAccelerator_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
+        try
+        {
         args.Handled = await HandleShortcut("row-delete");
+        }
+        catch (Exception ex) { ShortcutFailed("RowDeleteAccelerator_Invoked", ex); }
     }
 
     private async void BrowseBackAccelerator_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
+        try
+        {
         args.Handled = await HandleShortcut("browse-back");
+        }
+        catch (Exception ex) { ShortcutFailed("BrowseBackAccelerator_Invoked", ex); }
+
     }
 
     /// <summary>
-    /// One place a shortcut becomes an action. False means "not mine": the caller leaves the key to whatever has the
+    /// A shortcut that throws is caught here: an async void accelerator reports its exception to the dispatcher, and an
+    /// unhandled one closes the window (crash agent, 2026-12-21).
+    /// </summary>
+    private static void ShortcutFailed(string where, Exception ex)
+    {
+        try { Diag.Log("shortcut failed: " + where + " " + ex.GetType().Name + " " + ex.Message); }
+        catch { /* a log that cannot be written must not become the crash */ }
+    }
+
+    /// <summary>
+    /// One shortcut becomes an action. False means "not mine": the caller leaves the key to whatever has the
     /// focus, which is what keeps Delete and Space working inside the search field.
     /// </summary>
     internal async Task<bool> HandleShortcut(string id)
