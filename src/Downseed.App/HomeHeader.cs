@@ -109,7 +109,7 @@ internal static class HomeHeader
             Padding = new Thickness(16, 0, 16, 0),
             CornerRadius = new CornerRadius(8),
             Style = (Style)Application.Current.Resources["PrimaryButton"],
-            HorizontalAlignment = HorizontalAlignment.Left,
+            HorizontalAlignment = HorizontalAlignment.Right,
         };
         words.Children.Add(press);
 

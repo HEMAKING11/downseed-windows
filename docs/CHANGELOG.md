@@ -48,3 +48,6 @@ The subjects below are the commits themselves, so the list can always be checked
 - `66479e6` site: the wrapper hop sends the page it was read from as its referer
 - `5070695` walk: press the dialog's button, not the one behind it
 - `docs` a changelog exists, seeded from the commits of 2026-12-21, and every change from here on gets its line in the same commit
+- Esc now goes back from the downloads and search pages too, and never while a dialog is up (a11y pass, 2026-12-21)
+- Deleting a row puts the keyboard on the row that took its place, or on the list (a11y pass, 2026-12-21)
+- Eight alignments pinned to the physical left in an RTL page are now on the reading start (a11y pass, 2026-12-21)

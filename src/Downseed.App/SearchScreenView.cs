@@ -129,7 +129,7 @@ public sealed class SearchScreenView : UserControl
         _again.Style = (Style)Application.Current.Resources["QuietButton"];
         _again.CornerRadius = new CornerRadius(8);
         _again.Height = 36;
-        _again.HorizontalAlignment = HorizontalAlignment.Left;
+        _again.HorizontalAlignment = HorizontalAlignment.Right;
         _again.Margin = new Thickness(0, 4, 0, 0);
         head.Children.Add(_again);
         head.Children.Add(_chips);
@@ -141,7 +141,7 @@ public sealed class SearchScreenView : UserControl
         root.Children.Add(_tabs);
 
         _more.Click += async (_, _) => await _pane.MoreAsync();
-        _more.HorizontalAlignment = HorizontalAlignment.Left;
+        _more.HorizontalAlignment = HorizontalAlignment.Right;
         _more.CornerRadius = new CornerRadius(6);
         _more.Height = 32;
 

@@ -1437,7 +1437,7 @@ public sealed partial class ShellView : UserControl
         // 1154-342-780. The same page's AboutLine is written Left in the markup and is drawn at the visual right, which is
         // the second witness. So Left is the rail side in Arabic, and Left is the rail side in English too, because there
         // the rail is on the left.
-        SettingsColumn.HorizontalAlignment = HorizontalAlignment.Left;
+        SettingsColumn.HorizontalAlignment = HorizontalAlignment.Right;
         SizeSettingsColumn(Root.ActualWidth);
         FolderButton.Content = _text["settings.folder.change"];
         AutomationProperties.SetName(NavDownloads, _text["nav.downloads"]);
@@ -2063,7 +2063,14 @@ public sealed partial class ShellView : UserControl
         Root_KeyDown_Search(e);
         if (e.Handled) return;
         if (e.Key != Windows.System.VirtualKey.Escape) return;
-        if (FilmsPage.Visibility != Visibility.Visible && CategoriesPage.Visibility != Visibility.Visible) return;
+        // Escape goes back from every page that has somewhere to go back to, not only from the two browse pages. The
+        // downloads page draws its own back press on exactly that condition (PaintDownloadsBack), and a page that offers
+        // a back press while ignoring the key that means back is a screen with two rules (accessibility pass, 2026-12-21).
+        // A dialog owns Escape while it is up: closing the picker must not also walk the page behind it back.
+        if (_dialogOpen) return;
+        var backable = _currentPage is "browse" or "categories"
+            || (_currentPage is "downloads" or "search" && _pageHistory.Count > 0);
+        if (!backable) return;
         e.Handled = true;
         GoBack();
     }
@@ -3905,7 +3912,7 @@ public sealed partial class ShellView : UserControl
         // Both change while the dialog is open, so both are announced: the loading line is the season fetch
         // and every way it can end, and the footer's press carries the running count and size. Marking an
         // element only labels it - LiveRegionChanged has to be raised - so every write goes through Say().
-        var footerButton = new Button { Content = footer, Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), BorderThickness = new Thickness(0), Padding = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Left };
+        var footerButton = new Button { Content = footer, Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), BorderThickness = new Thickness(0), Padding = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Right };
         // One region, one announcement: the line itself is marked and the event is raised on the line. The
         // press carries the same sentence as its name for anyone tabbing to it, but marking the button too
         // would speak every count twice, and the gate fails an element that is marked and never raised.
@@ -4363,7 +4370,7 @@ public sealed partial class ShellView : UserControl
         var seasonRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         if (series.Seasons.Count > 1)
         {
-            var seasons = new ComboBox { FontSize = Sizes.Card, MinWidth = 240, HorizontalAlignment = HorizontalAlignment.Left };
+            var seasons = new ComboBox { FontSize = Sizes.Card, MinWidth = 240, HorizontalAlignment = HorizontalAlignment.Right };
             AutomationProperties.SetName(seasons, _text["series.season"]);
             foreach (var season in series.Seasons) seasons.Items.Add(season.Name.Length > 0 ? season.Name : _text["series.season"] + " " + season.Number);
             var current = series.Seasons.FirstOrDefault(x => x.Selected) ?? series.Seasons[0];
@@ -6304,7 +6311,30 @@ public sealed partial class ShellView : UserControl
                 // A locked file stays; the row still leaves the list.
             }
         }
+        // Where the keyboard goes when the row it was on is gone: the row that takes its place, or the row above it when
+        // it was the last, or the list itself. A delete that drops the focus onto the window leaves a keyboard person
+        // hunting for the list again, and the row that vanished was the one they were standing on (accessibility pass,
+        // 2026-12-21). The neighbour is kept by reference, not by index: the removal shifts every index after it.
+        var at = _rows.IndexOf(vm);
+        var neighbour = at >= 0 && at + 1 < _rows.Count ? _rows[at + 1] : at > 0 ? _rows[at - 1] : null;
         await _engine.RemoveAsync(vm.Id, keepFile: true);
+        // The list is rebuilt from the engine's own event, so the focus lands after that paint rather than before it.
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => FocusAfterDelete(neighbour));
+    }
+
+    /// <summary>The row beside the one that was deleted, or the list when it was the only one.</summary>
+    private void FocusAfterDelete(DownloadRowVm? neighbour)
+    {
+        try
+        {
+            if (neighbour is not null && _rows.Contains(neighbour) && RowsList.ContainerFromItem(neighbour) is Control container)
+            {
+                container.Focus(FocusState.Programmatic);
+                return;
+            }
+            RowsList.Focus(FocusState.Programmatic);
+        }
+        catch (Exception ex) { Diag.Log("focus after delete failed " + ex.GetType().Name); }
     }
 
     // ---- settings -----------------------------------------------------------------------------------

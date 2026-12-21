@@ -228,7 +228,7 @@ public sealed class BrowseScreenView : UserControl
             {
                 // His own word for trying again, from the catalogue: this press is not a new sentence to write.
                 Content = _text["series.retry"],
-                HorizontalAlignment = HorizontalAlignment.Left,
+                HorizontalAlignment = HorizontalAlignment.Right,
                 Margin = new Thickness(0, 4, 0, 0),
                 CornerRadius = new CornerRadius(6),
                 Height = 32,

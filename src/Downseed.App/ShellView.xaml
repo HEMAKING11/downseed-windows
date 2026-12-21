@@ -438,7 +438,7 @@
                      KeyDown="SearchBox_KeyDown" AutomationProperties.Name="البحث" />
             <!-- Enter was the only way to search: a field with no press beside it reads as a filter, not as a search. -->
             <Button x:Name="SearchPress" Style="{StaticResource QuietButton}" Height="28" Padding="12,4,12,4" Margin="0,6,0,0"
-                    HorizontalAlignment="Left" Click="SearchPress_Click" />
+                    HorizontalAlignment="Right" Click="SearchPress_Click" />
           </StackPanel>
 
           <StackPanel Grid.Row="1" Spacing="2">
@@ -905,7 +905,7 @@
             <!-- A maximum that starts at the leading edge, not a fixed width and not a centred column: the column
                  grows with the window up to 720 and stays against the rail. Left in WinUI is flow-relative, so this
                  is the leading edge in Arabic and in English. -->
-            <StackPanel x:Name="SettingsColumn" Spacing="16" HorizontalAlignment="Left">
+            <StackPanel x:Name="SettingsColumn" Spacing="16" HorizontalAlignment="Right">
 
               <Border Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="8">
                 <Grid>
