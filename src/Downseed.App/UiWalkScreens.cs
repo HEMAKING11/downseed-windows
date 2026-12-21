@@ -427,6 +427,49 @@ public sealed partial class ShellView
                 catch (Exception ex) { Note("page " + page + ": threw " + ex.GetType().Name + " " + ex.Message); }
             }
 
+            // 6c. Two presses the sweep only looked at: «المزيد» at the foot of a feed row, and a category inside
+            //     «الأقسام». Both are on main's list of paths and neither had a run.
+            try
+            {
+                ShowBrowse("home");
+                var (morePane, moreView) = ScreenFor("home");
+                await WaitFor(() => morePane.Rows.Count > 0, 60);
+                var firstRow = morePane.Rows.FirstOrDefault();
+                if (firstRow is not null)
+                {
+                    var rowsBefore = morePane.Rows.Count;
+                    var cardsBefore = morePane.Rows.Sum(r => r.Count);
+                    var more = FindByAutomationName(moreView, firstRow.Title + " · " + _text["browse.more"]);
+                    var moreSent = Invoke(more);
+                    var grew = await WaitFor(() => morePane.Rows.Count != rowsBefore
+                        || morePane.Rows.Sum(r => r.Count) != cardsBefore, 60);
+                    await Task.Delay(1200);
+                    Note("more: row=\"" + firstRow.Title + "\" found=" + (more is null ? "no" : "yes")
+                        + " sent=" + (moreSent ? "yes" : "no") + " grew=" + (grew ? "yes" : "no")
+                        + " rows=" + morePane.Rows.Count + " cards=" + morePane.Rows.Sum(r => r.Count));
+                    await Frame("sw-14-more.png");
+                }
+            }
+            catch (Exception ex) { Note("more: threw " + ex.GetType().Name + " " + ex.Message); }
+
+            try
+            {
+                ShowPage("categories");
+                await Task.Delay(1500);
+                var tile = WalkTree(CategoriesPage).OfType<Button>()
+                    .FirstOrDefault(b => !string.IsNullOrWhiteSpace(AutomationProperties.GetName(b)));
+                var label = tile is null ? "" : AutomationProperties.GetName(tile);
+                var tileSent = Invoke(tile);
+                var opened = await WaitFor(() => _currentPage == "browse", 45);
+                await Task.Delay(1500);
+                var (catPane, _) = ScreenFor(_dest);
+                Note("category: pressed=\"" + label + "\" sent=" + (tileSent ? "yes" : "no")
+                    + " opened=" + (opened ? "yes" : "no") + " dest=" + _dest + " rows=" + catPane.Rows.Count
+                    + " cards=" + catPane.Rows.Sum(r => r.Count) + " title=\"" + catPane.Title + "\"");
+                await Frame("sw-15-category.png");
+            }
+            catch (Exception ex) { Note("category: threw " + ex.GetType().Name + " " + ex.Message); }
+
             // 6b. The failed row's bar, on a still: the states are seeded the way the design stills seed them, because a
             //     real failure cannot be asked for on a schedule - and a seeded row proves the drawing, never the path.
             try
