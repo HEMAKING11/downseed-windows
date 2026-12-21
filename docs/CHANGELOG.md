@@ -167,3 +167,4 @@ list can always be checked against `git log`. This section starts on 2026-12-21;
 - The two summary keys DownloadCount's words come from are back in the catalogue and the method reads them, so the words live in one place; the file_gone sentences stay at the copy limit's twelve words and the site agent's longer sentence waits for main's decision
 - The dead code from the review is gone: `ShowPausedBars` and `CompletedRowVm.FolderActionName` removed, the engine no longer references Copy, the challenge seam is written down as intended in D-11, and `tools/shard-check.py` fails a test class that no shard runs (four probe classes were in none)
 - `file_gone_all` names the case where every quality is gone, and only when there is no other quality to offer (main's decision, 2026-12-21)
+- `LoopbackMany`, the loopback HTTP server, and its only caller `PerfMockAsync` compile only in the shots harness: a listener does not ship in a build a person installs (dead-code item 4)

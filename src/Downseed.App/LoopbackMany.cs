@@ -1,3 +1,4 @@
+#if DOWNSEED_SHOTS
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -120,3 +121,4 @@ internal sealed class LoopbackMany : IDisposable
         try { _listener.Stop(); } catch { /* already stopped */ }
     }
 }
+#endif

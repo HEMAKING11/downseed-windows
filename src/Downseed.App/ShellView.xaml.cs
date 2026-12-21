@@ -480,6 +480,9 @@ public sealed partial class ShellView : UserControl
             return;
         }
 
+#if DOWNSEED_SHOTS
+        // The perf mock is a measurement harness: it starts a loopback HTTP server, which has no business in a build a
+        // person installs (dead-code item 4, 2026-12-21).
         if (App.ShotPath == "perf" && App.ShotsDir is { Length: > 0 } perfOutDir)
         {
             try
@@ -493,6 +496,7 @@ public sealed partial class ShellView : UserControl
             }
             return;
         }
+#endif
 
         if (App.ShotPath == "retry-tone" && App.ShotsDir is { Length: > 0 } toneDir)
         {
@@ -7107,6 +7111,7 @@ public sealed partial class ShellView : UserControl
     /// site, no network, nothing but this machine's own disk and the engine's queue. The numbers are the measurement;
     /// the only assertion is that all fifty finish, because a time is this runner's and not a promise.
     /// </summary>
+#if DOWNSEED_SHOTS
     private async Task PerfMockAsync(string dir)
     {
         Directory.CreateDirectory(dir);
@@ -7153,6 +7158,8 @@ public sealed partial class ShellView : UserControl
         await _engine.ShutdownAsync();
         Application.Current.Exit();
     }
+
+#endif
 
     private async Task AnnounceMockAsync(string dir)
     {
