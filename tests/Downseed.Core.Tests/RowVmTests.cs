@@ -277,7 +277,6 @@ public class RowTitleTests
         var vm = new DownloadRowVm(Episodic("مسلسل الهيبة S04E01", "S04E01", DownloadState.Paused), new Text(UiLanguage.Arabic));
         // The bars beside the title are gone: the resume arrow on the action button is the one mark a stopped row
         // carries, and a second one beside the title read as a row still holding something.
-        Assert.False(vm.ShowPausedBars);
         Assert.Equal("", vm.StateGlyph);
     }
 }
@@ -928,7 +927,6 @@ public class ManualGateRowWordsTests
         Assert.Contains(vm.MenuActions(), e => e.Action == "delete" && e.Enabled);
         Assert.Equal("https://gate.example/landing/7", vm.Row.ManualUrl);
         // No pause bars: nothing was stopped and nothing can be resumed, and the bars say otherwise beside the title.
-        Assert.False(vm.ShowPausedBars);
     }
 
     [Fact]

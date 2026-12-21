@@ -654,6 +654,7 @@ public sealed partial class Text
         "reason.empty_file" => "وصل ملف فاضي، فمفيش حاجة تتحمّل",
         "reason.file_gone" => "الملف اللي نزل مش موجود على الجهاز.",
         "reason.file_gone_404" => "الملف مش موجود بالجودة دي، حتى بعد رابط جديد. اختار جودة تانية.",
+        "reason.file_gone_all" => "الملف مش موجود بأي جودة على الموقع.",
         "reason.file_gone_410" => "الملف اتشال بالجودة دي، حتى بعد رابط جديد. اختار جودة تانية.",
         "reason.range_lost" => "الموقع مش بيكمّل. اللي نزل محفوظ، والبدء من الأول بينزّل الكل تاني.",
         "reason.file_changed" => "الملف اتغير على الموقع، فبدأنا من الأول.",
@@ -1299,6 +1300,7 @@ public sealed partial class Text
         "reason.empty_file" => "The site sent an empty file.",
         "reason.file_gone" => "This download's file is no longer on disk.",
         "reason.file_gone_404" => "The file is not on the server even after the link was refreshed. Try another quality.",
+        "reason.file_gone_all" => "The file is not on the site at any quality.",
         "reason.file_gone_410" => "The file was removed (410). Try another quality.",
         "reason.range_lost" => "The server cannot resume this file; the bytes are kept.",
         "reason.file_changed" => "The file changed on the server, so the download started again from the beginning.",
@@ -1387,8 +1389,9 @@ public static class Fmt
     // left to right (QueuePiece.Pinned, and the row cells that already read correctly), never by a mark.
 
     /// <summary>
-    /// A wait, said the way Arabic says a number of seconds. Mirrors the engine's own <c>Arabic.Seconds</c> - the two
-    /// cannot call each other, so a test holds them together - and it carries the «بعد» that the zero case cannot.
+    /// A wait, said the way Arabic says a number of seconds. Mirrors the engine's own <c>Arabic.Seconds</c>. The engine
+    /// does not reference this assembly (that edge was removed on 2026-12-21 because nothing on it was used), so the two
+    /// still cannot call each other, and a test holds them together. It carries the «بعد» that the zero case cannot.
     /// </summary>
     public static string Countdown(string value, bool arabic)
     {

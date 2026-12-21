@@ -168,6 +168,7 @@ public static class Arabic
         ["retarget_folder_unusable"] = "مش بنقدر ننشئ المجلد {folder} أو نكتب فيه. التحميل زي ما هو.",
         ["retarget_not_saved"] = "مقدرناش نحفظ قائمة التحميلات على القرص، فالمجلد ما اتغيرش؛ التحميل زي ما هو",
         ["file_gone_404"] = "الملف مش موجود بالجودة دي، حتى بعد رابط جديد. اختار جودة تانية.",
+        ["file_gone_all"] = "الملف مش موجود بأي جودة على الموقع.",
         ["file_gone_410"] = "الملف اتشال بالجودة دي، حتى بعد رابط جديد. اختار جودة تانية.",
         ["no_bytes"] = "الرابط مش شغال: محاولات ومفيش بايت نزل. جرّب تاني أو الصق رابط تاني.",
         // Main's words, 2026-12-21: the press, the row and the mirror walk share one twenty-five second budget that

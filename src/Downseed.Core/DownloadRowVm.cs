@@ -258,7 +258,7 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     /// row's own map, and a code whose values have not arrived falls back whole to the engine's sentence rather than
     /// printing a hole.
     /// </summary>
-    public string ReasonText => _row.ReasonArabic.Length > 0
+    public string ReasonText => AllQualitiesGone ? _text["reason.file_gone_all"] : _row.ReasonArabic.Length > 0
         ? _text.Reason(_row.ReasonCode, _row.NoteValues, _row.ReasonArabic)
         : (_shellNoteKey.Length > 0 ? _text[_shellNoteKey] : "");
 
@@ -711,6 +711,13 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         && _row.ReasonCode is "file_gone_404" or "file_gone_410";
 
     /// <summary>
+    /// Every quality failed. The engine's file-gone code on a row that has no page to offer another quality from is the
+    /// same fact the per-quality sentence describes, minus the way out it names: telling a person to pick another quality
+    /// when there is none is a sentence with a door that is not there (main, 2026-12-21).
+    /// </summary>
+    public bool AllQualitiesGone => _row.ReasonCode is "file_gone_404" or "file_gone_410" && !CanPickAnotherQuality;
+
+    /// <summary>
     /// The pause is drawn as two bars rather than taken from the icon font: the codepoint that should be a
     /// filled pause draws as two thin outlined capsules on the runner, which reads as «00» at the end of a row.
     /// A shape looks the same at any DPI and in any font.
@@ -824,13 +831,6 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
 
     public bool HasStateGlyph => StateGlyph.Length > 0;
 
-    /// <summary>
-    /// Paused is two solid bars drawn in the row, not the icon font's thin ones. Not for a row waiting on a person:
-    /// nothing was stopped and nothing can be resumed, and two pause bars beside the title say otherwise. The action
-    /// button says it once now - a resume glyph on a stopped row - and a second pause mark beside the title read as a
-    /// row that was still holding something. Kept as a member because the row's code sets its visibility from it.
-    /// </summary>
-    public bool ShowPausedBars => false;
 
     /// <summary>error | muted | normal. Only a failure gets a colour; the rest are quiet.</summary>
     public string StateGlyphTone => _row.State switch
@@ -997,7 +997,7 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         nameof(ShowPause), nameof(ShowResume), nameof(ShowRetry), nameof(ShowCancel), nameof(ShowOpenFolder),
         nameof(ShowProgressBar), nameof(BarStopped), nameof(BarFailed), nameof(ShowEmptyTrack), nameof(ShowRowLine), nameof(HasReasonRegion), nameof(ShowSize), nameof(BarFraction), nameof(SecondaryAction), nameof(HasSecondaryAction), nameof(SecondaryActionName), nameof(SecondaryGlyph), nameof(IsActive), nameof(AttemptText), nameof(HasAttempt), nameof(ReasonText), nameof(HasReason),
         nameof(ReasonTone), nameof(PosterUrl), nameof(HasPoster), nameof(PosterLetter), nameof(EpisodeLabel), nameof(HasEpisodeLabel), nameof(Folder),
-        nameof(PrimaryAction), nameof(HasPrimaryAction), nameof(CanPickAnotherQuality), nameof(IsPauseAction), nameof(IsRetryAction), nameof(IsPauseOrRetryAction), nameof(PrimaryPressWidth), nameof(PrimaryGlyphTone), nameof(PrimaryGlyph), nameof(StateGlyph), nameof(HasStateGlyph), nameof(ShowPausedBars), nameof(StateGlyphTone), nameof(PercentOrEmpty), nameof(HasPercent), nameof(PrimaryActionName), nameof(ProgressAutomationName), nameof(ShowVerifyingBar), nameof(ShowWaitingBar), nameof(VerifyingText), nameof(FileGone), nameof(HasVerifyingText), nameof(DoneClock), nameof(HasDoneClock), nameof(MetaLine), nameof(RowAccessibleName), nameof(ServerMark), nameof(HasServerMark), nameof(RetryText), nameof(HasRetryCountdown), nameof(RetrySecondsLeft), nameof(ConnectionsText), nameof(HasConnections), nameof(ConnectionsTip),
+        nameof(PrimaryAction), nameof(HasPrimaryAction), nameof(CanPickAnotherQuality), nameof(IsPauseAction), nameof(IsRetryAction), nameof(IsPauseOrRetryAction), nameof(PrimaryPressWidth), nameof(PrimaryGlyphTone), nameof(PrimaryGlyph), nameof(StateGlyph), nameof(HasStateGlyph), nameof(StateGlyphTone), nameof(PercentOrEmpty), nameof(HasPercent), nameof(PrimaryActionName), nameof(ProgressAutomationName), nameof(ShowVerifyingBar), nameof(ShowWaitingBar), nameof(VerifyingText), nameof(FileGone), nameof(HasVerifyingText), nameof(DoneClock), nameof(HasDoneClock), nameof(MetaLine), nameof(RowAccessibleName), nameof(ServerMark), nameof(HasServerMark), nameof(RetryText), nameof(HasRetryCountdown), nameof(RetrySecondsLeft), nameof(ConnectionsText), nameof(HasConnections), nameof(ConnectionsTip),
         // The row's sentence had the same fault as its count: computed from the same snapshot, never raised with it, so
         // a frame showed 37% and 82.6 MB/s above «مستني دوره في القائمة» - the sentence from the moment the row was
         // made. One update, one paint: everything the row draws is raised together or it disagrees with itself.

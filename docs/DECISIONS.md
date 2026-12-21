@@ -88,7 +88,10 @@ network, so nothing was built on its silence. On 17 Dec the hidden WebView2 solv
 person is not answered by a browser nobody can see.
 Rejected: a fake solver; a visible browser; a diagnostic build in the user's hands; replaying a cookie we cannot read.
 Where: `Site/ChallengeSession.cs` (the extension point and the rules it keeps), `Site/PageFetch.cs`. **The interface has no
-production implementation today** (see `docs/DEAD-CODE.md` section 2).
+production implementation today** (see `docs/DEAD-CODE.md` section 2), **and it stays on purpose**: the branch it guards is
+the one place a future solver plugs in, and deleting it would mean writing the same three pieces again the day the site
+starts challenging the user's own network (main's decision, 2026-12-21). It is a seam with a written reason, not a
+half-built feature.
 Reopens if: the site answers a plain client on the person's own network, proven by a probe on that network.
 
 **D-12 A test that no job runs is not a test, and the build fails on one.**

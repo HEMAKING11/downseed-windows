@@ -25,3 +25,4 @@ echo "== engine-test-list"; python3 tools/engine-test-list-check.py
 echo "== core tests";       "$HOME/dotnet/dotnet" test tests/Downseed.Core.Tests --nologo
 echo "== site tests";       "$HOME/dotnet/dotnet" test tests/Downseed.Site.Tests --nologo
 echo "gates: all green"
+python3 tools/shard-check.py

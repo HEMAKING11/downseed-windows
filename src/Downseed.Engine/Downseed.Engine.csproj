@@ -9,8 +9,4 @@
     <AssemblyName>Downseed.Engine</AssemblyName>
   </PropertyGroup>
 
-  <ItemGroup>
-    <ProjectReference Include="..\Downseed.Copy\Downseed.Copy.csproj" />
-  </ItemGroup>
-
 </Project>
