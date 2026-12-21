@@ -3071,6 +3071,7 @@ public sealed partial class ShellView : UserControl
             : throw new InvalidOperationException("the panel asks for the brush \"" + key + "\" and App.xaml does not define it");
         var clock = System.Diagnostics.Stopwatch.StartNew();
         _qualityAnswer = new TaskCompletionSource<QualityLink?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        Diag.Log("panel: step 1 card");
         var card = new StackPanel { Spacing = 12, Padding = new Thickness(20), MaxWidth = 480, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
         card.Children.Add(new TextBlock
         {
@@ -3088,6 +3089,7 @@ public sealed partial class ShellView : UserControl
         card.Children.Add(new ScrollViewer { Content = new StackPanel { Spacing = 4, Children = { } }, MaxHeight = 280 });
         foreach (var radio in radios) ((StackPanel)((ScrollViewer)card.Children[2]).Content).Children.Add(radio);
 
+        Diag.Log("panel: step 2 radios");
         var presses = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, HorizontalAlignment = HorizontalAlignment.Center };
         var download = new Button
         {
@@ -3105,6 +3107,7 @@ public sealed partial class ShellView : UserControl
         card.Children.Add(presses);
         _qualityPrimary = download;
 
+        Diag.Log("panel: step 3 presses");
         var face = new Border
         {
             Background = Look("Surface"),
@@ -3116,6 +3119,7 @@ public sealed partial class ShellView : UserControl
             VerticalAlignment = VerticalAlignment.Center,
             MaxWidth = 520,
         };
+        Diag.Log("panel: step 4 face");
         var panel = new Grid
         {
             Background = new SolidColorBrush(Microsoft.UI.Colors.Black) { Opacity = 0.45 },
@@ -3129,7 +3133,9 @@ public sealed partial class ShellView : UserControl
         Grid.SetRow(panel, 1);
         // Added last, so it draws over the page it covers: the grid's children order is the z-order, and WinUI 3 has no
         // Panel.SetZIndex (the runner caught that one; the local stub had invented it).
+        Diag.Log("panel: step 5 grid");
         Root.Children.Add(panel);
+        Diag.Log("panel: step 6 added");
         _qualityPanel = panel;
         // Nothing behind it is waiting: the line is gone and the row's clock is paused. One state, one exit.
         _dialogOpen = true;
