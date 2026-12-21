@@ -3008,10 +3008,53 @@ public sealed partial class ShellView : UserControl
         _qualityOffered = radios.Select(r => r.Content as string ?? "").ToList();
         EndScanWait();
         SetScanning(false);
-        var answer = await ShowQualityPanelAsync(result, radios, pressGen).ConfigureAwait(true);
+        QualityLink? answer;
+        try
+        {
+            answer = await ShowQualityPanelAsync(result, radios, pressGen).ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            // A panel that cannot be built must not take the press with it: the exception names itself in the log and the
+            // dialog answers instead, so the person still gets their list. The runner showed the press ending in 1.5 s
+            // with nothing drawn and nothing logged - this is how that stops being invisible.
+            Diag.Log("picker: the panel failed " + ex.GetType().Name + " " + ex.Message);
+            CloseQualityPanel(null);
+            answer = await PickQualityInDialogAsync(result, radios).ConfigureAwait(true);
+        }
         _qualityOffered = new List<string>();
         if (answer is null) return null;
         return answer;
+    }
+
+    /// <summary>The dialog the panel replaced, kept only as the fallback when the panel cannot be built.</summary>
+    private async Task<QualityLink?> PickQualityInDialogAsync(ScanResult result, List<RadioButton> radios)
+    {
+        if (_dialogOpen) return null;
+        var dialog = new ContentDialog
+        {
+            XamlRoot = Root.XamlRoot,
+            FlowDirection = Root.FlowDirection,
+            Title = _text["quality.title"],
+            Content = new StackPanel
+            {
+                Spacing = 12,
+                Children =
+                {
+                    new TextBlock { Text = result.Title, FontSize = Sizes.Card, Foreground = (Brush)Application.Current.Resources["TextSecondary"], TextWrapping = TextWrapping.Wrap },
+                    new ScrollViewer { Content = new StackPanel { Spacing = 4 }, MaxHeight = 280, VerticalScrollBarVisibility = ScrollBarVisibility.Auto },
+                },
+            },
+            PrimaryButtonText = _text["quality.download"],
+            CloseButtonText = _text["quality.cancel"],
+            DefaultButton = ContentDialogButton.Primary,
+        };
+        ((StackPanel)((ScrollViewer)((StackPanel)dialog.Content).Children[1]).Content).Children.Clear();
+        foreach (var radio in radios) ((StackPanel)((ScrollViewer)((StackPanel)dialog.Content).Children[1]).Content).Children.Add(radio);
+        StyleDialog(dialog);
+        _dialogOpen = true;
+        try { return await dialog.ShowAsync() == ContentDialogResult.Primary ? radios.FirstOrDefault(r => r.IsChecked == true)?.Tag as QualityLink : null; }
+        finally { _dialogOpen = false; RunParkedPicker(); }
     }
 
     /// <summary>
