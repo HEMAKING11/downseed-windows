@@ -90,6 +90,19 @@ public sealed partial class ShellView
             Note(label + ": the bar behind the picker reads \"" + ScanStatus.Text + "\" visible="
                 + (ScanStatus.Visibility == Visibility.Visible ? "yes" : "no") + " waiting row=" + (_pendingVm is null ? "no" : "yes"));
 
+            // A row that appeared is not the picker's answer. Run 50755746795: the film press made its waiting row at
+            // 20.2 s and the quality dialog opened at 22.4 s - the walk took the row for the answer, found no picker,
+            // and walked away from a dialog that was on the screen in its own frame (screens32/sw-05). The picker is
+            // what this step waits for; the row is only what is left behind it.
+            if (_qualityDialog is null && _openPicker is null
+                && (ScanStatus.Visibility == Visibility.Visible
+                    || AutomationProperties.GetName(ScanButton) == _text["paste.scanning"]))
+            {
+                var up = await WaitFor(() => _qualityDialog is not null || _openPicker is not null, 150);
+                Note(label + ": picker waited=" + (up ? "up" : "still not up") + " at "
+                    + Math.Round(clock.Elapsed.TotalSeconds, 1) + " s");
+            }
+
             if (_qualityDialog is not null)
             {
                 Note(label + ": picker title=\"" + _text["quality.title"] + "\" qualities=" + _qualityOffered.Count);
