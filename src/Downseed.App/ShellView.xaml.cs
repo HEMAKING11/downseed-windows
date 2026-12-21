@@ -2549,6 +2549,16 @@ public sealed partial class ShellView : UserControl
         // The counter is the paste path's too, not only the series path's: the button said «بيفحص الرابط…» and nothing
         // else, so a scan that took forty seconds looked like one that had hung. Proven by a frame, main's rule.
         BeginScanWait();
+        // The line is the press's own. BeginScanWait keeps a nesting counter for the paths that start a wait inside a
+        // wait, and one unbalanced end left it non-zero, so the next press never started its ticker and the sentence
+        // stood still at «أقل من ثانية» for the whole press (screens13 and screens14, both at twenty seconds). This
+        // starts the clock for the press unconditionally.
+        _scanSeconds = 0;
+        _scanTicker ??= new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        _scanTicker.Tick -= ScanTick;
+        _scanTicker.Tick += ScanTick;
+        _scanTicker.Start();
+        PaintScanLine();
         var pending = BeginResolving(TitleForPress(url));
         _scanCts = new CancellationTokenSource();
         // Main's decision 2026-12-20: a press answers within a fixed time, always. On the runner a film page's scan took
@@ -2975,6 +2985,10 @@ public sealed partial class ShellView : UserControl
         radios[Math.Clamp(chosen, 0, radios.Count - 1)].IsChecked = true;
 
         if (_dialogOpen) return null;
+        // This picker belongs to a press. If the budget ended that press while the list was being built, the person has
+        // already been told there is no link and this dialog would open on top of that sentence (screens13: the film's
+        // picker arrived a minute after its press had ended).
+        if (!_pressRunning) { Diag.Log("picker: the press that asked for this list is over, dropped"); return null; }
         var dialog = new ContentDialog
         {
             XamlRoot = Root.XamlRoot,
