@@ -3081,9 +3081,11 @@ public sealed partial class ShellView : UserControl
         // A key this file asks for and App.xaml does not define used to end the press with an exception nobody logged:
         // the panel never drew and the row stayed pending. The runner caught it (run 50726457534: the press ended at
         // 1.6 s with no panel). Any resource this builds with now says its own name when it is missing.
-        Brush Look(string key) => Application.Current.Resources.TryGetValue(key, out var value) && value is Brush brush
-            ? brush
-            : throw new InvalidOperationException("the panel asks for the brush \"" + key + "\" and App.xaml does not define it");
+        // The indexer, not TryGetValue: TryGetValue on a ResourceDictionary that carries theme dictionaries throws
+        // COMException "No installed components were detected" here (run 50732787282, on the UI thread, inside the first
+        // TextBlock). The indexer is what every other control in this file already uses and it works.
+        Brush Look(string key) => Application.Current.Resources[key] as Brush
+            ?? throw new InvalidOperationException("the panel asks for the brush \"" + key + "\" and App.xaml does not define it");
         var clock = System.Diagnostics.Stopwatch.StartNew();
         _qualityAnswer = new TaskCompletionSource<QualityLink?>(TaskCreationOptions.RunContinuationsAsynchronously);
         Diag.Log("panel: step 1 card");
