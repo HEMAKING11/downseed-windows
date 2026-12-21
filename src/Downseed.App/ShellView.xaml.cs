@@ -8996,6 +8996,13 @@ public sealed partial class ShellView : UserControl
     {
         Directory.CreateDirectory(dir);
         var notes = Path.Combine(dir, "film-notes.txt");
+        // What the queue already held when this window opened: the restart-with-rows path, written down before
+        // anything is seeded, because after SeedStates there is no way to tell a restored row from a made one.
+        var restored = _engine.Rows.ToList();
+        File.AppendAllText(notes, "restored rows=" + restored.Count
+            + " first=\"" + (restored.Count > 0 ? restored[0].Title : "") + "\""
+            + " states=" + string.Join(",", restored.Select(r => r.State.ToString().ToLowerInvariant()).Distinct())
+            + Environment.NewLine);
         var frame = 0;
         async Task Frame(string what)
         {
@@ -9426,6 +9433,10 @@ public sealed partial class ShellView : UserControl
         await Task.Delay(1200);
         await Shot("after the press, held");
 
+        // Everything a person does that this film never did. Each step photographs the screen and writes one line,
+        // so a defect in one of these paths shows in this run instead of being found by a person later.
+        await WalkUncoveredAsync(Shot, notes);
+
         Application.Current.Exit();
     }
 #endif
@@ -9481,6 +9492,169 @@ public sealed partial class ShellView : UserControl
             }
         }
         File.AppendAllText(Path.Combine(dir, "shots-notes.txt"), string.Join(Environment.NewLine, notes) + Environment.NewLine);
+    }
+
+    /// <summary>
+    /// The paths the film never walked: every item in the sidebar, a section inside الأقسام, a row's «المزيد», the way
+    /// back from a film page and from a series page, a search that is not a word, and the three kinds of pasted link
+    /// (a file, a page, and one that is not there).
+    ///
+    /// Every step goes through the same handler the button calls, photographs the screen, and writes one line naming
+    /// what was pressed and what the screen became. A step that throws writes the exception's name and the walk
+    /// carries on: one broken path must not hide the six after it.
+    /// </summary>
+    private async Task WalkUncoveredAsync(Func<string, Task> shot, string notes)
+    {
+        void Note(string line) => File.AppendAllText(notes, "walk " + line + Environment.NewLine);
+        string Page() => _currentPage;
+
+        // 1. Every item in the sidebar, in the order the rail draws them. Seven presses, seven frames: a nav item that
+        //    goes nowhere, or to the wrong page, is one line here.
+        var items = new (string Name, Action Press)[]
+        {
+            (_text["nav.home"], () => NavHome_Click(NavHome, new RoutedEventArgs())),
+            (_text["nav.films"], () => NavFilms_Click(NavFilms, new RoutedEventArgs())),
+            (_text["nav.series"], () => NavSeries_Click(NavSeries, new RoutedEventArgs())),
+            (_text["nav.categories"], () => NavCategories_Click(NavCategories, new RoutedEventArgs())),
+            (_text["nav.downloads"], () => NavDownloads_Click(NavDownloads, new RoutedEventArgs())),
+            (_text["nav.files"], () => NavFiles_Click(NavLibrary, new RoutedEventArgs())),
+            (_text["nav.settings"], () => NavSettings_Click(NavSettings, new RoutedEventArgs())),
+        };
+        foreach (var (name, press) in items)
+        {
+            try
+            {
+                press();
+                await Task.Delay(1300);
+                await shot("sidebar: " + name);
+                Note("sidebar=\"" + name + "\" page=" + Page());
+            }
+            catch (Exception ex) { Note("sidebar=\"" + name + "\" threw " + ex.GetType().Name); }
+        }
+
+        // 2. A section inside الأقسام. The list is built from the rows' own addresses, so the press is the same
+        //    navigation the button makes.
+        try
+        {
+            NavCategories_Click(NavCategories, new RoutedEventArgs());
+            await Task.Delay(1500);
+            await shot("الأقسام before a section press");
+            Note("categories entries=" + CategoriesList.Children.Count);
+            var section = "";
+            foreach (var dest in new[] { "home", "films", "series" })
+            {
+                if (!_browseScreens.TryGetValue(dest, out var made)) continue;
+                var row = made.Pane.Rows.FirstOrDefault(r => r.MoreUrl.Length > 0);
+                if (row is null) continue;
+                section = row.Title;
+                await OpenCategoryAsync(row.MoreUrl);
+                break;
+            }
+            await Task.Delay(2200);
+            await shot("a section pressed from الأقسام");
+            var rows = -1;
+            var cards = -1;
+            if (_browseScreens.TryGetValue(_dest, out var after) && after.Pane is not null)
+            {
+                rows = after.Pane.Rows.Count;
+                cards = after.Pane.Rows.Sum(r => r.Count);
+            }
+            Note("section=\"" + section + "\" page=" + Page() + " rows=" + rows + " cards=" + cards);
+        }
+        catch (Exception ex) { Note("section press threw " + ex.GetType().Name); }
+
+        // 3. A row's «المزيد»: the button raises the row's address, which is the call below.
+        try
+        {
+            var (filmsPane, _) = ScreenFor("films");
+            ShowBrowse("films");
+            await Task.Delay(1600);
+            var moreRow = filmsPane.Rows.FirstOrDefault(r => r.MoreUrl.Length > 0);
+            if (moreRow is null)
+            {
+                Note("more: no row carried an address to open");
+            }
+            else
+            {
+                await shot("the row before «المزيد»");
+                await OpenBrowseAsync(moreRow.MoreUrl);
+                await Task.Delay(2000);
+                await shot("after «المزيد»");
+                Note("more row=\"" + moreRow.Title + "\" rows=" + filmsPane.Rows.Count + " busy=" + filmsPane.Busy);
+            }
+        }
+        catch (Exception ex) { Note("more threw " + ex.GetType().Name); }
+
+        // 4. Back from a page, twice: the button, not a page change made on the person's behalf.
+        foreach (var dest in new[] { "films", "series" })
+        {
+            try
+            {
+                ShowBrowse(dest);
+                await Task.Delay(1800);
+                var (_, backView) = ScreenFor(dest);
+                await shot("a " + dest + " page before back");
+                backView.Back();
+                await Task.Delay(1000);
+                await shot("after back from " + dest);
+                Note("back from=" + dest + " page=" + Page());
+            }
+            catch (Exception ex) { Note("back from " + dest + " threw " + ex.GetType().Name); }
+        }
+
+        // 5. A search that is not a word: punctuation, markup, and something far longer than any title.
+        foreach (var bad in new[] { "؟؟؟", "<script>", new string('ا', 200) })
+        {
+            var label = bad.Length > 12 ? "(200 letters)" : bad;
+            try
+            {
+                SearchBox.Text = bad;
+                await RunSearchAsync(bad);
+                await Task.Delay(1800);
+                await shot("search: " + label);
+                Note("search=\"" + label + "\" page=" + Page()
+                     + " hits=" + (_search?.Results.Count ?? -1)
+                     + " phase=" + (_search?.Phase.ToString() ?? "none")
+                     + " reason=" + (_search?.ReasonCode ?? "none"));
+            }
+            catch (Exception ex) { Note("search \"" + label + "\" threw " + ex.GetType().Name); }
+        }
+
+        // 6. The three kinds of pasted link. A direct file, a page, and one that is not there: the scan line is read
+        //    at one second and at six, because a line that says "scanning" for ever is the failure this catches.
+        var links = new (string What, string Url)[]
+        {
+            ("a direct file", "https://myseed.tv/slowfile.mp4"),
+            ("a page", UrlOf("home")),
+            ("a link that is not there", "https://myseed.tv/no-such-page-404/"),
+        };
+        foreach (var (what, url) in links)
+        {
+            try
+            {
+                ShowPage("downloads");
+                await Task.Delay(400);
+                SetLink(url);
+                await Task.Delay(300);
+                ScanButton_Click(ScanButton, new RoutedEventArgs());
+                await Task.Delay(1000);
+                await shot("scanning " + what + " at one second");
+                Note("scan " + what + " +1s status=\"" + ScanStatus.Text + "\" visible=" + ScanStatus.Visibility
+                     + " cancel=" + (ScanCancel.IsEnabled ? "enabled" : "disabled"));
+                await Task.Delay(5000);
+                await shot("scanning " + what + " at six seconds");
+                Note("scan " + what + " +6s status=\"" + ScanStatus.Text + "\" visible=" + ScanStatus.Visibility
+                     + " cancel=" + (ScanCancel.IsEnabled ? "enabled" : "disabled"));
+                try { if (ScanCancel.IsEnabled) ScanCancel_Click(ScanCancel, new RoutedEventArgs()); }
+                catch (Exception ex) { Note("scan " + what + " cancel threw " + ex.GetType().Name); }
+                Native.SendEscape();
+                await Task.Delay(500);
+            }
+            catch (Exception ex) { Note("scan " + what + " threw " + ex.GetType().Name); }
+        }
+
+        // 7. And the rows this window made, still there at the end: the next launch's first line is the same count.
+        Note("rows at the end=" + _engine.Rows.Count);
     }
 #endif
 

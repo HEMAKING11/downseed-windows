@@ -51,3 +51,5 @@ The subjects below are the commits themselves, so the list can always be checked
 - Esc now goes back from the downloads and search pages too, and never while a dialog is up (a11y pass, 2026-12-21)
 - Deleting a row puts the keyboard on the row that took its place, or on the list (a11y pass, 2026-12-21)
 - Eight alignments pinned to the physical left in an RTL page are now on the reading start (a11y pass, 2026-12-21)
+- The walk covers what the film never did: seven sidebar items, a section inside الأقسام, a row's «المزيد», the way back from a film and a series page, three malformed searches, and three pasted links (walk agent patch, applied with main's decision on the timeouts)
+- The walk gets 300 s instead of 180, and a second launch reads the queue the first one left behind at 120 s

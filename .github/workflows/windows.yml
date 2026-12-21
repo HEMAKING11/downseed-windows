@@ -826,7 +826,10 @@ jobs:
             catch { Write-Host 'walk: saved-answer server still not answering, and the frames will say so' }
           } else { Write-Host 'walk: saved-answer server already answering' }
           $p = Start-Process -FilePath $exe -ArgumentList @('--film-browse', $dir, '--lang', 'ar', '--size', '1024x768', '--saved-answers', $saved) -PassThru
-          if (-not $p.WaitForExit(180000)) { $p.Kill(); Write-Host 'the walk was killed at 180s' }
+          # 300 s, not 180: the walk now also presses every sidebar item, a section inside الأقسام, a row's «المزيد»,
+          # the way back from two pages, three malformed searches and three pasted links. Killed at the old budget it
+          # would have stopped in the middle of the new steps and reported a film that ends in a still.
+          if (-not $p.WaitForExit(300000)) { $p.Kill(); Write-Host 'the walk was killed at 300s' }
           $frames = (Get-ChildItem $dir -Filter 'f*.png').Count
           Write-Host ("walk frames: {0}" -f $frames)
           $notes = Join-Path $dir 'film-notes.txt'
@@ -845,6 +848,37 @@ jobs:
           if (-not (Test-Path $mp4)) { throw 'no film was written' }
           $probe = & ffprobe -v error -count_frames -select_streams v:0 -show_entries stream=nb_read_frames,duration -of csv=p=0 $mp4 2>$null
           Write-Host ("walk film: {0} bytes, {1}" -f (Get-Item $mp4).Length, $probe)
+
+      - name: The walk again, with the queue the first walk left behind
+        # A restart with rows in the queue is a path of its own: the window opens on rows it did not make, and the
+        # question is whether they come back with their bytes and their sentences. The walk writes "restored rows="
+        # as its first line, before it seeds anything, so that number is the queue and not the film.
+        if: ${{ inputs.mode != 'perf' }}
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:GITHUB_WORKSPACE 'shots\walk2'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $exe = (Resolve-Path publish\Downseed.exe).Path
+          $saved = Join-Path $env:GITHUB_WORKSPACE 'tests/Downseed.Site.Tests/Fixtures'
+          $env:DOWNSEED_DIAG = $dir
+          $p = Start-Process -FilePath $exe -ArgumentList @('--film-browse', $dir, '--lang', 'ar', '--size', '1024x768', '--saved-answers', $saved) -PassThru
+          # 120 s, not 300: this launch only reads the queue it opened with and writes its first line, and the walk it
+          # starts is not what this step is measuring (main's decision, 2026-12-21).
+          if (-not $p.WaitForExit(120000)) { $p.Kill(); Write-Host 'the second walk was killed at 120s' }
+          $notes = Join-Path $dir 'film-notes.txt'
+          if (-not (Test-Path $notes)) { throw 'the second walk wrote no notes, so the restored queue cannot be read' }
+          $first = Get-Content $notes -TotalCount 1
+          Write-Host ("second launch, first line: " + $first)
+          if ($first -notmatch 'restored rows=(\d+)') { throw ("the second launch did not report the queue it opened with: " + $first) }
+          $count = [int]$Matches[1]
+          if ($count -lt 1) { throw 'the second launch opened with an empty queue: nothing was restored, so the restart path was not walked' }
+          Write-Host ("restored rows on the second launch: " + $count)
+          $walkLog = Join-Path $dir 'downseed-shot.log'
+          if (Test-Path $walkLog) {
+            $restored = Get-Content $walkLog | Select-String -Pattern 'row=' | Select-Object -First 6
+            if ($restored) { $restored | ForEach-Object { Write-Host ("restored log: " + $_) } }
+          }
 
       - name: The chips film - one row, cropped, held before and after the press
         if: ${{ inputs.mode != 'perf' }}
