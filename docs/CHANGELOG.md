@@ -193,3 +193,4 @@ list can always be checked against `git log`. This section starts on 2026-12-21;
 - Every film mode writes the queue it opened with as its notes' first line, so the restart step reads the line it greps for instead of the first frame's name (the run of 2026-12-21 12:02 failed on that)
 - The walk presses the favourites page's own star, scoped to that page: a search over the whole window found the feed's card behind it, toggled the store and left the page unpainted
 - The walk calls the scan handler directly for the external address: the automation Invoke of that button does nothing on the runner, and the log of 2026-12-21 13:28 has no scan line at all
+- The walk writes down whether the home draws the person's trail (the heading and the clear press) and how many titles it holds

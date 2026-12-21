@@ -407,6 +407,17 @@ public sealed partial class ShellView
                     Note("page " + dest + ": arrived=" + (arrived ? "yes" : "no") + " rows=" + sweepPane.Rows.Count
                         + " cards=" + sweepPane.Rows.Sum(r => r.Count) + " busy=" + sweepPane.Busy
                         + " title=\"" + sweepPane.Title + "\" url=" + (sweepPane.Url.Length > 0 ? "set" : "empty"));
+                    // The person's own trail (main, 2026-12-21, gap 3): the home draws the last titles opened, and the
+                    // walk has opened one by now, so the strip is either there with an entry or the feature is not on the
+                    // screen. The heading's own words are the check, because the strip has no other mark.
+                    if (dest == "home")
+                    {
+                        var heading = WalkTree(Root).OfType<TextBlock>().Any(t => t.Text == _text["recents.title"]);
+                        var clear = WalkTree(Root).OfType<Button>()
+                            .Any(b => AutomationProperties.GetName(b) == _text["recents.clear"]);
+                        Note("recents: heading=" + (heading ? "yes" : "no") + " clear=" + (clear ? "yes" : "no")
+                            + " entries=" + _recents.Count);
+                    }
                     await Frame("sw-10-" + dest + ".png");
                 }
                 catch (Exception ex) { Note("page " + dest + ": threw " + ex.GetType().Name + " " + ex.Message); }
