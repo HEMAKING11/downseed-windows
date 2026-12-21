@@ -179,3 +179,5 @@ list can always be checked against `git log`. This section starts on 2026-12-21;
 - The home carries the person's own trail: the last five titles opened, each a press that opens it again, with a clear press that asks first (main, 2026-12-21, gap 3)
 - A favourite keeps the name and the poster beside its address, so the favourites page can draw cards; the file the app wrote before this (addresses only) is still read, so an upgrade does not empty a list (main, 2026-12-21, gap 2)
 - A mark never loses the name a card gave it: a press that knows only the address keeps the name and poster this session already learned (main, 2026-12-21)
+- The log takes every host name out at the sink: an engine or site sentence that carries a mirror name no longer reaches an uploaded artifact, and the host gate knows the .top mirror it was missing
+- The scan and season lines log the length of a site sentence instead of the sentence itself: a sentence is not a field

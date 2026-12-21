@@ -2881,7 +2881,7 @@ public sealed partial class ShellView : UserControl
                 EndResolving();
                 // The scanner speaks English and names its own causes. The person gets one Arabic sentence
                 // for the cause that actually happened, and a next step. The raw line goes to the log only.
-                Diag.Log("scan failed kind=" + outcome.Kind + " message=" + outcome.Message);
+                Diag.Log("scan failed kind=" + outcome.Kind + " messageLen=" + outcome.Message.Length);
                 var (title, body, retry) = ScanProblem(outcome);
                 // Only the blocked page offers the open press, and only a cause that can change offers the retry.
                 await ShowMessageAsync(body, title, outcome.Kind == SiteFailureKind.Refused ? url : null, retry);
@@ -3436,7 +3436,7 @@ public sealed partial class ShellView : UserControl
         }
 
         var series = outcome.Result;
-        Diag.Log("series: ok=" + outcome.Ok + " seasons=" + (series?.Seasons.Count ?? 0) + " episodes=" + (series?.Episodes.Count ?? 0) + " why=" + outcome.Message);
+        Diag.Log("series: ok=" + outcome.Ok + " seasons=" + (series?.Seasons.Count ?? 0) + " episodes=" + (series?.Episodes.Count ?? 0) + " whyLen=" + outcome.Message.Length);
         if (!outcome.Ok || series is null)
         {
             // Not a series is not a failure: the page may be a film, and the scan that follows reads it as one. A
@@ -3460,7 +3460,7 @@ public sealed partial class ShellView : UserControl
             var wider = await _series.WithEverySeasonAsync(series);
             // The widening's own note, whether or not it widened anything: an Ok outcome with an empty message is the
             // shape of a failure nobody can see, and this is the line that puts it in the run log.
-            if (wider.Message.Length > 0) Diag.Log("series: widen note=" + wider.Message);
+            if (wider.Message.Length > 0) Diag.Log("series: widen note len=" + wider.Message.Length);
             if (wider.Ok && wider.Result is not null && wider.Result.Seasons.Count > series.Seasons.Count)
             {
                 Diag.Log("series: widened seasons " + series.Seasons.Count + " -> " + wider.Result.Seasons.Count);
@@ -3546,7 +3546,7 @@ public sealed partial class ShellView : UserControl
                     stoppedBySite = true;
                     break;
                 }
-                Diag.Log("series: episode scan ok=" + episode.Ok + " kind=" + episode.Kind + " why=" + episode.Message);
+                Diag.Log("series: episode scan ok=" + episode.Ok + " kind=" + episode.Kind + " whyLen=" + episode.Message.Length);
                 if (!episode.Ok || episode.Result is null)
                 {
                     // Nothing in the queue loop may open a dialog: a modal between the plan and the rows is a
@@ -4219,7 +4219,7 @@ public sealed partial class ShellView : UserControl
                 {
                     // A refused or broken scan is a moment, not a fact about the episode: caching the empty
                     // list made one transient failure leave that episode unpickable for the rest of the dialog.
-                    Diag.Log("series: link scan failed host=" + SafeHost(url) + " kind=" + scan.Kind + " why=" + scan.Message);
+                    Diag.Log("series: link scan failed host=" + SafeHost(url) + " kind=" + scan.Kind + " whyLen=" + scan.Message.Length);
                     DumpFailurePage(url);
                     return Array.Empty<QualityLink>();
                 }

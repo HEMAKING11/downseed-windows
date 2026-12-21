@@ -16,7 +16,8 @@ import re
 import sys
 
 HOST_FIELD = re.compile(r'host=([^\s"]*)')
-DOMAIN = re.compile(r'\b(?!127\.0\.0\.1\b)[a-z0-9][a-z0-9-]{0,62}\.(?:com|net|org|io|tv|sbs|co|me|app|dev|info|xyz)\b', re.I)
+# .top joined the list on 2026-12-21: the app really talks to a mirror there, and the gate passed a log that named it.
+DOMAIN = re.compile(r'\b(?!127\.0\.0\.1\b)[a-z0-9][a-z0-9-]{0,62}\.(?:com|net|org|io|tv|sbs|co|me|app|dev|info|xyz|top)\b', re.I)
 URL = re.compile(r'https?://([^/\s"]+)', re.I)
 # A digits-only value is a layout width, not a host: the chips line prints `host=1098` for the strip's own
 # width, and a network host always carries a letter. This check failed a green run on exactly that.

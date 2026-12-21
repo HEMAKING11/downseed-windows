@@ -66,10 +66,45 @@ internal static class Diag
     /// <summary>A moment in the launch, in one line with the milliseconds it happened at.</summary>
     public static void Moment(string what) => Log("launch: " + what + " ms=" + SinceLaunchMs);
 
+    // The log is uploaded with every run's artifact, so a host name in it tells anyone reading where this app points.
+    // WireTrace.HostMark already prints h1/h2 instead of a name, and that was not enough: an engine or a site sentence
+    // carries the names it was written with, and a sentence is not a field anybody can promise about. The scrub is at
+    // the sink, so it covers every line any module writes, including the ones written tomorrow.
+    private static readonly System.Text.RegularExpressions.Regex UrlIn = new(
+        "https?://[^/\\s\"']+", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    // The same list of endings the host gate refuses: a file name ends in .json or .log and is not a host.
+    private static readonly System.Text.RegularExpressions.Regex DomainIn = new(
+        @"(?:[a-z0-9][a-z0-9-]*\.)+(?:com|net|org|io|tv|sbs|co|me|app|dev|info|xyz|top)\b",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    private static readonly System.Text.RegularExpressions.Regex HostField = new(
+        "host=([^\\s\"]+)", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    /// <summary>
+    /// The line with every host name taken out: an address keeps its shape as «(address)», a bare name becomes
+    /// «(host)», and a `host=` field that carried a name becomes `?`. A mark (h1, h2) is left alone - that is the whole
+    /// point of it - and so is a number, which is a layout width and not a place.
+    /// </summary>
+    internal static string Scrub(string line)
+    {
+        if (string.IsNullOrEmpty(line)) return line ?? "";
+        var clean = UrlIn.Replace(line, "(address)");
+        clean = HostField.Replace(clean, m =>
+        {
+            var value = m.Groups[1].Value;
+            return System.Text.RegularExpressions.Regex.IsMatch(value, "^(?:h\\d+|none|\\?|-|\\d+)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)
+                ? m.Value
+                : "host=?";
+        });
+        return DomainIn.Replace(clean, "(host)");
+    }
+
     public static void Log(string message)
     {
         try
         {
+            message = Scrub(message);
             lock (Gate)
             {
                 // The size is only asked for every so often: a stat on every line is a cost paid on the download
