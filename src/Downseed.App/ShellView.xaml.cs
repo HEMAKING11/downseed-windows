@@ -3048,7 +3048,14 @@ public sealed partial class ShellView : UserControl
     /// <summary>The dialog the panel replaced, kept only as the fallback when the panel cannot be built.</summary>
     private async Task<QualityLink?> PickQualityInDialogAsync(ScanResult result, List<RadioButton> radios)
     {
-        if (_dialogOpen) return null;
+        Diag.Log("picker: dialog entry _dialogOpen=" + _dialogOpen);
+        if (_dialogOpen)
+        {
+            // The list was dropped here with no line at all: the press ended at two seconds and the person saw nothing.
+            // Whoever holds the dialog is named by the log line above.
+            Diag.Log("picker: another dialog is up, the quality list was dropped");
+            return null;
+        }
         var dialog = new ContentDialog
         {
             XamlRoot = Root.XamlRoot,
