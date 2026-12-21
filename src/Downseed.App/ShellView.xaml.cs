@@ -9507,11 +9507,7 @@ public sealed partial class ShellView : UserControl
         var notes = Path.Combine(dir, "film-notes.txt");
         // What the queue already held when this window opened: the restart-with-rows path, written down before
         // anything is seeded, because after SeedStates there is no way to tell a restored row from a made one.
-        var restored = _engine.Rows.ToList();
-        File.AppendAllText(notes, "restored rows=" + restored.Count
-            + " first=\"" + (restored.Count > 0 ? restored[0].Title : "") + "\""
-            + " states=" + string.Join(",", restored.Select(r => r.State.ToString().ToLowerInvariant()).Distinct())
-            + Environment.NewLine);
+        WriteRestored(notes);
         var frame = 0;
         async Task Frame(string what)
         {
@@ -9722,10 +9718,27 @@ public sealed partial class ShellView : UserControl
     /// keystrokes and real button presses, and the page comes from the site's saved answer, which is labelled in
     /// Arabic inside every frame that shows it.
     /// </summary>
+    /// <summary>
+    /// The queue this window opened with, as the first line of a film run's notes. The restart step of the workflow reads
+    /// this line to know that the rows came back - and it read the file of a mode that did not write it, so a restart
+    /// with a full queue was reported as "did not report the queue it opened with" (the run of 2026-12-21 12:02). The
+    /// fact belongs to every film mode, so every film mode writes it first.
+    /// </summary>
+    private void WriteRestored(string notes)
+    {
+        var restored = _engine.Rows.ToList();
+        File.AppendAllText(notes, "restored rows=" + restored.Count
+            + " first=\"" + (restored.Count > 0 ? restored[0].Title : "") + "\""
+            + " states=" + string.Join(",", restored.Select(r => r.State.ToString().ToLowerInvariant()).Distinct())
+            + Environment.NewLine);
+    }
+
     private async Task FilmBrowseAsync(string dir)
     {
         Directory.CreateDirectory(dir);
         var notes = Path.Combine(dir, "film-notes.txt");
+        // The restart step reads the first line of this file, and this is the mode it launches.
+        WriteRestored(notes);
         var frame = 0;
         async Task Shot(string what)
         {
