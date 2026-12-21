@@ -517,6 +517,15 @@ public sealed partial class ShellView
                 Note("external: enter=" + (answered ? "answered" : "no answer") + " button=" + (firstPress ? "sent" : "not sent")
                     + " buttonEnabled=" + (ScanButton.IsEnabled ? "yes" : "no") + " staged=" + (_pendingVm is null ? "no" : "yes")
                     + " buttonText=\"" + AutomationProperties.GetName(ScanButton) + "\"");
+                if (_pendingVm is not null)
+                {
+                    // The staged row starts on the next press, and that press is the field's own submit: the automation
+                    // Invoke of the button beside the field does nothing on this runner (screens37 and screens38), while
+                    // Enter reaches the same handler the button calls.
+                    LinkBox.Focus(FocusState.Programmatic);
+                    await Task.Delay(300);
+                    Native.SendEnter();
+                }
                 var movedExt = await WaitFor(() => _rows.Any(r => !beforeExt.Contains(r.Row.Id) && r.Row.BytesDone > 0), 90);
                 var extRow = _rows.LastOrDefault(r => !beforeExt.Contains(r.Row.Id));
                 Note("external: moved=" + (movedExt ? "yes" : "no") + " row=" + (extRow is null ? "none"
