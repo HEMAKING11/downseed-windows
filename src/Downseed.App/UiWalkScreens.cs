@@ -416,6 +416,8 @@ public sealed partial class ShellView
                     };
                     var nodes = WalkTree(root).Count();
                     var texts = WalkTree(root).OfType<TextBlock>().Select(t => t.Text).Where(t => !string.IsNullOrWhiteSpace(t)).Take(4).ToList();
+                    try { LinkBox.IsSuggestionListOpen = false; } catch { }
+                    await Task.Delay(200);
                     Note("page " + page + ": visible=" + (root.Visibility == Visibility.Visible ? "yes" : "no") + " nodes=" + nodes
                         + " library=" + (page == "files" ? Completed.Count.ToString() : "-")
                         + " empty=" + (page == "files" ? (FilesEmpty.Visibility == Visibility.Visible ? "yes" : "no") : "-")
@@ -424,6 +426,23 @@ public sealed partial class ShellView
                 }
                 catch (Exception ex) { Note("page " + page + ": threw " + ex.GetType().Name + " " + ex.Message); }
             }
+
+            // 6b. The failed row's bar, on a still: the states are seeded the way the design stills seed them, because a
+            //     real failure cannot be asked for on a schedule - and a seeded row proves the drawing, never the path.
+            try
+            {
+                SeedStates();
+                ShowPage("downloads");
+                await Task.Delay(1200);
+                try { LinkBox.IsSuggestionListOpen = false; } catch { }
+                try { SetCursorPos(950, 640); } catch { }
+                await Task.Delay(300);
+                var failed = _rows.Where(r => r.Row.State == DownloadState.Failed).Select(r => r.Row.Title + " " + r.PercentText).ToList();
+                Note("states: failed rows=" + failed.Count + " \"" + string.Join(" | ", failed) + "\"");
+                await Frame("sw-13-states.png");
+                foreach (var seeded in _rows.Where(r => r.Row.Id.StartsWith("s", StringComparison.Ordinal)).ToList()) _rows.Remove(seeded);
+            }
+            catch (Exception ex) { Note("states: threw " + ex.GetType().Name + " " + ex.Message); }
 
             // 7. An address from outside the site: a direct file link, pasted and pressed. It is one of the paths main
             //    listed and no run has ever taken it. The press stages the address first (the row waits for the press
