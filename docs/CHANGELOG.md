@@ -170,3 +170,4 @@ list can always be checked against `git log`. This section starts on 2026-12-21;
 - `LoopbackMany`, the loopback HTTP server, and its only caller `PerfMockAsync` compile only in the shots harness: a listener does not ship in a build a person installs (dead-code item 4)
 - The wire line marks the cookie hosts instead of naming them: a run's log carried the site's own name into an uploaded artifact and the upload check failed on it (2026-12-21)
 - The downloads page has the phone's two views: a queue and a finished list, each with its own count, and a finished row leaves the queue instead of sitting at the front of it (main, 2026-12-21, gap 4). The finished view says what those rows produced, and its empty state is the library's sentence rather than the first-run one
+- A queued row the limit is holding says why it waits: «بيتحمّل ملفين في نفس الوقت», in the row's own sentence and in the name a screen reader reads (main, 2026-12-21, gap 6)

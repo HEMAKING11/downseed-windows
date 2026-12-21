@@ -219,6 +219,21 @@ public sealed partial class Text
         return size.Length > 0 ? files + " · " + size : files;
     }
 
+    /// <summary>
+    /// Files, in the form the number takes, for the sentences that name how many run at once: two is a dual, and from
+    /// eleven the noun goes singular. The library's line spells these out because it also names the empty case; this is
+    /// the same word without the size beside it.
+    /// </summary>
+    public string FileCountWord(int count) => IsArabic
+        ? count switch
+        {
+            1 => "ملف واحد",
+            2 => "ملفين",
+            <= 10 => string.Format(CultureInfo.InvariantCulture, "{0} ملفات", count),
+            _ => string.Format(CultureInfo.InvariantCulture, "{0} ملف", count),
+        }
+        : count == 1 ? "1 file" : string.Format(CultureInfo.InvariantCulture, "{0} files", count);
+
     /// <summary>Episodes, in the form the number takes: two is a dual, and from eleven the noun goes singular.</summary>
     public string EpisodeCount(int count) => IsArabic
         ? count switch
@@ -502,7 +517,9 @@ public sealed partial class Text
         "press.failed" => "حصلت مشكلة في الخطوة دي. حاول تاني.",
         "row.completed" => "مكتمل",
         "row.open" => "افتح",
-        "row.held" => "محتجز: بيتحمّل {0} ملفات في نفس الوقت",
+        // Main's own sentence for this state, 2026-12-21: «بيتحمّل ملفين في نفس الوقت». The count goes through the
+        // dual the catalogue already knows, because «2 ملفات» is not Arabic and the number is the person's setting.
+        "row.held" => "بيتحمّل {0} في نفس الوقت",
         "row.unknownSize" => "الحجم لسه مش معروف",
         "settings.folder" => "مجلد التحميل",
         "settings.folder.change" => "غيّر",
@@ -1149,7 +1166,7 @@ public sealed partial class Text
         "press.failed" => "Something went wrong in that step. Try again.",
         "row.completed" => "Completed",
         "row.open" => "Open",
-        "row.held" => "Held: {0} files download at a time",
+        "row.held" => "{0} download at a time",
         "row.unknownSize" => "Size not known yet",
         "settings.folder" => "Download folder",
         "settings.folder.change" => "Change",

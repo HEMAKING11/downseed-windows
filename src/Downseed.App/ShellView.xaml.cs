@@ -1033,6 +1033,9 @@ public sealed partial class ShellView : UserControl
         // The whole queue in one line: what is left, how fast, how long, and how far along - the question a queue
         // exists to answer. With nothing moving it falls back to the count, which is all there is to say.
         var totals = QueueMath.Of(_rows.Select(r => r.Row));
+        // Which queued rows the limit is holding rather than the queue's order. It is the rows plus the person's own
+        // setting, so it is computed on the tick that already has both, before the list is read.
+        ApplyHeld();
         var doneRows = _rows.Where(r => r.Row.State == DownloadState.Done).ToList();
         var queued = total - doneRows.Count;
         // The two views answer different questions, so they do not share a line: the queue's is what is left and how
@@ -1072,6 +1075,18 @@ public sealed partial class ShellView : UserControl
         NavDownloadsDot.Visibility = _rows.Any(r => r.Row.State == DownloadState.Running)
             ? Visibility.Visible
             : Visibility.Collapsed;
+    }
+
+    /// <summary>
+    /// Marks the rows the queue's limit is holding, and clears the mark from the rest. One pass from the rows in the
+    /// engine's own order - the order it will start them - so the rows a person sees waiting for a slot are the rows
+    /// the engine will start last. The engine cannot say this itself: a held row and a next row are both queued.
+    /// </summary>
+    private void ApplyHeld()
+    {
+        var atOnce = Math.Max(1, _settings.FilesAtOnce);
+        var held = Downseed.Core.QueueHeld.Of(_rows.Select(r => (r.Id, r.Row.State)), atOnce);
+        foreach (var row in _rows) row.SetHeld(held.Contains(row.Id), atOnce);
     }
 
     /// <summary>

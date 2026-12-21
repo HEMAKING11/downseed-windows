@@ -242,11 +242,21 @@ public class ParityStoresTests
     {
         var vm = Vm(DownloadState.Queued);
         Assert.False(vm.HasHeldReason);
+        // The limit is a count, and Arabic counts by the shape of the number: two is «ملفين», not «2 ملفات». The
+        // assertion is on the word the sentence really uses, because a test that looks for the digit passes on a
+        // sentence nobody can read.
         vm.SetHeld(true, 2);
         Assert.True(vm.HasHeldReason);
-        Assert.Contains("2", vm.HeldReason);
+        Assert.Contains("ملفين", vm.HeldReason);
+        Assert.DoesNotContain("2", vm.HeldReason);
+        vm.SetHeld(true, 3);
+        Assert.Contains("3", vm.HeldReason);
+        // The row's own sentence is where a person reads it, and the name the tree reads carries the same words.
+        Assert.Equal(vm.HeldReason, vm.SentenceText);
+        Assert.Contains(vm.HeldReason, vm.RowAccessibleName);
         vm.SetHeld(false, 2);
         Assert.False(vm.HasHeldReason);
+        Assert.NotEqual(vm.HeldReason, vm.SentenceText);
     }
 
     [Theory]

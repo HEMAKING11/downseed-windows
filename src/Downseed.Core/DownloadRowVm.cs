@@ -319,6 +319,11 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
             // Started but nothing on disk yet: the downloading sentence beside an empty track says nothing happened.
             if (_row.State is DownloadState.Running or DownloadState.Retrying && _row.BytesDone <= 0)
                 return _text["status.starting"];
+            // Waiting for a slot, not for its turn (main, 2026-12-21, gap 6). The engine runs a fixed number of files,
+            // so a long queue has two kinds of waiting row, and the snapshot calls both «مستني»: the one that starts as
+            // soon as a slot frees, and the one the limit itself is holding. A held row that says nothing reads as a
+            // row that is stuck, and the answer - «بيتحمّل ملفين في نفس الوقت» - is the person's own setting.
+            if (IsHeld) return HeldReason;
             var key = _row.State switch
             {
                 DownloadState.Queued => "sentence.queued",
@@ -463,7 +468,7 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     /// </summary>
     public bool IsHeld { get; private set; }
 
-    public string HeldReason => IsHeld ? string.Format(_text["row.held"], _heldFilesAtOnce) : "";
+    public string HeldReason => IsHeld ? string.Format(_text["row.held"], _text.FileCountWord(_heldFilesAtOnce)) : "";
 
     public bool HasHeldReason => HeldReason.Length > 0;
 
@@ -478,6 +483,12 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         Raise(nameof(IsHeld));
         Raise(nameof(HeldReason));
         Raise(nameof(HasHeldReason));
+        // The sentence and the name are built from the row's facts, and being held is one of them now: a held row that
+        // did not raise these kept «مستني» on the screen until something else moved it, which is the same defect the
+        // state words had.
+        Raise(nameof(SentenceText));
+        Raise(nameof(HasSentence));
+        Raise(nameof(RowAccessibleName));
     }
 
     /// <summary>
@@ -947,6 +958,9 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
             // The reason is painted on the row, so it has to be in the name the tree reads: a row that says
             // "paused" to a screen reader while the screen shows a blocked folder is two different apps.
             if (HasReason && ReasonText.Length > 0 && !parts.Contains(ReasonText)) parts.Add(ReasonText);
+            // A held row's sentence is the reason it waits, and the tree must not hear only «مستني» over a row whose
+            // visible line says which limit is holding it.
+            if (HasHeldReason && !parts.Contains(HeldReason)) parts.Add(HeldReason);
             // A row whose reason takes the line does not draw its size, so the name carries it: a number hidden from the
             // row is not a number hidden from the person reading the row with a screen reader.
             if (!ShowSize && SizeText.Length > 0 && !parts.Contains(SizeText)) parts.Add(SizeText);
