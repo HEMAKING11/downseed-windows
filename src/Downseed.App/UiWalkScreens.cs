@@ -54,7 +54,7 @@ public sealed partial class ShellView
             // A step begins only when the screen is free. In screens11 the film's scan outlived the film step's wait,
             // the walk moved on, and the film's own picker opened during the episode step - so "episode" reported the
             // film's row. Two presses on one screen cannot be told apart after the fact; this keeps them apart.
-            var free = await WaitFor(() => _qualityDialog is null && _openPicker is null && _pendingVm is null
+            var free = await WaitFor(() => _qualityDialog is null && _qualityPanel is null && _openPicker is null && _pendingVm is null
                 && ScanStatus.Visibility != Visibility.Visible, 90);
             Note(label + ": screen free=" + (free ? "yes" : "no") + " rows=" + _rows.Count);
             var card = view.CardButtonAt(offset);
@@ -67,7 +67,7 @@ public sealed partial class ShellView
             // (screens10: "episode: download started=yes" on a row titled Rain Catcher). This step counts only the rows
             // that were not there before the press.
             var before = _rows.Select(r => r.Row.Id).ToHashSet(StringComparer.Ordinal);
-            var answered = () => _qualityDialog is not null || _openPicker is not null
+            var answered = () => _qualityDialog is not null || _qualityPanel is not null || _openPicker is not null
                 || QualityBox.Visibility == Visibility.Visible || _rows.Any(r => !before.Contains(r.Row.Id));
             var appeared = await WaitFor(answered, 20);
             Note(label + ": press pointer=" + (pointer ? "sent at " + at : "not sent") + " app-answered=" + (appeared ? "yes" : "no"));
@@ -80,23 +80,37 @@ public sealed partial class ShellView
             // The answer has two shapes: a page with one quality puts it and its size on the press itself, and a page
             // with several opens the picker. Waiting for a combo only filed the picker's own frame as "no" (screens7).
             var scanningName = AutomationProperties.GetName(ScanButton);
-            await WaitFor(() => _qualityDialog is not null || _openPicker is not null
+            await WaitFor(() => _qualityDialog is not null || _qualityPanel is not null || _openPicker is not null
                 || (AutomationProperties.GetName(ScanButton) != scanningName && ScanStatus.Visibility != Visibility.Visible)
                 || QualityBox.Visibility == Visibility.Visible || _rows.Any(r => !before.Contains(r.Row.Id)), 150);
             Note(label + ": the app answered in " + Math.Round(clock.Elapsed.TotalSeconds, 1) + " s; picker="
-                + (_qualityDialog is not null ? "up" : "not up") + " press now reads \""
+                + (_qualityDialog is not null || _qualityPanel is not null ? "up" : "not up") + " press now reads \""
                 + AutomationProperties.GetName(ScanButton) + "\" qualities combo="
                 + (QualityBox.Visibility == Visibility.Visible ? "shown" : "hidden"));
             Note(label + ": the bar behind the picker reads \"" + ScanStatus.Text + "\" visible="
                 + (ScanStatus.Visibility == Visibility.Visible ? "yes" : "no") + " waiting row=" + (_pendingVm is null ? "no" : "yes"));
 
-            if (_qualityDialog is not null)
+            if (_qualityDialog is not null || _qualityPanel is not null)
             {
-                Note(label + ": picker title=\"" + _text["quality.title"] + "\" qualities=" + _qualityOffered.Count);
+                Note(label + ": picker=" + (_qualityPanel is not null ? "panel" : "dialog") + " title=\"" + _text["quality.title"] + "\" qualities=" + _qualityOffered.Count);
                 for (var i = 0; i < _qualityOffered.Count; i++) Note(label + " quality#" + (i + 1) + "=\"" + _qualityOffered[i] + "\"");
                 await Frame(pickerFrame);
-                var hit = PressInPopup(_text["quality.download"]);
-                var closed = await WaitFor(() => _qualityDialog is null, 20);
+                // The panel's own press, by the reference the app keeps for it: it is in the page, not in a popup, and the
+                // row behind it has a button with the same word.
+                var hit = "";
+                if (_qualityPanel is not null && _qualityPrimary is { } primary)
+                {
+                    if (new ButtonAutomationPeer(primary).GetPattern(PatternInterface.Invoke) is IInvokeProvider invoke)
+                    {
+                        invoke.Invoke();
+                        hit = AutomationProperties.GetName(primary);
+                    }
+                }
+                else if (_qualityDialog is not null)
+                {
+                    hit = PressInPopup(_text["quality.download"]);
+                }
+                var closed = await WaitFor(() => _qualityDialog is null && _qualityPanel is null, 20);
                 Note(label + ": pressed \"" + _text["quality.download"] + "\" found=\"" + hit + "\" sent="
                     + (hit.Length > 0 ? "yes" : "no") + " picker closed=" + (closed ? "yes" : "no"));
             }
