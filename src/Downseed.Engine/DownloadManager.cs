@@ -3289,11 +3289,20 @@ public sealed class DownloadManager : IDownloadEngine
         if (chunks.Count == 0) return null;
         await using var fs = new FileStream(job.PartPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 1 << 20, FileOptions.Asynchronous);
         var buffer = new byte[1 << 20];
+        // What the check actually covered, written down when it passes. Until now the only line the log had was the one
+        // for a disagreement, so "the readback is fine" was an absence - and main's rule is that a thing is closed by
+        // evidence, not by the absence of a complaint (2026-12-21).
+        var checkedChunks = 0;
+        long checkedBytes = 0;
         foreach (var chunk in chunks)
         {
             IncrementalHash? expected;
             lock (job.Sync) job.ChunkHashes.TryGetValue(chunk.Start, out expected);
-            if (expected is null) return null;   // nothing was claimed for this chunk: not a failure, not a pass
+            if (expected is null)
+            {
+                Diag(job, "readback", "nothing was claimed for the chunk at " + chunk.Start + ", so nothing was read back");
+                return null;   // nothing was claimed for this chunk: not a failure, not a pass
+            }
             using var actual = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
             long left = chunk.End - chunk.Start + 1;
             long pos = chunk.Start;
@@ -3332,7 +3341,10 @@ public sealed class DownloadManager : IDownloadEngine
                      + " stable=" + (second.AsSpan().SequenceEqual(got) ? "yes" : "no"));
                 return false;
             }
+            checkedChunks++;
+            checkedBytes += chunk.End - chunk.Start + 1;
         }
+        Diag(job, "readback", "every chunk matched chunks=" + checkedChunks + " bytes=" + checkedBytes);
         return true;
     }
 
