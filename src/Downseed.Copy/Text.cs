@@ -345,7 +345,8 @@ public sealed partial class Text
         "downloads.title" => "التحميلات",
         // The downloads page's two views (main, 2026-12-21). Mine, not Hema's, and flagged to him: the phone's two
         // tabs, worded as the queue a person waits in and the rows that already landed.
-        "queue.tabQueue" => "قائمة الانتظار",
+        // Main's word, 2026-12-21: shorter than the queue's full name and the same weight as «مكتمل» beside it.
+        "queue.tabQueue" => "الانتظار",
         "queue.tabDone" => "مكتمل",
         "series.quality" => "الجودة",
         "series.chooseQuality" => "اختار الجودة",

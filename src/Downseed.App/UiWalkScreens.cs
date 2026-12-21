@@ -248,6 +248,10 @@ public sealed partial class ShellView
                 catch (Exception ex) { Note(label + ": narrow threw " + ex.GetType().Name); }
                 var finished = await WaitFor(() => ThisRow()?.Row.State == DownloadState.Done, finishCapSeconds);
                 var row = ThisRow();
+                // The engine's own gate writes «readback: every chunk matched chunks=… bytes=…» into the app's log, and
+                // this artifact carried only these notes, so the line that closes the check never left the runner. It is
+                // copied here from the log, not paraphrased: main's rule is that a thing nobody can see is not done.
+                foreach (var readbackLine in ReadbackLines()) Note("readback: " + readbackLine);
                 Note(label + ": finished=" + (finished ? "yes" : "no") + " bytes=" + (row?.Row.BytesDone ?? 0)
                     + " server=" + (row?.Row.TotalBytes ?? 0) + " state=" + (row?.Row.State.ToString() ?? "gone"));
                 await Frame(rowFrame.Replace(".png", "-done.png"));
@@ -540,6 +544,16 @@ public sealed partial class ShellView
                     await Task.Delay(300);
                     Native.SendEnter();
                 }
+                else if (answered
+                         && (AutomationProperties.GetName(ScanButton) ?? "").StartsWith(_text["series.downloadNeutral"], StringComparison.Ordinal))
+                {
+                    // A direct file does not stage a row: the scan turns the button itself into the download press
+                    // («حمّل MP4 · 2.7 MB»), and that press is the one that starts it. The run of 2026-12-21 11:44
+                    // stopped here and wrote the path down as failed while the app was ready and waiting for exactly
+                    // this press - the frame shows the address in the field and the button offering it.
+                    Invoke(ScanButton);
+                    await Task.Delay(400);
+                }
                 var movedExt = await WaitFor(() => _rows.Any(r => !beforeExt.Contains(r.Row.Id) && r.Row.BytesDone > 0), 90);
                 var extRow = _rows.LastOrDefault(r => !beforeExt.Contains(r.Row.Id));
                 Note("external: moved=" + (movedExt ? "yes" : "no") + " row=" + (extRow is null ? "none"
@@ -626,5 +640,21 @@ public sealed partial class ShellView
         return "";
     }
 
+
+    /// <summary>
+    /// The engine's readback lines from this run's own log, newest last. The walk's artifact is the only thing that
+    /// leaves the runner, so a gate whose line stays in the app log is a gate nobody outside can read.
+    /// </summary>
+    private static System.Collections.Generic.IEnumerable<string> ReadbackLines()
+    {
+        try
+        {
+            if (!File.Exists(Diag.LogPath)) return Array.Empty<string>();
+            return File.ReadAllLines(Diag.LogPath)
+                .Where(l => l.IndexOf("readback", StringComparison.OrdinalIgnoreCase) >= 0)
+                .TakeLast(8).ToList();
+        }
+        catch (Exception) { return Array.Empty<string>(); }
+    }
 }
 #endif
