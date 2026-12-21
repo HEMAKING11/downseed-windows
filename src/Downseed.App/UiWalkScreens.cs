@@ -10,6 +10,7 @@ using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Downseed.Core;
+using Downseed.Engine;
 using Downseed.Site;
 
 namespace Downseed.App;
