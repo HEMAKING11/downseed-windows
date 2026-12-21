@@ -164,3 +164,4 @@ list can always be checked against `git log`. This section starts on 2026-12-21;
 - The walk presses the folder button twice and narrows the window to 900 while a transfer runs
 - The site chain: the /download/ page retries 429 and 5xx instead of reading the error body as the page, and a non-200 after the retries is Refused with the number; the file_gone sentences name the removed file (site agent patch)
 - 33 dead catalogue keys removed from both tables; the parity gate is what proves both
+- The two summary keys DownloadCount's words come from are back in the catalogue and the method reads them, so the words live in one place; the file_gone sentences stay at the copy limit's twelve words and the site agent's longer sentence waits for main's decision

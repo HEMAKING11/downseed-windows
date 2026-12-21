@@ -43,15 +43,15 @@ public sealed partial class Text
         ? count switch
         {
             0 => "مفيش تحميلات",
-            1 => "تحميل واحد",
+            1 => this["summary.oneDownload"],
             2 => "تحميلين",
-            <= 10 => string.Format(CultureInfo.InvariantCulture, "{0} تحميلات", count),
+            <= 10 => string.Format(CultureInfo.InvariantCulture, this["summary.downloads"], count),
             _ => string.Format(CultureInfo.InvariantCulture, "{0} تحميل", count),
         }
         : count switch
         {
             0 => "no downloads",
-            1 => "1 download",
+            1 => this["summary.oneDownload"],
             _ => string.Format(CultureInfo.InvariantCulture, "{0} downloads", count),
         };
 
@@ -284,6 +284,11 @@ public sealed partial class Text
     {
         "app.name" => "Downseed",
         "nav.downloads" => "التحميلات",
+        // DownloadCount's own words, in the catalogue rather than only in the method: the dead-key scan read them as
+        // unwired because the method spelled them out, and a sentence in two places is the shape this project keeps
+        // paying for. 0 and 2 have no key yet and stay in the method until someone writes them.
+        "summary.oneDownload" => "تحميل واحد",
+        "summary.downloads" => "{0} تحميلات",
         "favorites.title" => "المفضلة",
         "favorites.empty" => "مفيش حاجة في المفضلة لسه.",
         "space.low" => "المساحة مش كفاية: {0} فاضي والمطلوب {1}. التحميل مكمّل، وممكن يقف في النص.",
@@ -648,8 +653,8 @@ public sealed partial class Text
         "reason.wrong_file" => "الموقع بعت ملف تاني، فمسحنا اللي نزل وبنبدأ من الأول.",
         "reason.empty_file" => "وصل ملف فاضي، فمفيش حاجة تتحمّل",
         "reason.file_gone" => "الملف اللي نزل مش موجود على الجهاز.",
-        "reason.file_gone_404" => "الملف مش موجود بالجودة دي، حتى بعد رابط جديد. اختار جودة تانية، ولو كل الجودات كده يبقى الملف اتشال من الموقع.",
-        "reason.file_gone_410" => "الملف اتشال بالجودة دي، حتى بعد رابط جديد. اختار جودة تانية، ولو كل الجودات كده يبقى الملف اتشال من الموقع.",
+        "reason.file_gone_404" => "الملف مش موجود بالجودة دي، حتى بعد رابط جديد. اختار جودة تانية.",
+        "reason.file_gone_410" => "الملف اتشال بالجودة دي، حتى بعد رابط جديد. اختار جودة تانية.",
         "reason.range_lost" => "الموقع مش بيكمّل. اللي نزل محفوظ، والبدء من الأول بينزّل الكل تاني.",
         "reason.file_changed" => "الملف اتغير على الموقع، فبدأنا من الأول.",
         "reason.refused" => "الموقع رفض. بنجيب رابط جديد وبنحاول.",
@@ -948,6 +953,8 @@ public sealed partial class Text
     {
         "app.name" => "Downseed",
         "nav.downloads" => "Downloads",
+        "summary.oneDownload" => "1 download",
+        "summary.downloads" => "{0} downloads",
         "favorites.title" => "Favourites",
         "favorites.empty" => "Nothing marked yet.",
         "space.low" => "Not enough space: {0} free, {1} needed. The download continues, but it may stop partway.",
@@ -1291,8 +1298,8 @@ public sealed partial class Text
         "reason.wrong_file" => "The server sent a different file. The part already downloaded was removed and the download starts over.",
         "reason.empty_file" => "The site sent an empty file.",
         "reason.file_gone" => "This download's file is no longer on disk.",
-        "reason.file_gone_404" => "The file is not on the server even after the link was refreshed. Try another quality, and if every quality does this the file was removed from the site.",
-        "reason.file_gone_410" => "The file was removed (410). Try another quality, and if every quality does this the file was removed from the site.",
+        "reason.file_gone_404" => "The file is not on the server even after the link was refreshed. Try another quality.",
+        "reason.file_gone_410" => "The file was removed (410). Try another quality.",
         "reason.range_lost" => "The server cannot resume this file; the bytes are kept.",
         "reason.file_changed" => "The file changed on the server, so the download started again from the beginning.",
         // MAIN'S WORDING, NOT HEMA'S, and on the copy list: the engine fills its own Arabic sentence for these two,

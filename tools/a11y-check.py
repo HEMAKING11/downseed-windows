@@ -140,8 +140,10 @@ def check_copy(root):
         arabic = re.compile(r'"([^"\n]*[\u0600-\u06FF][^"\n]*)"')
         # The screenshot and chain scaffolding builds demo rows, not shipped copy: skip those methods.
         seeds = []
+        # WalkUncoveredAsync is the same kind of code as ShotsAsync: it labels review frames and types a malformed
+        # search on purpose. Neither is copy a person's app reads (walk agent patch, 2026-12-21).
         scaffold = re.compile(r"^    private (?:async )?(?:void|Task) "
-                              r"(Seed\w*|ChainAsync|CompleteFilmRow|ShotsAsync|ShotAsync)\(", re.M)
+                              r"(Seed\w*|ChainAsync|CompleteFilmRow|ShotsAsync|ShotAsync|WalkUncoveredAsync)\(", re.M)
         for m in scaffold.finditer(code):
             nxt = re.search(r"\n    (?:private|public|internal|protected) ", code[m.end():])
             seeds.append((m.start(), m.end() + (nxt.start() if nxt else len(code) - m.end())))
