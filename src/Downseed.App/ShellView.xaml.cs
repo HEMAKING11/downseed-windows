@@ -3078,7 +3078,8 @@ public sealed partial class ShellView : UserControl
         face.Tapped += (_, e) => e.Handled = true;
         Root.KeyDown += QualityPanel_KeyDown;
         Grid.SetRow(panel, 1);
-        Panel.SetZIndex(panel, 500);
+        // Added last, so it draws over the page it covers: the grid's children order is the z-order, and WinUI 3 has no
+        // Panel.SetZIndex (the runner caught that one; the local stub had invented it).
         Root.Children.Add(panel);
         _qualityPanel = panel;
         // Nothing behind it is waiting: the line is gone and the row's clock is paused. One state, one exit.
