@@ -351,6 +351,11 @@ public sealed partial class Text
         // Main, 2026-12-21: the chosen chip says so in the name a screen reader hears. Not a sentence on the screen -
         // the chip's own red underline is what a person sees - so this is a description, and the label stays the word.
         "chip.chosen" => "{0}، مختارة",
+        // The episode list's range (main, 2026-12-21, gap 5). Mine, and flagged to him before anything ships: two
+        // labels for the two numbers and one word for the press.
+        "series.rangeFrom" => "من",
+        "series.rangeTo" => "إلى",
+        "series.rangePick" => "حدّد المدى",
         "series.quality" => "الجودة",
         "series.chooseQuality" => "اختار الجودة",
         "series.noQuality" => "مفيش الجودة دي",
@@ -1017,6 +1022,9 @@ public sealed partial class Text
         "queue.tabQueue" => "Queue",
         "queue.tabDone" => "Completed",
         "chip.chosen" => "{0}, chosen",
+        "series.rangeFrom" => "From",
+        "series.rangeTo" => "To",
+        "series.rangePick" => "Select the range",
         "series.quality" => "Quality",
         "series.chooseQuality" => "Choose the quality",
         "series.noQuality" => "not in this quality",

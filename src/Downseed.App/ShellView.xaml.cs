@@ -4106,6 +4106,30 @@ public sealed partial class ShellView : UserControl
         AutomationProperties.SetLiveSetting(haveLine, AutomationLiveSetting.Polite);
         var qualityTouched = false;
 
+        // A range beside the season's own toggle (main, 2026-12-21, gap 5): "the last four of thirty" is a sentence a
+        // person says, and ticking thirty rows one by one is the work this removes. Two numbers and one press; the
+        // press ticks what is between them, unticks what is not, and leaves a row that cannot deliver alone.
+        var rangeFrom = new NumberBox
+        {
+            FontSize = Sizes.Card,
+            MinWidth = 96,
+            SmallChange = 1,
+            SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact,
+            PlaceholderText = _text["series.rangeFrom"],
+            Header = _text["series.rangeFrom"],
+        };
+        var rangeTo = new NumberBox
+        {
+            FontSize = Sizes.Card,
+            MinWidth = 96,
+            SmallChange = 1,
+            SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact,
+            PlaceholderText = _text["series.rangeTo"],
+            Header = _text["series.rangeTo"],
+        };
+        var rangePress = new Button { Content = _text["series.rangePick"], FontSize = Sizes.Card, MinHeight = 28, VerticalAlignment = VerticalAlignment.Bottom };
+        AutomationProperties.SetName(rangePress, _text["series.rangePick"]);
+
         ContentDialog? dialog = null;
         // At most four page scans in flight, however many episodes are ticked: thirty at once is a pattern a
         // site is entitled to bounce, and the person is waiting on the first rows, not on the thirtieth.
@@ -4412,6 +4436,41 @@ public sealed partial class ShellView : UserControl
 
         footerButton.Click += (_, _) => SetAll(ticked.Count < rows.Count(r => r.Box.IsEnabled));
 
+        /// <summary>
+        /// Ticks the episodes whose own numbers lie between the two boxes, and unticks the rest. The numbers are the
+        /// episodes' numbers and not their positions: the row a person reads says «الحلقة 7», and a range that meant the
+        /// seventh row would be a second numbering nothing on the screen shows. A blank box means the end of the season.
+        /// </summary>
+        void TickRange()
+        {
+            var enabled = rows.Where(r => r.Box.IsEnabled).ToList();
+            if (enabled.Count == 0) return;
+            var numbers = enabled.Select(r => r.Episode.Number).ToList();
+            var low = numbers.Min();
+            var high = numbers.Max();
+            var from = double.IsNaN(rangeFrom.Value) ? low : (int)Math.Round(rangeFrom.Value);
+            var to = double.IsNaN(rangeTo.Value) ? high : (int)Math.Round(rangeTo.Value);
+            if (from > to) (from, to) = (to, from);
+            var picked = 0;
+            foreach (var row in rows)
+            {
+                if (!row.Box.IsEnabled) continue;
+                var inside = row.Episode.Number >= from && row.Episode.Number <= to;
+                row.Box.IsChecked = inside;
+                if (inside)
+                {
+                    if (!ticked.Contains(row.Episode)) ticked.Add(row.Episode);
+                    picked++;
+                }
+                else ticked.Remove(row.Episode);
+            }
+            Diag.Log("series range: from=" + from + " to=" + to + " ticked=" + picked + " of=" + enabled.Count);
+            Refresh();
+            foreach (var row in rows.Where(r => r.Box.IsChecked == true)) Price(row.Episode);
+        }
+
+        rangePress.Click += (_, _) => TickRange();
+
         void Fill(IReadOnlyList<EpisodeInfo> episodes, string emptyKey = "series.noEpisodes", int seasonNumber = 0)
         {
             panel.Children.Clear();
@@ -4504,6 +4563,15 @@ public sealed partial class ShellView : UserControl
                 panel.Children.Add(grid);
                 rows.Add((episode, box, note, escape));
             }
+            // The boxes' bounds are the season's own numbers: a range offered past the end of the list is a press that
+            // silently does nothing, and the boxes are re-bounded on every fill because the season changes under them.
+            var numbers = rows.Where(r => r.Box.IsEnabled).Select(r => r.Episode.Number).ToList();
+            rangeFrom.Minimum = numbers.Count > 0 ? numbers.Min() : 1;
+            rangeTo.Minimum = rangeFrom.Minimum;
+            rangeFrom.Maximum = numbers.Count > 0 ? numbers.Max() : 1;
+            rangeTo.Maximum = rangeFrom.Maximum;
+            rangeFrom.Value = double.NaN;
+            rangeTo.Value = double.NaN;
             Refresh();
             // A batch opens with what is not already on disk already chosen: thirty ticks is not a batch.
             SetAll(true);
@@ -4588,6 +4656,11 @@ public sealed partial class ShellView : UserControl
         content.Children.Add(seasonRow);
         content.Children.Add(haveLine);
         content.Children.Add(qualityBox);
+        var rangeRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        rangeRow.Children.Add(rangeFrom);
+        rangeRow.Children.Add(rangeTo);
+        rangeRow.Children.Add(rangePress);
+        content.Children.Add(rangeRow);
         content.Children.Add(new ScrollViewer { Content = panel, MaxHeight = 320, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
         content.Children.Add(footerButton);
 
