@@ -172,8 +172,48 @@ public sealed partial class ShellView
             if (moving)
             {
                 var id = _rows.Last(r => !before.Contains(r.Row.Id) && r.Row.BytesDone > 0).Row.Id;
-                var finished = await WaitFor(() => _rows.FirstOrDefault(r => r.Row.Id == id)?.Row.State == DownloadState.Done, 600);
-                var row = _rows.FirstOrDefault(r => r.Row.Id == id);
+                DownloadRowVm? ThisRow() => _rows.FirstOrDefault(r => r.Row.Id == id);
+                // Pause and resume, on this row, from the row's own button. Main's path has both, and the engine under
+                // them changed since the run that proved them (flush, first byte, the readback gate). The buttons are on
+                // the downloads list, so the list is brought up before they are pressed.
+                ShowPage("downloads");
+                await Task.Delay(600);
+                var grew = await WaitFor(() => (ThisRow()?.Row.BytesDone ?? 0) > 4194304, 90);
+                var atBeforePause = ThisRow()?.Row.BytesDone ?? 0;
+                Note(label + ": pause starts at bytes=" + atBeforePause + " grown=" + (grew ? "yes" : "no")
+                    + " primary=\"" + (ThisRow()?.PrimaryAction ?? "") + "\" state=" + (ThisRow()?.Row.State.ToString() ?? "gone"));
+                var pauseButton = RowActionButton("pause");
+                if (pauseButton is null) DescribeRowsTree(Note);
+                var paused = await PressRowAction(pauseButton, "pause",
+                    () => ThisRow()?.Row.State is DownloadState.Paused or DownloadState.Pausing, Note);
+                if (!paused && ThisRow() is { } pausing)
+                {
+                    Note(label + ": pause: no button to press, calling the row's own action");
+                    await RunActionAsync(pausing, "pause");
+                    await WaitFor(() => ThisRow()?.Row.State is DownloadState.Paused or DownloadState.Pausing, 6);
+                }
+                var atPause = ThisRow()?.Row.BytesDone ?? 0;
+                Note(label + ": paused worked=" + (paused ? "yes" : "no") + " state=" + (ThisRow()?.Row.State.ToString() ?? "gone")
+                    + " bytes-at-pause=" + atPause);
+                await Frame(rowFrame.Replace(".png", "-paused.png"));
+                await Task.Delay(6000);
+                Note(label + ": paused +6s state=" + (ThisRow()?.Row.State.ToString() ?? "gone")
+                    + " bytes=" + (ThisRow()?.Row.BytesDone ?? 0)
+                    + " moved-while-paused=" + ((ThisRow()?.Row.BytesDone ?? 0) - atPause));
+                var resumeButton = RowActionButton("resume");
+                if (resumeButton is null) DescribeRowsTree(Note);
+                var resumed = await PressRowAction(resumeButton, "resume", () => ThisRow()?.Row.State == DownloadState.Running, Note);
+                if (!resumed && ThisRow() is { } stopping)
+                {
+                    Note(label + ": resume: no button to press, calling the row's own action");
+                    await RunActionAsync(stopping, "resume");
+                    await WaitFor(() => ThisRow()?.Row.State == DownloadState.Running, 6);
+                }
+                Note(label + ": resumed worked=" + (resumed ? "yes" : "no") + " state=" + (ThisRow()?.Row.State.ToString() ?? "gone")
+                    + " bytes-at-pause=" + atPause + " bytes-after-resume=" + (ThisRow()?.Row.BytesDone ?? 0));
+                await Frame(rowFrame.Replace(".png", "-resumed.png"));
+                var finished = await WaitFor(() => ThisRow()?.Row.State == DownloadState.Done, 600);
+                var row = ThisRow();
                 Note(label + ": finished=" + (finished ? "yes" : "no") + " bytes=" + (row?.Row.BytesDone ?? 0)
                     + " server=" + (row?.Row.TotalBytes ?? 0) + " state=" + (row?.Row.State.ToString() ?? "gone"));
                 await Frame(rowFrame.Replace(".png", "-done.png"));
