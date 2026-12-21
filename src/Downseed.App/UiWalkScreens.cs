@@ -510,14 +510,20 @@ public sealed partial class ShellView
                 LinkBox.Focus(FocusState.Programmatic);
                 await Task.Delay(300);
                 Native.SendEnter();
-                var answered = await WaitFor(() => _pendingVm is not null
+                // "Answered" has two shapes and the run of 2026-12-21 12:11 met the other one: a page stages a row, and a
+                // direct file turns the button itself into the download press («حمّل MP4 · 2.7 MB»). Waiting only for the
+                // row left the walk pressing Enter at a scan that was still running, and it wrote the path down as failed
+                // while the app was working. The ready button is the answer.
+                var readyPress = () => (AutomationProperties.GetName(ScanButton) ?? "")
+                    .StartsWith(_text["series.downloadNeutral"], StringComparison.Ordinal);
+                var answered = await WaitFor(() => _pendingVm is not null || readyPress()
                     || _rows.Any(r => !beforeExt.Contains(r.Row.Id) && r.Row.BytesDone > 0), 25);
                 var firstPress = false;
                 if (!answered)
                 {
                     firstPress = Invoke(ScanButton);
                     await Task.Delay(400);
-                    answered = await WaitFor(() => _pendingVm is not null
+                    answered = await WaitFor(() => _pendingVm is not null || readyPress()
                         || _rows.Any(r => !beforeExt.Contains(r.Row.Id) && r.Row.BytesDone > 0), 30);
                 }
                 Note("external: enter=" + (answered ? "answered" : "no answer") + " button=" + (firstPress ? "sent" : "not sent")
@@ -532,8 +538,7 @@ public sealed partial class ShellView
                     await Task.Delay(300);
                     Native.SendEnter();
                 }
-                else if (answered
-                         && (AutomationProperties.GetName(ScanButton) ?? "").StartsWith(_text["series.downloadNeutral"], StringComparison.Ordinal))
+                else if (answered && readyPress())
                 {
                     // A direct file does not stage a row: the scan turns the button itself into the download press
                     // («حمّل MP4 · 2.7 MB»), and that press is the one that starts it. The run of 2026-12-21 11:44

@@ -61,6 +61,9 @@ public sealed partial class ShellView : UserControl
     /// </summary>
     private bool _tabDone;
 
+    /// <summary>How many finished rows the list was last built with: the edge the two views are rebuilt on.</summary>
+    private int _lastDoneCount;
+
     private readonly ObservableCollection<GroupHeaderVm> _groups = new();
     private readonly System.Collections.ObjectModel.ObservableCollection<object> _items = new();
 
@@ -1048,6 +1051,14 @@ public sealed partial class ShellView : UserControl
         ApplyHeld();
         var doneRows = _rows.Where(r => r.Row.State == DownloadState.Done).ToList();
         var queued = total - doneRows.Count;
+        // A row that finished changes the view it belongs to without the collection changing, so the list is rebuilt on
+        // that edge. Without this the finished row stayed under a queue tab whose own count said it held nothing - the
+        // frame of 2026-12-21 12:11 shows «الانتظار 0» over a finished row.
+        if (doneRows.Count != _lastDoneCount)
+        {
+            _lastDoneCount = doneRows.Count;
+            RebuildGroups();
+        }
         // The two views answer different questions, so they do not share a line: the queue's is what is left and how
         // fast, and the finished view's is what those rows produced - how many, and how much disk. A cap that is on
         // says so in the queue's line, because a limit a person set and cannot see is a limit they will blame on the

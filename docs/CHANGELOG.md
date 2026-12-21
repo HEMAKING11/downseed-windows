@@ -181,3 +181,5 @@ list can always be checked against `git log`. This section starts on 2026-12-21;
 - A mark never loses the name a card gave it: a press that knows only the address keeps the name and poster this session already learned (main, 2026-12-21)
 - The log takes every host name out at the sink: an engine or site sentence that carries a mirror name no longer reaches an uploaded artifact, and the host gate knows the .top mirror it was missing
 - The scan and season lines log the length of a site sentence instead of the sentence itself: a sentence is not a field
+- A finished row leaves the queue view on the tick it finishes: the list is rebuilt on that edge, because the row changed view without the collection changing (the frame of 2026-12-21 12:11 showed «الانتظار 0» over a finished row)
+- The walk treats a ready download button as the scan answering, so a direct file is pressed instead of reported as failed
