@@ -76,6 +76,14 @@ public sealed partial class ShellView : UserControl
     /// person whatever the cause, so the bound is enforced from outside the press's own awaits.
     /// </summary>
     private const int PressBudgetSeconds = 25;
+
+    /// <summary>
+    /// The in-page quality panel, off. It is the right shape and it is not proven: on the runner it throws COMException
+    /// "No installed components were detected" at its first control, on the UI thread, with the dialog's own brushes
+    /// (runs 50726457534, 50728720404, 50730677289, 50734575158). The dialog it replaced is the default until the panel
+    /// draws in a run; the evidence for flipping this back is a frame of the panel with its qualities.
+    /// </summary>
+    private const bool QualityPanelEnabled = false;
     private System.Threading.Timer? _pressWatchdog;
     private System.Threading.Timer? _scanTickerThread;
     private bool _pressRunning;
@@ -3009,6 +3017,16 @@ public sealed partial class ShellView : UserControl
         EndScanWait();
         SetScanning(false);
         QualityLink? answer;
+        if (!QualityPanelEnabled)
+        {
+            // Main's call, 2026-12-21: the dialog is the path until the panel is proven. It was seen opening with the
+            // qualities and their sizes on the runner before this work, and the only cost measured there was its speed.
+            // The panel does not draw at all yet (COMException at its first control, runs 50726457534 to 9c2102e), and a
+            // broken picker in front of Hema is worse than a slow one.
+            answer = await PickQualityInDialogAsync(result, radios).ConfigureAwait(true);
+            _qualityOffered = new List<string>();
+            return answer;
+        }
         try
         {
             answer = await ShowQualityPanelAsync(result, radios, pressGen).ConfigureAwait(true);
