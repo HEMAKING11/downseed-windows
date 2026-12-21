@@ -2958,6 +2958,9 @@ public sealed partial class ShellView : UserControl
 
     private async Task<QualityLink?> PickQualityAsync(ScanResult result)
     {
+        // Logs only, no behaviour (main, 2026-12-21). The press stops somewhere in here on the runner and there is no
+        // line to say where.
+        Diag.Log("picker: entry links=" + result.Links.Count + " dialogOpen=" + _dialogOpen);
         if (result.Links.Count == 0)
         {
             // The scan answered, and the answer is nothing. Leaving the bar counting and the row pending behind this
@@ -2989,13 +2992,16 @@ public sealed partial class ShellView : UserControl
         // The saved default quality decides which one starts ticked. It did not: the first link the site listed was
         // preselected, so the setting did nothing on the one screen where quality is chosen. Manual means the person
         // has not chosen a default, and the first link is the site's own order, which is the best answer there is then.
+        Diag.Log("picker: radios done");
         var pick = AutoQuality.Pick(result.Links.Select(l => l.Quality), SavedQualityMode);
+        Diag.Log("picker: quality picked");
         var chosen = pick.Chosen is { Length: > 0 }
             ? result.Links.Select((link, index) => (link, index)).FirstOrDefault(p => p.link.Quality == pick.Chosen).index
             : 0;
         radios[Math.Clamp(chosen, 0, radios.Count - 1)].IsChecked = true;
 
-        if (_dialogOpen) return null;
+        if (_dialogOpen) { Diag.Log("picker: another dialog is up, dropped"); return null; }
+        Diag.Log("picker: building dialog");
         var dialog = new ContentDialog
         {
             XamlRoot = Root.XamlRoot,
@@ -3015,7 +3021,9 @@ public sealed partial class ShellView : UserControl
             DefaultButton = ContentDialogButton.Primary,
         };
 
+        Diag.Log("picker: dialog built");
         StyleDialog(dialog);
+        Diag.Log("picker: styled");
         // The app's own width, not WinUI's minimum: the one decision this program asks for is not a system prompt.
         dialog.Resources["ContentDialogMaxWidth"] = 480d;
         dialog.Resources["ContentDialogMinWidth"] = 480d;
@@ -3036,7 +3044,9 @@ public sealed partial class ShellView : UserControl
         ContentDialogResult answer;
         try
         {
+            Diag.Log("picker: showing");
             answer = await dialog.ShowAsync();
+            Diag.Log("picker: answered " + answer);
         }
         finally
         {
