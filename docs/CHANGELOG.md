@@ -189,3 +189,4 @@ list can always be checked against `git log`. This section starts on 2026-12-21;
 - The tab counts are the rows the views are made of, and the view that is showing is rebuilt from them on the same tick: counting only the built list made the hidden tab read zero (the frame of 2026-12-21 12:49 showed «مكتمل 0» over two finished files)
 - The favourites page: a sidebar entry under the library, the marked titles drawn as the feed's own cards with their posters, a mark that takes one off, the catalogue's empty sentence, the first card focused when it opens, and Escape going back (main, 2026-12-21, gap 2)
 - The walk marks a card, opens the favourites page, writes the counts it shows, and unmarks so the run leaves the store as it found it
+- A card's own menu carries «أضف للمفضلة» / «شيل من المفضلة», so a keyboard can mark a title without the star becoming a tab stop, and the star and the menu item are repainted from the same store (main, 2026-12-21)

@@ -467,6 +467,8 @@ public sealed class BrowseScreenView : UserControl
             if (marks is null) track.Children.Add(card);
             else
             {
+                // The card's own menu carries the same press for a keyboard: the star is not a tab stop.
+                card.ContextFlyout = CardMenu(row.Rows[i]);
                 var frame = new Grid();
                 frame.Children.Add(card);
                 frame.Children.Add(marks[i]);
@@ -726,6 +728,42 @@ public sealed class BrowseScreenView : UserControl
     /// tab stop - a row of cards is one stop with the arrows moving inside it - so the keyboard path is the card's own
     /// menu, and the name says what the press does rather than what the star looks like.
     /// </summary>
+    /// <summary>Every mark on the screen, by address, so the star and the menu item cannot say different things.</summary>
+    private readonly Dictionary<string, (FontIcon Glyph, Button Press)> _markOf = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Repaints one title's mark from the store: the answer is the store's, not this view's.</summary>
+    private void ApplyMark(string url)
+    {
+        if (!_markOf.TryGetValue(url, out var made)) return;
+        var marked = IsFavorite is not null && IsFavorite(url);
+        made.Glyph.Glyph = marked ? "\uE735" : "\uE734";
+        AutomationProperties.SetName(made.Press, marked ? _text["favorites.remove"] : _text["favorites.add"]);
+    }
+
+    /// <summary>
+    /// The card's own menu, and the keyboard's way to the mark (main, 2026-12-21): the star is not a tab stop, because a
+    /// row of cards is one stop, so the menu is where a keyboard marks a title. The item says what the press will do and
+    /// is rebuilt from the store every time it opens.
+    /// </summary>
+    private MenuFlyout CardMenu(SearchHitRow hit)
+    {
+        var menu = new MenuFlyout();
+        var item = new MenuFlyoutItem { Text = _text["favorites.add"] };
+        menu.Opening += (_, _) =>
+        {
+            var marked = IsFavorite is not null && IsFavorite(hit.Url);
+            item.Text = marked ? _text["favorites.remove"] : _text["favorites.add"];
+        };
+        item.Click += (_, _) =>
+        {
+            ToggleFavorite?.Invoke(hit);
+            ApplyMark(hit.Url);
+            Diag.Log("favorite: toggled from the card menu title=\"" + hit.Title + "\"");
+        };
+        menu.Items.Add(item);
+        return menu;
+    }
+
     private Button Mark(SearchHitRow hit)
     {
         var marked = IsFavorite is not null && IsFavorite(hit.Url);
@@ -745,13 +783,13 @@ public sealed class BrowseScreenView : UserControl
             IsTabStop = false,
         };
         AutomationProperties.SetName(press, marked ? _text["favorites.remove"] : _text["favorites.add"]);
+        _markOf[hit.Url] = (glyph, press);
         press.Click += (_, _) =>
         {
             // The whole hit, not just its address: the mark keeps the name and the poster it was made with, and the card
             // is the only thing on the screen that knows them.
             var now = ToggleFavorite?.Invoke(hit) ?? false;
-            glyph.Glyph = now ? "\uE735" : "\uE734";
-            AutomationProperties.SetName(press, now ? _text["favorites.remove"] : _text["favorites.add"]);
+            ApplyMark(hit.Url);
             Diag.Log("favorite: " + (now ? "marked" : "unmarked") + " title=\"" + hit.Title + "\"");
         };
         return press;
