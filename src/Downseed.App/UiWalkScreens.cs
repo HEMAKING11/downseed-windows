@@ -563,6 +563,19 @@ public sealed partial class ShellView
                     LinkBox.Focus(FocusState.Programmatic);
                     await Task.Delay(300);
                     Native.SendEnter();
+                    // Enter is the path a person takes and it is not a path this runner always delivers: on 175e2de the
+                    // staged press was ready with its own words and size on it («حمّل MP4 · 2.7 MB») and the log after
+                    // the Enter had no scan line and no add line at all, so the download never started and the step was
+                    // written down as a failure of a path that was waiting for exactly that press. The button's own
+                    // handler is the fallback, the way the pause step presses a row's action, and the note says which
+                    // path started it.
+                    var started = await WaitFor(() => _rows.Any(r => !beforeExt.Contains(r.Row.Id) && r.Row.BytesDone > 0), 15);
+                    if (!started)
+                    {
+                        ScanButton_Click(ScanButton, new RoutedEventArgs());
+                        Note("external: enter started nothing in 15 s; the button handler was called instead");
+                        await Task.Delay(400);
+                    }
                 }
                 else if (answered && readyPress())
                 {
