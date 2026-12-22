@@ -2176,8 +2176,15 @@ public sealed partial class ShellView : UserControl
                 // a collapsed ListView cannot take the focus at all: run 51062765699 logged "the library list try=failed"
                 // for exactly that. The page's own control takes it instead, so the keyboard still lands on the page
                 // (main's list, item 7).
-                AskForFocus(FilesList.Visibility == Visibility.Visible ? FilesList : FilesEmptyPress,
-                    FilesList.Visibility == Visibility.Visible ? "the library list" : "the empty library press");
+                // The list itself refuses the focus even when it is showing and holds two rows (run 51067766573:
+                // "the library list try=failed" with library=2). The row's own press is what a person can reach anyway, so
+                // the keyboard goes there - the same choice the favourites page already makes with its first card. Only
+                // the list's realized children are walked, not the window.
+                var firstRowPress = WalkTree(FilesList).OfType<Button>()
+                    .FirstOrDefault(b => b.Visibility == Visibility.Visible && b.IsEnabled);
+                if (firstRowPress is not null) AskForFocus(firstRowPress, "the first library row's press");
+                else if (FilesList.Visibility == Visibility.Visible) AskForFocus(FilesList, "the library list");
+                else AskForFocus(FilesEmptyPress, "the empty library press");
                 break;
             case "categories":
                 // The categories page is the tiles, not a browse screen: its first tile takes the keyboard, the same way
