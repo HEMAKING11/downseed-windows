@@ -926,6 +926,17 @@ jobs:
             if (Test-Path $report) { Get-Content $report | Write-Host } else { Write-Host ("scroll perf {0}: no report written" -f $rows) }
           }
 
+      # Main's rule, 2026-12-22: the stills run exists to produce stills. Zero of them is a failure, whatever the steps
+      # above reported.
+      - name: The stills run must have left frames
+        if: always()
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:GITHUB_WORKSPACE 'shots'
+          $frames = if (Test-Path $dir) { (Get-ChildItem $dir -Filter *.png -Recurse).Count } else { 0 }
+          Write-Host ("frames: {0}" -f $frames)
+          if ($frames -lt 1) { throw "the stills run left no frames: a run that measured nothing is not a run that passed" }
+
       - name: No host name in anything this run uploads
         # A gate that runs after the publish is a notification, not a gate: this ran after the first upload once and the
         # artifact went public with host names in it. It now sits before every upload in this job and a failure here stops
@@ -1271,6 +1282,23 @@ jobs:
           $notes = Join-Path $dir 'ui-walk-screens-notes.txt'
           if (Test-Path $notes) { Get-Content $notes | Write-Host }
 
+      # Main's rule, 2026-12-22: a job that measures something on the screen and has no frame at all has measured
+      # nothing, and it must say so as a failure instead of reporting success. Two runs proved the need - 51031810524 and
+      # 51034936407 both stopped at "window activated", produced zero frames and zero notes, and the job went green. The
+      # walk step is continue-on-error on purpose (a walk can fail in its own steps and still leave frames worth reading),
+      # so the count is what decides whether anything was actually seen.
+      - name: The walk must have left a frame
+        if: always()
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:GITHUB_WORKSPACE 'ui-walk-screens'
+          $frames = if (Test-Path $dir) { (Get-ChildItem $dir -Filter *.png).Count } else { 0 }
+          $notes = Join-Path $dir 'ui-walk-screens-notes.txt'
+          $lines = if (Test-Path $notes) { (Get-Content $notes).Count } else { 0 }
+          Write-Host ("frames: {0} note lines: {1}" -f $frames, $lines)
+          if ($frames -lt 1) { throw "the walk left no frames: a run that measured nothing is not a run that passed" }
+          if ($lines -lt 2) { throw ("the walk wrote {0} note line(s): it stopped before its first step" -f $lines) }
+
       # Main's order, 2026-12-21: the file is judged from outside the app. A readback that disagrees with what was
       # written is either a file that is wrong on the disk or a check that is wrong in the app, and only a hash taken by
       # something other than the app can tell the two apart. This runs even when the walk failed, so a row that ended
@@ -1409,6 +1437,17 @@ jobs:
             & $ffmpeg -y -framerate 2 -i (Join-Path $seq 'seq-%04d.png') -vf ($scale + ',format=yuv420p') -r 30 $out 2>&1 | Select-Object -Last 4 | Write-Host
             if (Test-Path $out) { Write-Host ("film {0}: {1:N0} bytes" -f $name, (Get-Item $out).Length) }
           }
+
+      # Main's rule, 2026-12-22: a job that measures something on the screen and left no frame has measured nothing, and
+      # it says so as a failure rather than reporting success.
+      - name: The walk must have left a frame
+        if: always()
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:GITHUB_WORKSPACE 'ui-walk'
+          $frames = if (Test-Path $dir) { (Get-ChildItem $dir -Filter *.png -Recurse).Count } else { 0 }
+          Write-Host ("frames: {0}" -f $frames)
+          if ($frames -lt 1) { throw "the walk left no frames: a run that measured nothing is not a run that passed" }
 
       - name: Upload the walk
         if: always()
