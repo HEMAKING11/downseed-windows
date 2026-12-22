@@ -2807,7 +2807,7 @@ public sealed class DownloadManager : IDownloadEngine
     /// chunk that was interrupted has bytes on the disk the claim may not cover. The next attempt seeds those chunks from
     /// the file before it appends anything.
     /// </summary>
-    private static void DropUnfinishedClaims(Job job)
+    internal static void DropUnfinishedClaims(Job job)
     {
         lock (job.Sync)
         {
