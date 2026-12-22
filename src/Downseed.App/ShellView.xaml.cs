@@ -2444,7 +2444,7 @@ public sealed partial class ShellView : UserControl
         _filmView ??= BuildFilmPage();
         _filmView.Show(title, posterUrl);
         ShowPage("film");
-        Diag.Log("film: opened url=" + url + " title=\"" + title + "\"");
+        Diag.Log("film: opened host=" + SafeHost(url) + " title=\"" + title + "\"");
         try
         {
             var outcome = await _site.ScanAsync(url, default, _scanProgress);
@@ -2452,7 +2452,7 @@ public sealed partial class ShellView : UserControl
             Diag.Log("film: scan ok=" + outcome.Ok + " kind=" + outcome.Kind + " links=" + (outcome.Result?.Links.Count ?? 0));
             if (!outcome.Ok || outcome.Result is null)
             {
-                _filmView.ShowFailure(outcome.Message.Length > 0 ? outcome.Message : _text[SiteReason.For(outcome.Kind)]);
+                _filmView.ShowFailure(outcome.Message.Length > 0 ? outcome.Message : ReasonText(SiteReason.For(outcome.Kind)));
                 return;
             }
             _filmScan = outcome.Result;
@@ -2464,7 +2464,7 @@ public sealed partial class ShellView : UserControl
         catch (Exception ex)
         {
             Diag.Log("film: scan threw " + ex.GetType().Name + " " + ex.Message);
-            _filmView.ShowFailure(_text[SiteReason.Network]);
+            _filmView.ShowFailure(ReasonText(SiteReason.Network));
         }
     }
 
@@ -2475,7 +2475,7 @@ public sealed partial class ShellView : UserControl
         view.DownloadAsked += async (_, link) =>
         {
             if (_filmScan is not { } scan) return;
-            Diag.Log("film: press quality=" + link.Quality + " url=" + _filmUrl);
+            Diag.Log("film: press quality=" + link.Quality + " host=" + SafeHost(_filmUrl));
             await StartQualityAsync(scan, link);
             ShowPage("downloads");
         };
