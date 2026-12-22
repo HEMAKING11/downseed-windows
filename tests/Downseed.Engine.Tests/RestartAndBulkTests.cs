@@ -90,6 +90,11 @@ public sealed class RestartAndBulkTests
         Assert.Equal(DownloadState.Done, done.State);
         Assert.Equal("show-1", done.GroupKey);
         Assert.True(had > 0);
+        // Keep is the one answer that carries bytes across a lost range, so the file it finishes has to be the file.
+        var kept = await File.ReadAllBytesAsync(done.FinalPath);
+        Assert.Equal(body.Length, kept.Length);
+        Assert.Equal(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(body)),
+                     Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(kept)));
     }
 
     [Fact]

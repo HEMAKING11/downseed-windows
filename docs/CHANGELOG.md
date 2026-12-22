@@ -72,6 +72,9 @@ release. The entries below were written against `47a0a13` and this branch has mo
 - The row's rate and countdown were lost at 1024; the drop order is the standard's, and it is tested.
 - The quality dialog opened on the wrong item; it now obeys the saved default, and says when the default is not offered.
 - A cancelled row printed a dash where the size goes.
+- "Keep" after a lost range is the one answer that carries bytes across a broken transfer, and the file it finishes
+  is now compared by SHA-256 with what the server sent. A press that survives closing the app is still a press: the
+  row comes back paused and the file it finishes is compared the same way.
 - The speed the row shows is now compared in its test against the same ten seconds it measures over, not against a
   shorter slice: two failures were the test describing a different span, not the row being wrong.
 - A film paused and resumed could land with a wrong part in it and still read Done at the right size. The file a
