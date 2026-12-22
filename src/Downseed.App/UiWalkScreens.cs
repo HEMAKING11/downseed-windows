@@ -442,6 +442,10 @@ public sealed partial class ShellView
                     // suggestion list below puts the focus back in that field, and a note taken after it measures the
                     // walk's own press rather than the app (run 51062765699).
                     Note("focus: page=" + page + " focused=" + FocusedName());
+                    // The frame is taken here, before this step touches the search field: the focus ring is the only way a
+                    // still can show where the keyboard is, and closing the suggestion list below put the ring back on
+                    // that field in run 51072992453, so the still showed the walk's own press instead of the app's answer.
+                    await Frame("sw-11-" + page + ".png");
                     var nodes = WalkTree(root).Count();
                     var texts = WalkTree(root).OfType<TextBlock>().Select(t => t.Text).Where(t => !string.IsNullOrWhiteSpace(t)).Take(4).ToList();
                     try { LinkBox.IsSuggestionListOpen = false; } catch { }
@@ -450,7 +454,7 @@ public sealed partial class ShellView
                         + " library=" + (page == "files" ? Completed.Count.ToString() : "-")
                         + " empty=" + (page == "files" ? (FilesEmpty.Visibility == Visibility.Visible ? "yes" : "no") : "-")
                         + " says=\"" + string.Join(" | ", texts) + "\"");
-                    await Frame("sw-11-" + page + ".png");
+                    Note("focus: page=" + page + " after this step's own presses=" + FocusedName());
                 }
                 catch (Exception ex) { Note("page " + page + ": threw " + ex.GetType().Name + " " + ex.Message); }
             }
