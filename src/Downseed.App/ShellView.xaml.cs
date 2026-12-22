@@ -2267,7 +2267,7 @@ public sealed partial class ShellView : UserControl
         // cannot disagree about whether it is marked.
         view.IsFavorite = url => _favorites.Has(url);
         view.ToggleFavorite = hit => _favorites.Toggle(hit.Url, hit.Title, hit.Poster);
-        view.CardOpened += async (_, hit) => await OpenBrowseCardAsync(hit.Url, hit.Title, hit.Quality, hit.Poster);
+        view.CardOpened += async (_, hit) => await OpenBrowseCardAsync(hit.Url, hit.Title, hit.Quality, hit.Poster, hit.Kind);
         view.AddressOpened += async (_, url) => await OpenBrowseAsync(url);
         view.Closed += (_, _) => ShowPage("downloads");
         view.RetryAsked += (_, _) => _ = OpenBrowseAsync(pane.Url.Length > 0 ? pane.Url : UrlOf(dest));
@@ -2485,7 +2485,7 @@ public sealed partial class ShellView : UserControl
         return view;
     }
 
-    private async Task OpenBrowseCardAsync(string url, string title = "", string quality = "", string poster = "")
+    private async Task OpenBrowseCardAsync(string url, string title = "", string quality = "", string poster = "", string kind = "")
     {
         // The card already knows what the film is and in which quality: a row that waits on the site without saying so is
         // a row the person cannot identify, and the press that made it is the only thing that knows.
@@ -2502,9 +2502,12 @@ public sealed partial class ShellView : UserControl
             RefreshHomePanel();
         }
         // A page with episodes is the episode picker's, not the film page's: the picker asks which episodes, and the film
-        // page would have nothing to show for a series. This is the same check the paste bar makes, so a card and a pasted
-        // link take the same road to the same screen.
-        if (await TrySeriesAsync(url)) return;
+        // page would have nothing to show for a series. The check is a page read, so it is made only where the answer can
+        // be yes: a card that says it is a series or an episode, or a link that says nothing at all. Run 51152245267 paid
+        // for it on every film press as well, and the film page had still not opened after thirty seconds while the walk
+        // read "browse" - the press was waiting on a series read it could have skipped.
+        var maybeSeries = kind.Length == 0 || kind is "series" or "episode";
+        if (maybeSeries && await TrySeriesAsync(url)) return;
 
         // The press opens the film's own page: its poster, its qualities with their sizes, and the one press that starts
         // the download (main, 2026-12-22). It used to jump to the downloads list and open a picker over it, which is a
@@ -2740,7 +2743,7 @@ public sealed partial class ShellView : UserControl
 #endif
             _search = new SearchPane(searchFlow);
             _searchView = new SearchScreenView(_search, _text);
-            _searchView.CardOpened += async (_, hit) => await OpenBrowseCardAsync(hit.Url, hit.Title, hit.Quality, hit.Poster);
+            _searchView.CardOpened += async (_, hit) => await OpenBrowseCardAsync(hit.Url, hit.Title, hit.Quality, hit.Poster, hit.Kind);
             // The empty state's own press: the caret goes back into the field with the query selected, so one press and
             // typing replaces it. Not "go back to the box and retype".
             _searchView.SearchAgainRequested += (_, _) =>

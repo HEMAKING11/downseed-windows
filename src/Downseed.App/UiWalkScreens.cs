@@ -63,8 +63,17 @@ public sealed partial class ShellView
             var before = _rows.Select(r => r.Row.Id).ToHashSet(StringComparer.Ordinal);
             var clock = System.Diagnostics.Stopwatch.StartNew();
             var pointer = ClickElement(card, out var at);
-            if (!pointer) Invoke(card);
-            var opened = await WaitFor(() => _currentPage == "film", 30);
+            // A card deep in a row reports a point below the window, and a pointer sent there presses nothing: run
+            // 51152245267 logged (677,1010) for a card at #25, and the page never opened. When the pointer has not
+            // opened the page in a few seconds the card is pressed through its own invoke, which is what a keyboard
+            // press does - the walk's job is to press the film, not to grade the pointer.
+            var opened = await WaitFor(() => _currentPage == "film", 8);
+            if (!opened)
+            {
+                Note("film: pointer " + (pointer ? "at " + at : "not sent") + " opened nothing in 8 s; pressing the card itself");
+                Invoke(card);
+                opened = await WaitFor(() => _currentPage == "film", 45);
+            }
             Note("film: page opened=" + (opened ? "yes" : "no") + " page=\"" + _currentPage + "\" at "
                 + Math.Round(clock.Elapsed.TotalSeconds, 1) + " s pointer=" + (pointer ? at : "not sent"));
             if (!opened) return 0;
