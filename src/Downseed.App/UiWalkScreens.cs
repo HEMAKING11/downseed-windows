@@ -536,6 +536,29 @@ public sealed partial class ShellView
                 // finished tab, so it has no container on this one and cannot be grabbed (runs 51176361798 and
                 // 51182917264 both read "next=none" with the second row in state Done).
                 var shown = _items.OfType<DownloadRowVm>().ToList();
+                // Two rows of the walk's own when the earlier steps left fewer (run 51189580406: "shown=1 ... fewer than
+                // two rows"): the film's row is still moving and the episode's has finished, so the drag had nothing to
+                // move. The site server answers /slowfile.mp4 with a paced body, so these two keep arriving while the
+                // drag happens, which is also the harder case - a row that is being written while it is moved.
+                if (shown.Count < 2)
+                {
+                    for (var i = shown.Count; i < 2; i++)
+                    {
+                        try
+                        {
+                            await _engine.AddAsync(new Downseed.Engine.DownloadRequest
+                            {
+                                Url = "https://arabseed.com/slowfile.mp4?drag=" + i,
+                                Title = "drag-row-" + i,
+                                Folder = _settings.Folder,
+                            });
+                        }
+                        catch (Exception ex) { Note("drag: adding a row failed " + ex.GetType().Name + " " + ex.Message); }
+                    }
+                    await Task.Delay(3000);
+                    shown = _items.OfType<DownloadRowVm>().ToList();
+                    Note("drag: added rows, now shown=" + shown.Count);
+                }
                 var beforeDrag = shown.Select(r => r.Row.Id).ToList();
                 var queuePath = (_engine as Downseed.Engine.DownloadManager)?.QueueFile ?? "";
                 Note("drag: shown=" + shown.Count + " order=" + string.Join(",", beforeDrag)
