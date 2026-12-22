@@ -589,6 +589,46 @@ public sealed partial class ShellView
             }
             catch (Exception ex) { Note("external: threw " + ex.GetType().Name + " " + ex.Message); }
 
+            // 7b. A press made from a card while the person walks off the downloads screen (main's list, item 1): the
+            //     row the press made stays on the list carrying the quality the press already knew and the size the page
+            //     announced, and the press is parked instead of a picker opening over a screen he is not on. The step
+            //     leaves within a breath of the press, because what it measures is what the app does when the scan lands
+            //     while the person is somewhere else; waiting for the picker first would measure nothing at all.
+            try
+            {
+                ShowBrowse("home");
+                var (parkPane, parkView) = ScreenFor("home");
+                var parkReady = await WaitFor(() => parkPane.Rows.Count > 0 && parkPane.Rows.Sum(r => r.Count) > 0, 60);
+                var beforePark = _rows.Select(r => r.Row.Id).ToHashSet(StringComparer.Ordinal);
+                var parkCard = parkView.CardButtonAt(0);
+                Note("park: home ready=" + (parkReady ? "yes" : "no") + " rows=" + parkPane.Rows.Count
+                    + " card=\"" + (parkCard is null ? "none" : AutomationProperties.GetName(parkCard)) + "\"");
+                if (parkCard is not null)
+                {
+                    var pointer = ClickElement(parkCard, out var parkAt);
+                    // Off the list at once. A person who presses a card and then opens settings is the case; the app
+                    // reads the page while he is away, and what it does with the row is what this step is for.
+                    ShowPage("settings");
+                    Note("park: press=" + (pointer ? "sent at " + parkAt : "not sent") + " then page=" + _currentPage);
+                    var known = (DownloadRowVm r) => r.Row.SizeKnown || r.Row.ExpectedSize > 0;
+                    var learned = await WaitFor(() => _rows.Any(r => !beforePark.Contains(r.Row.Id) && known(r)), 150);
+                    var away = _rows.FirstOrDefault(r => !beforePark.Contains(r.Row.Id));
+                    Note("park: while away learned=" + (learned ? "yes" : "no") + " row=\"" + (away?.Row.Title ?? "none")
+                        + "\" size=\"" + (away?.SizeText ?? "") + "\" picker="
+                        + (_qualityDialog is null && _openPicker is null ? "none" : "open") + " page=" + _currentPage);
+                    ShowPage("downloads");
+                    await Task.Delay(1500);
+                    var parked = _rows.FirstOrDefault(r => !beforePark.Contains(r.Row.Id));
+                    Note("park: back rows=" + _rows.Count + " row=\"" + (parked?.Row.Title ?? "gone") + "\" quality=\""
+                        + (parked?.Quality ?? "") + "\" size=\"" + (parked?.SizeText ?? "") + "\" state="
+                        + (parked?.Row.State.ToString() ?? "-") + " waiting=" + (_pendingVm is not null ? "yes" : "no")
+                        + " picker=" + (_qualityDialog is null && _openPicker is null ? "none" : "open")
+                        + " fieldButton=\"" + AutomationProperties.GetName(ScanButton) + "\"");
+                    await Frame("sw-16-park.png");
+                }
+            }
+            catch (Exception ex) { Note("park: threw " + ex.GetType().Name + " " + ex.Message); }
+
             // 8. Two presses on the folder button in one breath: the press that closed the app. It runs last because the
             //    picker it opens is a shell dialog nothing in this walk can dismiss, and every frame after it would be a
             //    picture of that dialog. The guard under test is the one that must answer the second press.
