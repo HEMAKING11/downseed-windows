@@ -48,6 +48,51 @@ public sealed partial class ShellView
         // button pressed inside the popup, and the row's bytes. It runs twice in one walk - a film and an episode -
         // because "the film path is broken" and "the download path is broken" are different answers and one run can
         // tell them apart (main, 2026-12-21).
+        // The film page (main, 2026-12-22): a card press opens the film's own page, the site's qualities arrive on it with
+        // their sizes, and one press on the page starts the download. It is its own step because it is its own shape: the
+        // press no longer lands on the downloads list with a picker over it, so waiting for a picker here would wait for
+        // something this path never opens.
+        async Task<long> FilmPageStep(int offset, string pageFrame, string rowFrame)
+        {
+            var free = await WaitFor(() => _qualityDialog is null && _openPicker is null && _pendingVm is null
+                && ScanStatus.Visibility != Visibility.Visible, 90);
+            Note("film: screen free=" + (free ? "yes" : "no") + " rows=" + _rows.Count);
+            var card = view.CardButtonAt(offset);
+            Note("film: card#" + (offset + 1) + " name=\"" + (card is null ? "none" : AutomationProperties.GetName(card)) + "\"");
+            if (card is null) return 0;
+            var before = _rows.Select(r => r.Row.Id).ToHashSet(StringComparer.Ordinal);
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var pointer = ClickElement(card, out var at);
+            if (!pointer) Invoke(card);
+            var opened = await WaitFor(() => _currentPage == "film", 30);
+            Note("film: page opened=" + (opened ? "yes" : "no") + " page=\"" + _currentPage + "\" at "
+                + Math.Round(clock.Elapsed.TotalSeconds, 1) + " s pointer=" + (pointer ? at : "not sent"));
+            if (!opened) return 0;
+            var downloadName = _text["quality.download"];
+            var answered = await WaitFor(() => WalkTree(FilmPage).OfType<Button>()
+                .Any(b => AutomationProperties.GetName(b) == downloadName), 150);
+            var names = WalkTree(FilmPage).OfType<Button>()
+                .Select(b => AutomationProperties.GetName(b)).Where(n => !string.IsNullOrEmpty(n)).ToList();
+            Note("film: qualities answered=" + (answered ? "yes" : "no") + " in "
+                + Math.Round(clock.Elapsed.TotalSeconds, 1) + " s; the page carries: " + string.Join(" | ", names));
+            await Task.Delay(1500);   // the poster is a network read on this machine; the frame is taken once it has had its moment
+            await Frame(pageFrame);
+            var press = WalkTree(FilmPage).OfType<Button>().FirstOrDefault(b => AutomationProperties.GetName(b) == downloadName);
+            if (press is null) { Note("film: no \"" + downloadName + "\" press on the page, nothing to start"); return 0; }
+            Invoke(press);
+            var started = await WaitFor(() => _rows.Any(r => !before.Contains(r.Row.Id)), 90);
+            Note("film: download started=" + (started ? "yes" : "no") + " rows=" + _rows.Count
+                + " page=\"" + _currentPage + "\"");
+            await Task.Delay(1000);
+            await Frame(rowFrame);
+            var done = await WaitFor(() => _rows.Where(r => !before.Contains(r.Row.Id))
+                .Any(r => r.Row.State is Downseed.Engine.DownloadState.Done or Downseed.Engine.DownloadState.Failed), 600);
+            var row = _rows.FirstOrDefault(r => !before.Contains(r.Row.Id));
+            Note("film: ended=" + (done ? "yes" : "no") + " state=" + (row is null ? "none" : row.Row.State.ToString())
+                + " bytes=" + (row?.Row.BytesDone ?? 0));
+            return row?.Row.BytesDone ?? 0;
+        }
+
         async Task<bool> PressAndDownloadAsync(BrowseScreenView view, string label, int offset,
             string pickerFrame, string rowFrame, bool pauseResume = true, int finishCapSeconds = 600)
         {
@@ -402,7 +447,7 @@ public sealed partial class ShellView
                 if (row.Title.Contains("الافلام", StringComparison.Ordinal)) break;
                 filmAt += row.Count;
             }
-            var filmBytes = await PressAndDownloadAsync(view, "film", filmAt, "sw-04-film-qualities.png", "sw-05-film-download.png");
+            var filmBytes = await FilmPageStep(filmAt, "sw-04-film-qualities.png", "sw-05-film-download.png");
             // One path, end to end, on the screen that shows it (main, 2026-12-21): the film's own press, its qualities,
             // its «حمّل», its row, and the row when the file is written - framed on the downloads list, not on the home
             // screen. The episode step came out: the film's late picker opened during it, so "episode" was measuring the
@@ -430,7 +475,7 @@ public sealed partial class ShellView
             try { LinkBox.IsSuggestionListOpen = false; } catch { }
             await Task.Delay(300);
             await Frame("sw-09-downloads-end.png");
-            Note("one path: film bytes=" + (filmBytes ? "yes" : "no") + " episode bytes=" + (episodeBytes ? "yes" : "no"));
+            Note("one path: film bytes=" + filmBytes + " episode bytes=" + (episodeBytes ? "yes" : "no"));
 
             // 6. Every page of the window, one visit each, and what it loaded: main's inventory is grounded in this run
             //    and not in a reading of the code (Hema, 2026-12-04: every page has to work, the UI comes last). A page

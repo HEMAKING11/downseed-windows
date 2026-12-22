@@ -861,6 +861,8 @@
         </Grid>
         <Grid x:Name="SearchPage" Grid.Row="1" Padding="24,8,24,16" Visibility="Collapsed" />
 
+        <Grid x:Name="FilmPage" Grid.Row="1" Padding="24,16,24,16" Visibility="Collapsed" />
+
         <Grid x:Name="FilmsPage" Grid.Row="1" Padding="24,16,24,16" RowSpacing="12" Visibility="Collapsed">
           <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />

@@ -1,0 +1,212 @@
+using Downseed.Copy;
+using Downseed.Core;
+using Downseed.Site;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
+
+namespace Downseed.App;
+
+/// <summary>
+/// The page a card opens: the film's poster, its name, every quality the site offered with its own size, and one press
+/// that starts the download (main, 2026-12-22 - the phone's film page, and the one screen where quality is chosen).
+///
+/// Built in code for the same reason as the browse and search screens: it is entirely made of rows that exist only at
+/// runtime, so a XAML file would be a file with an empty grid in it. It owns no scanning and no downloading: the shell
+/// asks the site and hands the answer here, and takes the press back out through <see cref="DownloadAsked"/>.
+///
+/// Three states, and the page never shows one without saying which it is: reading the page, the qualities, and the
+/// site answering with nothing. A blank page under a title is the state that cannot be told apart from a broken one.
+/// </summary>
+public sealed class FilmPageView : UserControl
+{
+    private readonly Text _text;
+    private readonly Border _plate;
+    private readonly Image _poster = new() { Stretch = Stretch.UniformToFill };
+    private readonly TextBlock _title = new()
+    {
+        FontSize = Sizes.Title,
+        FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+        TextWrapping = TextWrapping.Wrap,
+    };
+    private readonly TextBlock _state = new()
+    {
+        FontSize = Sizes.Body,
+        TextWrapping = TextWrapping.Wrap,
+        Visibility = Visibility.Collapsed,
+    };
+    private readonly WrapPanel _tiles = new() { HorizontalSpacing = 8, VerticalSpacing = 8, Visibility = Visibility.Collapsed };
+    private readonly Button _download = new() { Visibility = Visibility.Collapsed };
+    private readonly Button _back;
+    private readonly StackPanel _column = new() { Spacing = 12 };
+
+    private IReadOnlyList<QualityLink> _links = Array.Empty<QualityLink>();
+    private QualityLink? _chosen;
+
+    /// <summary>The press that carries the chosen quality. The shell starts the download; this page never does.</summary>
+    public event EventHandler<QualityLink>? DownloadAsked;
+
+    /// <summary>The press that leaves the page.</summary>
+    public event EventHandler? Closed;
+
+    public FilmPageView(Text text)
+    {
+        _text = text;
+
+        _back = new Button
+        {
+            Content = _text["quality.cancel"],
+            Height = 32,
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(12, 0, 12, 0),
+            HorizontalAlignment = HorizontalAlignment.Right,
+        };
+        _back.Style = (Style)Application.Current.Resources["QuietButton"];
+        AutomationProperties.SetName(_back, _text["quality.cancel"]);
+        _back.Click += (_, _) => Closed?.Invoke(this, EventArgs.Empty);
+
+        _plate = new Border
+        {
+            Width = 220,
+            Height = 330,
+            CornerRadius = new CornerRadius(8),
+            Background = (Brush)Application.Current.Resources["SurfaceHover"],
+            Child = _poster,
+        };
+
+        _download.Style = (Style)Application.Current.Resources["PrimaryButton"];
+        _download.Height = 40;
+        _download.CornerRadius = new CornerRadius(8);
+        _download.Padding = new Thickness(20, 0, 20, 0);
+        _download.HorizontalAlignment = HorizontalAlignment.Right;
+        AutomationProperties.SetName(_download, _text["quality.download"]);
+        _download.Click += (_, _) =>
+        {
+            if (_chosen is { } link) DownloadAsked?.Invoke(this, link);
+        };
+
+        _column.Children.Add(_title);
+        _column.Children.Add(_state);
+        _column.Children.Add(_tiles);
+        _column.Children.Add(_download);
+
+        var grid = new Grid { ColumnSpacing = 20 };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        // The poster sits where the reading starts: at the right in an Arabic window, at the left in an English one. The
+        // grid takes the view's own flow direction, so the two children are added once and the window's language places
+        // them - the same rule the search grid follows, and the reason it is not written as RightToLeft here.
+        Grid.SetColumn(_plate, 0);
+        Grid.SetColumn(_column, 1);
+        grid.Children.Add(_plate);
+        grid.Children.Add(_column);
+
+        var root = new StackPanel { Spacing = 12 };
+        root.Children.Add(_back);
+        root.Children.Add(grid);
+        Content = root;
+    }
+
+    /// <summary>The film's name and its poster, before the site has answered: the person sees what they pressed.</summary>
+    public void Show(string title, string posterUrl)
+    {
+        _title.Text = title;
+        _state.Text = _text["quality.title"];
+        _state.Visibility = Visibility.Visible;
+        _tiles.Visibility = Visibility.Collapsed;
+        _tiles.Children.Clear();
+        _download.Visibility = Visibility.Collapsed;
+        _links = Array.Empty<QualityLink>();
+        _chosen = null;
+        _poster.Source = null;
+        if (posterUrl.Length > 0) _ = LoadPosterAsync(posterUrl);
+    }
+
+    /// <summary>The qualities, each with the size the site printed, and the one the saved default points at ticked.</summary>
+    public void ShowLinks(IReadOnlyList<QualityLink> links, string preferredQuality)
+    {
+        _links = links;
+        _tiles.Children.Clear();
+        _tiles.Visibility = Visibility.Visible;
+        _state.Visibility = Visibility.Collapsed;
+
+        if (links.Count == 0)
+        {
+            _tiles.Visibility = Visibility.Collapsed;
+            _download.Visibility = Visibility.Collapsed;
+            ShowFailure(_text["quality.none"]);
+            return;
+        }
+
+        foreach (var link in links)
+        {
+            var size = link.SizeBytes > 0 ? Fmt.Size(link.SizeBytes, _text.Language) : link.SizeText;
+            var label = size.Length > 0 && !size.Equals("Unknown", StringComparison.OrdinalIgnoreCase)
+                ? link.Quality + "  ·  " + size
+                : link.Quality;
+            var tile = new Button
+            {
+                Content = label,
+                Height = 40,
+                MinWidth = 120,
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(14, 0, 14, 0),
+            };
+            AutomationProperties.SetName(tile, link.Quality);
+            var carried = link;
+            tile.Click += (_, _) => Choose(carried);
+            _tiles.Children.Add(tile);
+        }
+
+        var start = links.FirstOrDefault(l => string.Equals(l.Quality, preferredQuality, StringComparison.OrdinalIgnoreCase))
+                    ?? links[0];
+        Choose(start);
+        _download.Visibility = Visibility.Visible;
+    }
+
+    /// <summary>The site answered and there is nothing to start: the sentence is the site's answer, said on the page.</summary>
+    public void ShowFailure(string sentence)
+    {
+        _state.Text = sentence;
+        _state.Visibility = Visibility.Visible;
+        _tiles.Visibility = Visibility.Collapsed;
+        _download.Visibility = Visibility.Collapsed;
+    }
+
+    /// <summary>Which quality is carried, marked the way every other chosen thing in this app is marked.</summary>
+    private void Choose(QualityLink link)
+    {
+        _chosen = link;
+        var accentSoft = (Brush)Application.Current.Resources["AccentSoft"];
+        var accentRim = (Brush)Application.Current.Resources["AccentRim"];
+        var clear = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        foreach (var child in _tiles.Children)
+        {
+            if (child is not Button tile) continue;
+            var on = ReferenceEquals(tile.Tag, link) || string.Equals(AutomationProperties.GetName(tile), link.Quality, StringComparison.OrdinalIgnoreCase);
+            tile.Tag = link.Quality;
+            tile.Background = on ? accentSoft : clear;
+            tile.BorderBrush = on ? accentRim : clear;
+            tile.BorderThickness = new Thickness(on ? 1 : 0);
+        }
+    }
+
+    private async Task LoadPosterAsync(string url)
+    {
+        try
+        {
+            var png = await PosterLoader.LoadPngAsync(url);
+            if (png is null) return;
+            var bitmap = new BitmapImage { DecodePixelWidth = 440 };
+            using var stream = new MemoryStream(png);
+            await bitmap.SetSourceAsync(stream.AsRandomAccessStream());
+            _poster.Source = bitmap;
+        }
+        catch
+        {
+            // A poster that will not load leaves the plate: the film's name is the fact, not the picture.
+        }
+    }
+}

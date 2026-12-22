@@ -160,6 +160,11 @@ public sealed partial class ShellView : UserControl
     private readonly Dictionary<string, (BrowsePane Pane, BrowseScreenView View)> _browseScreens = new(StringComparer.Ordinal);
     private string _dest = "home";
     private SearchPane? _search;
+    // The film page (main, 2026-12-22): the poster, the qualities with their sizes, and one press that starts the
+    // download. The scan that fills it is kept here so the page's own download press can name the link it carries.
+    private FilmPageView? _filmView;
+    private ScanResult? _filmScan;
+    private string _filmUrl = "";
     private SearchScreenView? _searchView;
     private bool _categoriesWired;
 
@@ -1850,7 +1855,8 @@ public sealed partial class ShellView : UserControl
         var categories = page == "categories";
         var search = page == "search";
         var favorites = page == "favorites";
-        var settings = !downloads && !files && !browse && !categories && !search && !favorites;
+        var film = page == "film";
+        var settings = !downloads && !files && !browse && !categories && !search && !favorites && !film;
         if (settings) RefreshNotificationState();
         DownloadsPage.Visibility = downloads ? Visibility.Visible : Visibility.Collapsed;
         FilesPage.Visibility = files ? Visibility.Visible : Visibility.Collapsed;
@@ -1858,11 +1864,12 @@ public sealed partial class ShellView : UserControl
         CategoriesPage.Visibility = categories ? Visibility.Visible : Visibility.Collapsed;
         SearchPage.Visibility = search ? Visibility.Visible : Visibility.Collapsed;
         FavoritesPage.Visibility = favorites ? Visibility.Visible : Visibility.Collapsed;
+        FilmPage.Visibility = film ? Visibility.Visible : Visibility.Collapsed;
         SettingsPage.Visibility = settings ? Visibility.Visible : Visibility.Collapsed;
         // A page takes the focus when it opens, so the first Tab reaches the page rather than walking the rail. The rail
         // stays where it is and is still reachable - it is the first stop after the page's own controls.
         AnimateIn(settings ? SettingsPage : downloads ? DownloadsPage : files ? FilesPage : browse ? FilmsPage
-            : categories ? CategoriesPage : favorites ? FavoritesPage : SearchPage);
+            : categories ? CategoriesPage : favorites ? FavoritesPage : film ? FilmPage : SearchPage);
         if (downloads) PaintDownloadsBack();
         if (files) RefreshFiles();
         if (favorites) RefreshFavorites();
@@ -2260,7 +2267,7 @@ public sealed partial class ShellView : UserControl
         // cannot disagree about whether it is marked.
         view.IsFavorite = url => _favorites.Has(url);
         view.ToggleFavorite = hit => _favorites.Toggle(hit.Url, hit.Title, hit.Poster);
-        view.CardOpened += async (_, hit) => await OpenBrowseCardAsync(hit.Url, hit.Title, hit.Quality);
+        view.CardOpened += async (_, hit) => await OpenBrowseCardAsync(hit.Url, hit.Title, hit.Quality, hit.Poster);
         view.AddressOpened += async (_, url) => await OpenBrowseAsync(url);
         view.Closed += (_, _) => ShowPage("downloads");
         view.RetryAsked += (_, _) => _ = OpenBrowseAsync(pane.Url.Length > 0 ? pane.Url : UrlOf(dest));
@@ -2421,7 +2428,64 @@ public sealed partial class ShellView : UserControl
     }
 
     /// <summary>A card opens the way a pasted link does: the address goes in the field and the ordinary scan runs.</summary>
-    private async Task OpenBrowseCardAsync(string url, string title = "", string quality = "")
+    /// <summary>
+    /// The film page: the poster and the name first, then the site's qualities with their sizes, then one press that
+    /// starts the download. This is the phone's film screen (main, 2026-12-22), and it replaces the press that jumped to
+    /// the downloads list and opened a picker over it: the person pressed a film, and a film is what they get.
+    ///
+    /// The scan is the same one the paste bar runs, with the same progress callback, so the page says it is reading the
+    /// site instead of showing an empty frame. A refusal is the site's answer and is said on the page; there is no
+    /// dialog here at all.
+    /// </summary>
+    private async Task OpenFilmAsync(string url, string title, string quality, string posterUrl = "")
+    {
+        _filmUrl = url;
+        _filmScan = null;
+        _filmView ??= BuildFilmPage();
+        _filmView.Show(title, posterUrl);
+        ShowPage("film");
+        Diag.Log("film: opened url=" + url + " title=\"" + title + "\"");
+        try
+        {
+            var outcome = await _site.ScanAsync(url, default, _scanProgress);
+            if (!string.Equals(_filmUrl, url, StringComparison.Ordinal)) return;   // another film was pressed while this one read
+            Diag.Log("film: scan ok=" + outcome.Ok + " kind=" + outcome.Kind + " links=" + (outcome.Result?.Links.Count ?? 0));
+            if (!outcome.Ok || outcome.Result is null)
+            {
+                _filmView.ShowFailure(outcome.Message.Length > 0 ? outcome.Message : _text[SiteReason.For(outcome.Kind)]);
+                return;
+            }
+            _filmScan = outcome.Result;
+            // The saved default decides which tile is ticked, the same rule the picker followed: manual means the site's
+            // own order, which is the best answer there is then.
+            var preferred = AutoQuality.Pick(outcome.Result.Links.Select(l => l.Quality), SavedQualityMode).Chosen;
+            _filmView.ShowLinks(outcome.Result.Links, preferred.Length > 0 ? preferred : quality);
+        }
+        catch (Exception ex)
+        {
+            Diag.Log("film: scan threw " + ex.GetType().Name + " " + ex.Message);
+            _filmView.ShowFailure(_text[SiteReason.Network]);
+        }
+    }
+
+    /// <summary>Builds the film page once, and takes its two presses: the download, and leaving.</summary>
+    private FilmPageView BuildFilmPage()
+    {
+        var view = new FilmPageView(_text);
+        view.DownloadAsked += async (_, link) =>
+        {
+            if (_filmScan is not { } scan) return;
+            Diag.Log("film: press quality=" + link.Quality + " url=" + _filmUrl);
+            await StartQualityAsync(scan, link);
+            ShowPage("downloads");
+        };
+        view.Closed += (_, _) => ShowPage("browse");
+        FilmPage.Children.Clear();
+        FilmPage.Children.Add(view);
+        return view;
+    }
+
+    private async Task OpenBrowseCardAsync(string url, string title = "", string quality = "", string poster = "")
     {
         // The card already knows what the film is and in which quality: a row that waits on the site without saying so is
         // a row the person cannot identify, and the press that made it is the only thing that knows.
@@ -2437,12 +2501,15 @@ public sealed partial class ShellView : UserControl
             // entry a person just made is on the screen behind the download they started.
             RefreshHomePanel();
         }
-        // A hint lives for one press. It is cleared where the press ends, not here, because the row it creates is drawn
-        // after this call returns.
-        SetLink(url);
-        ShowPage("downloads");
-        ScanButton_Click(ScanButton, new RoutedEventArgs());
-        await Task.CompletedTask;
+        // A page with episodes is the episode picker's, not the film page's: the picker asks which episodes, and the film
+        // page would have nothing to show for a series. This is the same check the paste bar makes, so a card and a pasted
+        // link take the same road to the same screen.
+        if (await TrySeriesAsync(url)) return;
+
+        // The press opens the film's own page: its poster, its qualities with their sizes, and the one press that starts
+        // the download (main, 2026-12-22). It used to jump to the downloads list and open a picker over it, which is a
+        // page the person never asked for.
+        await OpenFilmAsync(url, title, quality, poster);
     }
 
     /// <summary>
@@ -2673,7 +2740,7 @@ public sealed partial class ShellView : UserControl
 #endif
             _search = new SearchPane(searchFlow);
             _searchView = new SearchScreenView(_search, _text);
-            _searchView.CardOpened += async (_, hit) => await OpenBrowseCardAsync(hit.Url, hit.Title, hit.Quality);
+            _searchView.CardOpened += async (_, hit) => await OpenBrowseCardAsync(hit.Url, hit.Title, hit.Quality, hit.Poster);
             // The empty state's own press: the caret goes back into the field with the query selected, so one press and
             // typing replaces it. Not "go back to the box and retype".
             _searchView.SearchAgainRequested += (_, _) =>
@@ -2829,6 +2896,7 @@ public sealed partial class ShellView : UserControl
             "categories" => CategoriesPage,
             "search" => SearchPage,
             "favorites" => FavoritesPage,
+            "film" => FilmPage,
             _ => SettingsPage,
         };
         var node = focused;
