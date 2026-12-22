@@ -41,6 +41,13 @@ PAGES = {
     "/find/": "search-movies-2026-12-12.html",
 }
 
+# The search page's tabs, by the type each one asks for. The site answers each tab with a page that marks that tab
+# active, so a saved page per type is what lets a walk show the press changed the tab and the cards under it.
+SEARCH_BY_TYPE = {
+    "": "search-all-episodes-2026-12-12.html",
+    "movies": "search-movies-2026-12-12.html",
+}
+
 POSTS = {
     "/filter__posts/": "ajax-movies-2026-12-14.json",
     "/episoeds__slider/": "ajax-episodes-2026-12-14.json",
@@ -164,6 +171,20 @@ class Handler(BaseHTTPRequestHandler):
             return
         if bare in ("/", ""):
             self._answer({"/": "feed-main-2026-12-14.html"}, "text/html; charset=utf-8")
+            return
+        # The search page's own tabs: each tab is a request with a different `type`, and the saved page says which tab
+        # it belongs to. Serving one saved page for every tab made a press look like it did nothing - the page came
+        # back with the same tab marked active - so the walk could not show that the search screen's tabs work at all.
+        # An unknown type falls through to the films page, which is the answer this server gave for every search until
+        # 22 Dec 2026.
+        if bare.rstrip("/") == "/find":
+            query = self.path.split("?", 1)[1] if "?" in self.path else ""
+            kind = ""
+            for pair in query.split("&"):
+                if pair.startswith("type="):
+                    kind = unquote(pair[5:])
+            self._answer({"/": SEARCH_BY_TYPE.get(kind, "search-movies-2026-12-12.html")},
+                         "text/html; charset=utf-8")
             return
         self._answer(PAGES, "text/html; charset=utf-8")
 

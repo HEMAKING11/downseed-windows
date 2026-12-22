@@ -248,10 +248,11 @@ public sealed class SearchScreenView : UserControl
         AutomationProperties.SetName(_again, press);
         _again.Visibility = (nothing && !filteredOut) || failed ? Visibility.Visible : Visibility.Collapsed;
 
-        // The site sends tabs with its results, and the pane has no way to switch them: a tab that cannot be pressed
-        // is worse than no tab, because the person presses it, nothing happens, and the program looks broken. They
-        // stay off the screen until the pane can change them.
-        _tabs.Visibility = Visibility.Collapsed;
+        // The site sends the tabs it searched under - every result, films, series - and the pane can now change them
+        // (`SearchPane.SelectTabAsync`), so they are on the screen and pressable. They were hidden until 22 Dec
+        // because a tab that cannot be pressed is worse than no tab: the person presses it, nothing happens, and the
+        // program looks broken.
+        PaintTabs();
 
         // The grid's own flow, not only its parent's: a column grid that keeps LeftToRight puts the first result on
         // the left of an Arabic window, under a heading that is on the right. The frame showed exactly that. The
@@ -333,6 +334,47 @@ public sealed class SearchScreenView : UserControl
                 Grid.SetColumn(skeleton, rtl ? columns - 1 - i : i);
                 _cards.Children.Add(skeleton);
             }
+        }
+    }
+
+    /// <summary>
+    /// The tabs the site sent with its results, on the row above the cards. The one the results came from carries the
+    /// accent edge the rail's selected item carries, so "which tab am I under" is answered by the same mark everywhere.
+    /// A tab with no type is the site's own "all", and pressing it asks for the same word with no type.
+    ///
+    /// They are painted only when the site sent more than one: a single tab is a label pretending to be a choice.
+    /// </summary>
+    private void PaintTabs()
+    {
+        _tabs.Children.Clear();
+        var tabs = _pane.Tabs;
+        var show = tabs.Count > 1 && _pane.Phase is SearchPhase.Results or SearchPhase.NoResults;
+        _tabs.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        if (!show) return;
+
+        var accentSoft = (Brush)Application.Current.Resources["AccentSoft"];
+        var accentRim = (Brush)Application.Current.Resources["AccentRim"];
+        var clear = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+
+        foreach (var tab in tabs)
+        {
+            var type = tab.Type ?? "";
+            var press = new Button
+            {
+                Content = tab.Label,
+                Height = 32,
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(12, 0, 12, 0),
+            };
+            press.Background = tab.Active ? accentSoft : clear;
+            press.BorderBrush = tab.Active ? accentRim : clear;
+            press.BorderThickness = new Thickness(tab.Active ? 1 : 0);
+            AutomationProperties.SetName(press, tab.Label);
+            // The press that is already in force has nothing to ask for: pressing it again would run the same search and
+            // empty the screen for a moment to say the same thing.
+            press.IsEnabled = !tab.Active;
+            press.Click += async (_, _) => await _pane.SelectTabAsync(type);
+            _tabs.Children.Add(press);
         }
     }
 

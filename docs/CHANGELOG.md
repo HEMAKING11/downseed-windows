@@ -72,6 +72,9 @@ release. The entries below were written against `47a0a13` and this branch has mo
 - The row's rate and countdown were lost at 1024; the drop order is the standard's, and it is tested.
 - The quality dialog opened on the wrong item; it now obeys the saved default, and says when the default is not offered.
 - A cancelled row printed a dash where the size goes.
+- Search results carry the site's own tabs (every result / films / series) and they can be pressed: the pane asks
+  the same word again on the chosen tab and the screen repaints under it. They were hidden because a tab that cannot
+  be pressed is worse than no tab.
 - "Keep" after a lost range is the one answer that carries bytes across a broken transfer, and the file it finishes
   is now compared by SHA-256 with what the server sent. A press that survives closing the app is still a press: the
   row comes back paused and the file it finishes is compared the same way.

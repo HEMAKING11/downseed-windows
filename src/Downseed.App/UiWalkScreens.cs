@@ -356,6 +356,42 @@ public sealed partial class ShellView
             Note("search: cards with a picture=" + images.Count(i => i.Source is not null) + " of " + images.Count);
             await Frame("sw-03-search-results.png");
 
+            // 3b. The site's own tabs, pressed (main, 2026-12-22). The screen drew these and could not change them until
+            //     today: the pane can now ask for the same word under another tab. The note carries the site's own
+            //     labels, what the press changed, and the card count on each side, and the frame is taken on the tab the
+            //     press moved to. A tab that cannot be pressed is worse than no tab, and this is the step that says
+            //     which one this is.
+            try
+            {
+                var tabs = _search?.Tabs ?? Array.Empty<SearchTabRow>();
+                Note("search tabs: " + (tabs.Count == 0
+                    ? "the site sent none"
+                    : string.Join(" | ", tabs.Select(t => t.Label + "=" + (t.Type.Length == 0 ? "(all)" : t.Type)
+                        + (t.Active ? "*" : "")))));
+                var wanted = tabs.FirstOrDefault(t => !t.Active);
+                if (wanted is null) Note("search tabs: nothing to press (one tab, or none)");
+                else
+                {
+                    var press = WalkTree(SearchPage).OfType<Button>()
+                        .FirstOrDefault(b => AutomationProperties.GetName(b) == wanted.Label);
+                    if (press is null) Note("search tabs: no button on the page named \"" + wanted.Label + "\"");
+                    else
+                    {
+                        var beforeType = _search!.ActiveType;
+                        var beforeCount = _search.Results.Count;
+                        Invoke(press);
+                        var moved = await WaitFor(() => !_search!.Busy && _search.ActiveType == wanted.Type, 45);
+                        await Task.Delay(2500);
+                        Note("search tabs: pressed \"" + wanted.Label + "\" type=" + (wanted.Type.Length == 0 ? "(all)" : wanted.Type)
+                            + " moved=" + (moved ? "yes" : "no") + " active " + (beforeType.Length == 0 ? "(all)" : beforeType)
+                            + " -> " + (_search.ActiveType.Length == 0 ? "(all)" : _search.ActiveType)
+                            + " results " + beforeCount + " -> " + _search.Results.Count);
+                        await Frame("sw-03b-search-tab.png");
+                    }
+                }
+            }
+            catch (Exception ex) { Note("search tabs: threw " + ex.GetType().Name + " " + ex.Message); }
+
             // 4. A film page, then 5. one episode, in the same run and with the same steps: the film's row and the
             // episode's row are printed side by side, so "the film path" and "the download path" cannot be confused.
             ShowBrowse("home");
