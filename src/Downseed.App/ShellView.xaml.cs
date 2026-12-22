@@ -220,6 +220,15 @@ public sealed partial class ShellView : UserControl
         HookWindowMinimum();
         // Every launch opens on a size that fits the screen it is on, not on a number written into the code.
         Root.Loaded += (_, _) => SizeWindow();
+        // The running rows' pulse stops while the window is not the one being looked at, and comes back when it is.
+        // Host is handed in after this control is built, so the hook waits for the control to load rather than reading a
+        // window that is still null.
+        Root.Loaded += (_, _) =>
+        {
+            if (Host is null || _focusHooked) return;
+            _focusHooked = true;
+            Host.Activated += PulseWithFocus;
+        };
         RememberWindowSize();
 
         // The list is fed by one flat sequence: a group's header and then its rows, in the list's own order. A series is
@@ -1355,6 +1364,68 @@ public sealed partial class ShellView : UserControl
         fill.RenderTransformOrigin = fill.FlowDirection == FlowDirection.RightToLeft
             ? new Windows.Foundation.Point(1, 0.5)
             : new Windows.Foundation.Point(0, 0.5);
+        // The running row's fill breathes (docs/STYLE.md section 6: 0.82 to 1.0, 1600ms, the app's only loop). The
+        // stopped and failed fills carry their own styles and do not: a row that is not transferring must not look
+        // like it is. Motion.Pulse answers nothing when Windows says the person asked for no animation, so the check
+        // is the recipe's, not this call site's.
+        if (fill is Border border && ReferenceEquals(border.Style, RunningFillStyle()))
+        {
+            StartPulse(fill);
+            fill.Unloaded += (_, _) => StopPulse(fill);
+        }
+    }
+
+    /// <summary>The accent fill a transferring row draws, the one style of the three that pulses.</summary>
+    private static Style? RunningFillStyle() =>
+        Application.Current.Resources.TryGetValue("ProgressFill", out var style) ? style as Style : null;
+
+    /// <summary>The pulses running now, one per transferring row, so the window losing focus can stop them all.</summary>
+    private readonly Dictionary<FrameworkElement, Storyboard> _pulses = new();
+
+    /// <summary>Whether the window's own activation has been hooked once. Two hooks would stop and start the same pulse twice.</summary>
+    private bool _focusHooked;
+
+    private void StartPulse(FrameworkElement fill)
+    {
+        if (_pulses.ContainsKey(fill)) return;
+        if (Motion.Pulse(fill) is not { } story) return;
+        _pulses[fill] = story;
+        try { story.Begin(); }
+        catch (Exception ex) { Diag.Log("pulse: could not start " + ex.GetType().Name); _pulses.Remove(fill); }
+    }
+
+    private void StopPulse(FrameworkElement fill)
+    {
+        if (!_pulses.Remove(fill, out var story)) return;
+        try { story.Stop(); } catch (Exception ex) { Diag.Log("pulse: could not stop " + ex.GetType().Name); }
+        fill.Opacity = 1;
+    }
+
+    /// <summary>
+    /// The pulse is bounded by the window's own focus: a row breathing behind another application is motion nobody is
+    /// watching, and the style document says so in the same sentence as the reduced-motion rule.
+    /// </summary>
+    private void PulseWithFocus(object sender, WindowActivatedEventArgs e)
+    {
+        if (e.WindowActivationState == WindowActivationState.Deactivated)
+        {
+            foreach (var fill in _pulses.Keys.ToList()) StopPulse(fill);
+            return;
+        }
+        foreach (var fill in _pulses.Keys.ToList()) StopPulse(fill);
+        foreach (var fill in FillElementsStillOnScreen()) StartPulse(fill);
+    }
+
+    /// <summary>The transferring fills the window is drawing right now.</summary>
+    private IEnumerable<FrameworkElement> FillElementsStillOnScreen()
+    {
+        var found = new List<FrameworkElement>();
+        foreach (var node in WalkTree(this))
+        {
+            if (node is Border border && ReferenceEquals(border.Style, RunningFillStyle())
+                && border.Visibility == Visibility.Visible && border.XamlRoot is not null) found.Add(border);
+        }
+        return found;
     }
 
     private void GroupLine_Unloaded(object sender, RoutedEventArgs e)

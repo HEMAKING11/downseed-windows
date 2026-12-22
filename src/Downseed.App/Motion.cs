@@ -1,3 +1,4 @@
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media.Animation;
 using Windows.UI.ViewManagement;
 
@@ -24,11 +25,35 @@ internal static class Motion
     public static readonly TimeSpan Exit = TimeSpan.FromMilliseconds(150);
     public static readonly TimeSpan RowEnter = TimeSpan.FromMilliseconds(250);
     public static readonly TimeSpan PageDetail = TimeSpan.FromMilliseconds(300);
-    public static readonly TimeSpan Pulse = TimeSpan.FromMilliseconds(1600);
+    public static readonly TimeSpan PulseSpan = TimeSpan.FromMilliseconds(1600);
     public static readonly TimeSpan Sweep = TimeSpan.FromSeconds(1.4);
 
     /// <summary>The enter curve: fast out of the gate, calm into place.</summary>
     public static CubicEase EnterEase() => new() { EasingMode = EasingMode.EaseOut };
+
+    /// <summary>
+    /// The running row's pulse: the fill's own opacity between 0.82 and 1.0, linear, forever. It is the only looping
+    /// animation the style document allows and the only one bounded by more than the person's setting: running rows
+    /// only, and nothing at all when Windows says no motion. The caller decides which rows are running; this decides
+    /// whether motion may run at all, and returns nothing when it may not - so a call site cannot forget the gate.
+    /// </summary>
+    public static Storyboard? Pulse(FrameworkElement target)
+    {
+        if (!Enabled || target is null) return null;
+        var breathe = new DoubleAnimation
+        {
+            From = 0.82,
+            To = 1.0,
+            Duration = new Duration(PulseSpan),
+            AutoReverse = true,
+            RepeatBehavior = RepeatBehavior.Forever,
+        };
+        Storyboard.SetTarget(breathe, target);
+        Storyboard.SetTargetProperty(breathe, "Opacity");
+        var story = new Storyboard();
+        story.Children.Add(breathe);
+        return story;
+    }
 
     private static bool? _enabled;
 
