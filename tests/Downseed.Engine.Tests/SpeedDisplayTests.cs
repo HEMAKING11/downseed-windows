@@ -88,32 +88,33 @@ public sealed class SpeedDisplayTests
             + $" worst step {100 * worst:0}% of the median, reports with no rate {blanks}");
 
         // The number is true: it agrees with the bytes that moved while it was being shown. The comparison is per report
-        // against the two seconds behind it, and not against one average over the whole window. Run 51103618622 failed
-        // the old comparison with "the row said 1.92 MiB/s while 1.26 MiB/s actually moved" - and both numbers were right:
-        // the transfer starts slower than it settles (min 0.82, max 1.95 in the same window), so the average over sixteen
-        // seconds sits below the rate the row was showing at the time. That is a test comparing two different questions,
-        // and this is the second failure its own note said would mean fixing it rather than noting it.
+        // against the same span the row measures over - the engine keeps up to ten seconds of samples (`SpeedWindow`) - and
+        // not against one average over the whole window. Run 51103618622 failed the old comparison with "the row said
+        // 1.92 MiB/s while 1.26 MiB/s actually moved", and run 51110676929 failed a two second comparison with "one report
+        // in ten was off by 190%": both times the row was describing ten seconds and the test was describing something
+        // shorter, so a stall in the middle of the file looked like a wrong number. This is the third failure; the span,
+        // not the threshold, was the bug.
         var errors = new List<double>();
         for (int i = 1; i < settled.Count; i++)
         {
             var back = i;
-            while (back > 0 && settled[i].At - settled[back].At < 2.0) back--;
+            while (back > 0 && settled[i].At - settled[back - 1].At <= 10.0) back--;
             var localSpan = settled[i].At - settled[back].At;
-            if (localSpan < 1.0) continue;
+            if (localSpan < 5.0) continue;   // the row needs half its window before its rate means anything
             var localRate = (settled[i].Bytes - settled[back].Bytes) / localSpan;
             if (localRate <= 0) continue;
             errors.Add(Math.Abs(settled[i].Speed - localRate) / localRate);
         }
-        Assert.True(errors.Count >= 8, $"only {errors.Count} reports had two seconds behind them to compare against");
+        Assert.True(errors.Count >= 6, $"only {errors.Count} reports had half a window behind them to compare against");
         errors.Sort();
         var medianError = errors[errors.Count / 2];
         var nineInTen = errors[(int)Math.Round((errors.Count - 1) * 0.9)];
-        Console.WriteLine($"[speed] each report against the two seconds behind it: median error {100 * medianError:0}%,"
+        Console.WriteLine($"[speed] each report against the ten seconds behind it: median error {100 * medianError:0}%,"
             + $" nine in ten under {100 * nineInTen:0}%");
         Assert.True(medianError <= 0.25,
             $"half the reports were off by more than {100 * medianError:0}% from the bytes that moved behind them"
             + $" (median shown {median / (1024.0 * 1024):0.00} MiB/s, window average {actual / (1024.0 * 1024):0.00} MiB/s)");
-        Assert.True(nineInTen <= 0.60,
+        Assert.True(nineInTen <= 0.50,
             $"one report in ten was off by {100 * nineInTen:0}% from the bytes that moved behind it");
         // It never reads as nothing while the file is arriving: a blank rate on a moving row is the row going quiet
         // about the one number the person is watching.
