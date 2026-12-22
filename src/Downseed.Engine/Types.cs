@@ -422,6 +422,13 @@ public interface IDownloadEngine : IAsyncDisposable
     Task ResumeAsync(string id);
 
     /// <summary>
+    /// Move a row to a new place in the queue (main, 2026-12-22, the drag in the downloads list). The order is the
+    /// order the queue starts work in, and it is written out, so a restart keeps what the person set. True when the row
+    /// actually moved: a row that is not in the list, or a place it already holds, is not a move.
+    /// </summary>
+    Task<bool> MoveAsync(string id, int toIndex);
+
+    /// <summary>
     /// Pause or resume a set of rows by id, or every row when the set is null. The window's group card has to act on one
     /// group and say which of its rows it left alone, and pressing members one at a time loses that answer: a refusal
     /// arrives as an exception per row and the person is told nothing.

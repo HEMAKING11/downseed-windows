@@ -240,6 +240,13 @@ public sealed partial class ShellView : UserControl
         // still one card with one control, and its rows still sit under it - but as items of the same list, so the header
         // takes its own height and scrolls away with them.
         RowsList.ItemsSource = _items;
+        // The queue's order is the person's (main, 2026-12-22, item 5): a row dragged up starts before the rows it passed,
+        // because the engine's list order is the order it starts work in. The list is one flat sequence of headers and
+        // rows, so a drag is allowed here; the handler turns where the row landed back into a place among the rows.
+        RowsList.CanDragItems = true;
+        RowsList.CanReorderItems = true;
+        RowsList.AllowDrop = true;
+        RowsList.DragItemsCompleted += RowsList_DragItemsCompleted;
         RowsList.ContainerContentChanging += RowsList_ContainerContentChanging;
         _rows.CollectionChanged += (_, _) =>
         {
@@ -5989,6 +5996,25 @@ public sealed partial class ShellView : UserControl
     }
 
     // ---- row layout: what gives way first as the window narrows ------------------------------------
+
+    /// <summary>
+    /// Where a dragged row landed, as a place among the rows and not among the list's items: the list carries a header
+    /// for every group, and counting those as rows would put the row one place too low for each series above it.
+    /// </summary>
+    private async void RowsList_DragItemsCompleted(ListViewBase sender, DragItemsCompletedEventArgs args)
+    {
+        var moved = args.Items.OfType<DownloadRowVm>().FirstOrDefault();
+        if (moved is null) return;
+        var place = 0;
+        foreach (var item in _items)
+        {
+            if (ReferenceEquals(item, moved)) break;
+            if (item is DownloadRowVm) place++;
+        }
+        Diag.Log("rows: drag ended id=" + moved.Id + " to place " + place + " of " + _rows.Count);
+        var changed = await _engine.MoveAsync(moved.Id, place);
+        Diag.Log("rows: drag move changed=" + changed);
+    }
 
     private void RowsList_SizeChanged(object sender, SizeChangedEventArgs e) => ApplyRowLayout();
 

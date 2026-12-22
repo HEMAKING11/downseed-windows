@@ -72,6 +72,9 @@ release. The entries below were written against `47a0a13` and this branch has mo
 - The row's rate and countdown were lost at 1024; the drop order is the standard's, and it is tested.
 - The quality dialog opened on the wrong item; it now obeys the saved default, and says when the default is not offered.
 - A cancelled row printed a dash where the size goes.
+- **The queue order is the person's.** A row dragged up in the downloads list starts before the rows it passed: the
+  list allows the drag, and where the row landed becomes its place among the rows (not among the list's items, which
+  carry a header per group), which the engine writes down so a restart keeps it.
 - **Automatic quality where it is chosen.** The film page carries «أعلى جودة متاحة» and «أقل جودة متاحة» beside the
   qualities: pressing one picks that one and marks it the way a tile the person pressed is marked. The saved default
   still decides what opens ticked.
