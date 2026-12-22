@@ -2172,7 +2172,12 @@ public sealed partial class ShellView : UserControl
                 AskForFocus(LinkBox, "the address field");
                 break;
             case "files":
-                AskForFocus(FilesList, "the library list");
+                // The list is collapsed when the library is empty - RefreshFiles hides it and shows the empty state - and
+                // a collapsed ListView cannot take the focus at all: run 51062765699 logged "the library list try=failed"
+                // for exactly that. The page's own control takes it instead, so the keyboard still lands on the page
+                // (main's list, item 7).
+                AskForFocus(FilesList.Visibility == Visibility.Visible ? FilesList : FilesEmptyPress,
+                    FilesList.Visibility == Visibility.Visible ? "the library list" : "the empty library press");
                 break;
             case "categories":
                 // The categories page is the tiles, not a browse screen: its first tile takes the keyboard, the same way
