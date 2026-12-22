@@ -1863,25 +1863,20 @@ public sealed partial class ShellView : UserControl
         // stays where it is and is still reachable - it is the first stop after the page's own controls.
         AnimateIn(settings ? SettingsPage : downloads ? DownloadsPage : files ? FilesPage : browse ? FilmsPage
             : categories ? CategoriesPage : favorites ? FavoritesPage : SearchPage);
-        // The focus belongs on the page that opened, and the page has to be laid out before any control in it can take
-        // it: a Collapsed control answers Focus() with nothing, which is how the search field kept the keyboard on the
-        // categories, library and settings pages (run 51026823364). Two attempts that forced the layout from here hung
-        // the window at "window activated" (runs 51031810524, 51034936407, 51042656306), so this asks again on the low
-        // priority tick - later than the default one, after the page's own layout pass, and without touching the tree.
-        _ = DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
-        {
-            FocusPageFirst(page);
-            // What the focus was at the moment the page asked for it, and again on the next tick. A page that asks and
-            // then loses it to something else is a different defect from a page that never got it, and the walk's own
-            // note - two seconds later - cannot tell the two apart (main's list, item 7, 2026-12-22).
-            Diag.Log("focus: page " + page + " asked, now=" + FocusedName());
-            _ = DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
-                () => Diag.Log("focus: page " + page + " a tick later=" + FocusedName()));
-        });
         if (downloads) PaintDownloadsBack();
         if (files) RefreshFiles();
         if (favorites) RefreshFavorites();
         if (categories) RefreshCategories();
+        // The focus belongs on the page that opened, and it is asked for after the page has its content: the categories
+        // page has no tile to focus until RefreshCategories has built them (run 51057952143 logged "the first category is
+        // not there"), and the library list is filled by RefreshFiles. It is asked on the low priority tick, later than
+        // the default one, and without touching the tree - two attempts that forced the layout from here hung the window
+        // (runs 51031810524, 51034936407, 51042656306).
+        _ = DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            FocusPageFirst(page);
+            Diag.Log("focus: page " + page + " asked, now=" + FocusedName());
+        });
 
         var accent = (Brush)Application.Current.Resources["AccentSoft"];
         var clear = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
