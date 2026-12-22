@@ -200,3 +200,4 @@ list can always be checked against `git log`. This section starts on 2026-12-21;
 - Two engine tests hold the claim rule: an unfinished chunk loses its claim when the row starts again, a whole one keeps it
 - The one-body path writes the same claim line as the range path, so a claim that begins mid-chunk is visible whichever way the bytes arrived
 - The row a press makes learns the size the page announced before the picker opens, and a person who leaves the downloads screen during the scan keeps the row with its press waiting instead of getting a dialog over a screen he is not on (main, 2026-12-22)
+- `ClaimAfterPauseTests` (the two claim tests) existed and no CI filter selected it, so it ran nowhere: the engine-test-list gate went red on the runner for 175e2de and is now green with the class selected in engine-tests-a (2026-12-22)
