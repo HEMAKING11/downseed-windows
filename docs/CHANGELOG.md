@@ -194,3 +194,4 @@ list can always be checked against `git log`. This section starts on 2026-12-21;
 - The walk presses the favourites page's own star, scoped to that page: a search over the whole window found the feed's card behind it, toggled the store and left the page unpainted
 - The walk calls the scan handler directly for the external address: the automation Invoke of that button does nothing on the runner, and the log of 2026-12-21 13:28 has no scan line at all
 - The walk writes down whether the home draws the person's trail (the heading and the clear press) and how many titles it holds
+- The engine writes down whether a chunk's claim was seeded from the disk and from which offset, and where a claim starts when it is made on the wire: the readback of 2026-12-21 14:47 found a stable chunk on disk that disagreed with its claim, and these two lines are what tells a seeding defect from a write one

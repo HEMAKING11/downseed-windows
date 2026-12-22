@@ -2968,6 +2968,7 @@ public sealed class DownloadManager : IDownloadEngine
                     {
                         hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
                         job.ChunkHashes[chunk.Start] = hash;
+                        Diag(job, "hash", "chunk start=" + chunk.Start + " claimed from pos=" + chunk.Pos);
                     }
                     hash.AppendData(buffer, 0, usable);
                 }
@@ -3000,7 +3001,7 @@ public sealed class DownloadManager : IDownloadEngine
     /// what is there before the rest arrives, so the read-back at the gate can still check the whole chunk
     /// instead of giving up on it. A chunk whose prefix cannot be read stays unclaimed rather than wrong.
     /// </summary>
-    private static async Task SeedChunkHashAsync(Job job, Chunk chunk, FileStream part, CancellationToken ct)
+    private async Task SeedChunkHashAsync(Job job, Chunk chunk, FileStream part, CancellationToken ct)
     {
         lock (job.Sync) { if (job.ChunkHashes.ContainsKey(chunk.Start)) return; }
         if (chunk.Pos <= chunk.Start) return;
@@ -3017,6 +3018,10 @@ public sealed class DownloadManager : IDownloadEngine
             left -= n;
         }
         lock (job.Sync) job.ChunkHashes[chunk.Start] = hash;
+        // The readback of 2026-12-21 14:47 found a chunk on disk whose bytes were stable and did not match what was
+        // hashed on the way in, and the chunk was the one in flight when the row was paused. Whether the prefix was
+        // seeded from the disk, and from which offset, is the fact that tells those two apart - so it is written down.
+        Diag(job, "seed", "chunk start=" + chunk.Start + " pos=" + chunk.Pos + " seeded=" + (chunk.Pos - chunk.Start));
     }
 
     /// <summary>One connection, whole body, no resume. A dropped connection starts this file again from zero.</summary>
