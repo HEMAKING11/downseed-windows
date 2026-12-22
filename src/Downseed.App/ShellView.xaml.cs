@@ -2694,7 +2694,11 @@ public sealed partial class ShellView : UserControl
         var empty = Completed.Count == 0;
         FilesEmpty.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
         FilesList.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
-        FilesTitle.Text = _text.LibraryTitle(Completed.Count, Completed.Sum(r => r.Size));
+        // The header counts what is on the disk, not what the record remembers: a file deleted outside the app was still
+        // in the total, so the screen said «ملفين · 1.7 GB» over a row saying its file is gone - one number true and the
+        // other false, in the same box (frame sw-17-missing, 2026-12-22).
+        var present = Completed.Where(r => !r.Missing).ToList();
+        FilesTitle.Text = _text.LibraryTitle(present.Count, present.Sum(r => r.Size));
         PaintFilesEmpty();
         AutomationProperties.SetName(FilesList, _text["files.title"]);
     }

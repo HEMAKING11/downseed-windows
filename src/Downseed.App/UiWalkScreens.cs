@@ -648,24 +648,38 @@ public sealed partial class ShellView
                 // first card the view built is the one this step presses. The run of 51003388333 asked for a card with a
                 // measured size, found none in the first twelve, and skipped the whole step - a measurement that turns
                 // itself off is worse than one that fails.
+                // A film, not whatever came first. The run of 51007653284 pressed an episode card, which is the series
+                // path: the picker it opens is not the quality picker the park is about, and the note came back saying a
+                // picker was open while the person was on settings - a fact about the episode path, not about this one.
                 Button? parkCard = null;
                 var parkIndex = -1;
-                for (var i = 0; i < 12 && parkCard is null; i++)
+                for (var i = 0; i < 40 && parkCard is null; i++)
                 {
                     var candidate = parkView.CardButtonAt(i);
                     if (candidate is null) continue;
-                    parkCard = candidate;
-                    parkIndex = i;
+                    var cardName = AutomationProperties.GetName(candidate) ?? "";
+                    if (cardName.StartsWith("فيلم", StringComparison.Ordinal)) { parkCard = candidate; parkIndex = i; }
+                }
+                if (parkCard is null)
+                {
+                    parkCard = parkView.CardButtonAt(0);
+                    parkIndex = 0;
                 }
                 Note("park: home ready=" + (parkReady ? "yes" : "no") + " rows=" + parkPane.Rows.Count
                     + " card#" + (parkIndex + 1) + "=\"" + (parkCard is null ? "none" : AutomationProperties.GetName(parkCard)) + "\"");
                 if (parkCard is not null)
                 {
                     var pressed = Invoke(parkCard);
+                    // What the press did in the first moment, before the screen changes: a picker that is already up
+                    // here was never the park's to prevent, and a note that only looks afterwards cannot tell that from
+                    // a picker the app opened over a screen the person had left.
+                    await Task.Delay(700);
+                    Note("park: press=" + (pressed ? "invoke sent" : "not sent") + " at once page=" + _currentPage
+                        + " picker=" + (_qualityDialog is null && _openPicker is null ? "none" : "open")
+                        + " waiting=" + (_pendingVm is null ? "no" : "yes"));
                     // Off the list at once. A person who presses a card and then opens settings is the case; the app
                     // reads the page while he is away, and what it does with the row is what this step is for.
                     ShowPage("settings");
-                    Note("park: press=" + (pressed ? "invoke sent" : "not sent") + " then page=" + _currentPage);
                     var known = (DownloadRowVm r) => r.Row.SizeKnown || r.Row.ExpectedSize > 0;
                     var learned = await WaitFor(() => _rows.Any(r => !beforePark.Contains(r.Row.Id) && known(r)), 150);
                     var away = _rows.FirstOrDefault(r => !beforePark.Contains(r.Row.Id));
