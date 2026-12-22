@@ -45,7 +45,7 @@ public sealed class FilmPageView : UserControl
     // so nothing here is a new sentence for Hema to approve.
     private readonly StackPanel _autoRow = new() { Orientation = Orientation.Horizontal, Spacing = 8, Visibility = Visibility.Collapsed };
     private readonly Button _back;
-    private readonly StackPanel _column = new() { Spacing = 12 };
+    private readonly StackPanel _column = new() { Spacing = 10, VerticalAlignment = VerticalAlignment.Top };
 
     private IReadOnlyList<QualityLink> _links = Array.Empty<QualityLink>();
     private QualityLink? _chosen;
@@ -63,10 +63,11 @@ public sealed class FilmPageView : UserControl
         _back = new Button
         {
             Content = _text["quality.cancel"],
-            Height = 32,
+            // The same height as the press beside it: two presses in one row that are not the same height read as two
+            // rows that happen to line up.
+            Height = 40,
             CornerRadius = new CornerRadius(8),
             Padding = new Thickness(12, 0, 12, 0),
-            HorizontalAlignment = HorizontalAlignment.Right,
         };
         _back.Style = (Style)Application.Current.Resources["QuietButton"];
         AutomationProperties.SetName(_back, _text["quality.cancel"]);
@@ -96,15 +97,26 @@ public sealed class FilmPageView : UserControl
             if (_chosen is { } link) DownloadAsked?.Invoke(this, link);
         };
 
+        // The download press and the way back sit in one row: «إلغاء» alone at the far corner of the page was a word
+        // with nothing beside it to say what it cancels (main, from the same frame).
+        var pressRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
+        pressRow.Children.Add(_download);
+        pressRow.Children.Add(_back);
+
         _column.Children.Add(_title);
         _column.Children.Add(_state);
         _column.Children.Add(_autoRow);
         _column.Children.Add(_tiles);
-        _column.Children.Add(_download);
+        _column.Children.Add(pressRow);
 
-        var grid = new Grid { ColumnSpacing = 20 };
+        // One group, at the top, with the poster and the choices touching (main, 2026-12-22, from the frame of
+        // 51164624618): the poster alone on one side and the qualities floating in the middle of a half-empty page read
+        // as two things that happened to land on the same screen. The grid's second column is Auto, not Star, so the
+        // column sits beside the poster instead of being stretched across the window, and the whole group is aligned to
+        // the top rather than centred in the space.
+        var grid = new Grid { ColumnSpacing = 16, VerticalAlignment = VerticalAlignment.Top };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         // The poster sits where the reading starts: at the right in an Arabic window, at the left in an English one. The
         // grid takes the view's own flow direction, so the two children are added once and the window's language places
         // them - the same rule the search grid follows, and the reason it is not written as RightToLeft here.
@@ -113,8 +125,7 @@ public sealed class FilmPageView : UserControl
         grid.Children.Add(_plate);
         grid.Children.Add(_column);
 
-        var root = new StackPanel { Spacing = 12 };
-        root.Children.Add(_back);
+        var root = new StackPanel { Spacing = 12, VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Stretch };
         root.Children.Add(grid);
         Content = root;
     }
