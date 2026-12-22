@@ -3934,9 +3934,13 @@ public sealed class DownloadManager : IDownloadEngine
                 job.State = DownloadState.Paused;
                 job.NoteWhy = e.Why;
                 job.SetNote("readback_mismatch");
-                job.AutoAt = default;
+                // The sentence the person reads is «جزء من الملف اتكتب غلط. بنحمّله تاني.» - it promises the row comes back
+                // by itself, and `default` here meant it never did: the run of 2026-12-21 14:47 paused at 100% with that
+                // sentence and was still paused nine minutes later. The clock is armed, and the claim of the unfinished
+                // chunk is dropped by the next attempt, so the part that is wrong is the part that is fetched again.
+                job.AutoAt = Now() + TimeSpan.FromSeconds(1);
                 job.UserPaused = false;
-                Diag(job, "gate", "readback disagreed with the bytes written, " + job.ReadbackFails + " time(s)");
+                Diag(job, "gate", "readback disagreed with the bytes written, " + job.ReadbackFails + " time(s); the row comes back in a second");
                 Notify(job);
                 SaveNow(flush: true);
                 return;
