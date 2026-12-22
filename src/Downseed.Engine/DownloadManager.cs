@@ -2761,6 +2761,9 @@ public sealed class DownloadManager : IDownloadEngine
                         {
                             hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
                             job.ChunkHashes[c.Start] = hash;
+                            // The same instrument as the range path: a claim made while one body rewrites the file says
+                            // where it started, so a disagreement can be read as a claim that began mid-chunk.
+                            Diag(job, "hash", "chunk start=" + c.Start + " claimed from pos=" + c.Pos + " (one body)");
                         }
                         hash.AppendData(buffer, 0, n);
                     }
