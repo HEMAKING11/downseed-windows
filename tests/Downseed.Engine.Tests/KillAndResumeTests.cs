@@ -62,14 +62,25 @@ public sealed class KillAndResumeTests
         // ---- first run: kill it in the middle -------------------------------------------------
         using (var first = ProcessRunner.Start($"run {url} --title movie.mp4 --out {outDir} --queue {queue} --timeout 120"))
         {
+            // The kill has to land after the record on the disk says something, or the test proves nothing: run
+            // 51118928457 failed here because the kill landed before the first save, the record still said zero, and the
+            // second run served the file again. The guard below used to accept any chunk with a position, and the last
+            // chunk of the plan is 248 bytes and is done on the first write, so it passed with nothing to resume from.
             var deadline = DateTime.UtcNow.AddSeconds(60);
+            long onDisk = 0;
             while (DateTime.UtcNow < deadline)
             {
-                if (Interlocked.Read(ref server.ServedBytes) > 1_500_000) break;
+                if (Interlocked.Read(ref server.ServedBytes) > 1_500_000)
+                {
+                    onDisk = ReadQueue(queue).FirstOrDefault()?.Bytes ?? 0;
+                    if (onDisk > 1_000_000) break;
+                }
                 if (first.HasExited) break;
                 await Task.Delay(50);
             }
             Assert.False(first.HasExited, "the download finished before it could be killed; the test proves nothing");
+            Assert.True(onDisk > 1_000_000,
+                $"the record on the disk still said {onDisk} bytes when the kill was due: nothing to continue from");
             first.Kill(entireProcessTree: true);      // SIGKILL: no flush, no shutdown path, like a power cut
             await first.WaitForExitAsync();
         }
@@ -83,6 +94,7 @@ public sealed class KillAndResumeTests
         Assert.True(afterKill[0].Bytes > 0, "the queue record must carry the bytes already on the disk");
         Assert.Equal("segmented", afterKill[0].Mode);
         Assert.NotNull(afterKill[0].Chunks);
+        Assert.True(afterKill[0].Bytes > 1_000_000, "the record lost the bytes it had: nothing to continue from");
         Assert.Contains(afterKill[0].Chunks!, c => c[2] > c[0]);        // at least one chunk has a position
         Assert.False(afterKill[0].UserPaused, "the kill was not the user's press, so the row may continue");
 
