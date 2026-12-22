@@ -53,19 +53,29 @@ public sealed class FirstBytesTests
             // can land before the client has written anything - and a record with nothing in it is then the truth,
             // not a defect. This waits for the fact, then kills at once.
             var deadline = DateTime.UtcNow.AddSeconds(90);
+            var started = DateTime.UtcNow;
             var claimed = 0L;
+            long seenRecorded = 0;
+            long seenServed = 0;
             while (DateTime.UtcNow < deadline)
             {
-                if (Interlocked.Read(ref server.ServedBytes) > killAfterBytes && RecordedBytes(queue) > 0)
+                seenServed = Interlocked.Read(ref server.ServedBytes);
+                seenRecorded = RecordedBytes(queue);
+                if (seenServed > killAfterBytes && seenRecorded > 0)
                 {
-                    claimed = RecordedBytes(queue);
+                    claimed = seenRecorded;
                     break;
                 }
                 if (first.HasExited) break;
                 await Task.Delay(20);
             }
             Assert.False(first.HasExited, "the download finished before the kill landed");
-            Assert.True(claimed > 0, "the record never showed a byte before the kill point, so nothing was measured");
+            // The numbers that were seen, in the failure itself: run 51100101209 failed this at 150000 bytes in 693 ms
+            // with the message below and nothing else, and a failure that carries only its verdict cannot be diagnosed
+            // from a log - it cost a whole cycle to learn nothing.
+            Assert.True(claimed > 0,
+                $"the record never showed a byte before the kill point, so nothing was measured: served={seenServed}"
+                + $" recorded={seenRecorded} after {(DateTime.UtcNow - started).TotalMilliseconds:0} ms");
             first.Kill(entireProcessTree: true);
             await first.WaitForExitAsync();
         }
