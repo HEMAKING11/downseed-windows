@@ -592,7 +592,8 @@ public sealed partial class ShellView
                     }
                     else
                     {
-                        var dragged = await DragElementAsync(next, top, line => Note("drag: pointer " + line));
+                        // Taken near the row's top edge rather than at its centre: the centre of a row is a control.
+                        var dragged = await DragElementAsync(next, top, line => Note("drag: pointer " + line), 0.5, 0.12);
                         Note("drag: pointer " + (dragged ? "sent" : "not sent"));
                         await Task.Delay(1500);
                         await Frame("sw-15-drag-after.png");

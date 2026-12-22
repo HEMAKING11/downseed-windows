@@ -352,7 +352,8 @@ public sealed partial class ShellView
     /// somewhere else. The moves are awaited rather than slept through, because the drag is the window's own work and a
     /// blocked dispatcher is a drag the list never sees.
     /// </summary>
-    private async Task<bool> DragElementAsync(FrameworkElement from, FrameworkElement to, Action<string> note)
+    private async Task<bool> DragElementAsync(FrameworkElement from, FrameworkElement to, Action<string> note,
+        double fromFx = 0.5, double fromFy = 0.5)
     {
         try
         {
@@ -360,27 +361,32 @@ public sealed partial class ShellView
             Native.Foreground(hwnd);
             if (!GetWindowRect(hwnd, out var rect)) return false;
             var scale = Root.XamlRoot?.RasterizationScale ?? 1.0;
-            (int X, int Y) Centre(FrameworkElement e)
+            (int X, int Y) Point(FrameworkElement e, double fx, double fy)
             {
                 var p = e.TransformToVisual(null).TransformPoint(
-                    new Windows.Foundation.Point(e.ActualWidth / 2, e.ActualHeight / 2));
+                    new Windows.Foundation.Point(e.ActualWidth * fx, e.ActualHeight * fy));
                 return (rect.Left + (int)Math.Round(p.X * scale), rect.Top + (int)Math.Round(p.Y * scale));
             }
 
-            var a = Centre(from);
-            var b = Centre(to);
+            // The grab point is a fraction of the control, so a row can be taken by a part of it that is not a button:
+            // run 51194347743 pressed the middle of the card and the list never started a drag, which is what a press
+            // that lands on a control inside the row looks like.
+            var a = Point(from, fromFx, fromFy);
+            var b = Point(to, 0.5, 0.5);
             note("from (" + a.X + "," + a.Y + ") to (" + b.X + "," + b.Y + ")");
             if (!SetCursorPos(a.X, a.Y)) return false;
-            await Task.Delay(120);
+            await Task.Delay(250);
             mouse_event(0x0002, 0, 0, 0, UIntPtr.Zero);          // left down
-            await Task.Delay(120);
-            const int steps = 14;
+            // Held before the first move: a list starts a drag once the pointer has travelled with the button down, and a
+            // press that moves at once can arrive as a press with a wobble.
+            await Task.Delay(350);
+            const int steps = 18;
             for (var i = 1; i <= steps; i++)
             {
                 SetCursorPos(a.X + (b.X - a.X) * i / steps, a.Y + (b.Y - a.Y) * i / steps);
-                await Task.Delay(40);
+                await Task.Delay(45);
             }
-            await Task.Delay(200);
+            await Task.Delay(250);
             mouse_event(0x0004, 0, 0, 0, UIntPtr.Zero);          // left up
             return true;
         }
