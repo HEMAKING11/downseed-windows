@@ -83,12 +83,16 @@ public sealed partial class ShellView
             var started = await WaitFor(() => _rows.Any(r => !before.Contains(r.Row.Id)), 90);
             Note("film: download started=" + (started ? "yes" : "no") + " rows=" + _rows.Count
                 + " page=\"" + _currentPage + "\"");
-            await Task.Delay(1000);
+            // The step does not wait for the file to land. The film the local site serves is a real one, and at the
+            // runner's speed it is most of an hour: the step's own twenty-minute cap is what stopped run 51141718343,
+            // with the row at 37% and everything after it never measured. What this step is for is the page and the
+            // press, and the row moving is the answer to the press.
+            var moving = await WaitFor(() => _rows.Where(r => !before.Contains(r.Row.Id))
+                .Any(r => r.Row.BytesDone > 0), 120);
+            await Task.Delay(800);
             await Frame(rowFrame);
-            var done = await WaitFor(() => _rows.Where(r => !before.Contains(r.Row.Id))
-                .Any(r => r.Row.State is Downseed.Engine.DownloadState.Done or Downseed.Engine.DownloadState.Failed), 600);
             var row = _rows.FirstOrDefault(r => !before.Contains(r.Row.Id));
-            Note("film: ended=" + (done ? "yes" : "no") + " state=" + (row is null ? "none" : row.Row.State.ToString())
+            Note("film: moving=" + (moving ? "yes" : "no") + " state=" + (row is null ? "none" : row.Row.State.ToString())
                 + " bytes=" + (row?.Row.BytesDone ?? 0));
             return row?.Row.BytesDone ?? 0;
         }
