@@ -1,5 +1,6 @@
 using Downseed.Copy;
 using Downseed.Core;
+using Downseed.Engine;
 using Downseed.Site;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -39,6 +40,10 @@ public sealed class FilmPageView : UserControl
     };
     private readonly WrapPanel _tiles = new() { Spacing = 8, RowSpacing = 8, Visibility = Visibility.Collapsed };
     private readonly Button _download = new() { Visibility = Visibility.Collapsed };
+    // The two automatic choices (main, 2026-12-22, item 4): «أعلى جودة متاحة» and «أقل جودة متاحة» are the app's own
+    // pick, and pressing a tile is the person's. They carry the words Settings already uses for the same two answers,
+    // so nothing here is a new sentence for Hema to approve.
+    private readonly StackPanel _autoRow = new() { Orientation = Orientation.Horizontal, Spacing = 8, Visibility = Visibility.Collapsed };
     private readonly Button _back;
     private readonly StackPanel _column = new() { Spacing = 12 };
 
@@ -89,6 +94,7 @@ public sealed class FilmPageView : UserControl
 
         _column.Children.Add(_title);
         _column.Children.Add(_state);
+        _column.Children.Add(_autoRow);
         _column.Children.Add(_tiles);
         _column.Children.Add(_download);
 
@@ -164,6 +170,47 @@ public sealed class FilmPageView : UserControl
                     ?? links[0];
         Choose(start);
         _download.Visibility = Visibility.Visible;
+        PaintAutoRow();
+    }
+
+    /// <summary>
+    /// The two automatic choices, on the page where quality is chosen: pressing one picks the highest or the lowest the
+    /// site offered, and the tile it lands on is marked exactly as a tile the person pressed is marked. A page with one
+    /// quality has nothing to choose, so the row stays off.
+    /// </summary>
+    private void PaintAutoRow()
+    {
+        _autoRow.Children.Clear();
+        _autoRow.Visibility = _links.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+        if (_links.Count < 2) return;
+
+        foreach (var (key, mode) in new[]
+                 {
+                     ("settings.quality.highest", QualityMode.Highest),
+                     ("settings.quality.lowest", QualityMode.Lowest),
+                 })
+        {
+            var label = _text[key];
+            var press = new Button
+            {
+                Content = label,
+                Height = 32,
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(12, 0, 12, 0),
+            };
+            press.Style = (Style)Application.Current.Resources["QuietButton"];
+            AutomationProperties.SetName(press, label);
+            var wanted = mode;
+            press.Click += (_, _) =>
+            {
+                var pick = AutoQuality.Pick(_links.Select(l => l.Quality), wanted);
+                var link = pick.Chosen.Length > 0
+                    ? _links.FirstOrDefault(l => string.Equals(l.Quality, pick.Chosen, StringComparison.OrdinalIgnoreCase))
+                    : null;
+                if (link is not null) Choose(link);
+            };
+            _autoRow.Children.Add(press);
+        }
     }
 
     /// <summary>The site answered and there is nothing to start: the sentence is the site's answer, said on the page.</summary>

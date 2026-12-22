@@ -72,6 +72,9 @@ release. The entries below were written against `47a0a13` and this branch has mo
 - The row's rate and countdown were lost at 1024; the drop order is the standard's, and it is tested.
 - The quality dialog opened on the wrong item; it now obeys the saved default, and says when the default is not offered.
 - A cancelled row printed a dash where the size goes.
+- **Automatic quality where it is chosen.** The film page carries «أعلى جودة متاحة» and «أقل جودة متاحة» beside the
+  qualities: pressing one picks that one and marks it the way a tile the person pressed is marked. The saved default
+  still decides what opens ticked.
 - **The film page.** A card opens the film itself: its poster, its name, every quality the site offered with the size
   it printed, and one press that starts the download. It replaces the press that jumped to the downloads list and
   opened a quality picker over it. A page with episodes still opens the episode picker, by the same check the paste
