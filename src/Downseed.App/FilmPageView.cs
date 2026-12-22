@@ -81,6 +81,10 @@ public sealed class FilmPageView : UserControl
             Child = _poster,
         };
 
+        // The press carries the word as well as the name. It was given a name and no content, and the frame of
+        // 51164624618 shows what that looks like: a red block with nothing written in it, which is the one press on the
+        // page that starts a download.
+        _download.Content = _text["quality.download"];
         _download.Style = (Style)Application.Current.Resources["PrimaryButton"];
         _download.Height = 40;
         _download.CornerRadius = new CornerRadius(8);
