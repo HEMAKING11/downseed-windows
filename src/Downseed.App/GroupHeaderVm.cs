@@ -15,7 +15,7 @@ namespace Downseed.App;
 /// </summary>
 internal sealed class GroupHeaderVm : INotifyPropertyChanged
 {
-    private readonly Text _text;
+    private Text _text;
     private string _line = "";
     private string _control = "";
     private double _percent;
@@ -157,6 +157,18 @@ internal sealed class GroupHeaderVm : INotifyPropertyChanged
     /// <summary>The group the numbers on screen were computed from. A different group forces a repaint even when the
     /// new numbers happen to equal the cached ones, which is how a header kept a rebuilt group's predecessor.</summary>
     private DownloadGroup? _paintedFor;
+
+    /// <summary>
+    /// The catalogue changed under this header: a language switch replaces the words, and a header that kept the old
+    /// Text object kept the old language until its numbers happened to move. The paint is forced, because the words are
+    /// exactly what did not change as a number (main's list, item 5, 2026-12-22).
+    /// </summary>
+    internal void SetText(Text text)
+    {
+        if (ReferenceEquals(_text, text)) return;
+        _text = text;
+        Repaint();
+    }
 
     /// <summary>Recomputes and repaints even if nothing appears to have changed. The harness uses it to tell a paint
     /// that never happened from a paint that happened with the wrong numbers; the app never needs it.</summary>

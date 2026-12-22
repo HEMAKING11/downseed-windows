@@ -699,6 +699,42 @@ public sealed partial class ShellView
             }
             catch (Exception ex) { Note("park: threw " + ex.GetType().Name + " " + ex.Message); }
 
+            // 7c. The language switch, then the home (main's list, item 5): the settings button swaps the catalogue, and
+            //     the group headers and the home's own top are built from that catalogue - so a header built once outlives
+            //     the words it was built from unless the switch rebuilds it. The step presses the real button, goes home,
+            //     writes down what the hero and the group headers say, and switches back so the run leaves the store as it
+            //     found it.
+            try
+            {
+                ShowPage("settings");
+                await Task.Delay(900);
+                var before = _text.Language;
+                var languageName = AutomationProperties.GetName(LanguageButton);
+                var pressed = Invoke(LanguageButton);
+                await Task.Delay(1200);
+                var after = _text.Language;
+                var switched = after != before;
+                Note("language: pressed=\"" + languageName + "\" sent=" + (pressed ? "yes" : "no")
+                    + " from=" + before + " to=" + after);
+                ShowBrowse("home");
+                await WaitFor(() => ScreenFor("home").Pane.Rows.Count > 0, 45);
+                await Task.Delay(1200);
+                var heroWords = WalkTree((DependencyObject)ScreenFor("home").View).OfType<TextBlock>()
+                    .Select(t => t.Text).Where(t => !string.IsNullOrWhiteSpace(t)).Take(4).ToList();
+                var headers = _groups.Select(g => g.LineText).Where(t => !string.IsNullOrWhiteSpace(t)).Take(3).ToList();
+                Note("language: hero says=\"" + string.Join(" | ", heroWords) + "\"");
+                Note("language: group headers=\"" + string.Join(" | ", headers) + "\"");
+                await Frame("sw-18-language.png");
+                // Back, so the next run starts in the language this one started in: a walk that leaves the setting flipped
+                // changes the state of every run after it.
+                ShowPage("settings");
+                await Task.Delay(700);
+                if (switched) Invoke(LanguageButton);
+                await Task.Delay(900);
+                Note("language: restored=" + _text.Language + " (started " + before + ")");
+            }
+            catch (Exception ex) { Note("language: threw " + ex.GetType().Name + " " + ex.Message); }
+
             // 8. Two presses on the folder button in one breath: the press that closed the app. It runs last because the
             //    picker it opens is a shell dialog nothing in this walk can dismiss, and every frame after it would be a
             //    picture of that dialog. The guard under test is the one that must answer the second press.

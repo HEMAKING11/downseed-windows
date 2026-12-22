@@ -1745,6 +1745,16 @@ public sealed partial class ShellView : UserControl
 
 
         foreach (var row in _rows) row.SetText(_text);
+        // The group headers carry the same catalogue as the rows: their line and their control are words, and a header
+        // that kept the old Text object went on saying the old language until its numbers moved. Rebuilt in place, so the
+        // list keeps its scroll position and its selection (main's list, item 5, 2026-12-22).
+        foreach (var header in _groups) header.SetText(_text);
+        RebuildGroups();
+        // The home's own top - the hero's title, its press and his own panel - is built by HomeHeader.Build and was only
+        // ever built when the feed loaded, so switching the language on the settings page left the hero in the language
+        // the app started in. It is rebuilt here, and again when the home is shown, because a header built once is a
+        // header that outlives the words it was built from.
+        RefreshHomePanel();
     }
 
     private void LanguageButton_Click(object sender, RoutedEventArgs e)
@@ -2201,6 +2211,9 @@ public sealed partial class ShellView : UserControl
         FeedTabs.Visibility = feed ? Visibility.Visible : Visibility.Collapsed;
         PaintTabs(feed);
         ShowPage("browse");
+        // Arriving at the home is arriving at a top that was built with the words in force the last time it was built;
+        // after a language switch that is the wrong language, and nothing else rebuilds it.
+        if (dest == "home") RefreshHomePanel();
         // An address on the pane is not the same as the destination being shown. A load that failed left an address and
         // no rows, so every later visit used to do nothing and the tab stayed dead for the whole session; a category
         // opened into the films pane left the films tab showing a category with no way back to its own feed.
