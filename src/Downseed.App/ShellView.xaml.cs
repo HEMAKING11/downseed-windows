@@ -4555,7 +4555,7 @@ public sealed partial class ShellView : UserControl
     private async Task<List<EpisodePick>?> PickEpisodesAsync(SeriesResult series)
     {
         var panel = new StackPanel { Spacing = 2 };
-        var rows = new List<(EpisodeInfo Episode, CheckBox Box, TextBlock Note, Button? Escape)>();
+        var rows = new List<(EpisodeInfo Episode, CheckBox Box, TextBlock Note, Button? Escape, Button Retry)>();
         // The name each box carries when nothing is wrong with its row, so a note can be folded in and taken
         // out again without the name drifting.
         var baseNames = new Dictionary<CheckBox, string>();
@@ -4565,6 +4565,32 @@ public sealed partial class ShellView : UserControl
         var refreshPending = false;
         var linksOf = new Dictionary<string, IReadOnlyList<QualityLink>>(StringComparer.OrdinalIgnoreCase);
         var ticked = new List<EpisodeInfo>();
+        // The link scan's own state (main, 2026-12-22): how many episodes it has been asked for, how many came back,
+        // which ones came back with nothing, and whether the person stopped it. Declared here because the bar, the
+        // worker and every row's retry press all read them.
+        var pricing = new Queue<EpisodeInfo>();
+        var pricingBusy = false;
+        var pricingStopped = false;
+        var priceTotal = 0;
+        var priceDone = 0;
+        var failed = new HashSet<string>(StringComparer.Ordinal);
+        // The scan bar (main, 2026-12-22). The phone has one; the dialog had a line that said a size was still being
+        // worked out and no way to stop the working. The count is the same «3 من 12» the rest of the screen uses, the
+        // bar is the same width every time, and the press that stops it is the dialog's own word for cancelling.
+        // Built here, beside the state it paints, and added to the dialog further down.
+        var scanBar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Visibility = Visibility.Collapsed };
+        var scanBarText = new TextBlock
+        {
+            FontSize = Sizes.Card,
+            VerticalAlignment = VerticalAlignment.Center,
+            Foreground = (Brush)Application.Current.Resources["TextSecondary"],
+        };
+        var scanBarTrack = new ProgressBar { Width = 140, Height = 4, VerticalAlignment = VerticalAlignment.Center, Minimum = 0, Maximum = 1, Value = 0 };
+        var scanCancel = new Button { Content = _text["quality.cancel"], FontSize = Sizes.Card, MinHeight = 28 };
+        AutomationProperties.SetName(scanCancel, _text["quality.cancel"]);
+        scanBar.Children.Add(scanBarTrack);
+        scanBar.Children.Add(scanBarText);
+        scanBar.Children.Add(scanCancel);
         var loading = new TextBlock { Text = "", FontSize = Sizes.Card, Foreground = (Brush)Application.Current.Resources["TextSecondary"], TextWrapping = TextWrapping.Wrap };
         AutomationProperties.SetLiveSetting(loading, AutomationLiveSetting.Polite);
         // The footer is a line of pieces, not a paragraph. «3 من 12 · 1.2 جيجا» joined into one string is the shape
@@ -4854,6 +4880,17 @@ public sealed partial class ShellView : UserControl
             // A ticked row that cannot deliver the chosen quality says so, and is not counted.
             foreach (var row in rows)
             {
+                // A row whose page came back with nothing says so on its own line, with the press that asks again: a
+                // ticked episode the app cannot price is a download that would start with no size, and the phone puts
+                // the retry on the row rather than in a sentence at the bottom of the list.
+                var lost = failed.Contains(row.Episode.Url);
+                row.Retry.Visibility = lost ? Visibility.Visible : Visibility.Collapsed;
+                if (lost)
+                {
+                    row.Note.Text = "";
+                    NameWithNote(row.Box, _text["series.retry"]);
+                    continue;
+                }
                 if (chosenQuality.Length == 0 || row.Box.IsChecked != true)
                 {
                     row.Note.Text = "";
@@ -4868,6 +4905,7 @@ public sealed partial class ShellView : UserControl
                 // episode number never hears why that row will not download at this quality.
                 NameWithNote(row.Box, row.Note.Text);
             }
+            PaintScanBar();
             if (dialog is not null)
             {
                 var enabled = chosen > 0 && chosenQuality.Length > 0;
@@ -4879,26 +4917,58 @@ public sealed partial class ShellView : UserControl
             }
         }
 
+        // The bar says how far the link scan has got and offers the one press that stops it. It is painted from the
+        // same refresh that paints the footer, so the count and the rows cannot disagree.
+        void PaintScanBar()
+        {
+            var working = priceTotal > priceDone && !pricingStopped;
+            scanBar.Visibility = working ? Visibility.Visible : Visibility.Collapsed;
+            if (!working) return;
+            scanBarTrack.Maximum = Math.Max(1, priceTotal);
+            scanBarTrack.Value = priceDone;
+            var line = string.Format(_text["series.pickedCount"], priceDone, priceTotal);
+            if (scanBarText.Text != line)
+            {
+                scanBarText.Text = line;
+                AutomationProperties.SetName(scanBar, line);
+            }
+        }
+
+        scanCancel.Click += (_, _) =>
+        {
+            // The person's own stop: the queue is emptied and the worker leaves on its next turn. What came back is
+            // kept, and every row that never got priced keeps its retry press, so stopping costs nothing that was done.
+            pricingStopped = true;
+            lock (pricing) pricing.Clear();
+            Diag.Log("series: scan stopped by the person at " + priceDone + " of " + priceTotal);
+            Refresh();
+        };
+
         // One queue and one worker for pricing episodes: links arrive on a single continuation, so a refresh
-        // from a link that landed late can never run inside the next tick.
-        var pricing = new Queue<EpisodeInfo>();
-        var pricingBusy = false;
+        // from a link that landed late can never run inside the next tick. The queue itself is declared with the
+        // dialog's other state, because the scan bar's cancel press clears it.
 
         void Price(EpisodeInfo episode)
         {
-            pricing.Enqueue(episode);
-            if (pricingBusy) return;
+            if (pricingStopped) return;
+            if (linksOf.ContainsKey(episode.Url)) { Refresh(); return; }
+            if (!pricing.Contains(episode)) { pricing.Enqueue(episode); priceTotal++; }
+            if (pricingBusy) { Refresh(); return; }
             pricingBusy = true;
             _ = Task.Run(async () =>
             {
                 while (true)
                 {
                     EpisodeInfo next;
-                    lock (pricing) { if (pricing.Count == 0) break; next = pricing.Dequeue(); }
+                    lock (pricing) { if (pricing.Count == 0 || pricingStopped) break; next = pricing.Dequeue(); }
                     try { await LinksOf(next.Url); } catch (Exception ex) { Diag.Log("series price failed: " + ex.GetType().Name); }
+                    // A page that came back with nothing is a row with a retry press, not a silent gap in the total.
+                    if (!linksOf.ContainsKey(next.Url)) failed.Add(next.Url);
+                    priceDone++;
                     DispatcherQueue.TryEnqueue(Refresh);
                 }
                 pricingBusy = false;
+                DispatcherQueue.TryEnqueue(Refresh);
             });
         }
 
@@ -5026,6 +5096,20 @@ public sealed partial class ShellView : UserControl
                     : string.Format(_text["series.episodeName"], label, seasonName);
                 AutomationProperties.SetName(box, boxName);
                 baseNames[box] = boxName;
+                var retry = new Button
+                {
+                    Content = _text["series.retry"],
+                    FontSize = Sizes.Card,
+                    MinHeight = 28,
+                    Visibility = Visibility.Collapsed,
+                };
+                AutomationProperties.SetName(retry, label + " · " + _text["series.retry"]);
+                var retryEpisode = episode;
+                retry.Click += (_, _) =>
+                {
+                    failed.Remove(retryEpisode.Url);
+                    Price(retryEpisode);
+                };
                 var note = new TextBlock { FontSize = Sizes.Card, VerticalAlignment = VerticalAlignment.Center, Foreground = (Brush)Application.Current.Resources["ErrorText"] };
                 Grid.SetColumn(note, 1);
                 Button? escape = null;
@@ -5063,13 +5147,25 @@ public sealed partial class ShellView : UserControl
                     var holder = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
                     holder.Children.Add(note);
                     holder.Children.Add(escape);
+                    holder.Children.Add(retry);
                     Grid.SetColumn(holder, 1);
                     grid.Children.Remove(escape);
                     grid.Children.Remove(note);
                     grid.Children.Add(holder);
                 }
+                else
+                {
+                    // Every row carries its own retry press, hidden until its page comes back with nothing: a press that
+                    // only exists for the rows built after a failure is a press most rows can never have.
+                    var holder = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+                    holder.Children.Add(note);
+                    holder.Children.Add(retry);
+                    Grid.SetColumn(holder, 1);
+                    grid.Children.Remove(note);
+                    grid.Children.Add(holder);
+                }
                 panel.Children.Add(grid);
-                rows.Add((episode, box, note, escape));
+                rows.Add((episode, box, note, escape, retry));
             }
             // The boxes' bounds are the season's own numbers: a range offered past the end of the list is a press that
             // silently does nothing, and the boxes are re-bounded on every fill because the season changes under them.
@@ -5097,6 +5193,7 @@ public sealed partial class ShellView : UserControl
         var content = new StackPanel { Spacing = 12 };
         content.Children.Add(new TextBlock { Text = series.Title, FontSize = Sizes.Card, Foreground = (Brush)Application.Current.Resources["TextSecondary"], TextWrapping = TextWrapping.Wrap });
         content.Children.Add(loading);
+        content.Children.Add(scanBar);
 
         var seasonRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         if (series.Seasons.Count > 1)
