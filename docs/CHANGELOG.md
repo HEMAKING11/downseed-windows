@@ -72,6 +72,9 @@ release. The entries below were written against `47a0a13` and this branch has mo
 - The row's rate and countdown were lost at 1024; the drop order is the standard's, and it is tested.
 - The quality dialog opened on the wrong item; it now obeys the saved default, and says when the default is not offered.
 - A cancelled row printed a dash where the size goes.
+- A film paused and resumed could land with a wrong part in it and still read Done at the right size. The file a
+  person ends up with after two pauses on four connections is now compared by SHA-256 with the body the server sent
+  (`PauseContentSafetyTests`), and the class is named by the CI filter that runs it.
 - A row blocked on its folder was refused; it is now moved.
 - The disk-space sentence says the folder and the numbers, and is shorter.
 - The empty screen's mark, its press and the caret in the search field were each wrong once, and each has a still now.
