@@ -2800,12 +2800,45 @@ public sealed partial class ShellView : UserControl
         var hadRows = _filesHadRows;
         _filesHadRows = Completed.Count > 0;
         if (!hadRows && _filesHadRows && _currentPage == "files") FocusPageFirst("files");
+        // A rebuild that throws away the row the keyboard was on moves the focus out of the page by itself - the control
+        // it was on no longer exists - and the keyboard lands back in the rail. The library repaints on every finished
+        // download, so this is not a rare case: run 51088876294 has the settings page asked and answered and then a
+        // "two seconds later" naming the search field, and the categories tile the same. When the page is showing and the
+        // keyboard is no longer inside it after a repaint, the page asks again.
+        if (_currentPage == "files" && !FocusedInsidePage()) FocusPageFirst("files");
         PaintFilesEmpty();
         AutomationProperties.SetName(FilesList, _text["files.title"]);
     }
 
     /// <summary>Whether the library had any row the last time it was painted. The edge from none to some is where the page asks for the keyboard again.</summary>
     private bool _filesHadRows;
+
+    /// <summary>
+    /// Whether the keyboard is somewhere inside the page that is showing. The walk up is bounded: an unbounded parent
+    /// walk hung the window at "window activated" once (run 51031810524), because a popup's tree can point a node at
+    /// itself. Sixty-four steps is deeper than any control tree here.
+    /// </summary>
+    private bool FocusedInsidePage()
+    {
+        if (Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(Root.XamlRoot) is not DependencyObject focused) return false;
+        var root = _currentPage switch
+        {
+            "downloads" => (DependencyObject)DownloadsPage,
+            "files" => FilesPage,
+            "browse" => FilmsPage,
+            "categories" => CategoriesPage,
+            "search" => SearchPage,
+            "favorites" => FavoritesPage,
+            _ => SettingsPage,
+        };
+        var node = focused;
+        for (var step = 0; step < 64 && node is not null; step++)
+        {
+            if (ReferenceEquals(node, root)) return true;
+            node = VisualTreeHelper.GetParent(node);
+        }
+        return false;
+    }
 
     private void FileRow_PointerEntered(object sender, PointerRoutedEventArgs e)
     {
