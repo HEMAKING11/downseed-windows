@@ -268,6 +268,9 @@ public sealed partial class ShellView
             var (pane, view) = ScreenFor("home");
             await WaitFor(() => pane.Rows.Count > 0, 60);
             Note("home rows=" + pane.Rows.Count + " cards=" + pane.Rows.Sum(r => r.Count));
+            // Where the keyboard is when the window opens, and after every page change (main's list, item 7): a page that
+            // opens with the focus still in the rail is a page the keyboard has to hunt for, and nothing measured it.
+            Note("focus: at start=" + FocusedName());
             await Frame("sw-01-home.png");
 
             // 2. A chip: one choice of one row's own filter, pressed. The chip is chosen for a set that cannot be the
@@ -439,6 +442,7 @@ public sealed partial class ShellView
                     var texts = WalkTree(root).OfType<TextBlock>().Select(t => t.Text).Where(t => !string.IsNullOrWhiteSpace(t)).Take(4).ToList();
                     try { LinkBox.IsSuggestionListOpen = false; } catch { }
                     await Task.Delay(200);
+                    Note("focus: page=" + page + " focused=" + FocusedName());
                     Note("page " + page + ": visible=" + (root.Visibility == Visibility.Visible ? "yes" : "no") + " nodes=" + nodes
                         + " library=" + (page == "files" ? Completed.Count.ToString() : "-")
                         + " empty=" + (page == "files" ? (FilesEmpty.Visibility == Visibility.Visible ? "yes" : "no") : "-")
