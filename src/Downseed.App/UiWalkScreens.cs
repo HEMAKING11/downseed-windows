@@ -613,9 +613,28 @@ public sealed partial class ShellView
                 var (parkPane, parkView) = ScreenFor("home");
                 var parkReady = await WaitFor(() => parkPane.Rows.Count > 0 && parkPane.Rows.Sum(r => r.Count) > 0, 60);
                 var beforePark = _rows.Select(r => r.Row.Id).ToHashSet(StringComparer.Ordinal);
-                var parkCard = parkView.CardButtonAt(0);
+                // A card that is not laid out has no point on the screen. The first run of this step pressed card#1 of a
+                // row below the fold and the click went to (-31641,-31940) - off the screen, so nothing was pressed and
+                // the step measured nothing while looking like it had. The card is brought into view and its own point
+                // is checked against the window before it is pressed; a card that is still off the screen is skipped.
+                Button? parkCard = null;
+                var parkIndex = -1;
+                for (var i = 0; i < 12 && parkCard is null; i++)
+                {
+                    var candidate = parkView.CardButtonAt(i);
+                    if (candidate is null) continue;
+                    try { candidate.StartBringIntoView(); } catch { }
+                    await Task.Delay(250);
+                    if (candidate.ActualWidth <= 0 || candidate.ActualHeight <= 0) continue;
+                    var scale = Root.XamlRoot?.RasterizationScale ?? 1.0;
+                    var spot = candidate.TransformToVisual(null).TransformPoint(
+                        new Windows.Foundation.Point(candidate.ActualWidth / 2, candidate.ActualHeight / 2));
+                    if (spot.X < 0 || spot.Y < 0 || spot.X * scale > Root.ActualWidth || spot.Y * scale > Root.ActualHeight) continue;
+                    parkCard = candidate;
+                    parkIndex = i;
+                }
                 Note("park: home ready=" + (parkReady ? "yes" : "no") + " rows=" + parkPane.Rows.Count
-                    + " card=\"" + (parkCard is null ? "none" : AutomationProperties.GetName(parkCard)) + "\"");
+                    + " card#" + (parkIndex + 1) + "=\"" + (parkCard is null ? "none" : AutomationProperties.GetName(parkCard)) + "\"");
                 if (parkCard is not null)
                 {
                     var pointer = ClickElement(parkCard, out var parkAt);
