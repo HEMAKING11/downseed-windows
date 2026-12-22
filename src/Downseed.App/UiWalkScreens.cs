@@ -78,8 +78,17 @@ public sealed partial class ShellView
                 + Math.Round(clock.Elapsed.TotalSeconds, 1) + " s pointer=" + (pointer ? at : "not sent"));
             if (!opened) return 0;
             var downloadName = _text["quality.download"];
-            var answered = await WaitFor(() => WalkTree(FilmPage).OfType<Button>()
-                .Any(b => AutomationProperties.GetName(b) == downloadName), 150);
+            var backName = _text["quality.cancel"];
+            // The page is up before the site has answered: the download press and the back press are built with the
+            // page, and the qualities arrive after it. Waiting for a button *named* «حمّل» was answered by the page
+            // itself at once (run 51158759681: "qualities answered=yes in 8.1 s; the page carries: إلغاء | حمّل"), the
+            // frame was taken before the scan landed, and the press carried nothing. What is waited for is the tiles.
+            var answered = await WaitFor(() => _filmScan is not null
+                && WalkTree(FilmPage).OfType<Button>().Count(b =>
+                {
+                    var n = AutomationProperties.GetName(b);
+                    return !string.IsNullOrEmpty(n) && n != downloadName && n != backName;
+                }) > 0, 150);
             var names = WalkTree(FilmPage).OfType<Button>()
                 .Select(b => AutomationProperties.GetName(b)).Where(n => !string.IsNullOrEmpty(n)).ToList();
             Note("film: qualities answered=" + (answered ? "yes" : "no") + " in "
