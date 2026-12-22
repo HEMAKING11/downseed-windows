@@ -644,12 +644,16 @@ public sealed partial class ShellView
                 // horizontal repeater whose offset the transform reports in the thousands, so a card's centre is not a
                 // point on this window at all. What the step needs is the press a person's pointer makes, and that is the
                 // card's own Click: the automation Invoke runs the same handler the pointer runs.
+                // A card the automation can press needs no layout: Invoke runs the Click a pointer would run, so the
+                // first card the view built is the one this step presses. The run of 51003388333 asked for a card with a
+                // measured size, found none in the first twelve, and skipped the whole step - a measurement that turns
+                // itself off is worse than one that fails.
                 Button? parkCard = null;
                 var parkIndex = -1;
                 for (var i = 0; i < 12 && parkCard is null; i++)
                 {
                     var candidate = parkView.CardButtonAt(i);
-                    if (candidate is null || candidate.ActualWidth <= 0 || candidate.ActualHeight <= 0) continue;
+                    if (candidate is null) continue;
                     parkCard = candidate;
                     parkIndex = i;
                 }

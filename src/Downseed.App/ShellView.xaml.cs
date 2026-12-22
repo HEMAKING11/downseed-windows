@@ -1388,7 +1388,14 @@ public sealed partial class ShellView : UserControl
     private void StartPulse(FrameworkElement fill)
     {
         if (_pulses.ContainsKey(fill)) return;
-        if (Motion.Pulse(fill) is not { } story) return;
+        if (Motion.Pulse(fill) is not { } story)
+        {
+            // Said out loud, because "no pulse" has two very different causes and a still frame cannot tell them apart:
+            // the person asked Windows for no animation, or the pulse never got as far as being built.
+            Diag.Log("pulse: not started, motion is off");
+            return;
+        }
+        Diag.Log("pulse: started for a transferring row");
         _pulses[fill] = story;
         try { story.Begin(); }
         catch (Exception ex) { Diag.Log("pulse: could not start " + ex.GetType().Name); _pulses.Remove(fill); }
