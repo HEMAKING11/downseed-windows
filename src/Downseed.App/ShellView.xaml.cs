@@ -220,6 +220,9 @@ public sealed partial class ShellView : UserControl
         HookWindowMinimum();
         // Every launch opens on a size that fits the screen it is on, not on a number written into the code.
         Root.Loaded += (_, _) => SizeWindow();
+        // The window opens with the focus somewhere in the chrome; it belongs on the destination, which at launch is the
+        // home. Once, on the first layout after the window is up, so it does not fight the page's own focus calls.
+        Root.Loaded += (_, _) => _ = DispatcherQueue.TryEnqueue(() => FocusPageWhenReady(_currentPage));
         // The running rows' pulse stops while the window is not the one being looked at, and comes back when it is.
         // Host is handed in after this control is built, so the hook waits for the control to load rather than reading a
         // window that is still null.
@@ -1863,7 +1866,7 @@ public sealed partial class ShellView : UserControl
         // stays where it is and is still reachable - it is the first stop after the page's own controls.
         AnimateIn(settings ? SettingsPage : downloads ? DownloadsPage : files ? FilesPage : browse ? FilmsPage
             : categories ? CategoriesPage : favorites ? FavoritesPage : SearchPage);
-        _ = DispatcherQueue.TryEnqueue(() => FocusPageFirst(page));
+        _ = DispatcherQueue.TryEnqueue(() => FocusPageWhenReady(page));
         if (downloads) PaintDownloadsBack();
         if (files) RefreshFiles();
         if (favorites) RefreshFavorites();
@@ -2119,6 +2122,50 @@ public sealed partial class ShellView : UserControl
     }
 
     /// <summary>The first control of a page, which is where the keyboard should be when the page opens.</summary>
+    /// <summary>
+    /// Puts the keyboard on the page that just opened, and makes sure it stayed there. The first attempt runs on the
+    /// dispatcher tick after the swap, when a page whose rows have not arrived yet has nothing focusable in it - and then
+    /// the focus is wherever the last screen left it. Run 51026823364 measured exactly that: after the search results the
+    /// field held the focus, and opening categories, the library and the settings left it in the field on all three
+    /// (main's list, item 7). A second attempt on the next layout, and a line in the log when even that does not take.
+    /// </summary>
+    private void FocusPageWhenReady(string page)
+    {
+        FocusPageFirst(page);
+        if (FocusIsInside(page)) return;
+        void Once(object? sender, object args)
+        {
+            LayoutUpdated -= Once;
+            FocusPageFirst(page);
+            if (!FocusIsInside(page)) Diag.Log("focus: page " + page + " did not take the focus, focused=" + FocusedName());
+        }
+        LayoutUpdated += Once;
+    }
+
+    /// <summary>Whether the focused element is somewhere inside the page that is showing.</summary>
+    private bool FocusIsInside(string page)
+    {
+        var focused = Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(Root.XamlRoot) as DependencyObject;
+        if (focused is null) return false;
+        var root = PageRoot(page);
+        if (root is null) return false;
+        for (DependencyObject? node = focused; node is not null; node = VisualTreeHelper.GetParent(node))
+            if (ReferenceEquals(node, root)) return true;
+        return false;
+    }
+
+    /// <summary>The element a page's content lives in, for asking whether the focus landed inside it.</summary>
+    private FrameworkElement? PageRoot(string page) => page switch
+    {
+        "downloads" => DownloadsPage,
+        "files" => FilesPage,
+        "browse" => FilmsPage,
+        "categories" => CategoriesPage,
+        "search" => SearchPage,
+        "favorites" => FavoritesPage,
+        _ => SettingsPage,
+    };
+
     private void FocusPageFirst(string page)
     {
         switch (page)
