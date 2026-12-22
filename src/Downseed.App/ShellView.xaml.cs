@@ -1876,6 +1876,18 @@ public sealed partial class ShellView : UserControl
         {
             FocusPageFirst(page);
             Diag.Log("focus: page " + page + " asked, now=" + FocusedName());
+            // And again two seconds later, which is where the walk reads it. Run 51078192976 has the app answering "ok"
+            // for the library and the settings and the walk still reading the search field a moment later, so the
+            // question is no longer whether the page takes the keyboard but whether something takes it back.
+            var later = DispatcherQueue.CreateTimer();
+            later.Interval = TimeSpan.FromSeconds(2);
+            later.IsRepeating = false;
+            later.Tick += (_, _) =>
+            {
+                later.Stop();
+                Diag.Log("focus: page " + page + " two seconds later=" + FocusedName());
+            };
+            later.Start();
         });
 
         var accent = (Brush)Application.Current.Resources["AccentSoft"];
