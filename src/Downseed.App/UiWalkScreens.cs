@@ -27,6 +27,29 @@ public sealed partial class ShellView
     {
         Directory.CreateDirectory(dir);
         var notes = Path.Combine(dir, "ui-walk-screens-notes.txt");
+        // The queue file's own order: the ids in the order the engine wrote them. Read from the disk rather than from the
+        // list, because the list is the thing being checked.
+        async Task<List<string>> QueueOrderAsync(string path)
+        {
+            var order = new List<string>();
+            try
+            {
+                if (path.Length == 0 || !File.Exists(path)) return order;
+                using var doc = System.Text.Json.JsonDocument.Parse(await File.ReadAllTextAsync(path));
+                if (doc.RootElement.TryGetProperty("jobs", out var jobs)
+                    && jobs.ValueKind == System.Text.Json.JsonValueKind.Array)
+                {
+                    foreach (var job in jobs.EnumerateArray())
+                    {
+                        if (job.TryGetProperty("id", out var id) && id.ValueKind == System.Text.Json.JsonValueKind.String)
+                            order.Add(id.GetString() ?? "");
+                    }
+                }
+            }
+            catch (Exception ex) { Diag.Log("drag: queue read failed " + ex.GetType().Name); }
+            return order;
+        }
+
         void Note(string line)
         {
             try { File.AppendAllText(notes, line + Environment.NewLine); } catch { /* a note that cannot be written must not stop the walk */ }
@@ -498,6 +521,50 @@ public sealed partial class ShellView
             await Task.Delay(300);
             await Frame("sw-09-downloads-end.png");
             Note("one path: film bytes=" + filmBytes + " episode bytes=" + (episodeBytes ? "yes" : "no"));
+
+            // 5b. The queue's order, dragged (main, 2026-12-22). Hema's standard: a thing with an interaction has to be
+            //     shown working, not only built. Two rows, a real pointer drag of the second onto the first, two frames,
+            //     and the order read back from the queue file on the disk - a move that only happened on the screen is a
+            //     move the next launch forgets.
+            try
+            {
+                ShowPage("downloads");
+                await Task.Delay(1200);
+                var beforeDrag = _rows.Select(r => r.Row.Id).ToList();
+                var queuePath = (_engine as Downseed.Engine.DownloadManager)?.QueueFile ?? "";
+                Note("drag: rows=" + beforeDrag.Count + " order=" + string.Join(",", beforeDrag));
+                if (beforeDrag.Count < 2)
+                {
+                    Note("drag: fewer than two rows, so nothing can be reordered");
+                }
+                else
+                {
+                    var diskBefore = await QueueOrderAsync(queuePath);
+                    Note("drag: on disk before=" + string.Join(",", diskBefore));
+                    await Frame("sw-14-drag-before.png");
+                    var top = RowsList.ContainerFromItem(_rows[0]) as FrameworkElement;
+                    var next = RowsList.ContainerFromItem(_rows[1]) as FrameworkElement;
+                    Note("drag: containers top=" + (top is null ? "none" : "yes") + " next=" + (next is null ? "none" : "yes"));
+                    if (top is null || next is null)
+                    {
+                        Note("drag: a row has no container, so there is nothing to grab");
+                    }
+                    else
+                    {
+                        var dragged = await DragElementAsync(next, top, line => Note("drag: pointer " + line));
+                        Note("drag: pointer " + (dragged ? "sent" : "not sent"));
+                        await Task.Delay(1500);
+                        await Frame("sw-15-drag-after.png");
+                        var afterDrag = _rows.Select(r => r.Row.Id).ToList();
+                        var diskAfter = await QueueOrderAsync(queuePath);
+                        Note("drag: rows after=" + string.Join(",", afterDrag));
+                        Note("drag: on disk after=" + string.Join(",", diskAfter));
+                        Note("drag: moved=" + (afterDrag.Count > 1 && afterDrag[0] == beforeDrag[1] ? "yes" : "no")
+                            + " disk-moved=" + (diskAfter.Count > 1 && diskAfter[0] == beforeDrag[1] ? "yes" : "no"));
+                    }
+                }
+            }
+            catch (Exception ex) { Note("drag: threw " + ex.GetType().Name + " " + ex.Message); }
 
             // 6. Every page of the window, one visit each, and what it loaded: main's inventory is grounded in this run
             //    and not in a reading of the code (Hema, 2026-12-04: every page has to work, the UI comes last). A page

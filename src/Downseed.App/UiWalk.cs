@@ -346,6 +346,53 @@ public sealed partial class ShellView
     [StructLayout(LayoutKind.Sequential)] private struct Rect { public int Left, Top, Right, Bottom; }
 
     /// <summary>
+    /// A real drag with the pointer: down on one control, move to another in steps, up (main, 2026-12-22 - a thing with
+    /// an interaction has to be shown working, not only built). The steps matter: a list starts a drag when the pointer
+    /// has moved while the button is down, and one jump from the start to the end arrives as a press and a release
+    /// somewhere else. The moves are awaited rather than slept through, because the drag is the window's own work and a
+    /// blocked dispatcher is a drag the list never sees.
+    /// </summary>
+    private async Task<bool> DragElementAsync(FrameworkElement from, FrameworkElement to, Action<string> note)
+    {
+        try
+        {
+            var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(Host);
+            Native.Foreground(hwnd);
+            if (!GetWindowRect(hwnd, out var rect)) return false;
+            var scale = Root.XamlRoot?.RasterizationScale ?? 1.0;
+            (int X, int Y) Centre(FrameworkElement e)
+            {
+                var p = e.TransformToVisual(null).TransformPoint(
+                    new Windows.Foundation.Point(e.ActualWidth / 2, e.ActualHeight / 2));
+                return (rect.Left + (int)Math.Round(p.X * scale), rect.Top + (int)Math.Round(p.Y * scale));
+            }
+
+            var a = Centre(from);
+            var b = Centre(to);
+            note("from (" + a.X + "," + a.Y + ") to (" + b.X + "," + b.Y + ")");
+            if (!SetCursorPos(a.X, a.Y)) return false;
+            await Task.Delay(120);
+            mouse_event(0x0002, 0, 0, 0, UIntPtr.Zero);          // left down
+            await Task.Delay(120);
+            const int steps = 14;
+            for (var i = 1; i <= steps; i++)
+            {
+                SetCursorPos(a.X + (b.X - a.X) * i / steps, a.Y + (b.Y - a.Y) * i / steps);
+                await Task.Delay(40);
+            }
+            await Task.Delay(200);
+            mouse_event(0x0004, 0, 0, 0, UIntPtr.Zero);          // left up
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Diag.Log("ui-walk: drag failed " + ex.GetType().Name);
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// A real mouse press at the centre of a control, in screen pixels.    /// <summary>
     /// A real mouse press at the centre of a control, in screen pixels. The control's own position is in the window's
     /// layout units, so it is scaled by the window's rasterisation scale before it is added to the window's origin.
     /// </summary>
