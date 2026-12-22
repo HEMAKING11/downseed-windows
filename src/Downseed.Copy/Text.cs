@@ -222,11 +222,13 @@ public sealed partial class Text
                 <= 10 => $"{count.ToString(CultureInfo.InvariantCulture)} ملفات",
                 _ => $"{count.ToString(CultureInfo.InvariantCulture)} ملف",
             },
+            // "on device" answers the row's own sentence («this download's file is no longer on disk») with the same
+            // words; main's wording, 2026-12-22.
             (false, true) => count switch
             {
-                0 => "no files present",
-                1 => "1 file present",
-                _ => count.ToString(CultureInfo.InvariantCulture) + " files present",
+                0 => "no files on device",
+                1 => "1 file on device",
+                _ => count.ToString(CultureInfo.InvariantCulture) + " files on device",
             },
             (false, false) => count switch
             {

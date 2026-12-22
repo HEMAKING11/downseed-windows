@@ -160,7 +160,8 @@ public class LibraryTitleTests
     {
         Assert.StartsWith("ملف واحد موجود", Ar.LibraryTitle(1, 1_500_000_000, anyMissing: true));
         Assert.DoesNotContain("موجود", Ar.LibraryTitle(1, 1_500_000_000));
-        Assert.StartsWith("1 file present", En.LibraryTitle(1, 1_500_000_000, anyMissing: true));
+        Assert.StartsWith("1 file on device", En.LibraryTitle(1, 1_500_000_000, anyMissing: true));
+        Assert.StartsWith("2 files on device", En.LibraryTitle(2, 3_000_000_000, anyMissing: true));
         Assert.Equal("1 file", En.LibraryTitle(1, 0));
     }
 }
