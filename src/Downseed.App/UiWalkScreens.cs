@@ -723,8 +723,13 @@ public sealed partial class ShellView
                 ShowBrowse("home");
                 await WaitFor(() => ScreenFor("home").Pane.Rows.Count > 0, 45);
                 await Task.Delay(1200);
-                var heroWords = WalkTree((DependencyObject)ScreenFor("home").View).OfType<TextBlock>()
-                    .Select(t => t.Text).Where(t => !string.IsNullOrWhiteSpace(t)).Take(4).ToList();
+                // The view's own words, read off the elements that carry them. Every TextBlock in the tree is the site's
+                // titles too, and those are Arabic in both languages - a note that lists them cannot answer whether the
+                // catalogue reached this screen (run 51021788634 listed them and said nothing).
+                var homeView = ScreenFor("home").View;
+                var heroWords = new List<string> { "back=" + homeView.BackLabel, "hero press=" + homeView.HeaderPressLabel };
+                heroWords.AddRange(WalkTree((DependencyObject)homeView).OfType<TextBlock>()
+                    .Select(t => t.Text).Where(t => !string.IsNullOrWhiteSpace(t)).Take(3));
                 var headers = _groups.Select(g => g.LineText).Where(t => !string.IsNullOrWhiteSpace(t)).Take(3).ToList();
                 Note("language: hero says=\"" + string.Join(" | ", heroWords) + "\"");
                 Note("language: group headers=\"" + string.Join(" | ", headers) + "\"");

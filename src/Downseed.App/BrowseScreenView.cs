@@ -331,6 +331,27 @@ public sealed class BrowseScreenView : UserControl
 
     public void ShowBack(bool show) => _back.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
 
+    /// <summary>
+    /// The back press's own words, read off the element rather than searched for in the tree. A walk that reads every
+    /// TextBlock of a screen cannot tell the view's own catalogue words from the site's titles, which are Arabic in both
+    /// languages (run 51021788634, 2026-12-22).
+    /// </summary>
+    internal string BackLabel => _back.Content as string ?? "";
+
+    /// <summary>The hero's press, if this screen carries a header at all: the one filled button at the top of the home.</summary>
+    internal string HeaderPressLabel
+    {
+        get
+        {
+            if (_header is null) return "";
+            foreach (var node in Walk(_header))
+                if (node is Button button && button.Style is not null
+                    && ReferenceEquals(button.Style, Application.Current.Resources["PrimaryButton"]))
+                    return AutomationProperties.GetName(button) ?? "";
+            return "";
+        }
+    }
+
     /// <summary>Puts a block above the feed's first row, or removes it. Used by the home for its hero and its panel.</summary>
     public void SetHeader(UIElement? header)
     {
