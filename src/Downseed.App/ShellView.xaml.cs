@@ -1385,9 +1385,15 @@ public sealed partial class ShellView : UserControl
     /// <summary>Whether the window's own activation has been hooked once. Two hooks would stop and start the same pulse twice.</summary>
     private bool _focusHooked;
 
+    /// <summary>Whether this window is the one being looked at. Starts true: the window opens in front of the person.</summary>
+    private bool _windowFocused = true;
+
     private void StartPulse(FrameworkElement fill)
     {
         if (_pulses.ContainsKey(fill)) return;
+        // The three conditions are asked here, from the rule the Core tests cover: the person's setting, the row that is
+        // transferring (this is only called for the running fill's style), and the window being the one looked at.
+        if (!MotionPlan.ShouldPulse(Motion.Enabled, rowRunning: true, windowFocused: _windowFocused)) return;
         if (Motion.Pulse(fill) is not { } story)
         {
             // Said out loud, because "no pulse" has two very different causes and a still frame cannot tell them apart:
@@ -1414,6 +1420,7 @@ public sealed partial class ShellView : UserControl
     /// </summary>
     private void PulseWithFocus(object sender, WindowActivatedEventArgs e)
     {
+        _windowFocused = e.WindowActivationState != WindowActivationState.Deactivated;
         if (e.WindowActivationState == WindowActivationState.Deactivated)
         {
             foreach (var fill in _pulses.Keys.ToList()) StopPulse(fill);

@@ -1,3 +1,4 @@
+using Downseed.Core;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media.Animation;
 using Windows.UI.ViewManagement;
@@ -40,12 +41,14 @@ internal static class Motion
     public static Storyboard? Pulse(FrameworkElement target)
     {
         if (!Enabled || target is null) return null;
+        // The numbers come from Downseed.Core.MotionPlan, which is where a test can read them without a window: the
+        // runner reports animations off, so this method can never be seen breathing there (main, 2026-12-22).
         var breathe = new DoubleAnimation
         {
-            From = 0.82,
-            To = 1.0,
-            Duration = new Duration(PulseSpan),
-            AutoReverse = true,
+            From = MotionPlan.PulseFrom,
+            To = MotionPlan.PulseTo,
+            Duration = new Duration(TimeSpan.FromMilliseconds(MotionPlan.PulseMilliseconds)),
+            AutoReverse = MotionPlan.PulseAutoReverse,
             RepeatBehavior = RepeatBehavior.Forever,
         };
         Storyboard.SetTarget(breathe, target);
