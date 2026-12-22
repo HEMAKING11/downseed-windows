@@ -192,6 +192,7 @@ internal static class HomeHeader
             HorizontalAlignment = HorizontalAlignment.Right,
         };
         words.Children.Add(press);
+        ApplyPrimaryGlow(press);
 
         var dots = new StackPanel
         {
@@ -451,5 +452,43 @@ internal static class HomeHeader
             BorderBrush = (Brush)Application.Current.Resources["Line"],
             Child = grid,
         };
+    }
+
+    /// <summary>
+    /// The hero's primary press carries the one coloured glow in the app that is not the sidebar's (main's decision,
+    /// 2026-12-22, from Hema's own approval of the Android hero button: «زر pill، لون فلات، من غير بوردر أو ظل، وتوهج
+    /// أحمر خفيف بينتشر وراه بشدة منخفضة»). It is behind the button and nowhere else: not on the poster, not on a card,
+    /// not on any other button. A shadow and not a drawn halo, because a shadow is composited and costs the layout
+    /// nothing on a screen that also animates its posters.
+    /// </summary>
+    internal static void ApplyPrimaryGlow(Button press)
+    {
+        try
+        {
+            var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(press);
+            var compositor = visual.Compositor;
+            var glow = compositor.CreateDropShadow();
+            glow.Color = Ink.Color("Downseed.Color.AccentShadow");
+            // Low intensity, spread behind: the halo under the sidebar item is 0.15 at blur 8, and this is the same
+            // light with a wider reach - a third less spread than the Android original it comes from.
+            glow.Opacity = 0.30f;
+            glow.BlurRadius = 22f;
+            glow.Offset = new System.Numerics.Vector3(0, 2, 0);
+            var sprite = compositor.CreateSpriteVisual();
+            sprite.Shadow = glow;
+            sprite.Size = new System.Numerics.Vector2(
+                (float)Math.Max(1.0, press.ActualWidth), (float)Math.Max(1.0, press.ActualHeight));
+            press.SizeChanged += (_, _) => sprite.Size = new System.Numerics.Vector2(
+                (float)Math.Max(1.0, press.ActualWidth), (float)Math.Max(1.0, press.ActualHeight));
+            Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.SetElementChildVisual(press, sprite);
+            // The numbers go in the log, so the next frame can be explained rather than re-guessed.
+            Diag.Log("hero glow: opacity=" + glow.Opacity + " blur=" + glow.BlurRadius + " offsetY=" + glow.Offset.Y
+                     + " button=" + Math.Round(press.ActualWidth) + "x" + Math.Round(press.ActualHeight));
+        }
+        catch (Exception ex)
+        {
+            // A glow that cannot be drawn is not a reason to lose the button.
+            Diag.Log("hero glow failed " + ex.GetType().Name);
+        }
     }
 }

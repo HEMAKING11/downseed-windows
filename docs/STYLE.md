@@ -109,7 +109,7 @@ Five levels. A shadow exists to separate a surface from the one behind it, and e
 Rules:
 - Two shadows stack only at Level 3. Everywhere else it is one.
 - A shadow may appear on hover (Level 1.5) and under the active navigation item (Level 2h). **Never on a row inside a scrolling list at rest** — six shadows in a scroll cost 3 to 5ms a frame and the list drops frames.
-- A glow is the accent halo and nothing else. No white glow, no glow on a button, no glow on a poster.
+- A glow is the accent halo under the active navigation item **or the discrimination glow behind the hero's primary press** (the one written exception, below), and nothing else. No white glow, no glow on any other button, no glow on a poster, no glow on a card or a row.
 - A gradient border is permitted only as the 1px inner top highlight, and only on a surface at Level 1 or above.
 - A hairline is 1px. A selected state is never a thicker border: that moves the layout by a pixel and makes the list twitch.
 - Between list rows, use a 1px inset separator `#1A1E25` and no fill change, so the list reads as one surface rather than a stack of objects.
@@ -199,7 +199,15 @@ A focus indicator or a state bar needs 3:1. `#C80101` clears it on three surface
 
 - **Accent on metadata.** Quality, size, speed, percent, status text, chips. The build currently paints seven quality chips `AccentSoft` with `AccentText` labels; the tint carries no information (720p, 1080p and 2160p are the same red) so it is decoration, and on a failed row it fights the red error text 12px below it.
 - **A second accent button** in the same view.
-- **Accent gradients anywhere except the primary button**, and **any glow except the nav halo**. No accent gradient on a card, a chip, a row, a poster overlay or a border.
+- **Accent gradients anywhere except the primary button**, and **any glow except the nav halo and the hero press's own glow** (see the exception below). No accent gradient on a card, a chip, a row, a poster overlay or a border.
+
+#### The one exception: the hero press's glow
+
+`HomeHeader.ApplyPrimaryGlow` — a soft red glow spreading behind the hero's primary download press, and nowhere else in the app.
+
+- **Why it is written down instead of banned.** Hema approved exactly this on the Android build (28 Nov 2026, 7:44 PM, «لا تمام كدة حلو»): a pill, flat colour, no border and no shadow *around* it, with a soft red glow spreading behind it at low intensity and about a third less spread than his first version. The same button is the one element he praised in the earlier QML build. A blanket ban in this document would have been a rule fighting his own decision, and a rule that loses to a memory is worse than no rule.
+- **The limit, so the ban still means something.** Behind the hero press only: not on the poster behind it, not on a card, a row, a chip or any other button, not white, and never as a focus or hover state. The values are in the code and logged (`hero glow: opacity=0.3 blur=22 offsetY=2`) so a frame can be explained rather than re-guessed.
+- **Who decided.** Main, 2026-12-22, under Hema's standing delegation for the Windows build ("خدي انت القرارات وانا هبقي اعترض لو حاجة غلط"). If he objects, it comes out in one commit.
 - **Accent as hover or pressed state.** Hover is `SurfaceHover`. Pressed is `SurfaceHover` darkened 4%.
 - **System blue, anywhere.** The checked radio's default ring, the focus rect, hyperlinks, the indeterminate ring. Set `RadioButtonOuterEllipseCheckedStroke`, `RadioButtonOuterEllipseCheckedFill`, `RadioButtonOuterEllipseStroke` and the focus visual explicitly. Measured in the current quality dialog: the checked radio draws a light blue outer ring around the red dot.
 - **Error text in accent.** Use `ErrorText`.
