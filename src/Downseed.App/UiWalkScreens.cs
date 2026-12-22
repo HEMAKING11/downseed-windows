@@ -613,23 +613,18 @@ public sealed partial class ShellView
                 var (parkPane, parkView) = ScreenFor("home");
                 var parkReady = await WaitFor(() => parkPane.Rows.Count > 0 && parkPane.Rows.Sum(r => r.Count) > 0, 60);
                 var beforePark = _rows.Select(r => r.Row.Id).ToHashSet(StringComparer.Ordinal);
-                // A card that is not laid out has no point on the screen. The first run of this step pressed card#1 of a
-                // row below the fold and the click went to (-31641,-31940) - off the screen, so nothing was pressed and
-                // the step measured nothing while looking like it had. The card is brought into view and its own point
-                // is checked against the window before it is pressed; a card that is still off the screen is skipped.
+                // The pointer is not how this step presses a card. Two runs tried it: the first pressed card#1 of a row
+                // below the fold and the click went to (-31641,-31940); the second checked the card's own point against
+                // the window first, chose card#2, and the click still went to (-31498,-31466) - the feed's cards sit in a
+                // horizontal repeater whose offset the transform reports in the thousands, so a card's centre is not a
+                // point on this window at all. What the step needs is the press a person's pointer makes, and that is the
+                // card's own Click: the automation Invoke runs the same handler the pointer runs.
                 Button? parkCard = null;
                 var parkIndex = -1;
                 for (var i = 0; i < 12 && parkCard is null; i++)
                 {
                     var candidate = parkView.CardButtonAt(i);
-                    if (candidate is null) continue;
-                    try { candidate.StartBringIntoView(); } catch { }
-                    await Task.Delay(250);
-                    if (candidate.ActualWidth <= 0 || candidate.ActualHeight <= 0) continue;
-                    var scale = Root.XamlRoot?.RasterizationScale ?? 1.0;
-                    var spot = candidate.TransformToVisual(null).TransformPoint(
-                        new Windows.Foundation.Point(candidate.ActualWidth / 2, candidate.ActualHeight / 2));
-                    if (spot.X < 0 || spot.Y < 0 || spot.X * scale > Root.ActualWidth || spot.Y * scale > Root.ActualHeight) continue;
+                    if (candidate is null || candidate.ActualWidth <= 0 || candidate.ActualHeight <= 0) continue;
                     parkCard = candidate;
                     parkIndex = i;
                 }
@@ -637,11 +632,11 @@ public sealed partial class ShellView
                     + " card#" + (parkIndex + 1) + "=\"" + (parkCard is null ? "none" : AutomationProperties.GetName(parkCard)) + "\"");
                 if (parkCard is not null)
                 {
-                    var pointer = ClickElement(parkCard, out var parkAt);
+                    var pressed = Invoke(parkCard);
                     // Off the list at once. A person who presses a card and then opens settings is the case; the app
                     // reads the page while he is away, and what it does with the row is what this step is for.
                     ShowPage("settings");
-                    Note("park: press=" + (pointer ? "sent at " + parkAt : "not sent") + " then page=" + _currentPage);
+                    Note("park: press=" + (pressed ? "invoke sent" : "not sent") + " then page=" + _currentPage);
                     var known = (DownloadRowVm r) => r.Row.SizeKnown || r.Row.ExpectedSize > 0;
                     var learned = await WaitFor(() => _rows.Any(r => !beforePark.Contains(r.Row.Id) && known(r)), 150);
                     var away = _rows.FirstOrDefault(r => !beforePark.Contains(r.Row.Id));
