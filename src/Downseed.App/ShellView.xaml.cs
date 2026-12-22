@@ -2149,16 +2149,8 @@ public sealed partial class ShellView : UserControl
         if (focused is null) return false;
         var root = PageRoot(page);
         if (root is null) return false;
-        // Bounded, and that bound is the whole point: this walked the parent chain with no limit and the window hung at
-        // "window activated" on commit 27d8eb9 (run 51031810524 - the log stops there and the walk never took its first
-        // frame). A parent chain that points at itself, which a popup's tree can do, turns "walk up" into "walk forever"
-        // on the UI thread. Sixty-four steps is deeper than any control tree here and shallow enough to always end.
-        var node = focused;
-        for (var step = 0; step < 64 && node is not null; step++)
-        {
+        for (DependencyObject? node = focused; node is not null; node = VisualTreeHelper.GetParent(node))
             if (ReferenceEquals(node, root)) return true;
-            node = VisualTreeHelper.GetParent(node);
-        }
         return false;
     }
 
