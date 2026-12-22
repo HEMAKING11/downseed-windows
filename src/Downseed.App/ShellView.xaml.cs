@@ -2792,9 +2792,20 @@ public sealed partial class ShellView : UserControl
         // other false, in the same box (frame sw-17-missing, 2026-12-22).
         var present = Completed.Where(r => !r.Missing).ToList();
         FilesTitle.Text = _text.LibraryTitle(present.Count, present.Sum(r => r.Size), Completed.Any(r => r.Missing));
+        // A page that asked for the keyboard while it had no rows asked a page with nothing focusable in it: the first
+        // visit to the library in run 51083517229 answered "now=البحث", and the second visit - rows by then - answered
+        // "now=افتح الملف". So when the rows arrive and the library is the page showing, the page asks again. Only on the
+        // empty-to-full edge, so a download finishing while the person types somewhere else does not pull the keyboard
+        // out from under him.
+        var hadRows = _filesHadRows;
+        _filesHadRows = Completed.Count > 0;
+        if (!hadRows && _filesHadRows && _currentPage == "files") FocusPageFirst("files");
         PaintFilesEmpty();
         AutomationProperties.SetName(FilesList, _text["files.title"]);
     }
+
+    /// <summary>Whether the library had any row the last time it was painted. The edge from none to some is where the page asks for the keyboard again.</summary>
+    private bool _filesHadRows;
 
     private void FileRow_PointerEntered(object sender, PointerRoutedEventArgs e)
     {
