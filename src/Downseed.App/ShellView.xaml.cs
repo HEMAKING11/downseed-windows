@@ -1863,7 +1863,12 @@ public sealed partial class ShellView : UserControl
         // stays where it is and is still reachable - it is the first stop after the page's own controls.
         AnimateIn(settings ? SettingsPage : downloads ? DownloadsPage : files ? FilesPage : browse ? FilmsPage
             : categories ? CategoriesPage : favorites ? FavoritesPage : SearchPage);
-        _ = DispatcherQueue.TryEnqueue(() => FocusPageFirst(page));
+        // The focus belongs on the page that just opened. A Collapsed control answers Focus() with nothing at all, which
+        // is how the search field kept the focus on the categories, library and settings pages (run 51026823364), so the
+        // page is laid out once, here, before its first control is asked for the keyboard. One call per navigation, no
+        // tree walk and no layout-event handler: the two attempts that did either hung the window at "window activated"
+        // (runs 51031810524 and 51034936407), and this is the smaller thing that can work.
+        FocusPageAfterLayout(page);
         if (downloads) PaintDownloadsBack();
         if (files) RefreshFiles();
         if (favorites) RefreshFavorites();
@@ -2117,6 +2122,36 @@ public sealed partial class ShellView : UserControl
         if (!string.IsNullOrEmpty(said)) return said;
         return focused is FrameworkElement element && element.Name.Length > 0 ? element.Name : focused.GetType().Name;
     }
+
+    /// <summary>
+    /// Lays the page out once and puts the keyboard on its first control. The line in the log names the page and what
+    /// actually took the focus, so the next run can be read instead of guessed at.
+    /// </summary>
+    private void FocusPageAfterLayout(string page)
+    {
+        try
+        {
+            PageRoot(page)?.UpdateLayout();
+        }
+        catch (Exception ex)
+        {
+            Diag.Log("focus: layout for " + page + " threw " + ex.GetType().Name);
+        }
+        FocusPageFirst(page);
+        Diag.Log("focus: page " + page + " focused=" + FocusedName());
+    }
+
+    /// <summary>The element a page's content lives in.</summary>
+    private FrameworkElement? PageRoot(string page) => page switch
+    {
+        "downloads" => DownloadsPage,
+        "files" => FilesPage,
+        "browse" => FilmsPage,
+        "categories" => CategoriesPage,
+        "search" => SearchPage,
+        "favorites" => FavoritesPage,
+        _ => SettingsPage,
+    };
 
     /// <summary>The first control of a page, which is where the keyboard should be when the page opens.</summary>
     private void FocusPageFirst(string page)
