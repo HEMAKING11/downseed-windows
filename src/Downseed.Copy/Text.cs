@@ -198,24 +198,43 @@ public sealed partial class Text
     /// so the one line at the top says how much is here: how many files, and how much disk they take. A count with no
     /// size would be a number without a cost, and the size is what a person with a full drive is asking about.
     /// </summary>
-    public string LibraryTitle(int count, long bytes)
+    public string LibraryTitle(int count, long bytes, bool anyMissing = false)
     {
         var size = bytes > 0 ? Fmt.Size(bytes, Language) : "";
-        var files = IsArabic
-            ? count switch
+        // The count is the files that are on the disk. When a row in the list says its file is gone, the line has to say
+        // that the number is the ones that are still there, or two rows sit under «ملف واحد» and neither is wrong on its
+        // own (frame sw-17-missing, 2026-12-22; main's wording, 2026-12-22).
+        var files = (IsArabic, anyMissing) switch
+        {
+            (true, true) => count switch
+            {
+                0 => "مفيش ملفات موجودة",
+                1 => "ملف واحد موجود",
+                2 => "ملفين موجودين",
+                <= 10 => $"{count.ToString(CultureInfo.InvariantCulture)} ملفات موجودة",
+                _ => $"{count.ToString(CultureInfo.InvariantCulture)} ملف موجود",
+            },
+            (true, false) => count switch
             {
                 0 => "مفيش ملفات",
                 1 => "ملف واحد",
                 2 => "ملفين",
                 <= 10 => $"{count.ToString(CultureInfo.InvariantCulture)} ملفات",
                 _ => $"{count.ToString(CultureInfo.InvariantCulture)} ملف",
-            }
-            : count switch
+            },
+            (false, true) => count switch
+            {
+                0 => "no files present",
+                1 => "1 file present",
+                _ => count.ToString(CultureInfo.InvariantCulture) + " files present",
+            },
+            (false, false) => count switch
             {
                 0 => "no files",
                 1 => "1 file",
                 _ => count.ToString(CultureInfo.InvariantCulture) + " files",
-            };
+            },
+        };
         return size.Length > 0 ? files + " · " + size : files;
     }
 

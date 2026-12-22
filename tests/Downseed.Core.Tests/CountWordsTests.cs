@@ -144,4 +144,23 @@ public class LibraryTitleTests
         Assert.Equal("12 files", En.LibraryTitle(12, 0));
         Assert.Equal("no files", En.LibraryTitle(0, 0));
     }
+
+    // When a row in the list says its file is gone, the line has to say that the number counts the files that are still
+    // there - otherwise two rows sit under «ملف واحد» and neither is wrong on its own. Main's wording, 2026-12-22.
+    [Theory]
+    [InlineData(1, "ملف واحد موجود")]
+    [InlineData(2, "ملفين موجودين")]
+    [InlineData(3, "3 ملفات موجودة")]
+    [InlineData(12, "12 ملف موجود")]
+    public void ArabicSaysPresentWhenSomethingIsMissing(int count, string phrase)
+        => Assert.StartsWith(phrase, Ar.LibraryTitle(count, 0, anyMissing: true));
+
+    [Fact]
+    public void ThePresentWordIsOnlyThereWhenSomethingIsMissing()
+    {
+        Assert.StartsWith("ملف واحد موجود", Ar.LibraryTitle(1, 1_500_000_000, anyMissing: true));
+        Assert.DoesNotContain("موجود", Ar.LibraryTitle(1, 1_500_000_000));
+        Assert.StartsWith("1 file present", En.LibraryTitle(1, 1_500_000_000, anyMissing: true));
+        Assert.Equal("1 file", En.LibraryTitle(1, 0));
+    }
 }

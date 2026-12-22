@@ -2705,7 +2705,7 @@ public sealed partial class ShellView : UserControl
         // in the total, so the screen said «ملفين · 1.7 GB» over a row saying its file is gone - one number true and the
         // other false, in the same box (frame sw-17-missing, 2026-12-22).
         var present = Completed.Where(r => !r.Missing).ToList();
-        FilesTitle.Text = _text.LibraryTitle(present.Count, present.Sum(r => r.Size));
+        FilesTitle.Text = _text.LibraryTitle(present.Count, present.Sum(r => r.Size), Completed.Any(r => r.Missing));
         PaintFilesEmpty();
         AutomationProperties.SetName(FilesList, _text["files.title"]);
     }
