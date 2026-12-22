@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Downseed.Engine;
 using Xunit;
 
@@ -93,10 +94,21 @@ public sealed class KillAndResumeTests
         Assert.True(second.StdOut.Contains("resume-from"), "the second run did not continue from the recorded bytes:\n" + second.StdOut + second.StdErr);
 
         // It resumed rather than restarting: what the server served the second time is the remainder, not
-        // the whole file again.
+        // the whole file again. Run 51118928457 failed here with "asked for 12611823 bytes of a 12583160-byte file" and
+        // the message could not say whether the engine started from zero or the host answered with a whole body, so the
+        // numbers that tell those two apart are printed and carried in the message.
         long servedInSecondRun = Interlocked.Read(ref server.ServedBytes) - servedBeforeSecondRun;
+        var resumedFrom = Regex.Match(second.StdOut, @"resume-from (\d+)");
+        long resumeByte = resumedFrom.Success ? long.Parse(resumedFrom.Groups[1].Value) : -1;
+        Console.WriteLine($"[kill] record after the kill: bytes {afterKill[0].Bytes}, userPaused {afterKill[0].UserPaused},"
+            + $" chunks {string.Join(" ", (afterKill[0].Chunks ?? new List<long[]>()).Select(c => $"[{c[0]}..{c[1]}@{c[2]}]"))}");
+        Console.WriteLine($"[kill] second run: resume-from {resumeByte}, served {servedInSecondRun} for {body.Length}"
+            + $" missing {body.Length - resumeByte}");
         Assert.True(servedInSecondRun < body.Length,
-            $"the second run asked for {servedInSecondRun} bytes of a {body.Length}-byte file: it restarted from zero");
+            $"the second run asked for {servedInSecondRun} bytes of a {body.Length}-byte file: it restarted from zero"
+            + $" (resume-from said {resumeByte}, the record said {afterKill[0].Bytes} bytes and"
+            + $" {(afterKill[0].Chunks ?? new List<long[]>()).Count} chunks; served {servedBeforeSecondRun} before it)"
+            + "\n" + second.StdOut + second.StdErr);
 
         // The finished file is byte-for-byte the file the server has, at the exact length.
         var finished = Directory.GetFiles(outDir).Where(f => !f.EndsWith(".part")).ToList();
