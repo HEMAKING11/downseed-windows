@@ -1868,8 +1868,16 @@ public sealed partial class ShellView : UserControl
         // categories, library and settings pages (run 51026823364). Two attempts that forced the layout from here hung
         // the window at "window activated" (runs 51031810524, 51034936407, 51042656306), so this asks again on the low
         // priority tick - later than the default one, after the page's own layout pass, and without touching the tree.
-        _ = DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
-            () => FocusPageFirst(page));
+        _ = DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            FocusPageFirst(page);
+            // What the focus was at the moment the page asked for it, and again on the next tick. A page that asks and
+            // then loses it to something else is a different defect from a page that never got it, and the walk's own
+            // note - two seconds later - cannot tell the two apart (main's list, item 7, 2026-12-22).
+            Diag.Log("focus: page " + page + " asked, now=" + FocusedName());
+            _ = DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
+                () => Diag.Log("focus: page " + page + " a tick later=" + FocusedName()));
+        });
         if (downloads) PaintDownloadsBack();
         if (files) RefreshFiles();
         if (favorites) RefreshFavorites();
@@ -2137,6 +2145,15 @@ public sealed partial class ShellView : UserControl
                 break;
             case "files":
                 FilesList.Focus(FocusState.Programmatic);
+                break;
+            case "categories":
+                // The categories page is the tiles, not a browse screen: its first tile takes the keyboard, the same way
+                // the favourites page gives it to its first card. Without this case the default branch looked for a
+                // browse screen called "categories" and found a page that was not the one on screen (run 51026823364:
+                // "page=categories focused=البحث").
+                if (WalkTree(CategoriesPage).OfType<Button>()
+                        .FirstOrDefault(b => !string.IsNullOrWhiteSpace(AutomationProperties.GetName(b))) is { } tile)
+                    tile.Focus(FocusState.Programmatic);
                 break;
             case "favorites":
                 // The first card, so the page is reachable by keyboard the moment it opens: the cards are the only
