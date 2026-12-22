@@ -199,3 +199,4 @@ list can always be checked against `git log`. This section starts on 2026-12-21;
 - A readback that disagrees once comes back by itself in a second, as its own sentence promises: the row paused at 100% on 2026-12-21 14:47 with «بنحمّله تاني» and was still paused nine minutes later
 - Two engine tests hold the claim rule: an unfinished chunk loses its claim when the row starts again, a whole one keeps it
 - The one-body path writes the same claim line as the range path, so a claim that begins mid-chunk is visible whichever way the bytes arrived
+- The row a press makes learns the size the page announced before the picker opens, and a person who leaves the downloads screen during the scan keeps the row with its press waiting instead of getting a dialog over a screen he is not on (main, 2026-12-22)

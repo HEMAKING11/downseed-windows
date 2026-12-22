@@ -274,6 +274,20 @@ public class ParityStoresTests
     }
 
     [Fact]
+    public void A_pending_row_learns_the_size_the_page_announced()
+    {
+        var row = new DownloadRow { Id = "pending-1", Title = "فيلم", Quality = "1080p", State = DownloadState.Queued, SizeKnown = false };
+        var vm = new DownloadRowVm(row, new Text(UiLanguage.Arabic));
+        // A row that does not know the size says so; the same row with the page's number says the number.
+        Assert.DoesNotContain("MB", vm.SizeText);
+        vm.SetKnownSize(1_234_567);
+        Assert.Contains("MB", vm.SizeText);
+        // A second answer does not move a number the row already has: the page is asked once per press.
+        vm.SetKnownSize(9_999_999);
+        Assert.DoesNotContain("9.5", vm.SizeText);
+    }
+
+    [Fact]
     public void A_row_that_is_still_moving_is_never_called_finished()
     {
         foreach (var state in new[] { DownloadState.Running, DownloadState.Queued, DownloadState.Paused, DownloadState.Failed })

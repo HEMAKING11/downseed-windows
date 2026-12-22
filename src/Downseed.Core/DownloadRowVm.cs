@@ -106,6 +106,22 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         Raise(nameof(PrimaryActionName));
     }
 
+    /// <summary>
+    /// The size the page announced, on the row the press made. The person is looking at that row while the picker is
+    /// open, and a row that knows the film, the quality and nothing about the size is half an answer (main's list,
+    /// 2026-12-22). It is the page's own number, and the engine's row carries it again once the download starts.
+    /// </summary>
+    public void SetKnownSize(long bytes)
+    {
+        if (bytes <= 0 || _row.SizeKnown) return;
+        _row = _row with { TotalBytes = bytes, SizeKnown = true };
+        Raise(nameof(SizeText));
+        Raise(nameof(ShowSize));
+        Raise(nameof(SentenceText));
+        Raise(nameof(HasSentence));
+        Raise(nameof(RowAccessibleName));
+    }
+
     /// <summary>Marks this row as the window's own until an engine row takes it over.</summary>
     public void MarkPending()
     {

@@ -3055,6 +3055,23 @@ public sealed partial class ShellView : UserControl
                 return;
             }
 
+            // The row the press made learns the size the page announced, before the picker opens: the person reads that
+            // row while he decides, and the size is the one number that tells him what the pick costs.
+            if (outcome.Result.Links.Count > 0) pending.SetKnownSize(outcome.Result.Links[0].SizeBytes);
+            // The person left the downloads screen while the page was being read. The row stays where it is, carrying the
+            // quality the press already knows, and the next press on the field's button starts it without reading the
+            // page a second time - a picker opened over a screen the person is not on is a dialog about a row he cannot
+            // see (main's list, 2026-12-22).
+            if (_currentPage != "downloads" || _pressParked)
+            {
+                _pressParked = false;
+                parked = true;
+                PauseClock(pending);
+                pending.SetResolving("");
+                ShowPending();
+                Diag.Log("press: the screen went away during the scan, so the row stays and the press waits");
+                return;
+            }
             // He is deciding now, not waiting on us: the clock stops while the picker is open and starts again from the
             // same number when he picks. The row stays where it is - it is the row the download will use.
             PauseClock(pending);
