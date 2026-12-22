@@ -1355,6 +1355,38 @@ public sealed class DownloadManager : IDownloadEngine
         return Task.FromResult(new BulkResult(back.Count));
     }
 
+    /// <summary>
+    /// Moves a row to a new place in the queue (main, 2026-12-22). The list's order is the order the queue starts work
+    /// in, so a move is a promise about which file starts next: the row takes the place it was asked for, the rows
+    /// between it and where it came from shift by one, and the queue is written out, so a restart keeps the order the
+    /// person set instead of the order the rows were added.
+    ///
+    /// The place is clamped to the list: a drag that ends past the last row means "at the end", which is what the
+    /// person saw while dragging. A row that is not in the list, or a move to where it already is, changes nothing and
+    /// says so - a press that reports a move that did not happen is worse than one that reports nothing.
+    /// </summary>
+    public Task<bool> MoveAsync(string id, int toIndex)
+    {
+        var moved = false;
+        lock (_lock)
+        {
+            var from = _jobs.FindIndex(j => string.Equals(j.Id, id, StringComparison.Ordinal));
+            if (from >= 0)
+            {
+                var to = Math.Clamp(toIndex, 0, _jobs.Count - 1);
+                if (to != from)
+                {
+                    var job = _jobs[from];
+                    _jobs.RemoveAt(from);
+                    _jobs.Insert(to, job);
+                    moved = true;
+                }
+            }
+        }
+        if (moved) SaveNow(flush: true);
+        return Task.FromResult(moved);
+    }
+
     /// <summary>Whether this row's bytes survive a pause: a single-connection transfer starts again from zero.</summary>
     private static bool Resumable(Job job) => job.Mode != JobMode.Single && !job.ForceSingle;
 
