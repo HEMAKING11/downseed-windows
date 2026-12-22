@@ -64,20 +64,30 @@ fi
 # and reached the runner as a red Windows build. The discriminator is the XAML itself: if the name is not declared
 # there as an x:Name and is not a known generated member, nothing on Windows would declare it either.
 xaml_glob="../../src/Downseed.App"
-missing=$(printf '%s\n' "$syntax" | grep -oE "error CS0103: The name '[A-Za-z_][A-Za-z0-9_]*'" || true)
-if [ -n "$missing" ]; then
-  names=$(printf '%s\n' "$missing" | sed -E "s/.*The name '([^']*)'/\1/" | sort -u)
-  generated=" InitializeComponent Root DispatcherQueue Host "
-  unknown=""
-  for name in $names; do
-    case "$generated" in *" $name "*) continue;; esac
-    if ! grep -qrE "x:Name=\"$name\"" "$xaml_glob"/*.xaml; then unknown="$unknown $name"; fi
+# One rule for both compilations, and it is the XAML that decides: a missing name the XAML declares is the generation's
+# own noise on Linux, and anything else is the code naming something nothing declares. CS0117 ("'X' does not contain a
+# definition for 'Y'") was swallowed wholesale until 2026-12-22, and that swallowed a real break: FilmPageView set
+# `WrapPanel.HorizontalSpacing`, which this app's own WrapPanel does not have, this gate called the window clean, and the
+# shots build came back red on the runner (51147710698). On Linux the identifier resolves to a type of that name, so a
+# XAML field reads as a class with no members - the same reason CS0103 appears at all.
+real_errors() {
+  printf '%s\n' "$1" | grep -E "error CS[0-9]{4}" | grep -vE "error CS5001" | while IFS= read -r line; do
+    case "$line" in
+      *"error CS0103: The name '"*)
+        name=$(printf '%s' "$line" | sed -E "s/.*error CS0103: The name '([^']*)'.*/\1/")
+        case " InitializeComponent Root DispatcherQueue Host " in *" $name "*) continue ;; esac
+        if ! grep -qrE "x:Name=\"$name\"" "$xaml_glob"/*.xaml; then printf '%s\n' "$line"; fi
+        ;;
+      *"error CS0117: '"*)
+        name=$(printf '%s' "$line" | sed -E "s/.*error CS0117: '([^']*)'.*/\1/")
+        if ! grep -qrE "x:Name=\"$name\"" "$xaml_glob"/*.xaml; then printf '%s\n' "$line"; fi
+        ;;
+      *)
+        printf '%s\n' "$line"
+        ;;
+    esac
   done
-  if [ -n "$unknown" ]; then
-    echo "api-check: the window's code names things the XAML does not declare:$unknown" >&2
-    exit 1
-  fi
-fi
+}
 
 # CS0111 and CS0102 are the same class of breakage as the two above: a member or a type defined twice in one class.
 # They cannot come from XAML generation either, and on 2026-12-15 a duplicated method reached main and came back as a
@@ -93,8 +103,7 @@ fi
 # The rule is the other way round now: every compiler error is real unless it is one of the two the missing XAML
 # generation makes (CS0103 for a generated member, CS5001 for the entry point), so a code nobody has seen yet still
 # stops the push.
-noise='CS0103|CS5001|CS0117'
-real=$(printf '%s' "$syntax" | grep -E "error CS[0-9]{4}" | grep -vE "error ($noise)" || true)
+real=$(real_errors "$syntax")
 if [ -n "$real" ]; then
   printf '%s\n' "$real" | head -10
   exit 1
@@ -113,7 +122,7 @@ fi
 # The shots build has its own rule now: every error is real unless it is the missing XAML generation's noise. It was a
 # list before, and CS0104 (an ambiguous name between Downseed.Site.FileInfo and System.IO.FileInfo, in code only the
 # shots build compiles) reached the runner red on 2ae2f27 while this pass called the window clean.
-shoterr=$(printf '%s\n' "$shots" | grep -E "error CS[0-9]{4}" | grep -vE "error (CS0103|CS5001|CS0117)" || true)
+shoterr=$(real_errors "$shots")
 # CS0117 against a name the XAML declares is the same Linux noise as CS0103: without generation the identifier resolves
 # to a type of that name instead of a field, and the error reads "'SearchPage' does not contain a definition for
 # 'Children'" - a real field on Windows, a class name here. Only the names the XAML does not declare are real.

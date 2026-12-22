@@ -37,7 +37,7 @@ public sealed class FilmPageView : UserControl
         TextWrapping = TextWrapping.Wrap,
         Visibility = Visibility.Collapsed,
     };
-    private readonly WrapPanel _tiles = new() { HorizontalSpacing = 8, VerticalSpacing = 8, Visibility = Visibility.Collapsed };
+    private readonly WrapPanel _tiles = new() { Spacing = 8, RowSpacing = 8, Visibility = Visibility.Collapsed };
     private readonly Button _download = new() { Visibility = Visibility.Collapsed };
     private readonly Button _back;
     private readonly StackPanel _column = new() { Spacing = 12 };

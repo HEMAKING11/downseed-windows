@@ -52,7 +52,7 @@ public sealed partial class ShellView
         // their sizes, and one press on the page starts the download. It is its own step because it is its own shape: the
         // press no longer lands on the downloads list with a picker over it, so waiting for a picker here would wait for
         // something this path never opens.
-        async Task<long> FilmPageStep(int offset, string pageFrame, string rowFrame)
+        async Task<long> FilmPageStep(BrowseScreenView view, int offset, string pageFrame, string rowFrame)
         {
             var free = await WaitFor(() => _qualityDialog is null && _openPicker is null && _pendingVm is null
                 && ScanStatus.Visibility != Visibility.Visible, 90);
@@ -451,7 +451,7 @@ public sealed partial class ShellView
                 if (row.Title.Contains("الافلام", StringComparison.Ordinal)) break;
                 filmAt += row.Count;
             }
-            var filmBytes = await FilmPageStep(filmAt, "sw-04-film-qualities.png", "sw-05-film-download.png");
+            var filmBytes = await FilmPageStep(view, filmAt, "sw-04-film-qualities.png", "sw-05-film-download.png");
             // One path, end to end, on the screen that shows it (main, 2026-12-21): the film's own press, its qualities,
             // its «حمّل», its row, and the row when the file is written - framed on the downloads list, not on the home
             // screen. The episode step came out: the film's late picker opened during it, so "episode" was measuring the
