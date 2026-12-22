@@ -2127,6 +2127,13 @@ public sealed class DownloadManager : IDownloadEngine
         FileStream? part = null;
         try
         {
+            // A claim is a promise about bytes, and an interrupted write can break it: the bytes reach the disk and the
+            // hash that was meant to cover them never gets them, because the pause lands between the write and the
+            // append. The readback of 2026-12-21 14:47 caught exactly that - the chunk in flight at the pause, stable on
+            // disk and disagreeing with its claim - so a chunk that is not finished has its claim dropped here and is
+            // rebuilt from the file it is about to extend. A finished chunk keeps its claim: its last block was appended
+            // before it was called done.
+            DropUnfinishedClaims(job);
             job.State = DownloadState.Running;
             job.RunStartedAt = Now();
             job.RunBytes0 = job.BytesDone;
@@ -2792,6 +2799,20 @@ public sealed class DownloadManager : IDownloadEngine
         {
             // What the socket does on Windows when the press lands mid-read: an IO error, not a cancellation.
             throw new IOException("the response ended prematurely (the connection was aborted)", e);
+        }
+    }
+
+    /// <summary>
+    /// Drops the claim of every chunk that is not whole. What the file holds is the truth a claim has to describe, and a
+    /// chunk that was interrupted has bytes on the disk the claim may not cover. The next attempt seeds those chunks from
+    /// the file before it appends anything.
+    /// </summary>
+    private static void DropUnfinishedClaims(Job job)
+    {
+        lock (job.Sync)
+        {
+            foreach (var chunk in job.Chunks)
+                if (!chunk.Done) job.ChunkHashes.Remove(chunk.Start);
         }
     }
 
