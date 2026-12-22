@@ -1713,8 +1713,8 @@ public sealed partial class ShellView : UserControl
         var slide = new TranslateTransform { Y = 6 };
         page.RenderTransform = slide;
         page.Opacity = 0;
-        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-        var span = new Duration(TimeSpan.FromMilliseconds(150));
+        var ease = Motion.EnterEase();
+        var span = new Duration(Motion.Reveal);
         var fade = new DoubleAnimation { From = 0, To = 1, Duration = span, EasingFunction = ease };
         Storyboard.SetTarget(fade, page);
         Storyboard.SetTargetProperty(fade, "Opacity");

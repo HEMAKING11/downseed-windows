@@ -1,3 +1,4 @@
+using Microsoft.UI.Xaml.Media.Animation;
 using Windows.UI.ViewManagement;
 
 namespace Downseed.App;
@@ -12,6 +13,23 @@ namespace Downseed.App;
 /// </summary>
 internal static class Motion
 {
+    // The durations the style document allows, in one place: 90 press, 120 hover, 150 reveal, 200 surface, 250 row,
+    // 300 page. A call site that writes its own number is a duration nobody can review, and two of them drifting apart
+    // is how a screen starts feeling different from the one beside it. The check in tools/motion-check.py refuses a
+    // duration literal at a call site for exactly that reason.
+    public static readonly TimeSpan Press = TimeSpan.FromMilliseconds(90);
+    public static readonly TimeSpan Hover = TimeSpan.FromMilliseconds(120);
+    public static readonly TimeSpan Reveal = TimeSpan.FromMilliseconds(150);
+    public static readonly TimeSpan Surface = TimeSpan.FromMilliseconds(200);
+    public static readonly TimeSpan Exit = TimeSpan.FromMilliseconds(150);
+    public static readonly TimeSpan RowEnter = TimeSpan.FromMilliseconds(250);
+    public static readonly TimeSpan PageDetail = TimeSpan.FromMilliseconds(300);
+    public static readonly TimeSpan Pulse = TimeSpan.FromMilliseconds(1600);
+    public static readonly TimeSpan Sweep = TimeSpan.FromSeconds(1.4);
+
+    /// <summary>The enter curve: fast out of the gate, calm into place.</summary>
+    public static CubicEase EnterEase() => new() { EasingMode = EasingMode.EaseOut };
+
     private static bool? _enabled;
 
     /// <summary>Whether motion may run. Read once from the system, and re-read when the system says it changed.</summary>

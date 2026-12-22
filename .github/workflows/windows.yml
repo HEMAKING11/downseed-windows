@@ -57,6 +57,7 @@ jobs:
           python3 tools/a11y-check.py .
           python3 tools/text-line-check.py
           python3 tools/size-literal-check.py
+          python3 tools/motion-check.py
           python3 tools/color-literal-check.py
           python3 tools/a11y-check.py . --fixtures-only
           python3 tools/placeholder-check.py

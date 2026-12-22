@@ -308,7 +308,7 @@ public sealed class BrowseScreenView : UserControl
 
         var width = count * Look.CardWidth + (count - 1) * Look.CardGap;
         var sweep = new Storyboard { RepeatBehavior = RepeatBehavior.Forever };
-        var anim = new DoubleAnimation { From = -260, To = width, Duration = new Duration(TimeSpan.FromSeconds(1.4)), EnableDependentAnimation = true };
+        var anim = new DoubleAnimation { From = -260, To = width, Duration = new Duration(Motion.Sweep), EnableDependentAnimation = true };
         Storyboard.SetTarget(anim, move);
         Storyboard.SetTargetProperty(anim, "X");
         sweep.Children.Add(anim);
