@@ -1863,7 +1863,13 @@ public sealed partial class ShellView : UserControl
         // stays where it is and is still reachable - it is the first stop after the page's own controls.
         AnimateIn(settings ? SettingsPage : downloads ? DownloadsPage : files ? FilesPage : browse ? FilmsPage
             : categories ? CategoriesPage : favorites ? FavoritesPage : SearchPage);
-        _ = DispatcherQueue.TryEnqueue(() => FocusPageFirst(page));
+        // The focus belongs on the page that opened, and the page has to be laid out before any control in it can take
+        // it: a Collapsed control answers Focus() with nothing, which is how the search field kept the keyboard on the
+        // categories, library and settings pages (run 51026823364). Two attempts that forced the layout from here hung
+        // the window at "window activated" (runs 51031810524, 51034936407, 51042656306), so this asks again on the low
+        // priority tick - later than the default one, after the page's own layout pass, and without touching the tree.
+        _ = DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
+            () => FocusPageFirst(page));
         if (downloads) PaintDownloadsBack();
         if (files) RefreshFiles();
         if (favorites) RefreshFavorites();
