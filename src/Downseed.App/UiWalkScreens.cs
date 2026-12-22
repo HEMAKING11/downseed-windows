@@ -36,10 +36,12 @@ public sealed partial class ShellView
             {
                 if (path.Length == 0 || !File.Exists(path)) return order;
                 using var doc = System.Text.Json.JsonDocument.Parse(await File.ReadAllTextAsync(path));
-                if (doc.RootElement.TryGetProperty("jobs", out var jobs)
-                    && jobs.ValueKind == System.Text.Json.JsonValueKind.Array)
+                // Both lists: the queue's work and the rows it has finished. A finished row is still a row on the disk,
+                // and leaving it out made "on disk before" look like a single row when two were there.
+                foreach (var name in new[] { "jobs", "history" })
                 {
-                    foreach (var job in jobs.EnumerateArray())
+                    if (!doc.RootElement.TryGetProperty(name, out var rows) || rows.ValueKind != System.Text.Json.JsonValueKind.Array) continue;
+                    foreach (var job in rows.EnumerateArray())
                     {
                         if (job.TryGetProperty("id", out var id) && id.ValueKind == System.Text.Json.JsonValueKind.String)
                             order.Add(id.GetString() ?? "");
@@ -532,7 +534,8 @@ public sealed partial class ShellView
                 await Task.Delay(1200);
                 var beforeDrag = _rows.Select(r => r.Row.Id).ToList();
                 var queuePath = (_engine as Downseed.Engine.DownloadManager)?.QueueFile ?? "";
-                Note("drag: rows=" + beforeDrag.Count + " order=" + string.Join(",", beforeDrag));
+                Note("drag: rows=" + beforeDrag.Count + " order=" + string.Join(",", beforeDrag)
+                    + " states=" + string.Join(",", _rows.Select(r => r.Row.State.ToString())));
                 if (beforeDrag.Count < 2)
                 {
                     Note("drag: fewer than two rows, so nothing can be reordered");
@@ -542,8 +545,18 @@ public sealed partial class ShellView
                     var diskBefore = await QueueOrderAsync(queuePath);
                     Note("drag: on disk before=" + string.Join(",", diskBefore));
                     await Frame("sw-14-drag-before.png");
+                    // A row that is not on the screen has no container to grab (run 51176361798: "containers top=yes
+                    // next=none"). The second row is brought into view first and given a moment to be built, which is what
+                    // a person scrolling to it does.
                     var top = RowsList.ContainerFromItem(_rows[0]) as FrameworkElement;
                     var next = RowsList.ContainerFromItem(_rows[1]) as FrameworkElement;
+                    if (next is null)
+                    {
+                        RowsList.ScrollIntoView(_rows[1]);
+                        await Task.Delay(700);
+                        next = RowsList.ContainerFromItem(_rows[1]) as FrameworkElement;
+                        top = RowsList.ContainerFromItem(_rows[0]) as FrameworkElement;
+                    }
                     Note("drag: containers top=" + (top is null ? "none" : "yes") + " next=" + (next is null ? "none" : "yes"));
                     if (top is null || next is null)
                     {
