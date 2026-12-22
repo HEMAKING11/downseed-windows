@@ -4,20 +4,30 @@ using Downseed.Copy;
 namespace Downseed.Core;
 
 /// <summary>
-/// One finished file, as the list shows it: what it is, how big, when it landed. Nothing here reads the engine -
-/// a completed record is a fact that was written when the file finished, so the list cannot disagree with the disk
-/// about a file somebody deleted outside the app.
+/// One finished file, as the list shows it: what it is, how big, when it landed, and whether it is still on the disk.
+/// The record is a fact written when the file finished; the disk is a fact that changes after it, and a person who
+/// deleted a file outside the app used to see it listed as if nothing had happened, with a press that did nothing at
+/// all. The row carries the answer the refresh found, so the list and the disk cannot disagree on screen.
 /// </summary>
 public sealed class CompletedRowVm
 {
     private readonly CompletedFile _file;
     private readonly Text _text;
 
-    public CompletedRowVm(CompletedFile file, Text text)
+    public CompletedRowVm(CompletedFile file, Text text, bool missing = false)
     {
         _file = file;
         _text = text;
+        Missing = missing;
     }
+
+    /// <summary>
+    /// True when the refresh asked the disk and the file was not there. The sentence is the queue's own
+    /// «الملف اللي نزل مش موجود على الجهاز», not a second wording for the same fact.
+    /// </summary>
+    public bool Missing { get; }
+
+    public string MissingText => _text["reason.file_gone"];
 
     public string Path => _file.Path;
 
@@ -45,5 +55,6 @@ public sealed class CompletedRowVm
     public string AccessibleName => Title
         + (HasDetail ? "، " + Detail : "")
         + "، " + SizeText
-        + "، " + WhenText;
+        + "، " + WhenText
+        + (Missing ? "، " + MissingText : "");
 }

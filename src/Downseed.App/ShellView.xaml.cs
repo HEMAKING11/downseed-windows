@@ -2674,9 +2674,13 @@ public sealed partial class ShellView : UserControl
     /// </summary>
     private void RefreshFiles()
     {
+        // The disk is asked on every refresh, not only when a row is pressed: the list is the app's claim about what it
+        // has, and a file deleted outside the app made that claim false while the row still offered to open it. One
+        // File.Exists per finished file on a screen that is repainted when a download finishes is not a cost worth
+        // trading a lie for.
         var ordered = _engine.CompletedFiles
             .OrderByDescending(f => f.CompletedAt)
-            .Select(f => new CompletedRowVm(f, _text))
+            .Select(f => new CompletedRowVm(f, _text, f.Path.Length == 0 || !File.Exists(f.Path)))
             .ToList();
         Completed.Clear();
         foreach (var row in ordered) Completed.Add(row);

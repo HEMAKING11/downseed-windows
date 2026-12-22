@@ -448,6 +448,31 @@ public sealed partial class ShellView
                 catch (Exception ex) { Note("page " + page + ": threw " + ex.GetType().Name + " " + ex.Message); }
             }
 
+            // 6b2. A finished file deleted outside the app (main's list, item 4): the files screen asks the disk on every
+            //      refresh, so the row says the file is gone instead of offering to open something that is not there. The
+            //      walk deletes a file the run itself downloaded and presses the screen's own refresh path, which is what
+            //      a person gets when they come back to the screen.
+            try
+            {
+                ShowPage("files");
+                await Task.Delay(1200);
+                var firstFile = Completed.FirstOrDefault();
+                Note("missing: rows=" + Completed.Count + " first=\"" + (firstFile?.Title ?? "none") + "\"");
+                if (firstFile is not null && firstFile.Path.Length > 0 && File.Exists(firstFile.Path))
+                {
+                    var gonePath = firstFile.Path;
+                    try { File.Delete(gonePath); } catch (Exception ex) { Note("missing: delete threw " + ex.GetType().Name); }
+                    RefreshFiles();
+                    await Task.Delay(800);
+                    var after = Completed.FirstOrDefault(r => string.Equals(r.Path, gonePath, StringComparison.OrdinalIgnoreCase));
+                    Note("missing: deleted=" + (File.Exists(gonePath) ? "no" : "yes") + " row=\"" + (after?.Title ?? "gone")
+                        + "\" marked=" + (after?.Missing == true ? "yes" : "no") + " sentence=\"" + (after?.MissingText ?? "")
+                        + "\" library=" + Completed.Count);
+                    await Frame("sw-17-missing.png");
+                }
+            }
+            catch (Exception ex) { Note("missing: threw " + ex.GetType().Name + " " + ex.Message); }
+
             // 6c. Two presses the sweep only looked at: «المزيد» at the foot of a feed row, and a category inside
             //     «الأقسام». Both are on main's list of paths and neither had a run.
             try

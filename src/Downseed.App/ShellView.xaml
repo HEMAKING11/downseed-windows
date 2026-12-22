@@ -834,6 +834,10 @@
         LineHeight="{StaticResource Downseed.Size.Label.Line}" Foreground="{StaticResource TextPrimary}" TextTrimming="CharacterEllipsis" />
                         <TextBlock Text="{x:Bind Detail}" FontSize="{StaticResource Downseed.Size.Body}"
         LineHeight="{StaticResource Downseed.Size.Body.Line}" Foreground="{StaticResource TextMuted}" Visibility="{x:Bind HasDetail, Converter={StaticResource BoolToVis}}" />
+                        <!-- A file that is gone says so on its own row, before anything is pressed: the list is the app's
+                             claim about what it has, and a claim it cannot back is the quietest kind of wrong. -->
+                        <TextBlock Text="{x:Bind MissingText}" FontSize="{StaticResource Downseed.Size.Body}"
+        LineHeight="{StaticResource Downseed.Size.Body.Line}" Foreground="{StaticResource ErrorText}" Visibility="{x:Bind Missing, Converter={StaticResource BoolToVis}}" />
                       </StackPanel>
                       <!-- Size and date are two different facts and they were reading as one run at the edge: the
                            size keeps a column of its own and the date is pushed to the far edge. -->
