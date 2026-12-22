@@ -532,10 +532,15 @@ public sealed partial class ShellView
             {
                 ShowPage("downloads");
                 await Task.Delay(1200);
-                var beforeDrag = _rows.Select(r => r.Row.Id).ToList();
+                // The rows the list is actually showing, not every row the engine holds: a finished row lives on the
+                // finished tab, so it has no container on this one and cannot be grabbed (runs 51176361798 and
+                // 51182917264 both read "next=none" with the second row in state Done).
+                var shown = _items.OfType<DownloadRowVm>().ToList();
+                var beforeDrag = shown.Select(r => r.Row.Id).ToList();
                 var queuePath = (_engine as Downseed.Engine.DownloadManager)?.QueueFile ?? "";
-                Note("drag: rows=" + beforeDrag.Count + " order=" + string.Join(",", beforeDrag)
-                    + " states=" + string.Join(",", _rows.Select(r => r.Row.State.ToString())));
+                Note("drag: shown=" + shown.Count + " order=" + string.Join(",", beforeDrag)
+                    + " states=" + string.Join(",", shown.Select(r => r.Row.State.ToString()))
+                    + " tab=" + (_tabDone ? "finished" : "queue"));
                 if (beforeDrag.Count < 2)
                 {
                     Note("drag: fewer than two rows, so nothing can be reordered");
@@ -548,14 +553,14 @@ public sealed partial class ShellView
                     // A row that is not on the screen has no container to grab (run 51176361798: "containers top=yes
                     // next=none"). The second row is brought into view first and given a moment to be built, which is what
                     // a person scrolling to it does.
-                    var top = RowsList.ContainerFromItem(_rows[0]) as FrameworkElement;
-                    var next = RowsList.ContainerFromItem(_rows[1]) as FrameworkElement;
+                    var top = RowsList.ContainerFromItem(shown[0]) as FrameworkElement;
+                    var next = RowsList.ContainerFromItem(shown[1]) as FrameworkElement;
                     if (next is null)
                     {
-                        RowsList.ScrollIntoView(_rows[1]);
+                        RowsList.ScrollIntoView(shown[1]);
                         await Task.Delay(700);
-                        next = RowsList.ContainerFromItem(_rows[1]) as FrameworkElement;
-                        top = RowsList.ContainerFromItem(_rows[0]) as FrameworkElement;
+                        next = RowsList.ContainerFromItem(shown[1]) as FrameworkElement;
+                        top = RowsList.ContainerFromItem(shown[0]) as FrameworkElement;
                     }
                     Note("drag: containers top=" + (top is null ? "none" : "yes") + " next=" + (next is null ? "none" : "yes"));
                     if (top is null || next is null)
@@ -568,7 +573,7 @@ public sealed partial class ShellView
                         Note("drag: pointer " + (dragged ? "sent" : "not sent"));
                         await Task.Delay(1500);
                         await Frame("sw-15-drag-after.png");
-                        var afterDrag = _rows.Select(r => r.Row.Id).ToList();
+                        var afterDrag = _items.OfType<DownloadRowVm>().Select(r => r.Row.Id).ToList();
                         var diskAfter = await QueueOrderAsync(queuePath);
                         Note("drag: rows after=" + string.Join(",", afterDrag));
                         Note("drag: on disk after=" + string.Join(",", diskAfter));
