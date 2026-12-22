@@ -438,11 +438,14 @@ public sealed partial class ShellView
                         "files" => FilesPage,
                         _ => SettingsPage,
                     };
+                    // Where the keyboard is, read before this step touches anything: closing the search field's
+                    // suggestion list below puts the focus back in that field, and a note taken after it measures the
+                    // walk's own press rather than the app (run 51062765699).
+                    Note("focus: page=" + page + " focused=" + FocusedName());
                     var nodes = WalkTree(root).Count();
                     var texts = WalkTree(root).OfType<TextBlock>().Select(t => t.Text).Where(t => !string.IsNullOrWhiteSpace(t)).Take(4).ToList();
                     try { LinkBox.IsSuggestionListOpen = false; } catch { }
                     await Task.Delay(200);
-                    Note("focus: page=" + page + " focused=" + FocusedName());
                     Note("page " + page + ": visible=" + (root.Visibility == Visibility.Visible ? "yes" : "no") + " nodes=" + nodes
                         + " library=" + (page == "files" ? Completed.Count.ToString() : "-")
                         + " empty=" + (page == "files" ? (FilesEmpty.Visibility == Visibility.Visible ? "yes" : "no") : "-")
