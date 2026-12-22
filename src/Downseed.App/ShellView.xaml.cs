@@ -2133,35 +2133,66 @@ public sealed partial class ShellView : UserControl
     }
 
     /// <summary>The first control of a page, which is where the keyboard should be when the page opens.</summary>
+    /// <summary>
+    /// Asks the element for the keyboard the asynchronous way, which is the one that waits for the element to be able to
+    /// take it. Focus() on a control whose page has just become visible answers with nothing at all and says nothing
+    /// about why - the log of run 51053031464 shows the ask and the answer one tick later both still naming the search
+    /// field on the library and settings pages - and the two ways of forcing the layout first hung the window
+    /// (runs 51031810524, 51034936407, 51042656306). TryFocusAsync is the framework's own answer to exactly this case:
+    /// it takes the focus when the element can have it, and reports Failed when it cannot, without touching the tree.
+    /// </summary>
+    private void AskForFocus(DependencyObject? element, string what)
+    {
+        if (element is null)
+        {
+            Diag.Log("focus: " + what + " is not there");
+            return;
+        }
+        try
+        {
+            var task = Microsoft.UI.Xaml.Input.FocusManager.TryFocusAsync(element, FocusState.Programmatic);
+            _ = task.AsTask().ContinueWith(t =>
+            {
+                var result = t.IsCompletedSuccessfully
+                    ? (t.Result.Succeeded ? "ok" : "failed")
+                    : t.Exception?.GetType().Name ?? "unknown";
+                Diag.Log("focus: " + what + " try=" + result + " now=" + FocusedName());
+            }, TaskScheduler.FromCurrentSynchronizationContext());
+        }
+        catch (Exception ex)
+        {
+            Diag.Log("focus: " + what + " threw " + ex.GetType().Name);
+            if (element is Control control) control.Focus(FocusState.Programmatic);
+        }
+    }
+
     private void FocusPageFirst(string page)
     {
         switch (page)
         {
             case "settings":
-                FolderButton.Focus(FocusState.Programmatic);
+                AskForFocus(FolderButton, "settings folder press");
                 break;
             case "downloads":
-                LinkBox.Focus(FocusState.Programmatic);
+                AskForFocus(LinkBox, "the address field");
                 break;
             case "files":
-                FilesList.Focus(FocusState.Programmatic);
+                AskForFocus(FilesList, "the library list");
                 break;
             case "categories":
                 // The categories page is the tiles, not a browse screen: its first tile takes the keyboard, the same way
                 // the favourites page gives it to its first card. Without this case the default branch looked for a
                 // browse screen called "categories" and found a page that was not the one on screen (run 51026823364:
                 // "page=categories focused=البحث").
-                if (WalkTree(CategoriesPage).OfType<Button>()
-                        .FirstOrDefault(b => !string.IsNullOrWhiteSpace(AutomationProperties.GetName(b))) is { } tile)
-                    tile.Focus(FocusState.Programmatic);
+                AskForFocus(WalkTree(CategoriesPage).OfType<Button>()
+                    .FirstOrDefault(b => !string.IsNullOrWhiteSpace(AutomationProperties.GetName(b))), "the first category");
                 break;
             case "favorites":
                 // The first card, so the page is reachable by keyboard the moment it opens: the cards are the only
                 // thing on it, and a page that opens with the focus in the rail is a page the keyboard has to hunt.
-                if (FavoritesList.Children.OfType<WrapPanel>().FirstOrDefault() is { } strip
+                AskForFocus(FavoritesList.Children.OfType<WrapPanel>().FirstOrDefault() is { } strip
                     && strip.Children.OfType<Grid>().FirstOrDefault() is { } first
-                    && first.Children.OfType<Button>().FirstOrDefault() is { } card)
-                    card.Focus(FocusState.Programmatic);
+                    && first.Children.OfType<Button>().FirstOrDefault() is { } card ? card : null, "the first favourite");
                 break;
             default:
                 if (_browseScreens.TryGetValue(page, out var screen)) screen.View.FocusFirst();
