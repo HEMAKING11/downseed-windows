@@ -854,9 +854,12 @@ FIXTURES = [
     ("row action without a map", "A4 action maps", "src/Downseed.Core/DownloadRowVm.cs",
      r'(public string PrimaryAction => _isPending \? "cancel" : _row\.State switch\n\s*\{\n)',
      '\\1        DownloadState.Canceled => "unmapped",\n'),
+    # Anchored on the line that builds the picker's footer, not on the press that used to wrap it: that press
+    # became a toggle beside the line (main, 2026-12-23), and a fixture that follows one control turns a product
+    # change into a gate failure.
     ("icon button built in code", "A1 name", "src/Downseed.App/ShellView.xaml.cs",
-     r'var footerButton = new Button \{ Content = footer,',
-     'var orphan = new Button { Content = new FontIcon { Glyph = "P" } };\n        var footerButton = new Button { Content = footer,'),
+     r'(var footer = new StackPanel \{ Orientation = Orientation\.Horizontal, VerticalAlignment = VerticalAlignment\.Center \};)',
+     'var orphan = new Button { Content = new FontIcon { Glyph = "P" } };\n        \\1'),
     ("expander out of the tab order", "A6 expander tab stop", "src/Downseed.App/ShellView.xaml",
      r'(<ScrollViewer x:Name="CategoriesPage")',
      r'<Expander x:Name="FixtureExpander" IsTabStop="False"><TextBlock Text="x" /></Expander>\n        \1'),
