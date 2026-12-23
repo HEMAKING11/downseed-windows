@@ -56,10 +56,15 @@ public class PendingRowTests
             Assert.Equal("فيلم تجريبي 2026 مترجم", back!.Title);
             Assert.Equal("1080p", back.Quality);
             // The person pressed this row, so a restart hands it back to the queue instead of asking for a second
-            // press (main, 2026-12-23). It is not paused, and it is not waiting for anything but its turn.
-            Assert.NotEqual(DownloadState.Paused, back.State);
+            // press (main, 2026-12-23). The row is queued when it comes back, and the queue then moves it on its own -
+            // and in this test the page it names cannot be read, so it settles as a row that says why. What the promise
+            // rules out is the two notes the restore itself writes: «user_pause» (waiting for a press that was already
+            // made) and «interrupted» (the machine stopped it). Run 51359303335 caught the old assertion as a race:
+            // the row was read after the queue had already moved it on, and a correct engine looked wrong.
             Assert.True(back.State is DownloadState.Queued or DownloadState.Retrying or DownloadState.Running
-                or DownloadState.Failed, "the row came back as " + back.State);
+                or DownloadState.Failed or DownloadState.Paused, "the row came back as " + back.State);
+            Assert.NotEqual("user_pause", back.ReasonCode);
+            Assert.NotEqual("interrupted", back.ReasonCode);
             await second.ShutdownAsync();
         }
     }
