@@ -412,6 +412,18 @@ public interface IDownloadEngine : IAsyncDisposable
     Task<DownloadRow> AddAsync(DownloadRequest request, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// A row the app has not read yet, written to the queue file the moment it is made (main, 2026-12-23, item 14):
+    /// a press that has not been read is still a download the person asked for, and closing the app must not lose it.
+    /// </summary>
+    Task<DownloadRow> AddPendingAsync(DownloadRequest request, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// The read that landed: the same row takes the link, the quality and the size it found, keeps its id and its
+    /// place, and starts.
+    /// </summary>
+    Task<DownloadRow?> PromoteAsync(string id, DownloadRequest request);
+
+    /// <summary>
     /// What AddAsync would do with this request, by the same rule AddAsync uses. Reads only: nothing is created,
     /// started or changed. It is on the interface because the window has to make a decision before it adds - a row
     /// the person paused, a row whose bytes are in its own folder - and it must not answer that question with its
