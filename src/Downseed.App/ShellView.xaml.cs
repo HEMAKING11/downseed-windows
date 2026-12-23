@@ -5170,20 +5170,22 @@ public sealed partial class ShellView : UserControl
             if (scan.Stopped) return;
             if (linksOf.ContainsKey(episode.Url)) { Refresh(); return; }
             scan.Enqueue(episode.Url);
-            if (scan.Busy) { Refresh(); return; }
-            scan.Busy = true;
+            // The enqueue and the worker's start are one decision in Core: an episode that landed between the worker's
+            // empty take and its release used to wait in the queue with no price and no retry press (P1).
+            if (!scan.TryStartWorker()) { Refresh(); return; }
             _ = Task.Run(async () =>
             {
                 while (true)
                 {
                     var next = scan.Take();
-                    if (next is null) break;
+                    // Nothing to take is not the same as nothing left: KeepWorkingOrRelease re-checks under the same
+                    // lock that the release takes, so an episode enqueued in this window is picked up, not stranded.
+                    if (next is null) { if (!scan.KeepWorkingOrRelease()) break; continue; }
                     try { await LinksOf(next); } catch (Exception ex) { Diag.Log("series price failed: " + ex.GetType().Name); }
                     // A page that came back with nothing is a row with a retry press, not a silent gap in the total.
                     scan.Arrived(next, linksOf.ContainsKey(next));
                     DispatcherQueue.TryEnqueue(Refresh);
                 }
-                scan.Busy = false;
                 DispatcherQueue.TryEnqueue(Refresh);
             });
         }

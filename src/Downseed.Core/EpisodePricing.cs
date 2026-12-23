@@ -23,8 +23,46 @@ public sealed class EpisodePricing
     public int Total => _known.Count;
     public int Done { get; private set; }
 
+    /// <summary>The one lock the queue and the worker's flag share. Two pieces of state that decide one question - is
+    /// there work and is somebody doing it - are a race when they are read and written apart (main, 2026-12-23, P1).</summary>
+    private readonly object _gate = new();
+    private bool _busy;
+
     /// <summary>True while a worker is draining the queue. One worker, so a late answer cannot run inside the next.</summary>
-    public bool Busy { get; set; }
+    public bool Busy
+    {
+        get { lock (_gate) return _busy; }
+        set { lock (_gate) _busy = value; }
+    }
+
+    /// <summary>
+    /// Takes the worker for this caller, or says one is already running. The enqueue and this decision used to be two
+    /// separate reads of <see cref="Busy"/>: an episode that arrived between the worker's last empty take and its
+    /// "I am done" stayed in the queue with no price, no retry press, and a bar that never finished.
+    /// </summary>
+    public bool TryStartWorker()
+    {
+        lock (_gate)
+        {
+            if (_busy) return false;
+            _busy = true;
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// The worker found nothing to take. True means something arrived while it looked, so it keeps going; false means
+    /// the worker is released and nothing was left behind. One lock, so "empty" and "released" cannot disagree.
+    /// </summary>
+    public bool KeepWorkingOrRelease()
+    {
+        lock (_gate)
+        {
+            if (!Stopped && _queue.Count > 0) return true;
+            _busy = false;
+            return false;
+        }
+    }
 
     /// <summary>The person pressed the bar's stop: what came back is kept and nothing new is asked for.</summary>
     public bool Stopped { get; private set; }
@@ -40,16 +78,19 @@ public sealed class EpisodePricing
     {
         if (Stopped || string.IsNullOrEmpty(url)) return false;
         if (_queued.Contains(url) || _priced.Contains(url)) return false;
-        _known.Add(url);
-        _queued.Add(url);
-        _queue.Enqueue(url);
+        lock (_gate)
+        {
+            _known.Add(url);
+            _queued.Add(url);
+            _queue.Enqueue(url);
+        }
         return true;
     }
 
     /// <summary>The next episode to ask about, or null when the queue is empty or the person stopped it.</summary>
     public string? Take()
     {
-        lock (_queue)
+        lock (_gate)
         {
             if (Stopped || _queue.Count == 0) return null;
             var url = _queue.Dequeue();

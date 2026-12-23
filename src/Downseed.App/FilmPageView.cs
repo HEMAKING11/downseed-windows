@@ -172,7 +172,7 @@ public sealed class FilmPageView : UserControl
             // The Latin run is isolated on the leading side, which is what the pieces do everywhere else: a Latin value
             // inside an Arabic line needs the isolate or the number and the unit swap places on the screen.
             var line = string.Join(" · ", pieces.Select(p => Downseed.Copy.Text.IsolateLatinRuns(p.Text)));
-            var content = new TextBlock { Text = line, FontSize = 14, VerticalAlignment = VerticalAlignment.Center };
+            var content = new TextBlock { Text = line, FontSize = Sizes.Body, VerticalAlignment = VerticalAlignment.Center };
             var tile = new Button
             {
                 Content = content,

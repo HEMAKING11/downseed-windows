@@ -73,6 +73,11 @@ release. The entries below were written against `47a0a13` and this branch has mo
 
 ### Fixed
 
+- **The episode scan's race (P1).** Ticking a row while the worker was between its last empty take and its release left
+  that episode in the queue with no price, no retry press and a bar that never finished. The queue and the "a worker is
+  running" flag now share one lock: the worker re-checks the queue before it releases, and starting it is one decision
+  (`TryStartWorker`, `KeepWorkingOrRelease`). Two tests hold it: the window itself, and 1000 episodes from two threads
+  where every tick comes out exactly once.
 - **The defect hunter's five that were code, not copy.** A release page from the network is only followed when it is
   http(s): `javascript:`, `file:` and `ms-settings:` in a release body are a press that runs something, and that was the
   one path where a string from outside the app became a thing the app opens. A queued row no longer carries a reason code
