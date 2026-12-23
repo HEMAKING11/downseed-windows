@@ -5953,6 +5953,24 @@ public sealed partial class ShellView : UserControl
             Add(_text[entry.TextKey], entry.Action, entry.Enabled);
         }
 
+        // The row's place in the queue, as two commands (main, 2026-12-23). A drag is one way to order the queue and not
+        // the only one a person has: this is the same move, on the menu every row already carries, and it is what can be
+        // proven on a machine whose session delivers no pointer input at all. The row this menu was opened on is the row
+        // they act on - the selected one or the right-clicked one, which is the same thing here - and a row already at
+        // the top or the bottom has nothing to do, so that command is off rather than a press that does nothing.
+        var place = _items.OfType<DownloadRowVm>().ToList().IndexOf(vm);
+        var total = _items.OfType<DownloadRowVm>().Count();
+        if (place >= 0 && total > 1)
+        {
+            menu.Items.Add(new MenuFlyoutSeparator());
+            var up = new MenuFlyoutItem { Text = _text["row.moveUp"], IsEnabled = place > 0 };
+            up.Click += async (_, _) => await MoveRowToAsync(vm, place - 1);
+            menu.Items.Add(up);
+            var down = new MenuFlyoutItem { Text = _text["row.moveDown"], IsEnabled = place < total - 1 };
+            down.Click += async (_, _) => await MoveRowToAsync(vm, place + 1);
+            menu.Items.Add(down);
+        }
+
         // The connection count is not here. It was a disabled item at the foot of the menu, and a greyed command reads
         // as "you cannot do this", not as "here is a fact". It lives in the row's accessible name with the sentence that
         // says what it means, and in a tooltip on the numbers block. If a caption that is not a command ever becomes

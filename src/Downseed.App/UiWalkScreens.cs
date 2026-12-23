@@ -656,6 +656,19 @@ public sealed partial class ShellView
                         var keyed = Native.SendCtrlArrow(up: true);
                         Note("drag: keys Ctrl+Up sent=" + (keyed ? "yes" : "no"));
                         await Task.Delay(1500);
+                        // The third route, and the one this machine can prove: the row's own menu carries «نقل لأعلى»,
+                        // which calls the same MoveRowToAsync the drag handler calls. A popup is reachable by name the
+                        // way the quality picker is (PressInPopup), so this is a real press on a real command.
+                        var menuRow = shown[1];
+                        if (RowsList.ContainerFromItem(menuRow) is FrameworkElement menuAnchor)
+                        {
+                            ShowRowMenu(menuRow, menuAnchor);
+                            await Task.Delay(700);
+                            var pressed = PressInPopup(_text["row.moveUp"]);
+                            Note("drag: menu press \"" + _text["row.moveUp"] + "\" found=\"" + pressed + "\"");
+                            await Task.Delay(1500);
+                        }
+                        else Note("drag: the row has no container for its menu");
                         await Task.Delay(1500);
                         await Frame("sw-15-drag-after.png");
                         var afterDrag = _items.OfType<DownloadRowVm>().Select(r => r.Row.Id).ToList();
