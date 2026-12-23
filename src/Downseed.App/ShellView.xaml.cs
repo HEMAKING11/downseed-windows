@@ -51,6 +51,10 @@ public sealed partial class ShellView : UserControl
     private SeriesResult? _parkedPicker;
     /// <summary>The episode picker while it is on screen, so a still can close it again without a press.</summary>
     private ContentDialog? _openPicker;
+    private NumberBox? _seriesFrom;
+    private NumberBox? _seriesTo;
+    private Button? _seriesRangePress;
+    private TextBlock? _seriesRangeNote;
     /// <summary>True when a screen change closed a picker the person had opened. The press it belongs to is parked, not lost.</summary>
     private bool _pressParked;
     // What could not be said while a dialog was open, in the order it arrived.
@@ -4937,6 +4941,11 @@ public sealed partial class ShellView : UserControl
         // A range that lands on nothing used to untick the season in silence: the rows went empty and nothing said why
         // (main, 2026-12-23, defect 4). The line is painted under the two boxes and the numbers stay where they are, so
         // the person can widen the range without retyping it.
+        // Held for the walk and for any future test: the range's two boxes, its press and the line that answers an empty
+        // range are built inside this method and would otherwise be unreachable from outside the dialog.
+        _seriesFrom = rangeFrom;
+        _seriesTo = rangeTo;
+        _seriesRangePress = rangePress;
         var rangeNote = new TextBlock
         {
             Text = "",
@@ -4947,6 +4956,7 @@ public sealed partial class ShellView : UserControl
         };
         AutomationProperties.SetLiveSetting(rangeNote, AutomationLiveSetting.Polite);
         Say(rangeNote);
+        _seriesRangeNote = rangeNote;
 
         ContentDialog? dialog = null;
         // At most four page scans in flight, however many episodes are ticked: thirty at once is a pattern a

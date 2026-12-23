@@ -13,6 +13,10 @@ release. The entries below were written against `47a0a13` and this branch has mo
 
 ### Added
 
+- **The empty range, shown (defect 4).** The series picker's two boxes, its press and the line that answers an empty
+  range are held on the shell, so the walk can type numbers the season does not have, press, and read the sentence back:
+  `series: empty range says="لا توجد حلقات في هذا المدى داخل هذا الموسم." visible=yes boxes stay="9001/9002"` with
+  `sw-22-range-empty.png`. The walk then puts the season back with a range wide enough for every episode.
 - **Frames and lines for defects 5 and 6 from the same walk.** The film page step now finds the star, presses it, notes
   `film: star pressed, marked … -> …` and the name it carries, takes `sw-20-film-star.png`, and puts the mark back so the
   walk never leaves something on the person's list. A new step empties the marks, opens the favourites page, notes the

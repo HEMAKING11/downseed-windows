@@ -232,6 +232,29 @@ public sealed partial class ShellView
                 // An episode page opens the series picker, not the quality picker: the episodes it offers are ticked and
                 // one press starts the batch. The walk presses that press by its words, inside the popup.
                 Note(label + ": series picker up; pressing \"" + _text["series.downloadNeutral"] + "\"");
+                // A range with no episodes in it (main, 2026-12-23, defect 4): the two boxes take numbers the season does
+                // not have, the press runs, and the line under them has to say so while the numbers stay where they are.
+                if (_seriesFrom is not null && _seriesTo is not null && _seriesRangePress is not null && _seriesRangeNote is not null)
+                {
+                    _seriesFrom.Value = 9001;
+                    _seriesTo.Value = 9002;
+                    Invoke(_seriesRangePress);
+                    await Task.Delay(700);
+                    Note("series: empty range says=\"" + _seriesRangeNote.Text + "\" visible="
+                        + (_seriesRangeNote.Visibility == Visibility.Visible ? "yes" : "no")
+                        + " boxes stay=\"" + _seriesFrom.Value + "/" + _seriesTo.Value + "\"");
+                    await Frame("sw-22-range-empty.png");
+                    // Put the season back the way the picker opened: a range wide enough for every episode ticks them
+                    // all, which is what the batch press expects, and the boxes are cleared afterwards.
+                    _seriesFrom.Value = 1;
+                    _seriesTo.Value = 99999;
+                    Invoke(_seriesRangePress);
+                    await Task.Delay(500);
+                    _seriesFrom.Value = double.NaN;
+                    _seriesTo.Value = double.NaN;
+                    Note("series: range restored, note now=\"" + _seriesRangeNote.Text + "\" visible="
+                        + (_seriesRangeNote.Visibility == Visibility.Visible ? "yes" : "no") + "\"");
+                }
                 await Frame(pickerFrame);
                 var hit = PressInPopup(_text["series.downloadNeutral"]);
                 var closed = await WaitFor(() => _openPicker is null, 20);
