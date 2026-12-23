@@ -79,11 +79,32 @@ jobs:
           # already published it. It was in tools/gates.sh and in no job, like the three above it.
           python3 tools/host-source-check.py
 
+  app-build:
+    # Main's order, 2026-12-23, after two runs were burned on a compile error nothing local could see: the app is the one
+    # project this machine cannot build, and every static gate reads text rather than compiling it. This job compiles it
+    # and nothing else, first, and every other job waits for it - so a run with a type error dies in two minutes instead
+    # of twenty.
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Compile the app
+        shell: pwsh
+        run: |
+          dotnet build src/Downseed.App/Downseed.App.csproj -c Debug --nologo
+          if ($LASTEXITCODE -ne 0) { throw "the app does not compile: nothing below this job can prove anything" }
+          Write-Host "app-build: compiled"
+
   dotnet-gates:
     # Everything here needs the .NET SDK, and every other job needs only the python gates above. They were one job,
     # so every job in the run waited for the SDK to install before the first gate line ran. Split: the gates stay
     # seconds long, and the compile-and-test work runs beside the jobs that used to wait for it.
-    needs: gates
+    needs: [gates, app-build]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -184,7 +205,7 @@ jobs:
     # It runs on every mode, needs nothing but the checkout, and takes about a minute. The second half of the step is
     # the part that matters: the file is broken on purpose and the build must fail on it, because a gate nobody has
     # seen fail is not known to be a gate.
-    needs: gates
+    needs: [gates, app-build]
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -273,7 +294,7 @@ jobs:
   # halves are independent - each binds its own loopback ports and spawns its own processes. The split is by class
   # name, written out here so a class added tomorrow belongs to a shard by its name and never by chance.
   engine-tests-a:
-    needs: gates
+    needs: [gates, app-build]
     # The engine suite on the platform it ships to. It spawns processes and binds loopback, so Windows is where
     # the answer counts; a local Linux run of the same suite stalls in the later classes.
     #
@@ -327,7 +348,7 @@ jobs:
           }
 
   engine-tests-b:
-    needs: gates
+    needs: [gates, app-build]
     # The engine suite on the platform it ships to. It spawns processes and binds loopback, so Windows is where
     # the answer counts; a local Linux run of the same suite stalls in the later classes.
     #
@@ -386,7 +407,7 @@ jobs:
     # then LongRun and KillPoints. They still run, they are named here, and this job is allowed to be red - which is
     # not the same as deleting them. A test that stops running anywhere is the failure this project already paid for
     # once, when engine-tests was conditioned on a mode and every "all green" was a green over an empty room.
-    needs: gates
+    needs: [gates, app-build]
     if: ${{ inputs.mode == '' || inputs.mode == 'engine-tests' }}
     continue-on-error: true
     runs-on: windows-latest
@@ -417,7 +438,7 @@ jobs:
     # and land byte for byte. The gate keeps a five-minute version of the same property, so a leak or a stop is caught
     # on every dispatch; this one is for the question the short one cannot answer, which is whether an hour changes
     # anything. Nobody waits on it to merge.
-    needs: gates
+    needs: [gates, app-build]
     if: ${{ inputs.mode == 'soak' || github.event_name == 'schedule' }}
     runs-on: windows-latest
     timeout-minutes: 30
@@ -451,7 +472,7 @@ jobs:
     if: ${{ inputs.mode == 'challenge' }}
     runs-on: windows-latest
     timeout-minutes: 20
-    needs: gates
+    needs: [gates, app-build]
     steps:
       - uses: actions/checkout@v4
 
@@ -501,6 +522,7 @@ jobs:
             shots/challenge/challenge-notes.txt
 
   link-renewal:
+    needs: app-build
     # Main's promise, measured on a runner (2026-12-23): a download whose link expires in the middle does not end as a
     # failure. Two local servers, one of which serves the first bytes of the file and then refuses everything with 403 -
     # what an expired signature looks like - and a page that hands over the second address. The numbers printed are the
@@ -546,6 +568,7 @@ jobs:
           Get-Content pending.txt | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
 
   probes:
+    needs: app-build
     # The three things a screenshot cannot show, in their own job: the shell accepts the tray icon, the app has a
     # notification identity and a toast it will deliver, and a press on that toast resolves to the file and the folder
     # it names. They publish the same build the shots job does, which costs a couple of minutes and keeps both jobs
@@ -641,7 +664,7 @@ jobs:
     # still being drawn - so the budget was the thing that failed, not the app. The probes move to their own job next;
     # until then this is the honest number.
     timeout-minutes: 40
-    needs: gates
+    needs: [gates, app-build]
     steps:
       - uses: actions/checkout@v4
 
@@ -1160,6 +1183,7 @@ jobs:
           }
 
   site-download:
+    needs: app-build
     # Main's instruction 2026-12-20: with the site reachable from this runner, the engine downloads one real file here,
     # with no window, and the numbers are recorded. It is NOT a gate and it never fails the run: the site changes, a
     # film is taken down, a link expires, and a red run over a page that moved would teach nobody anything. Every step
@@ -1491,6 +1515,7 @@ jobs:
           Done 'finished'
 
   ui-walk-screens:
+    needs: app-build
     # Main's instruction 2026-12-20, after the download path was proven from the window: the other screens on the real
     # site - a search from the field, a film page whose qualities and their sizes are listed before anything downloads,
     # and a chip that filters a row. Same shape as ui-walk: the installer is built and installed, and the walk runs the
@@ -1604,6 +1629,7 @@ jobs:
           if-no-files-found: warn
 
   ui-walk:
+    needs: app-build
     # Main's instruction 2026-12-20: the last thing missing before the app can be called working is the path taken from
     # the window, not from the harness - the feed, a press on a real card, the row, the bytes moving on the screen, a
     # pause and a resume, and the file on the disk. It runs the app itself, built the way the stills run builds it.
@@ -1720,6 +1746,7 @@ jobs:
           if-no-files-found: warn
 
   site-reach:
+    needs: app-build
     # Main's instruction 2026-12-20: before any job tries to download from the real site, one step says whether this
     # runner can reach it at all. It is a measurement, not a gate: a 403, a timeout or a block page is an answer about
     # the runner, and failing the run for it would only hide the answer. Nothing here is retried and nothing is routed
@@ -1783,7 +1810,7 @@ jobs:
   package:
     # A build to try and nothing else: no live site, no screens, no registry, no release. The zip is what a person
     # unzips and runs.
-    needs: gates
+    needs: [gates, app-build]
     # It runs on a full build too. A package gate that only runs when someone remembers to ask is a gate nobody
     # has passed: it was skipped by condition on every dispatch today, and the installer was never proven on the
     # build anyone would actually ship. It installs, runs, and uninstalls for real, and fails on anything left behind.
@@ -2014,7 +2041,7 @@ jobs:
   announce:
     # A UIA client, not the app, counts the events: the app raises LiveRegionChanged for the picker's sentence and
     # this job listens from outside the process. Two real changes, one refresh, and the count must be two.
-    needs: gates
+    needs: [gates, app-build]
     if: ${{ inputs.mode == 'announce' }}
     runs-on: windows-latest
     timeout-minutes: 20
@@ -2070,7 +2097,7 @@ jobs:
 
   retry-tone:
     # The pair of stills that says the retry glyph carries its tone, and the check that reads them.
-    needs: gates
+    needs: [gates, app-build]
     if: ${{ inputs.mode == 'retry-tone' }}
     runs-on: windows-latest
     timeout-minutes: 20
@@ -2131,7 +2158,7 @@ jobs:
   perf:
     # Fifty rows from a loopback server, timed. Fixtures only: no site, no network. The job asserts that all fifty
     # finish and prints the numbers; it does not assert a duration, because a time on a hosted runner is not a promise.
-    needs: gates
+    needs: [gates, app-build]
     # Its own mode since 16 Dec: `perf` is the two-step measurement in the shots job (two minutes), and this
     # fifty-row run is a different question that costs six.
     if: ${{ inputs.mode == 'perf-rows' }}
@@ -2185,7 +2212,7 @@ jobs:
     # passed for three builds, and making it assert inside build would have made every build red for a reason that
     # is not the code: the site publishing an address the CDN answers 404 for. Two honest signals beat one that is
     # always red - a green build says the code compiled and ran, and a red chain says the site's link is dead.
-    needs: gates
+    needs: [gates, app-build]
     if: ${{ inputs.mode == 'chain' }}
     runs-on: windows-latest
     # Three live links, each given ten minutes to settle: the job has to outlast the links it waits on.
@@ -2491,7 +2518,7 @@ jobs:
     # Four of the site's own pages, saved as they arrive, for the site lane to read the rows and the pagination
     # off. Raw HTML, not a screenshot and not a converted page: the reader has to see what the server sent.
     if: ${{ inputs.mode == 'pages' }}
-    needs: gates
+    needs: [gates, app-build]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -2528,7 +2555,7 @@ jobs:
     # byte count, whether a Location came back, how many cookies, the type, and a one-byte body in hex - and never an
     # address, a token or a body.
     if: ${{ inputs.mode == 'wrapper' }}
-    needs: gates
+    needs: [gates, app-build]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -2556,7 +2583,7 @@ jobs:
 
   build:
     # A shots or engine-tests dispatch must not also buy the full build: one dispatch, one job.
-    needs: gates
+    needs: [gates, app-build]
     if: ${{ inputs.mode == '' }}
     runs-on: windows-latest
     timeout-minutes: 40
@@ -3210,7 +3237,7 @@ jobs:
     # parallel, and a failure there says "something failed", not "this is broken": a test that is clean ten times in
     # isolation on this runner is a test that fails under load, and one that fails here is a defect. The count is
     # printed either way and nothing is filtered out of it.
-    needs: gates
+    needs: [gates, app-build]
     if: ${{ inputs.mode == 'repeat' }}
     runs-on: windows-latest
     timeout-minutes: 40
@@ -3254,7 +3281,7 @@ jobs:
     # build never ran it and every "all green" that night was a green over an empty room. This job makes the empty
     # room visible without opening eleven job pages.
     if: ${{ always() }}
-    needs: [gates, engine-tests-a, engine-tests-b, engine-timing, soak-tests, shots, package, announce, retry-tone, perf, chain, pages, build]
+    needs: [app-build, gates, engine-tests-a, engine-tests-b, engine-timing, soak-tests, shots, package, announce, retry-tone, perf, chain, pages, build]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -3321,7 +3348,7 @@ jobs:
     # A real download of a real quality from the real site, on the platform it ships to: pressed by the app, killed
     # hard mid-transfer, then continued by the engine's own resume against the same queue record. The bytes either
     # side of the kill are the point - a resume that starts over is a failure even when the file lands.
-    needs: gates
+    needs: [gates, app-build]
     if: ${{ inputs.mode == 'live' }}
     runs-on: windows-latest
     timeout-minutes: 45
@@ -3501,7 +3528,7 @@ jobs:
     # is true. The server's --rate is per connection - the way a real host limits a transfer - so a sweep that opens
     # more connections must move the file faster, and --rate-total is the whole server, used where a step needs the
     # transfer to last a known time instead of a known speed.
-    needs: gates
+    needs: [gates, app-build]
     if: ${{ inputs.mode == 'speed' }}
     runs-on: windows-latest
     timeout-minutes: 40
@@ -3633,7 +3660,7 @@ jobs:
     # alike, measured in engine-tests), so a gigabyte seen around a download belongs to something else in the
     # process tree. This samples the real app and its children once a second, idle first as the control, and names
     # the holder per process instead of attributing the total to the app.
-    needs: gates
+    needs: [gates, app-build]
     if: ${{ inputs.mode == 'mem' }}
     runs-on: windows-latest
     timeout-minutes: 30

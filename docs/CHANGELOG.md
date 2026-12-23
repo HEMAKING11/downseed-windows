@@ -13,6 +13,10 @@ release. The entries below were written against `47a0a13` and this branch has mo
 
 ### Added
 
+- **`app-build`: the compile gate that runs first (main, 2026-12-23).** The app is the one project this machine cannot
+  build, and every static gate reads text instead of compiling it, so two runs were burned on a type error nothing local
+  could see. A new job compiles `Downseed.App` and nothing else, on Windows, before anything else starts; every other job
+  now declares `needs:` on it, so a run with code that does not compile dies in two minutes instead of twenty.
 - **The empty range, shown (defect 4).** The series picker's two boxes, its press and the line that answers an empty
   range are held on the shell, so the walk can type numbers the season does not have, press, and read the sentence back:
   `series: empty range says="لا توجد حلقات في هذا المدى داخل هذا الموسم." visible=yes boxes stay="9001/9002"` with
