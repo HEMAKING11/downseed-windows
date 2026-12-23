@@ -1116,6 +1116,71 @@ public sealed class DownloadManager : IDownloadEngine
         return result;
     }
 
+    /// <summary>
+    /// Puts one row in a folder the person chose (main, 2026-12-23, item 8). The rule is the row's own bytes: a row that
+    /// has written nothing can be sent anywhere, and a row with a part file or a chunk map cannot, because moving it
+    /// would mean moving bytes that are already on the disk under another name. It does not start anything - a queued
+    /// row stays queued in its new folder, and a paused row stays paused - so a press here is a decision about where,
+    /// not a press that quietly starts a download.
+    /// </summary>
+    public Task<RetargetResult> SetFolderAsync(string id, string newFolder)
+    {
+        Job? job;
+        lock (_lock) job = _jobs.FirstOrDefault(j => j.Id == id);
+        if (job is null) return Task.FromResult(Refused(job, "folder_not_changeable", Arabic.Sentence("folder_not_changeable"), ""));
+        // What counts is the bytes, not the address they would go to: the part's path is written down when the row is
+        // made, so "it has a part path" would refuse every queued row. A part on the disk with a length, a chunk the row
+        // has claimed, or a recorded offset are the three ways a row has something to lose by moving.
+        if (job.State is DownloadState.Running or DownloadState.Verifying or DownloadState.Done
+            or DownloadState.Canceled or DownloadState.Failed
+            || job.BytesDone > 0 || job.Chunks.Count > 0 || PartHasBytes(job))
+            return Task.FromResult(Refused(job, "folder_not_changeable", Arabic.Sentence("folder_not_changeable"), ""));
+
+        string candidate, part;
+        try
+        {
+            if (string.IsNullOrWhiteSpace(newFolder)) throw new ArgumentException("no folder");
+            candidate = System.IO.Path.GetFullPath(newFolder.Trim());
+            Directory.CreateDirectory(candidate);
+            var probe = System.IO.Path.Combine(candidate, ".downseed-probe-" + Guid.NewGuid().ToString("N")[..8]);
+            File.WriteAllText(probe, "x");
+            File.Delete(probe);
+            part = System.IO.Path.Combine(candidate, FileNames.FitToFolder(job.Name, candidate) + "." + job.Id + ".part");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException
+                                  or NotSupportedException or System.Security.SecurityException
+                                  or FileNames.NoRoomForNameException)
+        {
+            return Task.FromResult(Refused(job, "retarget_folder_unusable",
+                Arabic.Sentence("retarget_folder_unusable", ("folder", newFolder ?? "")),
+                e.GetType().Name + " 0x" + e.HResult.ToString("X8")));
+        }
+
+        lock (_lock)
+        {
+            job.DestDir = candidate;
+            job.PartPath = part;
+            job.FolderBlocked = false;
+            job.ClearNote();
+        }
+        SaveNow(flush: true);
+        if (_stateFromNewerVersion is not null || QueueError is not null)
+            return Task.FromResult(Refused(job, "retarget_not_saved", Arabic.Sentence("retarget_not_saved"), ""));
+        Diag(job, "folder", "set by a press");
+        Notify(job);
+        return Task.FromResult(new RetargetResult(true, "", ""));
+    }
+
+    /// <summary>Whether the row's part file already holds a byte: the one thing a move cannot undo.</summary>
+    private static bool PartHasBytes(Job job)
+    {
+        try
+        {
+            return job.PartPath.Length > 0 && File.Exists(job.PartPath) && new FileInfo(job.PartPath).Length > 0;
+        }
+        catch (IOException) { return true; }   // a part that cannot be read is not a part to move
+    }
+
     private static bool IsBlockedWithNothingWritten(Job j) =>
         j.State == DownloadState.Paused && j.FolderBlocked && !j.UserPaused && j.PartPath.Length == 0
         && j.BytesDone == 0 && j.Chunks.Count == 0 && j.NoteCode is "save_path_blocked" or "name_no_room";

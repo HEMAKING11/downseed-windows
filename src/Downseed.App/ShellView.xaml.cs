@@ -6111,6 +6111,16 @@ public sealed partial class ShellView : UserControl
             menu.Items.Add(down);
         }
 
+        // Where this one download goes (main, 2026-12-23, item 8). A row that has written nothing can be sent anywhere;
+        // a row with bytes on the disk cannot, and the item is off rather than a press that refuses - the engine's own
+        // rule is the same one, so the two cannot disagree about which rows can move.
+        var movable = vm.Row.State is DownloadState.Queued or DownloadState.Paused or DownloadState.Retrying
+                      && vm.Row.BytesDone == 0;
+        menu.Items.Add(new MenuFlyoutSeparator());
+        var folderItem = new MenuFlyoutItem { Text = _text["row.chooseFolder"], IsEnabled = movable };
+        folderItem.Click += async (_, _) => await ChooseRowFolderAsync(vm);
+        menu.Items.Add(folderItem);
+
         // The connection count is not here. It was a disabled item at the foot of the menu, and a greyed command reads
         // as "you cannot do this", not as "here is a fact". It lives in the row's accessible name with the sentence that
         // says what it means, and in a tooltip on the numbers block. If a caption that is not a command ever becomes
@@ -6189,6 +6199,27 @@ public sealed partial class ShellView : UserControl
         // the rows are put in it here.
         if (changed) ApplyEngineOrder();
         return changed;
+    }
+
+    /// <summary>
+    /// One row, one folder: the person picks where this download goes, and the engine is told before the row writes
+    /// anything (main, 2026-12-23, item 8). The picker is the same one the settings row uses, initialized with this
+    /// window; a pick that is cancelled changes nothing and says nothing.
+    /// </summary>
+    private async Task ChooseRowFolderAsync(DownloadRowVm vm)
+    {
+        try
+        {
+            var picker = new Windows.Storage.Pickers.FolderPicker();
+            picker.FileTypeFilter.Add("*");
+            WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(Host));
+            var picked = await picker.PickSingleFolderAsync();
+            if (picked is null) { Diag.Log("row folder: cancelled id=" + vm.Id); return; }
+            var result = await _engine.SetFolderAsync(vm.Id, picked.Path);
+            Diag.Log("row folder: id=" + vm.Id + " ok=" + result.Ok + " code=" + (result.Code.Length > 0 ? result.Code : "none"));
+            if (!result.Ok && result.ReasonArabic.Length > 0) SayInPlace(result.ReasonArabic);
+        }
+        catch (Exception ex) { Diag.Log("row folder: threw " + ex.GetType().Name); }
     }
 
     /// <summary>

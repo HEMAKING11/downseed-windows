@@ -43,6 +43,9 @@ release. The entries below were written against `47a0a13` and this branch has mo
   منشور على الريبو لحد دلوقتي».
 - **The site, one press away.** The app card in Settings carries the site's own address behind a press that opens it in
   the person's browser, for the page the reader refused or the title the search did not find (main, 2026-12-23, item 9).
+- **One download, one folder.** The row's menu carries «اختار مجلد الحفظ» for a row that has written nothing, and the
+  engine proves the folder (it makes it and writes a probe) before it changes anything; a row with bytes on the disk
+  keeps its folder and says why (main, 2026-12-23, item 8).
 - **The installer.** `DownseedSetup-<version>.exe`, per user, no elevation, verified by installing, starting, closing and
   uninstalling it in CI. See `docs/INSTALLER.md`.
 - **The harness and its servers.** Screenshot modes for every screen, and film modes that drive the app end to end (paste,

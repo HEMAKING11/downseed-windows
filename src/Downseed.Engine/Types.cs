@@ -455,6 +455,12 @@ public interface IDownloadEngine : IAsyncDisposable
     Task<RetargetResult> RetargetAsync(string id, string newFolder);
 
     /// <summary>
+    /// Saves one row in a folder the person chose, while it has written nothing: no part file, no bytes, no chunk map.
+    /// Nothing is started, moved or deleted - the row only changes where it will write (main, 2026-12-23, item 8).
+    /// </summary>
+    Task<RetargetResult> SetFolderAsync(string id, string newFolder);
+
+    /// <summary>
     /// Pause everything a pause cannot hurt. A row running on a server that cannot resume is left alone, because
     /// pausing it throws its progress away; the first row left is named in the result. <paramref name="system"/>
     /// is the machine's own pause and takes every row, which come back as interrupted rather than as a pause.
