@@ -1189,8 +1189,12 @@ public sealed partial class ShellView
             //     while the person is somewhere else; waiting for the picker first would measure nothing at all.
             try
             {
-                ShowBrowse("home");
-                var (parkPane, parkView) = ScreenFor("home");
+                // The films page, not the home feed: the home's hero is a series more often than not, and a series
+                // card on this runner answered with nothing for four minutes (run b4d768d: "film=no picker=no" over a
+                // 240 s wait, and the picker only showed up afterwards). The films page is the one press in this walk
+                // that opens a film page every time, so it is the card this step presses.
+                ShowBrowse("films");
+                var (parkPane, parkView) = ScreenFor("films");
                 var parkReady = await WaitFor(() => parkPane.Rows.Count > 0 && parkPane.Rows.Sum(r => r.Count) > 0, 60);
                 var beforePark = _rows.Select(r => r.Row.Id).ToHashSet(StringComparer.Ordinal);
                 // The pointer is not how this step presses a card. Two runs tried it: the first pressed card#1 of a row
