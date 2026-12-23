@@ -565,22 +565,19 @@ public sealed partial class ShellView
                         // moment the scan may have already left.
                         var first = "";
                         var last = "";
-                        var changed = 0;
-                        for (var i = 0; i < 90; i++)
+                        for (var i = 0; i < 300; i++)
                         {
                             var line = ScanBarLine();
                             if (line.Length > 0)
                             {
                                 if (first.Length == 0) first = line;
-                                if (line != last && last.Length > 0) changed++;
                                 last = line;
                             }
-                            else if (last.Length > 0) break;   // the bar went: the scan finished on its own
-                            // Three moves of the count, or the whole list priced: a bar that says «0 من 18» and then
-                            // «1 من 18» has shown it counts, and three moves show it keeps counting. Stopping at the
-                            // first move (run 51251125655) left the scan at one page of eighteen, which is too early
-                            // for a page to have failed and too early for the retry press to exist.
-                            if (changed >= 3) break;
+                            // The whole list, not the first few: the bar going on its own is the end of the scan, and
+                            // the row whose page came back with nothing only exists after the pages that fail have
+                            // failed. Stopping the scan early (runs 51251125655 and 51255102150) left every row priced
+                            // or waiting, and the retry press had nothing to be shown on.
+                            else if (last.Length > 0) break;
                             await Task.Delay(500);
                         }
                         Note("series scan: bar first=" + (first.Length > 0 ? "\"" + first + "\"" : "never on the screen")
@@ -600,6 +597,8 @@ public sealed partial class ShellView
                         await Frame("sw-19a-series-toggle.png");
                         await Frame("sw-19-series-scan.png");
                         // The person's own stop: the same press the bar carries. What came back is kept and the bar goes.
+                        // A scan that has already finished has no bar to stop, and that is written down as it is rather
+                        // than counted as a press that failed.
                         var stopped = PressScanStop();
                         await Task.Delay(1200);
                         Note("series scan: stop sent=" + (stopped ? "yes" : "no") + " bar after="
