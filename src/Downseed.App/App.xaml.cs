@@ -52,6 +52,10 @@ public partial class App : Application
         // because a crash that is handled is not a crash. The log keeps the trace; Windows sees the failure.
         UnhandledException += (_, e) => Diag.Log("UNHANDLED: " + e.Exception);
         AppDomain.CurrentDomain.UnhandledException += (_, e) => Diag.Log("DOMAIN UNHANDLED: " + e.ExceptionObject);
+        // A process that leaves without a line is a run nobody can read: the walk of 2026-12-23 stopped between the
+        // series page and its picker with no exception in the log at all, and "the app ended" and "the app was killed"
+        // are two different answers. This is the line that tells them apart.
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => Diag.Log("process exit");
         try
         {
             InitializeComponent();

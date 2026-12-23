@@ -1318,7 +1318,10 @@ jobs:
               $tail = ''
               $fs = [IO.File]::OpenRead($_.FullName)
               try {
-                $buf = New-Object byte[] ([Math]::Min(10485760, $fs.Length))
+                # The window is a long, and so is the length: [Math]::Min(10485760, $fs.Length) picked the Int32
+                # overload and threw "Cannot convert value 3232383211 to type System.Int32" on the first file over
+                # 2 GB, which failed this step on run 51234987872 while the file it was reading was fine.
+                $buf = New-Object byte[] ([int][Math]::Min([long]10485760, [long]$fs.Length))
                 [void]$fs.Read($buf, 0, $buf.Length)
                 $head = [BitConverter]::ToString((New-Object Security.Cryptography.SHA256Managed).ComputeHash($buf)).Replace('-','')
                 if ($fs.Length -gt 10485760) {

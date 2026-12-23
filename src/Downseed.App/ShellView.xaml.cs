@@ -3945,7 +3945,21 @@ public sealed partial class ShellView : UserControl
 
         // The list is ready: the wait is over and the dialog is about to take the screen.
         EndScanWait();
-        var picks = await PickEpisodesAsync(series);
+        // Two lines around the picker, because a run of 2026-12-23 stopped between the series page and its dialog with
+        // nothing in the log at all: "the dialog was being built" and "the dialog was up" are what tell a crash in the
+        // build apart from a window that never opened.
+        Diag.Log("picker: building episodes=" + series.Episodes.Count + " seasons=" + series.Seasons.Count);
+        List<EpisodePick>? picks;
+        try
+        {
+            picks = await PickEpisodesAsync(series);
+        }
+        catch (Exception ex)
+        {
+            Diag.Log("picker: threw " + ex.GetType().Name + " " + ex.Message);
+            SayInPlace(ReasonText(SiteReason.For(SiteFailureKind.NoConnection)));
+            return true;
+        }
         if (picks is null || picks.Count == 0) return true;
         await StartEpisodesAsync(series, picks, "");
         return true;
@@ -5306,7 +5320,9 @@ public sealed partial class ShellView : UserControl
         ContentDialogResult answer;
         try
         {
+            Diag.Log("picker: showing");
             answer = await dialog.ShowAsync();
+            Diag.Log("picker: shown");
         }
         finally
         {

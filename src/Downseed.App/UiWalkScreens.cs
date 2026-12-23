@@ -543,7 +543,10 @@ public sealed partial class ShellView
                 {
                     var pressed = ClickElement(seriesCard, out var at);
                     Note("series scan: press pointer=" + (pressed ? "sent at " + at : "not sent"));
-                    var up = await WaitFor(() => _openPicker is not null || _qualityDialog is not null, 25);
+                    // A series page is a heavier read than an episode's, and a second press on a page already loading
+                    // is two reads of the same page, not a faster one: the first press gets a minute on its own, and the
+                    // invoke is the fallback after that.
+                    var up = await WaitFor(() => _openPicker is not null || _qualityDialog is not null, 60);
                     if (!up)
                     {
                         var invoked = Invoke(seriesCard);
