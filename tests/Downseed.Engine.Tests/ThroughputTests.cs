@@ -170,7 +170,7 @@ public sealed class ThroughputTests
         // setting at 0 the policy chooses, and it is allowed to reach MaxConnectionsPerFile.
         Assert.True(server.PeakActive >= 1 && server.PeakActive <= 8,
             $"the engine had {server.PeakActive} connections open at once, outside 1..8");
-        Assert.Equal(size, Interlocked.Read(ref server.BodyBytesServed));
+        Assert.Equal(size, await ServedAsync(server, size).ConfigureAwait(false));
 
         // What hashing the file costs this machine, measured on the finished file in one pass. The engine hashes every
         // byte as it lands, so this is the floor that work can cost; it is printed next to the transfer time so the
@@ -247,8 +247,32 @@ public sealed class ThroughputTests
         Console.WriteLine($"[perf] raw wire+disk: {size / (1024.0 * 1024):0} MiB in {disk.Elapsed.TotalSeconds:0.00}s"
             + $" = {size / disk.Elapsed.TotalSeconds / (1024 * 1024):0.0} MiB/s, {server.Requests} requests in total");
 
-        Assert.Equal(2 * size, Interlocked.Read(ref server.BodyBytesServed));
+        // The server's own count is read after it has stopped writing, not at the instant the client's last read
+        // returned: the final buffer is counted after the write that carries it, so reading the counter straight away
+        // caught it one buffer short (2 GiB expected, 2 GiB - 64 KiB counted, run 51350046633). The check is the same
+        // one - the server sent the file and not a byte more - and it still fails if bytes are really missing.
+        Assert.Equal(2 * size, await ServedAsync(server, 2 * size).ConfigureAwait(false));
         Assert.Equal(size, new FileInfo(path).Length);
+    }
+
+    /// <summary>
+    /// The bytes the server has written, once it has stopped writing: the counter moves after each write returns, so the
+    /// last buffer of the last connection lands a moment after the client stops reading. Waits until the number is the
+    /// one expected or it has stopped moving, then returns whatever it is - a real shortfall is still a shortfall.
+    /// </summary>
+    private static async Task<long> ServedAsync(RangeStreamingServer server, long expected)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        var last = Interlocked.Read(ref server.BodyBytesServed);
+        while (DateTime.UtcNow < deadline)
+        {
+            if (last == expected) return last;
+            await Task.Delay(50).ConfigureAwait(false);
+            var now = Interlocked.Read(ref server.BodyBytesServed);
+            if (now == last) return now;   // nothing more is coming
+            last = now;
+        }
+        return last;
     }
 
     private static async Task<DownloadRow> WaitFor(DownloadManager manager, string id, Func<DownloadRow, bool> match, int seconds)
