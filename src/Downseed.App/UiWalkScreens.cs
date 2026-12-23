@@ -1228,139 +1228,55 @@ public sealed partial class ShellView
             //     while the person is somewhere else; waiting for the picker first would measure nothing at all.
             try
             {
-                // The films page, not the home feed: the home's hero is a series more often than not, and a series
-                // card on this runner answered with nothing for four minutes (run b4d768d: "film=no picker=no" over a
-                // 240 s wait, and the picker only showed up afterwards). The films page is the one press in this walk
-                // that opens a film page every time, so it is the card this step presses.
+                // The trigger is the link field with a real film page address, not a card. The card press is measured
+                // on its own by the cardpress step above (home 4.6 s, series 1 s, films 0 s), and driving the site's
+                // film page from a card proved to be the fragile part of this step - four runs went by on which panel
+                // opened, which press carried the word «حمّل», and whether the page's own qualities had arrived. What
+                // item 13 is about is the row surviving the person walking off, and the field stages that row every time.
                 ShowBrowse("films");
-                var (parkPane, parkView) = ScreenFor("films");
-                var parkReady = await WaitFor(() => parkPane.Rows.Count > 0 && parkPane.Rows.Sum(r => r.Count) > 0, 60);
+                var (parkPane, _) = ScreenFor("films");
+                await WaitFor(() => parkPane.Rows.Count > 0 && parkPane.Rows.Sum(r => r.Count) > 0, 90);
+                var filmUrl = parkPane.Rows.SelectMany(r => r.Rows).Select(h => h.Url).FirstOrDefault(u => u.Length > 0) ?? "";
+                var queuePath = (_engine as Downseed.Engine.DownloadManager)?.QueueFile ?? "";
+                ShowPage("downloads");
                 var beforePark = _rows.Select(r => r.Row.Id).ToHashSet(StringComparer.Ordinal);
-                // The pointer is not how this step presses a card. Two runs tried it: the first pressed card#1 of a row
-                // below the fold and the click went to (-31641,-31940); the second checked the card's own point against
-                // the window first, chose card#2, and the click still went to (-31498,-31466) - the feed's cards sit in a
-                // horizontal repeater whose offset the transform reports in the thousands, so a card's centre is not a
-                // point on this window at all. What the step needs is the press a person's pointer makes, and that is the
-                // card's own Click: the automation Invoke runs the same handler the pointer runs.
-                // A card the automation can press needs no layout: Invoke runs the Click a pointer would run, so the
-                // first card the view built is the one this step presses. The run of 51003388333 asked for a card with a
-                // measured size, found none in the first twelve, and skipped the whole step - a measurement that turns
-                // itself off is worse than one that fails.
-                // A film, not whatever came first. The run of 51007653284 pressed an episode card, which is the series
-                // path: the picker it opens is not the quality picker the park is about, and the note came back saying a
-                // picker was open while the person was on settings - a fact about the episode path, not about this one.
-                Button? parkCard = null;
-                var parkIndex = -1;
-                // Twelve, not forty: the run of ffe10fb took card #25, which sits below the fold, pressed it, and the
-                // page never opened - the note then said "up=yes" off a page that had already been there. A card the
-                // person can see is the one this step presses.
-                for (var i = 0; i < 12 && parkCard is null; i++)
+                var diskBefore = await QueueOrderAsync(queuePath);
+                LinkBox.Text = filmUrl;
+                await Task.Delay(600);
+                LinkBox.IsSuggestionListOpen = false;
+                LinkBox.Focus(FocusState.Programmatic);
+                await Task.Delay(300);
+                Native.SendEnter();
+                var staged = await WaitFor(() => _pendingVm is not null || _rows.Any(r => !beforePark.Contains(r.Row.Id)), 40);
+                if (!staged)
                 {
-                    var candidate = parkView.CardButtonAt(i);
-                    if (candidate is null) continue;
-                    var cardName = AutomationProperties.GetName(candidate) ?? "";
-                    if (cardName.StartsWith("فيلم", StringComparison.Ordinal)) { parkCard = candidate; parkIndex = i; }
+                    ScanButton_Click(ScanButton, new RoutedEventArgs());
+                    staged = await WaitFor(() => _pendingVm is not null || _rows.Any(r => !beforePark.Contains(r.Row.Id)), 40);
                 }
-                if (parkCard is null)
-                {
-                    parkCard = parkView.CardButtonAt(0);
-                    parkIndex = 0;
-                }
-                Note("park: home ready=" + (parkReady ? "yes" : "no") + " rows=" + parkPane.Rows.Count
-                    + " card#" + (parkIndex + 1) + "=\"" + (parkCard is null ? "none" : AutomationProperties.GetName(parkCard)) + "\"");
-                if (parkCard is not null)
-                {
-                    var queuePath = (_engine as Downseed.Engine.DownloadManager)?.QueueFile ?? "";
-                    var diskBefore = await QueueOrderAsync(queuePath);
-                    var pressed = Invoke(parkCard);
-                    // A card either opens a film page or the episode picker, and the picker arrives after the page has
-                    // been read (run 8b63be3: "page=browse picker=open" while this step looked, "picker=open" only
-                    // later). Both are waited for here, and whichever arrived carries the press that starts a row.
-                    var filmUp = await WaitFor(() => _currentPage == "film", 20);
-                    // The series page is read before its picker can exist, and on this runner that read has taken longer
-                    // than a minute and a half (run 949aa96: picker=no at 75 s, "picker=open" a moment later).
-                    var pickerUp = filmUp ? false : await WaitFor(() => _openPicker is not null, 240);
-                    var downloadName = _text["quality.download"];
-                    var started = false;
-                    if (filmUp)
-                    {
-                        // The page carries its press before the site has answered, and a press there carries nothing
-                        // (the film step learned that on 51158759681). The page's own qualities are what says it has
-                        // answered; _filmScan is a field the film step may have left set, so it cannot answer for this
-                        // page (run ffe10fb: answered=yes over a page that had never opened).
-                        var backName = _text["quality.cancel"];
-                        var answered = await WaitFor(() => _currentPage == "film"
-                            && WalkTree(FilmPage).OfType<Button>().Any(b =>
-                            {
-                                var n = AutomationProperties.GetName(b);
-                                return !string.IsNullOrEmpty(n) && n != downloadName && n != backName;
-                            }), 150);
-                        var pagePress = answered && _currentPage == "film"
-                            ? WalkTree(FilmPage).OfType<Button>().FirstOrDefault(b => AutomationProperties.GetName(b) == downloadName)
-                            : null;
-                        started = pagePress is not null && Invoke(pagePress);
-                        // The page's press and the quality panel's press carry the same word, and on this film the first
-                        // one opens the panel (run 9697565: "row press=حمّل sent=yes" then "picker=open" and no row).
-                        // A person answers the panel and leaves; the step does the same, and only then walks off.
-                        if (started && await WaitFor(() => _qualityDialog is not null || _openPicker is not null, 12))
-                        {
-                            var confirm = PressInPopup(_text["quality.download"]);
-                            started = confirm.Length > 0;
-                            Note("park: the press opened a picker; pressed its own \"" + _text["quality.download"]
-                                + "\" found=\"" + confirm + "\" sent=" + (started ? "yes" : "no"));
-                        }
-                    }
-                    else if (pickerUp)
-                    {
-                        // A series card opens the picker, not a page: its own press starts the batch, and the person
-                        // leaves right after that press - the same case, on the other kind of card.
-                        var pickerPress = PressInPopup(_text["series.downloadNeutral"]);
-                        started = pickerPress.Length > 0;
-                        Note("park: series picker up, pressed \"" + _text["series.downloadNeutral"] + "\" found=\""
-                            + pickerPress + "\" sent=" + (started ? "yes" : "no"));
-                    }
-                    if (!started)
-                    {
-                        // Nothing started: the first film card the list has built is the last thing tried, and it is
-                        // pressed only when no picker is open over it.
-                        for (var i = 0; i < 6 && !started; i++)
-                        {
-                            if (_openPicker is not null || _currentPage == "film") break;
-                            var again = parkView.CardButtonAt(i);
-                            if (again is null) continue;
-                            if (!(AutomationProperties.GetName(again) ?? "").StartsWith("فيلم", StringComparison.Ordinal)) continue;
-                            Invoke(again);
-                            if (!await WaitFor(() => _currentPage == "film", 20)) continue;
-                            var press2 = WalkTree(FilmPage).OfType<Button>().FirstOrDefault(b => AutomationProperties.GetName(b) == downloadName);
-                            started = press2 is not null && Invoke(press2);
-                        }
-                    }
-                    Note("park: card press=" + (pressed ? "invoke sent" : "not sent") + " page=\"" + _currentPage
-                        + "\" film=" + (filmUp ? "yes" : "no") + " picker=" + (pickerUp ? "yes" : "no") + " row press=\"" + downloadName + "\" sent=" + (started ? "yes" : "no")
-                        + " on disk before=" + diskBefore.Count);
-                    // Away at once, before the row has resolved: the row this press starts is the one that has to
-                    // survive the trip, and waiting here for it would test nothing.
-                    ShowPage("settings");
-                    var learned = await WaitFor(() => _rows.Any(r => !beforePark.Contains(r.Row.Id)), 240);
-                    var away = _rows.FirstOrDefault(r => !beforePark.Contains(r.Row.Id));
-                    var diskAway = await QueueOrderAsync(queuePath);
-                    Note("park: while away learned=" + (learned ? "yes" : "no") + " row=\"" + (away?.Row.Title ?? "none")
-                        + "\" size=\"" + (away?.SizeText ?? "") + "\" state=" + (away?.Row.State.ToString() ?? "-")
-                        + " on disk=" + diskAway.Count + " picker="
-                        + (_qualityDialog is null && _openPicker is null ? "none" : "open") + " page=" + _currentPage);
-                    ShowPage("downloads");
-                    await Task.Delay(1500);
-                    var parked = _rows.FirstOrDefault(r => !beforePark.Contains(r.Row.Id));
-                    var diskBack = await QueueOrderAsync(queuePath);
-                    var onDisk = parked is not null && diskBack.Contains(parked.Row.Id);
-                    Note("park: back rows=" + _rows.Count + " row=\"" + (parked?.Row.Title ?? "gone") + "\" quality=\""
-                        + (parked?.Quality ?? "") + "\" size=\"" + (parked?.SizeText ?? "") + "\" state="
-                        + (parked?.Row.State.ToString() ?? "-") + " on disk=" + (onDisk ? "yes" : "no")
-                        + " kept=" + (parked is not null && onDisk ? "yes" : "no")
-                        + " picker=" + (_qualityDialog is null && _openPicker is null ? "none" : "open")
-                        + " fieldButton=\"" + AutomationProperties.GetName(ScanButton) + "\"");
-                    await Frame("sw-16-park.png");
-                }
+                Note("park: field url=\"" + filmUrl + "\" staged=" + (staged ? "yes" : "no")
+                    + " on disk before=" + diskBefore.Count);
+                // Away at once, before the row has resolved: the row this press starts is the one that has to survive
+                // the trip, and waiting here for it would test nothing.
+                ShowPage("settings");
+                var learned = await WaitFor(() => _rows.Any(r => !beforePark.Contains(r.Row.Id)), 240);
+                var away = _rows.FirstOrDefault(r => !beforePark.Contains(r.Row.Id));
+                var diskAway = await QueueOrderAsync(queuePath);
+                Note("park: while away learned=" + (learned ? "yes" : "no") + " row=\"" + (away?.Row.Title ?? "none")
+                    + "\" size=\"" + (away?.SizeText ?? "") + "\" state=" + (away?.Row.State.ToString() ?? "-")
+                    + " on disk=" + diskAway.Count + " picker="
+                    + (_qualityDialog is null && _openPicker is null ? "none" : "open") + " page=" + _currentPage);
+                ShowPage("downloads");
+                await Task.Delay(1500);
+                var parked = _rows.FirstOrDefault(r => !beforePark.Contains(r.Row.Id));
+                var diskBack = await QueueOrderAsync(queuePath);
+                var onDisk = parked is not null && diskBack.Contains(parked.Row.Id);
+                Note("park: back rows=" + _rows.Count + " row=\"" + (parked?.Row.Title ?? "gone") + "\" quality=\""
+                    + (parked?.Quality ?? "") + "\" size=\"" + (parked?.SizeText ?? "") + "\" state="
+                    + (parked?.Row.State.ToString() ?? "-") + " on disk=" + (onDisk ? "yes" : "no")
+                    + " kept=" + (parked is not null && onDisk ? "yes" : "no")
+                    + " picker=" + (_qualityDialog is null && _openPicker is null ? "none" : "open")
+                    + " fieldButton=\"" + AutomationProperties.GetName(ScanButton) + "\"");
+                await Frame("sw-16-park.png");
             }
             catch (Exception ex) { Note("park: threw " + ex.GetType().Name + " " + ex.Message); }
 
