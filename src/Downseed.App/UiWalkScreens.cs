@@ -651,9 +651,28 @@ public sealed partial class ShellView
             //     engine, because the engine cannot say the first one at all: a held row and a next row are both queued.
             try
             {
+                // A row the limit is holding is made here rather than waited for: the limit is set to one file, a row is
+                // added behind the one that is already running, and the row that has to wait is the one the sentence is
+                // about. The limit is put back afterwards, so the rest of the walk runs in the shape a person leaves.
+                ShowPage("settings");
+                await Task.Delay(700);
+                var limitBefore = FilesBox.Value;
+                FilesBox.Value = 1;
+                await Task.Delay(700);
                 ShowPage("downloads");
+                try
+                {
+                    await _engine.AddAsync(new Downseed.Engine.DownloadRequest
+                    {
+                        Url = "https://samplelib.com/mp4/sample-30s.mp4",
+                        Title = "held-row",
+                        Folder = _settings.Folder,
+                    });
+                }
+                catch (Exception ex) { Note("queue: adding the held row failed " + ex.GetType().Name); }
+                await Task.Delay(2500);
                 ShowTab(false);
-                await Task.Delay(900);
+                await Task.Delay(600);
                 var held = _rows.Where(r => r.IsHeld).ToList();
                 Note("queue: held=" + held.Count + " of " + _rows.Count(r => r.Row.State != DownloadState.Done)
                     + (held.Count > 0 ? " first=\"" + held[0].RowAccessibleName + "\"" : " (no row waited behind the limit in this run)"));
@@ -674,6 +693,11 @@ public sealed partial class ShellView
                 var movable = _rows.Count(r => r.Row.State is DownloadState.Queued or DownloadState.Paused or DownloadState.Retrying
                                                && r.Row.BytesDone == 0);
                 Note("queue: folder press offered on=" + movable + " of " + _rows.Count);
+                ShowPage("settings");
+                await Task.Delay(500);
+                FilesBox.Value = double.IsNaN(limitBefore) ? 2 : limitBefore;
+                await Task.Delay(400);
+                ShowPage("downloads");
             }
             catch (Exception ex) { Note("queue: threw " + ex.GetType().Name + " " + ex.Message); }
 
@@ -899,7 +923,12 @@ public sealed partial class ShellView
                         var confirmed = false;
                         foreach (var node in OpenPopupTree())
                         {
-                            if (node is not Button b || AutomationProperties.GetName(b) != _text["recents.clear"]) continue;
+                            // The dialog's own button carries its words as content, not as an automation name: a press
+                            // found only by name is a press the question's answer can never be.
+                            if (node is not Button b) continue;
+                            var words = AutomationProperties.GetName(b) ?? "";
+                            if (words.Length == 0) words = b.Content as string ?? "";
+                            if (words != _text["recents.clear"]) continue;
                             if (new ButtonAutomationPeer(b).GetPattern(PatternInterface.Invoke) is IInvokeProvider ask)
                             {
                                 ask.Invoke();
