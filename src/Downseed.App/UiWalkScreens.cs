@@ -668,6 +668,12 @@ public sealed partial class ShellView
                 var summary = string.Join(" · ", WalkTree(PageSummaryRow).OfType<TextBlock>()
                     .Select(t => t.Text).Where(t => t.Length > 0));
                 Note("queue: summary=\"" + summary + "\"");
+                // The folder press (main, 2026-12-23, item 8) opens the system's own folder dialog, which no walk can
+                // dismiss, so what is read here is which rows it would be offered on: a row that has written nothing.
+                // The move itself is the engine's, and its tests are the proof.
+                var movable = _rows.Count(r => r.Row.State is DownloadState.Queued or DownloadState.Paused or DownloadState.Retrying
+                                               && r.Row.BytesDone == 0);
+                Note("queue: folder press offered on=" + movable + " of " + _rows.Count);
             }
             catch (Exception ex) { Note("queue: threw " + ex.GetType().Name + " " + ex.Message); }
 
