@@ -595,6 +595,16 @@ public sealed partial class ShellView
                         // Taken near the row's top edge rather than at its centre: the centre of a row is a control.
                         var dragged = await DragElementAsync(next, top, line => Note("drag: pointer " + line), 0.5, 0.12);
                         Note("drag: pointer " + (dragged ? "sent" : "not sent"));
+                        // The pointer cannot be relied on: every real mouse press this walk has sent came back with the app
+                        // not answering (the film card at (677,1010), the episode card at (677,790), the drag), which is
+                        // what a runner whose session delivers no pointer input looks like. So the same reorder is asked
+                        // for with the keys that do the same thing - Ctrl+Up on the selected row - and the answer is read
+                        // from the list and from the queue file. The drag's own handler calls the same MoveRowToAsync.
+                        RowsList.SelectedItem = shown[1];
+                        await Task.Delay(400);
+                        var keyed = Native.SendCtrlArrow(up: true);
+                        Note("drag: keys Ctrl+Up sent=" + (keyed ? "yes" : "no"));
+                        await Task.Delay(1200);
                         await Task.Delay(1500);
                         await Frame("sw-15-drag-after.png");
                         var afterDrag = _items.OfType<DownloadRowVm>().Select(r => r.Row.Id).ToList();

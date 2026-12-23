@@ -51,8 +51,6 @@ internal static class Native
 
     [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr hWnd, int command);
 
-    [DllImport("user32.dll")] private static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
-
     private const byte VK_CONTROL = 0x11;
     private const byte VK_V = 0x56;
     private const byte VK_RETURN = 0x0D;
@@ -120,6 +118,20 @@ internal static class Native
         Tap(0x20);
         return true;
     }
+
+    /// <summary>Ctrl+Up / Ctrl+Down: the queue's own reorder, sent as a real key press so a walk can prove it.</summary>
+    public static bool SendCtrlArrow(bool up)
+    {
+        const byte VK_CONTROL = 0x11;
+        var arrow = up ? (byte)0x26 : (byte)0x28;
+        keybd_event(VK_CONTROL, 0, 0, UIntPtr.Zero);
+        keybd_event(arrow, 0, 0, UIntPtr.Zero);
+        keybd_event(arrow, 0, 2, UIntPtr.Zero);
+        keybd_event(VK_CONTROL, 0, 2, UIntPtr.Zero);
+        return true;
+    }
+
+    [DllImport("user32.dll")] private static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
 
     public static bool SendEnter()
     {

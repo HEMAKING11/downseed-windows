@@ -6012,8 +6012,19 @@ public sealed partial class ShellView : UserControl
             if (item is DownloadRowVm) place++;
         }
         Diag.Log("rows: drag ended id=" + moved.Id + " to place " + place + " of " + _rows.Count);
-        var changed = await _engine.MoveAsync(moved.Id, place);
-        Diag.Log("rows: drag move changed=" + changed);
+        await MoveRowToAsync(moved, place);
+    }
+
+    /// <summary>
+    /// The one place a row's place in the queue changes, whichever press asked for it: the drag, and the two keys that
+    /// do the same thing for anyone who cannot drag. A drag-only reorder is a queue a keyboard cannot order, and this
+    /// project's own standard says every press has a keyboard route (main, 2026-12-22).
+    /// </summary>
+    private async Task<bool> MoveRowToAsync(DownloadRowVm row, int place)
+    {
+        var changed = await _engine.MoveAsync(row.Id, place);
+        Diag.Log("rows: move id=" + row.Id + " to place " + place + " changed=" + changed);
+        return changed;
     }
 
     private void RowsList_SizeChanged(object sender, SizeChangedEventArgs e) => ApplyRowLayout();
@@ -6265,6 +6276,23 @@ public sealed partial class ShellView : UserControl
             {
                 ShowRowMenu(menuRow, anchor);
                 e.Handled = true;
+            }
+            return;
+        }
+
+        // Ctrl+Up and Ctrl+Down move the selected row in the queue: the drag's own work, for a keyboard. The list's order
+        // is the order the queue starts work in, so this is a press about the file, not about the list.
+        var ctrl = Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(Windows.System.VirtualKey.Control);
+        if ((ctrl & Windows.UI.Core.CoreVirtualKeyStates.Down) != 0
+            && e.Key is Windows.System.VirtualKey.Up or Windows.System.VirtualKey.Down
+            && RowsList.SelectedItem is DownloadRowVm moveRow)
+        {
+            var place = _items.OfType<DownloadRowVm>().ToList().IndexOf(moveRow);
+            var target = e.Key == Windows.System.VirtualKey.Up ? place - 1 : place + 1;
+            if (place >= 0 && target >= 0 && target < _rows.Count)
+            {
+                e.Handled = true;
+                _ = MoveRowToAsync(moveRow, target);
             }
             return;
         }
