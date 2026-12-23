@@ -13,6 +13,11 @@ release. The entries below were written against `47a0a13` and this branch has mo
 
 ### Added
 
+- **The kill-resume step measures the loss the way it can be measured.** On the real site 53 MB arrive in a fraction of a
+  second, so "the record held 3% of the file" says nothing about how much time a kill costs - the honest number is the
+  bytes the record had not written yet. The step now prints that, compares the resumed file's sha256 with the hash of the
+  plain download the same run made, and repeats the kill against a local range server paced to 12 MB/s, where the ratio
+  does mean something.
 - **The clipboard rule, before the watcher that uses it (feature 1, first step).** `ClipboardWatch.Decide` is the one
   place that says what the clipboard may start by itself: a page from the site the app reads, or a file address from
   anywhere, and nothing else. It refuses a paragraph, a list, a page from a site the app cannot read (the door's own

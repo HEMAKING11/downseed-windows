@@ -1241,6 +1241,9 @@ jobs:
             if ($state -eq 'done' -and (Test-Path $path)) {
               $disk = (Get-Item $path).Length
               $engineHash = (Get-FileHash -Algorithm SHA256 -Path $path).Hash
+              # The kill-resume step compares against this: the same address, downloaded twice by the app, and the
+              # two files have to be the same file (main, 2026-12-23).
+              Set-Content -Path (Join-Path $env:RUNNER_TEMP 'engine-sha256.txt') -Value $engineHash -Encoding ascii
               $claimed = ($runOut -split "`n" | Where-Object { $_ -match 'picked .*bytes=(\d+)' } | Select-Object -Last 1)
               if ($claimed -match 'bytes=(\d+)') { Row 'page claimed' $matches[1] }
               Row 'bytes on disk' $disk
@@ -1392,7 +1395,8 @@ jobs:
           $second = & $exe resume --url $row.id --out $dir --queue $queue --timeout 900 --json 2>&1 | Out-String
           $code2 = $LASTEXITCODE
           $resumeFrom = ($second -split "`n" | Where-Object { $_ -match 'resume-from (\d+)' } | Select-Object -Last 1)
-          if ($resumeFrom -match 'resume-from (\d+)') { Row 'resumed from' $matches[1] } else { Row 'resumed from' 'no resume-from line' }
+          $resumeFromBytes = 0
+          if ($resumeFrom -match 'resume-from (\d+)') { $resumeFromBytes = [long]$matches[1]; Row 'resumed from' $matches[1] } else { Row 'resumed from' 'no resume-from line' }
           Row 'second process exit' $code2
           $exitLine = ($second -split "`n" | Where-Object { $_ -match 'EXIT ' } | Select-Object -Last 1)
           if ($exitLine) { Row 'second run' $exitLine.Trim() }
@@ -1404,6 +1408,17 @@ jobs:
           # hash beside "agrees = no" is a comparison that never happened (run 51349697756).
           $resumedHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $done.FullName).Hash
           Row 'sha256 after the resume' $resumedHash
+          $firstHashFile = Join-Path $env:RUNNER_TEMP 'engine-sha256.txt'
+          if (Test-Path $firstHashFile) {
+            $firstHash = (Get-Content $firstHashFile -Raw).Trim()
+            Row 'sha256 of the plain download' $firstHash
+            Row 'the two files are the same file' $(if ($firstHash -eq $resumedHash) { 'yes' } else { 'no' })
+          } else { Row 'the two files are the same file' 'the download step left no hash' }
+          # The bytes are not a percentage of anything: this transfer ran at the site's own speed, so the honest number
+          # is how long the record lagged, not how much of the file it held. behind / speed = the seconds a kill costs.
+          if ($killedBytes -gt 0 -and $killedBytes -gt $resumeFromBytes) {
+            Row 'bytes the record had not written yet' ($killedBytes - $resumeFromBytes)
+          }
           # The plain client's copy is made here when the download step did not leave one: the comparison is the whole
           # point of this step, and it must not depend on an earlier step having reached a branch.
           $curlCopy = Join-Path $env:RUNNER_TEMP 'curl-copy.bin'
@@ -1418,6 +1433,45 @@ jobs:
             if ($curlHash -eq $resumedHash) { $agree = 'yes' }
             Row 'hash agrees with the plain client' $agree
           } else { Row 'hash agrees with the plain client' 'the plain client wrote nothing' }
+          # The same kill again, at a rate the runner can be killed inside: on the real site 53 MB arrive in a fraction
+          # of a second, so "how much of the file did the record hold" says nothing about how much time was lost. A
+          # local range server paced to 12 MB/s makes the ratio mean something, and the two numbers together are the
+          # answer (main, 2026-12-23).
+          $slowDir = Join-Path $env:RUNNER_TEMP 'kill-resume-slow'
+          New-Item -ItemType Directory -Force -Path $slowDir | Out-Null
+          $slowQueue = Join-Path $slowDir 'queue.json'
+          $server = Start-Process -FilePath $exe -ArgumentList 'serve', '--bytes', '200000000', '--rate-total', '12000000', '--port', '18555', '--seconds', '120' -PassThru -WindowStyle Hidden
+          Start-Sleep -Seconds 3
+          try {
+            $slow = & $exe run --url 'http://127.0.0.1:18555/slow.mp4' --out $slowDir --queue $slowQueue --kill-after-bytes 40000000 --timeout 120 --trace true --json 2>&1 | Out-String
+            $slowKill = ($slow -split "`n" | Where-Object { $_ -match 'KILL ' } | Select-Object -Last 1)
+            if ($slowKill) { Row 'slow kill' $slowKill.Trim() } else { Row 'slow kill' 'no KILL line' }
+            $slowSaves = @($slow -split "`n" | Where-Object { $_ -match 'save: took=' })
+            Row 'slow saves' $slowSaves.Count
+            $slowListed = & $exe list --out $slowDir --queue $slowQueue --json 2>&1 | Out-String
+            $slowRow = $null
+            foreach ($line in ($slowListed -split "`n")) {
+              $t = $line.Trim()
+              if (-not $t.StartsWith('{')) { continue }
+              try { $slowRow = $t | ConvertFrom-Json } catch { }
+            }
+            if ($slowRow) {
+              Row 'slow row after the restart' ("state=" + $slowRow.state + " bytes=" + $slowRow.bytes)
+              $slowResume = & $exe resume --url $slowRow.id --out $slowDir --queue $slowQueue --timeout 300 --json 2>&1 | Out-String
+              $slowFrom = ($slowResume -split "`n" | Where-Object { $_ -match 'resume-from (\d+)' } | Select-Object -Last 1)
+              if ($slowFrom -match 'resume-from (\d+)') {
+                $kept = [long]$matches[1]
+                $killedAt = 0
+                if ($slowKill -match 'KILL bytes=(\d+)') { $killedAt = [long]$matches[1] }
+                Row 'slow resumed from' $kept
+                if ($killedAt -gt 0) { Row 'slow kept of what was downloaded' ("{0:0}% of {1}" -f (100.0 * $kept / $killedAt), $killedAt) }
+              } else { Row 'slow resumed from' 'no resume-from line' }
+              $slowExit = ($slowResume -split "`n" | Where-Object { $_ -match 'EXIT ' } | Select-Object -Last 1)
+              if ($slowExit) { Row 'slow second run' $slowExit.Trim() }
+            } else { Row 'slow row after the restart' 'no row was read back' }
+          } finally {
+            if ($server -and -not $server.HasExited) { Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue }
+          }
           Done 'finished'
 
   ui-walk-screens:
