@@ -1087,7 +1087,13 @@ public sealed partial class ShellView
                 LinkBox.Text = "";
                 for (var wait = 0; wait < 20 && LinkBox.Text.Length == 0; wait++) await Task.Delay(200);
                 Note("clipboard: field=" + (LinkBox.Text.Length > 0 ? "filled" : "empty") + " says=\"" + LinkBox.Text + "\"");
+                // The field is on the downloads page, so the frame has to be taken there: the first version shot the
+                // settings page again and the two files were byte-identical (run 51363739568), which is a frame that
+                // proves nothing.
+                ShowPage("downloads");
+                await Task.Delay(800);
                 await Frame("sw-19-clipboard-filled.png");
+                Note("clipboard: frame shows the field=\"" + LinkBox.Text + "\" page=\"" + _currentPage + "\"");
             }
             catch (Exception ex) { Note("clipboard: threw " + ex.GetType().Name + " " + ex.Message); }
 
