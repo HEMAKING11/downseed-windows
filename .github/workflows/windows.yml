@@ -530,6 +530,21 @@ jobs:
           Get-Content renew.txt | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
           if (-not $line) { throw 'the row did not come through the expired link as the promise says it does' }
 
+      - name: A row the app has not read yet is on the disk, across a process boundary
+        # Item 14, main 2026-12-23: closing the app between the press and the first byte must not lose the row. Two
+        # launches of the harness: the first makes a pending row and writes it, the second - a fresh process, which is
+        # what opening the app again is - reads it back with its title, its quality and its state.
+        shell: pwsh
+        run: |
+          $exe = (Get-ChildItem -Path 'src\Downseed.Harness\bin\Release' -Recurse -Filter 'downseed-engine.exe' -ErrorAction SilentlyContinue | Select-Object -First 1).FullName
+          if (-not $exe) { throw 'the harness was not built' }
+          $folder = Join-Path $env:RUNNER_TEMP ('pending-' + [guid]::NewGuid().ToString('N').Substring(0,8))
+          & $exe pending --folder $folder --phase write 2>&1 | Tee-Object -FilePath pending.txt | Write-Host
+          if ($LASTEXITCODE -ne 0) { throw 'the pending row was not written to queue.json' }
+          & $exe pending --folder $folder --phase read 2>&1 | Tee-Object -FilePath pending.txt -Append | Write-Host
+          if ($LASTEXITCODE -ne 0) { throw 'the row did not come back after the restart' }
+          Get-Content pending.txt | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
   probes:
     # The three things a screenshot cannot show, in their own job: the shell accepts the tray icon, the app has a
     # notification identity and a toast it will deliver, and a press on that toast resolves to the file and the folder

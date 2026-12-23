@@ -53,6 +53,8 @@ public static class Program
             // printed rather than asserted (main, 2026-12-23).
             case "renew":
                 return await RenewCommand.RunAsync(options).ConfigureAwait(false);
+            case "pending":
+                return await PendingCommand.RunAsync(options).ConfigureAwait(false);
             case "probe":
                 return await ProbeAsync(options).ConfigureAwait(false);
             // The same read the window does when it opens: the homepage's rows and the cards in them, with the address
