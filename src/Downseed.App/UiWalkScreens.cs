@@ -562,17 +562,23 @@ public sealed partial class ShellView
                         // moment the scan may have already left.
                         var first = "";
                         var last = "";
-                        for (var i = 0; i < 50; i++)
+                        var changed = 0;
+                        for (var i = 0; i < 90; i++)
                         {
                             var line = ScanBarLine();
                             if (line.Length > 0)
                             {
                                 if (first.Length == 0) first = line;
+                                if (line != last && last.Length > 0) changed++;
                                 last = line;
-                                // Past the first page the count has moved, which is the thing being measured.
-                                if (!line.StartsWith("0 ", StringComparison.Ordinal)) break;
                             }
-                            await Task.Delay(400);
+                            else if (last.Length > 0) break;   // the bar went: the scan finished on its own
+                            // Three moves of the count, or the whole list priced: a bar that says «0 من 18» and then
+                            // «1 من 18» has shown it counts, and three moves show it keeps counting. Stopping at the
+                            // first move (run 51251125655) left the scan at one page of eighteen, which is too early
+                            // for a page to have failed and too early for the retry press to exist.
+                            if (changed >= 3) break;
+                            await Task.Delay(500);
                         }
                         Note("series scan: bar first=" + (first.Length > 0 ? "\"" + first + "\"" : "never on the screen")
                             + " last=" + (last.Length > 0 ? "\"" + last + "\"" : "never on the screen"));
