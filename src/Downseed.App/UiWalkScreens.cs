@@ -524,6 +524,46 @@ public sealed partial class ShellView
             await Frame("sw-09-downloads-end.png");
             Note("one path: film bytes=" + filmBytes + " episode bytes=" + (episodeBytes ? "yes" : "no"));
 
+            // 5a. Three ways of putting a pointer press into this window (main, 2026-12-23). The walk's own mouse_event
+            //     route has never been answered on this runner, and "impossible" is a conclusion that has to be earned:
+            //     each route presses the library item in the sidebar, which changes the page, and the page is read after
+            //     it. A route that changes the page works; one that does not, does not.
+            try
+            {
+                var library = WalkTree(Root).OfType<Button>()
+                    .FirstOrDefault(b => AutomationProperties.GetName(b) == _text["nav.files"]);
+                if (library is null) Note("pointer: no library press in the sidebar, nothing to press");
+                else
+                {
+                    var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(Host);
+                    var scale = Root.XamlRoot?.RasterizationScale ?? 1.0;
+                    GetWindowScreenOrigin(hwnd, out var winX, out var winY);
+                    var centre = library.TransformToVisual(null).TransformPoint(
+                        new Windows.Foundation.Point(library.ActualWidth / 2, library.ActualHeight / 2));
+                    var screenX = winX + (int)Math.Round(centre.X * scale);
+                    var screenY = winY + (int)Math.Round(centre.Y * scale);
+                    var clientX = (int)Math.Round(centre.X * scale);
+                    var clientY = (int)Math.Round(centre.Y * scale);
+                    Note("pointer: library press at screen (" + screenX + "," + screenY + ") client (" + clientX + "," + clientY
+                        + ") scale=" + scale);
+
+                    foreach (var route in new[] { "sendinput", "postmessage", "mouse_event" })
+                    {
+                        ShowPage("downloads");
+                        await Task.Delay(600);
+                        var before = _currentPage;
+                        if (route == "sendinput") Native.SendInputClick(screenX, screenY);
+                        else if (route == "postmessage") Native.PostClick(hwnd, clientX, clientY);
+                        else ClickElement(library, out _);
+                        var answered = await WaitFor(() => _currentPage != before, 6);
+                        Note("pointer: " + route + " answered=" + (answered ? "yes" : "no") + " page=" + _currentPage);
+                        ShowPage("downloads");
+                        await Task.Delay(300);
+                    }
+                }
+            }
+            catch (Exception ex) { Note("pointer: threw " + ex.GetType().Name + " " + ex.Message); }
+
             // 5b. The queue's order, dragged (main, 2026-12-22). Hema's standard: a thing with an interaction has to be
             //     shown working, not only built. Two rows, a real pointer drag of the second onto the first, two frames,
             //     and the order read back from the queue file on the disk - a move that only happened on the screen is a

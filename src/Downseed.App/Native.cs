@@ -119,6 +119,94 @@ internal static class Native
         return true;
     }
 
+    // ---- two other ways to put a pointer press into this window ------------------------------------------------------
+    //
+    // The walk's own mouse_event route has never once been answered by the app on the runner: the film card at
+    // (677,1010), the episode card at (677,790) and a drag from (390,265) all came back with nothing happening. Before
+    // that is called impossible, main asked for two more routes to be tried on the same machine (2026-12-23): SendInput,
+    // which is what a real device stack delivers, and a window message posted straight at the window, which skips the
+    // input stack entirely.
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MOUSEINPUT
+    {
+        public int dx;
+        public int dy;
+        public uint mouseData;
+        public uint dwFlags;
+        public uint time;
+        public IntPtr dwExtraInfo;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct INPUT
+    {
+        public uint type;
+        public MOUSEINPUT mi;
+    }
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern uint SendInput(uint nInputs, INPUT[] pInputs, int cbSize);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool PostMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+
+    private const uint INPUT_MOUSE = 0;
+    private const uint MOUSEEVENTF_MOVE = 0x0001;
+    private const uint MOUSEEVENTF_ABSOLUTE = 0x8000;
+    private const uint MOUSEEVENTF_LEFTDOWN = 0x0002;
+    private const uint MOUSEEVENTF_LEFTUP = 0x0004;
+    private const uint WM_LBUTTONDOWN = 0x0201;
+    private const uint WM_LBUTTONUP = 0x0202;
+    private const uint WM_MOUSEMOVE = 0x0200;
+
+    /// <summary>
+    /// A click through SendInput, in screen pixels: the route a real mouse uses. Absolute coordinates are normalised to
+    /// 0..65535 over the virtual screen, which is what SendInput wants when MOUSEEVENTF_ABSOLUTE is set.
+    /// </summary>
+    public static bool SendInputClick(int x, int y)
+    {
+        try
+        {
+            var screenX = GetSystemMetrics(0);
+            var screenY = GetSystemMetrics(1);
+            if (screenX <= 0 || screenY <= 0) return false;
+            var nx = (int)Math.Round(x * 65535.0 / screenX);
+            var ny = (int)Math.Round(y * 65535.0 / screenY);
+            var inputs = new[]
+            {
+                new INPUT { type = INPUT_MOUSE, mi = new MOUSEINPUT { dx = nx, dy = ny, dwFlags = MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE } },
+                new INPUT { type = INPUT_MOUSE, mi = new MOUSEINPUT { dwFlags = MOUSEEVENTF_LEFTDOWN } },
+                new INPUT { type = INPUT_MOUSE, mi = new MOUSEINPUT { dwFlags = MOUSEEVENTF_LEFTUP } },
+            };
+            var sent = SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<INPUT>());
+            return sent == inputs.Length;
+        }
+        catch (Exception ex)
+        {
+            Diag.Log("native: SendInput threw " + ex.GetType().Name);
+            return false;
+        }
+    }
+
+    /// <summary>A click posted straight at the window, in its own client coordinates: no input stack involved at all.</summary>
+    public static bool PostClick(IntPtr hwnd, int clientX, int clientY)
+    {
+        try
+        {
+            var point = (IntPtr)((clientY << 16) | (clientX & 0xFFFF));
+            PostMessage(hwnd, WM_MOUSEMOVE, IntPtr.Zero, point);
+            PostMessage(hwnd, WM_LBUTTONDOWN, (IntPtr)1, point);
+            PostMessage(hwnd, WM_LBUTTONUP, IntPtr.Zero, point);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Diag.Log("native: PostMessage threw " + ex.GetType().Name);
+            return false;
+        }
+    }
+
     /// <summary>Ctrl+Up / Ctrl+Down: the queue's own reorder, sent as a real key press so a walk can prove it.</summary>
     public static bool SendCtrlArrow(bool up)
     {

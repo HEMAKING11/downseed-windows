@@ -345,7 +345,27 @@ public sealed partial class ShellView
     [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hwnd, out Rect rect);
     [StructLayout(LayoutKind.Sequential)] private struct Rect { public int Left, Top, Right, Bottom; }
 
+    /// <summary>The window's top-left in screen pixels, so a press can be aimed in the coordinates a real device uses.</summary>
+    private bool GetWindowScreenOrigin(IntPtr hwnd, out int x, out int y)
+    {
+        x = 0;
+        y = 0;
+        try
+        {
+            if (!GetWindowRect(hwnd, out var rect)) return false;
+            x = rect.Left;
+            y = rect.Top;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Diag.Log("ui-walk: window origin failed " + ex.GetType().Name);
+            return false;
+        }
+    }
+
     /// <summary>
+    /// A real drag with the pointer    /// <summary>
     /// A real drag with the pointer: down on one control, move to another in steps, up (main, 2026-12-22 - a thing with
     /// an interaction has to be shown working, not only built). The steps matter: a list starts a drag when the pointer
     /// has moved while the button is down, and one jump from the start to the end arrives as a press and a release
