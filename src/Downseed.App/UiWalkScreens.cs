@@ -119,6 +119,23 @@ public sealed partial class ShellView
             Note("film: qualities answered=" + (answered ? "yes" : "no") + " in "
                 + Math.Round(clock.Elapsed.TotalSeconds, 1) + " s; the page carries: " + string.Join(" | ", names));
             await Task.Delay(1500);   // the poster is a network read on this machine; the frame is taken once it has had its moment
+            // The star on the film's own page (main, 2026-12-23, defect 5): the page carries it, its name says which
+            // press it is, and pressing it writes the mark - the log line «film: favourite=on host=… count=…» is the
+            // proof, and the frame after the press shows the filled star beside the film's name.
+            var starName = _text["favorites.add"];
+            var star = WalkTree(FilmPage).OfType<Button>().FirstOrDefault(b => AutomationProperties.GetName(b) == starName);
+            Note("film: star=" + (star is null ? "missing" : "present") + " name=\"" + (star is null ? "" : AutomationProperties.GetName(star)) + "\"");
+            if (star is not null)
+            {
+                var beforeMark = _favorites.Has(_filmUrl);
+                Invoke(star);
+                await Task.Delay(700);
+                Note("film: star pressed, marked " + beforeMark + " -> " + _favorites.Has(_filmUrl)
+                    + " name now=\"" + AutomationProperties.GetName(star) + "\"");
+                await Frame("sw-20-film-star.png");
+                // Put it back: the walk must not leave a mark on the person's own list that he did not make.
+                if (_favorites.Has(_filmUrl) != beforeMark) { Invoke(star); await Task.Delay(400); }
+            }
             await Frame(pageFrame);
             var press = WalkTree(FilmPage).OfType<Button>().FirstOrDefault(b => AutomationProperties.GetName(b) == downloadName);
             if (press is null) { Note("film: no \"" + downloadName + "\" press on the page, nothing to start"); return 0; }
@@ -1002,6 +1019,31 @@ public sealed partial class ShellView
                 }
                 catch (Exception ex) { Note("page " + page + ": threw " + ex.GetType().Name + " " + ex.Message); }
             }
+
+            // 6b0. An empty favourites page (main, 2026-12-23, defect 6): it has to say how a film gets there and offer
+            //      the press that opens the feed, not just announce that it is empty. The walk empties the marks, looks,
+            //      and puts them back, because a walk must not change the person's own list.
+            try
+            {
+                var held = _favorites.Items.Select(e => (e.Url, e.Title, e.Poster)).ToList();
+                _favorites.Clear();
+                ShowPage("favorites");
+                await Task.Delay(900);
+                var emptyPress = WalkTree(FavoritesEmpty).OfType<Button>().FirstOrDefault();
+                Note("favorites: empty=" + (FavoritesEmpty.Visibility == Visibility.Visible ? "yes" : "no")
+                    + " title=\"" + FavoritesEmptyText.Text + "\" body=\"" + FavoritesEmptyBody.Text + "\""
+                    + " press=\"" + (emptyPress is null ? "missing" : (emptyPress.Content as string ?? "")) + "\"");
+                await Frame("sw-21-favorites-empty.png");
+                if (emptyPress is not null)
+                {
+                    Invoke(emptyPress);
+                    await Task.Delay(900);
+                    Note("favorites: press opened page=\"" + _currentPage + "\"");
+                }
+                foreach (var (url, title, poster) in held) _favorites.Toggle(url, title, poster);
+                Note("favorites: restored=" + _favorites.Count + " of " + held.Count);
+            }
+            catch (Exception ex) { Note("favorites: threw " + ex.GetType().Name + " " + ex.Message); }
 
             // 6b1. The clipboard (main, 2026-12-23, feature 1): the setting is on by default, the switch is on the
             //      settings card, and a link put on the clipboard by anything - here the walk itself - lands in the link

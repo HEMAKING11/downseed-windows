@@ -13,6 +13,10 @@ release. The entries below were written against `47a0a13` and this branch has mo
 
 ### Added
 
+- **Frames and lines for defects 5 and 6 from the same walk.** The film page step now finds the star, presses it, notes
+  `film: star pressed, marked … -> …` and the name it carries, takes `sw-20-film-star.png`, and puts the mark back so the
+  walk never leaves something on the person's list. A new step empties the marks, opens the favourites page, notes the
+  title, the body sentence and the press, takes `sw-21-favorites-empty.png`, presses it, and restores the marks.
 - **The clipboard walk: a frame and a line from the same run.** `ui-walk-screens` now scrolls the settings card to the new
   switch, takes `sw-18-clipboard-setting.png`, notes the switch's state and both sentences, then puts a link on the
   clipboard itself and waits for the field to fill - `clipboard: field=filled says="…"` with
