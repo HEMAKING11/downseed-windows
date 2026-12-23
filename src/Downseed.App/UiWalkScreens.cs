@@ -894,8 +894,23 @@ public sealed partial class ShellView
                             break;
                         }
                         await Task.Delay(900);
+                        // The press asks first: «مسح» opens a dialog whose primary is the same word, and a walk that
+                        // stops at the first press has only opened the question (run 51263894946 read after=3).
+                        var confirmed = false;
+                        foreach (var node in OpenPopupTree())
+                        {
+                            if (node is not Button b || AutomationProperties.GetName(b) != _text["recents.clear"]) continue;
+                            if (new ButtonAutomationPeer(b).GetPattern(PatternInterface.Invoke) is IInvokeProvider ask)
+                            {
+                                ask.Invoke();
+                                confirmed = true;
+                            }
+                            break;
+                        }
+                        await Task.Delay(900);
                         Note("recents: heading=" + (heading ? "yes" : "no") + " clear=" + (clear ? "yes" : "no")
                             + " entries=" + before + " clear press=" + (pressedClear ? "sent" : "not sent")
+                            + " confirmed=" + (confirmed ? "yes" : "no")
                             + " after=" + _recents.Count + " on disk=" + MarkCount("recents.json"));
                     }
                     await Frame("sw-10-" + dest + ".png");
