@@ -1324,6 +1324,13 @@ public sealed partial class ShellView
                     + "\" check=\"" + (SettingsUpdateCheck.Content as string ?? "") + "\" badge="
                     + (UpdateBadge.Visibility == Visibility.Visible ? "yes" : "no") + " page press="
                     + (SettingsUpdateOpen.Visibility == Visibility.Visible ? "\"" + (SettingsUpdateOpen.Content as string ?? "") + "\"" : "hidden"));
+                // The sentence the notifications row is showing, read off the live element rather than the catalogue:
+                // main's rule of 2026-12-23 - a sentence claimed changed carries its own log line in the same run as
+                // the frame, because a frame at this size can be read two ways and the log cannot.
+                Note("notify: label=\"" + SettingsNotificationsLabel.Text + "\" helper=\""
+                    + SettingsNotificationsHelper.Text + "\" says=\"" + NotificationsBlockedText.Text + "\" row="
+                    + (NotificationsBlockedRow.Visibility == Visibility.Visible ? "shown" : "hidden") + " available="
+                    + (Notifier.Available ? "yes" : "no") + " quiet=" + (Notifier.Quiet ? "yes" : "no"));
                 Note("site row: label=\"" + SettingsSiteLabel.Text + "\" press=\""
                     + (SettingsSitePress.Content as string ?? "") + "\" helper=\"" + SettingsSiteHelper.Text + "\"");
                 // The row is at the foot of Advanced, below the fold at this height: a frame of the top of the page is a
