@@ -74,7 +74,10 @@ release. The entries below were written against `47a0a13` and this branch has mo
 - A cancelled row printed a dash where the size goes.
 - **The queue order is the person's.** A row dragged up in the downloads list starts before the rows it passed: the
   list allows the drag, and where the row landed becomes its place among the rows (not among the list's items, which
-  carry a header per group), which the engine writes down so a restart keeps it.
+  carry a header per group), which the engine writes down so a restart keeps it. The row's own menu carries the same move
+  as «نقل لأعلى» and «نقل لأسفل» for anyone whose pointer is not the thing they order a queue with, and that command puts
+  the rows in the engine's order as it goes: the engine moved and the list kept its old order, so the press changed the
+  queue and looked like it had done nothing.
 - **Automatic quality where it is chosen.** The film page carries «أعلى جودة متاحة» and «أقل جودة متاحة» beside the
   qualities: pressing one picks that one and marks it the way a tile the person pressed is marked. The saved default
   still decides what opens ticked.

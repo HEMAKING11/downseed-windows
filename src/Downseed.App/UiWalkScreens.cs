@@ -582,13 +582,22 @@ public sealed partial class ShellView
                 // drag happens, which is also the harder case - a row that is being written while it is moved.
                 if (shown.Count < 2)
                 {
+                    // The address is the fixture site's own, the way the direct-file step builds one: the runner has no
+                    // public network, and the first version of this asked arabseed.com for a file it could not reach,
+                    // so both rows failed with no bytes. A failed row with nothing written is not in queue.json at all
+                    // (QueueStore drops a terminal row with no map), so the disk could never show the move even when
+                    // the move happened. These two keep arriving instead, which is also the harder case: a row being
+                    // written while it is moved.
+                    var slowUrl = "https://myseed.tv/slowfile.mp4";
+                    if (Uri.TryCreate(App.FilmOneUrl, UriKind.Absolute, out var slowUri))
+                        slowUrl = slowUri.Scheme + "://" + slowUri.Host + "/slowfile.mp4";
                     for (var i = shown.Count; i < 2; i++)
                     {
                         try
                         {
                             await _engine.AddAsync(new Downseed.Engine.DownloadRequest
                             {
-                                Url = "https://arabseed.com/slowfile.mp4?drag=" + i,
+                                Url = slowUrl + "?drag=" + i,
                                 Title = "drag-row-" + i,
                                 Folder = _settings.Folder,
                             });
@@ -672,6 +681,9 @@ public sealed partial class ShellView
                         await Task.Delay(1500);
                         await Frame("sw-15-drag-after.png");
                         var afterDrag = _items.OfType<DownloadRowVm>().Select(r => r.Row.Id).ToList();
+                        // The engine's own order beside the list's: "the row did not move" and "the engine moved and the
+                        // list did not follow" are two different repairs, and only these two lines tell them apart.
+                        Note("drag: engine order after=" + string.Join(",", _engine.Rows.Select(r => r.Id)));
                         var diskAfter = await QueueOrderAsync(queuePath);
                         Note("drag: rows after=" + string.Join(",", afterDrag));
                         Note("drag: on disk after=" + string.Join(",", diskAfter));

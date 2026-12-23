@@ -6042,7 +6042,35 @@ public sealed partial class ShellView : UserControl
     {
         var changed = await _engine.MoveAsync(row.Id, place);
         Diag.Log("rows: move id=" + row.Id + " to place " + place + " changed=" + changed);
+        // A drag moves the item on the screen and the engine is told afterwards, so the two agree either way. The two
+        // commands are the other way round: the engine moves and the screen kept its old order until something else
+        // rebuilt it, which is a press that changes the queue and looks like a press that did nothing (run 51225695732:
+        // the log said changed=True and the list still read the row first). The engine's order is the queue's order, so
+        // the rows are put in it here.
+        if (changed) ApplyEngineOrder();
         return changed;
+    }
+
+    /// <summary>
+    /// Puts the rows in the order the engine holds them, and the list in the same order, after a move that came from
+    /// somewhere other than the list itself. Groups keep the rule they always had - a group sits where its first member
+    /// sits - so the same move shows the same way whichever press made it. In place, not a Reset: a Reset throws away
+    /// every container, drops the selection and snaps the scroll to the top.
+    /// </summary>
+    private void ApplyEngineOrder()
+    {
+        var place = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var row in _engine.Rows) place[row.Id] = place.Count;
+        if (place.Count == 0) return;
+        // Stable: a row the engine no longer lists keeps its place at the end rather than jumping to the front.
+        var sorted = _rows.OrderBy(r => place.TryGetValue(r.Id, out var at) ? at : int.MaxValue).ToList();
+        for (var i = 0; i < sorted.Count; i++)
+        {
+            var at = _rows.IndexOf(sorted[i]);
+            if (at >= 0 && at != i) _rows.Move(at, i);
+        }
+        RebuildGroups();
+        QueuePaint(force: true);
     }
 
     private void RowsList_SizeChanged(object sender, SizeChangedEventArgs e) => ApplyRowLayout();
