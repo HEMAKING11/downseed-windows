@@ -640,11 +640,22 @@ public sealed partial class ShellView
                         // what a runner whose session delivers no pointer input looks like. So the same reorder is asked
                         // for with the keys that do the same thing - Ctrl+Up on the selected row - and the answer is read
                         // from the list and from the queue file. The drag's own handler calls the same MoveRowToAsync.
+                        // The keys only reach the list if the list has the focus, and setting SelectedItem does not give it
+                        // (run 51204534143 sent Ctrl+Up and nothing moved). The row's own container takes the focus first,
+                        // which is what a person pressing the row does before pressing a key.
                         RowsList.SelectedItem = shown[1];
-                        await Task.Delay(400);
+                        RowsList.Focus(FocusState.Programmatic);
+                        await Task.Delay(300);
+                        if (RowsList.ContainerFromItem(shown[1]) is Control rowContainer)
+                        {
+                            rowContainer.Focus(FocusState.Programmatic);
+                            await Task.Delay(300);
+                        }
+                        var focused = Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(Root.XamlRoot) as FrameworkElement;
+                        Note("drag: focus=" + (focused is null ? "none" : focused.GetType().Name));
                         var keyed = Native.SendCtrlArrow(up: true);
                         Note("drag: keys Ctrl+Up sent=" + (keyed ? "yes" : "no"));
-                        await Task.Delay(1200);
+                        await Task.Delay(1500);
                         await Task.Delay(1500);
                         await Frame("sw-15-drag-after.png");
                         var afterDrag = _items.OfType<DownloadRowVm>().Select(r => r.Row.Id).ToList();
