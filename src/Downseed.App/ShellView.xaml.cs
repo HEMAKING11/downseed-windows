@@ -1222,6 +1222,117 @@ public sealed partial class ShellView : UserControl
         return head.Length > 0 ? "Downseed " + version + " · " + head : "Downseed " + version;
     }
 
+    // ---- the update: a check and a page, never an installer (main, 2026-12-23) -------------------------
+
+    /// <summary>Where the app reads the latest release. The repository is public, so this is a plain read.</summary>
+    private const string ReleasesApi = "https://api.github.com/repos/HEMAKING11/downseed-windows/releases/latest";
+
+    private enum UpdateState { Unknown, Checking, UpToDate, Available, NoRelease, Failed }
+
+    private UpdateState _updateState = UpdateState.Unknown;
+    private Downseed.Core.PublishedRelease? _updateRelease;
+    private bool _updateChecked;
+    private string _updateSaid = "";
+
+    /// <summary>
+    /// Reads the latest release published on GitHub and says whether it is newer than this build. Nothing is downloaded
+    /// and nothing runs: the app's word is a sentence and a page to open, because a build without a code signature has
+    /// no business replacing itself (main, 2026-12-23).
+    /// </summary>
+    private async Task CheckForUpdateAsync(bool again = false)
+    {
+        if (_updateState == UpdateState.Checking) return;
+        if (_updateChecked && !again) return;
+        _updateChecked = true;
+        _updateState = UpdateState.Checking;
+        PaintUpdateRow();
+        try
+        {
+            using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(12) };
+            // GitHub answers a request with no user agent with 403, which would read as "no answer" for a reason that
+            // is ours, not theirs.
+            http.DefaultRequestHeaders.UserAgent.ParseAdd("Downseed/" + CurrentVersion());
+            using var answer = await http.GetAsync(ReleasesApi);
+            if (answer.StatusCode == System.Net.HttpStatusCode.NotFound)
+            {
+                _updateState = UpdateState.NoRelease;
+                _updateRelease = null;
+                Diag.Log("update: no release published");
+            }
+            else if (!answer.IsSuccessStatusCode)
+            {
+                _updateState = UpdateState.Failed;
+                Diag.Log("update: answered " + (int)answer.StatusCode);
+            }
+            else
+            {
+                using var doc = System.Text.Json.JsonDocument.Parse(await answer.Content.ReadAsStringAsync());
+                var root = doc.RootElement;
+                var tag = root.TryGetProperty("tag_name", out var t) && t.ValueKind == System.Text.Json.JsonValueKind.String ? t.GetString() ?? "" : "";
+                var page = root.TryGetProperty("html_url", out var h) && h.ValueKind == System.Text.Json.JsonValueKind.String ? h.GetString() ?? "" : "";
+                var version = Downseed.Core.UpdateCheck.Parse(tag);
+                _updateRelease = version is null ? null : new Downseed.Core.PublishedRelease(version, tag, page);
+                var newer = Downseed.Core.UpdateCheck.IsNewer(tag, CurrentVersion());
+                _updateState = newer ? UpdateState.Available : UpdateState.UpToDate;
+                Diag.Log("update: tag=\"" + tag + "\" this=" + CurrentVersion() + " newer=" + (newer ? "yes" : "no"));
+            }
+        }
+        catch (Exception ex)
+        {
+            _updateState = UpdateState.Failed;
+            Diag.Log("update: check failed " + ex.GetType().Name);
+        }
+        PaintUpdateRow();
+    }
+
+    /// <summary>This build's own version, the same three numbers the About line prints.</summary>
+    private static Version CurrentVersion()
+        => typeof(ShellView).Assembly.GetName().Version is { } v ? new Version(v.Major, v.Minor, Math.Max(v.Build, 0)) : new Version(0, 0, 0);
+
+    /// <summary>The row's words and its one press, painted from the state rather than from a second copy of it.</summary>
+    private void PaintUpdateRow()
+    {
+        SettingsUpdateLabel.Text = _text["update.title"];
+        var sentence = _updateState switch
+        {
+            UpdateState.Checking => _text["update.checking"],
+            UpdateState.UpToDate => string.Format(_text["update.upToDate"], CurrentVersion().ToString()),
+            UpdateState.Available => string.Format(_text["update.available"], _updateRelease?.Tag ?? ""),
+            UpdateState.NoRelease => _text["update.noRelease"],
+            UpdateState.Failed => _text["update.failed"],
+            _ => _text["update.helper"],
+        };
+        SettingsUpdateHelper.Text = sentence;
+        var press = _updateState == UpdateState.Available ? _text["update.open"] : _text["update.check"];
+        if ((SettingsUpdatePress.Content as string) != press) SettingsUpdatePress.Content = press;
+        AutomationProperties.SetName(SettingsUpdatePress, press);
+        AutomationProperties.SetHelpText(SettingsUpdatePress, sentence);
+        // The state is a sentence that changes while the person is looking at the page, so it is announced like the
+        // other lines that do: a reader told nothing about a check that finished has to go and look.
+        // A live region that is never raised is a region that says nothing: the event is what speaks, not the mark.
+        AutomationProperties.SetLiveSetting(SettingsUpdateHelper, AutomationLiveSetting.Polite);
+        if (sentence != _updateSaid && _updateState != UpdateState.Unknown)
+        {
+            _updateSaid = sentence;
+            Say(SettingsUpdateHelper);
+        }
+    }
+
+    private void SettingsUpdatePress_Click(object sender, RoutedEventArgs e)
+    {
+        if (_updateState == UpdateState.Available && _updateRelease is { Url.Length: > 0 } release)
+        {
+            try
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(release.Url) { UseShellExecute = true });
+                Diag.Log("update: opened the release page");
+            }
+            catch (Exception ex) { Diag.Log("update: could not open the page " + ex.GetType().Name); }
+            return;
+        }
+        _ = CheckForUpdateAsync(again: true);
+    }
+
     /// <summary>The free bytes on the folder a download would land in, or null when it cannot be read.</summary>
     private static long? FreeBytes(string folder)
     {
@@ -1748,6 +1859,10 @@ public sealed partial class ShellView : UserControl
         // The same line into the log, so a job can compare it with the commit it checked out instead of trusting
         // a picture of the settings page.
         Diag.Log("about: " + AboutLine.Text);
+        // The update row is painted before the check answers, and the check is started once per launch: a row that is
+        // empty until the network answers is a row nobody can tell from a row that is broken.
+        PaintUpdateRow();
+        _ = CheckForUpdateAsync();
         FolderText.Text = _settings.Folder;
         UpdateFolderLine();
         FilesBox.Value = _settings.FilesAtOnce;

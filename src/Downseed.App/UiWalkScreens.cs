@@ -1222,6 +1222,19 @@ public sealed partial class ShellView
             }
             catch (Exception ex) { Note("language: threw " + ex.GetType().Name + " " + ex.Message); }
 
+            // 7b. The update row (main, 2026-12-23): a check against the releases on GitHub, a sentence, and a page to
+            //     open - never a download and never a run. The sentence is read after the check has had time to answer,
+            //     and the press's own words say which of the two it is: «افحص» or «افتح صفحة الإصدار».
+            try
+            {
+                ShowPage("settings");
+                await Task.Delay(3000);
+                Note("update: label=\"" + SettingsUpdateLabel.Text + "\" says=\"" + SettingsUpdateHelper.Text
+                    + "\" press=\"" + (SettingsUpdatePress.Content as string ?? "") + "\"");
+                await Frame("sw-21-update-row.png");
+            }
+            catch (Exception ex) { Note("update: threw " + ex.GetType().Name + " " + ex.Message); }
+
             // 8. Two presses on the folder button in one breath: the press that closed the app. It runs last because the
             //    picker it opens is a shell dialog nothing in this walk can dismiss, and every frame after it would be a
             //    picture of that dialog. The guard under test is the one that must answer the second press.

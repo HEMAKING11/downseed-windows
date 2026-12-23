@@ -1165,6 +1165,23 @@
 
                     <Border Height="1" Background="{StaticResource Line}" />
 
+                    <!-- The update, as a check and not an installer (main, 2026-12-23): the row reads the latest release
+                         published on GitHub, says whether it is newer than this build, and the press opens its page.
+                         Nothing is downloaded and nothing runs from inside the app. -->
+                    <Grid MinHeight="52" ColumnSpacing="24" Padding="0,4,0,4">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                      </Grid.ColumnDefinitions>
+                      <StackPanel VerticalAlignment="Center">
+                        <TextBlock x:Name="SettingsUpdateLabel" FontSize="{StaticResource Downseed.Size.Label}" LineHeight="{StaticResource Downseed.Size.Label.Line}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
+                        <TextBlock x:Name="SettingsUpdateHelper" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" />
+                      </StackPanel>
+                      <Button x:Name="SettingsUpdatePress" Style="{StaticResource QuietButton}" Click="SettingsUpdatePress_Click" Grid.Column="1" VerticalAlignment="Center" />
+                    </Grid>
+
+                    <Border Height="1" Background="{StaticResource Line}" />
+
                     <!-- What this build is, read from the assembly the CI stamped rather than written by hand: the last
                          row of Advanced, not a line floating under the page, and the commit stays in it. -->
                     <TextBlock x:Name="AboutLine" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" FontWeight="SemiBold" MinHeight="48" Padding="0,12,0,0" HorizontalAlignment="Left"
