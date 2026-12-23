@@ -1883,19 +1883,48 @@ public sealed class DownloadManager : IDownloadEngine
 
     private async Task LoopAsync(CancellationToken ct)
     {
-        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(250));
-        while (await timer.WaitForNextTickAsync(ct).ConfigureAwait(false))
+        // The tick runs on a thread of its own, not on the pool's. It used to be a PeriodicTimer awaited on the pool,
+        // and the kill-resume run of 2026-12-23 measured what that costs: four connections writing left the timer's
+        // continuation waiting for a thread, the record was written three times in a 2.7 second transfer, and a kill at
+        // 41 MB came back with 1.5 MB recorded - 96% of the work thrown away on a machine where each save takes 2 ms.
+        // A dedicated thread cannot be starved by the connections it is watching.
+        var thread = new Thread(() =>
         {
-            try
+            while (!ct.IsCancellationRequested)
             {
-                Tick();
+                try
+                {
+                    Tick();
+                }
+                catch (Exception)
+                {
+                    // A tick must never kill the loop: the next one gets a chance.
+                }
+                if (ct.WaitHandle.WaitOne(TickMilliseconds)) return;
             }
-            catch (Exception)
-            {
-                // A tick must never kill the loop: the next one gets a chance.
-            }
+        })
+        {
+            IsBackground = true,
+            Name = "downseed-tick",
+        };
+        thread.Start();
+        try
+        {
+            await Task.Delay(Timeout.Infinite, ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            // the loop is being stopped, which is how it ends
+        }
+        finally
+        {
+            thread.Join(2000);
         }
     }
+
+    /// <summary>How often the tick runs: four times a second, which is what the timer asked for and what the record's
+    /// half-second cadence and the 4 MB rule both assume.</summary>
+    private const int TickMilliseconds = 250;
 
     private void Tick()
     {
