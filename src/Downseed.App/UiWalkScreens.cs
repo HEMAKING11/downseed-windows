@@ -640,31 +640,41 @@ public sealed partial class ShellView
                 // drag happens, which is also the harder case - a row that is being written while it is moved.
                 if (shown.Count < 2)
                 {
-                    // The address is the fixture site's own, the way the direct-file step builds one: the runner has no
-                    // public network, and the first version of this asked arabseed.com for a file it could not reach,
-                    // so both rows failed with no bytes. A failed row with nothing written is not in queue.json at all
-                    // (QueueStore drops a terminal row with no map), so the disk could never show the move even when
-                    // the move happened. These two keep arriving instead, which is also the harder case: a row being
-                    // written while it is moved.
-                    var slowUrl = "https://myseed.tv/slowfile.mp4";
-                    if (Uri.TryCreate(App.FilmOneUrl, UriKind.Absolute, out var slowUri))
-                        slowUrl = slowUri.Scheme + "://" + slowUri.Host + "/slowfile.mp4";
+                    // Two rows of the walk's own, from a public file host this runner can reach (run 51230646732: the
+                    // fixture site's own address is not up in this job - there is no local server here, the walk reads
+                    // the real site - so both rows failed at once). They are paused as soon as they have a byte: a row
+                    // that finishes leaves for the finished tab, and a failed row with nothing written is not in
+                    // queue.json at all (QueueStore drops a terminal row with no map), so neither can be read back from
+                    // the disk. A paused row keeps its place in the queue, which is exactly what a move is about.
+                    var dragUrls = new[]
+                    {
+                        "https://samplelib.com/mp4/sample-10s.mp4",
+                        "https://samplelib.com/mp4/sample-15s.mp4",
+                    };
                     for (var i = shown.Count; i < 2; i++)
                     {
                         try
                         {
                             await _engine.AddAsync(new Downseed.Engine.DownloadRequest
                             {
-                                Url = slowUrl + "?drag=" + i,
+                                Url = dragUrls[i % dragUrls.Length],
                                 Title = "drag-row-" + i,
                                 Folder = _settings.Folder,
                             });
                         }
                         catch (Exception ex) { Note("drag: adding a row failed " + ex.GetType().Name + " " + ex.Message); }
                     }
-                    await Task.Delay(3000);
+                    // A moment to start, then the pause: the rows are held on this tab rather than racing to finish.
+                    await Task.Delay(1200);
+                    foreach (var own in _rows.Where(r => r.Title.StartsWith("drag-row-", StringComparison.Ordinal)).ToList())
+                    {
+                        try { await _engine.PauseAsync(own.Id); } catch (Exception ex) { Note("drag: pausing a row failed " + ex.GetType().Name); }
+                    }
+                    await Task.Delay(1200);
                     shown = _items.OfType<DownloadRowVm>().ToList();
-                    Note("drag: added rows, now shown=" + shown.Count);
+                    Note("drag: added rows, now shown=" + shown.Count + " states="
+                        + string.Join(",", shown.Select(r => r.Row.State.ToString()))
+                        + " bytes=" + string.Join(",", shown.Select(r => r.Row.BytesDone)));
                 }
                 var beforeDrag = shown.Select(r => r.Row.Id).ToList();
                 var queuePath = (_engine as Downseed.Engine.DownloadManager)?.QueueFile ?? "";
