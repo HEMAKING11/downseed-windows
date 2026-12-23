@@ -17,7 +17,7 @@ release. The entries below were written against `47a0a13` and this branch has mo
   copied anywhere is taken only when `ClipboardWatch.Decide` accepts it - a page from the site the app reads, or a
   direct file address - and it goes into the link field, never into a download: the press stays the person's. A new
   settings row, «التقاط الروابط من الحافظة», turns it off, and `Diag` logs `clipboard: filled host=… length=…` so a run
-  can show it working. The two settings sentences are mine and need main's words.
+  can show it working. The helper sentence is main's (2026-12-23); the label «التقاط الروابط من الحافظة» is still mine.
 - **The loss measured in seconds, at two speeds.** Main's decision on 2026-12-23: the map is not written per chunk, because
   a flush per chunk slows a slow disk for a loss that is already small. The kill-resume step now repeats the kill against
   a local range server at 12 MB/s and at 2 MB/s and prints the loss in seconds, which is the number that has to stay

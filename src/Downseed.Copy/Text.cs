@@ -622,7 +622,7 @@ public sealed partial class Text
         "settings.language.now" => "التطبيق الآن بالعربية.",
         "settings.notifications" => "الإشعارات",
         "settings.clipboard" => "التقاط الروابط من الحافظة",
-        "settings.clipboard.helper" => "لو نسخت رابط صفحة من الموقع أو رابط ملف مباشر، يظهر في خانة الرابط جاهزًا للتنزيل.",
+        "settings.clipboard.helper" => "إذا نسخت رابط صفحة من الموقع أو رابط ملف مباشر، ظهر في خانة الرابط جاهزًا للتنزيل.",
         "settings.notifications.helper" => "نُخبرك عند انتهاء التحميل وأنت خارج التطبيق.",
         "notif.blocked.app" => "الإشعارات مقفولة من ويندوز",
         "notif.openWindows" => "افتح إعدادات ويندوز",
