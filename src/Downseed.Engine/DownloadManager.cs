@@ -764,7 +764,8 @@ public sealed class DownloadManager : IDownloadEngine
             // pressed, not for the one he did).
             job.State = DownloadState.Queued;
             job.UserPaused = false;
-            job.SetNote("queued");
+            // No note: this row has not failed at anything, and a reason code with no sentence put a Latin word under an
+            // Arabic line (main, 2026-12-23, P3). The status chip already says «ينتظر».
         }
         else
         {
@@ -1151,7 +1152,16 @@ public sealed class DownloadManager : IDownloadEngine
         try
         {
             if (string.IsNullOrWhiteSpace(newFolder)) throw new ArgumentException("no folder");
-            candidate = System.IO.Path.GetFullPath(newFolder.Trim());
+            // A relative path is resolved against the process's working directory, which in the installed app is the
+            // folder the exe sits in - not somewhere a person meant (main, 2026-12-23, P4). It is refused like any other
+            // bad path rather than quietly becoming a place inside the program's own folder.
+            var asked = newFolder.Trim();
+            if (!System.IO.Path.IsPathFullyQualified(asked)) throw new ArgumentException("not an absolute path");
+            candidate = System.IO.Path.GetFullPath(asked);
+            // A trailing separator is the same folder: trimmed here so the record and the comparison see one path.
+            candidate = candidate.Length > System.IO.Path.GetPathRoot(candidate)!.Length
+                ? candidate.TrimEnd(System.IO.Path.DirectorySeparatorChar, System.IO.Path.AltDirectorySeparatorChar)
+                : candidate;
             Directory.CreateDirectory(candidate);
             var probe = System.IO.Path.Combine(candidate, ".downseed-probe-" + Guid.NewGuid().ToString("N")[..8]);
             File.WriteAllText(probe, "x");
@@ -1222,7 +1232,14 @@ public sealed class DownloadManager : IDownloadEngine
         try
         {
             if (string.IsNullOrWhiteSpace(newFolder)) throw new ArgumentException("no folder");
-            candidate = System.IO.Path.GetFullPath(newFolder.Trim());
+            // A relative path is resolved against the process's working directory, which in the installed app is the
+            // folder the exe sits in (main, 2026-12-23, P4). Refused like any other bad path.
+            var asked = newFolder.Trim();
+            if (!System.IO.Path.IsPathFullyQualified(asked)) throw new ArgumentException("not an absolute path");
+            candidate = System.IO.Path.GetFullPath(asked);
+            candidate = candidate.Length > System.IO.Path.GetPathRoot(candidate)!.Length
+                ? candidate.TrimEnd(System.IO.Path.DirectorySeparatorChar, System.IO.Path.AltDirectorySeparatorChar)
+                : candidate;
             Directory.CreateDirectory(candidate);
             var probe = System.IO.Path.Combine(candidate, ".downseed-probe-" + Guid.NewGuid().ToString("N")[..8]);
             File.WriteAllText(probe, "x");
@@ -1238,6 +1255,13 @@ public sealed class DownloadManager : IDownloadEngine
                 e.GetType().Name + " 0x" + e.HResult.ToString("X8")));
         }
 
+        // The same folder asked for again is not a change (main, 2026-12-23, P4): ok=True over a path that already was
+        // the row's folder reads like a move that happened, and the window says nothing because it believes it did.
+        if (SamePath(job.DestDir, candidate))
+            return Task.FromResult(new RetargetResult(false, "folder_same", Arabic.Sentence("folder_same")));
+        // The same folder asked for again is not a change (main, 2026-12-23, P4).
+        if (SamePath(job.DestDir, candidate))
+            return Task.FromResult(new RetargetResult(false, "folder_same", Arabic.Sentence("folder_same")));
         lock (_lock)
         {
             job.DestDir = candidate;

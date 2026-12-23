@@ -22,7 +22,13 @@ public static class TitleText
     /// <summary>The subtitle adjective at the end of a title, however many times the page wrote it.</summary>
     private static readonly Regex TailAdjective = new("(?:\\s*مترجم(?:ة|ه)?)+\\s*$", RegexOptions.Compiled);
 
-    public static string Tidy(string? title)
+    /// <summary>
+    /// <paramref name="isEpisode"/> is what decides the adjective's gender: an episode is feminine, a film is masculine.
+    /// Reading the gender off a word in the title was wrong in both directions (main, 2026-12-23, the defect hunter):
+    /// «فيلم الحلقة الأخيرة» is a film and was made feminine, and «حلقه» written without the alef and the article was
+    /// not seen at all.
+    /// </summary>
+    public static string Tidy(string? title, bool isEpisode)
     {
         if (string.IsNullOrWhiteSpace(title)) return title ?? "";
         var text = Whitespace.Replace(title, " ").Trim();
@@ -34,8 +40,7 @@ public static class TitleText
         if (translated)
         {
             text = TailAdjective.Replace(text, "").Trim();
-            var feminine = text.Contains("حلقة") || text.Contains("الحلقة") || text.Contains("حلقه") || text.Contains("الحلقه");
-            text = (text + (feminine ? " مترجمة" : " مترجم")).Trim();
+            text = (text + (isEpisode ? " مترجمة" : " مترجم")).Trim();
         }
         return text;
     }

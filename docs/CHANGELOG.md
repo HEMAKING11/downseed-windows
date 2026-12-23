@@ -73,6 +73,13 @@ release. The entries below were written against `47a0a13` and this branch has mo
 
 ### Fixed
 
+- **The defect hunter's five that were code, not copy.** A release page from the network is only followed when it is
+  http(s): `javascript:`, `file:` and `ms-settings:` in a release body are a press that runs something, and that was the
+  one path where a string from outside the app became a thing the app opens. A queued row no longer carries a reason code
+  with no sentence under an Arabic line. `SetFolderAsync` refuses a relative path (it was resolved against the folder the
+  exe sits in), treats a trailing separator as the same folder, and answers "nothing changed" for the folder a row already
+  has. And a title's adjective follows the page's kind instead of a word in the title: «فيلم الحلقة الأخيرة» is masculine
+  again, and an episode written «حلقه» is feminine.
 - **The accessibility critic's four on the new screens.** The film page's quality tiles weld a Latin quality, a dot and a
   size into one string and read «GB 1.2 · 1080p» in Arabic; they draw the catalogue's two pieces now and the tile's name is
   the whole line, not the quality alone. The range boxes in the episode picker were the only spinners built without a

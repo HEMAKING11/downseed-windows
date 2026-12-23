@@ -78,8 +78,12 @@ public static class UpdateCheck
                 var tag = Str(release, "tag_name");
                 var page = Str(release, "html_url");
                 var version = ParseTag(tag);
-                // A release with no version to compare or no page to open is not something to send anyone to.
-                if (version is null || page.Length == 0) continue;
+                // A release with no version to compare or no page to open is not something to send anyone to. And the
+                // page has to be a web address: the release body is text from outside this app, and `javascript:`,
+                // `file:` or `ms-settings:` there would be a press that runs something (main, 2026-12-23, P2). The
+                // app refuses every address but http(s) at the door, and this is the one path where a string from
+                // somewhere else became a thing the app opens.
+                if (version is null || !IsWebAddress(page)) continue;
 
                 var verdict = version > now ? UpdateVerdict.Newer : UpdateVerdict.UpToDate;
                 return new ReleaseNote(verdict, version, tag, page);
@@ -120,6 +124,13 @@ public static class UpdateCheck
         }
         return new Version(nums[0], nums[1], nums[2]);
     }
+
+    /// <summary>Whether a string from a release is an address this app may open: http or https, and nothing else.</summary>
+    public static bool IsWebAddress(string? url)
+        => !string.IsNullOrWhiteSpace(url)
+           && Uri.TryCreate(url.Trim(), UriKind.Absolute, out var uri)
+           && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps)
+           && uri.Host.Length > 0;
 
     /// <summary>The settings line for a note, in the app's own words. Empty text gives an empty line, never a throw.</summary>
     public static string Line(Text? text, ReleaseNote? note)

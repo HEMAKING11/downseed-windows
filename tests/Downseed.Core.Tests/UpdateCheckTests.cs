@@ -205,3 +205,34 @@ public class UpdateCheckTests
         Assert.Equal("https://api.github.com/repos/HEMAKING11/downseed-windows/releases", UpdateCheck.ReleasesUrl);
     }
 }
+
+/// <summary>
+/// Main, 2026-12-23 (P2): a release page from the network is a string from outside the app, and the app opens it with a
+/// press. Only a web address may come back; anything else is not a note to send anyone to.
+/// </summary>
+public class UpdatePageSafetyTests
+{
+    private static string Release(string tag, string page)
+        => "[{\"tag_name\":\"" + tag + "\",\"html_url\":\"" + page + "\",\"draft\":false,\"prerelease\":false}]";
+
+    [Theory]
+    [InlineData("javascript:alert(1)")]
+    [InlineData("file:///C:/Windows/System32/calc.exe")]
+    [InlineData("ms-settings:privacy")]
+    [InlineData("not a url")]
+    [InlineData("")]
+    public void A_page_that_is_not_web_is_not_a_note(string page)
+    {
+        var note = UpdateCheck.Read(Release("v9.9.9", page), new Version(0, 3, 0));
+        Assert.NotEqual(UpdateVerdict.Newer, note.Verdict);
+        Assert.Equal("", note.PageUrl);
+    }
+
+    [Fact]
+    public void A_web_page_is_the_note()
+    {
+        var note = UpdateCheck.Read(Release("v9.9.9", "https://github.com/x/y/releases/tag/v9.9.9"), new Version(0, 3, 0));
+        Assert.Equal(UpdateVerdict.Newer, note.Verdict);
+        Assert.Equal("https://github.com/x/y/releases/tag/v9.9.9", note.PageUrl);
+    }
+}

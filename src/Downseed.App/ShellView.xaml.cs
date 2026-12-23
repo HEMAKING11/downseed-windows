@@ -2646,6 +2646,9 @@ public sealed partial class ShellView : UserControl
         // a row the person cannot identify, and the press that made it is the only thing that knows.
         _pressTitle = title;
         _pressQuality = quality;
+        // The kind the card carries is the site's word lower-cased ("episode"), and the page's own kind decides the
+        // title's adjective - not a word in the title (main, 2026-12-23, P5).
+        _pressIsEpisode = kind.Contains("episode", StringComparison.OrdinalIgnoreCase);
         // A title is "opened" when its card is pressed: that press is the one that reads the page and offers the
         // qualities, and it is the moment the person chose this film over the others on the row. A press with no name
         // or no address is not a title - the site's own card always carries both - so it does not enter the trail.
@@ -3294,6 +3297,9 @@ public sealed partial class ShellView : UserControl
     /// <summary>What a card press already knows about the film, carried to the row it creates.</summary>
     private string _pressTitle = "";
     private string _pressQuality = "";
+    /// <summary>Whether the press came from an episode: the title's adjective follows the page's kind, not a word in
+    /// the title (main, 2026-12-23).</summary>
+    private bool _pressIsEpisode;
 
     private static string Readable(string url)
     {
@@ -3624,7 +3630,7 @@ public sealed partial class ShellView : UserControl
         // knows only what was typed. Both draw what they know.
         if (_pressTitle.Length > 0) title = _pressTitle;
         // One form on the row as on the card: the same series must not be named two ways in one list (main, 2026-12-23).
-        title = Downseed.Core.TitleText.Tidy(title);
+        title = Downseed.Core.TitleText.Tidy(title, _pressIsEpisode);
         var vm = new DownloadRowVm(new DownloadRow
         {
             Id = "pending-" + (++_pendingSeq).ToString(System.Globalization.CultureInfo.InvariantCulture),
@@ -3785,6 +3791,7 @@ public sealed partial class ShellView : UserControl
         _pendingVm = null;
         _pressTitle = "";
         _pressQuality = "";
+        _pressIsEpisode = false;
         _pendingMark = "";
         if (vm is not null) { StopClock(vm); if (_rows.Contains(vm)) _rows.Remove(vm); }
         QueuePaint();
@@ -4255,7 +4262,7 @@ public sealed partial class ShellView : UserControl
                 // episode marker is what tells the files apart.
                 Title = Downseed.Core.TitleText.Tidy(label.Length > 0
                     ? (scanned?.Title ?? series.Title) + " " + label
-                    : (scanned?.Title ?? series.Title)),
+                    : (scanned?.Title ?? series.Title), label.Length > 0),
                 Quality = link.Quality,
                 Referer = link.Referer,
                 ExpectedSize = link.SizeBytes,
