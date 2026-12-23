@@ -73,7 +73,9 @@ internal sealed class JumpList
     {
     }
 
-    [ComImport, Guid("2d3468c1-36a7-43b6-ac24-d3f02fd9607a")]
+    // 00021401-… is the ShellLink coclass. The other GUID that looks like it (2d3468c1-…) is a different object, and
+    // asking it for IShellLinkW is what failed with E_NOINTERFACE: `jumplist: failed at link` (run 51368510967).
+    [ComImport, Guid("00021401-0000-0000-C000-000000000046")]
     private class ShellLink
     {
     }

@@ -5500,8 +5500,11 @@ public sealed partial class ShellView : UserControl
             var numbers = rows.Where(r => r.Box.IsEnabled).Select(r => r.Episode.Number).ToList();
             rangeFrom.Minimum = numbers.Count > 0 ? numbers.Min() : 1;
             rangeTo.Minimum = rangeFrom.Minimum;
-            rangeFrom.Maximum = numbers.Count > 0 ? numbers.Max() : 1;
-            rangeTo.Maximum = rangeFrom.Maximum;
+            // The boxes accept a number the season does not have (main, 2026-12-23, defect 4): a NumberBox clamps to
+            // its Maximum, so with the season's own last episode as the ceiling "20 to 25" silently became "18 to 18"
+            // and ticked one episode instead of saying the range is empty. The ceiling is the range's, not the season's.
+            rangeFrom.Maximum = 9999;
+            rangeTo.Maximum = 9999;
             rangeFrom.Value = double.NaN;
             rangeTo.Value = double.NaN;
             Refresh();
