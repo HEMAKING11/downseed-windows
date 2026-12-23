@@ -50,4 +50,17 @@ public class TitleTextTests
     [Fact]
     public void AnEpisodeWrittenWithoutTheAlefIsStillFeminine()
         => Assert.Equal("مسلسل X حلقه 3 مترجمة", TitleText.Tidy("مسلسل X حلقه 3 مترجم", isEpisode: true));
+
+    [Fact]
+    public void TheNumberAndTheWordForItLeaveOneSpaceAndNotTwo()
+    {
+        // The substitution writes a space where it removed the ordinal word, and the collapse after it is what keeps a
+        // title from carrying two in a row (main, 2026-12-23, the defect hunter read TitleText.cs:38).
+        foreach (var isEpisode in new[] { true, false })
+        {
+            var tidy = TitleText.Tidy("مسلسل X الحلقة 3 الثالثة مترجم", isEpisode);
+            Assert.DoesNotContain("  ", tidy);
+            Assert.Equal("مسلسل X الحلقة 3 مترجم" + (isEpisode ? "ة" : ""), tidy);
+        }
+    }
 }
