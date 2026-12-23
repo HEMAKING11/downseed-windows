@@ -1199,14 +1199,14 @@ public sealed partial class ShellView
                         continue;
                     }
                     var name = AutomationProperties.GetName(card) ?? "";
-                    var clock = System.Diagnostics.Stopwatch.StartNew();
+                    var pressClock = System.Diagnostics.Stopwatch.StartNew();
                     var sent = Invoke(card);
                     var answered = await WaitFor(() => _openPicker is not null || _qualityDialog is not null
                         || _currentPage == "film", 300);
-                    clock.Stop();
+                    pressClock.Stop();
                     Note("cardpress: page=" + dest + " card=\"" + name + "\" invoke=" + (sent ? "sent" : "not sent")
                         + " answered=" + (answered ? "yes" : "no") + " in "
-                        + Math.Round(clock.Elapsed.TotalSeconds, 1) + " s now=" + _currentPage
+                        + Math.Round(pressClock.Elapsed.TotalSeconds, 1) + " s now=" + _currentPage
                         + " picker=" + (_openPicker is not null ? "up" : "none")
                         + " quality=" + (_qualityDialog is not null ? "up" : "none"));
                     // Back to the list this step started from, so the next page is measured from a clean screen.
