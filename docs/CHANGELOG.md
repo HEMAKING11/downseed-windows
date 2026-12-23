@@ -71,8 +71,12 @@ release. The entries below were written against `47a0a13` and this branch has mo
 - **Contrast, focus and RTL** were measured and fixed: the focus ring is the app's own red, drawn by the app because the
   system's stayed white through two overrides; the accent halo stops at the sidebar; the checked radio is no longer blue.
 
-### Fixed
+### Added
 
+- **The real kill and the resume after it (`--kill-after-bytes`).** The harness can now end its own process mid-download,
+  the way Task Manager does, and the `real-download` job runs the whole thing on the real site: kill at 40 MB, open the
+  same queue file in a second process, resume from the byte the killed one stopped at, and hash the finished file against
+  the plain client's copy.
 - **The episode list is one tab stop (a11y 3).** Thirty episodes were thirty tab stops, so a keyboard user pressed Tab
   thirty times to reach the press under the list. The list is now one stop with up, down, Home and End moving inside it
   (`ChipNav.KeyOfColumn`, tested in Core), and left and right are left alone so they carry the keyboard out.

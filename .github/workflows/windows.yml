@@ -1308,6 +1308,84 @@ jobs:
           }
           Done 'finished'
 
+      # Main's order, 2026-12-23, item 2: the resume after a real kill. Not a pause - a pause is the engine's own path -
+      # but the machine ending the process mid-download, the way Task Manager does: no unwinding, nothing flushed. The
+      # next process opens the same queue file and the same folder, and the row has to continue from the byte the
+      # killed one stopped at, and the file that lands has to hash the same as the plain client's copy.
+      - name: Kill the engine mid-download and resume from the same byte
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $rows = @()
+          function Row($what, $value) { $script:rows += "| kill-resume $what | $value |"; Write-Host ("kill-resume: {0} = {1}" -f $what, $value) }
+          function Done($why) {
+            @('| what | value |', '| --- | --- |') + $script:rows | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            Write-Host ("kill-resume: " + $why)
+            exit 0
+          }
+
+          $exe = (Get-ChildItem -Path 'src\Downseed.Harness\bin\Release' -Recurse -Filter 'downseed-engine.exe' -ErrorAction SilentlyContinue | Select-Object -First 1).FullName
+          if (-not $exe) { Done 'the harness was not built' }
+          $urlOut = Join-Path $env:RUNNER_TEMP 'picked-url.txt'
+          if (-not (Test-Path $urlOut)) { Done 'the download step picked no address' }
+          $direct = (Get-Content $urlOut -Raw).Trim()
+          if ($direct.Length -eq 0) { Done 'the picked address is empty' }
+
+          $dir = Join-Path $env:RUNNER_TEMP 'kill-resume'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $queue = Join-Path $dir 'queue.json'
+          $killAt = 40000000
+
+          $first = & $exe run --url $direct --out $dir --queue $queue --kill-after-bytes $killAt --timeout 900 --json 2>&1 | Out-String
+          $code1 = $LASTEXITCODE
+          $killLine = ($first -split "`n" | Where-Object { $_ -match 'KILL ' } | Select-Object -Last 1)
+          if (-not $killLine) { Write-Host $first; Done 'the engine was never killed: no KILL line' }
+          Row 'the kill' $killLine.Trim()
+          Row 'first process exit' $code1
+          $killedBytes = 0
+          if ($killLine -match 'KILL bytes=(\d+)') { $killedBytes = [long]$matches[1] }
+
+          # What survived the kill: the queue file the row was written into, and the bytes already on the disk.
+          $queueThere = Test-Path $queue
+          Row 'queue.json after the kill' $queueThere
+          $onDisk = 0
+          foreach ($f in (Get-ChildItem -Path $dir -Recurse -File | Where-Object { $_.Name -ne 'queue.json' })) { $onDisk += $f.Length }
+          Row 'bytes on disk after the kill' $onDisk
+          if (-not $queueThere) { Done 'the queue file did not survive the kill' }
+
+          # A second process, which is the app being opened again.
+          $listed = & $exe list --out $dir --queue $queue --json 2>&1 | Out-String
+          Write-Host $listed
+          $row = $null
+          foreach ($line in ($listed -split "`n")) {
+            $t = $line.Trim()
+            if (-not $t.StartsWith('{')) { continue }
+            try { $row = $t | ConvertFrom-Json } catch { }
+          }
+          if (-not $row) { Done 'the second process read no row back' }
+          Row 'row after the restart' ("id=" + $row.id + " state=" + $row.state + " bytes=" + $row.bytes)
+
+          $second = & $exe resume --url $row.id --out $dir --queue $queue --timeout 900 --json 2>&1 | Out-String
+          $code2 = $LASTEXITCODE
+          $resumeFrom = ($second -split "`n" | Where-Object { $_ -match 'resume-from (\d+)' } | Select-Object -Last 1)
+          if ($resumeFrom -match 'resume-from (\d+)') { Row 'resumed from' $matches[1] } else { Row 'resumed from' 'no resume-from line' }
+          Row 'second process exit' $code2
+          $exitLine = ($second -split "`n" | Where-Object { $_ -match 'EXIT ' } | Select-Object -Last 1)
+          if ($exitLine) { Row 'second run' $exitLine.Trim() }
+
+          $done = Get-ChildItem -Path $dir -Recurse -File | Where-Object { $_.Name -ne 'queue.json' -and $_.Extension -ne '.part' } | Sort-Object Length -Descending | Select-Object -First 1
+          if (-not $done) { Done 'the resumed run wrote no finished file' }
+          Row 'file after the resume' ("{0} bytes" -f $done.Length)
+          Row 'sha256 after the resume' (Get-FileHash -Algorithm SHA256 -Path $done.FullName).Hash
+          $curlCopy = Join-Path $env:RUNNER_TEMP 'curl-copy.bin'
+          if (Test-Path $curlCopy) {
+            $agree = 'no'
+            if ((Get-FileHash -Algorithm SHA256 -Path $curlCopy).Hash -eq (Get-FileHash -Algorithm SHA256 -Path $done.FullName).Hash) { $agree = 'yes' }
+            Row 'hash agrees with the plain client' $agree
+          } else { Row 'hash agrees with the plain client' 'no curl copy from the download step' }
+          Done 'finished'
+
   ui-walk-screens:
     # Main's instruction 2026-12-20, after the download path was proven from the window: the other screens on the real
     # site - a search from the field, a film page whose qualities and their sizes are listed before anything downloads,

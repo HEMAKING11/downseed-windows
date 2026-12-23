@@ -9,7 +9,7 @@ namespace Downseed.Harness;
 ///
 ///   downseed-engine run &lt;url&gt; [--page P] [--quality Q] [--title T] [--out FOLDER] [--queue FILE]
 ///                          [--connections N] [--expected N] [--json] [--timeout SECONDS] [--alloc]
-///                          [--pause-after-bytes N] [--cancel-after-bytes N]
+///                          [--pause-after-bytes N] [--cancel-after-bytes N] [--kill-after-bytes N]
 ///   downseed-engine list [--queue FILE]
 ///   downseed-engine resume &lt;id&gt; [--queue FILE] [--timeout SECONDS]
 ///   downseed-engine pause &lt;id&gt; [--queue FILE] [--system]
@@ -554,6 +554,10 @@ public static class Program
         // by the machine, so its answer to the press cannot be the answer a live press gets. This is the live one.
         long pauseAfter = long.TryParse(Get(options, "pause-after-bytes", "0"), out var pa) ? pa : 0;
         long cancelAfter = long.TryParse(Get(options, "cancel-after-bytes", "0"), out var ca) ? ca : 0;
+        // The real kill (main, 2026-12-23, item 2): the process dies mid-download the way Task Manager kills it - no
+        // unwinding, no flush of anything the engine still held - and the next run has to find the bytes on the disk
+        // and continue from them. A pause is not this: a pause is the engine's own path, and this is the machine's.
+        long killAfter = long.TryParse(Get(options, "kill-after-bytes", "0"), out var ka) ? ka : 0;
         int pressed = 0;
 
         manager.RowAdded += (_, row) => Print(row, json);
@@ -588,6 +592,15 @@ public static class Program
                         Console.WriteLine($"PRESS result cancel state={(settled is null ? "gone" : settled.State.ToString().ToLowerInvariant())} reasonCode={settled?.ReasonCode}");
                         Console.Out.Flush();
                     });
+                }
+                else if (killAfter > 0 && row.BytesDone >= killAfter)
+                {
+                    // The row's own number, the state it was in, and where the bytes were, said before the process
+                    // goes: the next run's first line is read against this one.
+                    Console.WriteLine($"KILL bytes={row.BytesDone} fromServer={row.BytesFromServer} total={row.TotalBytes} state={row.State.ToString().ToLowerInvariant()} id={row.Id}");
+                    Console.Out.Flush();
+                    System.Diagnostics.Process.GetCurrentProcess().Kill();
+                    // Nothing after this line runs in this process, and that is the point of it.
                 }
                 else
                 {
