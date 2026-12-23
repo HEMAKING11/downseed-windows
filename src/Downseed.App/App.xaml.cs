@@ -84,6 +84,12 @@ public partial class App : Application
     public static string SizeOverride { get; private set; } = "";
     public static string? FilmDir { get; private set; }
 
+    /// <summary>True when the Jump List's «افتح مجلد التحميل» was pressed.</summary>
+    public static bool OpenFolderTask { get; private set; }
+
+    /// <summary>True when the Jump List's «إيقاف الكل» was pressed.</summary>
+    public static bool StopAllTask { get; private set; }
+
     /// <summary>The folder the Explorer menu was pressed on, or null when the app was opened by itself.</summary>
     public static string? FolderArg { get; private set; }
     public static bool FastFlow { get; private set; }
@@ -199,6 +205,10 @@ public partial class App : Application
             // The Explorer menu's own argument (main, 2026-12-23, feature 2): the folder a person right-clicked is the
             // folder the next download goes into. Nothing else about the launch changes.
             if (commandLine[i] == "--folder" && i + 1 < commandLine.Length) FolderArg = commandLine[i + 1];
+            // The two Jump List tasks land here: one opens the download folder, the other stops everything that is
+            // running. Both are the app's own sentences, and neither does anything a person could not do by hand.
+            if (commandLine[i] == "--open-folder") OpenFolderTask = true;
+            if (commandLine[i] == "--stop-all") StopAllTask = true;
             if (commandLine[i] == "--film" && i + 1 < commandLine.Length) FilmDir = commandLine[i + 1];
             if (commandLine[i] == "--scroll-perf" && i + 1 < commandLine.Length)
             {

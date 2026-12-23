@@ -308,8 +308,15 @@ public sealed partial class ShellView : UserControl
     public void AttachTaskbar()
     {
         if (Host is null) return;
-        _taskbar.Attach(WinRT.Interop.WindowNative.GetWindowHandle(Host));
+        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(Host);
+        _taskbar.Attach(hwnd);
         Diag.Log("taskbar: attached to the window");
+        // The Jump List goes on the same button, written once at launch: the two presses are the app's own sentences
+        // («افتح مجلد التحميل» and «إيقاف الكل»), and the result is logged whether the shell took it or refused, because
+        // a Jump List that silently does not exist is a feature nobody can tell from one that works.
+        var exe = Environment.ProcessPath ?? "";
+        var tasks = JumpList.Tasks(_text["folder.open"], _text["bulk.pauseAll"]);
+        Diag.Log("jumplist: " + JumpList.Apply(hwnd, exe, tasks));
     }
 
     public FrameworkElement TitleBarHost => TitleBar;
@@ -7452,6 +7459,24 @@ public sealed partial class ShellView : UserControl
 
     /// <summary>Pause everything, from the tray: the same press the command row makes, without the window.</summary>
     public void PauseEverything() => BulkPauseAll_Click(this, new RoutedEventArgs());
+
+    /// <summary>
+    /// The Jump List's two presses, made once the window is up: the folder opens, and «إيقاف الكل» pauses what is
+    /// running. A launch that came from the Start Menu has neither flag set and does nothing here.
+    /// </summary>
+    public void RunJumpListTasks()
+    {
+        if (App.OpenFolderTask)
+        {
+            Diag.Log("jumplist: open folder");
+            OpenFolderPath(_settings.Folder);
+        }
+        if (App.StopAllTask)
+        {
+            Diag.Log("jumplist: stop all");
+            PauseEverything();
+        }
+    }
 
     /// <summary>Resume everything, from the tray: the same press the command row makes.</summary>
     public void ResumeEverything() => BulkResumeAll_Click(this, new RoutedEventArgs());

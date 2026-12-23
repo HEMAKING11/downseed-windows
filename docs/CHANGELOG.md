@@ -13,6 +13,12 @@ release. The entries below were written against `47a0a13` and this branch has mo
 
 ### Added
 
+- **The Jump List on the taskbar button (feature 3, second half).** The button now carries two tasks, in the app's own
+  words: «افتح مجلد التحميل» (`--open-folder`) and «إيقاف الكل» (`--stop-all`). Written once at launch through
+  `ICustomDestinationList`, because the app is unpackaged and the WinRT JumpList type needs an app identity; every call
+  is wrapped, and the log line says whether the shell took it - `jumplist: tasks=2` or `jumplist: failed … 0x…`, since a
+  Jump List nobody can see is the one feature that fails in silence. The taskbar progress bar was already built and
+  wired to the same totals the sidebar prints.
 - **«نزّل بـDownseed» in the Explorer menu (feature 2).** Right-clicking a folder - or the empty space inside one -
   offers the app, and the folder that was pressed becomes the download folder for that launch and is saved, so the next
   launch from the Start Menu still remembers it. Written under HKCU, never HKLM: the person's own menu, no elevation,

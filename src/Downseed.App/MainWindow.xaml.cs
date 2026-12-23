@@ -96,7 +96,17 @@ public sealed partial class MainWindow : Window
         // After the window exists, before anything is queued: the taskbar bar needs an hwnd and the first paint has
         // nothing to say yet.
         Shell.AttachTaskbar();
-        _ = Shell.StartAsync();
+        _ = StartThenTasksAsync();
+    }
+
+    /// <summary>
+    /// The window's own start, then the Jump List's press if the launch carried one: both on the UI thread, in that
+    /// order, so a «إيقاف الكل» finds the queue loaded and a folder press finds the settings read.
+    /// </summary>
+    private async System.Threading.Tasks.Task StartThenTasksAsync()
+    {
+        await Shell.StartAsync();
+        Shell.RunJumpListTasks();
     }
 
     /// <summary>
