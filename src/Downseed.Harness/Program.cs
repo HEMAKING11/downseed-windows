@@ -370,10 +370,25 @@ public static class Program
             var links = outcome.Result?.Links.Where(l => l.DirectUrl.Length > 0).ToList() ?? new();
             Console.WriteLine("fetch-one: card=" + card.Title + " kind=" + card.Kind + " ok=" + outcome.Ok + " links=" + links.Count);
             if (outcome.Message.Length > 0) Console.WriteLine("fetch-one: scan=" + outcome.Message);
-            var pick = links.Where(l => l.SizeBytes >= 1_000_000 && l.SizeBytes <= ceiling)
-                            .OrderBy(l => l.SizeBytes).FirstOrDefault();
+            // Highest or smallest (main, 2026-12-23): the person's default is the highest quality the page offers, and
+            // the run that proves a download end to end has to take the same one he would. The smallest is still what a
+            // smoke run wants, so both are asked for by name instead of one being assumed.
+            var wanted = Get(options, "pick", "smallest");
+            var eligible = links.Where(l => l.SizeBytes >= 1_000_000 && l.SizeBytes <= ceiling).ToList();
+            var pick = wanted == "highest"
+                ? eligible.OrderByDescending(l => l.SizeBytes).FirstOrDefault()
+                : eligible.OrderBy(l => l.SizeBytes).FirstOrDefault();
             if (pick is null) continue;
-            Console.WriteLine("fetch-one: picked quality=" + pick.Quality + " bytes=" + pick.SizeBytes);
+            Console.WriteLine("fetch-one: picked pick=" + wanted + " quality=" + pick.Quality + " bytes=" + pick.SizeBytes);
+            // The address goes to a file and never to the log: the job downloads the same file a second time, outside
+            // the engine, and compares the two hashes - the comparison is the point, and it does not need the address
+            // printed anywhere a person or an artifact can read it.
+            var urlOut = Get(options, "url-out", "");
+            if (urlOut.Length > 0)
+            {
+                try { File.WriteAllText(urlOut, pick.DirectUrl); Console.WriteLine("fetch-one: address written to url-out"); }
+                catch (Exception ex) { Console.WriteLine("fetch-one: url-out failed " + ex.GetType().Name); }
+            }
             // What the file host answers this machine, before the engine asks it: the same ranged read of the first
             // 1024 bytes with four header sets - this engine's, and the three the phone's own engine sends. The first
             // sixteen bytes in hex say whether a 206 carried a video or a page, and only the set that carries video is

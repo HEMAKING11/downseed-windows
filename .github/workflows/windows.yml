@@ -1216,7 +1216,8 @@ jobs:
           # on his phone every day. The same reader reads both, so the answer is which page this reader can read.
           # Page #1 is the mirror the Windows reader opens. Page #2 is the address the Android app reads on his phone
           # (arabseed.com/main), which is the one path known to work today. Same reader, same run, same headers.
-          $runOut = & $exe fetch-one --trace true --max-bytes 400000000 --out $out --timeout 1200 --json 2>&1 | Out-String
+          $urlOut = Join-Path $env:RUNNER_TEMP 'picked-url.txt'
+          $runOut = & $exe fetch-one --trace true --max-bytes 400000000 --out $out --timeout 1200 --json --pick highest --url-out $urlOut 2>&1 | Out-String
           $clock.Stop()
           $code = $LASTEXITCODE
           Write-Host $runOut
@@ -1228,6 +1229,37 @@ jobs:
             }
           }
           Row 'engine exit' $code
+
+          # The file the engine wrote, against the file the same address gives a plain client (main, 2026-12-23). The
+          # size the page claimed, the bytes on the disk, and two hashes: the engine's copy and a curl copy. A number
+          # that agrees with itself is not a measurement; two downloads that agree are.
+          $exitLine = ($runOut -split "`n" | Where-Object { $_ -match 'EXIT ' } | Select-Object -Last 1)
+          if ($exitLine -match 'EXIT (\S+) \S+ \S+ (.+)$') {
+            $state = $matches[1]
+            $path = $matches[2].Trim()
+            Row 'engine state' $state
+            if ($state -eq 'done' -and (Test-Path $path)) {
+              $disk = (Get-Item $path).Length
+              $engineHash = (Get-FileHash -Algorithm SHA256 -Path $path).Hash
+              $claimed = ($runOut -split "`n" | Where-Object { $_ -match 'picked .*bytes=(\d+)' } | Select-Object -Last 1)
+              if ($claimed -match 'bytes=(\d+)') { Row 'page claimed' $matches[1] }
+              Row 'bytes on disk' $disk
+              Row 'engine sha256' $engineHash
+              if (Test-Path $urlOut) {
+                $direct = (Get-Content $urlOut -Raw).Trim()
+                $second = Join-Path $env:RUNNER_TEMP 'curl-copy.bin'
+                & curl.exe -sS -L --max-time 1800 -A 'Mozilla/5.0' -o $second $direct
+                if (Test-Path $second) {
+                  $curlHash = (Get-FileHash -Algorithm SHA256 -Path $second).Hash
+                  Row 'curl bytes' (Get-Item $second).Length
+                  Row 'curl sha256' $curlHash
+                  $agree = 'no'
+                  if ($curlHash -eq $engineHash) { $agree = 'yes' }
+                  Row 'hashes agree' $agree
+                } else { Row 'curl copy' 'not written' }
+              }
+            } else { Row 'engine file' 'not a finished download' }
+          }
           Row 'wall clock' ("{0} s" -f [math]::Round($clock.Elapsed.TotalSeconds, 1))
 
           # The row the engine printed, as fields, so the numbers are the engine's own and not a reading of its prose.
