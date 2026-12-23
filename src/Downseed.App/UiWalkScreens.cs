@@ -1285,6 +1285,11 @@ public sealed partial class ShellView
                     + (SettingsUpdateOpen.Visibility == Visibility.Visible ? "\"" + (SettingsUpdateOpen.Content as string ?? "") + "\"" : "hidden"));
                 Note("site row: label=\"" + SettingsSiteLabel.Text + "\" press=\""
                     + (SettingsSitePress.Content as string ?? "") + "\" helper=\"" + SettingsSiteHelper.Text + "\"");
+                // The row is at the foot of Advanced, below the fold at this height: a frame of the top of the page is a
+                // frame of everything except the row it was taken for. It is brought into view first, the way a person
+                // scrolls to it.
+                try { SettingsUpdateHelper.StartBringIntoView(); } catch { /* a page that will not scroll still frames */ }
+                await Task.Delay(900);
                 await Frame("sw-21-update-row.png");
             }
             catch (Exception ex) { Note("update: threw " + ex.GetType().Name + " " + ex.Message); }
