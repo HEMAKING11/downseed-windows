@@ -73,6 +73,13 @@ release. The entries below were written against `47a0a13` and this branch has mo
 
 ### Fixed
 
+- **Item 13, the park.** The walk pressed a card, left for Settings, and came back to no row: a card only opens the film
+  page, so nothing was ever started. The step now presses the page's own download press once the page has answered, leaves
+  before the row resolves, and reads the row back off the list and out of `queue.json` on the way back.
+- **Settings copy.** Two lines were rewritten for the same reason and the block they live in was read against the same rule:
+  the notifications line said what the app was not doing instead of why («ويندوز في وضع عدم الإزعاج، فالإشعارات متوقفة
+  الآن.»), and the update line named the repository, which is a developer's word and not a screen's («لا يوجد إصدار منشور
+  حتى الآن.»). The helper lines around them were moved to the same register.
 - A reason template read through the plain indexer printed its placeholder («{countdown}») on the screen, and in a window
   that followed the person to Settings. It is built through `Text.Reason` with its value, said in place above the list, and a
   gate now fails the build on any reason template read through the indexer.

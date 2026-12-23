@@ -1201,29 +1201,45 @@ public sealed partial class ShellView
                     + " card#" + (parkIndex + 1) + "=\"" + (parkCard is null ? "none" : AutomationProperties.GetName(parkCard)) + "\"");
                 if (parkCard is not null)
                 {
+                    var queuePath = (_engine as Downseed.Engine.DownloadManager)?.QueueFile ?? "";
+                    var diskBefore = await QueueOrderAsync(queuePath);
                     var pressed = Invoke(parkCard);
-                    // What the press did in the first moment, before the screen changes: a picker that is already up
-                    // here was never the park's to prevent, and a note that only looks afterwards cannot tell that from
-                    // a picker the app opened over a screen the person had left.
-                    await Task.Delay(700);
-                    Note("park: press=" + (pressed ? "invoke sent" : "not sent") + " at once page=" + _currentPage
-                        + " picker=" + (_qualityDialog is null && _openPicker is null ? "none" : "open")
-                        + " waiting=" + (_pendingVm is null ? "no" : "yes"));
-                    // Off the list at once. A person who presses a card and then opens settings is the case; the app
-                    // reads the page while he is away, and what it does with the row is what this step is for.
+                    // A card alone only opens the film page. The run of 9aa49f0 pressed the card, left, and came back to
+                    // "row=none": there was never a row, so the step measured nothing. Item 13 is the press that starts a
+                    // download - the page's own press - and the person leaving before the page has answered.
+                    var pageUp = await WaitFor(() => _currentPage == "film", 90);
+                    // The page carries its press before the site has answered, and a press there carries nothing: the
+                    // film step learned that on 51158759681. So the press that starts the row is taken once the scan has
+                    // landed, and the person leaves right after it - that is the park.
+                    var answered = pageUp && await WaitFor(() => _filmScan is not null, 150);
+                    var downloadName = _text["quality.download"];
+                    var pagePress = answered
+                        ? WalkTree(FilmPage).OfType<Button>().FirstOrDefault(b => AutomationProperties.GetName(b) == downloadName)
+                        : null;
+                    var started = pagePress is not null && Invoke(pagePress);
+                    Note("park: card press=" + (pressed ? "invoke sent" : "not sent") + " page=\"" + _currentPage
+                        + "\" up=" + (pageUp ? "yes" : "no") + " answered=" + (answered ? "yes" : "no") + " row press=\"" + downloadName + "\" found="
+                        + (pagePress is not null ? "yes" : "no") + " sent=" + (started ? "yes" : "no")
+                        + " on disk before=" + diskBefore.Count);
+                    // Away at once, before the row has resolved: the row this press starts is the one that has to
+                    // survive the trip, and waiting here for it would test nothing.
                     ShowPage("settings");
-                    var known = (DownloadRowVm r) => r.Row.SizeKnown || r.Row.ExpectedSize > 0;
-                    var learned = await WaitFor(() => _rows.Any(r => !beforePark.Contains(r.Row.Id) && known(r)), 150);
+                    var learned = await WaitFor(() => _rows.Any(r => !beforePark.Contains(r.Row.Id)), 240);
                     var away = _rows.FirstOrDefault(r => !beforePark.Contains(r.Row.Id));
+                    var diskAway = await QueueOrderAsync(queuePath);
                     Note("park: while away learned=" + (learned ? "yes" : "no") + " row=\"" + (away?.Row.Title ?? "none")
-                        + "\" size=\"" + (away?.SizeText ?? "") + "\" picker="
+                        + "\" size=\"" + (away?.SizeText ?? "") + "\" state=" + (away?.Row.State.ToString() ?? "-")
+                        + " on disk=" + diskAway.Count + " picker="
                         + (_qualityDialog is null && _openPicker is null ? "none" : "open") + " page=" + _currentPage);
                     ShowPage("downloads");
                     await Task.Delay(1500);
                     var parked = _rows.FirstOrDefault(r => !beforePark.Contains(r.Row.Id));
+                    var diskBack = await QueueOrderAsync(queuePath);
+                    var onDisk = parked is not null && diskBack.Contains(parked.Row.Id);
                     Note("park: back rows=" + _rows.Count + " row=\"" + (parked?.Row.Title ?? "gone") + "\" quality=\""
                         + (parked?.Quality ?? "") + "\" size=\"" + (parked?.SizeText ?? "") + "\" state="
-                        + (parked?.Row.State.ToString() ?? "-") + " waiting=" + (_pendingVm is not null ? "yes" : "no")
+                        + (parked?.Row.State.ToString() ?? "-") + " on disk=" + (onDisk ? "yes" : "no")
+                        + " kept=" + (parked is not null && onDisk ? "yes" : "no")
                         + " picker=" + (_qualityDialog is null && _openPicker is null ? "none" : "open")
                         + " fieldButton=\"" + AutomationProperties.GetName(ScanButton) + "\"");
                     await Frame("sw-16-park.png");
