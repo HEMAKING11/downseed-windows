@@ -42,6 +42,15 @@ if (-not (Test-Path $shortcut)) { throw "no Start Menu shortcut at $shortcut" }
 if (-not (Test-Path $uninstallKey)) { throw "no uninstall entry at $uninstallKey" }
 $entry = Get-ItemProperty $uninstallKey
 Write-Host ("uninstall entry: '{0}' {1} -> {2}" -f $entry.DisplayName, $entry.DisplayVersion, $entry.UninstallString)
+# The number a person reads in Settings > Apps is the number the app says it is. It comes from the csproj through the
+# installer, and a release whose entry says one version while the app reports another is the kind of thing nobody
+# notices until two installs sit side by side.
+if (-not $env:APPVERSION) { throw 'APPVERSION is not set, so the installed version cannot be compared with the built one' }
+if ($entry.DisplayVersion -ne $env:APPVERSION) {
+  throw ("the uninstall entry says {0} and the build is {1}" -f $entry.DisplayVersion, $env:APPVERSION)
+}
+Write-Host ("version: the installed entry and the build agree on {0}" -f $entry.DisplayVersion)
+$report.Add("| version | ``$($entry.DisplayVersion)`` (matches the build) |")
 
 # The icon is a file the install puts beside the app, so the shortcut can be checked rather than assumed.
 $icoPath = Join-Path $appDir 'downseed.ico'
