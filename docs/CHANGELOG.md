@@ -41,6 +41,8 @@ release. The entries below were written against `47a0a13` and this branch has mo
   page. Nothing is downloaded and nothing runs from inside the app: a build with no code signature has no business
   replacing itself (main, 2026-12-23). The repository has no release yet, so the honest answer today is «مفيش إصدار
   منشور على الريبو لحد دلوقتي».
+- **The site, one press away.** The app card in Settings carries the site's own address behind a press that opens it in
+  the person's browser, for the page the reader refused or the title the search did not find (main, 2026-12-23, item 9).
 - **The installer.** `DownseedSetup-<version>.exe`, per user, no elevation, verified by installing, starting, closing and
   uninstalling it in CI. See `docs/INSTALLER.md`.
 - **The harness and its servers.** Screenshot modes for every screen, and film modes that drive the app end to end (paste,

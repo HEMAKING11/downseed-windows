@@ -1233,6 +1233,8 @@ public sealed partial class ShellView
                     + "\" check=\"" + (SettingsUpdateCheck.Content as string ?? "") + "\" badge="
                     + (UpdateBadge.Visibility == Visibility.Visible ? "yes" : "no") + " page press="
                     + (SettingsUpdateOpen.Visibility == Visibility.Visible ? "\"" + (SettingsUpdateOpen.Content as string ?? "") + "\"" : "hidden"));
+                Note("site row: label=\"" + SettingsSiteLabel.Text + "\" press=\""
+                    + (SettingsSitePress.Content as string ?? "") + "\" helper=\"" + SettingsSiteHelper.Text + "\"");
                 await Frame("sw-21-update-row.png");
             }
             catch (Exception ex) { Note("update: threw " + ex.GetType().Name + " " + ex.Message); }

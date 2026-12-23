@@ -1303,6 +1303,20 @@ public sealed partial class ShellView : UserControl
         }
     }
 
+    /// <summary>
+    /// The site in the person's own browser (main, 2026-12-23, item 9). The address is the reader's own site constant:
+    /// a second copy of it here would be an address that goes stale on the day the site moves and nothing says so.
+    /// </summary>
+    private void SettingsSitePress_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Downseed.Site.SearchClient.DefaultSite) { UseShellExecute = true });
+            Diag.Log("site: opened in the browser");
+        }
+        catch (Exception ex) { Diag.Log("site: could not open " + ex.GetType().Name); }
+    }
+
     private void SettingsUpdateCheck_Click(object sender, RoutedEventArgs e) => _ = CheckForUpdateAsync(again: true);
 
     private void SettingsUpdateOpen_Click(object sender, RoutedEventArgs e)
@@ -1838,6 +1852,10 @@ public sealed partial class ShellView : UserControl
         LanguageButton.Content = other;
         AutomationProperties.SetName(LanguageButton, other);
         UpdateFolderLine();
+        SettingsSiteLabel.Text = _text["settings.site"];
+        SettingsSiteHelper.Text = _text["settings.site.helper"];
+        SettingsSitePress.Content = _text["settings.site.open"];
+        AutomationProperties.SetName(SettingsSitePress, _text["settings.site.open"]);
         AboutLine.Text = VersionLine();
         // The same line into the log, so a job can compare it with the commit it checked out instead of trusting
         // a picture of the settings page.

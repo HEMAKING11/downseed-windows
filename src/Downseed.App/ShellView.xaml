@@ -1096,6 +1096,23 @@
 
                     <Border Height="1" Background="{StaticResource Line}" />
 
+                    <!-- The site itself, one press away (main, 2026-12-23, item 9): the app reads it for the person, and
+                         sometimes the person wants to look at it themselves - a page the reader refused, a title the
+                         search did not find. The address is the app's own site constant, not a second copy of it. -->
+                    <Grid MinHeight="52" ColumnSpacing="24" Padding="0,4,0,4">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                      </Grid.ColumnDefinitions>
+                      <StackPanel VerticalAlignment="Center">
+                        <TextBlock x:Name="SettingsSiteLabel" FontSize="{StaticResource Downseed.Size.Label}" LineHeight="{StaticResource Downseed.Size.Label.Line}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
+                        <TextBlock x:Name="SettingsSiteHelper" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" />
+                      </StackPanel>
+                      <Button x:Name="SettingsSitePress" Style="{StaticResource QuietButton}" Click="SettingsSitePress_Click" Grid.Column="1" VerticalAlignment="Center" />
+                    </Grid>
+
+                    <Border Height="1" Background="{StaticResource Line}" />
+
                     <Grid MinHeight="52" ColumnSpacing="24" Padding="0,4,0,4">
                       <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
