@@ -974,7 +974,9 @@ public sealed class BrowseScreenView : UserControl
             var url = _urlOf.TryGetValue(picture, out var seen) ? seen : "";
             lines.Add("card#" + (i + 1) + " url=\"" + url + "\" loaded=" + (picture.Source is not null ? "yes" : "no")
                 + " width=" + picture.ActualWidth.ToString("0") + " height=" + picture.ActualHeight.ToString("0")
-                + " plate=" + (_cards[i].Poster.Child is Image ? "no" : "yes"));
+                // The plate is the card's own placeholder, and it stays under the picture: what says the card is
+                // showing a placeholder is that no picture arrived, not which element is where.
+                + " plate=" + (picture.Source is null ? "yes" : "no"));
         }
         return lines;
     }

@@ -367,6 +367,16 @@ public sealed partial class ShellView
             // that is what the home frame was. The step waits for the first picture, prints the fill line and one line
             // per card, and only then takes the frame - so the frame and the log say the same thing.
             var picturesUp = await WaitFor(() => view.PosterLines(1).Any(l => l.Contains("loaded=yes")), 30);
+            // Six of eighty-four cards had their picture at the first frame: the rest are asked for as the list builds
+            // them. Waiting for the count to stop moving is what a person does by looking at the page for a second.
+            var settled = 6;
+            for (var i = 0; i < 12; i++)
+            {
+                await Task.Delay(700);
+                var now = view.PosterLines(84).Count(l => l.Contains("loaded=yes"));
+                if (now == settled) break;
+                settled = now;
+            }
             Note("poster: first picture=" + (picturesUp ? "yes" : "no") + " fill=" + view.PosterFillLine());
             foreach (var line in view.PosterLines(3)) Note("poster: " + line);
             await Frame("sw-01-home.png");
@@ -1224,7 +1234,9 @@ public sealed partial class ShellView
                     // been read (run 8b63be3: "page=browse picker=open" while this step looked, "picker=open" only
                     // later). Both are waited for here, and whichever arrived carries the press that starts a row.
                     var filmUp = await WaitFor(() => _currentPage == "film", 20);
-                    var pickerUp = filmUp ? false : await WaitFor(() => _openPicker is not null, 75);
+                    // The series page is read before its picker can exist, and on this runner that read has taken longer
+                    // than a minute and a half (run 949aa96: picker=no at 75 s, "picker=open" a moment later).
+                    var pickerUp = filmUp ? false : await WaitFor(() => _openPicker is not null, 240);
                     var downloadName = _text["quality.download"];
                     var started = false;
                     if (filmUp)
