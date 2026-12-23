@@ -1,0 +1,91 @@
+using Downseed.Engine;
+using Xunit;
+
+namespace Downseed.Engine.Tests;
+
+/// <summary>
+/// Item 14, main's words 2026-12-23: «مفيش تحميل يضيع». A press the app has not read yet is a row from the moment it is
+/// made, and it is on the disk before the first byte: a person who pastes a link, sees the row, and closes the app gets
+/// the row back instead of an empty queue.
+/// </summary>
+public class PendingRowTests
+{
+    private static string NewFolder()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "downseed-pending-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(path);
+        return path;
+    }
+
+    [Fact]
+    public async Task A_pending_row_is_in_queue_json_before_any_byte_and_comes_back_after_a_restart()
+    {
+        var folder = NewFolder();
+        var queue = Path.Combine(folder, "queue.json");
+        string id;
+        await using (var first = new DownloadManager(new EngineSettings { Folder = folder, QueueFile = queue }, queue))
+        {
+            await first.StartAsync();
+            var row = await first.AddPendingAsync(new DownloadRequest
+            {
+                PageUrl = "https://example.test/فيلم/تجريبي/",
+                Title = "فيلم تجريبي 2026 مترجم",
+                Quality = "1080p",
+                Folder = folder,
+            });
+            id = row.Id;
+            Assert.Equal(DownloadState.Queued, row.State);
+            // On the disk already, with no byte fetched: the record names the row and its page.
+            var written = File.ReadAllText(queue);
+            Assert.Contains(id, written);
+            Assert.Contains("1080p", written);
+            // The file is written with the non-ASCII escaped, so the title is read back through the store rather than
+            // searched for in the raw text.
+            var record = new QueueStore(queue).Load().Records.FirstOrDefault(j => j.Id == id);
+            Assert.NotNull(record);
+            Assert.Equal("فيلم تجريبي 2026 مترجم", record!.Title);
+            await first.ShutdownAsync();
+        }
+
+        await using (var second = new DownloadManager(new EngineSettings { Folder = folder, QueueFile = queue }, queue))
+        {
+            await second.StartAsync();
+            var back = second.Rows.FirstOrDefault(r => r.Id == id);
+            Assert.NotNull(back);
+            Assert.Equal("فيلم تجريبي 2026 مترجم", back!.Title);
+            Assert.Equal("1080p", back.Quality);
+            // A restart never resumes a download the person did not press: the row is here, and it waits.
+            Assert.Equal(DownloadState.Paused, back.State);
+            await second.ShutdownAsync();
+        }
+    }
+
+    [Fact]
+    public async Task Promoting_a_pending_row_keeps_its_id_and_gives_it_the_link_the_read_found()
+    {
+        var folder = NewFolder();
+        var queue = Path.Combine(folder, "queue.json");
+        await using var manager = new DownloadManager(new EngineSettings { Folder = folder, QueueFile = queue }, queue);
+        await manager.StartAsync();
+        var row = await manager.AddPendingAsync(new DownloadRequest
+        {
+            PageUrl = "https://example.test/فيلم/تجريبي/",
+            Title = "فيلم تجريبي 2026 مترجم",
+            Quality = "1080p",
+            Folder = folder,
+        });
+        var promoted = await manager.PromoteAsync(row.Id, new DownloadRequest
+        {
+            Url = "https://example.test/media/1080.mp4",
+            Title = "فيلم تجريبي 2026 مترجم",
+            Quality = "1080p",
+            ExpectedSize = 3_000_000,
+            Folder = folder,
+        });
+        Assert.NotNull(promoted);
+        Assert.Equal(row.Id, promoted!.Id);
+        Assert.Equal(3_000_000, promoted.ExpectedSize);
+        Assert.Equal("فيلم تجريبي 2026 مترجم", promoted.Title);
+        await manager.ShutdownAsync();
+    }
+}

@@ -868,6 +868,22 @@ public sealed class DownloadManager : IDownloadEngine
             var existing = _jobs.FirstOrDefault(j => j.IsLive && DedupKeyOf(j) == key);
             if (existing is not null)
             {
+                // The row the app made at the press, before its read landed (item 14): this request is that read. It
+                // takes the link, the quality and the size, keeps its id and its place, and starts.
+                if (existing.State == DownloadState.Queued && string.IsNullOrEmpty(existing.Url)
+                    && !string.IsNullOrWhiteSpace(request.Url))
+                {
+                    existing.Url = request.Url;
+                    existing.OrigUrl = request.Url;
+                    if (!string.IsNullOrWhiteSpace(request.Title)) { existing.Title = request.Title; existing.Name = FileNames.Sanitize(request.Title); }
+                    if (!string.IsNullOrWhiteSpace(request.Quality)) existing.Quality = request.Quality;
+                    if (!string.IsNullOrWhiteSpace(request.Referer)) existing.Referer = request.Referer;
+                    if (!string.IsNullOrWhiteSpace(request.PosterUrl)) existing.PosterUrl = request.PosterUrl;
+                    if (request.ExpectedSize > 0) { existing.ExpectedSize = request.ExpectedSize; existing.SizeKnown = true; }
+                    SaveNow();
+                    Restart(existing.Id, clearFailure: true);
+                    return Task.FromResult(existing.Snapshot(Now()));
+                }
                 // The same download asked for again continues from the bytes already on the disk instead of
                 // starting a second copy. A row the person paused stays paused: only their press brings it
                 // back. A row the app was killed in the middle of continues, because the request in hand is
@@ -969,6 +985,62 @@ public sealed class DownloadManager : IDownloadEngine
             RowAdded?.Invoke(this, row);
             return Task.FromResult(row);
         }
+    }
+
+    /// <summary>
+    /// A press the app has not read yet, on the disk from the moment it is made (main, 2026-12-23, item 14). The row
+    /// carries the title, the quality and the page; it has no link and no bytes yet. It is written to queue.json here
+    /// rather than at the first byte, so a person who closes the app before the read lands gets the row back instead of
+    /// losing the download he asked for.
+    /// </summary>
+    public Task<DownloadRow> AddPendingAsync(DownloadRequest request, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(request.PageUrl) && string.IsNullOrWhiteSpace(request.Url))
+            throw new ArgumentException("a pending row needs a page or a file address", nameof(request));
+        DownloadRow row;
+        lock (_lock)
+        {
+            var key = DedupKey(request);
+            var existing = _jobs.FirstOrDefault(j => j.IsLive && DedupKeyOf(j) == key);
+            if (existing is not null) return Task.FromResult(existing.Snapshot(Now()));
+            var folder = string.IsNullOrWhiteSpace(request.Folder)
+                ? (_defaultFolder.Length > 0 ? _defaultFolder : _settings.Folder)
+                : request.Folder;
+            if (string.IsNullOrWhiteSpace(folder)) folder = DefaultFolder();
+            if (!string.IsNullOrWhiteSpace(request.GroupKey))
+                folder = System.IO.Path.Combine(folder, FileNames.Sanitize(request.GroupKey, "Series"));
+            var job = new Job(request, folder) { State = DownloadState.Queued, Mode = JobMode.Pending };
+            job.PartPath = "";
+            _jobs.Add(job);
+            SaveNow();
+            row = job.Snapshot(Now());
+        }
+        try { RowAdded?.Invoke(this, row); } catch { /* a subscriber's failure is not the engine's */ }
+        return Task.FromResult(row);
+    }
+
+    /// <summary>
+    /// The read that landed: the same row takes the link, the quality and the size the page announced, and starts. The
+    /// row keeps its id and its place, so the person sees one row from the press to the download.
+    /// </summary>
+    public async Task<DownloadRow?> PromoteAsync(string id, DownloadRequest request)
+    {
+        Job? job;
+        lock (_lock)
+        {
+            job = _jobs.FirstOrDefault(j => j.Id == id);
+            if (job is null) return null;
+            if (!string.IsNullOrWhiteSpace(request.Url)) { job.Url = request.Url; job.OrigUrl = request.Url; }
+            if (!string.IsNullOrWhiteSpace(request.Title)) { job.Title = request.Title; job.Name = FileNames.Sanitize(request.Title); }
+            if (!string.IsNullOrWhiteSpace(request.Quality)) job.Quality = request.Quality;
+            if (!string.IsNullOrWhiteSpace(request.Referer)) job.Referer = request.Referer;
+            if (!string.IsNullOrWhiteSpace(request.PosterUrl)) job.PosterUrl = request.PosterUrl;
+            if (request.ExpectedSize > 0) { job.ExpectedSize = request.ExpectedSize; job.SizeKnown = true; }
+            job.State = DownloadState.Queued;
+            SaveNow();
+        }
+        await Restart(id, clearFailure: true);
+        lock (_lock) return _jobs.FirstOrDefault(j => j.Id == id)?.Snapshot(Now());
     }
 
     /// <summary>The engine's own queue file: %LOCALAPPDATA%\Downseed\queue.json on Windows.</summary>

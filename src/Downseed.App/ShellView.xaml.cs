@@ -3346,7 +3346,7 @@ public sealed partial class ShellView : UserControl
         _scanSeconds = 0;
         StartScanTicker();
         PaintScanLine();
-        var pending = BeginResolving(TitleForPress(url));
+        var pending = BeginResolving(TitleForPress(url), url);
         _scanCts = new CancellationTokenSource();
         // Main's decision 2026-12-20: a press answers within a fixed time, always. On the runner a film page's scan took
         // 171.3 s and the button still read «بيفحص الرابط…», which is the endless spinner this cap removes.
@@ -3586,7 +3586,7 @@ public sealed partial class ShellView : UserControl
     /// The row the press makes, before any engine job exists. It goes to the top of the list because that is where the
     /// person is looking, and it carries the clock: the app is working and there is nothing else to show for it.
     /// </summary>
-    private DownloadRowVm BeginResolving(string title)
+    private DownloadRowVm BeginResolving(string title, string pageUrl = "")
     {
         // A press made from a card knows its film and its quality before the page is read; a press made from the field
         // knows only what was typed. Both draw what they know.
@@ -3611,6 +3611,23 @@ public sealed partial class ShellView : UserControl
         QueuePaint();
         StartClock(vm);
         Diag.Log("press: a row is on screen while the link is found");
+        // And on the disk, not only on the screen (main, 2026-12-23, item 14): the row is written to queue.json the
+        // moment it is made, so a person who closes the app before the read lands gets it back instead of losing the
+        // download. The read that lands fills the same row's link, so the person sees one row from press to download.
+        if (pageUrl.Length > 0)
+        {
+            _ = _engine.AddPendingAsync(new DownloadRequest
+            {
+                PageUrl = pageUrl,
+                Title = title,
+                Quality = _pressQuality,
+                Folder = _settings.Folder,
+            }).ContinueWith(t =>
+            {
+                if (t.IsFaulted) Diag.Log("press: the pending row could not be written " + t.Exception?.GetBaseException().GetType().Name);
+                else Diag.Log("press: pending row on disk id=" + t.Result.Id);
+            }, TaskScheduler.Default);
+        }
         return vm;
     }
 
