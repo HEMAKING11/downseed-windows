@@ -5484,6 +5484,8 @@ public sealed partial class ShellView : UserControl
                 };
             }
 
+            Diag.Log("series: rows=" + rows.Count + " tabStops=" + stops.Count(b => b.IsTabStop)
+                + " enabled=" + stops.Count);
             // The boxes' bounds are the season's own numbers: a range offered past the end of the list is a press that
             // silently does nothing, and the boxes are re-bounded on every fill because the season changes under them.
             var numbers = rows.Where(r => r.Box.IsEnabled).Select(r => r.Episode.Number).ToList();
@@ -5584,8 +5586,11 @@ public sealed partial class ShellView : UserControl
         rangeRow.Children.Add(rangePress);
         content.Children.Add(rangeRow);
         content.Children.Add(rangeNote);
-        content.Children.Add(new ScrollViewer { Content = panel, MaxHeight = 320, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+        // The count and the select press come before the list, not after it (main, 2026-12-23, the accessibility critic):
+        // a footer under thirty rows is a control a keyboard user reaches after the list however few stops the list
+        // has, and a person scrolling a season has to go past all of it to see how many they ticked.
         content.Children.Add(footerRow);
+        content.Children.Add(new ScrollViewer { Content = panel, MaxHeight = 320, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
 
         dialog = new ContentDialog
         {
@@ -6379,13 +6384,30 @@ public sealed partial class ShellView : UserControl
             if (index >= 0)
             {
                 RowsList.ScrollIntoView(row);
-                await Task.Delay(60);
-                if (RowsList.ContainerFromItem(row) is Control container)
+                // The container is made by the list, not by this call, and a fixed delay is a number that breaks on a
+                // slower machine (main, 2026-12-23). If it is already there the focus goes now; if it is not, the focus
+                // waits for the list's own ContainerContentChanging for this row - the event that says it exists.
+                RowsList.UpdateLayout();
+                if (RowsList.ContainerFromItem(row) is Control ready)
                 {
-                    container.Focus(FocusState.Programmatic);
+                    ready.Focus(FocusState.Programmatic);
                     Diag.Log("rows: move id=" + row.Id + " focus=on the moved row index=" + index);
                 }
-                else Diag.Log("rows: move id=" + row.Id + " focus=no container yet");
+                else
+                {
+                    void OnPrepared(ListViewBase sender, ContainerContentChangingEventArgs args)
+                    {
+                        if (!ReferenceEquals(args.Item, row)) return;
+                        sender.ContainerContentChanging -= OnPrepared;
+                        if (args.ItemContainer is Control made)
+                        {
+                            made.Focus(FocusState.Programmatic);
+                            Diag.Log("rows: move id=" + row.Id + " focus=on the moved row when its container was prepared index=" + index);
+                        }
+                    }
+                    RowsList.ContainerContentChanging += OnPrepared;
+                    Diag.Log("rows: move id=" + row.Id + " focus=waiting for the container to be prepared");
+                }
             }
         }
         return changed;
