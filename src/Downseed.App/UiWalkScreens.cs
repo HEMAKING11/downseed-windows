@@ -664,7 +664,7 @@ public sealed partial class ShellView
                         {
                             ShowRowMenu(menuRow, menuAnchor);
                             await Task.Delay(700);
-                            var pressed = PressInPopup(_text["row.moveUp"]);
+                            var pressed = PressMenuInPopup(_text["row.moveUp"]);
                             Note("drag: menu press \"" + _text["row.moveUp"] + "\" found=\"" + pressed + "\"");
                             await Task.Delay(1500);
                         }
@@ -1085,6 +1085,34 @@ public sealed partial class ShellView
     /// needs this because a dialog is modal for a person and not for an automation Invoke: the window behind it still
     /// answers a press, so a search that starts at the window finds the wrong button (screens8).
     /// </summary>
+    /// <summary>
+    /// A menu item inside an open flyout, pressed through its automation peer. <see cref="PressInPopup"/> only knows
+    /// buttons, and a row's menu is made of MenuFlyoutItems, so the one press the walk needed for the queue's order was
+    /// a press nothing could find (run 51220490146: menu press "نقل لأعلى" found="").
+    /// </summary>
+    private string PressMenuInPopup(string prefix)
+    {
+        var xamlRoot = Root.XamlRoot;
+        if (xamlRoot is null) return "";
+        foreach (var popup in VisualTreeHelper.GetOpenPopupsForXamlRoot(xamlRoot))
+        {
+            if (popup.Child is not DependencyObject child) continue;
+            foreach (var node in Walk(child))
+            {
+                if (node is not MenuFlyoutItem item || !item.IsEnabled) continue;
+                var label = item.Text ?? "";
+                if (!label.StartsWith(prefix, StringComparison.Ordinal)) continue;
+                var peer = FrameworkElementAutomationPeer.CreatePeerForElement(item);
+                if (peer?.GetPattern(PatternInterface.Invoke) is IInvokeProvider invoke)
+                {
+                    invoke.Invoke();
+                    return label;
+                }
+            }
+        }
+        return "";
+    }
+
     private string PressInPopup(string prefix)
     {
         var xamlRoot = Root.XamlRoot;
