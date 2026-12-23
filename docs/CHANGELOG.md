@@ -13,6 +13,10 @@ release. The entries below were written against `47a0a13` and this branch has mo
 
 ### Added
 
+- **The clipboard rule, before the watcher that uses it (feature 1, first step).** `ClipboardWatch.Decide` is the one
+  place that says what the clipboard may start by itself: a page from the site the app reads, or a file address from
+  anywhere, and nothing else. It refuses a paragraph, a list, a page from a site the app cannot read (the door's own
+  rule), the same link twice, and a link the queue already holds. Seven tests, no window and no clipboard needed.
 - **Home and browse.** The site's own rows on the home screen (hero, the editor's pick, most watched, recently added), the
   films and series listings, categories, and the three feed tabs. Cards are one component (`Look.Card`) on every screen.
 - **Search.** A search screen with the four ruled states (before typing, searching, no results, failed), recent searches as
