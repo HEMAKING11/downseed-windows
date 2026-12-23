@@ -73,6 +73,11 @@ release. The entries below were written against `47a0a13` and this branch has mo
 
 ### Fixed
 
+- **A card's title, in one form.** The site writes the episode twice and the subtitle's adjective as it pleases, so
+  «مسلسل Bad Monkey الموسم الثاني الحلقة 4 الرابعة مترجمة» sat on one card and a masculine «مترجم» on the next. A
+  display pass (`TitleText.Tidy`, eight tests) drops the word for the number the title already carries, writes the
+  adjective once, and agrees it with what it describes: an episode is «مترجمة», a film is «مترجم». A title it does not
+  recognise is left exactly as the page wrote it.
 - **Item 13, the park.** The walk pressed a card, left for Settings, and came back to no row: a card only opens the film
   page, so nothing was ever started. The step now presses the page's own download press once the page has answered, leaves
   before the row resolves, and reads the row back off the list and out of `queue.json` on the way back.

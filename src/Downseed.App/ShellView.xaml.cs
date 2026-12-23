@@ -3591,6 +3591,8 @@ public sealed partial class ShellView : UserControl
         // A press made from a card knows its film and its quality before the page is read; a press made from the field
         // knows only what was typed. Both draw what they know.
         if (_pressTitle.Length > 0) title = _pressTitle;
+        // One form on the row as on the card: the same series must not be named two ways in one list (main, 2026-12-23).
+        title = Downseed.Core.TitleText.Tidy(title);
         var vm = new DownloadRowVm(new DownloadRow
         {
             Id = "pending-" + (++_pendingSeq).ToString(System.Globalization.CultureInfo.InvariantCulture),
@@ -4202,7 +4204,9 @@ public sealed partial class ShellView : UserControl
                 PageUrl = scanned?.PageUrl ?? episodeUrl,
                 // Two episodes of one show can carry the same title, and one folder then holds one name: the
                 // episode marker is what tells the files apart.
-                Title = label.Length > 0 ? (scanned?.Title ?? series.Title) + " " + label : (scanned?.Title ?? series.Title),
+                Title = Downseed.Core.TitleText.Tidy(label.Length > 0
+                    ? (scanned?.Title ?? series.Title) + " " + label
+                    : (scanned?.Title ?? series.Title)),
                 Quality = link.Quality,
                 Referer = link.Referer,
                 ExpectedSize = link.SizeBytes,

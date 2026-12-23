@@ -29,8 +29,8 @@ public sealed record SearchHitRow(string Title, string Url, string Poster, strin
     string Quality, bool IsEpisode, int Year = 0)
 {
     public static SearchHitRow Of(SearchHit hit) =>
-        new(hit.Title, hit.Url, hit.Poster, hit.Kind.ToString().ToLowerInvariant(), hit.Category, hit.Genre, hit.Quality,
-            hit.IsEpisode, hit.Year);
+        new(TitleText.Tidy(hit.Title), hit.Url, hit.Poster, hit.Kind.ToString().ToLowerInvariant(), hit.Category,
+            hit.Genre, hit.Quality, hit.IsEpisode, hit.Year);
 
     /// <summary>True when the card prints a year of its own. A card that prints none is never filtered out.</summary>
     public bool HasYear => Year > 0;
