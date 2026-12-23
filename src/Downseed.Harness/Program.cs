@@ -49,6 +49,10 @@ public static class Program
             // a second process is a copy - the transfer in the first process never hears about it.
             case "cancel-live":
                 return await CancelLiveAsync(options).ConfigureAwait(false);
+            // The link that expires in the middle: a real download over HTTP to two local servers, with the numbers
+            // printed rather than asserted (main, 2026-12-23).
+            case "renew":
+                return await RenewCommand.RunAsync(options).ConfigureAwait(false);
             case "probe":
                 return await ProbeAsync(options).ConfigureAwait(false);
             // The same read the window does when it opens: the homepage's rows and the cards in them, with the address

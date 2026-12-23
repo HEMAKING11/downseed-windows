@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'empty for the full build; reach, real-download, ui-walk, ui-walk-screens, engine-tests, soak, live, mem, shots, perf, perf-rows, package, announce'
+        description: 'empty for the full build; reach, real-download, ui-walk, ui-walk-screens, link-renewal, engine-tests, soak, live, mem, shots, perf, perf-rows, package, announce'
         default: ''
       size:
         description: 'window size for a capture run, WxH - 1024x768 photographs the narrow layout'
@@ -499,6 +499,36 @@ jobs:
           name: challenge-probe
           path: |
             shots/challenge/challenge-notes.txt
+
+  link-renewal:
+    # Main's promise, measured on a runner (2026-12-23): a download whose link expires in the middle does not end as a
+    # failure. Two local servers, one of which serves the first bytes of the file and then refuses everything with 403 -
+    # what an expired signature looks like - and a page that hands over the second address. The numbers printed are the
+    # wire's own, and the step fails if the row ends anywhere but Done, if the fresh link was asked for byte zero again,
+    # or if the file that landed does not hash to the file that was offered.
+    if: ${{ inputs.mode == 'link-renewal' }}
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Build the harness, which is the engine with no window
+        shell: pwsh
+        run: dotnet build src/Downseed.Harness/Downseed.Harness.csproj -c Release --nologo
+
+      - name: A link that expires in the middle, and a file that is still the file
+        shell: pwsh
+        run: |
+          $exe = (Get-ChildItem -Path 'src\Downseed.Harness\bin\Release' -Recurse -Filter 'downseed-engine.exe' -ErrorAction SilentlyContinue | Select-Object -First 1).FullName
+          if (-not $exe) { throw 'the harness was not built' }
+          & $exe renew --bytes 8388608 --cut-after 2097152 --timeout 120 2>&1 | Tee-Object -FilePath renew.txt | Write-Host
+          $line = Get-Content renew.txt | Where-Object { $_ -like 'renew: PASS' }
+          Get-Content renew.txt | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          if (-not $line) { throw 'the row did not come through the expired link as the promise says it does' }
 
   probes:
     # The three things a screenshot cannot show, in their own job: the shell accepts the tray icon, the app has a
