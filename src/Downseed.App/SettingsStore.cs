@@ -32,6 +32,15 @@ public sealed record AppSettings
     /// <summary>Tell the person when a download finishes while they are not in the app. On by default, per the spec.</summary>
     public bool Notifications { get; init; } = true;
 
+    /// <summary>
+    /// Whether a link copied from the site is picked up by the app. On by default (main, 2026-12-23): copying a film's
+    /// address and finding it in the field is the one thing a person does before a download, and doing it by hand is
+    /// work the app can do. Only a page from the site the app reads, or a direct file address, is taken - the rule is
+    /// <see cref="Downseed.Core.ClipboardWatch.Decide"/> - and the field is filled, never started: the press stays the
+    /// person's.
+    /// </summary>
+    public bool WatchClipboard { get; init; } = true;
+
     /// <summary>"HH:mm" or empty: when the queue starts itself. Local wall-clock, read by Core.Schedule.</summary>
     public string ScheduleStart { get; init; } = "";
 

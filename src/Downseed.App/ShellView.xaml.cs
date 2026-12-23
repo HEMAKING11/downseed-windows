@@ -165,6 +165,8 @@ public sealed partial class ShellView : UserControl
     private FilmPageView? _filmView;
     private ScanResult? _filmScan;
     private string _filmUrl = "";
+    private DispatcherTimer? _clipboardTimer;
+    private string? _lastClipboard;
     private string _filmTitle = "";
     private string _filmPoster = "";
     private SearchScreenView? _searchView;
@@ -1794,6 +1796,14 @@ public sealed partial class ShellView : UserControl
         AutomationProperties.SetName(NotificationsToggle, _text["settings.notifications"]);
         AutomationProperties.SetLabeledBy(NotificationsToggle, SettingsNotificationsLabel);
         NotificationsToggle.IsOn = _saved.Notifications;
+        SettingsClipboardLabel.Text = _text["settings.clipboard"];
+        SettingsClipboardHelper.Text = _text["settings.clipboard.helper"];
+        AutomationProperties.SetName(ClipboardWatchToggle, _text["settings.clipboard"]);
+        AutomationProperties.SetLabeledBy(ClipboardWatchToggle, SettingsClipboardLabel);
+        ClipboardWatchToggle.IsOn = _saved.WatchClipboard;
+        // The watcher starts with the window, not with a press on the switch: the setting is on by default, and a
+        // default that needs a visit to Settings before it does anything is a default that does nothing.
+        StartClipboardWatch();
         // Windows has the last word on whether a notification can be shown at all: if it refused, the row says so
         // instead of leaving a switch that looks on.
         RefreshNotificationState();
@@ -8016,6 +8026,60 @@ public sealed partial class ShellView : UserControl
         ScheduleStartTomorrow.Visibility = start ? Visibility.Visible : Visibility.Collapsed;
         ScheduleStopTomorrow.Text = stop ? _text.Say("schedule.stop.tomorrow", ("time", _saved.ScheduleStop)) : "";
         ScheduleStopTomorrow.Visibility = stop ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>
+    /// The clipboard watcher (main, 2026-12-23, feature 1). It reads the clipboard twice a second while the window is
+    /// there, and only ever fills the link field: the press that starts a download stays the person's. What it takes is
+    /// <see cref="Downseed.Core.ClipboardWatch.Decide"/>'s answer, so a paragraph, a page from another site, the same
+    /// link twice and a link the queue already holds are all refused before the field is touched.
+    /// </summary>
+    private void StartClipboardWatch()
+    {
+        if (_clipboardTimer is null)
+        {
+            _clipboardTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+            _clipboardTimer.Tick += ClipboardTick;
+        }
+        if (_saved.WatchClipboard && !_clipboardTimer.IsEnabled) _clipboardTimer.Start();
+        if (!_saved.WatchClipboard && _clipboardTimer.IsEnabled) _clipboardTimer.Stop();
+    }
+
+    private async void ClipboardTick(object? sender, object e)
+    {
+        try
+        {
+            if (!_saved.WatchClipboard) { _clipboardTimer?.Stop(); return; }
+            // Only while the window is the one in front: a link copied in another app for another purpose is not this
+            // app's business, and reading the clipboard behind somebody's back is exactly what the switch promises not
+            // to do.
+            if (!_windowFocused) return;
+            var view = Windows.ApplicationModel.DataTransfer.Clipboard.GetContent();
+            if (!view.Contains(Windows.ApplicationModel.DataTransfer.StandardDataFormats.Text)) return;
+            var text = await view.GetTextAsync();
+            var known = _rows.Select(r => r.Row.PageUrl.Length > 0 ? r.Row.PageUrl : "").Where(u => u.Length > 0).ToList();
+            var found = Downseed.Core.ClipboardWatch.Decide(text, _lastClipboard, _saved.WatchClipboard, known);
+            _lastClipboard = text;
+            if (found is null) return;
+            // The field, not the scan: the person still presses. The log line carries the host and never the address.
+            LinkBox.Text = found;
+            Diag.Log("clipboard: filled host=" + SafeHost(found) + " length=" + found.Length);
+        }
+        catch (Exception ex)
+        {
+            // A clipboard another process is holding is not an error worth a screen: the next tick tries again.
+            Diag.Log("clipboard: read failed " + ex.GetType().Name);
+        }
+    }
+
+    private void ClipboardWatchToggle_Toggled(object sender, RoutedEventArgs e)
+    {
+        var on = ClipboardWatchToggle.IsOn;
+        if (_saved.WatchClipboard == on) return;
+        _saved = _saved with { WatchClipboard = on };
+        ReportSave(SettingsStore.Save(_saved));
+        Diag.Log("settings: clipboard=" + on);
+        StartClipboardWatch();
     }
 
     private void NotificationsToggle_Toggled(object sender, RoutedEventArgs e)

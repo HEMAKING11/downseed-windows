@@ -1150,6 +1150,33 @@
                         </ToggleSwitch.Resources>
                       </ToggleSwitch>
                     </Grid>
+
+                    <!-- The clipboard, in the same card as the notifications: both are things the app does while the
+                         person is somewhere else, and both are a switch they can turn off. -->
+                    <Border Height="1" Background="{StaticResource Line}" />
+                    <Grid MinHeight="52" ColumnSpacing="24" Padding="0,4,0,4">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                      </Grid.ColumnDefinitions>
+                      <StackPanel VerticalAlignment="Center">
+                        <TextBlock x:Name="SettingsClipboardLabel" FontSize="{StaticResource Downseed.Size.Label}" LineHeight="{StaticResource Downseed.Size.Label.Line}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
+                        <TextBlock x:Name="SettingsClipboardHelper" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" />
+                      </StackPanel>
+                      <ToggleSwitch x:Name="ClipboardWatchToggle" Grid.Column="1" VerticalAlignment="Center" Toggled="ClipboardWatchToggle_Toggled" OnContent="" OffContent="">
+                        <ToggleSwitch.Resources>
+                          <SolidColorBrush x:Key="ToggleSwitchFillOn" Color="{StaticResource Downseed.Color.Accent.Value}" />
+                          <SolidColorBrush x:Key="ToggleSwitchFillOnPointerOver" Color="{StaticResource Downseed.Color.Accent.Top.Value}" />
+                          <SolidColorBrush x:Key="ToggleSwitchFillOnPressed" Color="{StaticResource Downseed.Color.Accent.Pressed.Value}" />
+                          <SolidColorBrush x:Key="ToggleSwitchStrokeOn" Color="{StaticResource Downseed.Color.Accent.Value}" />
+                          <SolidColorBrush x:Key="ToggleSwitchStrokeOnPointerOver" Color="{StaticResource Downseed.Color.Accent.Top.Value}" />
+                          <SolidColorBrush x:Key="ToggleSwitchStrokeOnPressed" Color="{StaticResource Downseed.Color.Accent.Pressed.Value}" />
+                          <SolidColorBrush x:Key="ToggleSwitchKnobFillOn" Color="{StaticResource Downseed.Color.OnAccent.Value}" />
+                          <SolidColorBrush x:Key="ToggleSwitchKnobFillOnPointerOver" Color="{StaticResource Downseed.Color.OnAccent.Value}" />
+                          <SolidColorBrush x:Key="ToggleSwitchKnobFillOnPressed" Color="{StaticResource Downseed.Color.OnAccent.Value}" />
+                        </ToggleSwitch.Resources>
+                      </ToggleSwitch>
+                    </Grid>
                   </StackPanel>
                 </Grid>
               </Border>
