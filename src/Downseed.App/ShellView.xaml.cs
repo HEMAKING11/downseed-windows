@@ -5171,29 +5171,19 @@ public sealed partial class ShellView : UserControl
                 box.Click += (_, _) => OnTick(episode, box);
                 Grid.SetColumn(box, 0);
                 grid.Children.Add(box);
-                grid.Children.Add(escape is not null ? escape : note);
-                if (escape is not null)
-                {
-                    var holder = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-                    holder.Children.Add(note);
-                    holder.Children.Add(escape);
-                    holder.Children.Add(retry);
-                    Grid.SetColumn(holder, 1);
-                    grid.Children.Remove(escape);
-                    grid.Children.Remove(note);
-                    grid.Children.Add(holder);
-                }
-                else
-                {
-                    // Every row carries its own retry press, hidden until its page comes back with nothing: a press that
-                    // only exists for the rows built after a failure is a press most rows can never have.
-                    var holder = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-                    holder.Children.Add(note);
-                    holder.Children.Add(retry);
-                    Grid.SetColumn(holder, 1);
-                    grid.Children.Remove(note);
-                    grid.Children.Add(holder);
-                }
+                // The words and the presses beside them are one panel, put together before it goes into the row. An
+                // element that is already a child of one panel cannot be added to another, and the row that added the
+                // words to the grid first and moved them afterwards threw COMException "No installed components were
+                // detected" on the first real series (run 51242467110, 18 episodes): the batch dialog never opened, and
+                // before the throw was caught it closed the app.
+                // Every row carries its own retry press, hidden until its page comes back with nothing: a press that
+                // only exists for the rows built after a failure is a press most rows can never have.
+                var holder = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+                holder.Children.Add(note);
+                if (escape is not null) holder.Children.Add(escape);
+                holder.Children.Add(retry);
+                Grid.SetColumn(holder, 1);
+                grid.Children.Add(holder);
                 panel.Children.Add(grid);
                 rows.Add((episode, box, note, escape, retry));
             }
