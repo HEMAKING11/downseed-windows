@@ -619,6 +619,32 @@ public sealed partial class ShellView
             }
             catch (Exception ex) { Note("series scan: threw " + ex.GetType().Name + " " + ex.Message); }
 
+            // 5d. The queue's own three facts (main, 2026-12-23, item 7): a row the file limit is holding says which
+            //     limit it is waiting on, the two tabs say how many rows each view holds, and the line above the list
+            //     says what the queue is doing right now. All three are read from the window rather than from the
+            //     engine, because the engine cannot say the first one at all: a held row and a next row are both queued.
+            try
+            {
+                ShowPage("downloads");
+                ShowTab(false);
+                await Task.Delay(900);
+                var held = _rows.Where(r => r.IsHeld).ToList();
+                Note("queue: held=" + held.Count + " of " + _rows.Count(r => r.Row.State != DownloadState.Done)
+                    + (held.Count > 0 ? " first=\"" + held[0].RowAccessibleName + "\"" : " (no row waited behind the limit in this run)"));
+                Note("queue: tabs queue=" + TabQueueCount.Text + " done=" + TabDoneCount.Text + " showing=" + (_tabDone ? "done" : "queue"));
+                ShowTab(true);
+                await Task.Delay(800);
+                Note("queue: done tab rows=" + _items.OfType<DownloadRowVm>().Count()
+                    + " empty=" + (EmptyState.Visibility == Visibility.Visible ? "yes" : "no"));
+                await Frame("sw-20-done-tab.png");
+                ShowTab(false);
+                await Task.Delay(600);
+                var summary = string.Join(" · ", WalkTree(PageSummaryRow).OfType<TextBlock>()
+                    .Select(t => t.Text).Where(t => t.Length > 0));
+                Note("queue: summary=\"" + summary + "\"");
+            }
+            catch (Exception ex) { Note("queue: threw " + ex.GetType().Name + " " + ex.Message); }
+
             // 5a. Three ways of putting a pointer press into this window (main, 2026-12-23). The walk's own mouse_event
             //     route has never been answered on this runner, and "impossible" is a conclusion that has to be earned:
             //     each route presses the library item in the sidebar, which changes the page, and the page is read after
