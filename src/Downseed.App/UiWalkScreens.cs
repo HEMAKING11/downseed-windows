@@ -1182,6 +1182,45 @@ public sealed partial class ShellView
             }
             catch (Exception ex) { Note("external: threw " + ex.GetType().Name + " " + ex.Message); }
 
+            // 7a-bis. What a card press costs, on the three pages, in seconds (main, 2026-12-23). The park step said
+            //        "picker=no" over four minutes while the episode step on the same card answered in 22.8 s, and a
+            //        number that disagrees with itself is the thing to measure before anything is called slow.
+            foreach (var dest in new[] { "home", "series", "films" })
+            {
+                try
+                {
+                    ShowBrowse(dest);
+                    var (costPane, costView) = ScreenFor(dest);
+                    var ready = await WaitFor(() => costView.CardButtonAt(0) is not null, 90);
+                    var card = costView.CardButtonAt(0);
+                    if (!ready || card is null)
+                    {
+                        Note("cardpress: page=" + dest + " no card was built, nothing to press");
+                        continue;
+                    }
+                    var name = AutomationProperties.GetName(card) ?? "";
+                    var clock = System.Diagnostics.Stopwatch.StartNew();
+                    var sent = Invoke(card);
+                    var answered = await WaitFor(() => _openPicker is not null || _qualityDialog is not null
+                        || _currentPage == "film", 300);
+                    clock.Stop();
+                    Note("cardpress: page=" + dest + " card=\"" + name + "\" invoke=" + (sent ? "sent" : "not sent")
+                        + " answered=" + (answered ? "yes" : "no") + " in "
+                        + Math.Round(clock.Elapsed.TotalSeconds, 1) + " s now=" + _currentPage
+                        + " picker=" + (_openPicker is not null ? "up" : "none")
+                        + " quality=" + (_qualityDialog is not null ? "up" : "none"));
+                    // Back to the list this step started from, so the next page is measured from a clean screen.
+                    if (_qualityDialog is not null || _openPicker is not null)
+                    {
+                        PressInPopup(_text["quality.cancel"]);
+                        await WaitFor(() => _qualityDialog is null && _openPicker is null, 20);
+                    }
+                    ShowBrowse(dest);
+                    await Task.Delay(500);
+                }
+                catch (Exception ex) { Note("cardpress: page=" + dest + " threw " + ex.GetType().Name + " " + ex.Message); }
+            }
+
             // 7b. A press made from a card while the person walks off the downloads screen (main's list, item 1): the
             //     row the press made stays on the list carrying the quality the press already knew and the size the page
             //     announced, and the press is parked instead of a picker opening over a screen he is not on. The step
