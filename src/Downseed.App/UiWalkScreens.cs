@@ -583,6 +583,18 @@ public sealed partial class ShellView
                         Note("series scan: bar first=" + (first.Length > 0 ? "\"" + first + "\"" : "never on the screen")
                             + " last=" + (last.Length > 0 ? "\"" + last + "\"" : "never on the screen"));
                         Note("series scan: retry presses=" + RetryPresses() + " rows=" + EpisodeRowCount());
+                        // The one press that clears the selection, and the count on the download press (main,
+                        // 2026-12-23): the batch opens with every episode not on disk ticked, so one press has to take
+                        // it back to nothing, and the press has to say which way it goes. Both are read from the
+                        // dialog: the count from its own primary text, the words from the press beside the line.
+                        var toggleBefore = PickerToggleWords();
+                        var countBefore = _openPicker.PrimaryButtonText ?? "";
+                        var toggled = PressPickerToggle();
+                        await Task.Delay(800);
+                        Note("series scan: toggle=\"" + toggleBefore + "\" count=\"" + countBefore + "\" press="
+                            + (toggled ? "sent" : "not sent") + " after=\"" + PickerToggleWords() + "\" count=\""
+                            + (_openPicker.PrimaryButtonText ?? "") + "\"");
+                        await Frame("sw-19a-series-toggle.png");
                         await Frame("sw-19-series-scan.png");
                         // The person's own stop: the same press the bar carries. What came back is kept and the bar goes.
                         var stopped = PressScanStop();
@@ -1247,6 +1259,39 @@ public sealed partial class ShellView
                     yield return bar;
             }
         }
+    }
+
+    /// <summary>
+    /// The words the picker's selection press is carrying: «إلغاء التحديد» while something is ticked, «تحديد الكل» while
+    /// nothing is. Read from the press itself rather than from a field, so a press that says one thing and does another
+    /// is visible in the log.
+    /// </summary>
+    private string PickerToggleWords()
+    {
+        foreach (var node in OpenPopupTree())
+        {
+            if (node is not Button button || !IsShowing(button)) continue;
+            var name = AutomationProperties.GetName(button) ?? "";
+            if (name == _text["series.pickAll"] || name == _text["series.pickSome"]) return name;
+        }
+        return "";
+    }
+
+    /// <summary>The picker's selection press, pressed through its own peer. False when it is not on the screen.</summary>
+    private bool PressPickerToggle()
+    {
+        foreach (var node in OpenPopupTree())
+        {
+            if (node is not Button button || !IsShowing(button)) continue;
+            var name = AutomationProperties.GetName(button) ?? "";
+            if (name != _text["series.pickAll"] && name != _text["series.pickSome"]) continue;
+            if (new ButtonAutomationPeer(button).GetPattern(PatternInterface.Invoke) is IInvokeProvider invoke)
+            {
+                invoke.Invoke();
+                return true;
+            }
+        }
+        return false;
     }
 
     /// <summary>The press that stops the scan, pressed through its own peer. False when it is not on the screen.</summary>

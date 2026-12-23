@@ -4631,12 +4631,17 @@ public sealed partial class ShellView : UserControl
         // Both change while the dialog is open, so both are announced: the loading line is the season fetch
         // and every way it can end, and the footer's press carries the running count and size. Marking an
         // element only labels it - LiveRegionChanged has to be raised - so every write goes through Say().
-        var footerButton = new Button { Content = footer, Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), BorderThickness = new Thickness(0), Padding = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Right };
-        // One region, one announcement: the line itself is marked and the event is raised on the line. The
-        // press carries the same sentence as its name for anyone tabbing to it, but marking the button too
-        // would speak every count twice, and the gate fails an element that is marked and never raised.
+        // One region, one announcement: the line itself is marked and the event is raised on the line. Marking a press
+        // too would speak every count twice, and the gate fails an element that is marked and never raised.
         AutomationProperties.SetLiveSetting(footer, AutomationLiveSetting.Polite);
-        AutomationProperties.SetName(footerButton, _text["series.pickAll"] + " · " + footerText);
+        // One press that takes the whole selection back to nothing, or takes it all (main, 2026-12-23). The batch opens
+        // with every episode that is not on disk ticked, and a person who wants one episode should not have to take
+        // eighteen ticks off by hand. The press says which of the two it will do - «إلغاء التحديد» while something is
+        // ticked, «تحديد الكل» while nothing is - so it is never a press whose effect has to be guessed.
+        var selectToggle = new Button { FontSize = Sizes.Card, MinHeight = 28, VerticalAlignment = VerticalAlignment.Center };
+        var footerRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
+        footerRow.Children.Add(footer);
+        footerRow.Children.Add(selectToggle);
         // A list whose items are in the dialog's own tree: a flyout is a separate popup root, so a screen
         // reader announces a button with no list behind it and anything walking the tree cannot reach the
         // choices at all. The combo is one control, keyboard first, and its items are the dialog's items.
@@ -4899,13 +4904,17 @@ public sealed partial class ShellView : UserControl
             // automation property change raised while the tree is being updated. The line is a button, so its
             // own text is not its name: the name carries what the press does and the count it shows. The toggle
             // says what it will do to the selection, not what it takes away.
-            // The name is built from the line the button carries: what the press does, then what the line says.
-            var footerName = (allTicked ? _text["series.pickSome"] : _text["series.pickAll"]) + " · " + footerText;
-            if (footerName != _footerName)
+            // The line is announced when it changes, and the press beside it carries the words of what it will do.
+            if (footerText != _footerName)
             {
-                _footerName = footerName;
-                AutomationProperties.SetName(footerButton, footerName);
+                _footerName = footerText;
                 Say(footer);
+            }
+            var toggleWords = allTicked ? _text["series.pickSome"] : _text["series.pickAll"];
+            if ((selectToggle.Content as string) != toggleWords)
+            {
+                selectToggle.Content = toggleWords;
+                AutomationProperties.SetName(selectToggle, toggleWords);
             }
             // A ticked row that cannot deliver the chosen quality says so, and is not counted.
             foreach (var row in rows)
@@ -4939,9 +4948,9 @@ public sealed partial class ShellView : UserControl
             if (dialog is not null)
             {
                 var enabled = chosen > 0 && chosenQuality.Length > 0;
-                var primaryText = chosen == 0
-                    ? _text["series.downloadNeutral"]
-                    : string.Format(_text["series.downloadCount"], chosen);
+                // The number is always on the press, including at zero: a press that sometimes carries a count and
+                // sometimes does not is a press whose answer has to be read twice (main, 2026-12-23).
+                var primaryText = string.Format(_text["series.downloadCount"], chosen);
                 if (dialog.IsPrimaryButtonEnabled != enabled) dialog.IsPrimaryButtonEnabled = enabled;
                 if (dialog.PrimaryButtonText != primaryText) dialog.PrimaryButtonText = primaryText;
             }
@@ -5042,7 +5051,7 @@ public sealed partial class ShellView : UserControl
             foreach (var row in rows.Where(r => r.Box.IsChecked == true)) Price(row.Episode);
         }
 
-        footerButton.Click += (_, _) => SetAll(ticked.Count < rows.Count(r => r.Box.IsEnabled));
+        selectToggle.Click += (_, _) => SetAll(ticked.Count < rows.Count(r => r.Box.IsEnabled));
 
         /// <summary>
         /// Ticks the episodes whose own numbers lie between the two boxes, and unticks the rest. The numbers are the
@@ -5287,7 +5296,7 @@ public sealed partial class ShellView : UserControl
         rangeRow.Children.Add(rangePress);
         content.Children.Add(rangeRow);
         content.Children.Add(new ScrollViewer { Content = panel, MaxHeight = 320, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
-        content.Children.Add(footerButton);
+        content.Children.Add(footerRow);
 
         dialog = new ContentDialog
         {
