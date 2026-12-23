@@ -164,18 +164,26 @@ public sealed class FilmPageView : UserControl
         foreach (var link in links)
         {
             var size = link.SizeBytes > 0 ? Fmt.Size(link.SizeBytes, _text.Language) : link.SizeText;
-            var label = size.Length > 0 && !size.Equals("Unknown", StringComparison.OrdinalIgnoreCase)
-                ? link.Quality + "  ·  " + size
-                : link.Quality;
+            // The same two pieces every other quality list draws (main, 2026-12-23, the accessibility critic): welded into
+            // one string, a Latin quality, a neutral dot and a number read «GB 1.2 · 1080p» in Arabic.
+            var pieces = size.Length > 0 && !size.Equals("Unknown", StringComparison.OrdinalIgnoreCase)
+                ? _text.QualityPieces(link.Quality, size)
+                : new List<QueuePiece> { new(link.Quality, false) };
+            // The Latin run is isolated on the leading side, which is what the pieces do everywhere else: a Latin value
+            // inside an Arabic line needs the isolate or the number and the unit swap places on the screen.
+            var line = string.Join(" · ", pieces.Select(p => Downseed.Copy.Text.IsolateLatinRuns(p.Text)));
+            var content = new TextBlock { Text = line, FontSize = 14, VerticalAlignment = VerticalAlignment.Center };
             var tile = new Button
             {
-                Content = label,
+                Content = content,
                 Height = 40,
                 MinWidth = 120,
                 CornerRadius = new CornerRadius(8),
                 Padding = new Thickness(14, 0, 14, 0),
             };
-            AutomationProperties.SetName(tile, link.Quality);
+            // The whole line is the name, not the quality alone: a reader that says «1080p» and stops has not told the
+            // person the size, and the size is the reason to pick one tile over another.
+            AutomationProperties.SetName(tile, string.Join(" · ", pieces.Select(p => p.Text)));
             var carried = link;
             tile.Click += (_, _) => Choose(carried);
             _tiles.Children.Add(tile);

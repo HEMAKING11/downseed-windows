@@ -73,6 +73,12 @@ release. The entries below were written against `47a0a13` and this branch has mo
 
 ### Fixed
 
+- **The accessibility critic's four on the new screens.** The film page's quality tiles weld a Latin quality, a dot and a
+  size into one string and read «GB 1.2 · 1080p» in Arabic; they draw the catalogue's two pieces now and the tile's name is
+  the whole line, not the quality alone. The range boxes in the episode picker were the only spinners built without a
+  label, so their edit box had no name and their spin buttons spoke the machine's language; they are named through the same
+  helper as every other spinner. The scan bar had no name and was read as «progress bar, 40%» with nothing saying of what.
+  And the focus follows the row that moved, so the next arrow moves the row the person is looking at.
 - **A move stays inside its group.** The engine's list is flat and the screen groups it, so moving a row up by one walked
   it over a group boundary: [S1E1, S1E2, S2E1, S2E2] with S2E1 moved up came back [S1E1, S2, S1E2] - two rows changed and
   the row the person pressed was not one of them. `MoveAsync` now clamps the target to the row's own group, the command is

@@ -2213,6 +2213,23 @@ public sealed partial class ShellView : UserControl
     private static SolidColorBrush AccentFill(string key = "Downseed.Color.Accent.Value")
         => new SolidColorBrush((Windows.UI.Color)Application.Current.Resources[key]);
 
+    /// <summary>
+    /// The same naming for a box whose words are the catalogue's rather than a label's: the range boxes in the episode
+    /// picker are the only spinners built without a label of their own, and they carried the framework's Increase and
+    /// Decrease on an English machine (main, 2026-12-23, the accessibility critic).
+    /// </summary>
+    private void NameSpinner(NumberBox box, string name)
+    {
+        box.ApplyTemplate();
+        foreach (var node in WalkTree(box))
+            if (node is TextBox input)
+            {
+                AutomationProperties.SetName(input, name);
+                break;
+            }
+        NameSpinButtons(box);
+    }
+
     private void NameSpinner(NumberBox box, TextBlock label)
     {
         // The inner text box has no label of its own to follow, so it takes the words of the one the spinner follows.
@@ -2224,6 +2241,12 @@ public sealed partial class ShellView : UserControl
                 AutomationProperties.SetName(input, name);
                 break;
             }
+        NameSpinButtons(box);
+    }
+
+    /// <summary>The framework's spin buttons, named from the catalogue rather than from the machine's language.</summary>
+    private void NameSpinButtons(NumberBox box)
+    {
         // The two spin buttons are the framework's, and the words it gives them come from its own resources in the
         // machine's language: an Arabic app on an English machine said Increase and Decrease. They are named here from
         // the catalogue, and the order is read off the tree rather than assumed - the button nearer the top of the box
@@ -4756,6 +4779,9 @@ public sealed partial class ShellView : UserControl
             Foreground = (Brush)Application.Current.Resources["TextSecondary"],
         };
         var scanBarTrack = new ProgressBar { Width = 140, Height = 4, VerticalAlignment = VerticalAlignment.Center, Minimum = 0, Maximum = 1, Value = 0 };
+        // A progress bar with no name is read as «progress bar, 40%» with nothing saying 40% of what (main, 2026-12-23,
+        // the accessibility critic): the bar is the scan's, and the catalogue says so.
+        AutomationProperties.SetName(scanBarTrack, _text["series.scanBar"]);
         var scanCancel = new Button { Content = _text["quality.cancel"], FontSize = Sizes.Card, MinHeight = 28 };
         AutomationProperties.SetName(scanCancel, _text["quality.cancel"]);
         // The dialog's own «إلغاء» at the foot says the same word, so a walk that pressed the first press called
@@ -4840,6 +4866,8 @@ public sealed partial class ShellView : UserControl
             PlaceholderText = _text["series.rangeTo"],
             Header = _text["series.rangeTo"],
         };
+        NameSpinner(rangeFrom, _text["series.rangeFrom"]);
+        NameSpinner(rangeTo, _text["series.rangeTo"]);
         var rangePress = new Button { Content = _text["series.rangePick"], FontSize = Sizes.Card, MinHeight = 28, VerticalAlignment = VerticalAlignment.Bottom };
         AutomationProperties.SetName(rangePress, _text["series.rangePick"]);
 
@@ -6224,6 +6252,23 @@ public sealed partial class ShellView : UserControl
         // the log said changed=True and the list still read the row first). The engine's order is the queue's order, so
         // the rows are put in it here.
         if (changed) ApplyEngineOrder();
+        if (changed)
+        {
+            // The focus follows the row that moved (main, 2026-12-23, the accessibility critic): after the press the
+            // focus stayed where it was, so the next arrow moved a row the person was not looking at.
+            var index = _items.IndexOf(row);
+            if (index >= 0)
+            {
+                RowsList.ScrollIntoView(row);
+                await Task.Delay(60);
+                if (RowsList.ContainerFromItem(row) is Control container)
+                {
+                    container.Focus(FocusState.Programmatic);
+                    Diag.Log("rows: move id=" + row.Id + " focus=on the moved row index=" + index);
+                }
+                else Diag.Log("rows: move id=" + row.Id + " focus=no container yet");
+            }
+        }
         return changed;
     }
 
