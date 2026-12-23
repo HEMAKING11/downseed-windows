@@ -40,9 +40,9 @@ internal sealed class JumpList
                 ((IShellLinkW)link).SetDescription(title);
                 items.AddObject(link);
             }
-            // The object implements both interfaces; the cast goes through object so the CLR asks COM for the other
-            // one (QueryInterface). A direct cast between two unrelated interfaces does not compile (run 51361396590).
-            destinations.AddUserTasks((IObjectArray)(object)items);
+            // AddUserTasks takes the collection BeginList handed back, unchanged: it is already an IObjectCollection,
+            // and converting it to the other interface and back is what failed to compile twice (run 51361396590).
+            destinations.AddUserTasks(items);
             destinations.CommitList();
             return "tasks=" + tasks.Count;
         }
