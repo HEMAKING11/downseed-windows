@@ -1207,55 +1207,58 @@ public sealed partial class ShellView
                     var queuePath = (_engine as Downseed.Engine.DownloadManager)?.QueueFile ?? "";
                     var diskBefore = await QueueOrderAsync(queuePath);
                     var pressed = Invoke(parkCard);
-                    // A card alone only opens the film page. The run of 9aa49f0 pressed the card, left, and came back to
-                    // "row=none": there was never a row, so the step measured nothing. Item 13 is the press that starts a
-                    // download - the page's own press - and the person leaving before the page has answered.
-                    var pageUp = await WaitFor(() => _currentPage == "film", 20);
-                    if (!pageUp)
-                    {
-                        // Still nothing: the first film card on the screen is the one a person sees first, and it is the
-                        // one this step falls back to rather than a card the list has not built.
-                        for (var i = 0; i < 6 && !pageUp; i++)
-                        {
-                            var again = parkView.CardButtonAt(i);
-                            if (again is null) continue;
-                            if (!(AutomationProperties.GetName(again) ?? "").StartsWith("فيلم", StringComparison.Ordinal)) continue;
-                            Invoke(again);
-                            pageUp = await WaitFor(() => _currentPage == "film", 20);
-                        }
-                    }
-                    // The page carries its press before the site has answered, and a press there carries nothing: the
-                    // film step learned that on 51158759681. So the press that starts the row is taken once the scan has
-                    // landed, and the person leaves right after it - that is the park.
-                    // The page's own qualities are what says it has answered; _filmScan is a field the film step may have
-                    // left set from its own page, so it cannot answer for this one (run ffe10fb: answered=yes over a
-                    // page that had never opened).
-                    var backName = _text["quality.cancel"];
-                    var answered = pageUp && await WaitFor(() => _currentPage == "film"
-                        && WalkTree(FilmPage).OfType<Button>().Any(b =>
-                        {
-                            var n = AutomationProperties.GetName(b);
-                            return !string.IsNullOrEmpty(n) && n != _text["quality.download"] && n != backName;
-                        }), 150);
+                    // A card either opens a film page or the episode picker, and the picker arrives after the page has
+                    // been read (run 8b63be3: "page=browse picker=open" while this step looked, "picker=open" only
+                    // later). Both are waited for here, and whichever arrived carries the press that starts a row.
+                    var filmUp = await WaitFor(() => _currentPage == "film", 20);
+                    var pickerUp = filmUp ? false : await WaitFor(() => _openPicker is not null, 75);
                     var downloadName = _text["quality.download"];
-                    var pagePress = answered && _currentPage == "film"
-                        ? WalkTree(FilmPage).OfType<Button>().FirstOrDefault(b => AutomationProperties.GetName(b) == downloadName)
-                        : null;
-                    var started = pagePress is not null && Invoke(pagePress);
-                    // The home feed does not always carry a film: run d248275 took card#1, a series, which opens the
-                    // episode picker instead of a film page ("page=browse picker=open"). The item is not about films -
-                    // it is about a row that starts and the person leaving - so the picker's own press starts it, and
-                    // the person leaves right after that press too.
-                    if (!started && _openPicker is not null)
+                    var started = false;
+                    if (filmUp)
                     {
+                        // The page carries its press before the site has answered, and a press there carries nothing
+                        // (the film step learned that on 51158759681). The page's own qualities are what says it has
+                        // answered; _filmScan is a field the film step may have left set, so it cannot answer for this
+                        // page (run ffe10fb: answered=yes over a page that had never opened).
+                        var backName = _text["quality.cancel"];
+                        var answered = await WaitFor(() => _currentPage == "film"
+                            && WalkTree(FilmPage).OfType<Button>().Any(b =>
+                            {
+                                var n = AutomationProperties.GetName(b);
+                                return !string.IsNullOrEmpty(n) && n != downloadName && n != backName;
+                            }), 150);
+                        var pagePress = answered && _currentPage == "film"
+                            ? WalkTree(FilmPage).OfType<Button>().FirstOrDefault(b => AutomationProperties.GetName(b) == downloadName)
+                            : null;
+                        started = pagePress is not null && Invoke(pagePress);
+                    }
+                    else if (pickerUp)
+                    {
+                        // A series card opens the picker, not a page: its own press starts the batch, and the person
+                        // leaves right after that press - the same case, on the other kind of card.
                         var pickerPress = PressInPopup(_text["series.downloadNeutral"]);
                         started = pickerPress.Length > 0;
                         Note("park: series picker up, pressed \"" + _text["series.downloadNeutral"] + "\" found=\""
                             + pickerPress + "\" sent=" + (started ? "yes" : "no"));
                     }
+                    if (!started)
+                    {
+                        // Nothing started: the first film card the list has built is the last thing tried, and it is
+                        // pressed only when no picker is open over it.
+                        for (var i = 0; i < 6 && !started; i++)
+                        {
+                            if (_openPicker is not null || _currentPage == "film") break;
+                            var again = parkView.CardButtonAt(i);
+                            if (again is null) continue;
+                            if (!(AutomationProperties.GetName(again) ?? "").StartsWith("فيلم", StringComparison.Ordinal)) continue;
+                            Invoke(again);
+                            if (!await WaitFor(() => _currentPage == "film", 20)) continue;
+                            var press2 = WalkTree(FilmPage).OfType<Button>().FirstOrDefault(b => AutomationProperties.GetName(b) == downloadName);
+                            started = press2 is not null && Invoke(press2);
+                        }
+                    }
                     Note("park: card press=" + (pressed ? "invoke sent" : "not sent") + " page=\"" + _currentPage
-                        + "\" up=" + (pageUp ? "yes" : "no") + " answered=" + (answered ? "yes" : "no") + " row press=\"" + downloadName + "\" found="
-                        + (pagePress is not null ? "yes" : "no") + " sent=" + (started ? "yes" : "no")
+                        + "\" film=" + (filmUp ? "yes" : "no") + " picker=" + (pickerUp ? "yes" : "no") + " row press=\"" + downloadName + "\" sent=" + (started ? "yes" : "no")
                         + " on disk before=" + diskBefore.Count);
                     // Away at once, before the row has resolved: the row this press starts is the one that has to
                     // survive the trip, and waiting here for it would test nothing.
