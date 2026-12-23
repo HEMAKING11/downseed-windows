@@ -557,15 +557,25 @@ public sealed partial class ShellView
                     if (_openPicker is not null)
                     {
                         // The bar is only on the screen while the scan is working, so it is read in a loop rather than
-                        // once: a single read is a photograph of a moment the scan may have already left.
-                        var seen = "";
-                        for (var i = 0; i < 40; i++)
+                        // once, and the first and last reads are both kept: "0 of 18" says the bar is there, and only a
+                        // second number that is larger says the bar is counting. A single read is a photograph of a
+                        // moment the scan may have already left.
+                        var first = "";
+                        var last = "";
+                        for (var i = 0; i < 50; i++)
                         {
-                            seen = ScanBarLine();
-                            if (seen.Length > 0) break;
-                            await Task.Delay(300);
+                            var line = ScanBarLine();
+                            if (line.Length > 0)
+                            {
+                                if (first.Length == 0) first = line;
+                                last = line;
+                                // Past the first page the count has moved, which is the thing being measured.
+                                if (!line.StartsWith("0 ", StringComparison.Ordinal)) break;
+                            }
+                            await Task.Delay(400);
                         }
-                        Note("series scan: bar=" + (seen.Length > 0 ? "\"" + seen + "\"" : "never on the screen"));
+                        Note("series scan: bar first=" + (first.Length > 0 ? "\"" + first + "\"" : "never on the screen")
+                            + " last=" + (last.Length > 0 ? "\"" + last + "\"" : "never on the screen"));
                         Note("series scan: retry presses=" + RetryPresses() + " rows=" + EpisodeRowCount());
                         await Frame("sw-19-series-scan.png");
                         // The person's own stop: the same press the bar carries. What came back is kept and the bar goes.
@@ -575,11 +585,14 @@ public sealed partial class ShellView
                             + (ScanBarLine() is { Length: > 0 } left ? "\"" + left + "\"" : "gone")
                             + " retry presses after=" + RetryPresses());
                         await Frame("sw-19b-series-scan-stopped.png");
-                        // Closed by the dialog's own word, so the next step starts on a free screen and this one leaves
-                        // no row behind it.
-                        var closedBy = PressInPopup(_text["quality.cancel"]);
+                        // Closed by the dialog's own hand, not by a press on a word: the scan bar's stop carries the
+                        // same word as the dialog's close press, and a press by that word found the stop again (run
+                        // 51246615645: closed by "إلغاء" closed=no) because a button inside a collapsed bar is still a
+                        // visible button. The point here is to leave the next step a free screen, not to test the close.
+                        var picker = _openPicker;
+                        picker?.Hide();
                         var gone = await WaitFor(() => _openPicker is null, 15);
-                        Note("series scan: closed by=\"" + closedBy + "\" closed=" + (gone ? "yes" : "no"));
+                        Note("series scan: closed by=" + (picker is null ? "no picker" : "hide") + " closed=" + (gone ? "yes" : "no"));
                     }
                 }
             }
@@ -1269,6 +1282,18 @@ public sealed partial class ShellView
         return count;
     }
 
+    /// <summary>
+    /// Whether an element is on the screen: visible itself and every panel above it. A press inside a collapsed bar is
+    /// still a visible button, and pressing it pressed the wrong thing (run 51246615645 pressed the scan's stop when it
+    /// meant the dialog's close, because both carry the word «إلغاء»).
+    /// </summary>
+    private static bool IsShowing(DependencyObject element)
+    {
+        for (var node = element; node is not null; node = VisualTreeHelper.GetParent(node))
+            if (node is UIElement ui && ui.Visibility != Visibility.Visible) return false;
+        return true;
+    }
+
     /// <summary>Everything inside every flyout and dialog that is open, as one sequence.</summary>
     private IEnumerable<DependencyObject> OpenPopupTree()
     {
@@ -1290,7 +1315,7 @@ public sealed partial class ShellView
             if (popup.Child is not DependencyObject child) continue;
             foreach (var node in Walk(child))
             {
-                if (node is not Button button || !button.IsEnabled || button.Visibility != Visibility.Visible) continue;
+                if (node is not Button button || !button.IsEnabled || !IsShowing(button)) continue;
                 var label = AutomationProperties.GetName(button);
                 if (label.Length == 0) label = button.Content as string ?? "";
                 if (!label.StartsWith(prefix, StringComparison.Ordinal)) continue;
