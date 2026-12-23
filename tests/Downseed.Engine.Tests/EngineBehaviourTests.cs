@@ -401,7 +401,9 @@ public sealed class FinishedRowTests
             Assert.NotNull(restored);
             Assert.Equal(DownloadState.Done, restored!.State);
             Assert.Equal("file_gone", restored.ReasonCode);
-            Assert.Contains("مش موجود على الجهاز", restored.ReasonArabic);
+            // «مش موجود» was the colloquial line; the catalogue says it in MSA now, and the promise - the file is not
+            // on the machine any more - is the part that has to hold.
+            Assert.Contains("غير موجود على الجهاز", restored.ReasonArabic);
             await manager.DisposeAsync();
         }
     }

@@ -62,7 +62,11 @@ public sealed class IntegrityVerdictTests
         // Ending three: nobody pressed anything, and the row stopped and named the folder to change.
         var third = await WaitFor(manager, row.Id, r => r.ReasonCode == "readback_failed_thrice", deadline);
         Assert.Equal(DownloadState.Paused, third.State);
-        Assert.Contains("مجلد تاني", third.ReasonArabic);
+        // The sentence promised «another folder in Settings» in the catalogue's own words, and the copy pass moved
+        // it from «مجلد تاني» to «مجلدًا آخر من الإعدادات». The promise is the same one; the words it is written in
+        // are the catalogue's, so the test reads the sentence that is there instead of the one that used to be.
+        Assert.Contains("مجلدًا آخر", third.ReasonArabic);
+        Assert.Contains("الإعدادات", third.ReasonArabic);
         Assert.Empty(third.NoteValues);
         Assert.DoesNotContain("{", third.ReasonArabic);
         Assert.True(calls >= 3, "the readback was not reached once per ending: " + calls);

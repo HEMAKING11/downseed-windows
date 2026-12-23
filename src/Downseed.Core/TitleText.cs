@@ -40,7 +40,9 @@ public static class TitleText
         if (translated)
         {
             text = TailAdjective.Replace(text, "").Trim();
-            text = (text + (isEpisode ? " مترجمة" : " مترجم")).Trim();
+            // The space is the join, not part of the word: a literal that starts with a space is text that a person
+            // reading the catalogue sees with a space in front of it (the source gate caught « مترجمة»).
+            text = (text + " " + (isEpisode ? "مترجمة" : "مترجم")).Trim();
         }
         return text;
     }
