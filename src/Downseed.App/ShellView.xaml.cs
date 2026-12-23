@@ -4710,11 +4710,9 @@ public sealed partial class ShellView : UserControl
         // The link scan's own state (main, 2026-12-22): how many episodes it has been asked for, how many came back,
         // which ones came back with nothing, and whether the person stopped it. Declared here because the bar, the
         // worker and every row's retry press all read them.
-        var pricing = new Queue<EpisodeInfo>();
-        var pricingBusy = false;
-        var pricingStopped = false;
-        var priceTotal = 0;
-        var priceDone = 0;
+        // The scan's own state lives in Core (EpisodePricing), where it has tests and no window: the retry press belongs
+        // to the row whose page came back empty, and that rule is proven there rather than in front of a person.
+        var scan = new Downseed.Core.EpisodePricing();
         var failed = new HashSet<string>(StringComparer.Ordinal);
         // The scan bar (main, 2026-12-22). The phone has one; the dialog had a line that said a size was still being
         // worked out and no way to stop the working. The count is the same «3 من 12» the rest of the screen uses, the
@@ -5038,7 +5036,7 @@ public sealed partial class ShellView : UserControl
                 // A row whose page came back with nothing says so on its own line, with the press that asks again: a
                 // ticked episode the app cannot price is a download that would start with no size, and the phone puts
                 // the retry on the row rather than in a sentence at the bottom of the list.
-                var lost = failed.Contains(row.Episode.Url);
+                var lost = scan.ShowsRetry(row.Episode.Url);
                 row.Retry.Visibility = lost ? Visibility.Visible : Visibility.Collapsed;
                 if (lost)
                 {
@@ -5076,12 +5074,12 @@ public sealed partial class ShellView : UserControl
         // same refresh that paints the footer, so the count and the rows cannot disagree.
         void PaintScanBar()
         {
-            var working = priceTotal > priceDone && !pricingStopped;
+            var working = scan.Working;
             scanBar.Visibility = working ? Visibility.Visible : Visibility.Collapsed;
             if (!working) return;
-            scanBarTrack.Maximum = Math.Max(1, priceTotal);
-            scanBarTrack.Value = priceDone;
-            var line = string.Format(_text["series.pickedCount"], priceDone, priceTotal);
+            scanBarTrack.Maximum = Math.Max(1, scan.Total);
+            scanBarTrack.Value = scan.Done;
+            var line = scan.Line(_text["series.pickedCount"]);
             if (scanBarText.Text != line)
             {
                 scanBarText.Text = line;
@@ -5093,9 +5091,8 @@ public sealed partial class ShellView : UserControl
         {
             // The person's own stop: the queue is emptied and the worker leaves on its next turn. What came back is
             // kept, and every row that never got priced keeps its retry press, so stopping costs nothing that was done.
-            pricingStopped = true;
-            lock (pricing) pricing.Clear();
-            Diag.Log("series: scan stopped by the person at " + priceDone + " of " + priceTotal);
+            scan.Stop();
+            Diag.Log("series: scan stopped by the person at " + scan.Done + " of " + scan.Total);
             Refresh();
         };
 
@@ -5105,24 +5102,23 @@ public sealed partial class ShellView : UserControl
 
         void Price(EpisodeInfo episode)
         {
-            if (pricingStopped) return;
+            if (scan.Stopped) return;
             if (linksOf.ContainsKey(episode.Url)) { Refresh(); return; }
-            if (!pricing.Contains(episode)) { pricing.Enqueue(episode); priceTotal++; }
-            if (pricingBusy) { Refresh(); return; }
-            pricingBusy = true;
+            scan.Enqueue(episode.Url);
+            if (scan.Busy) { Refresh(); return; }
+            scan.Busy = true;
             _ = Task.Run(async () =>
             {
                 while (true)
                 {
-                    EpisodeInfo next;
-                    lock (pricing) { if (pricing.Count == 0 || pricingStopped) break; next = pricing.Dequeue(); }
-                    try { await LinksOf(next.Url); } catch (Exception ex) { Diag.Log("series price failed: " + ex.GetType().Name); }
+                    var next = scan.Take();
+                    if (next is null) break;
+                    try { await LinksOf(next); } catch (Exception ex) { Diag.Log("series price failed: " + ex.GetType().Name); }
                     // A page that came back with nothing is a row with a retry press, not a silent gap in the total.
-                    if (!linksOf.ContainsKey(next.Url)) failed.Add(next.Url);
-                    priceDone++;
+                    scan.Arrived(next, linksOf.ContainsKey(next));
                     DispatcherQueue.TryEnqueue(Refresh);
                 }
-                pricingBusy = false;
+                scan.Busy = false;
                 DispatcherQueue.TryEnqueue(Refresh);
             });
         }
@@ -5262,7 +5258,7 @@ public sealed partial class ShellView : UserControl
                 var retryEpisode = episode;
                 retry.Click += (_, _) =>
                 {
-                    failed.Remove(retryEpisode.Url);
+                    scan.WithdrawFailure(retryEpisode.Url);
                     Price(retryEpisode);
                 };
                 var note = new TextBlock { FontSize = Sizes.Card, VerticalAlignment = VerticalAlignment.Center, Foreground = (Brush)Application.Current.Resources["ErrorText"] };
