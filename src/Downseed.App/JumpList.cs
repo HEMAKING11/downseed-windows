@@ -103,7 +103,10 @@ internal sealed class JumpList
         void BeginList(out uint maxSlots, ref Guid riid, [MarshalAs(UnmanagedType.Interface)] out IObjectArray items);
         void AppendCategory([MarshalAs(UnmanagedType.LPWStr)] string category, [MarshalAs(UnmanagedType.Interface)] IObjectCollection items);
         void AppendKnownCategory(int category);
-        void AddUserTasks([MarshalAs(UnmanagedType.Interface)] IObjectCollection items);
+        // The parameter is object, not IObjectCollection: the shell asks the object for what it wants, and typing it
+        // here made the CLR hand over a specific interface pointer the shell then refused with E_INVALIDARG
+        // (`jumplist: failed at tasks`, run 51374391036).
+        void AddUserTasks([MarshalAs(UnmanagedType.Interface)] object items);
         void CommitList();
         void DeleteList([MarshalAs(UnmanagedType.LPWStr)] string? appId);
         void AbortList();
