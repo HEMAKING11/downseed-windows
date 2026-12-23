@@ -595,6 +595,33 @@ public sealed partial class ShellView
                             + (toggled ? "sent" : "not sent") + " after=\"" + PickerToggleWords() + "\" count=\""
                             + (_openPicker.PrimaryButtonText ?? "") + "\"");
                         await Frame("sw-19a-series-toggle.png");
+                        // The range beside the season's own toggle (main, 2026-12-23): two numbers and one press tick
+                        // what is between them and untick the rest. It is read from the dialog: the two boxes are found
+                        // by the words over them, and the count on the download press is what the press did.
+                        var fromBox = PickerNumberBox(_text["series.rangeFrom"]);
+                        var toBox = PickerNumberBox(_text["series.rangeTo"]);
+                        var rangePress = PickerButton(_text["series.rangePick"]);
+                        if (fromBox is null || toBox is null || rangePress is null)
+                        {
+                            Note("series range: boxes=" + (fromBox is null ? "no from" : "from") + "/"
+                                + (toBox is null ? "no to" : "to") + " press=" + (rangePress is null ? "none" : "yes"));
+                        }
+                        else
+                        {
+                            fromBox.Value = 3;
+                            toBox.Value = 7;
+                            await Task.Delay(400);
+                            var sentRange = false;
+                            if (new ButtonAutomationPeer(rangePress).GetPattern(PatternInterface.Invoke) is IInvokeProvider rangeInvoke)
+                            {
+                                rangeInvoke.Invoke();
+                                sentRange = true;
+                            }
+                            await Task.Delay(900);
+                            Note("series range: from=3 to=7 press=" + (sentRange ? "sent" : "not sent") + " count=\""
+                                + (_openPicker.PrimaryButtonText ?? "") + "\" toggle=\"" + PickerToggleWords() + "\"");
+                            await Frame("sw-19c-series-range.png");
+                        }
                         await Frame("sw-19-series-scan.png");
                         // The person's own stop: the same press the bar carries. What came back is kept and the bar goes.
                         // A scan that has already finished has no bar to stop, and that is written down as it is rather
@@ -1319,6 +1346,22 @@ public sealed partial class ShellView
             if (name == _text["series.pickAll"] || name == _text["series.pickSome"]) return name;
         }
         return "";
+    }
+
+    /// <summary>A number box in the picker, found by the words over it: «من» and «إلى» are the two the range is made of.</summary>
+    private NumberBox? PickerNumberBox(string header)
+    {
+        foreach (var node in OpenPopupTree())
+            if (node is NumberBox box && (box.Header as string) == header) return box;
+        return null;
+    }
+
+    /// <summary>A press in the picker, by its own words.</summary>
+    private Button? PickerButton(string name)
+    {
+        foreach (var node in OpenPopupTree())
+            if (node is Button button && AutomationProperties.GetName(button) == name) return button;
+        return null;
     }
 
     /// <summary>The picker's selection press, pressed through its own peer. False when it is not on the screen.</summary>
