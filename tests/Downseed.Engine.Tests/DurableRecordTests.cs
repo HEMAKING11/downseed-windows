@@ -18,7 +18,7 @@ public sealed class DurableRecordTests
     public async Task A_record_whose_bytes_were_not_flushed_is_given_up_and_the_file_is_fetched_again()
     {
         var body = TestMedia.Mp4(mediaBytes: 8 * 1024 * 1024);
-        await using var server = new FakeFileServer(body) { ThrottleBytesPerSecond = 4 * 1024 * 1024 };
+        await using var server = new FakeFileServer(body) { ThrottleBytesPerSecond = 512 * 1024 };
         var (folder, queue, part) = await HalfwayAsync(server, body);
 
         // The state a power cut leaves: the record says the bytes are there, the disk lost a megabyte in the middle,
@@ -51,7 +51,7 @@ public sealed class DurableRecordTests
     public async Task A_record_that_was_flushed_keeps_its_bytes_and_only_the_rest_is_fetched()
     {
         var body = TestMedia.Mp4(mediaBytes: 8 * 1024 * 1024);
-        await using var server = new FakeFileServer(body) { ThrottleBytesPerSecond = 4 * 1024 * 1024 };
+        await using var server = new FakeFileServer(body) { ThrottleBytesPerSecond = 512 * 1024 };
         var (folder, queue, _) = await HalfwayAsync(server, body);
         long claimed = RecordBytes(queue);
         Assert.True(claimed > 0);
@@ -83,7 +83,11 @@ public sealed class DurableRecordTests
         await manager.StartAsync();
         var row = await manager.AddAsync(new DownloadRequest { Url = server.UrlFor("movie.mp4"), Title = "movie.mp4", Folder = folder });
         var deadline = DateTime.UtcNow.AddSeconds(90);
-        while (DateTime.UtcNow < deadline && manager.Get(row.Id)!.BytesDone < 5 * 1024 * 1024) await Task.Delay(25);
+        // The throttle is per connection and the engine opens four, so a file this size finishes in half a second at
+        // 4 MB/s each: the pause then lands after the row is done, and a correct engine reads as a row that never
+        // settled (run 51362605346). Half a megabyte a second per connection and a pause at one megabyte leave the row
+        // comfortably mid-transfer on any machine.
+        while (DateTime.UtcNow < deadline && manager.Get(row.Id)!.BytesDone < 1 * 1024 * 1024) await Task.Delay(25);
         await manager.PauseAsync(row.Id);
         await WaitFor(manager, row.Id, r => r.State is DownloadState.Paused, 60);
         await manager.ShutdownAsync();
