@@ -212,9 +212,14 @@ internal static class Native
     {
         const byte VK_CONTROL = 0x11;
         var arrow = up ? (byte)0x26 : (byte)0x28;
+        // Spaced out: the handler asks the keyboard state whether Ctrl is down, and four events in one turn of the clock
+        // can arrive before that state is set (run 51209024306 sent Ctrl+Up to a focused row and nothing moved).
         keybd_event(VK_CONTROL, 0, 0, UIntPtr.Zero);
+        System.Threading.Thread.Sleep(60);
         keybd_event(arrow, 0, 0, UIntPtr.Zero);
+        System.Threading.Thread.Sleep(60);
         keybd_event(arrow, 0, 2, UIntPtr.Zero);
+        System.Threading.Thread.Sleep(60);
         keybd_event(VK_CONTROL, 0, 2, UIntPtr.Zero);
         return true;
     }

@@ -6283,6 +6283,11 @@ public sealed partial class ShellView : UserControl
         // Ctrl+Up and Ctrl+Down move the selected row in the queue: the drag's own work, for a keyboard. The list's order
         // is the order the queue starts work in, so this is a press about the file, not about the list.
         var ctrl = Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(Windows.System.VirtualKey.Control);
+        // Said out loud for the walk: whether the key reached the list at all, and whether Ctrl was read as down. A key
+        // that arrives and does nothing and a key that never arrives look the same in a note that only prints the result.
+        if (e.Key is Windows.System.VirtualKey.Up or Windows.System.VirtualKey.Down)
+            Diag.Log("rows: key=" + e.Key + " ctrl=" + (((ctrl & Windows.UI.Core.CoreVirtualKeyStates.Down) != 0) ? "down" : "up")
+                + " selected=" + (RowsList.SelectedItem is DownloadRowVm sel ? sel.Id : "none"));
         if ((ctrl & Windows.UI.Core.CoreVirtualKeyStates.Down) != 0
             && e.Key is Windows.System.VirtualKey.Up or Windows.System.VirtualKey.Down
             && RowsList.SelectedItem is DownloadRowVm moveRow)
