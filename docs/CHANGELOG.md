@@ -13,6 +13,10 @@ release. The entries below were written against `47a0a13` and this branch has mo
 
 ### Added
 
+- **The loss measured in seconds, at two speeds.** Main's decision on 2026-12-23: the map is not written per chunk, because
+  a flush per chunk slows a slow disk for a loss that is already small. The kill-resume step now repeats the kill against
+  a local range server at 12 MB/s and at 2 MB/s and prints the loss in seconds, which is the number that has to stay
+  put. Locally at 2 MB/s a kill at 8,388,608 bytes left 7,929,856 recorded - 0.23 s lost, not more.
 - **The kill-resume step measures the loss the way it can be measured.** On the real site 53 MB arrive in a fraction of a
   second, so "the record held 3% of the file" says nothing about how much time a kill costs - the honest number is the
   bytes the record had not written yet. The step now prints that, compares the resumed file's sha256 with the hash of the

@@ -1438,45 +1438,56 @@ jobs:
             if ($curlHash -eq $resumedHash) { $agree = 'yes' }
             Row 'hash agrees with the plain client' $agree
           } else { Row 'hash agrees with the plain client' 'the plain client wrote nothing' }
-          # The same kill again, at a rate the runner can be killed inside: on the real site 53 MB arrive in a fraction
-          # of a second, so "how much of the file did the record hold" says nothing about how much time was lost. A
-          # local range server paced to 12 MB/s makes the ratio mean something, and the two numbers together are the
-          # answer (main, 2026-12-23).
-          $slowDir = Join-Path $env:RUNNER_TEMP 'kill-resume-slow'
-          New-Item -ItemType Directory -Force -Path $slowDir | Out-Null
-          $slowQueue = Join-Path $slowDir 'queue.json'
-          $server = Start-Process -FilePath $exe -ArgumentList 'serve', '--bytes', '200000000', '--rate-total', '12000000', '--port', '18555', '--seconds', '120' -PassThru -WindowStyle Hidden
-          Start-Sleep -Seconds 3
-          try {
-            $slow = & $exe run --url 'http://127.0.0.1:18555/slow.mp4' --out $slowDir --queue $slowQueue --kill-after-bytes 40000000 --timeout 120 --trace true --json 2>&1 | Out-String
-            $slowKill = ($slow -split "`n" | Where-Object { $_ -match 'KILL ' } | Select-Object -Last 1)
-            if ($slowKill) { Row 'slow kill' $slowKill.Trim() } else { Row 'slow kill' 'no KILL line' }
-            $slowSaves = @($slow -split "`n" | Where-Object { $_ -match 'save: took=' })
-            Row 'slow saves' $slowSaves.Count
-            $slowListed = & $exe list --out $slowDir --queue $slowQueue --json 2>&1 | Out-String
-            $slowRow = $null
-            foreach ($line in ($slowListed -split "`n")) {
-              $t = $line.Trim()
-              if (-not $t.StartsWith('{')) { continue }
-              try { $slowRow = $t | ConvertFrom-Json } catch { }
+          # The same kill again, at rates the runner can be killed inside: on the real site 53 MB arrive in a fraction of
+          # a second, so "how much of the file did the record hold" says nothing about how much time was lost. A local
+          # range server paced to a known speed makes the number mean something, and two speeds tell main whether the
+          # loss is a fixed slice of time or something that grows on a slow machine (main, 2026-12-23).
+          function KillResume($label, $rate, $bytes, $killAt) {
+            $dir2 = Join-Path $env:RUNNER_TEMP ("kill-resume-" + $label)
+            New-Item -ItemType Directory -Force -Path $dir2 | Out-Null
+            $queue2 = Join-Path $dir2 'queue.json'
+            $port = 18555 + $rate % 1000
+            $srv = Start-Process -FilePath $exe -ArgumentList 'serve', '--bytes', $bytes, '--rate-total', $rate, '--port', $port, '--seconds', '180' -PassThru -WindowStyle Hidden
+            Start-Sleep -Seconds 3
+            try {
+              $out2 = & $exe run --url ("http://127.0.0.1:" + $port + "/" + $label + ".mp4") --out $dir2 --queue $queue2 --kill-after-bytes $killAt --timeout 180 --trace true --json 2>&1 | Out-String
+              $kill2 = ($out2 -split "`n" | Where-Object { $_ -match 'KILL ' } | Select-Object -Last 1)
+              $saves2 = @($out2 -split "`n" | Where-Object { $_ -match 'save: took=' })
+              if ($kill2) { Row ($label + ' kill') $kill2.Trim() } else { Row ($label + ' kill') 'no KILL line' }
+              Row ($label + ' saves') $saves2.Count
+              $listed2 = & $exe list --out $dir2 --queue $queue2 --json 2>&1 | Out-String
+              $row2 = $null
+              foreach ($line in ($listed2 -split "`n")) {
+                $t = $line.Trim()
+                if (-not $t.StartsWith('{')) { continue }
+                try { $row2 = $t | ConvertFrom-Json } catch { }
+              }
+              if (-not $row2) { Row ($label + ' row after the restart') 'no row was read back'; return }
+              Row ($label + ' row after the restart') ("state=" + $row2.state + " bytes=" + $row2.bytes)
+              $resume2 = & $exe resume --url $row2.id --out $dir2 --queue $queue2 --timeout 300 --json 2>&1 | Out-String
+              $from2 = ($resume2 -split "`n" | Where-Object { $_ -match 'resume-from (\d+)' } | Select-Object -Last 1)
+              $killed2 = 0
+              if ($kill2 -match 'KILL bytes=(\d+)') { $killed2 = [long]$matches[1] }
+              if ($from2 -match 'resume-from (\d+)') {
+                $kept2 = [long]$matches[1]
+                Row ($label + ' resumed from') $kept2
+                if ($killed2 -gt 0) {
+                  Row ($label + ' kept of what was downloaded') ("{0:0}% of {1}" -f (100.0 * $kept2 / $killed2), $killed2)
+                  # The loss in seconds, which is the number that has to stay put: bytes / rate.
+                  Row ($label + ' seconds lost') ("{0:0.00} s" -f (($killed2 - $kept2) / [double]$rate))
+                }
+              } else { Row ($label + ' resumed from') 'no resume-from line' }
+              $exit2 = ($resume2 -split "`n" | Where-Object { $_ -match 'EXIT ' } | Select-Object -Last 1)
+              if ($exit2) { Row ($label + ' second run') $exit2.Trim() }
+            } finally {
+              if ($srv -and -not $srv.HasExited) { Stop-Process -Id $srv.Id -Force -ErrorAction SilentlyContinue }
             }
-            if ($slowRow) {
-              Row 'slow row after the restart' ("state=" + $slowRow.state + " bytes=" + $slowRow.bytes)
-              $slowResume = & $exe resume --url $slowRow.id --out $slowDir --queue $slowQueue --timeout 300 --json 2>&1 | Out-String
-              $slowFrom = ($slowResume -split "`n" | Where-Object { $_ -match 'resume-from (\d+)' } | Select-Object -Last 1)
-              if ($slowFrom -match 'resume-from (\d+)') {
-                $kept = [long]$matches[1]
-                $killedAt = 0
-                if ($slowKill -match 'KILL bytes=(\d+)') { $killedAt = [long]$matches[1] }
-                Row 'slow resumed from' $kept
-                if ($killedAt -gt 0) { Row 'slow kept of what was downloaded' ("{0:0}% of {1}" -f (100.0 * $kept / $killedAt), $killedAt) }
-              } else { Row 'slow resumed from' 'no resume-from line' }
-              $slowExit = ($slowResume -split "`n" | Where-Object { $_ -match 'EXIT ' } | Select-Object -Last 1)
-              if ($slowExit) { Row 'slow second run' $slowExit.Trim() }
-            } else { Row 'slow row after the restart' 'no row was read back' }
-          } finally {
-            if ($server -and -not $server.HasExited) { Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue }
           }
+
+          # Twelve megabytes a second, and two: the second is the one main asked for, because a slow disk or a busy
+          # machine is the case where a half second could become two.
+          KillResume 'slow' 12000000 200000000 40000000
+          KillResume 'slower' 2000000 20000000 8000000
           Done 'finished'
 
   ui-walk-screens:
