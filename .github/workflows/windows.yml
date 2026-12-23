@@ -1402,16 +1402,16 @@ jobs:
           Row 'file after the resume' ("{0} bytes" -f $done.Length)
           # The hash is taken into a variable first: passed as an argument the property came back empty, and an empty
           # hash beside "agrees = no" is a comparison that never happened (run 51349697756).
-          $resumedHash = (Get-FileHash -Algorithm SHA256 -Path $done.FullName).Hash
+          $resumedHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $done.FullName).Hash
           Row 'sha256 after the resume' $resumedHash
           # The plain client's copy is made here when the download step did not leave one: the comparison is the whole
           # point of this step, and it must not depend on an earlier step having reached a branch.
           $curlCopy = Join-Path $env:RUNNER_TEMP 'curl-copy.bin'
           if (-not (Test-Path $curlCopy)) {
-            & curl.exe -sS -L --max-time 1800 -A 'Mozilla/5.0' -o $curlCopy $direct
+            & curl.exe -sS -L --max-time 1800 -A 'Mozilla/5.0' -e 'https://arabseed.com/' -o $curlCopy $direct
           }
           if (Test-Path $curlCopy) {
-            $curlHash = (Get-FileHash -Algorithm SHA256 -Path $curlCopy).Hash
+            $curlHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $curlCopy).Hash
             Row 'curl bytes' (Get-Item $curlCopy).Length
             Row 'curl sha256' $curlHash
             $agree = 'no'
