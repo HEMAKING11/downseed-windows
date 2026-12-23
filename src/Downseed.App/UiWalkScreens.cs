@@ -1242,6 +1242,17 @@ public sealed partial class ShellView
                         ? WalkTree(FilmPage).OfType<Button>().FirstOrDefault(b => AutomationProperties.GetName(b) == downloadName)
                         : null;
                     var started = pagePress is not null && Invoke(pagePress);
+                    // The home feed does not always carry a film: run d248275 took card#1, a series, which opens the
+                    // episode picker instead of a film page ("page=browse picker=open"). The item is not about films -
+                    // it is about a row that starts and the person leaving - so the picker's own press starts it, and
+                    // the person leaves right after that press too.
+                    if (!started && _openPicker is not null)
+                    {
+                        var pickerPress = PressInPopup(_text["series.downloadNeutral"]);
+                        started = pickerPress.Length > 0;
+                        Note("park: series picker up, pressed \"" + _text["series.downloadNeutral"] + "\" found=\""
+                            + pickerPress + "\" sent=" + (started ? "yes" : "no"));
+                    }
                     Note("park: card press=" + (pressed ? "invoke sent" : "not sent") + " page=\"" + _currentPage
                         + "\" up=" + (pageUp ? "yes" : "no") + " answered=" + (answered ? "yes" : "no") + " row press=\"" + downloadName + "\" found="
                         + (pagePress is not null ? "yes" : "no") + " sent=" + (started ? "yes" : "no")
