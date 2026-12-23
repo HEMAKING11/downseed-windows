@@ -1276,9 +1276,61 @@ public sealed partial class ShellView
                     + " kept=" + (parked is not null && onDisk ? "yes" : "no")
                     + " picker=" + (_qualityDialog is null && _openPicker is null ? "none" : "open")
                     + " fieldButton=\"" + AutomationProperties.GetName(ScanButton) + "\"");
+                // The ids themselves, so "not on disk" says whether the row is missing from the file or stored under an
+                // id the reader did not expect.
+                Note("park: row id=\"" + (parked?.Row.Id ?? "none") + "\" queue.json ids=["
+                    + string.Join(",", diskBack) + "]");
                 await Frame("sw-16-park.png");
             }
             catch (Exception ex) { Note("park: threw " + ex.GetType().Name + " " + ex.Message); }
+
+            // 7b-bis. The same guarantee from the card input, once (main, 2026-12-23): a film card on the films page, the
+            //         page's own press, and the person leaving before the row resolves. One attempt, written down as it
+            //         comes out - the field input above is the one that repeats, and this one says whether the card
+            //         reaches the same code.
+            try
+            {
+                ShowBrowse("films");
+                var (cardPane, cardView) = ScreenFor("films");
+                await WaitFor(() => cardPane.Rows.Count > 0 && cardPane.Rows.Sum(r => r.Count) > 0, 90);
+                var beforeCard = _rows.Select(r => r.Row.Id).ToHashSet(StringComparer.Ordinal);
+                var cardQueuePath = (_engine as Downseed.Engine.DownloadManager)?.QueueFile ?? "";
+                var firstCard = cardView.CardButtonAt(0);
+                var cardName = firstCard is null ? "none" : AutomationProperties.GetName(firstCard) ?? "";
+                var sent = firstCard is not null && Invoke(firstCard);
+                var filmOpen = await WaitFor(() => _currentPage == "film", 45);
+                var backWord = _text["quality.cancel"];
+                var answered = filmOpen && await WaitFor(() => _currentPage == "film"
+                    && WalkTree(FilmPage).OfType<Button>().Any(b =>
+                    {
+                        var n = AutomationProperties.GetName(b);
+                        return !string.IsNullOrEmpty(n) && n != _text["quality.download"] && n != backWord;
+                    }), 150);
+                var press = answered
+                    ? WalkTree(FilmPage).OfType<Button>().FirstOrDefault(b => AutomationProperties.GetName(b) == _text["quality.download"])
+                    : null;
+                var started = press is not null && Invoke(press);
+                if (started && await WaitFor(() => _qualityDialog is not null || _openPicker is not null, 12))
+                    started = PressInPopup(_text["quality.download"]).Length > 0;
+                Note("parkcard: card=\"" + cardName + "\" press=" + (sent ? "sent" : "not sent") + " film="
+                    + (filmOpen ? "yes" : "no") + " answered=" + (answered ? "yes" : "no") + " started="
+                    + (started ? "yes" : "no"));
+                // Away at once, whether or not it started: that is the case being measured.
+                ShowPage("settings");
+                var seen = await WaitFor(() => _rows.Any(r => !beforeCard.Contains(r.Row.Id)), 180);
+                var cardAway = _rows.FirstOrDefault(r => !beforeCard.Contains(r.Row.Id));
+                ShowPage("downloads");
+                await Task.Delay(1500);
+                var cardRow = _rows.FirstOrDefault(r => !beforeCard.Contains(r.Row.Id));
+                var cardDisk = await QueueOrderAsync(cardQueuePath);
+                Note("parkcard: away seen=" + (seen ? "yes" : "no") + " row=\"" + (cardAway?.Row.Title ?? "none")
+                    + "\" back row=\"" + (cardRow?.Row.Title ?? "gone") + "\" quality=\"" + (cardRow?.Quality ?? "")
+                    + "\" size=\"" + (cardRow?.SizeText ?? "") + "\" state=" + (cardRow?.Row.State.ToString() ?? "-")
+                    + " on disk=" + (cardRow is not null && cardDisk.Contains(cardRow.Row.Id) ? "yes" : "no")
+                    + " kept=" + (cardRow is not null ? "yes" : "no"));
+                await Frame("sw-16b-park-card.png");
+            }
+            catch (Exception ex) { Note("parkcard: threw " + ex.GetType().Name + " " + ex.Message); }
 
             // 7c. The language switch, then the home (main's list, item 5): the settings button swaps the catalogue, and
             //     the group headers and the home's own top are built from that catalogue - so a header built once outlives
