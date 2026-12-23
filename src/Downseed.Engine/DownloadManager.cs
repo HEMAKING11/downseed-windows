@@ -2058,7 +2058,11 @@ public sealed class DownloadManager : IDownloadEngine
         foreach (var job in _jobs)
         {
             if (job.State != DownloadState.Running) continue;
-            if (job.BytesDone - job.LastSavedBytes >= Step) return true;
+            // The map's own sum, not BytesDone: the connections advance their chunk's position, and BytesDone is only
+            // recomputed inside a save. Comparing BytesDone with the last saved number therefore compared two stale
+            // numbers, the rule almost never fired, and the runner's kill at 73,088,997 bytes still came back with
+            // 32,857,238 across four saves (main, 2026-12-23).
+            if (job.ChunkBytes() - job.LastSavedBytes >= Step) return true;
         }
         return false;
     }

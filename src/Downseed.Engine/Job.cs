@@ -477,6 +477,19 @@ internal sealed class Job
     [JsonIgnore] public DateTimeOffset FirstByteFrom { get; set; }
     [JsonIgnore] public long RunBytes0 { get; set; }
     /// <summary>
+    /// The bytes the row's own chunk map vouches for, read live. The connections advance each chunk's position as they
+    /// write; <see cref="BytesDone"/> only moves when a save recomputes it, so a rule that compares BytesDone with the
+    /// last saved number is comparing two numbers from the last save and can never see a transfer that is running.
+    /// </summary>
+    public long ChunkBytes()
+    {
+        if (Chunks.Count == 0) return BytesDone;
+        long sum = 0;
+        foreach (var c in Chunks) sum += c.Pos - c.Start;
+        return sum;
+    }
+
+    /// <summary>
     /// The bytes the last saved record claimed for this row. A sudden kill costs whatever arrived since that save, so
     /// the record is written when this falls 4 MB behind, not only when the half-second cadence comes round: at fifteen
     /// megabytes a second the cadence alone left a whole interval unsaved, and a kill at 43 MB came back claiming
