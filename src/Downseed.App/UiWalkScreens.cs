@@ -1078,6 +1078,10 @@ public sealed partial class ShellView
                 await Task.Delay(800);
                 ClipboardWatchToggle.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
                 await Task.Delay(600);
+                // The two notification lines, read from the elements that are drawn - not from the catalogue. Main's rule
+                // (2026-12-23): a log line that says what the screen says has to take it from the screen.
+                Note("notify: helper=\"" + SettingsNotificationsHelper.Text + "\" blocked=\"" + NotificationsBlockedText.Text
+                    + "\" row=" + (NotificationsBlockedRow.Visibility == Visibility.Visible ? "shown" : "hidden"));
                 Note("clipboard: setting=" + (ClipboardWatchToggle.IsOn ? "on" : "off")
                     + " label=\"" + SettingsClipboardLabel.Text + "\" helper=\"" + SettingsClipboardHelper.Text + "\"");
                 await Frame("sw-18-clipboard-setting.png");
