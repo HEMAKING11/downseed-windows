@@ -5416,6 +5416,33 @@ public sealed partial class ShellView : UserControl
                 panel.Children.Add(grid);
                 rows.Add((episode, box, note, escape, retry));
             }
+            // The episode list is one tab stop, and up and down move inside it: thirty episodes were thirty stops, and a
+            // keyboard user pressed Tab thirty times to reach the press under the list (main, 2026-12-23, the
+            // accessibility critic). The first row that can be ticked is the stop, so a season whose first episodes are
+            // already on disk still has somewhere for the keyboard to land.
+            var stops = rows.Where(r => r.Box.IsEnabled).Select(r => r.Box).ToList();
+            for (var i = 0; i < stops.Count; i++)
+            {
+                var box = stops[i];
+                var at = i;
+                box.IsTabStop = i == 0;
+                box.KeyDown += (_, e) =>
+                {
+                    var key = Downseed.Core.ChipNav.KeyOfColumn(
+                        up: e.Key == Windows.System.VirtualKey.Up,
+                        down: e.Key == Windows.System.VirtualKey.Down,
+                        home: e.Key == Windows.System.VirtualKey.Home,
+                        end: e.Key == Windows.System.VirtualKey.End);
+                    if (key == Downseed.Core.ChipKey.None) return;
+                    e.Handled = true;
+                    var to = Downseed.Core.ChipNav.Move(at, stops.Count, key);
+                    if (to < 0 || to == at) return;
+                    box.IsTabStop = false;
+                    stops[to].IsTabStop = true;
+                    stops[to].Focus(FocusState.Keyboard);
+                };
+            }
+
             // The boxes' bounds are the season's own numbers: a range offered past the end of the list is a press that
             // silently does nothing, and the boxes are re-bounded on every fill because the season changes under them.
             var numbers = rows.Where(r => r.Box.IsEnabled).Select(r => r.Episode.Number).ToList();

@@ -73,6 +73,9 @@ release. The entries below were written against `47a0a13` and this branch has mo
 
 ### Fixed
 
+- **The episode list is one tab stop (a11y 3).** Thirty episodes were thirty tab stops, so a keyboard user pressed Tab
+  thirty times to reach the press under the list. The list is now one stop with up, down, Home and End moving inside it
+  (`ChipNav.KeyOfColumn`, tested in Core), and left and right are left alone so they carry the keyboard out.
 - **The star on the film's own page (defect 5).** The mark lived on the feed's cards and on the favourites page, so the
   one page a person is on when they decide they like a film had no way to say it. The page now carries the star beside
   the film's name, filled when the film is marked, with the favourites page's own two sentences as its name; the shell

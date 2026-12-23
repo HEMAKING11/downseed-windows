@@ -69,4 +69,19 @@ public static class ChipNav
         if (backward) return ChipKey.Previous;
         return ChipKey.None;
     }
+
+    /// <summary>
+    /// The key a press means inside a column of rows, which is the same rule turned upright: the list is one stop, up
+    /// and down move inside it, Home and End go to its ends, and left and right are left alone so they carry the
+    /// keyboard out (main, 2026-12-23, the accessibility critic: the episode list was one stop per episode, so a
+    /// thirty-episode season was thirty presses of Tab).
+    /// </summary>
+    public static ChipKey KeyOfColumn(bool up, bool down, bool home, bool end)
+    {
+        if (home) return ChipKey.First;
+        if (end) return ChipKey.Last;
+        if (down) return ChipKey.Next;
+        if (up) return ChipKey.Previous;
+        return ChipKey.None;
+    }
 }

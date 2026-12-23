@@ -80,4 +80,20 @@ public class ChipNavTests
         Assert.Equal(-1, ChipNav.TabStop(Array.Empty<bool>(), -1));
         Assert.Equal(-1, ChipNav.Move(0, 0, ChipKey.Next));
     }
+
+    /// <summary>
+    /// The same rule upright, for the episode list: down is forward, up is back, Home and End go to the ends, and left
+    /// and right are not consumed so they carry the keyboard out of the list (main, 2026-12-23).
+    /// </summary>
+    [Fact]
+    public void A_column_moves_on_up_and_down_and_leaves_left_and_right_alone()
+    {
+        Assert.Equal(ChipKey.Next, ChipNav.KeyOfColumn(up: false, down: true, home: false, end: false));
+        Assert.Equal(ChipKey.Previous, ChipNav.KeyOfColumn(up: true, down: false, home: false, end: false));
+        Assert.Equal(ChipKey.First, ChipNav.KeyOfColumn(up: false, down: false, home: true, end: false));
+        Assert.Equal(ChipKey.Last, ChipNav.KeyOfColumn(up: false, down: false, home: false, end: true));
+        Assert.Equal(ChipKey.None, ChipNav.KeyOfColumn(up: false, down: false, home: false, end: false));
+        Assert.Equal(1, ChipNav.Move(0, 30, ChipNav.KeyOfColumn(false, true, false, false)));
+        Assert.Equal(29, ChipNav.Move(0, 30, ChipNav.KeyOfColumn(false, false, false, true)));
+    }
 }
