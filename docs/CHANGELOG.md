@@ -78,9 +78,9 @@ release. The entries below were written against `47a0a13` and this branch has mo
   the film's name, filled when the film is marked, with the favourites page's own two sentences as its name; the shell
   writes the mark and logs `film: favourite=on host=… count=…`.
 - **An empty favourites page says how a film gets there (defect 6).** It said «لا يوجد شيء في المفضلة بعد.» and stopped.
-  Under it now: «افتح التصفح: في كل بطاقة فيلم نجمة، اضغطها فيدخل الفيلم هنا.» and a press that opens the feed.
+  Under it now: «افتح التصفح، واضغط النجمة على أي فيلم ليظهر هنا.» and a press that opens the feed.
 - **A range that lands on nothing says so (defect 4).** Typing a range with no episode between its numbers unticked the
-  season and said nothing at all; the line under the two boxes now reads «المدى ده مالوش حلقات في الموسم ده.» and the
+  season and said nothing at all; the line under the two boxes now reads «لا توجد حلقات في هذا المدى داخل هذا الموسم.» and the
   numbers stay in the boxes so the range can be widened instead of retyped.
 - **The episode scan's race (P1).** Ticking a row while the worker was between its last empty take and its release left
   that episode in the queue with no price, no retry press and a bar that never finished. The queue and the "a worker is

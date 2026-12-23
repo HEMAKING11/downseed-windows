@@ -317,7 +317,7 @@ public sealed partial class Text
         "summary.downloads" => "{0} تحميلات",
         "favorites.title" => "المفضلة",
         "favorites.empty" => "لا يوجد شيء في المفضلة بعد.",
-        "favorites.empty.body" => "افتح التصفح: في كل بطاقة فيلم نجمة، اضغطها فيدخل الفيلم هنا.",
+        "favorites.empty.body" => "افتح التصفح، واضغط النجمة على أي فيلم ليظهر هنا.",
         // Mine, flagged to main before anything ships: the two words the mark's own name is made of.
         "favorites.add" => "أضف للمفضلة",
         "favorites.remove" => "أزل من المفضلة",
@@ -384,7 +384,7 @@ public sealed partial class Text
         "series.rangeFrom" => "من",
         "series.rangeTo" => "إلى",
         "series.rangePick" => "حدّد المدى",
-        "series.rangeEmpty" => "المدى ده مالوش حلقات في الموسم ده.",
+        "series.rangeEmpty" => "لا توجد حلقات في هذا المدى داخل هذا الموسم.",
         "series.scanBar" => "تقدّم فحص الحلقات",
         "series.quality" => "الجودة",
         "series.chooseQuality" => "اختر الجودة",
