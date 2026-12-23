@@ -1003,6 +1003,29 @@ public sealed partial class ShellView
                 catch (Exception ex) { Note("page " + page + ": threw " + ex.GetType().Name + " " + ex.Message); }
             }
 
+            // 6b1. The clipboard (main, 2026-12-23, feature 1): the setting is on by default, the switch is on the
+            //      settings card, and a link put on the clipboard by anything - here the walk itself - lands in the link
+            //      field. The frame shows the switch; the note carries the field's own words, so a still and a line of
+            //      log say the same thing in the same run.
+            try
+            {
+                ShowPage("settings");
+                await Task.Delay(800);
+                ClipboardWatchToggle.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
+                await Task.Delay(600);
+                Note("clipboard: setting=" + (ClipboardWatchToggle.IsOn ? "on" : "off")
+                    + " label=\"" + SettingsClipboardLabel.Text + "\" helper=\"" + SettingsClipboardHelper.Text + "\"");
+                await Frame("sw-18-clipboard-setting.png");
+                var data = new Windows.ApplicationModel.DataTransfer.DataPackage();
+                data.SetText("https://arabseed.com/main");
+                Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(data);
+                LinkBox.Text = "";
+                for (var wait = 0; wait < 20 && LinkBox.Text.Length == 0; wait++) await Task.Delay(200);
+                Note("clipboard: field=" + (LinkBox.Text.Length > 0 ? "filled" : "empty") + " says=\"" + LinkBox.Text + "\"");
+                await Frame("sw-19-clipboard-filled.png");
+            }
+            catch (Exception ex) { Note("clipboard: threw " + ex.GetType().Name + " " + ex.Message); }
+
             // 6b2. A finished file deleted outside the app (main's list, item 4): the files screen asks the disk on every
             //      refresh, so the row says the file is gone instead of offering to open something that is not there. The
             //      walk deletes a file the run itself downloaded and presses the screen's own refresh path, which is what

@@ -13,6 +13,11 @@ release. The entries below were written against `47a0a13` and this branch has mo
 
 ### Added
 
+- **The clipboard walk: a frame and a line from the same run.** `ui-walk-screens` now scrolls the settings card to the new
+  switch, takes `sw-18-clipboard-setting.png`, notes the switch's state and both sentences, then puts a link on the
+  clipboard itself and waits for the field to fill - `clipboard: field=filled says="…"` with
+  `sw-19-clipboard-filled.png` right after it. A feature that acts on the clipboard is the one that has to be shown
+  working, not argued for.
 - **The Jump List on the taskbar button (feature 3, second half).** The button now carries two tasks, in the app's own
   words: «افتح مجلد التحميل» (`--open-folder`) and «إيقاف الكل» (`--stop-all`). Written once at launch through
   `ICustomDestinationList`, because the app is unpackaged and the WinRT JumpList type needs an app identity; every call
