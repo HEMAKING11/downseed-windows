@@ -165,6 +165,8 @@ public sealed partial class ShellView : UserControl
     private FilmPageView? _filmView;
     private ScanResult? _filmScan;
     private string _filmUrl = "";
+    private string _filmTitle = "";
+    private string _filmPoster = "";
     private SearchScreenView? _searchView;
     private bool _categoriesWired;
 
@@ -2595,9 +2597,14 @@ public sealed partial class ShellView : UserControl
     private async Task OpenFilmAsync(string url, string title, string quality, string posterUrl = "")
     {
         _filmUrl = url;
+        _filmTitle = title;
+        _filmPoster = posterUrl;
         _filmScan = null;
         _filmView ??= BuildFilmPage();
         _filmView.Show(title, posterUrl);
+        // The page opens showing the truth about the mark, not a hollow star that turns out to be filled on the next
+        // screen: the state comes from the store, and the store is the file.
+        _filmView.SetFavourite(_favorites.Has(url));
         ShowPage("film");
         Diag.Log("film: opened host=" + SafeHost(url) + " title=\"" + title + "\"");
         try
@@ -2635,6 +2642,15 @@ public sealed partial class ShellView : UserControl
             ShowPage("downloads");
         };
         view.Closed += (_, _) => ShowPage("browse");
+        // The star on the film's own page (defect 5): the shell owns the marks, so the page asks and the shell answers
+        // with the new state. The log line is the proof - a press that writes a mark nobody reads back is a press that
+        // cannot be told from one that did nothing.
+        view.FavouriteAsked += (_, _) =>
+        {
+            var now = _favorites.Toggle(_filmUrl, _filmTitle, _filmPoster);
+            Diag.Log("film: favourite=" + (now ? "on" : "off") + " host=" + SafeHost(_filmUrl) + " count=" + _favorites.Count);
+            view.SetFavourite(now);
+        };
         FilmPage.Children.Clear();
         FilmPage.Children.Add(view);
         return view;
@@ -2679,6 +2695,13 @@ public sealed partial class ShellView : UserControl
     /// </summary>
     private void NavFavorites_Click(object sender, RoutedEventArgs e) => ShowPage("favorites");
 
+    /// <summary>The press on an empty favourites page: the feed is where the star is, so it goes there.</summary>
+    private void FavoritesEmptyPress_Click(object sender, RoutedEventArgs e)
+    {
+        Diag.Log("favorites: empty page press -> browse");
+        ShowPage("browse");
+    }
+
     /// <summary>
     /// The person's marks, drawn as the same cards the feed draws (main, 2026-12-21, gap 2): a list of addresses is not a
     /// favourites screen. One wrapping row, five across at the app's own width, and the mark on each card is the press
@@ -2690,6 +2713,9 @@ public sealed partial class ShellView : UserControl
         FavoritesList.Children.Clear();
         FavoritesTitle.Text = _text["favorites.title"];
         FavoritesEmptyText.Text = _text["favorites.empty"];
+        FavoritesEmptyBody.Text = _text["favorites.empty.body"];
+        FavoritesEmptyPress.Content = _text["downloads.empty.browsePress"];
+        AutomationProperties.SetName(FavoritesEmptyPress, _text["downloads.empty.browsePress"]);
         var items = _favorites.Items;
         FavoritesEmpty.Visibility = items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         FavoritesScroll.Visibility = items.Count == 0 ? Visibility.Collapsed : Visibility.Visible;

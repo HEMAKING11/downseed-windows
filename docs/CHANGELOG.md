@@ -73,6 +73,12 @@ release. The entries below were written against `47a0a13` and this branch has mo
 
 ### Fixed
 
+- **The star on the film's own page (defect 5).** The mark lived on the feed's cards and on the favourites page, so the
+  one page a person is on when they decide they like a film had no way to say it. The page now carries the star beside
+  the film's name, filled when the film is marked, with the favourites page's own two sentences as its name; the shell
+  writes the mark and logs `film: favourite=on host=… count=…`.
+- **An empty favourites page says how a film gets there (defect 6).** It said «لا يوجد شيء في المفضلة بعد.» and stopped.
+  Under it now: «افتح التصفح: في كل بطاقة فيلم نجمة، اضغطها فيدخل الفيلم هنا.» and a press that opens the feed.
 - **A range that lands on nothing says so (defect 4).** Typing a range with no episode between its numbers unticked the
   season and said nothing at all; the line under the two boxes now reads «المدى ده مالوش حلقات في الموسم ده.» and the
   numbers stay in the boxes so the range can be widened instead of retyped.

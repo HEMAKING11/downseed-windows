@@ -942,6 +942,10 @@
             <StackPanel x:Name="FavoritesEmpty" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="0" MaxWidth="360" Visibility="Collapsed">
               <Image Source="ms-appx:///Assets/mark-96.png" Width="72" Height="72" Stretch="Uniform" HorizontalAlignment="Center" Margin="0,0,0,8" AutomationProperties.AccessibilityView="Raw" />
               <TextBlock x:Name="FavoritesEmptyText" FontSize="{StaticResource Downseed.Size.Label}" LineHeight="{StaticResource Downseed.Size.Label.Line}" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
+              <!-- An empty page that only says it is empty is a page that leaves the person to guess how a title gets
+                   here (main, 2026-12-23, defect 6): the line says where the star is, and the press opens the feed. -->
+              <TextBlock x:Name="FavoritesEmptyBody" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" Foreground="{StaticResource TextSecondary}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="0,6,0,12" />
+              <Button x:Name="FavoritesEmptyPress" HorizontalAlignment="Center" Style="{StaticResource PrimaryButton}" MinHeight="40" CornerRadius="8" Padding="24,0,24,0" Click="FavoritesEmptyPress_Click" />
             </StackPanel>
           </Grid>
         </Grid>

@@ -317,6 +317,7 @@ public sealed partial class Text
         "summary.downloads" => "{0} تحميلات",
         "favorites.title" => "المفضلة",
         "favorites.empty" => "لا يوجد شيء في المفضلة بعد.",
+        "favorites.empty.body" => "افتح التصفح: في كل بطاقة فيلم نجمة، اضغطها فيدخل الفيلم هنا.",
         // Mine, flagged to main before anything ships: the two words the mark's own name is made of.
         "favorites.add" => "أضف للمفضلة",
         "favorites.remove" => "أزل من المفضلة",
@@ -1026,6 +1027,7 @@ public sealed partial class Text
         "summary.downloads" => "{0} downloads",
         "favorites.title" => "Favourites",
         "favorites.empty" => "Nothing marked yet.",
+        "favorites.empty.body" => "Open the feed: every film card carries a star, and pressing it puts the film here.",
         "favorites.add" => "Add to favourites",
         "favorites.remove" => "Remove from favourites",
         "space.low" => "Not enough space: {0} free, {1} needed. The download continues, but it may stop partway.",

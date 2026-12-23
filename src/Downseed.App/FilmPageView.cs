@@ -44,6 +44,16 @@ public sealed class FilmPageView : UserControl
     // pick, and pressing a tile is the person's. They carry the words Settings already uses for the same two answers,
     // so nothing here is a new sentence for Hema to approve.
     private readonly StackPanel _autoRow = new() { Orientation = Orientation.Horizontal, Spacing = 8, Visibility = Visibility.Collapsed };
+    // The mark on the film's own page (main, 2026-12-23, defect 5): the star existed only on the feed's cards and on the
+    // favourites page, so the one page a person is on when they decide they like a film had no way to say so.
+    private readonly Button _star = new()
+    {
+        Width = 40,
+        Height = 40,
+        Padding = new Thickness(0),
+        CornerRadius = new CornerRadius(8),
+    };
+    private readonly FontIcon _starGlyph = new() { FontSize = Sizes.Card, Glyph = "\uE734" };
     private readonly Button _back;
     private readonly StackPanel _column = new() { Spacing = 10, VerticalAlignment = VerticalAlignment.Top };
 
@@ -55,6 +65,9 @@ public sealed class FilmPageView : UserControl
 
     /// <summary>The press that leaves the page.</summary>
     public event EventHandler? Closed;
+
+    /// <summary>The star: the shell owns the marks, this page only says the press happened.</summary>
+    public event EventHandler? FavouriteAsked;
 
     public FilmPageView(Text text)
     {
@@ -103,7 +116,18 @@ public sealed class FilmPageView : UserControl
         pressRow.Children.Add(_download);
         pressRow.Children.Add(_back);
 
-        _column.Children.Add(_title);
+        _star.Content = _starGlyph;
+        _star.Style = (Style)Application.Current.Resources["QuietButton"];
+        _star.VerticalAlignment = VerticalAlignment.Top;
+        SetFavourite(false);
+        _star.Click += (_, _) => FavouriteAsked?.Invoke(this, EventArgs.Empty);
+
+        // The name and the star in one row: the star sits beside the film's name, which is where a person looks for it,
+        // and the row takes the window's own flow direction so it lands on the reading side in Arabic and in English.
+        var titleRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        titleRow.Children.Add(_star);
+        titleRow.Children.Add(_title);
+        _column.Children.Add(titleRow);
         _column.Children.Add(_state);
         _column.Children.Add(_autoRow);
         _column.Children.Add(_tiles);
@@ -128,6 +152,17 @@ public sealed class FilmPageView : UserControl
         var root = new StackPanel { Spacing = 12, VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Stretch };
         root.Children.Add(grid);
         Content = root;
+    }
+
+    /// <summary>
+    /// Paints the mark: filled when the film is a favourite, hollow when it is not, and the name says which press this
+    /// is. The words are the favourites page's own two sentences, so nothing here is a new thing to approve.
+    /// </summary>
+    public void SetFavourite(bool marked)
+    {
+        _starGlyph.Glyph = marked ? "\uE735" : "\uE734";
+        AutomationProperties.SetName(_star, _text[marked ? "favorites.remove" : "favorites.add"]);
+        ToolTipService.SetToolTip(_star, _text[marked ? "favorites.remove" : "favorites.add"]);
     }
 
     /// <summary>The film's name and its poster, before the site has answered: the person sees what they pressed.</summary>
