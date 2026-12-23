@@ -1520,7 +1520,16 @@ public sealed class DownloadManager : IDownloadEngine
             var from = _jobs.FindIndex(j => string.Equals(j.Id, id, StringComparison.Ordinal));
             if (from >= 0)
             {
-                var to = Math.Clamp(toIndex, 0, _jobs.Count - 1);
+                // A move stays inside the row's own group (main, 2026-12-23). The list is flat here and grouped on the
+                // screen, so a move by one position swapped a season's first episode with the previous season's last one:
+                // [S1E1, S1E2, S2E1, S2E2] with S2E1 moved up became [S1E1, S2, S1E2], two rows changed and the row the
+                // person pressed was not one of them. The order is the start order, so this was not a cosmetic bug.
+                var key = _jobs[from].GroupKey;
+                var low = from;
+                while (low > 0 && string.Equals(_jobs[low - 1].GroupKey, key, StringComparison.OrdinalIgnoreCase)) low--;
+                var high = from;
+                while (high < _jobs.Count - 1 && string.Equals(_jobs[high + 1].GroupKey, key, StringComparison.OrdinalIgnoreCase)) high++;
+                var to = Math.Clamp(toIndex, low, high);
                 if (to != from)
                 {
                     var job = _jobs[from];

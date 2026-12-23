@@ -581,6 +581,9 @@ public sealed partial class Text
         "update.newer" => "يتوفر إصدار أحدث ({0}). الزر يفتح صفحة الإصدار في المتصفح، ولا شيء يُثبَّت تلقائيًا.",
         "update.current" => "أنت على آخر إصدار ({0}).",
         "update.none" => "لا يوجد إصدار منشور حتى الآن.",
+        // Main, 2026-12-23: a restart that picks work back up says so. Starting the rows is right; starting them in
+        // silence is the row moving on its own with nothing on the screen to explain it.
+        "restore.resumed" => "رجّعت {0} تحميل من آخر مرة وبدأتهم.",
         "update.failed" => "تعذّر التحقق من الإصدار الآن. حاول مرة أخرى بعد قليل.",
         "update.openPage" => "افتح صفحة الإصدار",
         "settings.quality.helper" => "الجودة التي تُختار تلقائيًا عند لصق رابط.",
@@ -1250,6 +1253,7 @@ public sealed partial class Text
         "update.newer" => "Version {0} is out. The button opens the release page in the browser, and nothing installs itself.",
         "update.current" => "You are on the newest version ({0}).",
         "update.none" => "No release is published yet.",
+        "restore.resumed" => "Brought back {0} download(s) from last time and started them.",
         "update.failed" => "Couldn't check the version just now. Try again in a little while.",
         "update.openPage" => "Open the release page",
         "settings.quality.helper" => "The quality picked for you the moment you paste a link.",

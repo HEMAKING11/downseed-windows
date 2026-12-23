@@ -73,6 +73,12 @@ release. The entries below were written against `47a0a13` and this branch has mo
 
 ### Fixed
 
+- **A move stays inside its group.** The engine's list is flat and the screen groups it, so moving a row up by one walked
+  it over a group boundary: [S1E1, S1E2, S2E1, S2E2] with S2E1 moved up came back [S1E1, S2, S1E2] - two rows changed and
+  the row the person pressed was not one of them. `MoveAsync` now clamps the target to the row's own group, the command is
+  a no-op at the group's first and last row, and three tests pin the order on the screen and in `queue.json`.
+- **A restart that picks work back up says so.** The rows start again by design; the screen said nothing. One line, in the
+  same place as a notification: «رجّعت {0} تحميل من آخر مرة وبدأتهم.»
 - **A row the app has not read yet is on the disk the moment it is made.** A press wrote its row on the screen and
   nowhere else until the first byte, so closing the app between the press and that byte lost the download the person had
   asked for. The engine now takes the row at the press (`AddPendingAsync`), writes it to `queue.json` there, and the read

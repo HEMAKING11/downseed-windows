@@ -315,6 +315,15 @@ public sealed partial class ShellView : UserControl
         await _engine.StartAsync();
 
         foreach (var row in _engine.Rows) AddRow(row);
+        // A restart that picks work back up says so, in the place a notification would be (main, 2026-12-23): the rows
+        // starting is right, and starting them with the screen silent is the queue moving on its own.
+        var resumed = _engine.Rows.Count(r => r.State == DownloadState.Queued);
+        if (resumed > 0)
+        {
+            BatchNote.Text = string.Format(_text["restore.resumed"], resumed);
+            BatchNote.Visibility = Visibility.Visible;
+            Diag.Log("restore: resumed=" + resumed);
+        }
         RefreshEmptyState();
         ShowStartPage();
 

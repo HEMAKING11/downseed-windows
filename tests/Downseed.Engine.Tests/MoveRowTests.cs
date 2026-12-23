@@ -77,3 +77,72 @@ public sealed class MoveRowTests
         await reopened.ShutdownAsync();
     }
 }
+
+/// <summary>
+/// A move stays inside the row's own group (main, 2026-12-23, the flow critic's first defect). The list is flat in the
+/// engine and grouped on the screen, so moving by one position walked a row over the group boundary and changed two
+/// rows that nobody pressed: [S1E1, S1E2, S2E1, S2E2] with S2E1 moved up came back [S1E1, S2, S1E2].
+/// </summary>
+public sealed class MoveWithinGroupTests
+{
+    private static async Task<(DownloadManager Manager, string Queue, List<string> Ids)> FourAsync()
+    {
+        var folder = TestFolders.New("move-group");
+        Directory.CreateDirectory(folder);
+        var queue = Path.Combine(folder, "queue.json");
+        var manager = new DownloadManager(new EngineSettings { Folder = folder, QueueFile = queue }, queue);
+        await manager.StartAsync();
+        var body = TestMedia.Mp4(mediaBytes: 64 * 1024);
+        await using var server = new FakeFileServer(body) { ThrottleBytesPerSecond = 16 * 1024 };
+        var ids = new List<string>();
+        foreach (var (name, group) in new[] { ("e1.mp4", "S1"), ("e2.mp4", "S1"), ("e3.mp4", "S2"), ("e4.mp4", "S2") })
+        {
+            var row = await manager.AddAsync(new DownloadRequest
+            {
+                Url = server.UrlFor(name),
+                Title = name,
+                GroupKey = group,
+                Folder = Path.Combine(folder, group),
+                ExpectedSize = body.Length,
+            });
+            await manager.PauseAsync(row.Id);
+            ids.Add(row.Id);
+        }
+        return (manager, queue, ids);
+    }
+
+    [Fact]
+    public async Task Moving_the_first_row_of_a_group_up_changes_nothing()
+    {
+        var (manager, _, ids) = await FourAsync();
+        var before = manager.Rows.Select(r => r.Id).ToList();
+        var moved = await manager.MoveAsync(ids[2], 1);
+        Assert.False(moved);
+        Assert.Equal(before, manager.Rows.Select(r => r.Id).ToList());
+        await manager.ShutdownAsync();
+    }
+
+    [Fact]
+    public async Task Moving_the_last_row_of_a_group_down_changes_nothing()
+    {
+        var (manager, _, ids) = await FourAsync();
+        var before = manager.Rows.Select(r => r.Id).ToList();
+        Assert.False(await manager.MoveAsync(ids[1], 2));
+        Assert.False(await manager.MoveAsync(ids[3], 3));
+        Assert.Equal(before, manager.Rows.Select(r => r.Id).ToList());
+        await manager.ShutdownAsync();
+    }
+
+    [Fact]
+    public async Task A_move_inside_the_group_moves_that_row_and_no_other()
+    {
+        var (manager, queue, ids) = await FourAsync();
+        Assert.True(await manager.MoveAsync(ids[1], 0));
+        var after = manager.Rows.Select(r => r.Id).ToList();
+        Assert.Equal(new[] { ids[1], ids[0], ids[2], ids[3] }, after);
+        // And the order on the disk is the order on the screen: the queue file is what a restart starts by.
+        var saved = new QueueStore(queue).Load().Records.Select(r => r.Id).ToList();
+        Assert.Equal(new[] { ids[1], ids[0], ids[2], ids[3] }, saved);
+        await manager.ShutdownAsync();
+    }
+}
