@@ -266,7 +266,7 @@ public sealed class FailureMatrixTests
         // The row says the approved sentence, filled: comparing against the catalogue template would pass on a row
         // that printed {why} at a person, which is the one thing this assertion is here to stop.
         Assert.Equal("bad_copy_kept", stopped.ReasonCode);
-        Assert.Contains("مش سليم", stopped.ReasonArabic);
+        Assert.Contains("غير سليم", stopped.ReasonArabic);
         Assert.DoesNotContain("{", stopped.ReasonArabic);
         Assert.Equal(body.Length, stopped.BytesDone);          // the bytes are still there
         Assert.NotEqual(DownloadState.Done, stopped.State);

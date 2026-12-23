@@ -13,10 +13,10 @@ public class ResolvingWordsTests
     {
         // Under ten the row says the verb and nothing else: a number counting from one beside a still bar is not
         // more reassuring than no number, and it draws the eye to a download that has not started.
-        Assert.Equal("بندوّر على الرابط…", Resolving.Working(arabic: true, workSeconds: 0));
-        Assert.Equal("بندوّر على الرابط…", Resolving.Working(arabic: true, workSeconds: 9));
-        Assert.Equal("بندوّر على الرابط… 10 ثانية", Resolving.Working(arabic: true, workSeconds: 10));
-        Assert.Equal("بندوّر على الرابط… 19 ثانية", Resolving.Working(arabic: true, workSeconds: 19));
+        Assert.Equal("نبحث عن الرابط…", Resolving.Working(arabic: true, workSeconds: 0));
+        Assert.Equal("نبحث عن الرابط…", Resolving.Working(arabic: true, workSeconds: 9));
+        Assert.Equal("نبحث عن الرابط… 10 ثانية", Resolving.Working(arabic: true, workSeconds: 10));
+        Assert.Equal("نبحث عن الرابط… 19 ثانية", Resolving.Working(arabic: true, workSeconds: 19));
     }
 
     [Fact]
@@ -24,7 +24,7 @@ public class ResolvingWordsTests
     {
         // The same sentence held for a minute is the failure he would notice first, so the verb changes at twenty.
         var slow = Resolving.Working(arabic: true, workSeconds: 20);
-        Assert.Equal("الموقع بطيء، لسه بندوّر… 20 ثانية", slow);
+        Assert.Equal("الموقع بطيء، وما زلنا نبحث… 20 ثانية", slow);
         Assert.StartsWith("الموقع بطيء", Resolving.Working(arabic: true, workSeconds: 47));
     }
 
@@ -35,23 +35,23 @@ public class ResolvingWordsTests
         // A server the page did not name is not given a name.
         Assert.Equal("السيرفر 1 من 3", Resolving.ServerMark(arabic: true, index: 1, count: 3, label: ""));
         // And the mark leads the sentence, so the row says which server and what it is doing in one line.
-        Assert.Equal("السيرفر 1 من 3 · بندوّر على الرابط… 12 ثانية",
+        Assert.Equal("السيرفر 1 من 3 · نبحث عن الرابط… 12 ثانية",
             Resolving.Working(arabic: true, workSeconds: 12, server: Resolving.ServerMark(arabic: true, index: 1, count: 3, label: "")));
     }
 
     [Fact]
     public void ARetryCountsDownAndNamesTheAttemptItIsOn()
     {
-        Assert.Equal("الموقع رفض، بنحاول تاني بعد 8 ثوان (1 من 3)", Resolving.Retrying(arabic: true, secondsToNext: 8, attempt: 1, attempts: 3));
+        Assert.Equal("رفض الموقع، ونحاول مرة أخرى بعد 8 ثانية (1 من 3)", Resolving.Retrying(arabic: true, secondsToNext: 8, attempt: 1, attempts: 3));
         // The attempt can never read higher than the number of attempts allowed.
-        Assert.Equal("الموقع رفض، بنحاول تاني بعد 0 ثوان (3 من 3)", Resolving.Retrying(arabic: true, secondsToNext: 0, attempt: 5, attempts: 3));
+        Assert.Equal("رفض الموقع، ونحاول مرة أخرى بعد 0 ثانية (3 من 3)", Resolving.Retrying(arabic: true, secondsToNext: 0, attempt: 5, attempts: 3));
     }
 
     [Fact]
     public void ALongWaitIsMinutesAndItIsTheHostsNumberNotOurs()
     {
-        Assert.Equal("الموقع طلب نستنى 3 دقايق", Resolving.LongWait(arabic: true, TimeSpan.FromSeconds(180)));
-        Assert.Equal("الموقع طلب نستنى 45 ثانية", Resolving.LongWait(arabic: true, TimeSpan.FromSeconds(45)));
+        Assert.Equal("الموقع يطلب انتظار 3 دقائق", Resolving.LongWait(arabic: true, TimeSpan.FromSeconds(180)));
+        Assert.Equal("الموقع يطلب انتظار 45 ثانية", Resolving.LongWait(arabic: true, TimeSpan.FromSeconds(45)));
     }
 
     [Fact]
@@ -59,7 +59,7 @@ public class ResolvingWordsTests
     {
         // After the person picks a quality the app is fetching one, not looking for a link: the sentence has to say so.
         var extracting = Resolving.Working(arabic: true, workSeconds: 12, phase: Resolving.Phase.Extracting, phaseSeconds: 12);
-        Assert.StartsWith("بنجهّب الرابط…", extracting);
+        Assert.StartsWith("نجهّز الرابط…", extracting);
         Assert.DoesNotContain("بندوّر", extracting);
 
         // Twenty seconds of a working scan is not twenty seconds of a stalled extraction: the threshold reads the phase,

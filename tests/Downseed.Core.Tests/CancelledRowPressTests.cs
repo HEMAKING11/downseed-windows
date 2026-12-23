@@ -26,7 +26,7 @@ public class CancelledRowPressTests
         var vm = Vm(canResume: true);
         // The size is wrapped in a left-to-right isolate by the catalogue, so it is spelled with them here: the
         // characters are invisible, and an expected string without them is a different string.
-        Assert.Equal("اتلغى. الملف ناقص (\u20664.5 MB\u2069). مش هيكمّل لوحده — دوس كمّل.", vm.SentenceText);
+        Assert.Equal("أُلغي. الملف ناقص (\u20664.5 MB\u2069). لن يكمل وحده — اضغط «كمّل».", vm.SentenceText);
         Assert.True(vm.ShowResume);
         // The press a person sees is the row's primary action, drawn from the same fact.
         Assert.Equal("resume", vm.PrimaryAction);
@@ -38,7 +38,7 @@ public class CancelledRowPressTests
     public void ACancelledRowThePressCannotContinueKeepsItsSentenceAndOffersNoPress()
     {
         var vm = Vm(canResume: false);
-        Assert.Equal("اتلغى. الملف ناقص (\u20664.5 MB\u2069) ومش هيكمّل لوحده.", vm.SentenceText);
+        Assert.Equal("أُلغي. الملف ناقص (\u20664.5 MB\u2069) ولن يكمل وحده.", vm.SentenceText);
         Assert.False(vm.ShowResume);
         Assert.Equal("", vm.PrimaryAction);
         Assert.False(vm.HasPrimaryAction);
@@ -52,7 +52,7 @@ public class CancelledRowPressTests
     public void ACancelledRowWithNothingOnTheDiskNamesNoSize()
     {
         var vm = Vm(canResume: false, bytesDone: 0);
-        Assert.Equal("اتلغى. ومفيش حاجة نزلت.", vm.SentenceText);
+        Assert.Equal("أُلغي، ولم ينزل شيء.", vm.SentenceText);
         Assert.False(vm.ShowResume);
     }
 }

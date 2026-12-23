@@ -92,7 +92,7 @@ public sealed class NoteValuesTests
         Assert.Equal("refused_pasted", stopped.ReasonCode);
         Assert.True(stopped.NoteValues.ContainsKey("code"), "no code value: " + string.Join(",", stopped.NoteValues.Keys));
         Assert.Contains("403", stopped.NoteValues["code"]);
-        Assert.Contains("رفض الرابط", stopped.ReasonArabic);
+        Assert.Contains("رفض الموقع الرابط", stopped.ReasonArabic);
     }
 
     [Fact]

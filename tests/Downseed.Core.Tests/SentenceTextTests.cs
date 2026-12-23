@@ -61,9 +61,9 @@ public sealed class SentenceTextTests
     public void A_cancelled_row_with_no_bytes_does_not_print_an_empty_size()
     {
         // A cancelled row is restored without its note, and one cancelled before its first byte read
-        // «اتلغى. اللي نزل فضل على الجهاز (—).» after a restart.
+        // «أُلغي. اللي نزل فضل على الجهاز (—).» after a restart.
         var row = Row(DownloadState.Canceled, bytes: 0);
-        Assert.Equal("اتلغى. ومفيش حاجة نزلت.", row.SentenceText);
+        Assert.Equal("أُلغي، ولم ينزل شيء.", row.SentenceText);
         Assert.DoesNotContain("—", row.SentenceText);
     }
 
@@ -72,7 +72,7 @@ public sealed class SentenceTextTests
     {
         // The exact defect: a cancelled row carried the retrying sentence of the moment it was cancelled.
         var row = Row(DownloadState.Canceled, code: "", bytes: 4096);
-        Assert.Contains("اتلغى", row.SentenceText);
+        Assert.Contains("أُلغي", row.SentenceText);
         Assert.DoesNotContain("بنحاول", row.SentenceText);
     }
 
@@ -80,26 +80,26 @@ public sealed class SentenceTextTests
     public void A_finished_row_names_the_folder_it_is_in()
     {
         var row = Row(DownloadState.Done, folder: "Downseed");
-        Assert.Equal("خلص. الملف في Downseed.", row.SentenceText);
+        Assert.Equal("انتهى. الملف في Downseed.", row.SentenceText);
     }
 
     [Fact]
     public void A_finished_row_with_no_folder_or_a_long_one_says_only_that_it_finished()
     {
-        Assert.Equal("خلص.", Row(DownloadState.Done, folder: "").SentenceText);
-        Assert.Equal("خلص.", Row(DownloadState.Done, folder: new string('x', 40)).SentenceText);
+        Assert.Equal("انتهى.", Row(DownloadState.Done, folder: "").SentenceText);
+        Assert.Equal("انتهى.", Row(DownloadState.Done, folder: new string('x', 40)).SentenceText);
     }
 
     [Theory]
-    [InlineData(DownloadState.Queued, 0L, "مستني دوره في القائمة.")]
+    [InlineData(DownloadState.Queued, 0L, "ينتظر دوره في القائمة.")]
     // A running row with nothing on disk has not started downloading, and says so: «بيتحمّل.» beside an empty track was
     // the sentence for a row that had not begun.
     // The word itself moved with the catalogue pass of 2026-12-18: the row's state words are «مستني، بيبدأ، بيتصل،
     // بينزل...» now, so a running row with nothing on disk says «بيبدأ». What the case asserts has not changed.
-    [InlineData(DownloadState.Running, 0L, "بيبدأ")]
-    [InlineData(DownloadState.Running, 4096L, "بيتحمّل")]
-    [InlineData(DownloadState.Verifying, 4096L, "بيتحمّل. بيتأكد إن الملف سليم.")]
-    [InlineData(DownloadState.Paused, 4096L, "وقّفته. هيكمّل من مكانه.")]
+    [InlineData(DownloadState.Running, 0L, "يبدأ")]
+    [InlineData(DownloadState.Running, 4096L, "يُحمّل")]
+    [InlineData(DownloadState.Verifying, 4096L, "يُحمّل، ويتأكد أن الملف سليم.")]
+    [InlineData(DownloadState.Paused, 4096L, "أوقفته. سيكمل من مكانه.")]
     public void Each_state_says_its_own_sentence(DownloadState state, long bytes, string expected)
     {
         Assert.Equal(expected, Row(state, bytes: bytes).SentenceText);
@@ -116,7 +116,7 @@ public sealed class SentenceTextTests
 
         Assert.Contains("\u20664.5 MB\u2069", said);
         // The isolate is invisible: the sentence a person reads is unchanged.
-        Assert.Contains("اتلغى. الملف ناقص (", said.Replace("\u2066", "").Replace("\u2069", ""));
+        Assert.Contains("أُلغي. الملف ناقص (", said.Replace("\u2066", "").Replace("\u2069", ""));
         // English is left alone: its paragraph runs the other way and needs nothing.
         var english = new Text(UiLanguage.English).Say("sentence.canceled", ("size", Fmt.Size(4_718_592, UiLanguage.English)));
         // Ordinal, not xUnit's culture-aware Contains: a bidi control is ignorable to a culture compare, so
@@ -128,7 +128,7 @@ public sealed class SentenceTextTests
     public void A_row_with_a_code_says_the_code_s_sentence_and_not_the_state_s()
     {
         var row = Row(DownloadState.Failed, code: "no_file");
-        Assert.Contains("مفيش ملف", row.SentenceText);
+        Assert.Contains("لا يوجد ملف", row.SentenceText);
         Assert.NotEqual("وقفنا.", row.SentenceText);
     }
 }

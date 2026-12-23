@@ -30,7 +30,7 @@ public class ManualGateRowTests
         // No braces left showing: this sentence asks for no value, so nothing can be printed un-filled.
         Assert.DoesNotContain("{", sentence);
         // The claim this whole path exists to keep out of the row.
-        Assert.DoesNotContain("جرّبنا", sentence);
+        Assert.DoesNotContain("جُرّب", sentence);
         Assert.DoesNotContain("سيرفرات", sentence);
     }
 

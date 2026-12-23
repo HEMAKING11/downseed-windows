@@ -50,15 +50,15 @@ public static class Resolving
         var slow = inPhase >= SlowAt;
         var verb = phase switch
         {
-            Phase.Extracting => arabic ? "بنجهّب الرابط…" : "Getting the link ready…",
-            Phase.Starting => arabic ? "بيبدأ…" : "Starting…",
-            _ => arabic ? "بندوّر على الرابط…" : "Looking for the link…",
+            Phase.Extracting => arabic ? "نجهّز الرابط…" : "Getting the link ready…",
+            Phase.Starting => arabic ? "يبدأ…" : "Starting…",
+            _ => arabic ? "نبحث عن الرابط…" : "Looking for the link…",
         };
         var slowVerb = phase switch
         {
-            Phase.Extracting => arabic ? "الموقع بطيء، لسه بنجهّب…" : "The site is slow, still getting it ready…",
-            Phase.Starting => arabic ? "الموقع بطيء، لسه بيبدأ…" : "The site is slow, still starting…",
-            _ => arabic ? "الموقع بطيء، لسه بندوّر…" : "The site is slow, still looking…",
+            Phase.Extracting => arabic ? "الموقع بطيء، ولا نزال نجهّز…" : "The site is slow, still getting it ready…",
+            Phase.Starting => arabic ? "الموقع بطيء، ولا يزال يبدأ…" : "The site is slow, still starting…",
+            _ => arabic ? "الموقع بطيء، وما زلنا نبحث…" : "The site is slow, still looking…",
         };
         string words;
         if (slow) words = string.Format(System.Globalization.CultureInfo.InvariantCulture, arabic ? "{0} {1} ثانية" : "{0} {1}s", slowVerb, work);
@@ -94,7 +94,7 @@ public static class Resolving
         var number = s.ToString(System.Globalization.CultureInfo.InvariantCulture);
         var tryOf = string.Format(System.Globalization.CultureInfo.InvariantCulture, arabic ? "{0} من {1}" : "{0} of {1}", a, n);
         return arabic
-            ? string.Format(System.Globalization.CultureInfo.InvariantCulture, "الموقع رفض، بنحاول تاني بعد {0} ثوان ({1})", number, tryOf)
+            ? string.Format(System.Globalization.CultureInfo.InvariantCulture, "رفض الموقع، ونحاول مرة أخرى بعد {0} ثانية ({1})", number, tryOf)
             : string.Format(System.Globalization.CultureInfo.InvariantCulture, "The site refused; trying again in {0}s ({1})", number, tryOf);
     }
 
@@ -106,10 +106,10 @@ public static class Resolving
     public static string LongWait(bool arabic, TimeSpan wait)
     {
         var total = Math.Max(0, (int)Math.Ceiling(wait.TotalSeconds));
-        if (total < 60) return arabic ? string.Format(System.Globalization.CultureInfo.InvariantCulture, "الموقع طلب نستنى {0} ثانية", total) : string.Format(System.Globalization.CultureInfo.InvariantCulture, "The site asked us to wait {0}s", total);
+        if (total < 60) return arabic ? string.Format(System.Globalization.CultureInfo.InvariantCulture, "الموقع يطلب انتظار {0} ثانية", total) : string.Format(System.Globalization.CultureInfo.InvariantCulture, "The site asked us to wait {0}s", total);
         var minutes = (int)Math.Round(total / 60.0);
         return arabic
-            ? string.Format(System.Globalization.CultureInfo.InvariantCulture, "الموقع طلب نستنى {0} دقايق", minutes)
+            ? string.Format(System.Globalization.CultureInfo.InvariantCulture, "الموقع يطلب انتظار {0} دقائق", minutes)
             : string.Format(System.Globalization.CultureInfo.InvariantCulture, "The site asked us to wait {0} minutes", minutes);
     }
 }

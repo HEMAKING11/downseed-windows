@@ -154,7 +154,7 @@ public class RowVmTests
         var done = Row(DownloadState.Done, progress: 1) with { CompletedAt = when };
         var vm = new DownloadRowVm(done, new Text(UiLanguage.Arabic));
         // The sentence is the row's one line, and a finished row with no folder name says it plainly.
-        Assert.Equal("خلص.", vm.SentenceText);
+        Assert.Equal("انتهى.", vm.SentenceText);
         // The clock is the person's own clock, so the expectation is computed the same way the row does it.
         Assert.Equal(when.ToLocalTime().ToString("HH:mm"), vm.DoneClock);
         Assert.True(vm.HasDoneClock);
@@ -356,17 +356,17 @@ public class RowSentenceTests
 
     [Fact]
     public void AQueuedRowSaysItIsWaitingItsTurn()
-        => Assert.Equal("مستني دوره في القائمة.", Vm(DownloadState.Queued, 0).SentenceText);
+        => Assert.Equal("ينتظر دوره في القائمة.", Vm(DownloadState.Queued, 0).SentenceText);
 
     [Fact]
     public void ARunningRowWithNoBytesSaysItIsStarting()
         // The word moved with the catalogue pass of 2026-12-18 (the state words are «مستني، بيبدأ، بيتصل، بينزل...»);
         // the case still asserts that a running row with nothing on disk says the starting sentence, not the downloading one.
-        => Assert.Equal("بيبدأ", Vm(DownloadState.Running, 0).SentenceText);
+        => Assert.Equal("يبدأ", Vm(DownloadState.Running, 0).SentenceText);
 
     [Fact]
     public void ARunningRowWithBytesSaysItIsDownloading()
-        => Assert.Equal("بيتحمّل", Vm(DownloadState.Running, 500).SentenceText);
+        => Assert.Equal("يُحمّل", Vm(DownloadState.Running, 500).SentenceText);
 
     [Fact]
     public void ThePauseIsDrawnNotTakenFromTheFont()
@@ -457,12 +457,12 @@ public class StoppedWithReasonTests
     {
         var vm = Vm(DownloadState.Paused, "", "");
         Assert.False(vm.HasReasonRegion);
-        Assert.Equal("وقّفته. هيكمّل من مكانه.", vm.SentenceText);
+        Assert.Equal("أوقفته. سيكمل من مكانه.", vm.SentenceText);
     }
 
     [Fact]
     public void AFailedRowWithAReasonStillShowsIt()
-        => Assert.True(Vm(DownloadState.Failed, "no_file", "الملف مش موجود").HasReasonRegion);
+        => Assert.True(Vm(DownloadState.Failed, "no_file", "الملف غير موجود").HasReasonRegion);
 }
 
 public class ReasonInAccessibleNameTests
@@ -487,7 +487,7 @@ public class ChooseAnotherQualityTests
     {
         Id = "x", Title = "t", Quality = "720p", State = state, SizeKnown = true, TotalBytes = 1000,
         BytesDone = 0, Progress = 0.0, StatusLine = "", StatusKey = "failed", PageUrl = pageUrl,
-        ReasonCode = reason, ReasonArabic = "الملف مش موجود", CanRetry = true, CanCancel = true,
+        ReasonCode = reason, ReasonArabic = "الملف غير موجود", CanRetry = true, CanCancel = true,
     }, new Text(UiLanguage.Arabic));
 
     [Theory]
@@ -553,7 +553,7 @@ public class RowThreeStatesTests
         }, new Text(UiLanguage.Arabic));
         Assert.True(stalled.IsStalled);
         // The state nobody could see: the row used to say «بيتحمّل.» with an empty speed beside it.
-        Assert.Equal("الاتصال واقف، بيحاول تاني", stalled.SentenceText);
+        Assert.Equal("الاتصال متوقف، ويحاول مرة أخرى", stalled.SentenceText);
     }
 
     [Fact]
@@ -566,7 +566,7 @@ public class RowThreeStatesTests
         }, new Text(UiLanguage.Arabic));
         Assert.True(interrupted.IsInterrupted);
         // Its own sentence, and not the pause's: the row says the app stopped it and names the press that continues.
-        Assert.Equal("وقف لما البرنامج اتقفل. اضغط كمّل وهيكمّل من مكانه.", interrupted.SentenceText);
+        Assert.Equal("توقف عند إغلاق البرنامج. اضغط «كمّل» ليكمل من مكانه.", interrupted.SentenceText);
         Assert.DoesNotContain("وقّفته", interrupted.SentenceText);
         // The press it waits for is the same one a pause waits for.
         Assert.Equal("resume", interrupted.PrimaryAction);
@@ -589,7 +589,7 @@ public class RowThreeStatesTests
         }, new Text(UiLanguage.Arabic));
         Assert.True(vm.IsComingBack);
         Assert.False(vm.IsInterrupted);
-        Assert.Equal("هيرجع لوحده", vm.SentenceText);
+        Assert.Equal("سيعود وحده", vm.SentenceText);
     }
 
     [Fact]
@@ -620,10 +620,10 @@ public class RowThreeStatesTests
         {
             Id = "x", Title = "t", Quality = "720p", State = DownloadState.Done, SizeKnown = true,
             TotalBytes = 1000, BytesDone = 1000, Progress = 1, StatusKey = "done",
-            ReasonCode = "file_gone", ReasonArabic = "الملف مش موجود",
+            ReasonCode = "file_gone", ReasonArabic = "الملف غير موجود",
         });
         // The engine's reason goes through the catalogue like every other sentence, and the note is not consulted.
-        Assert.Equal(text.Reason("file_gone", "الملف مش موجود"), vm.ReasonText);
+        Assert.Equal(text.Reason("file_gone", "الملف غير موجود"), vm.ReasonText);
         Assert.NotEqual(text["quality.gone"], vm.ReasonText);
     }
 
@@ -640,7 +640,7 @@ public class RowThreeStatesTests
         // A direct file link has no quality to name. A blank cell reads as a broken control, so it says one word.
         var direct = Row("");
         Assert.Equal("ملف", direct.Quality);
-        Assert.Equal("ملف مباشر، مفيش جودات تختار منها", direct.QualityName);
+        Assert.Equal("ملف مباشر، لا جودات تختار منها", direct.QualityName);
         // A real quality is its own name, and the tooltip is the same fact rather than a second sentence.
         var real = Row("720p");
         Assert.Equal("720p", real.Quality);
@@ -659,7 +659,7 @@ public class RowThreeStatesTests
         vm.SetResolving(Resolving.Working(arabic: true, workSeconds: 12, server: Resolving.ServerMark(arabic: true, 1, 3, "")));
 
         // The words are the row's sentence, ticking with the clock.
-        Assert.Equal("السيرفر 1 من 3 · بندوّر على الرابط… 12 ثانية", vm.SentenceText);
+        Assert.Equal("السيرفر 1 من 3 · نبحث عن الرابط… 12 ثانية", vm.SentenceText);
         // Cancel is the only press: a pause during the walk would silently cancel it.
         Assert.Equal("cancel", vm.PrimaryAction);
         Assert.Equal(text["row.cancel"], vm.PrimaryActionName);
@@ -711,7 +711,7 @@ public class RowThreeStatesTests
         {
             Id = "job-1", Title = "t", Quality = "720p", State = DownloadState.Paused, SizeKnown = true,
             TotalBytes = 625736827, BytesDone = 334478796, Progress = 0.53, StatusKey = "paused",
-            ReasonCode = "user_pause", ReasonArabic = "وقّفته. هيكمّل من مكانه.",
+            ReasonCode = "user_pause", ReasonArabic = "أوقفته. سيكمل من مكانه.",
         }, text);
         Assert.True(paused.HasReasonRegion);
         Assert.True(paused.ShowSize);
@@ -724,7 +724,7 @@ public class RowThreeStatesTests
         var failed = new DownloadRowVm(new DownloadRow
         {
             Id = "job-2", Title = "t", Quality = "720p", State = DownloadState.Failed, SizeKnown = true,
-            TotalBytes = 625736827, StatusKey = "failed", ReasonCode = "no_bytes", ReasonArabic = "الرابط مش شغال.",
+            TotalBytes = 625736827, StatusKey = "failed", ReasonCode = "no_bytes", ReasonArabic = "الرابط لا يعمل.",
         }, text);
         Assert.False(failed.ShowSize);
         Assert.False(failed.BarStopped);
@@ -759,7 +759,7 @@ public class RowThreeStatesTests
         {
             Id = "y", Title = "t", Quality = "720p", State = DownloadState.Done, SizeKnown = true,
             TotalBytes = 1000, BytesDone = 1000, Progress = 1, StatusKey = "done", FinalPath = "/tmp/y.mp4",
-            ReasonCode = "file_gone", ReasonArabic = "الملف مش موجود",
+            ReasonCode = "file_gone", ReasonArabic = "الملف غير موجود",
         }, text);
         Assert.Equal("openfile", gone.PrimaryAction);
         Assert.Contains(gone.MenuActions(), e => e.Action == "redownload");
@@ -880,7 +880,7 @@ public class ManualGateRowWordsTests
         State = DownloadState.Paused,
         StatusKey = "paused",
         ReasonCode = "needs_the_person",
-        ReasonArabic = "مش بينزل من هنا؛ افتح الرابط وحمّله بنفسك.",
+        ReasonArabic = "لا ينزل من هنا؛ افتح الرابط وحمّله بنفسك.",
         ManualUrl = "https://gate.example/landing/7",
         ManualLabel = "File-Up",
         CanResume = false,
@@ -891,10 +891,10 @@ public class ManualGateRowWordsTests
     {
         var words = Vm(UiLanguage.Arabic).ReasonText;
         // The approved sentence (the reviewer's table, 2026-12-15) names the step, not the act of downloading by hand:
-        // «وقفنا: الملف محتاج خطوة منك على الموقع.» The rule this test was written for still holds - the row must not
+        // «وقفنا: الملف يحتاج خطوة منك على الموقع.» The rule this test was written for still holds - the row must not
         // talk about servers it tried.
-        Assert.Contains("محتاج خطوة منك", words);
-        Assert.DoesNotContain("جرّبنا", words);
+        Assert.Contains("يحتاج خطوة منك", words);
+        Assert.DoesNotContain("جُرّب", words);
         Assert.DoesNotContain("سيرفرات", words);
     }
 

@@ -165,8 +165,8 @@ public sealed class KillAndResumeTests
         Assert.Equal("bad_copy_kept", last.GetProperty("reasonCode").GetString());
         var arabic = last.GetProperty("reasonArabic").GetString();
         Assert.False(string.IsNullOrWhiteSpace(arabic));
-        Assert.Contains("الملف اللي نزل مش سليم", arabic);
-        Assert.Contains("مش سليم", arabic);
+        Assert.Contains("الملف الذي نزل غير سليم", arabic);
+        Assert.Contains("غير سليم", arabic);
         Assert.Contains("محفوظ", arabic);
         Assert.DoesNotContain("{", arabic);
 
@@ -212,7 +212,7 @@ public sealed class KillAndResumeTests
 
         Assert.Equal("paused", last.GetProperty("state").GetString());
         Assert.Equal("bad_copy_kept", last.GetProperty("reasonCode").GetString());
-        Assert.Contains("الملف اللي نزل مش سليم", last.GetProperty("reasonArabic").GetString());
+        Assert.Contains("الملف الذي نزل غير سليم", last.GetProperty("reasonArabic").GetString());
         Assert.DoesNotContain("{", last.GetProperty("reasonArabic").GetString());
         Assert.Equal(body.Length, last.GetProperty("bytes").GetInt64());
 

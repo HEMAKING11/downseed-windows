@@ -29,7 +29,7 @@ public class PageUnreadableTests
         // No braces left showing: the sentence names the wait, so the wait is given and nothing prints un-filled.
         var said = Arabic.Sentence("page_unreadable", ("countdown", "بعد 3 ثوان"));
         Assert.DoesNotContain("{", said);
-        Assert.Matches("[0-9]|دلوقتي", said);
+        Assert.Matches("[0-9]|الآن", said);
     }
 
     [Fact]
@@ -95,9 +95,9 @@ public class PageUnreadableTests
         Assert.DoesNotContain("{", said);
         // A brace removed is not a wait named: an empty value fills the slot and leaves the sentence saying
         // "after" with nothing after it. The wait has to arrive as a number or as "now".
-        Assert.Matches("[0-9]|دلوقتي", said);
+        Assert.Matches("[0-9]|الآن", said);
         // The sentence the user sees names the site and the retry, and does not blame servers that were never reached.
-        Assert.Contains("مردّش", Arabic.Sentence("site_silent"));
+        Assert.Contains("لم يرد", Arabic.Sentence("site_silent"));
     }
 
     [Fact]

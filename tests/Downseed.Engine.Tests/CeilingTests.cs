@@ -356,7 +356,7 @@ public sealed class CeilingTests
         var done = await WaitFor(manager, row.Id, r => r.State is DownloadState.Done or DownloadState.Failed, 60);
         Assert.Equal(DownloadState.Done, done.State);
         Assert.Equal("cancel_missed", done.ReasonCode);
-        Assert.Contains("وصل الإلغاء بعد ما خلص", done.ReasonArabic);
+        Assert.Contains("وصل الإلغاء بعد الانتهاء", done.ReasonArabic);
         // The sentence names the folder the file is in, so the row has to publish it: a sentence that asks for a
         // folder and gets nothing prints a hole.
         Assert.True(done.NoteValues.ContainsKey("folder"));
@@ -412,7 +412,7 @@ public sealed class CeilingTests
         Assert.True(IntOf(JobOf(manager, row.Id), "ChangesSeen") >= 2);
 
         // The sentence names what happened and says the app stops instead of fetching it a third time.
-        Assert.Contains("الملف اتغير مرتين", stopped.ReasonArabic);
+        Assert.Contains("تغيّر الملف مرتين", stopped.ReasonArabic);
 
         // And it stays stopped: nothing fetches the third version by itself.
         await Task.Delay(3000);

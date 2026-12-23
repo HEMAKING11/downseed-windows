@@ -50,7 +50,7 @@ public sealed class DiagnosticsTests
         // A pasted link the site refuses is the site's answer, not a dead link: the row names the refusal and the
         // status instead of "the link is not working" over an address that is fine.
         Assert.Equal("refused_pasted", ended.ReasonCode);
-        Assert.Contains("رفض الرابط", ended.ReasonArabic);   // the approved sentence names the refusal, not "it failed"
+        Assert.Contains("رفض الموقع الرابط", ended.ReasonArabic);   // the approved sentence names the refusal, not "it failed"
         Assert.Equal(0, ended.BytesDone);
         Assert.True(ended.CanRetry);
 
@@ -87,7 +87,7 @@ public sealed class DiagnosticsTests
         var ended = await WaitFor(manager, row.Id, r => r.State == DownloadState.Failed, 20);
 
         Assert.Equal("no_working_link", ended.ReasonCode);
-        Assert.Contains("مقدرتش ألاقي رابط شغال", ended.ReasonArabic);
+        Assert.Contains("لم أجد رابطًا يعمل", ended.ReasonArabic);
         Assert.Equal(0, ended.BytesDone);
         Assert.True(ended.CanRetry, "the row must offer the press that tries again");
     }
@@ -141,7 +141,7 @@ public sealed class DiagnosticsTests
         // The sentence changed by decision, not by drift: the site answers 403 for an item it no longer holds as well
         // as for a request it dislikes, so the sentence names the three possibilities instead of implying a missing
         // file or a refusal. What this test holds is that a refusal is never dressed as a gone file.
-        Assert.Contains("ممكن الرابط يكون قديم", ended.ReasonArabic);
+        Assert.Contains("ربما الرابط قديم", ended.ReasonArabic);
     }
 
     [Fact]
@@ -301,7 +301,7 @@ public sealed class DiagnosticsTests
         // What is asserted is the fact the person is told, not the sentence it is told in. Pinning the wording went
         // red in the Egyptian catalogue pass on a row that was saying the right thing, and the next copy pass would
         // do it again: the row must say the file is not there, and must not put a status number in front of him.
-        Assert.Contains("مش موجود", ended.ReasonArabic);
+        Assert.Contains("غير موجود", ended.ReasonArabic);
         Assert.DoesNotContain("404", ended.ReasonArabic);
         Assert.Equal(1, resolver.Calls);              // the page was asked once
         Assert.Equal(1, server.Requests);             // the dead address was asked once, never again
@@ -362,7 +362,9 @@ public sealed class DiagnosticsTests
         // Egyptian catalogue pass and this assertion, which pinned the old wording word for word, went red on a
         // row that was saying the right thing. What the sentence must keep saying is the two facts a person needs:
         // that this is a verification, and that the browser is where it happens.
-        Assert.Contains("تحقق", ended.ReasonArabic);
+        // The word «التحقق» is on the row-copy gate's forbidden list, so the guard is on the two facts a person
+        // needs and not on the noun: the site asked something of him, and the browser is where it happens.
+        Assert.Contains("طلب", ended.ReasonArabic);
         Assert.Contains("المتصفح", ended.ReasonArabic);
         Assert.Equal(1, server.Requests);
         lock (lines) Assert.Equal(1, lines.Count(d => d.Event == "attempt"));

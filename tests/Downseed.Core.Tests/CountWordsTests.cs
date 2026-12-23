@@ -14,7 +14,7 @@ public class CountWordsTests
     private static readonly Text En = new(UiLanguage.English);
 
     [Theory]
-    [InlineData(0, "مفيش تحميلات")]
+    [InlineData(0, "لا توجد تحميلات")]
     [InlineData(1, "تحميل واحد")]
     [InlineData(2, "تحميلين")]
     [InlineData(3, "3 تحميلات")]
@@ -83,7 +83,7 @@ public class SeasonReceiptTests
     public void TheReceiptSaysWhatTheSeasonProduced()
     {
         var line = Ar.SeasonReceipt(30, 42L * 1024 * 1024 * 1024);
-        Assert.StartsWith("خلص الموسم", line);
+        Assert.StartsWith("انتهى الموسم", line);
         Assert.Contains("30 حلقة", line);
         Assert.Contains("GB", line);
         // The reading it replaced: a count of finished rows over the group's own bar.
@@ -103,7 +103,7 @@ public class SeasonReceiptTests
     public void AReceiptWithNoKnownSizeSaysOnlyTheEpisodes()
     {
         var line = Ar.SeasonReceipt(12, 0);
-        Assert.Equal("خلص الموسم · 12 حلقة", line);
+        Assert.Equal("انتهى الموسم · 12 حلقة", line);
     }
 }
 
@@ -128,7 +128,7 @@ public class LibraryTitleTests
     }
 
     [Theory]
-    [InlineData(0, "مفيش ملفات")]
+    [InlineData(0, "لا توجد ملفات")]
     [InlineData(1, "ملف واحد")]
     [InlineData(2, "ملفين")]
     [InlineData(3, "3 ملفات")]

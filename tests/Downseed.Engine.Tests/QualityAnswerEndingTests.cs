@@ -64,7 +64,7 @@ public class QualityAnswerEndingTests
         Assert.Equal(DownloadState.Failed, ended.State);
         Assert.Equal("quality_gone", ended.ReasonCode);
         Assert.DoesNotContain("no_link", ended.ReasonCode);
-        Assert.DoesNotContain("الرابط مش شغال", ended.ReasonArabic);
+        Assert.DoesNotContain("الرابط لا يعمل", ended.ReasonArabic);
     }
 
     [Fact]
@@ -77,7 +77,7 @@ public class QualityAnswerEndingTests
         Assert.False(string.IsNullOrEmpty(ended.ReasonArabic));
         Assert.DoesNotContain("{", ended.ReasonArabic);
         // The count left the sentence on 2026-12-15, by the reviewer's table: a raw number cannot be said in Arabic
-        // («جرّبنا 3» is wrong at three), and the person does not need it to decide anything. What the row still says
+        // («جُرّب 3» is wrong at three), and the person does not need it to decide anything. What the row still says
         // is that every copy was tried and none of them has the file - and it must not put a number back.
         Assert.Contains("كل النسخ", ended.ReasonArabic);
         Assert.DoesNotContain("3", ended.ReasonArabic);

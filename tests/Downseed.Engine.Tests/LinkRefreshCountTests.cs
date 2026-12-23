@@ -108,7 +108,7 @@ public sealed class LinkRefreshCountTests
         Assert.Equal(3, server.Requests);
         Assert.Equal(DownloadState.Failed, end.State);
         Assert.Equal("refused_after_refresh", end.ReasonCode);
-        Assert.Equal("السيرفر رفض الطلب حتى بعد تجديد الرابط. ممكن الرابط يكون قديم، أو الملف اتشال، أو الموقع بيمنع التحميل من مكانك.", end.ReasonArabic);
+        Assert.Equal("رفض السيرفر الطلب حتى بعد تجديد الرابط. ربما الرابط قديم، أو أُزيل الملف، أو الموقع يمنع التحميل من مكانك.", end.ReasonArabic);
     }
 
     /// <summary>

@@ -11,7 +11,7 @@ public class PauseWords
     {
         var row = new DownloadRow { Id = "x", Title = "t", Quality = "1080p", State = DownloadState.Paused, Progress = 0.5, SizeKnown = true };
         var vm = new DownloadRowVm(row, new Text(UiLanguage.Arabic));
-        Assert.Equal("وقّفته. هيكمّل من مكانه.", vm.SentenceText);
+        Assert.Equal("أوقفته. سيكمل من مكانه.", vm.SentenceText);
         Assert.True(vm.HasSentence);
     }
 }

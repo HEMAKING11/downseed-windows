@@ -2427,7 +2427,7 @@ public sealed class DownloadManager : IDownloadEngine
                     Diag(job, "no-byte", "attempt " + job.ZeroByteAttempts + " produced nothing");
                     if (job.ZeroByteAttempts >= 3)
                     {
-                        StopNoBytes(job, "النت قطع قبل ما يوصل أي بايت");
+                        StopNoBytes(job, "انقطع الاتصال قبل أن يصل أي بايت");
                         break;
                     }
                 }
@@ -3019,13 +3019,13 @@ public sealed class DownloadManager : IDownloadEngine
 
             var (start, end, total) = RangeClient.ParseContentRange(resp.Content.Headers.ContentRange?.ToString());
             if (start is null || total is null)
-                throw new EngineException("no content-range", "range_no_header", "السيرفر مبعتش نطاق المحتوى");
+                throw new EngineException("no content-range", "range_no_header", "السيرفر لم يرسل نطاق المحتوى");
             if (start != chunk.Pos)
-                throw new EngineException("wrong start", "range_start", "السيرفر كمّل من بايت غلط");
+                throw new EngineException("wrong start", "range_start", "السيرفر أكمل من بايت خطأ");
             if (job.Total is > 0 && total != job.Total)
                 throw new RangeLostException("the file's total changed under the transfer");
             if (end is > 0 && end > chunk.End)
-                throw new EngineException("range ran long", "range_long", "جزء السيرفر عدّى الحد");
+                throw new EngineException("range ran long", "range_long", "جزء السيرفر تجاوز الحد");
 
             string respEtag = resp.Headers.ETag?.ToString() ?? "";
             if (RangeClient.IsStrongEtag(job.Etag) && respEtag.Length > 0 && !string.Equals(respEtag, job.Etag, StringComparison.Ordinal))
@@ -3492,7 +3492,7 @@ public sealed class DownloadManager : IDownloadEngine
 
         var open = job.Chunks.Where(c => !c.Done).ToList();
         if (open.Count > 0)
-            throw new EngineException($"{open.Count} part(s) never fully written", "short_chunks", "أجزاء من الملف مجتش كاملة");
+            throw new EngineException($"{open.Count} part(s) never fully written", "short_chunks", "أجزاء من الملف لم تصل كاملة");
 
         // fsync the bytes before the rename, so a crash cannot publish a short file.
         job.Saving = true;
@@ -4525,7 +4525,7 @@ public sealed class DownloadManager : IDownloadEngine
     private async Task<string> FreshLinkAsync(Job job, CancellationToken ct)
     {
         if (string.IsNullOrEmpty(job.PageUrl) || _resolver is null)
-            throw new NoLinkException("no_file", "مفيش رابط");
+            throw new NoLinkException("no_file", "لا يوجد رابط");
         LinkLookup fresh;
         try
         {
@@ -4566,7 +4566,7 @@ public sealed class DownloadManager : IDownloadEngine
                 fresh.Message.Length > 0 ? fresh.Message : "the server answers with a check meant for a person");
         var url = fresh.Outcome == LinkOutcome.Found ? fresh.Url : "";
         if (string.IsNullOrWhiteSpace(url))
-            throw new NoLinkException("no_link", "الصفحة لسه مفيهاش رابط تحميل");
+            throw new NoLinkException("no_link", "الصفحة لا تحتوي رابط تحميل بعد");
         // The page handed back the very address that just said 404/410: asking it again cannot differ, so the
         // answer already in hand is the answer, with no second request to the host.
         if (job.LastGoneStatus != 0 && string.Equals(url, job.LastGoneUrl, StringComparison.Ordinal))

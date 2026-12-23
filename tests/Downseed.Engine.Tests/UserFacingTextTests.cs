@@ -9,7 +9,7 @@ namespace Downseed.Engine.Tests;
 /// A gate over the text a person reads, not a list of the sentences that happen to be wrong today.
 ///
 /// The class of defect this catches: an internal name reaching the screen. A row that ended on a page with no
-/// download link said «الرابط مش شغال … (no_link)» - the engine's own identifier, in brackets, in the middle of an
+/// download link said «الرابط لا يعمل … (no_link)» - the engine's own identifier, in brackets, in the middle of an
 /// Arabic sentence. Nobody notices that until someone sees it on the screen and asks what it is, and the next new
 /// ending brings it back. These tests walk every sentence and every code instead of the one that was seen.
 ///
@@ -51,7 +51,7 @@ public class UserFacingTextTests
         // The exact sentence that was on the screen, and the exact class it belongs to. If this test ever passes the
         // two assertions below, the gate above has stopped being a gate.
         Assert.ThrowsAny<Exception>(() =>
-            AssertReadable("the sentence that was on the screen", "الرابط مش شغال: 3 محاولات ومفيش بايت نزل (no_link)"));
+            AssertReadable("the sentence that was on the screen", "الرابط لا يعمل: 3 محاولات ومفيش بايت نزل (no_link)"));
         Assert.ThrowsAny<Exception>(() => AssertReadable("a hole left by a missing value", "محتاج {need} وفاضي 1 GB"));
     }
 

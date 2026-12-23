@@ -159,7 +159,7 @@ public class UpdateCheckTests
         var text = new Text(UiLanguage.Arabic);
         var line = UpdateCheck.Line(text, Read(Newer));
         Assert.Contains("0.3.0", line);
-        Assert.Contains("بتتثبت لوحدها", line);
+        Assert.Contains("يُثبَّت تلقائيًا", line);
     }
 
     [Fact]

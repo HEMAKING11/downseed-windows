@@ -20,7 +20,7 @@ namespace Downseed.App;
 internal sealed class SavedAnswerWorkflow : ISiteWorkflow
 {
     /// <summary>Drawn on the frame itself, so a picture found on its own cannot be read as a live page.</summary>
-    public const string Label = "صفحة محفوظة على الجهاز، مش من الموقع · البوسترات وهمية، مش بوسترات الموقع";
+    public const string Label = "صفحة محفوظة على الجهاز، ليست من الموقع · البوسترات غير حقيقية، وليست بوسترات الموقع";
 
     private readonly ISiteWorkflow _real;
     private readonly string _dir;

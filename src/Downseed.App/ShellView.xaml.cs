@@ -8568,7 +8568,7 @@ public sealed partial class ShellView : UserControl
                 // harness that writes its own Arabic is a harness whose still shows a screen the product never has:
                 // this block still said «جارٍ التحميل» and «اكتمل التحميل» two passes after the row stopped saying them.
                 StatusLine = "",
-                ReasonArabic = state == DownloadState.Failed ? "الموقع بعت صفحة ويب بدل الملف؛ اللي نزل محفوظ في التحميلات" : "",
+                ReasonArabic = state == DownloadState.Failed ? "الموقع أرسل صفحة ويب بدل الملف؛ ما نزل محفوظ في التحميلات" : "",
                 ReasonCode = state == DownloadState.Failed ? "not_a_file" : "",
                 CanPause = state == DownloadState.Running,
                 CanResume = state is DownloadState.Paused or DownloadState.Failed,
