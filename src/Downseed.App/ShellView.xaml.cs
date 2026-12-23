@@ -1224,64 +1224,46 @@ public sealed partial class ShellView : UserControl
 
     // ---- the update: a check and a page, never an installer (main, 2026-12-23) -------------------------
 
-    /// <summary>Where the app reads the latest release. The repository is public, so this is a plain read.</summary>
-    private const string ReleasesApi = "https://api.github.com/repos/HEMAKING11/downseed-windows/releases/latest";
-
-    private enum UpdateState { Unknown, Checking, UpToDate, Available, NoRelease, Failed }
-
-    private UpdateState _updateState = UpdateState.Unknown;
-    private Downseed.Core.PublishedRelease? _updateRelease;
+    /// <summary>
+    /// What the last check found, kept for the session: the unauthenticated GitHub limit is sixty requests an hour per
+    /// address, and a check on every settings visit would spend it and then fail for a reason that looks like the site.
+    /// </summary>
+    private Downseed.Core.ReleaseNote? _updateNote;
     private bool _updateChecked;
+    private bool _updateChecking;
     private string _updateSaid = "";
 
     /// <summary>
-    /// Reads the latest release published on GitHub and says whether it is newer than this build. Nothing is downloaded
-    /// and nothing runs: the app's word is a sentence and a page to open, because a build without a code signature has
-    /// no business replacing itself (main, 2026-12-23).
+    /// Reads the published releases once per launch and hands the answer to <see cref="Downseed.Core.UpdateCheck"/>,
+    /// which owns the reading and the words. The request carries a user agent because GitHub answers 403 without one,
+    /// and a 403 would read as "couldn't check" for a reason that is ours.
     /// </summary>
     private async Task CheckForUpdateAsync(bool again = false)
     {
-        if (_updateState == UpdateState.Checking) return;
+        if (_updateChecking) return;
         if (_updateChecked && !again) return;
         _updateChecked = true;
-        _updateState = UpdateState.Checking;
+        _updateChecking = true;
         PaintUpdateRow();
         try
         {
             using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(12) };
-            // GitHub answers a request with no user agent with 403, which would read as "no answer" for a reason that
-            // is ours, not theirs.
-            http.DefaultRequestHeaders.UserAgent.ParseAdd("Downseed/" + CurrentVersion());
-            using var answer = await http.GetAsync(ReleasesApi);
-            if (answer.StatusCode == System.Net.HttpStatusCode.NotFound)
-            {
-                _updateState = UpdateState.NoRelease;
-                _updateRelease = null;
-                Diag.Log("update: no release published");
-            }
-            else if (!answer.IsSuccessStatusCode)
-            {
-                _updateState = UpdateState.Failed;
-                Diag.Log("update: answered " + (int)answer.StatusCode);
-            }
-            else
-            {
-                using var doc = System.Text.Json.JsonDocument.Parse(await answer.Content.ReadAsStringAsync());
-                var root = doc.RootElement;
-                var tag = root.TryGetProperty("tag_name", out var t) && t.ValueKind == System.Text.Json.JsonValueKind.String ? t.GetString() ?? "" : "";
-                var page = root.TryGetProperty("html_url", out var h) && h.ValueKind == System.Text.Json.JsonValueKind.String ? h.GetString() ?? "" : "";
-                var version = Downseed.Core.UpdateCheck.Parse(tag);
-                _updateRelease = version is null ? null : new Downseed.Core.PublishedRelease(version, tag, page);
-                var newer = Downseed.Core.UpdateCheck.IsNewer(tag, CurrentVersion());
-                _updateState = newer ? UpdateState.Available : UpdateState.UpToDate;
-                Diag.Log("update: tag=\"" + tag + "\" this=" + CurrentVersion() + " newer=" + (newer ? "yes" : "no"));
-            }
+            using var request = new System.Net.Http.HttpRequestMessage(System.Net.Http.HttpMethod.Get, Downseed.Core.UpdateCheck.ReleasesUrl);
+            request.Headers.TryAddWithoutValidation("User-Agent", "Downseed");
+            request.Headers.TryAddWithoutValidation("Accept", "application/vnd.github+json");
+            using var answer = await http.SendAsync(request);
+            var body = await answer.Content.ReadAsStringAsync();
+            _updateNote = Downseed.Core.UpdateCheck.Read(body, CurrentVersion());
+            Diag.Log("update: verdict=" + _updateNote.Verdict + " tag=\"" + _updateNote.Tag + "\" this="
+                + CurrentVersion() + " page=" + (_updateNote.PageUrl.Length > 0 ? "set" : "none")
+                + " status=" + (int)answer.StatusCode);
         }
         catch (Exception ex)
         {
-            _updateState = UpdateState.Failed;
+            _updateNote = new Downseed.Core.ReleaseNote(Downseed.Core.UpdateVerdict.Unknown, null, "", "");
             Diag.Log("update: check failed " + ex.GetType().Name);
         }
+        _updateChecking = false;
         PaintUpdateRow();
     }
 
@@ -1289,48 +1271,49 @@ public sealed partial class ShellView : UserControl
     private static Version CurrentVersion()
         => typeof(ShellView).Assembly.GetName().Version is { } v ? new Version(v.Major, v.Minor, Math.Max(v.Build, 0)) : new Version(0, 0, 0);
 
-    /// <summary>The row's words and its one press, painted from the state rather than from a second copy of it.</summary>
+    /// <summary>
+    /// The row's words and its presses, painted from the note rather than from a second copy of it. The check press is
+    /// always there; the page press appears only when there is a page to open, because a press that cannot go anywhere
+    /// is a press that teaches the person to stop pressing.
+    /// </summary>
     private void PaintUpdateRow()
     {
         SettingsUpdateLabel.Text = _text["update.title"];
-        var sentence = _updateState switch
-        {
-            UpdateState.Checking => _text["update.checking"],
-            UpdateState.UpToDate => string.Format(_text["update.upToDate"], CurrentVersion().ToString()),
-            UpdateState.Available => string.Format(_text["update.available"], _updateRelease?.Tag ?? ""),
-            UpdateState.NoRelease => _text["update.noRelease"],
-            UpdateState.Failed => _text["update.failed"],
-            _ => _text["update.helper"],
-        };
+        var sentence = _updateChecking ? _text["update.checking"] : Downseed.Core.UpdateCheck.Line(_text, _updateNote);
         SettingsUpdateHelper.Text = sentence;
-        var press = _updateState == UpdateState.Available ? _text["update.open"] : _text["update.check"];
-        if ((SettingsUpdatePress.Content as string) != press) SettingsUpdatePress.Content = press;
-        AutomationProperties.SetName(SettingsUpdatePress, press);
-        AutomationProperties.SetHelpText(SettingsUpdatePress, sentence);
-        // The state is a sentence that changes while the person is looking at the page, so it is announced like the
-        // other lines that do: a reader told nothing about a check that finished has to go and look.
-        // A live region that is never raised is a region that says nothing: the event is what speaks, not the mark.
+        var checkWords = _text["update.check"];
+        if ((SettingsUpdateCheck.Content as string) != checkWords) SettingsUpdateCheck.Content = checkWords;
+        AutomationProperties.SetName(SettingsUpdateCheck, checkWords);
+        var open = Downseed.Core.UpdateCheck.BadgeVisible(_updateNote);
+        SettingsUpdateOpen.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+        if (open)
+        {
+            var openWords = _text["update.openPage"];
+            if ((SettingsUpdateOpen.Content as string) != openWords) SettingsUpdateOpen.Content = openWords;
+            AutomationProperties.SetName(SettingsUpdateOpen, openWords);
+        }
+        UpdateBadge.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+        AutomationProperties.SetHelpText(SettingsUpdateCheck, sentence);
+        // A live region that is never raised says nothing: the event is what speaks, not the mark.
         AutomationProperties.SetLiveSetting(SettingsUpdateHelper, AutomationLiveSetting.Polite);
-        if (sentence != _updateSaid && _updateState != UpdateState.Unknown)
+        if (sentence.Length > 0 && sentence != _updateSaid)
         {
             _updateSaid = sentence;
             Say(SettingsUpdateHelper);
         }
     }
 
-    private void SettingsUpdatePress_Click(object sender, RoutedEventArgs e)
+    private void SettingsUpdateCheck_Click(object sender, RoutedEventArgs e) => _ = CheckForUpdateAsync(again: true);
+
+    private void SettingsUpdateOpen_Click(object sender, RoutedEventArgs e)
     {
-        if (_updateState == UpdateState.Available && _updateRelease is { Url.Length: > 0 } release)
+        if (_updateNote is not { IsNewer: true } note || note.PageUrl.Length == 0) return;
+        try
         {
-            try
-            {
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(release.Url) { UseShellExecute = true });
-                Diag.Log("update: opened the release page");
-            }
-            catch (Exception ex) { Diag.Log("update: could not open the page " + ex.GetType().Name); }
-            return;
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(note.PageUrl) { UseShellExecute = true });
+            Diag.Log("update: opened the release page");
         }
-        _ = CheckForUpdateAsync(again: true);
+        catch (Exception ex) { Diag.Log("update: could not open the page " + ex.GetType().Name); }
     }
 
     /// <summary>The free bytes on the folder a download would land in, or null when it cannot be read.</summary>

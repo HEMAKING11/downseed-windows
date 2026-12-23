@@ -1174,10 +1174,18 @@
                         <ColumnDefinition Width="Auto" />
                       </Grid.ColumnDefinitions>
                       <StackPanel VerticalAlignment="Center">
-                        <TextBlock x:Name="SettingsUpdateLabel" FontSize="{StaticResource Downseed.Size.Label}" LineHeight="{StaticResource Downseed.Size.Label.Line}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                          <TextBlock x:Name="SettingsUpdateLabel" FontSize="{StaticResource Downseed.Size.Label}" LineHeight="{StaticResource Downseed.Size.Label.Line}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
+                          <!-- The badge is the one mark that says "there is something newer" without reading the line:
+                               it is drawn only when a newer release is published, and it is not a control. -->
+                          <Ellipse x:Name="UpdateBadge" Width="8" Height="8" VerticalAlignment="Center" Visibility="Collapsed" Fill="{StaticResource Accent}" />
+                        </StackPanel>
                         <TextBlock x:Name="SettingsUpdateHelper" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" />
                       </StackPanel>
-                      <Button x:Name="SettingsUpdatePress" Style="{StaticResource QuietButton}" Click="SettingsUpdatePress_Click" Grid.Column="1" VerticalAlignment="Center" />
+                      <StackPanel Orientation="Horizontal" Spacing="8" Grid.Column="1" VerticalAlignment="Center">
+                        <Button x:Name="SettingsUpdateOpen" Style="{StaticResource QuietButton}" Click="SettingsUpdateOpen_Click" Visibility="Collapsed" />
+                        <Button x:Name="SettingsUpdateCheck" Style="{StaticResource QuietButton}" Click="SettingsUpdateCheck_Click" />
+                      </StackPanel>
                     </Grid>
 
                     <Border Height="1" Background="{StaticResource Line}" />

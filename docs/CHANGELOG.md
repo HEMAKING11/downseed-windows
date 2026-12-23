@@ -35,9 +35,12 @@ release. The entries below were written against `47a0a13` and this branch has mo
   cancellable countdown before the machine goes down.
 - **The door.** A pasted page from a site this app does not read is refused before a row exists, in place, with its own
   sentence.
-- **The update, as a check and not an installer.** A row in Advanced reads the latest release published on GitHub,
-  says whether it is newer than this build, and its press opens that release's page. Nothing is downloaded and nothing
-  runs from inside the app: a build with no code signature has no business replacing itself (main, 2026-12-23).
+- **The update, as a check and not an installer.** A row in Advanced reads the published releases on GitHub (the list,
+  not `releases/latest`, so a draft or a prerelease on top does not turn a working check into a permanent failure),
+  says whether one is newer than this build, carries a dot when it is, and offers the press that opens that release's
+  page. Nothing is downloaded and nothing runs from inside the app: a build with no code signature has no business
+  replacing itself (main, 2026-12-23). The repository has no release yet, so the honest answer today is «مفيش إصدار
+  منشور على الريبو لحد دلوقتي».
 - **The installer.** `DownseedSetup-<version>.exe`, per user, no elevation, verified by installing, starting, closing and
   uninstalling it in CI. See `docs/INSTALLER.md`.
 - **The harness and its servers.** Screenshot modes for every screen, and film modes that drive the app end to end (paste,

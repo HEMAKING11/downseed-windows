@@ -1230,7 +1230,9 @@ public sealed partial class ShellView
                 ShowPage("settings");
                 await Task.Delay(3000);
                 Note("update: label=\"" + SettingsUpdateLabel.Text + "\" says=\"" + SettingsUpdateHelper.Text
-                    + "\" press=\"" + (SettingsUpdatePress.Content as string ?? "") + "\"");
+                    + "\" check=\"" + (SettingsUpdateCheck.Content as string ?? "") + "\" badge="
+                    + (UpdateBadge.Visibility == Visibility.Visible ? "yes" : "no") + " page press="
+                    + (SettingsUpdateOpen.Visibility == Visibility.Visible ? "\"" + (SettingsUpdateOpen.Content as string ?? "") + "\"" : "hidden"));
                 await Frame("sw-21-update-row.png");
             }
             catch (Exception ex) { Note("update: threw " + ex.GetType().Name + " " + ex.Message); }
