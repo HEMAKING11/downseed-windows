@@ -476,6 +476,12 @@ internal sealed class Job
     /// </summary>
     [JsonIgnore] public DateTimeOffset FirstByteFrom { get; set; }
     [JsonIgnore] public long RunBytes0 { get; set; }
+    /// <summary>
+    /// The bytes the last saved record claimed for this row. A sudden kill costs whatever arrived since that save, so
+    /// the record is written when this falls 4 MB behind, not only when the half-second cadence comes round: at fifteen
+    /// megabytes a second the cadence alone left a whole interval unsaved, and a kill at 43 MB came back claiming
+    /// 1.4 MB (main, 2026-12-23, the kill-resume run).
+    /// </summary>
     [JsonIgnore] public long LastSavedBytes { get; set; }
     [JsonIgnore] public DateTimeOffset LastSavedAt { get; set; }
 

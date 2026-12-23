@@ -2011,8 +2011,25 @@ public sealed class DownloadManager : IDownloadEngine
             }
             SaveNow();
         }
-        else if ((now - _lastSave).TotalSeconds >= SaveIntervalSeconds) SaveNow();
+        else if ((now - _lastSave).TotalSeconds >= SaveIntervalSeconds || AnyRowFourMegabytesAhead()) SaveNow();
         _hosts.FlushIfDue();
+    }
+
+    /// <summary>
+    /// True when a running row has arrived 4 MB past what the saved record says. The cadence is a time rule, and a time
+    /// rule at fifteen megabytes a second leaves a whole save interval on the floor when the process dies: the record
+    /// is the only thing a restart can read, and the bytes the disk holds are not a map. Four megabytes is the most a
+    /// sudden kill can now cost (main, 2026-12-23).
+    /// </summary>
+    private bool AnyRowFourMegabytesAhead()
+    {
+        const long Step = 4L * 1024 * 1024;
+        foreach (var job in _jobs)
+        {
+            if (job.State != DownloadState.Running) continue;
+            if (job.BytesDone - job.LastSavedBytes >= Step) return true;
+        }
+        return false;
     }
 
     private void UpdateSpeed(Job job, DateTimeOffset now)
@@ -2143,6 +2160,13 @@ public sealed class DownloadManager : IDownloadEngine
         // own settings file; a second copy here is a copy that goes stale the moment one of them changes, and a stale
         // copy that is read back at startup is a setting the person changed and the downloader never obeyed.
         QueueError = _store.Save(jobs, asked);
+        // What the record now claims, per row: the next save is due when a row is 4 MB past this, whatever the clock
+        // says. Set only after the save returned without an error, so a failed write does not pretend the bytes are
+        // recorded.
+        if (QueueError is null)
+        {
+            foreach (var job in jobs) job.LastSavedBytes = job.BytesDone;
+        }
         _lastSave = Now();
     }
 

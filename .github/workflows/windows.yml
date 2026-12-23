@@ -1358,6 +1358,20 @@ jobs:
           if (-not $queueThere) { Done 'the queue file did not survive the kill' }
 
           # A second process, which is the app being opened again.
+          # The map is the thing that decides where the resume starts, so the map is what gets printed: the row's
+          # number, how many chunks the file has, and how many bytes those chunks claim. A row that says 1.4 MB after
+          # 43 MB landed is either a map that was never saved or a restore that did not read it (main, 2026-12-23).
+          $queueJson = Get-Content $queue -Raw | ConvertFrom-Json
+          $qRow = @($queueJson.rows)[0]
+          if ($qRow) {
+            $chunkCount = if ($qRow.chunks) { @($qRow.chunks).Count } else { 0 }
+            $have = 0
+            if ($qRow.chunks) { foreach ($c in $qRow.chunks) { $have += [long]$c.have } }
+            Row 'queue.json row' ("state=" + $qRow.state + " bytesDone=" + $qRow.bytesDone + " chunks=" + $chunkCount + " sum(have)=" + $have)
+            Row 'queue.json bytes' ((Get-Item $queue).Length)
+            Row 'queue.json written' ((Get-Item $queue).LastWriteTimeUtc.ToString('o'))
+          } else { Row 'queue.json row' 'no row in the file' }
+
           $listed = & $exe list --out $dir --queue $queue --json 2>&1 | Out-String
           Write-Host $listed
           $row = $null
