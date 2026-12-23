@@ -92,6 +92,8 @@ public sealed class DownloadManager : IDownloadEngine
     /// the disk instead of being the transfer the test is about.
     /// </summary>
     internal double SaveIntervalSeconds { get; set; } = SaveInterval;
+    /// <summary>Where the save's own duration goes, when somebody is measuring it. The harness subscribes and prints.</summary>
+    public Action<long, long>? SaveProbe { get; set; }
     private string? _stateFromNewerVersion;
 
     public DownloadManager(EngineSettings? settings = null, string? queueFile = null, HostProfiles? hosts = null)
@@ -2159,15 +2161,27 @@ public sealed class DownloadManager : IDownloadEngine
         // The queue is rows, and only rows. The two numbers and the folder belong to the person and live in the app's
         // own settings file; a second copy here is a copy that goes stale the moment one of them changes, and a stale
         // copy that is read back at startup is a setting the person changed and the downloader never obeyed.
+        var saveClock = System.Diagnostics.Stopwatch.StartNew();
         QueueError = _store.Save(jobs, asked);
+        // How long the record takes to write, and how much a running row had arrived since the previous one. The
+        // kill-resume run on 2026-12-23 came back with 3.7 MB of a 66 MB transfer recorded, and the two candidates are
+        // a slow flush and a tick that is starved of a thread while four connections write; this line is what tells
+        // them apart on the next run.
+        saveClock.Stop();
         // What the record now claims, per row: the next save is due when a row is 4 MB past this, whatever the clock
         // says. Set only after the save returned without an error, so a failed write does not pretend the bytes are
         // recorded.
+        // How far the furthest running row was past the previous record when this save was made: read BEFORE the
+        // watermark moves, or the answer is always zero.
+        var behind = 0L;
+        foreach (var job in jobs)
+            if (job.State == DownloadState.Running) behind = Math.Max(behind, job.BytesDone - job.LastSavedBytes);
         if (QueueError is null)
         {
             foreach (var job in jobs) job.LastSavedBytes = job.BytesDone;
         }
         _lastSave = Now();
+        SaveProbe?.Invoke(saveClock.ElapsedMilliseconds, behind);
     }
 
     private List<Job> SnapshotJobs()

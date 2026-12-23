@@ -547,6 +547,10 @@ public static class Program
             manager.Diagnostic += (_, d) => Console.WriteLine("diag: " + d.Event + " attempt=" + d.Attempt + " " + d.Detail);
             Console.WriteLine("trace: on");
         }
+        // The save's own cost, printed only under --trace: the kill-resume step reads these lines to tell a slow flush
+        // from a starved tick, which is the difference between two different fixes (main, 2026-12-23).
+        if (Get(options, "trace") == "true")
+            manager.SaveProbe = (ms, behind) => Console.WriteLine("save: took=" + ms + "ms behind=" + behind);
         var done = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
         long firstSeenBytes = -1;
         // The person's press, made by the process that owns the row. A press from a second manager on the same queue
