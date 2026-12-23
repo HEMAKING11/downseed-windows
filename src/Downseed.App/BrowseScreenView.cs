@@ -960,6 +960,37 @@ public sealed class BrowseScreenView : UserControl
                + " scrollH=" + _scroll.ActualHeight.ToString("0") + " offset=" + _scroll.VerticalOffset.ToString("0");
     }
 
+    /// <summary>
+    /// One line per card, in the order the list built them: the address it was asked for, whether a picture arrived, and
+    /// the size it is drawn at. A count of pictures says a page has some; this says which card has which, which is what
+    /// tells a binding fault apart from a network one.
+    /// </summary>
+    public IReadOnlyList<string> PosterLines(int count)
+    {
+        var lines = new List<string>();
+        for (var i = 0; i < _cards.Count && lines.Count < count; i++)
+        {
+            var picture = _cards[i].Picture;
+            var url = _urlOf.TryGetValue(picture, out var seen) ? seen : "";
+            lines.Add("card#" + (i + 1) + " url=\"" + url + "\" loaded=" + (picture.Source is not null ? "yes" : "no")
+                + " width=" + picture.ActualWidth.ToString("0") + " height=" + picture.ActualHeight.ToString("0")
+                + " plate=" + (_cards[i].Poster.Child is Image ? "no" : "yes"));
+        }
+        return lines;
+    }
+
+    /// <summary>
+    /// The walk's own hand on one card's picture: it asks the card to load an address the walk chose, so a missing
+    /// picture can be produced on demand instead of waited for. Nothing in the app calls this.
+    /// </summary>
+    public void AskPosterForTest(int index, string url)
+    {
+        if (index < 0 || index >= _cards.Count) return;
+        var picture = _cards[index].Picture;
+        picture.Source = null;
+        LoadPoster(picture, url);
+    }
+
     /// <summary>Moves the page, for a film that has to scroll it the way a person would.</summary>
     public void ScrollBy(double by)
     {
@@ -967,8 +998,13 @@ public sealed class BrowseScreenView : UserControl
         _scroll.ChangeView(null, Math.Max(0, _scroll.VerticalOffset + by), null, true);
     }
 
+    /// <summary>The address each card's picture was asked for, so a line can print what a card shows and not only that
+    /// it shows something.</summary>
+    private readonly Dictionary<Image, string> _urlOf = new();
+
     private void LoadPoster(Image target, string url)
     {
+        _urlOf[target] = url;
         _asked++;
         _ = LoadPosterAsync(target, url);
     }

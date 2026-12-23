@@ -73,6 +73,11 @@ release. The entries below were written against `47a0a13` and this branch has mo
 
 ### Fixed
 
+- **The home frame was a frame of empty picture slots.** The pictures do arrive on the runner (341 fetches, none failed,
+  the first drawn at 2.4 s) - the frame was taken before them. The walk now waits for the first picture, prints
+  `poster: first picture=… fill=cards=… with a picture=… still a plate=…`, one line per card with the address it asked
+  for and the size it is drawn at, and then takes the frame. The other side is produced rather than waited for: one card
+  is asked for an address with nothing behind it, the line says `loaded=no` and the card keeps its plate.
 - **A card's title, in one form.** The site writes the episode twice and the subtitle's adjective as it pleases, so
   «مسلسل Bad Monkey الموسم الثاني الحلقة 4 الرابعة مترجمة» sat on one card and a masculine «مترجم» on the next. A
   display pass (`TitleText.Tidy`, eight tests) drops the word for the number the title already carries, writes the

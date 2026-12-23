@@ -363,7 +363,20 @@ public sealed partial class ShellView
             // Where the keyboard is when the window opens, and after every page change (main's list, item 7): a page that
             // opens with the focus still in the rail is a page the keyboard has to hunt for, and nothing measured it.
             Note("focus: at start=" + FocusedName());
+            // The pictures (main, 2026-12-23): a frame taken the moment the cards exist is a frame of empty slots, and
+            // that is what the home frame was. The step waits for the first picture, prints the fill line and one line
+            // per card, and only then takes the frame - so the frame and the log say the same thing.
+            var picturesUp = await WaitFor(() => view.PosterLines(1).Any(l => l.Contains("loaded=yes")), 30);
+            Note("poster: first picture=" + (picturesUp ? "yes" : "no") + " fill=" + view.PosterFillLine());
+            foreach (var line in view.PosterLines(3)) Note("poster: " + line);
             await Frame("sw-01-home.png");
+            // And the other side of it: a card asked for an address with nothing behind it. The picture never arrives,
+            // the card keeps its plate, and the line says loaded=no - a binding that works and a network that does not.
+            view.AskPosterForTest(0, "https://example.invalid/no-such-poster.jpg");
+            var missing = await WaitFor(() => view.PosterLines(1).Any(l => l.Contains("loaded=no")), 20);
+            foreach (var line in view.PosterLines(1)) Note("poster: missing " + line);
+            Note("poster: missing seen=" + (missing ? "yes" : "no"));
+            await Frame("sw-01b-poster-missing.png");
 
             // 2. A chip: one choice of one row's own filter, pressed. The chip is chosen for a set that cannot be the
             //    one already on screen - a narrower kind of series - because a press that returns the same 84 cards
