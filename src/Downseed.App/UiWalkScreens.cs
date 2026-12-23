@@ -684,6 +684,34 @@ public sealed partial class ShellView
                             Note("series range: from=3 to=7 press=" + (sentRange ? "sent" : "not sent") + " count=\""
                                 + (_openPicker.PrimaryButtonText ?? "") + "\" toggle=\"" + PickerToggleWords() + "\"");
                             await Frame("sw-19c-series-range.png");
+                            // A range with no episodes in it (main, 2026-12-23, defect 4): numbers the season does not
+                            // have, the press, and the line under the boxes has to say so while the numbers stay put.
+                            var note = PickerTextBlock(_text["series.rangeEmpty"]);
+                            var noteBefore = note?.Visibility ?? Visibility.Collapsed;
+                            fromBox.Value = 9001;
+                            toBox.Value = 9002;
+                            await Task.Delay(300);
+                            var sentEmpty = false;
+                            if (new ButtonAutomationPeer(rangePress).GetPattern(PatternInterface.Invoke) is IInvokeProvider emptyInvoke)
+                            {
+                                emptyInvoke.Invoke();
+                                sentEmpty = true;
+                            }
+                            await Task.Delay(900);
+                            var noteNow = PickerTextBlock(_text["series.rangeEmpty"]);
+                            Note("series range: empty from=9001 to=9002 press=" + (sentEmpty ? "sent" : "not sent")
+                                + " says=\"" + (noteNow?.Text ?? "") + "\" visible="
+                                + (noteNow?.Visibility == Visibility.Visible ? "yes" : "no")
+                                + " boxes stay=\"" + fromBox.Value + "/" + toBox.Value + "\" before=" + noteBefore
+                                + " count=\"" + (_openPicker.PrimaryButtonText ?? "") + "\"");
+                            await Frame("sw-22-range-empty.png");
+                            // Back to a range that ticks the season, so the step after this one finds a batch.
+                            fromBox.Value = 1;
+                            toBox.Value = 99999;
+                            await Task.Delay(300);
+                            if (new ButtonAutomationPeer(rangePress).GetPattern(PatternInterface.Invoke) is IInvokeProvider backInvoke) backInvoke.Invoke();
+                            await Task.Delay(700);
+                            Note("series range: restored count=\"" + (_openPicker.PrimaryButtonText ?? "") + "\"");
                         }
                         await Frame("sw-19-series-scan.png");
                         // The person's own stop: the same press the bar carries. What came back is kept and the bar goes.
@@ -1631,6 +1659,17 @@ public sealed partial class ShellView
     {
         foreach (var node in OpenPopupTree())
             if (node is NumberBox box && (box.Header as string) == header) return box;
+        return null;
+    }
+
+    /// <summary>
+    /// A line of text in the picker whose own words are these. Used for the sentence under the range boxes: it is read
+    /// from the element that draws it, never from the catalogue (main, 2026-12-23).
+    /// </summary>
+    private TextBlock? PickerTextBlock(string words)
+    {
+        foreach (var node in OpenPopupTree())
+            if (node is TextBlock line && line.Text == words) return line;
         return null;
     }
 
