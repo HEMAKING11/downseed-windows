@@ -403,6 +403,9 @@ public sealed partial class ShellView
                 var opened = ClickByName(_text["favorites.title"]);
                 await Task.Delay(1200);
                 var cards = FavoritesList.Children.OfType<WrapPanel>().Sum(w => w.Children.Count);
+                // The mark has to be on the disk, not only on the page: the store writes its file on every change, and
+                // a page that draws a card out of memory would look the same with the file missing.
+                Note("favorites: on disk=" + MarkCount("favorites.json"));
                 Note("favorites: starred=" + (starred ? "sent" : "not sent") + " opened=" + (opened ? "yes" : "no")
                     + " cards=" + cards + " empty=" + (FavoritesEmpty.Visibility == Visibility.Visible ? "yes" : "no")
                     + " title=\"" + FavoritesTitle.Text + "\"");
@@ -818,8 +821,24 @@ public sealed partial class ShellView
                         var heading = WalkTree(Root).OfType<TextBlock>().Any(t => t.Text == _text["recents.title"]);
                         var clear = WalkTree(Root).OfType<Button>()
                             .Any(b => AutomationProperties.GetName(b) == _text["recents.clear"]);
+                        // The clear press empties the trail, and the file has to be empty with it: a strip that empties
+                        // on the screen and comes back on the next launch is not a clear.
+                        var before = _recents.Count;
+                        var pressedClear = false;
+                        foreach (var node in WalkTree(Root))
+                        {
+                            if (node is not Button b || AutomationProperties.GetName(b) != _text["recents.clear"]) continue;
+                            if (new ButtonAutomationPeer(b).GetPattern(PatternInterface.Invoke) is IInvokeProvider invoke)
+                            {
+                                invoke.Invoke();
+                                pressedClear = true;
+                            }
+                            break;
+                        }
+                        await Task.Delay(900);
                         Note("recents: heading=" + (heading ? "yes" : "no") + " clear=" + (clear ? "yes" : "no")
-                            + " entries=" + _recents.Count);
+                            + " entries=" + before + " clear press=" + (pressedClear ? "sent" : "not sent")
+                            + " after=" + _recents.Count + " on disk=" + MarkCount("recents.json"));
                     }
                     await Frame("sw-10-" + dest + ".png");
                 }
@@ -1343,6 +1362,26 @@ public sealed partial class ShellView
         for (var node = element; node is not null; node = VisualTreeHelper.GetParent(node))
             if (node is UIElement ui && ui.Visibility != Visibility.Visible) return false;
         return true;
+    }
+
+    /// <summary>
+    /// How many entries one of the app's own small files holds right now: the favourites and the trail are written beside
+    /// the settings, and a count read from the file is the only thing that says a mark outlives this launch. A file that
+    /// is not there is zero entries, which is also what the app reads it as.
+    /// </summary>
+    private static string MarkCount(string name)
+    {
+        try
+        {
+            var folder = Path.GetDirectoryName(SettingsStore.Path) ?? ".";
+            var path = Path.Combine(folder, name);
+            if (!File.Exists(path)) return "0 (no file)";
+            using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(path));
+            return doc.RootElement.ValueKind == System.Text.Json.JsonValueKind.Array
+                ? doc.RootElement.GetArrayLength().ToString()
+                : "not a list";
+        }
+        catch (Exception ex) { return "unreadable " + ex.GetType().Name; }
     }
 
     /// <summary>Everything inside every flyout and dialog that is open, as one sequence.</summary>
