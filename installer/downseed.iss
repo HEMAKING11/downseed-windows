@@ -78,6 +78,18 @@ Source: "{#IconFile}"; DestDir: "{app}"; DestName: "downseed.ico"; Flags: ignore
 Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExe}"; IconFilename: "{app}\downseed.ico"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; IconFilename: "{app}\downseed.ico"; Tasks: desktopicon
 
+[Registry]
+; The Explorer menu (main, 2026-12-23, feature 2): right-clicking a folder offers «نزّل بـDownseed», and the folder
+; becomes the download folder. HKCU, not HKLM: it is the person's own menu, it never asks for elevation, and it is
+; written and removed per user. uninsdeletekey is what makes the uninstall clean - a menu entry that outlives the app
+; is a press that opens nothing.
+Root: HKCU; Subkey: "Software\Classes\Directory\shell\Downseed"; ValueType: string; ValueName: ""; ValueData: "نزّل بـDownseed"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\Directory\shell\Downseed"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\downseed.ico"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\Directory\shell\Downseed\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExe}"" --folder ""%1"""; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\Directory\Background\shell\Downseed"; ValueType: string; ValueName: ""; ValueData: "نزّل بـDownseed"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\Directory\Background\shell\Downseed"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\downseed.ico"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\Directory\Background\shell\Downseed\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExe}"" --folder ""%V"""; Flags: uninsdeletekey
+
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
 

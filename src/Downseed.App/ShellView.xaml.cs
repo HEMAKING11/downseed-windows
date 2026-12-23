@@ -179,6 +179,20 @@ public sealed partial class ShellView : UserControl
 
         _text = new Text(App.ShotLanguage == "en" || _saved.Language == "en" ? UiLanguage.English : UiLanguage.Arabic);
         _settings = BuildEngineSettings(_saved);
+        // Opened from the Explorer menu: the folder that was pressed becomes the download folder, and the settings
+        // file follows it so the next launch - from the Start Menu - still remembers. A path that is not a folder is
+        // ignored rather than saved: a menu press on something odd must not leave the app saving into nowhere.
+        if (App.FolderArg is { Length: > 0 } fromMenu && System.IO.Directory.Exists(fromMenu))
+        {
+            _saved = _saved with { Folder = fromMenu };
+            _settings = _settings with { Folder = fromMenu };
+            ReportSave(SettingsStore.Save(_saved));
+            Diag.Log("explorer: folder from the menu, length=" + fromMenu.Length);
+        }
+        else if (App.FolderArg is { Length: > 0 })
+        {
+            Diag.Log("explorer: the menu passed something that is not a folder; the saved folder stands");
+        }
         _engine = new DownloadManager(_settings);
         // No solver is installed, on purpose. The one that was here opened a 1x1 invisible WebView and polled the cookie
         // store for cf_clearance - a check that exists to establish a person is present, answered with no person in the

@@ -83,6 +83,9 @@ public partial class App : Application
     /// <summary>A capture run's window size, "1024x768", so the same screens can be photographed on two screens.</summary>
     public static string SizeOverride { get; private set; } = "";
     public static string? FilmDir { get; private set; }
+
+    /// <summary>The folder the Explorer menu was pressed on, or null when the app was opened by itself.</summary>
+    public static string? FolderArg { get; private set; }
     public static bool FastFlow { get; private set; }
     public static bool FilmFast { get; private set; }
     public static string? ChainUrl { get; private set; }
@@ -193,6 +196,9 @@ public partial class App : Application
             if (commandLine[i] == "--ui-walk" && i + 1 < commandLine.Length) UiWalkDir = commandLine[i + 1];
             if (commandLine[i] == "--ui-walk-screens" && i + 1 < commandLine.Length) UiWalkScreensDir = commandLine[i + 1];
             if (commandLine[i] == "--chain" && i + 1 < commandLine.Length) ChainUrl = commandLine[i + 1];
+            // The Explorer menu's own argument (main, 2026-12-23, feature 2): the folder a person right-clicked is the
+            // folder the next download goes into. Nothing else about the launch changes.
+            if (commandLine[i] == "--folder" && i + 1 < commandLine.Length) FolderArg = commandLine[i + 1];
             if (commandLine[i] == "--film" && i + 1 < commandLine.Length) FilmDir = commandLine[i + 1];
             if (commandLine[i] == "--scroll-perf" && i + 1 < commandLine.Length)
             {

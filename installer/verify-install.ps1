@@ -40,6 +40,20 @@ $report.Add("| installed into | ``$appDir`` |")
 $shortcut = Join-Path $menuDir 'Downseed.lnk'
 if (-not (Test-Path $shortcut)) { throw "no Start Menu shortcut at $shortcut" }
 if (-not (Test-Path $uninstallKey)) { throw "no uninstall entry at $uninstallKey" }
+
+# The Explorer menu (main, 2026-12-23, feature 2): the entry has to be there after the install - a menu nobody can see
+# is not a feature - and gone after the uninstall, which is the half that gets forgotten.
+$menuKey = 'HKCU:\Software\Classes\Directory\shell\Downseed'
+$menuBgKey = 'HKCU:\Software\Classes\Directory\Background\shell\Downseed'
+$menuLabel = if (Test-Path $menuKey) { (Get-ItemProperty $menuKey).'(default)' } else { '' }
+$menuCommand = if (Test-Path "$menuKey\command") { (Get-ItemProperty "$menuKey\command").'(default)' } else { '' }
+$menuBg = if (Test-Path $menuBgKey) { (Get-ItemProperty $menuBgKey).'(default)' } else { '' }
+Write-Host ("explorer menu: '{0}' -> {1} (background: '{2}')" -f $menuLabel, $menuCommand, $menuBg)
+$report.Add("| Explorer menu after install | '$menuLabel' |")
+$report.Add("| Explorer menu command | $menuCommand |")
+if ($menuLabel -ne 'نزّل بـDownseed') { throw "the Explorer menu entry says '$menuLabel', not «نزّل بـDownseed»" }
+if ($menuCommand -notlike "*--folder*") { throw "the Explorer menu command does not pass a folder: $menuCommand" }
+if ($menuBg -ne 'نزّل بـDownseed') { throw "the background menu entry says '$menuBg'" }
 $entry = Get-ItemProperty $uninstallKey
 Write-Host ("uninstall entry: '{0}' {1} -> {2}" -f $entry.DisplayName, $entry.DisplayVersion, $entry.UninstallString)
 # The number a person reads in Settings > Apps is the number the app says it is. It comes from the csproj through the
@@ -223,6 +237,10 @@ $report.Add("| silent uninstall | $uninstallSeconds s |")
 $report.Add("| files left in the install folder | $($left.Count) |")
 $report.Add("| Start Menu shortcut after uninstall | $(if (Test-Path $menuDir) { 'still there' } else { 'gone' }) |")
 $report.Add("| uninstall entry after uninstall | $(if (Test-Path $uninstallKey) { 'still there' } else { 'gone' }) |")
+$menuLeft = (Test-Path $menuKey) -or (Test-Path $menuBgKey)
+$report.Add("| Explorer menu after uninstall | $(if ($menuLeft) { 'still there' } else { 'gone' }) |")
+Write-Host ("explorer menu after uninstall: " + $(if ($menuLeft) { 'still there' } else { 'gone' }))
+if ($menuLeft) { throw 'the uninstall left the Explorer menu entry behind' }
 $report.Add("| settings folder after uninstall | $(if (Test-Path $dataDir) { 'still there' } else { 'gone' }) |")
 
 $problems = @()

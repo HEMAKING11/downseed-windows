@@ -13,6 +13,11 @@ release. The entries below were written against `47a0a13` and this branch has mo
 
 ### Added
 
+- **«نزّل بـDownseed» in the Explorer menu (feature 2).** Right-clicking a folder - or the empty space inside one -
+  offers the app, and the folder that was pressed becomes the download folder for that launch and is saved, so the next
+  launch from the Start Menu still remembers it. Written under HKCU, never HKLM: the person's own menu, no elevation,
+  and `uninsdeletekey` on every entry. The install check now reads the label and the command after the install and
+  fails if either is missing, and fails again if the uninstall leaves either key behind.
 - **The clipboard watcher (feature 1).** With the window in front and the setting on (it is on by default), a link
   copied anywhere is taken only when `ClipboardWatch.Decide` accepts it - a page from the site the app reads, or a
   direct file address - and it goes into the link field, never into a download: the press stays the person's. A new
