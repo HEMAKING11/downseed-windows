@@ -4877,6 +4877,19 @@ public sealed partial class ShellView : UserControl
         NameSpinner(rangeTo, _text["series.rangeTo"]);
         var rangePress = new Button { Content = _text["series.rangePick"], FontSize = Sizes.Card, MinHeight = 28, VerticalAlignment = VerticalAlignment.Bottom };
         AutomationProperties.SetName(rangePress, _text["series.rangePick"]);
+        // A range that lands on nothing used to untick the season in silence: the rows went empty and nothing said why
+        // (main, 2026-12-23, defect 4). The line is painted under the two boxes and the numbers stay where they are, so
+        // the person can widen the range without retyping it.
+        var rangeNote = new TextBlock
+        {
+            Text = "",
+            FontSize = Sizes.Card,
+            TextWrapping = TextWrapping.Wrap,
+            Visibility = Visibility.Collapsed,
+            Foreground = (Brush)Application.Current.Resources["TextSecondary"],
+        };
+        AutomationProperties.SetLiveSetting(rangeNote, AutomationLiveSetting.Polite);
+        Say(rangeNote);
 
         ContentDialog? dialog = null;
         // At most four page scans in flight, however many episodes are ticked: thirty at once is a pattern a
@@ -5261,6 +5274,8 @@ public sealed partial class ShellView : UserControl
                 else ticked.Remove(row.Episode);
             }
             Diag.Log("series range: from=" + from + " to=" + to + " ticked=" + picked + " of=" + enabled.Count);
+            rangeNote.Text = picked == 0 ? _text["series.rangeEmpty"] : "";
+            rangeNote.Visibility = picked == 0 ? Visibility.Visible : Visibility.Collapsed;
             Refresh();
             foreach (var row in rows.Where(r => r.Box.IsChecked == true)) Price(row.Episode);
         }
@@ -5474,6 +5489,7 @@ public sealed partial class ShellView : UserControl
         rangeRow.Children.Add(rangeTo);
         rangeRow.Children.Add(rangePress);
         content.Children.Add(rangeRow);
+        content.Children.Add(rangeNote);
         content.Children.Add(new ScrollViewer { Content = panel, MaxHeight = 320, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
         content.Children.Add(footerRow);
 

@@ -73,6 +73,9 @@ release. The entries below were written against `47a0a13` and this branch has mo
 
 ### Fixed
 
+- **A range that lands on nothing says so (defect 4).** Typing a range with no episode between its numbers unticked the
+  season and said nothing at all; the line under the two boxes now reads «المدى ده مالوش حلقات في الموسم ده.» and the
+  numbers stay in the boxes so the range can be widened instead of retyped.
 - **The episode scan's race (P1).** Ticking a row while the worker was between its last empty take and its release left
   that episode in the queue with no price, no retry press and a bar that never finished. The queue and the "a worker is
   running" flag now share one lock: the worker re-checks the queue before it releases, and starting it is one decision
