@@ -1299,6 +1299,16 @@ public sealed partial class ShellView
                             ? WalkTree(FilmPage).OfType<Button>().FirstOrDefault(b => AutomationProperties.GetName(b) == downloadName)
                             : null;
                         started = pagePress is not null && Invoke(pagePress);
+                        // The page's press and the quality panel's press carry the same word, and on this film the first
+                        // one opens the panel (run 9697565: "row press=حمّل sent=yes" then "picker=open" and no row).
+                        // A person answers the panel and leaves; the step does the same, and only then walks off.
+                        if (started && await WaitFor(() => _qualityDialog is not null || _openPicker is not null, 12))
+                        {
+                            var confirm = PressInPopup(_text["quality.download"]);
+                            started = confirm.Length > 0;
+                            Note("park: the press opened a picker; pressed its own \"" + _text["quality.download"]
+                                + "\" found=\"" + confirm + "\" sent=" + (started ? "yes" : "no"));
+                        }
                     }
                     else if (pickerUp)
                     {
