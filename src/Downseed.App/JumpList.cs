@@ -26,29 +26,41 @@ internal sealed class JumpList
         if (hwnd == IntPtr.Zero) return "no window";
         if (exePath.Length == 0) return "no exe path";
         object? list = null;
+        var step = "create";
         try
         {
             list = new DestinationList();
+            step = "query";
             var destinations = (ICustomDestinationList)list;
+            step = "begin";
             var iid = typeof(IObjectArray).GUID;
-            destinations.BeginList(out _, ref iid, out var items);
+            destinations.BeginList(out _, ref iid, out IObjectArray items);
+            // The interface the shell hands back is the one whose IID was passed to BeginList; the collection it also
+            // implements is asked for through COM. Declaring the out parameter as IObjectCollection made the CLR ask
+            // for a different interface than the IID it had just been given, and the shell answered E_NOINTERFACE:
+            // `jumplist: failed InvalidCastException 0x80004002` on run 51363739568.
+            step = "collection";
+            var collection = (IObjectCollection)(object)items;
             foreach (var (title, argument) in tasks)
             {
+                step = "link";
                 var link = new ShellLink();
-                ((IShellLinkW)link).SetPath(exePath);
-                ((IShellLinkW)link).SetArguments(argument);
-                ((IShellLinkW)link).SetDescription(title);
-                items.AddObject(link);
+                var shell = (IShellLinkW)link;
+                shell.SetPath(exePath);
+                shell.SetArguments(argument);
+                shell.SetDescription(title);
+                step = "add";
+                collection.AddObject(link);
             }
-            // AddUserTasks takes the collection BeginList handed back, unchanged: it is already an IObjectCollection,
-            // and converting it to the other interface and back is what failed to compile twice (run 51361396590).
-            destinations.AddUserTasks(items);
+            step = "tasks";
+            destinations.AddUserTasks(collection);
+            step = "commit";
             destinations.CommitList();
             return "tasks=" + tasks.Count;
         }
         catch (Exception ex)
         {
-            return "failed " + ex.GetType().Name + " 0x" + ex.HResult.ToString("X8");
+            return "failed at " + step + " " + ex.GetType().Name + " 0x" + ex.HResult.ToString("X8");
         }
         finally
         {
@@ -86,7 +98,7 @@ internal sealed class JumpList
     private interface ICustomDestinationList
     {
         void SetAppID([MarshalAs(UnmanagedType.LPWStr)] string appId);
-        void BeginList(out uint maxSlots, ref Guid riid, [MarshalAs(UnmanagedType.Interface)] out IObjectCollection items);
+        void BeginList(out uint maxSlots, ref Guid riid, [MarshalAs(UnmanagedType.Interface)] out IObjectArray items);
         void AppendCategory([MarshalAs(UnmanagedType.LPWStr)] string category, [MarshalAs(UnmanagedType.Interface)] IObjectCollection items);
         void AppendKnownCategory(int category);
         void AddUserTasks([MarshalAs(UnmanagedType.Interface)] IObjectCollection items);

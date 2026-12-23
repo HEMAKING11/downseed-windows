@@ -308,6 +308,7 @@ public sealed partial class ShellView : UserControl
     /// and the line cannot disagree.
     /// </summary>
     private readonly TaskbarProgress _taskbar = new();
+    private string _taskbarSaid = "";
 
     public void AttachTaskbar()
     {
@@ -1152,6 +1153,14 @@ public sealed partial class ShellView : UserControl
         // The same numbers on the taskbar button: a person who has the window behind something else still sees how far
         // the queue is, and a failure only turns the button red when nothing is moving.
         _taskbar.Show(totals, _rows.Count(r => r.Row.State == DownloadState.Failed));
+        // The bar's own words, once per change: the shell is the only thing that can draw it, and a run that never says
+        // what it drew cannot tell a working bar from one the machine refused.
+        var bar = _taskbar.Describe();
+        if (bar != _taskbarSaid)
+        {
+            _taskbarSaid = bar;
+            Diag.Log("taskbar: " + bar);
+        }
         // The two counts are the rows', painted on this tick like the line: the sidebar already says which page this
         // is, so the page's head says which view is showing and how much is in it.
         PaintQueueTabs(queued, doneRows.Count);

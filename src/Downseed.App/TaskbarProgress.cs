@@ -88,6 +88,20 @@ internal sealed class TaskbarProgress
     }
 
     /// <summary>
+    /// What the bar says now, as one line for the log: a bar that is drawn is a claim about the machine's shell, and a
+    /// claim nobody can read back is the kind that stays wrong for months.
+    /// </summary>
+    public string Describe() => _bar is null ? "not attached"
+        : _state switch
+        {
+            Normal => "normal " + Math.Max(0, _percent) + "%",
+            Indeterminate => "indeterminate",
+            Paused => "paused",
+            Error => "error",
+            _ => "nothing",
+        };
+
+    /// <summary>
     /// The state the queue is in, as the taskbar can draw it. Active outranks waiting outranks failed: a person watching
     /// a transfer does not want the button to turn red because an older row died, and a red button with nothing moving
     /// is the only case where failure is the whole story.
