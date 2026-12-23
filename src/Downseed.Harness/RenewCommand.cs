@@ -28,7 +28,10 @@ internal static class RenewCommand
         var fresh = Start(port + 1, body, cutAfter, expiring: false);
         var expiredUrl = $"http://127.0.0.1:{port}/film.mp4";
         var freshUrl = $"http://127.0.0.1:{port + 1}/film.mp4";
-        Console.WriteLine($"renew: expired link {expiredUrl} (serves {cutAfter} bytes then 403), fresh link {freshUrl}, "
+        // The addresses never go in a line: this log is uploaded as a public artifact, so a host goes in as its mark and
+        // the path alone says which server is which (the same rule the engine's own lines follow).
+        Console.WriteLine($"renew: expired link {WireTrace.HostMark("127.0.0.1:" + port)}/film.mp4 "
+            + $"(serves {cutAfter} bytes then 403), fresh link {WireTrace.HostMark("127.0.0.1:" + (port + 1))}/film.mp4, "
             + $"{bytes} bytes, pattern byte i = i % 251");
         Console.Out.Flush();
 
