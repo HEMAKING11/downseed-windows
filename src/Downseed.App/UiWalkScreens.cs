@@ -524,6 +524,64 @@ public sealed partial class ShellView
             await Frame("sw-09-downloads-end.png");
             Note("one path: film bytes=" + filmBytes + " episode bytes=" + (episodeBytes ? "yes" : "no"));
 
+            // 5c. The series picker's own scan (main, 2026-12-23). The step above presses an episode and gets the quality
+            //     picker for one file, which is a different dialog: the series picker lists the season's episodes and
+            //     prices them one page at a time. The bar that says how far that has got, the press that stops it, and
+            //     the retry on a row whose page came back empty were built (5ddedf9) and never measured on the runner.
+            //     Read from the dialog itself: the count while it runs, the bar going away when it is stopped, and the
+            //     retry press on the row that has no price.
+            try
+            {
+                ShowBrowse("series");
+                await Task.Delay(1500);
+                var (seriesPane, seriesView) = ScreenFor("series");
+                var seriesCard = seriesView.CardButtonAt(0);
+                Note("series scan: cards=" + seriesPane.Rows.Sum(r => r.Count) + " first=\""
+                    + (seriesCard is null ? "none" : AutomationProperties.GetName(seriesCard)) + "\"");
+                if (seriesCard is null) Note("series scan: the series page has no card to press");
+                else
+                {
+                    var pressed = ClickElement(seriesCard, out var at);
+                    Note("series scan: press pointer=" + (pressed ? "sent at " + at : "not sent"));
+                    var up = await WaitFor(() => _openPicker is not null || _qualityDialog is not null, 25);
+                    if (!up)
+                    {
+                        var invoked = Invoke(seriesCard);
+                        Note("series scan: press invoke=" + (invoked ? "sent" : "not sent"));
+                        up = await WaitFor(() => _openPicker is not null || _qualityDialog is not null, 120);
+                    }
+                    Note("series scan: picker=" + (_openPicker is not null ? "series" : _qualityDialog is not null ? "quality" : "none"));
+                    if (_openPicker is not null)
+                    {
+                        // The bar is only on the screen while the scan is working, so it is read in a loop rather than
+                        // once: a single read is a photograph of a moment the scan may have already left.
+                        var seen = "";
+                        for (var i = 0; i < 40; i++)
+                        {
+                            seen = ScanBarLine();
+                            if (seen.Length > 0) break;
+                            await Task.Delay(300);
+                        }
+                        Note("series scan: bar=" + (seen.Length > 0 ? "\"" + seen + "\"" : "never on the screen"));
+                        Note("series scan: retry presses=" + RetryPresses() + " rows=" + EpisodeRowCount());
+                        await Frame("sw-19-series-scan.png");
+                        // The person's own stop: the same press the bar carries. What came back is kept and the bar goes.
+                        var stopped = PressScanStop();
+                        await Task.Delay(1200);
+                        Note("series scan: stop sent=" + (stopped ? "yes" : "no") + " bar after="
+                            + (ScanBarLine() is { Length: > 0 } left ? "\"" + left + "\"" : "gone")
+                            + " retry presses after=" + RetryPresses());
+                        await Frame("sw-19b-series-scan-stopped.png");
+                        // Closed by the dialog's own word, so the next step starts on a free screen and this one leaves
+                        // no row behind it.
+                        var closedBy = PressInPopup(_text["quality.cancel"]);
+                        var gone = await WaitFor(() => _openPicker is null, 15);
+                        Note("series scan: closed by=\"" + closedBy + "\" closed=" + (gone ? "yes" : "no"));
+                    }
+                }
+            }
+            catch (Exception ex) { Note("series scan: threw " + ex.GetType().Name + " " + ex.Message); }
+
             // 5a. Three ways of putting a pointer press into this window (main, 2026-12-23). The walk's own mouse_event
             //     route has never been answered on this runner, and "impossible" is a conclusion that has to be earned:
             //     each route presses the library item in the sidebar, which changes the page, and the page is read after
@@ -1123,6 +1181,91 @@ public sealed partial class ShellView
             }
         }
         return "";
+    }
+
+    /// <summary>
+    /// The series picker's scan bar as it reads on the screen right now: the count beside the track and the track's own
+    /// position, or nothing at all when the bar is not up. It is found by the press it carries - the one press in the
+    /// dialog with the id <c>scanStop</c> - and read from the elements beside that press, so it says what the dialog drew
+    /// and not what a field says it meant to draw.
+    /// </summary>
+    private string ScanBarLine()
+    {
+        foreach (var bar in ScanBarOf())
+        {
+            if (bar.Visibility != Visibility.Visible) return "";
+            var line = bar.Children.OfType<TextBlock>().FirstOrDefault()?.Text ?? "";
+            var track = bar.Children.OfType<ProgressBar>().FirstOrDefault();
+            return line + " · " + (track is null ? "no track" : (int)Math.Round(track.Value) + "/" + (int)Math.Round(track.Maximum));
+        }
+        return "";
+    }
+
+    /// <summary>The bar the scan draws, as the panel that holds its track, its count and the press that stops it.</summary>
+    private IEnumerable<StackPanel> ScanBarOf()
+    {
+        var xamlRoot = Root.XamlRoot;
+        if (xamlRoot is null) yield break;
+        foreach (var popup in VisualTreeHelper.GetOpenPopupsForXamlRoot(xamlRoot))
+        {
+            if (popup.Child is not DependencyObject child) continue;
+            foreach (var node in Walk(child))
+            {
+                if (node is Button stop && AutomationProperties.GetAutomationId(stop) == "scanStop" && stop.Parent is StackPanel bar)
+                    yield return bar;
+            }
+        }
+    }
+
+    /// <summary>The press that stops the scan, pressed through its own peer. False when it is not on the screen.</summary>
+    private bool PressScanStop()
+    {
+        foreach (var bar in ScanBarOf())
+        {
+            var stop = bar.Children.OfType<Button>().FirstOrDefault(b => AutomationProperties.GetAutomationId(b) == "scanStop");
+            if (stop is null || stop.Visibility != Visibility.Visible) continue;
+            if (new ButtonAutomationPeer(stop).GetPattern(PatternInterface.Invoke) is IInvokeProvider invoke)
+            {
+                invoke.Invoke();
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// The retry presses the picker is showing, and the rows it is showing them on. A row whose page came back with
+    /// nothing carries one; the count is the answer to "is that row reachable" and the row count is what it is out of.
+    /// </summary>
+    private string RetryPresses()
+    {
+        var suffix = " · " + _text["series.retry"];
+        var presses = 0;
+        foreach (var node in OpenPopupTree())
+            if (node is Button b && b.Visibility == Visibility.Visible
+                && (AutomationProperties.GetName(b) ?? "").EndsWith(suffix, StringComparison.Ordinal)) presses++;
+        return presses + " of " + EpisodeRowCount();
+    }
+
+    /// <summary>The rows the series picker is listing: one box per episode.</summary>
+    private int EpisodeRowCount()
+    {
+        var count = 0;
+        foreach (var node in OpenPopupTree())
+            if (node is CheckBox) count++;
+        return count;
+    }
+
+    /// <summary>Everything inside every flyout and dialog that is open, as one sequence.</summary>
+    private IEnumerable<DependencyObject> OpenPopupTree()
+    {
+        var xamlRoot = Root.XamlRoot;
+        if (xamlRoot is null) yield break;
+        foreach (var popup in VisualTreeHelper.GetOpenPopupsForXamlRoot(xamlRoot))
+        {
+            if (popup.Child is not DependencyObject child) continue;
+            foreach (var node in Walk(child)) yield return node;
+        }
     }
 
     private string PressInPopup(string prefix)

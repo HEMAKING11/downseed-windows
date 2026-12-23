@@ -23,7 +23,9 @@ release. The entries below were written against `47a0a13` and this branch has mo
 - **The row, rebuilt.** Two lines: the title on its own line, the numbers under it. State glyphs, a per-row menu, the keyboard
   route, a live retry countdown, the server mark, a connections line, and a reason that carries the values it names.
 - **Series.** An episode picker with seasons, a batch that queues the episodes the person ticked, and a "you have 3 of 8"
-  counter that reads the engine's finished files.
+  counter that reads the engine's finished files. The picker prices its episodes one page at a time behind a bar that says
+  how far it has got («3 من 12») with the press that stops it, and a row whose page came back with nothing carries its own
+  retry press instead of a silent gap in the total.
 - **Settings, to the spec.** Three cards (التحميل / التطبيق / متقدم), 24px page edge, a 720 cap at the leading edge, a helper
   under every row, and: notifications, speed cap, default quality, connections per file, a start/stop schedule, shutdown when
   done, the language in force named under its button, and the version as the last row of Advanced.

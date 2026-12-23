@@ -4595,6 +4595,10 @@ public sealed partial class ShellView : UserControl
         var scanBarTrack = new ProgressBar { Width = 140, Height = 4, VerticalAlignment = VerticalAlignment.Center, Minimum = 0, Maximum = 1, Value = 0 };
         var scanCancel = new Button { Content = _text["quality.cancel"], FontSize = Sizes.Card, MinHeight = 28 };
         AutomationProperties.SetName(scanCancel, _text["quality.cancel"]);
+        // The dialog's own «إلغاء» at the foot says the same word, so a walk that pressed the first press called
+        // «إلغاء» could not tell which one it stopped. The id is not a word a person reads: it is how the one press that
+        // stops the scan is found and pressed, so the bar it stops can be shown stopping (main, 2026-12-23).
+        AutomationProperties.SetAutomationId(scanCancel, "scanStop");
         scanBar.Children.Add(scanBarTrack);
         scanBar.Children.Add(scanBarText);
         scanBar.Children.Add(scanCancel);
