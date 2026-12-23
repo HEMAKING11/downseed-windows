@@ -3948,7 +3948,11 @@ public sealed partial class ShellView : UserControl
         // Two lines around the picker, because a run of 2026-12-23 stopped between the series page and its dialog with
         // nothing in the log at all: "the dialog was being built" and "the dialog was up" are what tell a crash in the
         // build apart from a window that never opened.
-        Diag.Log("picker: building episodes=" + series.Episodes.Count + " seasons=" + series.Seasons.Count);
+        // Whether this is the window's own thread is part of the line: a control built on a thread with no XAML context
+        // fails with COMException "No installed components were detected" (run 51238142073, 18 episodes), and that
+        // message says nothing about which thread it happened on.
+        Diag.Log("picker: building episodes=" + series.Episodes.Count + " seasons=" + series.Seasons.Count
+            + " onUi=" + (DispatcherQueue.HasThreadAccess ? "yes" : "no"));
         List<EpisodePick>? picks;
         try
         {
@@ -3956,7 +3960,8 @@ public sealed partial class ShellView : UserControl
         }
         catch (Exception ex)
         {
-            Diag.Log("picker: threw " + ex.GetType().Name + " " + ex.Message);
+            Diag.Log("picker: threw " + ex.GetType().Name + " " + ex.Message + " onUi="
+                + (DispatcherQueue.HasThreadAccess ? "yes" : "no") + " stack=" + (ex.StackTrace ?? "none"));
             SayInPlace(ReasonText(SiteReason.For(SiteFailureKind.NoConnection)));
             return true;
         }
