@@ -78,7 +78,9 @@ release. The entries below were written against `47a0a13` and this branch has mo
   asked for. The engine now takes the row at the press (`AddPendingAsync`), writes it to `queue.json` there, and the read
   that lands fills the same row's link and starts it, so the person sees one row from press to download. Two engine tests
   (written before any byte; back after a restart with its title, quality and state) and a two-launch harness check
-  (`downseed-engine pending --phase write|read`) that runs in the link-renewal job.
+  (`downseed-engine pending --phase write|read`) that runs in the link-renewal job. A row that never started comes back
+  **queued**, not paused: the person pressed it, and a restart that asked him to press it again would be the queue
+  stopping his work. Paused stays for the row that was downloading when the app closed.
 - **The home frame was a frame of empty picture slots.** The pictures do arrive on the runner (341 fetches, none failed,
   the first drawn at 2.4 s) - the frame was taken before them. The walk now waits for the first picture, prints
   `poster: first picture=… fill=cards=… with a picture=… still a plate=…`, one line per card with the address it asked

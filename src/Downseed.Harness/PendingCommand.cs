@@ -29,9 +29,11 @@ internal static class PendingCommand
             Console.WriteLine(row is null
                 ? "pending: after restart found=no rows=" + again.Rows.Count
                 : "pending: after restart found=yes id=" + row.Id + " title=\"" + row.Title + "\" quality=\"" + row.Quality
-                  + "\" state=" + row.State + " bytes=" + row.BytesDone);
+                  + "\" state=" + row.State + " paused=" + (row.State == DownloadState.Paused ? "yes" : "no")
+                  + " bytes=" + row.BytesDone);
             await again.ShutdownAsync();
-            return row is null ? 1 : 0;
+            // The row the person pressed comes back to the queue, not waiting for a second press.
+            return row is null || row.State == DownloadState.Paused ? 1 : 0;
         }
 
         await using var manager = new DownloadManager(new EngineSettings { Folder = folder, QueueFile = queue }, queue);

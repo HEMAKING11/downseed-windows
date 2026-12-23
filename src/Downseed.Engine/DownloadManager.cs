@@ -756,6 +756,16 @@ public sealed class DownloadManager : IDownloadEngine
             }
             if (job.NoteCode.Length == 0) job.SetNote("cancel_kept");
         }
+        else if (string.Equals(r.Status, "queued", StringComparison.OrdinalIgnoreCase))
+        {
+            // A row the person made and the app had not read yet: it never started, so nothing was interrupted and
+            // nothing has to be asked for again. It comes back queued and the queue moves it on its own rule
+            // (main, 2026-12-23: «الشخص دسه فعلاً» - the rule that a restart starts nothing is for rows nobody
+            // pressed, not for the one he did).
+            job.State = DownloadState.Queued;
+            job.UserPaused = false;
+            job.SetNote("queued");
+        }
         else
         {
             // A restart never starts anything on its own: the row comes back paused. But it comes back with

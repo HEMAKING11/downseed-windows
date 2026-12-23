@@ -254,7 +254,11 @@ internal sealed class QueueStore
                     // A cancelled row that kept its bytes stays cancelled across the restart: it did not pause, and a
                     // row that came back paused would be the queue telling the person something he never did. A Done row
                     // whose file is not on the disk is written as paused, because the file it names is not there.
-                    Status = published || cancelledWithMap ? j.State.ToString().ToLowerInvariant() : "paused",
+                    // A queued row is written as queued, not as paused: it never started, so a restart must not turn
+                    // the person's own press into a row waiting for another press (main, 2026-12-23).
+                    Status = published || cancelledWithMap ? j.State.ToString().ToLowerInvariant()
+                             : j.State == DownloadState.Queued ? "queued"
+                             : "paused",
                     // The larger of where this run got to and where the record already said the download got to.
                     // A restored row cannot rebuild its watermark (no chunk plan), so writing BytesDone alone
                     // would erase the one number a restart cannot recover - and with it every future resume.

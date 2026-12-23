@@ -39,6 +39,7 @@ public class PendingRowTests
             var written = File.ReadAllText(queue);
             Assert.Contains(id, written);
             Assert.Contains("1080p", written);
+            Assert.Contains("\"queued\"", written);
             // The file is written with the non-ASCII escaped, so the title is read back through the store rather than
             // searched for in the raw text.
             var record = new QueueStore(queue).Load().Records.FirstOrDefault(j => j.Id == id);
@@ -54,8 +55,11 @@ public class PendingRowTests
             Assert.NotNull(back);
             Assert.Equal("فيلم تجريبي 2026 مترجم", back!.Title);
             Assert.Equal("1080p", back.Quality);
-            // A restart never resumes a download the person did not press: the row is here, and it waits.
-            Assert.Equal(DownloadState.Paused, back.State);
+            // The person pressed this row, so a restart hands it back to the queue instead of asking for a second
+            // press (main, 2026-12-23). It is not paused, and it is not waiting for anything but its turn.
+            Assert.NotEqual(DownloadState.Paused, back.State);
+            Assert.True(back.State is DownloadState.Queued or DownloadState.Retrying or DownloadState.Running
+                or DownloadState.Failed, "the row came back as " + back.State);
             await second.ShutdownAsync();
         }
     }
