@@ -1349,9 +1349,12 @@ jobs:
           # What survived the kill: the queue file the row was written into, and the bytes already on the disk.
           $queueThere = Test-Path $queue
           Row 'queue.json after the kill' $queueThere
-          $onDisk = 0
-          foreach ($f in (Get-ChildItem -Path $dir -Recurse -File | Where-Object { $_.Name -ne 'queue.json' })) { $onDisk += $f.Length }
-          Row 'bytes on disk after the kill' $onDisk
+          # The engine preallocates the file, so its length is the whole size from the first second and says nothing
+          # about how much arrived. What the queue recorded and what the engine's own diag said are the numbers that
+          # mean something; the file's length is printed as what it is.
+          $part = Get-ChildItem -Path $dir -Recurse -File | Where-Object { $_.Name -ne 'queue.json' } | Sort-Object Length -Descending | Select-Object -First 1
+          if ($part) { Row 'file length after the kill (preallocated)' ("{0} bytes in {1}" -f $part.Length, $part.Name) }
+          foreach ($line in ($first -split "`n" | Where-Object { $_ -match 'diag: (hash|done)' } | Select-Object -Last 3)) { Row 'diag before the kill' $line.Trim() }
           if (-not $queueThere) { Done 'the queue file did not survive the kill' }
 
           # A second process, which is the app being opened again.
@@ -1377,13 +1380,24 @@ jobs:
           $done = Get-ChildItem -Path $dir -Recurse -File | Where-Object { $_.Name -ne 'queue.json' -and $_.Extension -ne '.part' } | Sort-Object Length -Descending | Select-Object -First 1
           if (-not $done) { Done 'the resumed run wrote no finished file' }
           Row 'file after the resume' ("{0} bytes" -f $done.Length)
-          Row 'sha256 after the resume' (Get-FileHash -Algorithm SHA256 -Path $done.FullName).Hash
+          # The hash is taken into a variable first: passed as an argument the property came back empty, and an empty
+          # hash beside "agrees = no" is a comparison that never happened (run 51349697756).
+          $resumedHash = (Get-FileHash -Algorithm SHA256 -Path $done.FullName).Hash
+          Row 'sha256 after the resume' $resumedHash
+          # The plain client's copy is made here when the download step did not leave one: the comparison is the whole
+          # point of this step, and it must not depend on an earlier step having reached a branch.
           $curlCopy = Join-Path $env:RUNNER_TEMP 'curl-copy.bin'
+          if (-not (Test-Path $curlCopy)) {
+            & curl.exe -sS -L --max-time 1800 -A 'Mozilla/5.0' -o $curlCopy $direct
+          }
           if (Test-Path $curlCopy) {
+            $curlHash = (Get-FileHash -Algorithm SHA256 -Path $curlCopy).Hash
+            Row 'curl bytes' (Get-Item $curlCopy).Length
+            Row 'curl sha256' $curlHash
             $agree = 'no'
-            if ((Get-FileHash -Algorithm SHA256 -Path $curlCopy).Hash -eq (Get-FileHash -Algorithm SHA256 -Path $done.FullName).Hash) { $agree = 'yes' }
+            if ($curlHash -eq $resumedHash) { $agree = 'yes' }
             Row 'hash agrees with the plain client' $agree
-          } else { Row 'hash agrees with the plain client' 'no curl copy from the download step' }
+          } else { Row 'hash agrees with the plain client' 'the plain client wrote nothing' }
           Done 'finished'
 
   ui-walk-screens:
