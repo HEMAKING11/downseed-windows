@@ -5684,7 +5684,10 @@ public sealed partial class ShellView : UserControl
                 // A capture run is not a person's window: the stills are the design width even when the session's
                 // desktop is smaller, because the frame is rendered from the tree and a 1008-wide review image is
                 // not the picture the layout was drawn for. The clamp stays for every window a person sees.
-                bool capture = App.ShotsDir is { Length: > 0 } || App.FilmDir is { Length: > 0 };
+                // The design round's mode is a capture too: it asks for 1366x900, and a window clamped to the runner's
+                // 1008-wide desktop photographed the page at 1008 - the size the round is judged at, not the session's.
+                bool capture = App.ShotsDir is { Length: > 0 } || App.FilmDir is { Length: > 0 }
+                               || App.SkinShotsDir is { Length: > 0 };
                 int wantWidth = capture ? (int)(1366 * scale) : (int)Math.Min(1366 * scale, work.Width);
                 int wantHeight = capture ? (int)(768 * scale) : (int)Math.Min(768 * scale, work.Height);
                 // A capture run can ask for a size: the same screens on a 1024 panel and on a 1366 one is how the
