@@ -383,6 +383,15 @@ public sealed partial class ShellView : UserControl
         // The design shots are the default for a --shots directory, not a catch-all: a named --shot mode that also
         // takes a directory was being swallowed here, so the mode never ran and the job looked at stills from a
         // different run. A mode has to be asked for by name before this branch sees it.
+        // The design round: five skins, one build, one launch per skin. Two frames - the queue row and the films page's
+        // cards - because those are the two things the round changes, and a line that names the skin and the row it drew.
+        if (App.SkinShotsDir is { Length: > 0 } skinDir)
+        {
+            try { await SkinShotsAsync(skinDir); }
+            catch (Exception ex) { Diag.Log("SKIN SHOTS FAILED: " + ex); Application.Current.Exit(); }
+            return;
+        }
+
         if ((App.ShotPath is null or "shots") && App.ShotsDir is { Length: > 0 } shotsDir)
         {
             try
@@ -8820,6 +8829,71 @@ public sealed partial class ShellView : UserControl
                 target[destination + 3] = 255;
             }
         }
+    }
+
+    /// <summary>
+    /// The design round's two stills: the queue as one skin draws its rows, and the films page as it draws its cards.
+    ///
+    /// Five skins are one build with a variable, so the only honest comparison is five launches of the same binary at
+    /// the same size with the same rows and the same cards on screen. The line beside each frame is what was drawn,
+    /// read from the element rather than from the token that asked for it.
+    /// </summary>
+    private async Task SkinShotsAsync(string dir)
+    {
+        Directory.CreateDirectory(dir);
+        var names = new[] { "shelf", "queue", "spine", "stage", "ledger" };
+        var preset = Skin.Preset;
+        var name = preset >= 1 && preset <= 5 ? names[preset - 1] : "queue";
+        SizeWindow();
+        await Task.Delay(500);
+        SeedStates();
+        ShowPage("downloads");
+        for (var waited = 0; waited < 40 && RowsList.ContainerFromIndex(0) is null; waited++) await Task.Delay(250);
+        await Task.Delay(900);
+        var line = RowMeasureLine();
+        await CaptureAsync(Path.Combine(dir, "skin-" + preset + "-" + name + "-queue.png"));
+        // The films page, which is where the round's cards are: the home feed's cards sit under a hero and a chip strip,
+        // below the fold of a 768 frame, so a still of the feed proves nothing about a card.
+        NavFilms_Click(this, new RoutedEventArgs());
+        for (var waited = 0; waited < 60; waited++)
+        {
+            var (pane, _) = ScreenFor("films");
+            if (!pane.Busy && pane.Rows.Count > 0) break;
+            await Task.Delay(500);
+        }
+        await Task.Delay(1500);
+        var cards = CardMeasureLine();
+        await CaptureAsync(Path.Combine(dir, "skin-" + preset + "-" + name + "-cards.png"));
+        File.AppendAllText(Path.Combine(dir, "skin-" + preset + "-notes.txt"),
+            "skin: preset=" + preset + " name=" + name + " template="
+            + (RowsList.ItemTemplate is null ? "the shipped row" : Skin.RowTemplateKey)
+            + " rows=" + _rows.Count + Environment.NewLine + line + cards);
+        Diag.Log("skin: preset=" + preset + " name=" + name);
+    }
+
+    /// <summary>The first queue row's floor and the height it came out at. Both, because only the pair says whether a
+    /// skin bound: a token of 96 with a row drawn at 40 is a template that never took.</summary>
+    private string RowMeasureLine()
+    {
+        var container = RowsList.ContainerFromIndex(0) as ListViewItem;
+        if (container?.Content is not DownloadRowVm vm) return "skin row: no container" + Environment.NewLine;
+        var grid = WalkTree(container).OfType<Grid>().FirstOrDefault(g => g.Name == "RowGrid");
+        var floor = grid is null ? "none" : grid.MinHeight.ToString("0", System.Globalization.CultureInfo.InvariantCulture);
+        var drawn = grid is null ? container.ActualHeight : grid.ActualHeight;
+        return "skin row: id=" + vm.Id + " floor=" + floor
+               + " drawn=" + drawn.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + Environment.NewLine;
+    }
+
+    /// <summary>The first card on the films page: how many cards, and the picture the first one is holding. A card
+    /// whose poster is empty is a card the reader cannot judge, and a still alone cannot say whether the art arrived.</summary>
+    private string CardMeasureLine()
+    {
+        var (pane, view) = ScreenFor("films");
+        var image = WalkTree(view).OfType<Image>().FirstOrDefault(i => i.ActualWidth > 0);
+        var text = WalkTree(view).OfType<TextBlock>().FirstOrDefault(t => t.Text.Length > 0);
+        return "skin card: rows=" + pane.Rows.Count + " cards=" + pane.Rows.Sum(r => r.Count)
+               + " picture=" + (image is null ? "none" : image.ActualWidth.ToString("0", System.Globalization.CultureInfo.InvariantCulture) + "x" + image.ActualHeight.ToString("0", System.Globalization.CultureInfo.InvariantCulture))
+               + " first=" + (text?.Text ?? "none") + Environment.NewLine;
     }
 
     private void SeedStates()

@@ -765,15 +765,15 @@ jobs:
             # The switch itself. 2 is the shipped design, and it is photographed here like the others so the before/after
             # pair is one build against itself rather than a build against a memory of one.
             $env:DOWNSEED_SKIN = "$n"
-            $p = Start-Process -FilePath $exe -ArgumentList @('--shots', $dir, '--lang', 'ar', '--size', '1366x768', '--saved-answers', $saved) -PassThru
-            if (-not $p.WaitForExit(115000)) { $p.Kill(); Write-Host ("skin {0}: killed at 115s after its two frames" -f $n) }
-            $queue = Test-Path (Join-Path $dir '01-downloads-states.png')
-            $feed = Test-Path (Join-Path $dir '14-home-feed.png')
-            Write-Host ("skin {0}: {1} stills, queue={2} cards={3}" -f $n, (Get-ChildItem $dir -Filter *.png).Count, $queue, $feed)
+            $p = Start-Process -FilePath $exe -ArgumentList @('--skin-shots', $dir, '--lang', 'ar', '--size', '1366x768', '--saved-answers', $saved) -PassThru
+            if (-not $p.WaitForExit(70000)) { $p.Kill(); Write-Host ("skin {0}: killed at 70s after its two frames" -f $n) }
+            $queue = (Get-ChildItem $dir -Filter '*queue.png').Count
+            $cards = (Get-ChildItem $dir -Filter '*cards.png').Count
+            Write-Host ("skin {0}: queue={1} cards={2}" -f $n, $queue, $cards)
             # The row's own measurement, from the app's log and not from the picture: a skin whose floor token is 96 and
             # whose row draws at 40 is a skin that never bound, and a still alone cannot say which of the two it is.
             Get-ChildItem $dir -Filter *.log | ForEach-Object {
-              Select-String -Path $_.FullName -Pattern 'done row at 1024|poster:' | Select-Object -First 6 | ForEach-Object { Write-Host $_.Line }
+              Select-String -Path $_.FullName -Pattern 'skin:|poster: loaded' | Select-Object -First 8 | ForEach-Object { Write-Host $_.Line }
             }
           }
 

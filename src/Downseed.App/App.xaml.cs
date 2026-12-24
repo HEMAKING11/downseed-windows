@@ -124,6 +124,9 @@ public partial class App : Application
     /// instead of a theory per message.</summary>
     public static string? ProbeUrl { get; private set; }
 
+    /// <summary>The design round's capture: the queue row and the film cards, as this build's skin draws them.</summary>
+    public static string? SkinShotsDir { get; private set; }
+
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
         Diag.Moment("onlaunched");
@@ -145,7 +148,7 @@ public partial class App : Application
                 or "--film-browse" or "--film-series" or "--film-one" or "--film-fast" or "--film-pause"
                 or "--chain" or "--scroll-perf" or "--scroll-perf-bare" or "--scroll-perf-nopaint" or "--perf"
                 or "--challenge-probe" or "--probe" or "--picker-diag" or "--direct"
-                or "--tray-probe" or "--notify-probe" or "--notify-action-probe")
+                or "--tray-probe" or "--notify-probe" or "--notify-action-probe" or "--skin-shots")
                 Harness = true;
         if (!Harness)
         {
@@ -170,6 +173,9 @@ public partial class App : Application
             if (commandLine[i] == "--size" && i + 1 < commandLine.Length)
                 SizeOverride = commandLine[i + 1];
             if (commandLine[i] == "--shots" && i + 1 < commandLine.Length) ShotsDir = commandLine[i + 1];
+            // The design round's two screens, one skin per launch: the queue row and the film cards. Its own mode because
+            // the full stills run is twenty-eight frames and the round is judged on two of them.
+            if (commandLine[i] == "--skin-shots" && i + 1 < commandLine.Length) SkinShotsDir = commandLine[i + 1];
             if (commandLine[i] == "--chain" && i + 1 < commandLine.Length) ChainUrl = commandLine[i + 1];
             if (commandLine[i] == "--film" && i + 1 < commandLine.Length) FilmDir = commandLine[i + 1];
             if (commandLine[i] == "--scroll-perf" && i + 1 < commandLine.Length)

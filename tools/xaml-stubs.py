@@ -67,6 +67,7 @@ def main():
 
         # The element each name sits on. A start tag can run over several lines, so the whole tag is matched.
         fields = []
+        emitted = set()
         for tag, attrs in re.findall(r"<([A-Za-z_][\w:.]*)\b([^>]*)>", text, re.S):
             named = re.search(r'x:Name="([A-Za-z_][A-Za-z0-9_]*)"', attrs)
             if not named:
@@ -76,6 +77,13 @@ def main():
                 continue
             if tag in ("Style", "Setter", "DataTemplate", "ControlTemplate", "Storyboard", "VisualState"):
                 continue
+            # One field per name. The design round put four more rows in the same file, each a DataTemplate with its own
+            # namescope: on Windows `SelectBar` inside a template is not a field of the view at all, and the same name in
+            # five templates is five different elements. Emitting it five times is a duplicate-definition error in a gate
+            # that only types expressions, so the first one wins and the rest are the template's own business.
+            if name in emitted:
+                continue
+            emitted.add(name)
             fields.append((name, clr_type(tag)))
         if not fields:
             continue
