@@ -745,6 +745,19 @@ jobs:
           $root = Join-Path $env:GITHUB_WORKSPACE 'shots\design'
           $exe = (Resolve-Path publish\Downseed.exe).Path
           $saved = Join-Path $env:GITHUB_WORKSPACE 'tests/Downseed.Site.Tests/Fixtures'
+          # The saved-answer server again, here and not only in the stills step above: the runner kills what a step
+          # leaves behind, and without it every poster is a refused connection - `poster: fetch failed ... host=m.myseed.tv`
+          # in the app's own log, which is a frame with five empty covers and nothing to judge a poster-led skin by.
+          $alive = $false
+          try { $null = Invoke-WebRequest -Uri 'https://myseed.tv/main/' -UseBasicParsing -TimeoutSec 5; $alive = $true } catch { $alive = $false }
+          if (-not $alive) {
+            $server = Start-Process -FilePath python -PassThru -RedirectStandardOutput site-server.log -RedirectStandardError site-server.err `
+                -ArgumentList @('-u','tools/site-server.py','--port','443','--fixtures','tests/Downseed.Site.Tests/Fixtures','--cert','site-cert.pem','--key','site-key.pem')
+            Set-Content -Path site-server.pid -Value $server.Id
+            Start-Sleep -Seconds 3
+            try { $null = Invoke-WebRequest -Uri 'https://myseed.tv/main/' -UseBasicParsing -TimeoutSec 5; Write-Host 'skins: saved-answer server started for this step' }
+            catch { Write-Host 'skins: the server never answered, and the covers will say so' }
+          } else { Write-Host 'skins: saved-answer server already answering' }
           foreach ($n in @(1,2,3,4,5)) {
             $dir = Join-Path $root ("skin-" + $n)
             New-Item -ItemType Directory -Force -Path $dir | Out-Null
