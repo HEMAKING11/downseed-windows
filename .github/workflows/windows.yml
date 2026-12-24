@@ -765,7 +765,10 @@ jobs:
             # The switch itself. 2 is the shipped design, and it is photographed here like the others so the before/after
             # pair is one build against itself rather than a build against a memory of one.
             $env:DOWNSEED_SKIN = "$n"
-            $p = Start-Process -FilePath $exe -ArgumentList @('--skin-shots', $dir, '--lang', 'ar', '--size', '1366x768', '--saved-answers', $saved) -PassThru
+            # 900 high, not 768: stage's row is 96 and the films page's cards are 261 - at 768 the bottom row and the
+            # card's note are cut, and a frame with the thing cut off cannot be the evidence for it. One size for all
+            # five, because a comparison at two sizes is two comparisons.
+            $p = Start-Process -FilePath $exe -ArgumentList @('--skin-shots', $dir, '--lang', 'ar', '--size', '1366x900', '--saved-answers', $saved) -PassThru
             if (-not $p.WaitForExit(70000)) { $p.Kill(); Write-Host ("skin {0}: killed at 70s after its two frames" -f $n) }
             $queue = (Get-ChildItem $dir -Filter '*queue.png').Count
             $cards = (Get-ChildItem $dir -Filter '*cards.png').Count

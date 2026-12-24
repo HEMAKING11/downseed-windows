@@ -100,20 +100,22 @@
       <!-- The design round's four rows. Each is a floor, not a height: the row still grows for a second line. They are
            tokens for the same reason the shipped row's floor is one - a number in a cell is a value no gate can see, and
            the gate that checks a skin reads its floor by name. -->
-      <!-- 60 of cover and 8 of padding is the whole row: 68, not 64. The floor is what the row draws at, because a
-           floor that a skin's own cover exceeds is a number that describes nothing. Stage is 84 + 12 = 96 the same way. -->
+      <!-- A two-value Thickness is (horizontal, vertical), and these four were written the other way round on the first
+           pass: Ledger's "4,12" put 24 above and below instead of 8, and drew at 66 where it declared 40. Each floor is
+           now what its own content composes to, the way the shipped row's 49 is: Shelf 60 + 8, Spine 26 + 12 (and the
+           floor is higher than that on purpose), Stage 84 + 4 + 8, Ledger 42 + 8. -->
       <x:Double x:Key="Downseed.Size.Row.Shelf">68</x:Double>
-      <Thickness x:Key="Downseed.Size.Row.Shelf.Pad">4,8</Thickness>
+      <Thickness x:Key="Downseed.Size.Row.Shelf.Pad">8,4</Thickness>
       <x:Double x:Key="Downseed.Size.Row.Cover.W">40</x:Double>
       <x:Double x:Key="Downseed.Size.Row.Cover.H">60</x:Double>
       <x:Double x:Key="Downseed.Size.Row.Spine">56</x:Double>
-      <Thickness x:Key="Downseed.Size.Row.Spine.Pad">6,12</Thickness>
+      <Thickness x:Key="Downseed.Size.Row.Spine.Pad">12,6</Thickness>
       <x:Double x:Key="Downseed.Size.Row.Stage">96</x:Double>
-      <Thickness x:Key="Downseed.Size.Row.Stage.Pad">6,12</Thickness>
+      <Thickness x:Key="Downseed.Size.Row.Stage.Pad">12,4</Thickness>
       <x:Double x:Key="Downseed.Size.Row.Stage.Cover.W">56</x:Double>
       <x:Double x:Key="Downseed.Size.Row.Stage.Cover.H">84</x:Double>
-      <x:Double x:Key="Downseed.Size.Row.Ledger">40</x:Double>
-      <Thickness x:Key="Downseed.Size.Row.Ledger.Pad">4,12</Thickness>
+      <x:Double x:Key="Downseed.Size.Row.Ledger">50</x:Double>
+      <Thickness x:Key="Downseed.Size.Row.Ledger.Pad">12,4</Thickness>
       <!-- A glyph is not type. 16 is the icon size on the 4px grid and the Arabic floor does not govern it. -->
       <x:Double x:Key="Downseed.Size.Icon">16</x:Double>
       <!-- A nav row and a tab: 24 of line plus 8 of padding, both on the grid. -->
