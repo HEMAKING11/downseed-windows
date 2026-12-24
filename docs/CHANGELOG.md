@@ -13,6 +13,11 @@ release. The entries below were written against `47a0a13` and this branch has mo
 
 ### Added
 
+- **A still of the film page (main, 2026-12-24, the redesign round).** The shots harness photographed the downloads list,
+  the home feed, a row, the search results and the chips, and the one page the round works on had no frame at all. It now
+  opens the film page from a card the home feed just carried - the site's own address, no fixture - waits for the poster
+  and the qualities, and writes `15-film-page.png` with a line naming the page, whether the scan arrived and the presses
+  the page carries. Only the page is opened: nothing presses download, so the engine and the download path are untouched.
 - **`app-build`: the compile gate that runs first (main, 2026-12-23).** The app is the one project this machine cannot
   build, and every static gate reads text instead of compiling it, so two runs were burned on a type error nothing local
   could see. A new job compiles `Downseed.App` and nothing else, on Windows, before anything else starts; every other job

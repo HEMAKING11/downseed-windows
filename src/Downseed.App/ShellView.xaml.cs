@@ -9931,6 +9931,51 @@ public sealed partial class ShellView : UserControl
             Diag.Log("shots: home feed shot failed " + ex.GetType().Name);
         }
 
+        // The film page (main, 2026-12-24, the redesign round): the harness had stills of the downloads list, the home
+        // feed, a row, the search results and the chips, and the one page the round works on had none. The card comes
+        // from the home feed that was just captured, so the address is the site's own and nothing here is a fixture.
+        // Only the page is opened: no press on the download, so the engine and the download path are not touched.
+        try
+        {
+            var (homePane, _) = ScreenFor("home");
+            var card = homePane.Rows.SelectMany(r => r.Rows).FirstOrDefault(c => c.Url.Length > 0);
+            if (card is null)
+            {
+                Diag.Log("shots: the film page shot was skipped, the home feed carried no card");
+                File.AppendAllText(Path.Combine(dir, "shots-notes.txt"), "film page: no card on the home feed" + Environment.NewLine);
+            }
+            else
+            {
+                ShowPage("browse");
+                await OpenFilmAsync(card.Url, card.Title, "", card.Poster);
+                var downloadName = _text["quality.download"];
+                var backName = _text["quality.cancel"];
+                for (var waitedSeconds = 0; waitedSeconds < 60; waitedSeconds++)
+                {
+                    if (_filmScan is not null
+                        && WalkTree(FilmPage).OfType<Button>().Any(b =>
+                        {
+                            var n = AutomationProperties.GetName(b);
+                            return !string.IsNullOrEmpty(n) && n != downloadName && n != backName;
+                        })) break;
+                    await Task.Delay(500);
+                }
+                // The poster is a read of its own on this machine, so the frame waits for it the way the walk does.
+                await Task.Delay(1500);
+                await CaptureAsync(Path.Combine(dir, "15-film-page.png"));
+                var names = WalkTree(FilmPage).OfType<Button>()
+                    .Select(b => AutomationProperties.GetName(b)).Where(n => !string.IsNullOrEmpty(n)).ToList();
+                File.AppendAllText(Path.Combine(dir, "shots-notes.txt"),
+                    "film page: page=" + _currentPage + " scan=" + (_filmScan is null ? "none" : "arrived")
+                    + " presses=" + string.Join(" | ", names)
+                    + " title=\"" + _filmTitle + "\"" + Environment.NewLine);
+            }
+        }
+        catch (Exception ex)
+        {
+            Diag.Log("shots: film page shot failed " + ex.GetType().Name);
+        }
+
         // The seven destinations, each reached by its own press. What this proves is the two things a frame can prove and
         // a test cannot: every item in the rail leads to a screen with something on it, and the item that was pressed is
         // the one drawn as current. The press goes through the button's own handler, not through ShowPage, because the
