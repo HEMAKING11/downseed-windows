@@ -737,6 +737,16 @@ public sealed class BrowseScreenView : UserControl
             _bitmapMs += bitmapClock.ElapsedMilliseconds;
             _bitmaps++;
             MarkFirstPicture();
+            // The picture goes INTO the card's plate, it does not replace it. `holder.Child = new Image` threw the plate
+            // away - the name, the note, the scrim, the quality badge and the placeholder letter - the moment a poster
+            // decoded, which is a card that loses its name exactly when it looks best. Measured 2026-12-24 on the films
+            // screen: 67 pieces of text on skins 1/2/4/5 and 427 on skin 3, and the 360 difference is two elements for
+            // each of 180 cards. Skin 3 kept its name only because its words had been moved out of the plate first.
+            if (holder.Child is Grid plate && plate.Children.OfType<Image>().FirstOrDefault() is { } picture)
+            {
+                picture.Source = bitmap;
+                return;
+            }
             holder.Child = new Image { Source = bitmap, Stretch = Stretch.UniformToFill };
         }
         catch (Exception ex)
