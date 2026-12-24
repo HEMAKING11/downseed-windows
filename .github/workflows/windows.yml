@@ -733,19 +733,6 @@ jobs:
           if (Test-Path $notes) { Get-Content $notes | ForEach-Object { Write-Host $_ } }
           else { Write-Host 'shots: no notes file was written' }
 
-      # The five folders go up here, not at the end of the job: the design round's frames are the first thing anyone
-      # wants and the job spends another ten minutes on films and probes after them. An upload that arrives with the
-      # last step makes every review cycle ten minutes longer than the work it reviews.
-      - uses: actions/upload-artifact@v4
-        if: always() && inputs.mode == 'shots' && inputs.skin == ''
-        with:
-          name: skin-stills
-          path: |
-            shots/design/skin-*/*.png
-            shots/design/skin-*/*.txt
-            shots/design/skin-*/*.log
-          if-no-files-found: warn
-
       # The design round: five skins, one build, five launches. Main asked for one job and one build with the key
       # looping 1..5, not five runs - the binary is identical and only DOWNSEED_SKIN changes, so five runs would build
       # the same thing five times. Each skin gets its own folder so a still is never read as another skin's, and the two
@@ -793,6 +780,19 @@ jobs:
               Select-String -Path $_.FullName -Pattern 'skin:|poster: loaded' | Select-Object -First 8 | ForEach-Object { Write-Host $_.Line }
             }
           }
+
+      # The five folders go up here, not at the end of the job: the design round's frames are the first thing anyone
+      # wants and the job spends another ten minutes on films and probes after them. An upload that arrives with the
+      # last step makes every review cycle ten minutes longer than the work it reviews.
+      - uses: actions/upload-artifact@v4
+        if: always() && inputs.mode == 'shots' && inputs.skin == ''
+        with:
+          name: skin-stills
+          path: |
+            shots/design/skin-*/*.png
+            shots/design/skin-*/*.txt
+            shots/design/skin-*/*.log
+          if-no-files-found: warn
 
       - name: The caption says what those two frames are
         if: ${{ inputs.mode != 'perf' }}
