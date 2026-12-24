@@ -8862,6 +8862,7 @@ public sealed partial class ShellView : UserControl
         ShowPage("downloads");
         for (var waited = 0; waited < 40 && RowsList.ContainerFromIndex(0) is null; waited++) await Task.Delay(250);
         await Task.Delay(900);
+        ApplyCaptureSize();
         var line = RowMeasureLine();
         await CaptureAsync(Path.Combine(dir, "skin-" + preset + "-" + name + "-queue.png"));
         // The films page, which is where the round's cards are: the home feed's cards sit under a hero and a chip strip,
@@ -8874,6 +8875,7 @@ public sealed partial class ShellView : UserControl
             await Task.Delay(500);
         }
         await Task.Delay(1500);
+        ApplyCaptureSize();
         var cards = CardMeasureLine();
         await CaptureAsync(Path.Combine(dir, "skin-" + preset + "-" + name + "-cards.png"));
         // The same screen again two seconds later (main, 2026-12-24): a card whose name is missing in one frame and
@@ -8887,6 +8889,20 @@ public sealed partial class ShellView : UserControl
             + (RowsList.ItemTemplate is null ? "the shipped row" : Skin.RowTemplateKey)
             + " rows=" + _rows.Count + Environment.NewLine + line + cards + probe);
         Diag.Log("skin: preset=" + preset + " name=" + name);
+    }
+
+    /// <summary>The size the round is judged at, applied to the page itself: a capture renders the tree, and the tree
+    /// keeps whatever size it was last given - setting it once before the walk let a page change put it back to 768.</summary>
+    private void ApplyCaptureSize()
+    {
+        var parts = App.SizeOverride.Split('x');
+        if (parts.Length != 2 || !double.TryParse(parts[0], out var w) || !double.TryParse(parts[1], out var h)) return;
+        Root.Width = w;
+        Root.Height = h;
+        Root.UpdateLayout();
+        Diag.Log("capture size: asked=" + App.SizeOverride + " root="
+                 + Root.ActualWidth.ToString("0", System.Globalization.CultureInfo.InvariantCulture) + "x"
+                 + Root.ActualHeight.ToString("0", System.Globalization.CultureInfo.InvariantCulture));
     }
 
     /// <summary>The first queue row's floor and the height it came out at. Both, because only the pair says whether a

@@ -221,6 +221,18 @@ internal static class Look
             });
         }
 
+        // One line per card, on the design round only: what the plate is holding when the card leaves the builder. The
+        // films screen showed 67 pieces of text on four skins and 427 on the fifth, and 360 is two per card - so on four
+        // skins the name never reaches the tree. This says whether the words were never added, or added and taken out.
+        if (Environment.GetEnvironmentVariable("DOWNSEED_CARD_PROBE") == "1")
+        {
+            var kids = string.Join(",", plate.Children.Select(c => c.GetType().Name));
+            Diag.Log("card: skin=" + Skin.Preset + " title=\"" + (hit.Title.Length > 22 ? hit.Title.Substring(0, 22) : hit.Title)
+                     + "\" plate=" + plate.Children.Count + " wordsInPlate=" + plate.Children.Contains(words)
+                     + " kids=" + kids + " size=" + cardWidth.ToString("0", System.Globalization.CultureInfo.InvariantCulture)
+                     + "x" + posterHeight.ToString("0", System.Globalization.CultureInfo.InvariantCulture));
+        }
+
         var cardName = hit.Quality.Length > 0 ? hit.Title + " · " + hit.Quality : hit.Title;
 
         // Spine's card is a picture with a caption under it, not a cover with its name printed on it. That is the one
