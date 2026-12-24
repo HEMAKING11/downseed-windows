@@ -8867,10 +8867,16 @@ public sealed partial class ShellView : UserControl
         await Task.Delay(1500);
         var cards = CardMeasureLine();
         await CaptureAsync(Path.Combine(dir, "skin-" + preset + "-" + name + "-cards.png"));
+        // The same screen again two seconds later (main, 2026-12-24): a card whose name is missing in one frame and
+        // present in the next is a timing question, and the pair is the only thing that tells that apart from a card
+        // that never draws its name at all.
+        await Task.Delay(2000);
+        await CaptureAsync(Path.Combine(dir, "skin-" + preset + "-" + name + "-cards-late.png"));
+        var probe = CardProbeLine();
         File.AppendAllText(Path.Combine(dir, "skin-" + preset + "-notes.txt"),
             "skin: preset=" + preset + " name=" + name + " template="
             + (RowsList.ItemTemplate is null ? "the shipped row" : Skin.RowTemplateKey)
-            + " rows=" + _rows.Count + Environment.NewLine + line + cards);
+            + " rows=" + _rows.Count + Environment.NewLine + line + cards + probe);
         Diag.Log("skin: preset=" + preset + " name=" + name);
     }
 
@@ -8885,6 +8891,49 @@ public sealed partial class ShellView : UserControl
         var drawn = grid is null ? container.ActualHeight : grid.ActualHeight;
         return "skin row: id=" + vm.Id + " floor=" + floor
                + " drawn=" + drawn.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + Environment.NewLine;
+    }
+
+    /// <summary>
+    /// The words on the first three cards, read off the drawn tree: the text, its size, its colour, its opacity and
+    /// where it sits against the poster. "The name is missing" is three different defects - no text, white on white,
+    /// or drawn under the picture - and only the element itself says which one this is.
+    /// </summary>
+    private string CardProbeLine()
+    {
+        var (_, view) = ScreenFor("films");
+        var probe = new System.Text.StringBuilder();
+        var cards = WalkTree(view).OfType<Button>().Where(b => WalkTree(b).OfType<Image>().Any()).Take(3).ToList();
+        if (cards.Count == 0) return "card probe: no card with a picture on this screen" + Environment.NewLine;
+        foreach (var card in cards)
+        {
+            var image = WalkTree(card).OfType<Image>().FirstOrDefault();
+            var posterBottom = 0.0;
+            if (image is not null)
+            {
+                try { posterBottom = image.TransformToVisual(card).TransformPoint(new Windows.Foundation.Point(0, 0)).Y + image.ActualHeight; }
+                catch (Exception ex) { Diag.Log("card probe: no transform " + ex.GetType().Name); }
+            }
+            probe.Append("card: poster=").Append(image?.ActualWidth.ToString("0", System.Globalization.CultureInfo.InvariantCulture))
+                 .Append('x').Append(image?.ActualHeight.ToString("0", System.Globalization.CultureInfo.InvariantCulture))
+                 .Append(" posterBottom=").Append(posterBottom.ToString("0", System.Globalization.CultureInfo.InvariantCulture));
+            foreach (var t in WalkTree(card).OfType<TextBlock>().Where(t => t.Text.Length > 0).Take(3))
+            {
+                var colour = (t.Foreground as SolidColorBrush)?.Color;
+                var y = -1.0;
+                try { y = t.TransformToVisual(card).TransformPoint(new Windows.Foundation.Point(0, 0)).Y; }
+                catch (Exception ex) { Diag.Log("card probe: no text transform " + ex.GetType().Name); }
+                probe.Append(" | text=\"").Append(t.Text.Length > 40 ? t.Text.Substring(0, 40) : t.Text)
+                     .Append("\" size=").Append(t.FontSize.ToString("0", System.Globalization.CultureInfo.InvariantCulture))
+                     .Append(" colour=").Append(colour is null ? "none" : string.Format("#{0:X2}{1:X2}{2:X2}{3:X2}", colour.Value.A, colour.Value.R, colour.Value.G, colour.Value.B))
+                     .Append(" opacity=").Append(t.Opacity.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture))
+                     .Append(" vis=").Append(t.Visibility)
+                     .Append(" box=").Append(t.ActualWidth.ToString("0", System.Globalization.CultureInfo.InvariantCulture))
+                     .Append('x').Append(t.ActualHeight.ToString("0", System.Globalization.CultureInfo.InvariantCulture))
+                     .Append(" y=").Append(y.ToString("0", System.Globalization.CultureInfo.InvariantCulture));
+            }
+            probe.Append(Environment.NewLine);
+        }
+        return probe.ToString();
     }
 
     /// <summary>The first card on the films page: how many cards, and the picture the first one is holding. A card
