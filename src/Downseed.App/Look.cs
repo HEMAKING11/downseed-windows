@@ -161,7 +161,10 @@ internal static class Look
         {
             Text = hit.Title,
             FlowDirection = direction,
-            FontSize = 17,
+            // The design round's four hands on the same card. Stage sets the name at 24 because on that skin the card is
+            // the page and there is one of it; Ledger sets it at 15 because there are twenty of them and the name is a
+            // label, not a headline. Shelf and Queue keep the 17 the system already approved.
+            FontSize = Skin.Is(4) ? 24 : Skin.Is(5) ? 15 : 17,
             LineHeight = 24,
             FontWeight = Microsoft.UI.Text.FontWeights.Bold,
             MaxLines = 2,
@@ -169,7 +172,9 @@ internal static class Look
             TextTrimming = TextTrimming.CharacterEllipsis,
             Foreground = new SolidColorBrush(Microsoft.UI.Colors.White),
         });
-        if (note.Length > 0)
+        // Ledger has no second line on a card: its whole argument is that a grid of twenty reads as a grid, and a note
+        // under every name is what turns a grid back into twenty little pages. The note is still in the accessible name.
+        if (note.Length > 0 && !Skin.Is(5))
         {
             words.Children.Add(new TextBlock
             {
@@ -186,7 +191,7 @@ internal static class Look
         // 8.6 · الباقي · شغال 1» - the unit torn off its number and a stray digit at the end. The panel follows the page.
         plate.Children.Add(words);
 
-        if (hit.Quality.Length > 0)
+        if (hit.Quality.Length > 0 && !Skin.Is(3) && !Skin.Is(5))
         {
             // The quality is information, not an action: it is never the accent colour and never a filled block.
             plate.Children.Add(new Border
@@ -196,7 +201,14 @@ internal static class Look
                 // The card's own padding, not the card's edge: at eight pixels the badge's first letter was clipped by the
                 // corner it sat against, so "WEB-DL" read "VEB-DL" on every card in the row.
                 Margin = new Thickness(12, 10, 12, 10),
-                Background = new SolidColorBrush(Windows.UI.Color.FromArgb(184, 11, 12, 15)),
+                // Stage rims the quality instead of filling it: on a card whose name is already 24, a filled block in the
+                // corner is the second loudest thing on the poster and it competes with the only thing that matters.
+                // Shelf writes it as plain words in the corner. Queue keeps the pill the system approved.
+                Background = Skin.Is(4) || Skin.Is(1)
+                    ? new SolidColorBrush(Microsoft.UI.Colors.Transparent)
+                    : new SolidColorBrush(Windows.UI.Color.FromArgb(184, 11, 12, 15)),
+                BorderThickness = new Thickness(Skin.Is(4) ? 1 : 0),
+                BorderBrush = (Brush)Application.Current.Resources["Line"],
                 CornerRadius = new CornerRadius(6),
                 Padding = new Thickness(8, 4, 8, 4),
                 Child = new TextBlock
@@ -211,7 +223,11 @@ internal static class Look
 
         var cardName = hit.Quality.Length > 0 ? hit.Title + " · " + hit.Quality : hit.Title;
 
-        var restingEdge = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        // Spine's card is a picture with a caption under it, not a cover with its name printed on it. That is the one
+        // structural disagreement in the five: whether the words are inside the artwork or beneath it.
+        var restingEdge = Skin.Is(3)
+            ? (Brush)Application.Current.Resources["Line"]
+            : new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         var hoverEdge = new SolidColorBrush(Windows.UI.Color.FromArgb(36, 255, 255, 255));
         var accent = (Brush)Application.Current.Resources["AccentRim"];
         var poster = new Border
@@ -225,9 +241,30 @@ internal static class Look
             Child = plate,
         };
 
+        object content = poster;
+        if (Skin.Is(3))
+        {
+            // The caption sits outside the plate, so the plate is a pure picture and the words read on the page instead
+            // of on whatever the poster happens to be. 8 above the name, and the name is the card's own width.
+            var caption = new StackPanel { Spacing = 0, Margin = new Thickness(0, 8, 0, 0), Width = cardWidth };
+            words.HorizontalAlignment = HorizontalAlignment.Left;
+            words.Margin = new Thickness(0);
+            words.VerticalAlignment = VerticalAlignment.Top;
+            if (plate.Children.Remove(words))
+            {
+                var strip = plate.Children.OfType<Border>().FirstOrDefault(b => b.Padding.Left > 0);
+                if (strip is not null) plate.Children.Remove(strip);
+                caption.Children.Add(words);
+            }
+            var column = new StackPanel { Spacing = 0 };
+            column.Children.Add(poster);
+            column.Children.Add(caption);
+            content = column;
+        }
+
         var button = new Button
         {
-            Content = poster,
+            Content = content,
             Padding = new Thickness(0),
             Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
             BorderThickness = new Thickness(0),

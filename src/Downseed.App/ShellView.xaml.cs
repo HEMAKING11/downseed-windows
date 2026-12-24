@@ -153,6 +153,9 @@ public sealed partial class ShellView : UserControl
         _groupView.IsSourceGrouped = true;
         _groupView.ItemsPath = new PropertyPath("Members");
         RowsList.ItemsSource = _groupView.View;
+        // The design round's row, if this build is one of its skins. Null for the shipped row, which is the template
+        // written in DownloadsPage: the default build takes the same path it always did.
+        if (Skin.RowTemplate(Resources) is { } skinRow) RowsList.ItemTemplate = skinRow;
         RowsList.ContainerContentChanging += RowsList_ContainerContentChanging;
         _rows.CollectionChanged += (_, _) =>
         {

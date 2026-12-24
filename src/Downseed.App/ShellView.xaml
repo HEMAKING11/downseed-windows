@@ -8,6 +8,312 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d">
 
+  <!-- The design round's four alternative queue rows, and why they are here rather than in a file of their own: a
+       DataTemplate wires its presses to the code-behind by name, so a template in a loose ResourceDictionary cannot
+       reach PrimaryAction_Click at all. They are keyed and unused unless DOWNSEED_SKIN names one, so the shipped row
+       below stays the row that ships. Skin 2 is the row in DownloadsPage and has no entry here on purpose: the default
+       path keeps the template this file already had, and a gate that measures the shipped row keeps measuring it. -->
+  <!-- The design round's four alternative queue rows. They are here rather than in a file of their own because a
+       DataTemplate wires its presses to the code-behind by name, so a template in a loose ResourceDictionary cannot
+       reach PrimaryAction_Click. Keyed and unused unless DOWNSEED_SKIN names one, so the shipped row below stays the
+       row that ships: skin 2 is that row and has no entry here on purpose. -->
+  <UserControl.Resources>
+                <DataTemplate x:Key="RowSkin1" x:DataType="core:DownloadRowVm">
+                  <Border x:Name="RowBorder" Background="Transparent" BorderThickness="0" CornerRadius="4"
+                          AutomationProperties.Name="{x:Bind RowAccessibleName, Mode=OneWay}"
+                          PointerEntered="Card_PointerEntered" PointerExited="Card_PointerExited"
+                          DoubleTapped="Card_DoubleTapped" RightTapped="Card_RightTapped">
+                    <Grid x:Name="RowGrid" Height="Auto" MinHeight="{StaticResource Downseed.Size.Row.Shelf}" Padding="{StaticResource Downseed.Size.Row.Shelf.Pad}" ColumnSpacing="12" RowSpacing="4">
+                      <Grid.RowDefinitions>
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="4" />
+                      </Grid.RowDefinitions>
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="16" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" MinWidth="240" />
+                        <ColumnDefinition Width="72" />
+                        <ColumnDefinition Width="96" />
+                        <ColumnDefinition Width="40" />
+                        <ColumnDefinition Width="16" />
+                      </Grid.ColumnDefinitions>
+                      <Border x:Name="SelectBar" Grid.Column="0" Grid.RowSpan="2" Width="2" HorizontalAlignment="Left" CornerRadius="2" Background="{StaticResource AccentRim}" Visibility="Collapsed" />
+                      <FontIcon x:Name="StateGlyphIcon" Grid.Column="0" Grid.RowSpan="2" FontSize="{StaticResource Downseed.Size.Icon}" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
+                      <StackPanel x:Name="PausedBars" Grid.Column="0" Grid.RowSpan="2" Orientation="Horizontal" Spacing="2" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed">
+                        <Border Width="3" Height="12" CornerRadius="2" Background="{StaticResource TextSecondary}" />
+                        <Border Width="3" Height="12" CornerRadius="2" Background="{StaticResource TextSecondary}" />
+                      </StackPanel>
+                      <Border Grid.Column="1" Grid.RowSpan="2" Width="{StaticResource Downseed.Size.Row.Cover.W}" Height="{StaticResource Downseed.Size.Row.Cover.H}" CornerRadius="4" Background="{StaticResource SurfaceHover}" VerticalAlignment="Center">
+                        <Image x:Name="PosterImage" Stretch="UniformToFill" AutomationProperties.AccessibilityView="Raw" />
+                      </Border>
+                      <StackPanel Grid.Row="0" Grid.Column="2" Orientation="Vertical" Spacing="2" VerticalAlignment="Center">
+                          <TextBlock Text="{x:Bind RowTitle, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Label}" LineHeight="{StaticResource Downseed.Size.Label.Line}" FontWeight="SemiBold" MaxLines="1" TextTrimming="WordEllipsis" VerticalAlignment="Center" ToolTipService.ToolTip="{x:Bind Title, Mode=OneWay}" Foreground="{StaticResource TextPrimary}" />
+                          <TextBlock x:Name="SentenceTextBlock" Text="{x:Bind SentenceText, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" MaxLines="1" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" AutomationProperties.Name="{x:Bind SentenceText, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind SentenceText, Mode=OneWay}" Visibility="{x:Bind HasSentence, Mode=OneWay, Converter={StaticResource BoolToVis}}" Foreground="{x:Bind StatusTone, Mode=OneWay, Converter={StaticResource ToneToBrush}}" />
+                      </StackPanel>
+                      <StackPanel Grid.Row="0" Grid.Column="3" Orientation="Vertical" Spacing="2" VerticalAlignment="Center">
+                          <TextBlock x:Name="SizeTextBlock" Text="{x:Bind SizeText, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" TextWrapping="NoWrap" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" Visibility="{x:Bind ShowSize, Mode=OneWay, Converter={StaticResource BoolToVis}}" Foreground="{StaticResource TextMuted}" />
+                          <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right"><TextBlock Text="{x:Bind PercentWord, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" TextWrapping="NoWrap" Foreground="{StaticResource TextMuted}" Visibility="{x:Bind HasPercentWord, Mode=OneWay, Converter={StaticResource BoolToVis}}" />
+                          <TextBlock Text="{x:Bind PercentOrEmpty, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" TextWrapping="NoWrap" FlowDirection="LeftToRight" Foreground="{StaticResource TextSecondary}" Visibility="{x:Bind HasPercent, Mode=OneWay, Converter={StaticResource BoolToVis}}" /></StackPanel>
+                      </StackPanel>
+                      <StackPanel Grid.Row="0" Grid.Column="4" Orientation="Vertical" Spacing="2" VerticalAlignment="Center">
+                          <TextBlock x:Name="SpeedTextBlock" Text="{x:Bind SpeedText, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" TextWrapping="NoWrap" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" Visibility="{x:Bind HasSpeed, Mode=OneWay, Converter={StaticResource BoolToVis}}" Foreground="{StaticResource TextSecondary}" />
+                          <TextBlock x:Name="EtaTextBlock" Text="{x:Bind EtaText, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" TextWrapping="NoWrap" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" Visibility="{x:Bind HasEta, Mode=OneWay, Converter={StaticResource BoolToVis}}" Foreground="{StaticResource TextMuted}" />
+                      </StackPanel>
+                      <StackPanel Grid.Column="5" Grid.RowSpan="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" HorizontalAlignment="Center">
+                        <Button Style="{StaticResource RowIconButton}" Width="32" Height="32" AutomationProperties.Name="{x:Bind PrimaryActionName, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind PrimaryActionName, Mode=OneWay}" Tag="{x:Bind PrimaryAction, Mode=OneWay}" Click="PrimaryAction_Click" Visibility="{x:Bind HasPrimaryAction, Mode=OneWay, Converter={StaticResource BoolToVis}}">
+                          <Grid>
+                            <FontIcon Glyph="{x:Bind PrimaryGlyph, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Icon}" Foreground="{x:Bind PrimaryGlyphTone, Mode=OneWay, Converter={StaticResource ToneToBrush}}" Visibility="{x:Bind IsPauseAction, Mode=OneWay, Converter={StaticResource BoolToVisCollapsed}}" />
+                            <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" Visibility="{x:Bind IsPauseAction, Mode=OneWay, Converter={StaticResource BoolToVis}}">
+                              <Border Width="4" Height="14" CornerRadius="2" Background="{StaticResource TextPrimary}" />
+                              <Border Width="4" Height="14" CornerRadius="2" Background="{StaticResource TextPrimary}" />
+                            </StackPanel>
+                          </Grid>
+                        </Button>
+                        <Button Style="{StaticResource RowIconButton}" Width="32" Height="32" AutomationProperties.Name="{x:Bind SecondaryActionName, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind SecondaryActionName, Mode=OneWay}" Tag="{x:Bind SecondaryAction, Mode=OneWay}" Click="SecondaryAction_Click" Visibility="{x:Bind HasSecondaryAction, Mode=OneWay, Converter={StaticResource BoolToVis}}">
+                          <FontIcon Glyph="{x:Bind SecondaryGlyph, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Icon}" Foreground="{StaticResource TextSecondary}" />
+                        </Button>
+                      </StackPanel>
+                      <Grid Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="3" Height="4" VerticalAlignment="Center" Visibility="{x:Bind ShowEmptyTrack, Mode=OneWay, Converter={StaticResource BoolToVis}}">
+                        <Border Background="{StaticResource TrackEmpty}" CornerRadius="2" />
+                      </Grid>
+                      <Grid Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="3" Height="4" VerticalAlignment="Center" AutomationProperties.Name="{x:Bind ProgressAutomationName, Mode=OneWay}" Visibility="{x:Bind ShowProgressBar, Mode=OneWay, Converter={StaticResource BoolToVis}}">
+                        <Border Background="{StaticResource TrackFill}" CornerRadius="2" />
+                        <Grid>
+                          <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="{x:Bind BarFraction, Mode=OneWay, Converter={StaticResource BarLength}}" />
+                            <ColumnDefinition Width="{x:Bind BarFraction, Mode=OneWay, Converter={StaticResource BarLengthRest}}" />
+                          </Grid.ColumnDefinitions>
+                          <Border Grid.Column="0" Style="{StaticResource ProgressFill}" />
+                        </Grid>
+                      </Grid>
+                      <Grid Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="3" Height="4" VerticalAlignment="Center" Visibility="{x:Bind ShowWaitingBar, Mode=OneWay, Converter={StaticResource BoolToVis}}">
+                        <Border Background="{StaticResource TrackFill}" CornerRadius="2" />
+                        <ProgressBar IsIndeterminate="True" Height="4" BorderThickness="0" CornerRadius="2" AutomationProperties.Name="{x:Bind SentenceText, Mode=OneWay}" Foreground="{StaticResource AccentRim}" Background="Transparent" />
+                      </Grid>
+                      <Grid Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="3" Height="4" VerticalAlignment="Center" Visibility="{x:Bind ShowVerifyingBar, Mode=OneWay, Converter={StaticResource BoolToVis}}">
+                        <Border Background="{StaticResource TrackFill}" CornerRadius="2" />
+                        <ProgressBar IsIndeterminate="True" Height="4" BorderThickness="0" CornerRadius="2" AutomationProperties.Name="{x:Bind SentenceText, Mode=OneWay}" Foreground="{StaticResource AccentRim}" Background="Transparent" />
+                      </Grid>
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+                <DataTemplate x:Key="RowSkin3" x:DataType="core:DownloadRowVm">
+                  <Border x:Name="RowBorder" Background="Transparent" BorderThickness="0" CornerRadius="4"
+                          AutomationProperties.Name="{x:Bind RowAccessibleName, Mode=OneWay}"
+                          PointerEntered="Card_PointerEntered" PointerExited="Card_PointerExited"
+                          DoubleTapped="Card_DoubleTapped" RightTapped="Card_RightTapped">
+                    <Grid x:Name="RowGrid" Height="Auto" MinHeight="{StaticResource Downseed.Size.Row.Spine}" Padding="{StaticResource Downseed.Size.Row.Spine.Pad}" ColumnSpacing="12">
+                      <Grid.RowDefinitions>
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="2" />
+                      </Grid.RowDefinitions>
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="16" />
+                        <ColumnDefinition Width="*" MinWidth="240" />
+                        <ColumnDefinition Width="72" />
+                        <ColumnDefinition Width="96" />
+                        <ColumnDefinition Width="40" />
+                        <ColumnDefinition Width="16" />
+                      </Grid.ColumnDefinitions>
+                      <Border x:Name="SelectBar" Grid.Column="0" Grid.RowSpan="2" Width="2" HorizontalAlignment="Left" CornerRadius="2" Background="{StaticResource AccentRim}" Visibility="Collapsed" />
+                      <FontIcon x:Name="StateGlyphIcon" Grid.Column="0" Grid.RowSpan="2" FontSize="{StaticResource Downseed.Size.Icon}" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
+                      <StackPanel x:Name="PausedBars" Grid.Column="0" Grid.RowSpan="2" Orientation="Horizontal" Spacing="2" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed">
+                        <Border Width="3" Height="12" CornerRadius="2" Background="{StaticResource TextSecondary}" />
+                        <Border Width="3" Height="12" CornerRadius="2" Background="{StaticResource TextSecondary}" />
+                      </StackPanel>
+                      <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" HorizontalAlignment="Right">
+                          <TextBlock Text="{x:Bind RowTitle, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Label}" LineHeight="{StaticResource Downseed.Size.Label.Line}" FontWeight="SemiBold" MaxLines="1" TextTrimming="WordEllipsis" VerticalAlignment="Center" ToolTipService.ToolTip="{x:Bind Title, Mode=OneWay}" Foreground="{StaticResource TextPrimary}" />
+                          <TextBlock x:Name="SentenceTextBlock" Text="{x:Bind SentenceText, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" MaxLines="1" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" AutomationProperties.Name="{x:Bind SentenceText, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind SentenceText, Mode=OneWay}" Visibility="{x:Bind HasSentence, Mode=OneWay, Converter={StaticResource BoolToVis}}" Foreground="{x:Bind StatusTone, Mode=OneWay, Converter={StaticResource ToneToBrush}}" />
+                      </StackPanel>
+                      <StackPanel Grid.Row="0" Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" HorizontalAlignment="Right">
+                          <StackPanel Orientation="Horizontal" Spacing="4"><TextBlock Text="{x:Bind PercentWord, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" TextWrapping="NoWrap" Foreground="{StaticResource TextMuted}" Visibility="{x:Bind HasPercentWord, Mode=OneWay, Converter={StaticResource BoolToVis}}" />
+                          <TextBlock Text="{x:Bind PercentOrEmpty, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" TextWrapping="NoWrap" FlowDirection="LeftToRight" Foreground="{StaticResource TextSecondary}" Visibility="{x:Bind HasPercent, Mode=OneWay, Converter={StaticResource BoolToVis}}" /></StackPanel>
+                      </StackPanel>
+                      <StackPanel Grid.Row="0" Grid.Column="3" Orientation="Vertical" Spacing="2" VerticalAlignment="Center">
+                          <TextBlock x:Name="SpeedTextBlock" Text="{x:Bind SpeedText, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" TextWrapping="NoWrap" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" Visibility="{x:Bind HasSpeed, Mode=OneWay, Converter={StaticResource BoolToVis}}" Foreground="{StaticResource TextSecondary}" />
+                          <TextBlock x:Name="EtaTextBlock" Text="{x:Bind EtaText, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" TextWrapping="NoWrap" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" Visibility="{x:Bind HasEta, Mode=OneWay, Converter={StaticResource BoolToVis}}" Foreground="{StaticResource TextMuted}" />
+                          <TextBlock x:Name="DoneClockTextBlock" Text="{x:Bind DoneClock, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" TextWrapping="NoWrap" FlowDirection="LeftToRight" HorizontalAlignment="Right" Visibility="{x:Bind HasDoneClock, Mode=OneWay, Converter={StaticResource BoolToVis}}" AutomationProperties.Name="{x:Bind DoneClock, Mode=OneWay}" Foreground="{StaticResource TextMuted}" />
+                      </StackPanel>
+                      <StackPanel Grid.Column="4" Grid.RowSpan="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" HorizontalAlignment="Center">
+                        <Button Style="{StaticResource RowIconButton}" Width="32" Height="32" AutomationProperties.Name="{x:Bind PrimaryActionName, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind PrimaryActionName, Mode=OneWay}" Tag="{x:Bind PrimaryAction, Mode=OneWay}" Click="PrimaryAction_Click" Visibility="{x:Bind HasPrimaryAction, Mode=OneWay, Converter={StaticResource BoolToVis}}">
+                          <Grid>
+                            <FontIcon Glyph="{x:Bind PrimaryGlyph, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Icon}" Foreground="{x:Bind PrimaryGlyphTone, Mode=OneWay, Converter={StaticResource ToneToBrush}}" Visibility="{x:Bind IsPauseAction, Mode=OneWay, Converter={StaticResource BoolToVisCollapsed}}" />
+                            <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" Visibility="{x:Bind IsPauseAction, Mode=OneWay, Converter={StaticResource BoolToVis}}">
+                              <Border Width="4" Height="14" CornerRadius="2" Background="{StaticResource TextPrimary}" />
+                              <Border Width="4" Height="14" CornerRadius="2" Background="{StaticResource TextPrimary}" />
+                            </StackPanel>
+                          </Grid>
+                        </Button>
+                        <Button Style="{StaticResource RowIconButton}" Width="32" Height="32" AutomationProperties.Name="{x:Bind SecondaryActionName, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind SecondaryActionName, Mode=OneWay}" Tag="{x:Bind SecondaryAction, Mode=OneWay}" Click="SecondaryAction_Click" Visibility="{x:Bind HasSecondaryAction, Mode=OneWay, Converter={StaticResource BoolToVis}}">
+                          <FontIcon Glyph="{x:Bind SecondaryGlyph, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Icon}" Foreground="{StaticResource TextSecondary}" />
+                        </Button>
+                      </StackPanel>
+                      <Grid Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Height="2" VerticalAlignment="Center" Visibility="{x:Bind ShowEmptyTrack, Mode=OneWay, Converter={StaticResource BoolToVis}}">
+                        <Border Background="{StaticResource TrackEmpty}" CornerRadius="2" />
+                      </Grid>
+                      <Grid Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Height="2" VerticalAlignment="Center" AutomationProperties.Name="{x:Bind ProgressAutomationName, Mode=OneWay}" Visibility="{x:Bind ShowProgressBar, Mode=OneWay, Converter={StaticResource BoolToVis}}">
+                        <Border Background="{StaticResource TrackFill}" CornerRadius="2" />
+                        <Grid>
+                          <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="{x:Bind BarFraction, Mode=OneWay, Converter={StaticResource BarLength}}" />
+                            <ColumnDefinition Width="{x:Bind BarFraction, Mode=OneWay, Converter={StaticResource BarLengthRest}}" />
+                          </Grid.ColumnDefinitions>
+                          <Border Grid.Column="0" Style="{StaticResource ProgressFill}" />
+                        </Grid>
+                      </Grid>
+                      <Grid Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Height="2" VerticalAlignment="Center" Visibility="{x:Bind ShowWaitingBar, Mode=OneWay, Converter={StaticResource BoolToVis}}">
+                        <Border Background="{StaticResource TrackFill}" CornerRadius="2" />
+                        <ProgressBar IsIndeterminate="True" Height="2" BorderThickness="0" CornerRadius="2" AutomationProperties.Name="{x:Bind SentenceText, Mode=OneWay}" Foreground="{StaticResource AccentRim}" Background="Transparent" />
+                      </Grid>
+                      <Grid Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Height="2" VerticalAlignment="Center" Visibility="{x:Bind ShowVerifyingBar, Mode=OneWay, Converter={StaticResource BoolToVis}}">
+                        <Border Background="{StaticResource TrackFill}" CornerRadius="2" />
+                        <ProgressBar IsIndeterminate="True" Height="2" BorderThickness="0" CornerRadius="2" AutomationProperties.Name="{x:Bind SentenceText, Mode=OneWay}" Foreground="{StaticResource AccentRim}" Background="Transparent" />
+                      </Grid>
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+                <DataTemplate x:Key="RowSkin4" x:DataType="core:DownloadRowVm">
+                  <Border x:Name="RowBorder" Background="{StaticResource Surface}" BorderThickness="0" CornerRadius="8"
+                          AutomationProperties.Name="{x:Bind RowAccessibleName, Mode=OneWay}"
+                          PointerEntered="Card_PointerEntered" PointerExited="Card_PointerExited"
+                          DoubleTapped="Card_DoubleTapped" RightTapped="Card_RightTapped">
+                    <Grid x:Name="RowGrid" Height="Auto" MinHeight="{StaticResource Downseed.Size.Row.Stage}" Padding="{StaticResource Downseed.Size.Row.Stage.Pad}" ColumnSpacing="12" RowSpacing="8">
+                      <Grid.RowDefinitions>
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="4" />
+                      </Grid.RowDefinitions>
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="16" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" MinWidth="240" />
+                        <ColumnDefinition Width="72" />
+                        <ColumnDefinition Width="96" />
+                        <ColumnDefinition Width="40" />
+                        <ColumnDefinition Width="16" />
+                      </Grid.ColumnDefinitions>
+                      <Border x:Name="SelectBar" Grid.Column="0" Grid.RowSpan="2" Width="2" HorizontalAlignment="Left" CornerRadius="2" Background="{StaticResource AccentRim}" Visibility="Collapsed" />
+                      <FontIcon x:Name="StateGlyphIcon" Grid.Column="0" Grid.RowSpan="2" FontSize="{StaticResource Downseed.Size.Icon}" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
+                      <StackPanel x:Name="PausedBars" Grid.Column="0" Grid.RowSpan="2" Orientation="Horizontal" Spacing="2" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed">
+                        <Border Width="3" Height="12" CornerRadius="2" Background="{StaticResource TextSecondary}" />
+                        <Border Width="3" Height="12" CornerRadius="2" Background="{StaticResource TextSecondary}" />
+                      </StackPanel>
+                      <Border Grid.Column="1" Grid.RowSpan="2" Width="{StaticResource Downseed.Size.Row.Stage.Cover.W}" Height="{StaticResource Downseed.Size.Row.Stage.Cover.H}" CornerRadius="6" Background="{StaticResource SurfaceHover}" VerticalAlignment="Center">
+                        <Image x:Name="PosterImage" Stretch="UniformToFill" AutomationProperties.AccessibilityView="Raw" />
+                      </Border>
+                      <StackPanel Grid.Row="0" Grid.Column="2" Orientation="Vertical" Spacing="2" VerticalAlignment="Center">
+                          <TextBlock Text="{x:Bind RowTitle, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Title}" LineHeight="{StaticResource Downseed.Size.Title.Line}" FontWeight="SemiBold" MaxLines="1" TextTrimming="WordEllipsis" VerticalAlignment="Center" ToolTipService.ToolTip="{x:Bind Title, Mode=OneWay}" Foreground="{StaticResource TextPrimary}" />
+                          <TextBlock x:Name="SentenceTextBlock" Text="{x:Bind SentenceText, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" MaxLines="1" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" AutomationProperties.Name="{x:Bind SentenceText, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind SentenceText, Mode=OneWay}" Visibility="{x:Bind HasSentence, Mode=OneWay, Converter={StaticResource BoolToVis}}" Foreground="{x:Bind StatusTone, Mode=OneWay, Converter={StaticResource ToneToBrush}}" />
+                      </StackPanel>
+                      <StackPanel Grid.Row="0" Grid.Column="3" Orientation="Vertical" Spacing="2" VerticalAlignment="Center">
+                          <TextBlock x:Name="SizeTextBlock" Text="{x:Bind SizeText, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" TextWrapping="NoWrap" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" Visibility="{x:Bind ShowSize, Mode=OneWay, Converter={StaticResource BoolToVis}}" Foreground="{StaticResource TextMuted}" />
+                          <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right"><TextBlock Text="{x:Bind PercentWord, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" TextWrapping="NoWrap" Foreground="{StaticResource TextMuted}" Visibility="{x:Bind HasPercentWord, Mode=OneWay, Converter={StaticResource BoolToVis}}" />
+                          <TextBlock Text="{x:Bind PercentOrEmpty, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Title}" LineHeight="{StaticResource Downseed.Size.Body.Line}" TextWrapping="NoWrap" FlowDirection="LeftToRight" Foreground="{StaticResource TextPrimary}" Visibility="{x:Bind HasPercent, Mode=OneWay, Converter={StaticResource BoolToVis}}" /></StackPanel>
+                      </StackPanel>
+                      <StackPanel Grid.Row="0" Grid.Column="4" Orientation="Vertical" Spacing="2" VerticalAlignment="Center">
+                          <TextBlock x:Name="SpeedTextBlock" Text="{x:Bind SpeedText, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" TextWrapping="NoWrap" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" Visibility="{x:Bind HasSpeed, Mode=OneWay, Converter={StaticResource BoolToVis}}" Foreground="{StaticResource TextSecondary}" />
+                          <TextBlock x:Name="EtaTextBlock" Text="{x:Bind EtaText, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" TextWrapping="NoWrap" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" Visibility="{x:Bind HasEta, Mode=OneWay, Converter={StaticResource BoolToVis}}" Foreground="{StaticResource TextMuted}" />
+                          <TextBlock x:Name="DoneClockTextBlock" Text="{x:Bind DoneClock, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" TextWrapping="NoWrap" FlowDirection="LeftToRight" HorizontalAlignment="Right" Visibility="{x:Bind HasDoneClock, Mode=OneWay, Converter={StaticResource BoolToVis}}" AutomationProperties.Name="{x:Bind DoneClock, Mode=OneWay}" Foreground="{StaticResource TextMuted}" />
+                      </StackPanel>
+                      <StackPanel Grid.Column="5" Grid.RowSpan="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" HorizontalAlignment="Center">
+                        <Button Style="{StaticResource RowIconButton}" Width="32" Height="32" AutomationProperties.Name="{x:Bind PrimaryActionName, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind PrimaryActionName, Mode=OneWay}" Tag="{x:Bind PrimaryAction, Mode=OneWay}" Click="PrimaryAction_Click" Visibility="{x:Bind HasPrimaryAction, Mode=OneWay, Converter={StaticResource BoolToVis}}">
+                          <Grid>
+                            <FontIcon Glyph="{x:Bind PrimaryGlyph, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Icon}" Foreground="{x:Bind PrimaryGlyphTone, Mode=OneWay, Converter={StaticResource ToneToBrush}}" Visibility="{x:Bind IsPauseAction, Mode=OneWay, Converter={StaticResource BoolToVisCollapsed}}" />
+                            <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" Visibility="{x:Bind IsPauseAction, Mode=OneWay, Converter={StaticResource BoolToVis}}">
+                              <Border Width="4" Height="14" CornerRadius="2" Background="{StaticResource TextPrimary}" />
+                              <Border Width="4" Height="14" CornerRadius="2" Background="{StaticResource TextPrimary}" />
+                            </StackPanel>
+                          </Grid>
+                        </Button>
+                        <Button Style="{StaticResource RowIconButton}" Width="32" Height="32" AutomationProperties.Name="{x:Bind SecondaryActionName, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind SecondaryActionName, Mode=OneWay}" Tag="{x:Bind SecondaryAction, Mode=OneWay}" Click="SecondaryAction_Click" Visibility="{x:Bind HasSecondaryAction, Mode=OneWay, Converter={StaticResource BoolToVis}}">
+                          <FontIcon Glyph="{x:Bind SecondaryGlyph, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Icon}" Foreground="{StaticResource TextSecondary}" />
+                        </Button>
+                      </StackPanel>
+                      <Grid Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="3" Height="4" VerticalAlignment="Center" Visibility="{x:Bind ShowEmptyTrack, Mode=OneWay, Converter={StaticResource BoolToVis}}">
+                        <Border Background="{StaticResource TrackEmpty}" CornerRadius="2" />
+                      </Grid>
+                      <Grid Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="3" Height="4" VerticalAlignment="Center" AutomationProperties.Name="{x:Bind ProgressAutomationName, Mode=OneWay}" Visibility="{x:Bind ShowProgressBar, Mode=OneWay, Converter={StaticResource BoolToVis}}">
+                        <Border Background="{StaticResource TrackFill}" CornerRadius="2" />
+                        <Grid>
+                          <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="{x:Bind BarFraction, Mode=OneWay, Converter={StaticResource BarLength}}" />
+                            <ColumnDefinition Width="{x:Bind BarFraction, Mode=OneWay, Converter={StaticResource BarLengthRest}}" />
+                          </Grid.ColumnDefinitions>
+                          <Border Grid.Column="0" Style="{StaticResource ProgressFill}" />
+                        </Grid>
+                      </Grid>
+                      <Grid Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="3" Height="4" VerticalAlignment="Center" Visibility="{x:Bind ShowWaitingBar, Mode=OneWay, Converter={StaticResource BoolToVis}}">
+                        <Border Background="{StaticResource TrackFill}" CornerRadius="2" />
+                        <ProgressBar IsIndeterminate="True" Height="4" BorderThickness="0" CornerRadius="2" AutomationProperties.Name="{x:Bind SentenceText, Mode=OneWay}" Foreground="{StaticResource AccentRim}" Background="Transparent" />
+                      </Grid>
+                      <Grid Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="3" Height="4" VerticalAlignment="Center" Visibility="{x:Bind ShowVerifyingBar, Mode=OneWay, Converter={StaticResource BoolToVis}}">
+                        <Border Background="{StaticResource TrackFill}" CornerRadius="2" />
+                        <ProgressBar IsIndeterminate="True" Height="4" BorderThickness="0" CornerRadius="2" AutomationProperties.Name="{x:Bind SentenceText, Mode=OneWay}" Foreground="{StaticResource AccentRim}" Background="Transparent" />
+                      </Grid>
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+                <DataTemplate x:Key="RowSkin5" x:DataType="core:DownloadRowVm">
+                  <Border x:Name="RowBorder" Background="Transparent" BorderThickness="0" CornerRadius="4"
+                          AutomationProperties.Name="{x:Bind RowAccessibleName, Mode=OneWay}"
+                          PointerEntered="Card_PointerEntered" PointerExited="Card_PointerExited"
+                          DoubleTapped="Card_DoubleTapped" RightTapped="Card_RightTapped">
+                    <Grid x:Name="RowGrid" Height="Auto" MinHeight="{StaticResource Downseed.Size.Row.Ledger}" Padding="{StaticResource Downseed.Size.Row.Ledger.Pad}" ColumnSpacing="12">
+                      <Grid.RowDefinitions>
+                        <RowDefinition Height="*" />
+                      </Grid.RowDefinitions>
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="16" />
+                        <ColumnDefinition Width="*" MinWidth="240" />
+                        <ColumnDefinition Width="48" />
+                        <ColumnDefinition Width="1.4*" MinWidth="104" />
+                        <ColumnDefinition Width="72" />
+                        <ColumnDefinition Width="96" />
+                        <ColumnDefinition Width="96" />
+                        <ColumnDefinition Width="40" />
+                        <ColumnDefinition Width="16" />
+                      </Grid.ColumnDefinitions>
+                      <Border x:Name="SelectBar" Grid.Column="0" Width="2" HorizontalAlignment="Left" CornerRadius="2" Background="{StaticResource AccentRim}" Visibility="Collapsed" />
+                      <FontIcon x:Name="StateGlyphIcon" Grid.Column="0" FontSize="{StaticResource Downseed.Size.Icon}" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
+                      <StackPanel x:Name="PausedBars" Grid.Column="0" Orientation="Horizontal" Spacing="2" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed">
+                        <Border Width="3" Height="12" CornerRadius="2" Background="{StaticResource TextSecondary}" />
+                        <Border Width="3" Height="12" CornerRadius="2" Background="{StaticResource TextSecondary}" />
+                      </StackPanel>
+                      <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Vertical" Spacing="2" VerticalAlignment="Center">
+                          <TextBlock Text="{x:Bind RowTitle, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" FontWeight="SemiBold" MaxLines="1" TextTrimming="WordEllipsis" VerticalAlignment="Center" ToolTipService.ToolTip="{x:Bind Title, Mode=OneWay}" Foreground="{StaticResource TextPrimary}" />
+                          <TextBlock x:Name="SentenceTextBlock" Text="{x:Bind SentenceText, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" MaxLines="1" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" AutomationProperties.Name="{x:Bind SentenceText, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind SentenceText, Mode=OneWay}" Visibility="{x:Bind HasSentence, Mode=OneWay, Converter={StaticResource BoolToVis}}" Foreground="{x:Bind StatusTone, Mode=OneWay, Converter={StaticResource ToneToBrush}}" />
+                      </StackPanel>
+                      <TextBlock Grid.Column="2" Text="{x:Bind Quality, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" FontWeight="SemiBold" Margin="0,0,8,0" Foreground="{StaticResource TextQuality}" ToolTipService.ToolTip="{x:Bind QualityName, Mode=OneWay}" AutomationProperties.Name="{x:Bind QualityName, Mode=OneWay}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                      <TextBlock x:Name="SizeTextBlock" Text="{x:Bind SizeText, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" TextWrapping="NoWrap" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" Visibility="{x:Bind ShowSize, Mode=OneWay, Converter={StaticResource BoolToVis}}" Foreground="{StaticResource TextMuted}" />
+                      <StackPanel Grid.Row="0" Grid.Column="4" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" HorizontalAlignment="Right">
+                          <StackPanel Orientation="Horizontal" Spacing="4"><TextBlock Text="{x:Bind PercentWord, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" TextWrapping="NoWrap" Foreground="{StaticResource TextMuted}" Visibility="{x:Bind HasPercentWord, Mode=OneWay, Converter={StaticResource BoolToVis}}" />
+                          <TextBlock Text="{x:Bind PercentOrEmpty, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" TextWrapping="NoWrap" FlowDirection="LeftToRight" Foreground="{StaticResource TextSecondary}" Visibility="{x:Bind HasPercent, Mode=OneWay, Converter={StaticResource BoolToVis}}" /></StackPanel>
+                      </StackPanel>
+                      <StackPanel Grid.Row="0" Grid.Column="5" Orientation="Vertical" Spacing="2" VerticalAlignment="Center">
+                          <TextBlock x:Name="SpeedTextBlock" Text="{x:Bind SpeedText, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" TextWrapping="NoWrap" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" Visibility="{x:Bind HasSpeed, Mode=OneWay, Converter={StaticResource BoolToVis}}" Foreground="{StaticResource TextMuted}" />
+                      </StackPanel>
+                      <StackPanel Grid.Row="0" Grid.Column="6" Orientation="Vertical" Spacing="2" VerticalAlignment="Center">
+                          <TextBlock x:Name="EtaTextBlock" Text="{x:Bind EtaText, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" TextWrapping="NoWrap" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" Visibility="{x:Bind HasEta, Mode=OneWay, Converter={StaticResource BoolToVis}}" Foreground="{StaticResource TextMuted}" />
+                          <TextBlock x:Name="DoneClockTextBlock" Text="{x:Bind DoneClock, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" TextWrapping="NoWrap" FlowDirection="LeftToRight" HorizontalAlignment="Right" Visibility="{x:Bind HasDoneClock, Mode=OneWay, Converter={StaticResource BoolToVis}}" AutomationProperties.Name="{x:Bind DoneClock, Mode=OneWay}" Foreground="{StaticResource TextMuted}" />
+                      </StackPanel>
+                      <StackPanel Grid.Column="7" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" HorizontalAlignment="Center">
+                        <Button Style="{StaticResource RowIconButton}" Width="32" Height="32" AutomationProperties.Name="{x:Bind PrimaryActionName, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind PrimaryActionName, Mode=OneWay}" Tag="{x:Bind PrimaryAction, Mode=OneWay}" Click="PrimaryAction_Click" Visibility="{x:Bind HasPrimaryAction, Mode=OneWay, Converter={StaticResource BoolToVis}}">
+                          <Grid>
+                            <FontIcon Glyph="{x:Bind PrimaryGlyph, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Icon}" Foreground="{x:Bind PrimaryGlyphTone, Mode=OneWay, Converter={StaticResource ToneToBrush}}" Visibility="{x:Bind IsPauseAction, Mode=OneWay, Converter={StaticResource BoolToVisCollapsed}}" />
+                            <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" Visibility="{x:Bind IsPauseAction, Mode=OneWay, Converter={StaticResource BoolToVis}}">
+                              <Border Width="4" Height="14" CornerRadius="2" Background="{StaticResource TextPrimary}" />
+                              <Border Width="4" Height="14" CornerRadius="2" Background="{StaticResource TextPrimary}" />
+                            </StackPanel>
+                          </Grid>
+                        </Button>
+                        <Button Style="{StaticResource RowIconButton}" Width="32" Height="32" AutomationProperties.Name="{x:Bind SecondaryActionName, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind SecondaryActionName, Mode=OneWay}" Tag="{x:Bind SecondaryAction, Mode=OneWay}" Click="SecondaryAction_Click" Visibility="{x:Bind HasSecondaryAction, Mode=OneWay, Converter={StaticResource BoolToVis}}">
+                          <FontIcon Glyph="{x:Bind SecondaryGlyph, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Icon}" Foreground="{StaticResource TextSecondary}" />
+                        </Button>
+                      </StackPanel>
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+  </UserControl.Resources>
+
   <!-- Opaque, and that is a text decision before it is a material one. A transparent root makes every glyph on the page
        render with grayscale antialiasing instead of subpixel, and at 12 and 13px that reads as washed-out text: the
        token was right, measured on the Arabic title, while the strokes were thin, and the same Arabic in an

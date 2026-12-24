@@ -189,13 +189,50 @@ def check_accent():
 ROW_FLOOR = 49
 
 
+
+def default_row_start(text):
+    """Where the shipped row begins.
+
+    The design round put four more rows in this file as resources, above the page, so `text.find('<Grid x:Name="RowGrid"')`
+    started returning a skin instead of the row that ships - and a gate that measures a design variant while reporting on
+    the shipped row is worse than no gate. The shipped row is the one inside DownloadsPage, and this finds that one.
+    """
+    page = text.find('<Grid x:Name="DownloadsPage"')
+    at = text.find('<Grid x:Name="RowGrid"', page if page >= 0 else 0)
+    return at if at >= 0 else text.find('<Grid x:Name="RowGrid"')
+
+
+def check_skin_rows():
+    """A skin declares its own row floor, and the floor is a token that exists.
+
+    Each design-round row is a floor rather than a height, the same rule the shipped row follows, and its token has to be
+    in the dictionary: a skin whose MinHeight names a key nobody defined draws a collapsed row, which reads as a template
+    that never bound.
+    """
+    path = os.path.join(XAML, "ShellView.xaml")
+    text = open(path, encoding="utf-8").read()
+    app_text = open(os.path.join(XAML, "App.xaml"), encoding="utf-8").read()
+    for m in re.finditer(r'<DataTemplate x:Key="(RowSkin\d)"', text):
+        key = m.group(1)
+        block = text[m.start(): text.find("</DataTemplate>", m.start())]
+        floor = re.search(r'<Grid x:Name="RowGrid" Height="Auto" MinHeight="\{StaticResource ([^}]+)\}"', block)
+        if not floor:
+            fail(2, "ShellView.xaml", f"{key} has no floor: it needs Height=\"Auto\" and a MinHeight token")
+            continue
+        if f'x:Key="{floor.group(1)}"' not in app_text:
+            fail(2, "App.xaml", f"{key}'s floor token {floor.group(1)} is not defined")
+        if not re.search(r'Width="\*" MinWidth="240"', block):
+            fail(11, "ShellView.xaml", f"{key} has no 240px title floor, so the name is the first thing it cuts")
+
+
 def check_row_pitch():
     path = os.path.join(XAML, "ShellView.xaml")
     text = open(path, encoding="utf-8").read()
     # Height is Auto and the token is the floor. The height may be a literal or the row token: after the tokens went in,
     # the row's floor is named once in the dictionary, and a gate that only accepts a literal would fail on the token it
     # asked for.
-    floor = re.search(r'<Grid x:Name="RowGrid" Height="Auto" MinHeight="(\{StaticResource ([^}]+)\}|(\d+))"', text)
+    start = default_row_start(text)
+    floor = re.search(r'<Grid x:Name="RowGrid" Height="Auto" MinHeight="(\{StaticResource ([^}]+)\}|(\d+))"', text[start:])
     if not floor:
         fail(2, "ShellView.xaml", "the row grid has no floor: it needs Height=\"Auto\" and MinHeight of the row token")
         return
@@ -238,8 +275,8 @@ def check_row_pitch():
 def check_columns():
     path = os.path.join(XAML, "ShellView.xaml")
     text = open(path, encoding="utf-8").read()
-    start = text.find('<Grid x:Name="RowGrid"')
-    end = text.find("</Grid>", text.find('x:Name="SentenceTextBlock"'))
+    start = default_row_start(text)
+    end = text.find("</Grid>", text.find('x:Name="SentenceTextBlock"', start))
     block = text[start:end]
     # one element per match, across its lines: a cell's alignment can sit on a continuation line
     for element in re.findall(r"<TextBlock\b.*?/>", block, re.S):
@@ -270,7 +307,7 @@ def check_catalogue():
 def check_title_floor():
     path = os.path.join(XAML, "ShellView.xaml")
     text = open(path, encoding="utf-8").read()
-    start = text.find('<Grid x:Name="RowGrid"')
+    start = default_row_start(text)
     block = text[start: text.find("</Grid>", start)]
     floor = re.search(r'Width="\*" MinWidth="(\d+)"', block)
     if not floor or int(floor.group(1)) < 240:
@@ -358,6 +395,7 @@ def main():
 
     check_accent()
     check_row_pitch()
+    check_skin_rows()
     check_columns()
     check_sizes()
     check_spacing()

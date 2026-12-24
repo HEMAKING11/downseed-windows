@@ -17,6 +17,9 @@ on:
       size:
         description: 'window size for a capture run, WxH - 1024x768 photographs the narrow layout'
         default: ''
+      skin:
+        description: 'design-round row: 1 shelf, 2 the shipped row, 3 spine, 4 stage, 5 ledger; empty is 2'
+        default: ''
       test:
         description: 'the filter a repeat run repeats, e.g. FullyQualifiedName~SettingsTests'
         default: 'FullyQualifiedName~DurableRecordTests.A_record_that_was_flushed'
@@ -694,6 +697,9 @@ jobs:
             try { $r = Invoke-WebRequest -Uri $env:DOWNSEED_CONN_PROOF_URL -Headers @{ Range = 'bytes=0-9' } -TimeoutSec 3; if ($r.StatusCode -eq 206) { $connReady = $true; break } } catch { }
           }
           if (-not $connReady) { Write-Host 'connections: the byte server never answered, and the proof line will say so' }
+          # The design round's switch: the app reads it once and picks RowSkin<N>, and 2 is the shipped row. Set here
+          # rather than in the app's arguments because the argument list is the harness's, and a skin is not a harness.
+          $env:DOWNSEED_SKIN = '${{ inputs.skin }}'
           $p = Start-Process -FilePath $exe -ArgumentList @('--shots', $dir, '--lang', 'ar', '--size', $size, '--saved-answers', $saved) -PassThru
           # The kill is expected, and it is not a failure: the shot run writes every still and then does not exit, so
           # this watchdog ends it at 300 seconds. Twenty-eight stills written and this line in the log is a clean pass.
@@ -726,6 +732,37 @@ jobs:
           $notes = Join-Path $env:GITHUB_WORKSPACE 'shots\design\shots-notes.txt'
           if (Test-Path $notes) { Get-Content $notes | ForEach-Object { Write-Host $_ } }
           else { Write-Host 'shots: no notes file was written' }
+
+      # The design round: five skins, one build, five launches. Main asked for one job and one build with the key
+      # looping 1..5, not five runs - the binary is identical and only DOWNSEED_SKIN changes, so five runs would build
+      # the same thing five times. Each skin gets its own folder so a still is never read as another skin's, and the two
+      # frames the round is judged on come early in every launch: the queue (01) and the home feed's cards (14). The
+      # watchdog is short on purpose - this step wants those two and the log lines beside them, not the twenty-eight.
+      - name: The five skins, one build, five launches
+        if: ${{ inputs.mode == 'shots' && inputs.skin == '' }}
+        shell: pwsh
+        run: |
+          $root = Join-Path $env:GITHUB_WORKSPACE 'shots\design'
+          $exe = (Resolve-Path publish\Downseed.exe).Path
+          $saved = Join-Path $env:GITHUB_WORKSPACE 'tests/Downseed.Site.Tests/Fixtures'
+          foreach ($n in @(1,2,3,4,5)) {
+            $dir = Join-Path $root ("skin-" + $n)
+            New-Item -ItemType Directory -Force -Path $dir | Out-Null
+            $env:DOWNSEED_DIAG = $dir
+            # The switch itself. 2 is the shipped design, and it is photographed here like the others so the before/after
+            # pair is one build against itself rather than a build against a memory of one.
+            $env:DOWNSEED_SKIN = "$n"
+            $p = Start-Process -FilePath $exe -ArgumentList @('--shots', $dir, '--lang', 'ar', '--size', '1366x768', '--saved-answers', $saved) -PassThru
+            if (-not $p.WaitForExit(115000)) { $p.Kill(); Write-Host ("skin {0}: killed at 115s after its two frames" -f $n) }
+            $queue = Test-Path (Join-Path $dir '01-downloads-states.png')
+            $feed = Test-Path (Join-Path $dir '14-home-feed.png')
+            Write-Host ("skin {0}: {1} stills, queue={2} cards={3}" -f $n, (Get-ChildItem $dir -Filter *.png).Count, $queue, $feed)
+            # The row's own measurement, from the app's log and not from the picture: a skin whose floor token is 96 and
+            # whose row draws at 40 is a skin that never bound, and a still alone cannot say which of the two it is.
+            Get-ChildItem $dir -Filter *.log | ForEach-Object {
+              Select-String -Path $_.FullName -Pattern 'done row at 1024|poster:' | Select-Object -First 6 | ForEach-Object { Write-Host $_.Line }
+            }
+          }
 
       - name: The caption says what those two frames are
         if: ${{ inputs.mode != 'perf' }}
@@ -1012,6 +1049,11 @@ jobs:
             # host it could not reach, the address that redirected - and until it was uploaded, a card with no picture
             # and a picture that would not decode looked the same from outside. One run was spent on exactly that.
             shots/design/downseed-shot.log
+            # The design round's five, one folder per skin: the queue frame, the home feed's cards, and the log lines
+            # that say what each row drew at.
+            shots/design/skin-*/*.png
+            shots/design/skin-*/*.txt
+            shots/design/skin-*/*.log
           if-no-files-found: error
 
       - name: The harness puts the runner back
