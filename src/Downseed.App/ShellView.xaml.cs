@@ -8848,6 +8848,15 @@ public sealed partial class ShellView : UserControl
         var preset = Skin.Preset;
         var name = preset >= 1 && preset <= 5 ? names[preset - 1] : "queue";
         SizeWindow();
+        // The window is not the page: a capture renders the tree, and the tree keeps the size it was given. ShotsAsync
+        // sets both for the same reason, and without this the frame came out 1366x768 on a 1366x900 request.
+        var parts = App.SizeOverride.Split('x');
+        if (parts.Length == 2 && double.TryParse(parts[0], out var wantW) && double.TryParse(parts[1], out var wantH))
+        {
+            Root.Width = wantW;
+            Root.Height = wantH;
+            Root.UpdateLayout();
+        }
         await Task.Delay(500);
         SeedStates();
         ShowPage("downloads");
@@ -8903,7 +8912,29 @@ public sealed partial class ShellView : UserControl
         var (_, view) = ScreenFor("films");
         var probe = new System.Text.StringBuilder();
         var cards = WalkTree(view).OfType<Button>().Where(b => WalkTree(b).OfType<Image>().Any()).Take(3).ToList();
-        if (cards.Count == 0) return "card probe: no card with a picture on this screen" + Environment.NewLine;
+        // A census first, because "the name is missing" and "the probe looked at the wrong element" are the same sentence
+        // in a log: how many buttons the screen has, how many of them hold a picture, and every piece of text on it with
+        // the place it sits. The card that names itself and the card that does not are one line apart in this list.
+        var allButtons = WalkTree(view).OfType<Button>().ToList();
+        probe.Append("card census: buttons=").Append(allButtons.Count)
+             .Append(" withPicture=").Append(allButtons.Count(b => WalkTree(b).OfType<Image>().Any()))
+             .Append(" pictures=").Append(WalkTree(view).OfType<Image>().Count())
+             .Append(" texts=").Append(WalkTree(view).OfType<TextBlock>().Count(t => t.Text.Length > 0))
+             .Append(Environment.NewLine);
+        foreach (var t in WalkTree(view).OfType<TextBlock>().Where(t => t.Text.Length > 0).Take(14))
+        {
+            var y = -1.0;
+            try { y = t.TransformToVisual(view).TransformPoint(new Windows.Foundation.Point(0, 0)).Y; }
+            catch (Exception ex) { Diag.Log("card census: no transform " + ex.GetType().Name); }
+            probe.Append("text: \"").Append(t.Text.Length > 34 ? t.Text.Substring(0, 34) : t.Text)
+                 .Append("\" size=").Append(t.FontSize.ToString("0", System.Globalization.CultureInfo.InvariantCulture))
+                 .Append(" y=").Append(y.ToString("0", System.Globalization.CultureInfo.InvariantCulture))
+                 .Append(" box=").Append(t.ActualWidth.ToString("0", System.Globalization.CultureInfo.InvariantCulture))
+                 .Append('x').Append(t.ActualHeight.ToString("0", System.Globalization.CultureInfo.InvariantCulture))
+                 .Append(" vis=").Append(t.Visibility)
+                 .Append(Environment.NewLine);
+        }
+        if (cards.Count == 0) return probe + "card probe: no card with a picture on this screen" + Environment.NewLine;
         foreach (var card in cards)
         {
             var image = WalkTree(card).OfType<Image>().FirstOrDefault();
