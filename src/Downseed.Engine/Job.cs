@@ -496,6 +496,16 @@ internal sealed class Job
     /// 1.4 MB (main, 2026-12-23, the kill-resume run).
     /// </summary>
     [JsonIgnore] public long LastSavedBytes { get; set; }
+
+    /// <summary>
+    /// True while this row is a press the app has not read yet. It exists so the press survives a close, and the app
+    /// reads it, gives it the link it found, and starts it - PromoteAsync does that and clears this. The engine must not
+    /// start it in the meantime: on 2026-12-25 the tick began such a row inside the same second, the page it names could
+    /// not be read, and the record went back saying the person had paused a row they never saw (main, item 14).
+    /// Not the job's Mode: every row is Mode.Pending until it is planned, so Mode cannot tell these two apart - and a
+    /// guard on it stopped the ordinary rows too (the link-renewal step on 4cbd6fa: state=Queued, fresh-requests=0).
+    /// </summary>
+    [JsonIgnore] public bool AwaitingAppRead { get; set; }
     [JsonIgnore] public DateTimeOffset LastSavedAt { get; set; }
 
     /// <summary>

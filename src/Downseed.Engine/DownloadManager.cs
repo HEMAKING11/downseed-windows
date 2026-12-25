@@ -766,6 +766,10 @@ public sealed class DownloadManager : IDownloadEngine
             // pressed, not for the one he did).
             job.State = DownloadState.Queued;
             job.UserPaused = false;
+            // A queued record with no link and no byte is a press nothing has read yet: it waits for the app, and the
+            // engine leaves it alone. A row that is merely behind others in the queue carries its link already, so it
+            // is started by the queue as before.
+            job.AwaitingAppRead = string.IsNullOrEmpty(job.Url) && job.BytesDone == 0;
             // No note: this row has not failed at anything, and a reason code with no sentence put a Latin word under an
             // Arabic line (main, 2026-12-23, P3). The status chip already says «ينتظر».
         }
@@ -1023,6 +1027,7 @@ public sealed class DownloadManager : IDownloadEngine
             if (!string.IsNullOrWhiteSpace(request.GroupKey))
                 folder = System.IO.Path.Combine(folder, FileNames.Sanitize(request.GroupKey, "Series"));
             var job = new Job(request, folder) { State = DownloadState.Queued, Mode = JobMode.Pending };
+            job.AwaitingAppRead = true;
             job.PartPath = "";
             _jobs.Add(job);
             SaveNow();
@@ -1049,6 +1054,7 @@ public sealed class DownloadManager : IDownloadEngine
             if (!string.IsNullOrWhiteSpace(request.Referer)) job.Referer = request.Referer;
             if (!string.IsNullOrWhiteSpace(request.PosterUrl)) job.PosterUrl = request.PosterUrl;
             if (request.ExpectedSize > 0) { job.ExpectedSize = request.ExpectedSize; job.SizeKnown = true; }
+            job.AwaitingAppRead = false;
             job.State = DownloadState.Queued;
             SaveNow();
         }
@@ -2011,6 +2017,12 @@ public sealed class DownloadManager : IDownloadEngine
                 Notify(job);
             }
             if (HoldForNotBefore(job, now)) continue;
+            // A row the app has not read yet is not the engine's to start. It exists so the press survives a close, and
+            // the app reads it, promotes it with the link it found, and starts it - PromoteAsync does that. Starting it
+            // here meant the tick began a row whose page nobody had read: on 2026-12-25 the pending-row step on the
+            // runner added a row, the tick picked it up inside the same second, the page could not be read, and the
+            // record went back saying the person had paused a row they never saw (main, item 14).
+            if (job.AwaitingAppRead) continue;
             if (_running.Count >= _filesAtOnce) break;
             _running[job.Id] = 1;
             job.Cts?.Dispose();
