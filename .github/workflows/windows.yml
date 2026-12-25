@@ -1381,6 +1381,13 @@ jobs:
           # mean something; the file's length is printed as what it is.
           $part = Get-ChildItem -Path $dir -Recurse -File | Where-Object { $_.Name -ne 'queue.json' } | Sort-Object Length -Descending | Select-Object -First 1
           if ($part) { Row 'file length after the kill (preallocated)' ("{0} bytes in {1}" -f $part.Length, $part.Name) }
+          # What the record on the disk holds at the moment of the kill, read from the file itself and not from the
+          # process that wrote it: the two disagreed on 2026-12-25 (a log whose last saves were 1 MB behind over a file
+          # that held 266 KB of 69 MB), and only a read-back can say which of the two is the file.
+          $killRow = $null
+          try { $killRow = (Get-Content $queue -Raw | ConvertFrom-Json).jobs[0] } catch { }
+          if ($killRow) { Row 'record on disk at the kill' ("bytes=" + $killRow.bytes + " chunks=" + @($killRow.chunks).Count) }
+          else { Row 'record on disk at the kill' 'unreadable' }
           foreach ($line in ($first -split "`n" | Where-Object { $_ -match 'diag: (hash|done)' } | Select-Object -Last 3)) { Row 'diag before the kill' $line.Trim() }
           # The record's own cost and how far behind the bytes it was: a save that takes a second and a tick that never
           # runs look the same in the queue file and need different fixes.
@@ -1415,6 +1422,13 @@ jobs:
           }
           if (-not $row) { Done 'the second process read no row back' }
           Row 'row after the restart' ("id=" + $row.id + " state=" + $row.state + " bytes=" + $row.bytes)
+          # The same read-back at the other end: what the file holds when a fresh process has only read it. If this
+          # number and the one at the kill differ, the writer is not the reader's problem - the restore is reading
+          # something else, or a second save has overwritten it between the two.
+          $restartRow = $null
+          try { $restartRow = (Get-Content $queue -Raw | ConvertFrom-Json).jobs[0] } catch { }
+          if ($restartRow) { Row 'record on disk at the restart' ("bytes=" + $restartRow.bytes + " chunks=" + @($restartRow.chunks).Count) }
+          else { Row 'record on disk at the restart' 'unreadable' }
 
           $second = & $exe resume --url $row.id --out $dir --queue $queue --timeout 900 --json 2>&1 | Out-String
           $code2 = $LASTEXITCODE
@@ -1454,7 +1468,10 @@ jobs:
           $curlNote = Join-Path $env:RUNNER_TEMP 'curl-check.txt'
           if (-not (Test-Path $curlCopy)) {
             $curlErr = Join-Path $env:RUNNER_TEMP 'curl.err'
-            & curl.exe -sS -L --max-time 1800 -A 'Mozilla/5.0' -e 'https://arabseed.com/' -o $curlCopy $direct 2>$curlErr
+            # -g: curl reads [..] in an address as a range glob and refuses the whole URL (exit 3, "bad range in
+            # position 108"), while the engine hands the same address to the socket unchanged. The address carries
+            # brackets; globbing is the client's own feature and nothing to do with the download.
+            & curl.exe -g -sS -L --max-time 1800 -A 'Mozilla/5.0' -e 'https://arabseed.com/' -o $curlCopy $direct 2>$curlErr
             $curlExit = $LASTEXITCODE
             # The exit code and the client's own words, as rows: on 2026-12-25 this line wrote nothing and said only
             # "the plain client wrote nothing", which is the shape of a check that skipped rather than a check that

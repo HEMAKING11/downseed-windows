@@ -550,8 +550,29 @@ public static class Program
         // The save's own cost, printed only under --trace: the kill-resume step reads these lines to tell a slow flush
         // from a starved tick, which is the difference between two different fixes (main, 2026-12-23).
         if (Get(options, "trace") == "true")
+        {
             manager.SaveProbe = (ms, behind) => Console.WriteLine("save: took=" + ms + "ms behind=" + behind);
             manager.TickProbe = (n, ex) => Console.WriteLine("tick: failed " + n + " time(s) " + ex.GetType().Name + ": " + ex.Message);
+            // The three numbers that must agree, and the fourth that settles it: what the file on the disk says after the
+            // save returned. A log that says "saved 40 MB" over a file that holds 266 KB is the bug this line exists for.
+            var queuePath = queueFile;
+            manager.SaveLine = (map, watermark, written, ms) =>
+            {
+                var fileBytes = -1L;
+                try
+                {
+                    if (File.Exists(queuePath))
+                    {
+                        var loaded = new QueueStore(queuePath).Load();
+                        var row = loaded.Records.FirstOrDefault();
+                        if (row is not null) fileBytes = row.Bytes;
+                    }
+                }
+                catch (Exception) { fileBytes = -2; }
+                Console.WriteLine("save-line: map=" + map + " watermark=" + watermark + " wrote=" + written
+                                  + " file=" + fileBytes + " ms=" + ms);
+            };
+        }
         var done = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
         long firstSeenBytes = -1;
         // The person's press, made by the process that owns the row. A press from a second manager on the same queue

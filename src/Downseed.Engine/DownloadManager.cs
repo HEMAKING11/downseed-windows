@@ -95,6 +95,14 @@ public sealed class DownloadManager : IDownloadEngine
     /// <summary>Where the save's own duration goes, when somebody is measuring it. The harness subscribes and prints.</summary>
     public Action<long, long>? SaveProbe { get; set; }
 
+    /// <summary>
+    /// One line per save: the furthest running row's map sum, the watermark it was compared against, and the byte count
+    /// the record was written with - three numbers that must agree, printed side by side because on 2026-12-25 they did
+    /// not: the log's last saves said the record was 1 MB behind while the file on the disk held 266 KB of a 69 MB
+    /// transfer. (map, watermark, written, milliseconds)
+    /// </summary>
+    public Action<long, long, long, long>? SaveLine { get; set; }
+
     /// <summary>A tick that threw, and how many have. The loop swallows them so it survives; this says it happened.</summary>
     public Action<int, Exception>? TickProbe { get; set; }
     private string? _stateFromNewerVersion;
@@ -2246,6 +2254,22 @@ public sealed class DownloadManager : IDownloadEngine
         }
         _lastSave = Now();
         SaveProbe?.Invoke(saveClock.ElapsedMilliseconds, behind);
+        if (SaveLine is not null)
+        {
+            var map = 0L;
+            var written = 0L;
+            var watermark = 0L;
+            foreach (var job in jobs)
+            {
+                if (job.State != DownloadState.Running) continue;
+                var m = job.ChunkBytes();
+                if (m <= map) continue;
+                map = m;
+                watermark = job.LastSavedBytes;
+                written = job.BytesDone;
+            }
+            SaveLine(map, watermark, written, saveClock.ElapsedMilliseconds);
+        }
     }
 
     private List<Job> SnapshotJobs()
