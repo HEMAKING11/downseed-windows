@@ -561,11 +561,17 @@ public static class Program
                 var fileBytes = -1L;
                 try
                 {
+                    // Read the file as text, not through the store: the store is the engine's own reader and a
+                    // measurement that asks the engine what the engine wrote is not a read-back. The harness has no
+                    // access to QueueStore anyway (it is internal), and this is the honest form of the same question.
                     if (File.Exists(queuePath))
                     {
-                        var loaded = new QueueStore(queuePath).Load();
-                        var row = loaded.Records.FirstOrDefault();
-                        if (row is not null) fileBytes = row.Bytes;
+                        using var doc = JsonDocument.Parse(File.ReadAllText(queuePath));
+                        if (doc.RootElement.TryGetProperty("jobs", out var jobsEl) && jobsEl.GetArrayLength() > 0)
+                        {
+                            var first = jobsEl[0];
+                            if (first.TryGetProperty("bytes", out var b) && b.TryGetInt64(out var value)) fileBytes = value;
+                        }
                     }
                 }
                 catch (Exception) { fileBytes = -2; }
