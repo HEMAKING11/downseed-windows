@@ -85,6 +85,9 @@ public sealed class DownloadManager : IDownloadEngine
     private Task? _loop;
     private DateTimeOffset _lastSave = DateTimeOffset.MinValue;
 
+    /// <summary>Set by the write path when a row is 4 MB past the record; waited on by the loop.</summary>
+    private readonly AutoResetEvent _checkpointWake = new(false);
+
     /// <summary>
     /// How often the queue is saved while rows run. A test that drives the engine on a warped clock sets this in
     /// engine seconds, because the save now flushes the part to the disk: at 0.5 s of a clock that runs six hundred
@@ -1924,7 +1927,10 @@ public sealed class DownloadManager : IDownloadEngine
                     failures++;
                     if (failures == 1 || failures % 200 == 0) TickProbe?.Invoke(failures, ex);
                 }
-                if (ct.WaitHandle.WaitOne(TickMilliseconds)) return;
+                // Either the tick's clock or a row crossing the checkpoint's byte bound, whichever comes first: the
+                // bound is what a kill costs, so it must not wait for the clock.
+                var woke = WaitHandle.WaitAny(new[] { ct.WaitHandle, _checkpointWake }, TickMilliseconds);
+                if (woke == 0) return;
             }
         })
         {
@@ -2082,6 +2088,21 @@ public sealed class DownloadManager : IDownloadEngine
     /// is the only thing a restart can read, and the bytes the disk holds are not a map. Four megabytes is the most a
     /// sudden kill can now cost (main, 2026-12-23).
     /// </summary>
+    /// <summary>The rule's own step: the most a sudden kill may cost, in bytes rather than in ticks.</summary>
+    internal const long CheckpointStep = 4L * 1024 * 1024;
+
+    /// <summary>
+    /// Counted where the bytes are written, and the loop is woken the moment the rule's step is crossed. Nothing here
+    /// takes a lock or touches the disk: the save itself still happens on the loop's own thread, which is what keeps a
+    /// kill-time record equal to what the process wrote (proved 2026-12-25) and what keeps the write path at one add.
+    /// </summary>
+    private void NoteBytesWritten(Job job, int n)
+    {
+        if (n <= 0) return;
+        var unsaved = Interlocked.Add(ref job.UnsavedBytes, n);
+        if (unsaved >= CheckpointStep) _checkpointWake.Set();
+    }
+
     internal bool AnyRowFourMegabytesAhead() => AnyRowFourMegabytesAhead(_jobs);
 
     /// <summary>The same rule, over any list of rows, so a test can put a map in front of it without a server.</summary>
@@ -2250,7 +2271,11 @@ public sealed class DownloadManager : IDownloadEngine
             // BytesDone ahead, `ChunkBytes - LastSavedBytes` is negative until the map overtakes it, the 4 MB rule never
             // fires, and the row after a kill carries whatever the last cadence save happened to catch (2026-12-25:
             // 134,038 bytes recorded out of 45,449,045 received).
-            foreach (var job in jobs) job.LastSavedBytes = job.ChunkBytes();
+            foreach (var job in jobs)
+            {
+                job.LastSavedBytes = job.ChunkBytes();
+                Interlocked.Exchange(ref job.UnsavedBytes, 0);
+            }
         }
         _lastSave = Now();
         SaveProbe?.Invoke(saveClock.ElapsedMilliseconds, behind);
@@ -3107,6 +3132,7 @@ public sealed class DownloadManager : IDownloadEngine
                     }
                     c.Pos += n;
                     written += n;
+                    NoteBytesWritten(job, n);
                     job.LastByteAt = Now();
                     job.WaitingFirstByte = false;
                     if (!job.FirstBytesSaved) job.FirstBytesPending = true;
@@ -3336,6 +3362,7 @@ public sealed class DownloadManager : IDownloadEngine
                 }
                 Interlocked.Add(ref job.HashTicks, System.Diagnostics.Stopwatch.GetTimestamp() - hashAt);
                 chunk.Pos += usable;
+                NoteBytesWritten(job, usable);
                 MarkHealed(job);
                 job.LastByteAt = Now();
                 job.WaitingFirstByte = false;

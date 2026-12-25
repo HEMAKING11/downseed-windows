@@ -498,6 +498,15 @@ internal sealed class Job
     [JsonIgnore] public long LastSavedBytes { get; set; }
 
     /// <summary>
+    /// Bytes written since the last record, counted where they are written. The 4 MB rule was evaluated on the tick, so
+    /// its real window was however long a tick took: measured 2026-12-25 at ~60 MB/s, the record stood 49 MB behind a
+    /// kill while the rule had been "firing" every tick. This counter is one addition per write block and nothing else;
+    /// when it crosses the rule's step the write path wakes the loop, which saves - the bound is then in bytes at any
+    /// speed, and the cost is one Interlocked.Add on a path that already hashes every block.
+    /// </summary>
+    [JsonIgnore] public long UnsavedBytes;
+
+    /// <summary>
     /// True while this row is a press the app has not read yet. It exists so the press survives a close, and the app
     /// reads it, gives it the link it found, and starts it - PromoteAsync does that and clears this. The engine must not
     /// start it in the meantime: on 2026-12-25 the tick began such a row inside the same second, the page it names could
