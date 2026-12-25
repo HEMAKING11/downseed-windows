@@ -4444,6 +4444,13 @@ public sealed class DownloadManager : IDownloadEngine
                     job.LastGoneStatus = gone404.Status;
                 }
                 job.Url = "";
+                // The one line that would close the last open claim (main, 2026-12-25): a refusal in the middle of a
+                // real transfer, and what followed it. The harness can expire a signature on demand and the real site
+                // cannot, so the evidence for the real path can only be natural - a 403 that arrives while bytes are
+                // moving, the resolver's answer, and the byte the next request starts at. Without this line that event
+                // happens, the row recovers, and nobody can tell it from a row that never failed.
+                Diag(job, "refused-mid", "status=" + e.Why + " have=" + job.BytesDone
+                     + " refresh=" + job.Refreshes + " link=" + (e.Code is "no_file" ? "no_file" : refusedCode));
                 Notify(job);
                 SaveNow();
                 return;
