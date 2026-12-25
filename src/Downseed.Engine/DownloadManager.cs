@@ -94,6 +94,9 @@ public sealed class DownloadManager : IDownloadEngine
     internal double SaveIntervalSeconds { get; set; } = SaveInterval;
     /// <summary>Where the save's own duration goes, when somebody is measuring it. The harness subscribes and prints.</summary>
     public Action<long, long>? SaveProbe { get; set; }
+
+    /// <summary>A tick that threw, and how many have. The loop swallows them so it survives; this says it happened.</summary>
+    public Action<int, Exception>? TickProbe { get; set; }
     private string? _stateFromNewerVersion;
 
     public DownloadManager(EngineSettings? settings = null, string? queueFile = null, HostProfiles? hosts = null)
@@ -1890,15 +1893,22 @@ public sealed class DownloadManager : IDownloadEngine
         // A dedicated thread cannot be starved by the connections it is watching.
         var thread = new Thread(() =>
         {
+            var failures = 0;
             while (!ct.IsCancellationRequested)
             {
                 try
                 {
                     Tick();
                 }
-                catch (Exception)
+                catch (Exception ex)
                 {
-                    // A tick must never kill the loop: the next one gets a chance.
+                    // A tick must never kill the loop: the next one gets a chance. It must not fail in silence either.
+                    // The 2026-12-25 kill-resume run on the real site recorded 134 KB of a 45 MB transfer, and every
+                    // candidate for that had already been ruled out - the thread is dedicated, the probe says each save
+                    // takes 1-26 ms - which leaves the tick itself: an exception here is caught and dropped, so a loop
+                    // that threw on every tick during a transfer would look exactly like a loop with nothing to do.
+                    failures++;
+                    if (failures == 1 || failures % 200 == 0) TickProbe?.Invoke(failures, ex);
                 }
                 if (ct.WaitHandle.WaitOne(TickMilliseconds)) return;
             }
@@ -2052,10 +2062,13 @@ public sealed class DownloadManager : IDownloadEngine
     /// is the only thing a restart can read, and the bytes the disk holds are not a map. Four megabytes is the most a
     /// sudden kill can now cost (main, 2026-12-23).
     /// </summary>
-    private bool AnyRowFourMegabytesAhead()
+    internal bool AnyRowFourMegabytesAhead() => AnyRowFourMegabytesAhead(_jobs);
+
+    /// <summary>The same rule, over any list of rows, so a test can put a map in front of it without a server.</summary>
+    internal static bool AnyRowFourMegabytesAhead(IEnumerable<Job> rows)
     {
         const long Step = 4L * 1024 * 1024;
-        foreach (var job in _jobs)
+        foreach (var job in rows)
         {
             if (job.State != DownloadState.Running) continue;
             // The map's own sum, not BytesDone: the connections advance their chunk's position, and BytesDone is only
@@ -2208,10 +2221,16 @@ public sealed class DownloadManager : IDownloadEngine
         // watermark moves, or the answer is always zero.
         var behind = 0L;
         foreach (var job in jobs)
-            if (job.State == DownloadState.Running) behind = Math.Max(behind, job.BytesDone - job.LastSavedBytes);
+            if (job.State == DownloadState.Running) behind = Math.Max(behind, job.ChunkBytes() - job.LastSavedBytes);
         if (QueueError is null)
         {
-            foreach (var job in jobs) job.LastSavedBytes = job.BytesDone;
+            // The watermark is the map's own sum, which is the number this save just wrote into the record - not
+            // BytesDone, which is recomputed on a different schedule and can stand ahead of the map. The rule compares
+            // ChunkBytes with this, so a watermark taken from a different number makes the comparison meaningless: with
+            // BytesDone ahead, `ChunkBytes - LastSavedBytes` is negative until the map overtakes it, the 4 MB rule never
+            // fires, and the row after a kill carries whatever the last cadence save happened to catch (2026-12-25:
+            // 134,038 bytes recorded out of 45,449,045 received).
+            foreach (var job in jobs) job.LastSavedBytes = job.ChunkBytes();
         }
         _lastSave = Now();
         SaveProbe?.Invoke(saveClock.ElapsedMilliseconds, behind);

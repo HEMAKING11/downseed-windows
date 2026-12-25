@@ -323,7 +323,7 @@ jobs:
         run: |
           # Detailed output so a failing test carries its own diagnostics into this log: the park line the engine
           # lane needs ("host asked for Ns; parked until then") only exists inside a test's captured output.
-          dotnet test tests/Downseed.Engine.Tests/Downseed.Engine.Tests.csproj --nologo --logger "console;verbosity=detailed" --filter "Category!=Soak&Category!=Timing&(FullyQualifiedName~ArabicCatalogueTests.|FullyQualifiedName~ArabicTests.|FullyQualifiedName~AutoQualityTests.|FullyQualifiedName~BurstAndReopenTests.|FullyQualifiedName~BusyBreakerTests.|FullyQualifiedName~CancelAtFivePercentTests.|FullyQualifiedName~CancelKeepsTheMapTests.|FullyQualifiedName~CeilingTests.|FullyQualifiedName~ClaimAfterPauseTests.|FullyQualifiedName~ChunkAndPolicyTests.|FullyQualifiedName~CloseAndReopenTests.|FullyQualifiedName~CommitTests.|FullyQualifiedName~CompletedHonestyTests.|FullyQualifiedName~ConnectionCountTests.|FullyQualifiedName~ConnectionsOverrideTests.|FullyQualifiedName~CutAndContinueTests.|FullyQualifiedName~DeadEndTests.|FullyQualifiedName~DiagnosticsTests.|FullyQualifiedName~DiskSafetyTests.|FullyQualifiedName~DropLadderTests.|FullyQualifiedName~DurableRecordTests.|FullyQualifiedName~EngineBehaviourTests.|FullyQualifiedName~FailureMatrixTests.|FullyQualifiedName~FakeFileServer.|FullyQualifiedName~FileNameTests.|FullyQualifiedName~FilmIdentityTests.|FullyQualifiedName~FinishedRowTests.|FullyQualifiedName~FirstBytesTests.|FullyQualifiedName~GluedTextTests.|FullyQualifiedName~HostProfileTests.|FullyQualifiedName~IntegrityTests.|FullyQualifiedName~IntegrityVerdictTests.|FullyQualifiedName~KillAndResumeTests.|FullyQualifiedName~KillPointsTests.|FullyQualifiedName~LadderTests.|FullyQualifiedName~LargeFileTests.|FullyQualifiedName~LastModifiedResumeTests.|FullyQualifiedName~LinkAnswersTests.|FullyQualifiedName~LinkRefreshCountTests.|FullyQualifiedName~LinkRenewalTests.|FullyQualifiedName~LongRunTests.)"
+          dotnet test tests/Downseed.Engine.Tests/Downseed.Engine.Tests.csproj --nologo --logger "console;verbosity=detailed" --filter "Category!=Soak&Category!=Timing&(FullyQualifiedName~ArabicCatalogueTests.|FullyQualifiedName~ArabicTests.|FullyQualifiedName~AutoQualityTests.|FullyQualifiedName~BurstAndReopenTests.|FullyQualifiedName~BusyBreakerTests.|FullyQualifiedName~CancelAtFivePercentTests.|FullyQualifiedName~CancelKeepsTheMapTests.|FullyQualifiedName~CeilingTests.|FullyQualifiedName~CheckpointWatermarkTests.|FullyQualifiedName~ClaimAfterPauseTests.|FullyQualifiedName~ChunkAndPolicyTests.|FullyQualifiedName~CloseAndReopenTests.|FullyQualifiedName~CommitTests.|FullyQualifiedName~CompletedHonestyTests.|FullyQualifiedName~ConnectionCountTests.|FullyQualifiedName~ConnectionsOverrideTests.|FullyQualifiedName~CutAndContinueTests.|FullyQualifiedName~DeadEndTests.|FullyQualifiedName~DiagnosticsTests.|FullyQualifiedName~DiskSafetyTests.|FullyQualifiedName~DropLadderTests.|FullyQualifiedName~DurableRecordTests.|FullyQualifiedName~EngineBehaviourTests.|FullyQualifiedName~FailureMatrixTests.|FullyQualifiedName~FakeFileServer.|FullyQualifiedName~FileNameTests.|FullyQualifiedName~FilmIdentityTests.|FullyQualifiedName~FinishedRowTests.|FullyQualifiedName~FirstBytesTests.|FullyQualifiedName~GluedTextTests.|FullyQualifiedName~HostProfileTests.|FullyQualifiedName~IntegrityTests.|FullyQualifiedName~IntegrityVerdictTests.|FullyQualifiedName~KillAndResumeTests.|FullyQualifiedName~KillPointsTests.|FullyQualifiedName~LadderTests.|FullyQualifiedName~LargeFileTests.|FullyQualifiedName~LastModifiedResumeTests.|FullyQualifiedName~LinkAnswersTests.|FullyQualifiedName~LinkRefreshCountTests.|FullyQualifiedName~LinkRenewalTests.|FullyQualifiedName~LongRunTests.)"
           if ($LASTEXITCODE -ne 0) { throw "the engine suite failed (exit $LASTEXITCODE)" }
           # The count is named, not implied: the suite holds 292 tests, this gate runs the stable ones, and the
           # quarantined ones run in engine-timing and are named there. A green here is not 292/292 and must not read
@@ -1451,8 +1451,19 @@ jobs:
           # The plain client's copy is made here when the download step did not leave one: the comparison is the whole
           # point of this step, and it must not depend on an earlier step having reached a branch.
           $curlCopy = Join-Path $env:RUNNER_TEMP 'curl-copy.bin'
+          $curlNote = Join-Path $env:RUNNER_TEMP 'curl-check.txt'
           if (-not (Test-Path $curlCopy)) {
-            & curl.exe -sS -L --max-time 1800 -A 'Mozilla/5.0' -e 'https://arabseed.com/' -o $curlCopy $direct
+            $curlErr = Join-Path $env:RUNNER_TEMP 'curl.err'
+            & curl.exe -sS -L --max-time 1800 -A 'Mozilla/5.0' -e 'https://arabseed.com/' -o $curlCopy $direct 2>$curlErr
+            $curlExit = $LASTEXITCODE
+            # The exit code and the client's own words, as rows: on 2026-12-25 this line wrote nothing and said only
+            # "the plain client wrote nothing", which is the shape of a check that skipped rather than a check that
+            # failed. The independent copy is the whole point of this comparison, so its failure is a number too.
+            Row 'curl exit' $curlExit
+            if (Test-Path $curlErr) {
+              $errText = (Get-Content $curlErr -Raw).Trim()
+              if ($errText.Length -gt 0) { Row 'curl says' ($errText.Length -gt 160 ? $errText.Substring(0, 160) : $errText) }
+            }
           }
           if (Test-Path $curlCopy) {
             $curlHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $curlCopy).Hash
@@ -1461,7 +1472,11 @@ jobs:
             $agree = 'no'
             if ($curlHash -eq $resumedHash) { $agree = 'yes' }
             Row 'hash agrees with the plain client' $agree
-          } else { Row 'hash agrees with the plain client' 'the plain client wrote nothing' }
+            Set-Content -Path $curlNote -Value ("copied bytes=" + (Get-Item $curlCopy).Length + " sha256=" + $curlHash + " agrees=" + $agree) -Encoding ascii
+          } else {
+            Row 'hash agrees with the plain client' 'the plain client wrote nothing'
+            Set-Content -Path $curlNote -Value ("no copy: exit " + $(if ($null -ne $curlExit) { $curlExit } else { 'not run' })) -Encoding ascii
+          }
           # The same kill again, at rates the runner can be killed inside: on the real site 53 MB arrive in a fraction of
           # a second, so "how much of the file did the record hold" says nothing about how much time was lost. A local
           # range server paced to a known speed makes the number mean something, and two speeds tell main whether the
@@ -1513,6 +1528,19 @@ jobs:
           KillResume 'slow' 12000000 200000000 40000000
           KillResume 'slower' 2000000 20000000 8000000
           Done 'finished'
+
+      - name: The independent copy was made, and it is the same file
+        # Main's order, 2026-12-25: the comparison must not be able to skip in silence. The step above never fails the
+        # job (the site changes under it), so the check that it actually ran lives here, on its own, and this one does
+        # fail: a green run that never compared anything is worse than a red run that says it could not.
+        shell: pwsh
+        run: |
+          $note = Join-Path $env:RUNNER_TEMP 'curl-check.txt'
+          if (-not (Test-Path $note)) { throw 'the independent copy was never attempted: no note from the kill-resume step' }
+          $line = (Get-Content $note -Raw).Trim()
+          Write-Host ("independent copy: " + $line)
+          if ($line -like 'no copy*') { throw ("the plain client made no copy - " + $line) }
+          if ($line -notlike '*agrees=yes*') { throw ("the plain client's copy is not the same file - " + $line) }
 
   ui-walk-screens:
     needs: app-build

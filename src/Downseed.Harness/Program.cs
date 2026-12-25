@@ -551,6 +551,7 @@ public static class Program
         // from a starved tick, which is the difference between two different fixes (main, 2026-12-23).
         if (Get(options, "trace") == "true")
             manager.SaveProbe = (ms, behind) => Console.WriteLine("save: took=" + ms + "ms behind=" + behind);
+            manager.TickProbe = (n, ex) => Console.WriteLine("tick: failed " + n + " time(s) " + ex.GetType().Name + ": " + ex.Message);
         var done = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
         long firstSeenBytes = -1;
         // The person's press, made by the process that owns the row. A press from a second manager on the same queue
