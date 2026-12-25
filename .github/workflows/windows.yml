@@ -1460,6 +1460,13 @@ jobs:
             # "the plain client wrote nothing", which is the shape of a check that skipped rather than a check that
             # failed. The independent copy is the whole point of this comparison, so its failure is a number too.
             Row 'curl exit' $curlExit
+            # What curl was handed, in the shape that explains exit 3 (malformed URL): the scheme, the length, and the
+            # first 60 characters with the query stripped. The engine fetches this same string, so if curl calls it
+            # malformed then the address carries something a second client will not take - and that is the answer to
+            # why the independent copy was never made, not a reason to stop asking.
+            $shape = ($direct -split '\?')[0]
+            if ($shape.Length -gt 60) { $shape = $shape.Substring(0, 60) + '...' }
+            Row 'curl url' ("len=" + $direct.Length + " scheme=" + ($(if ($direct -match '^([a-z]+)://') { $matches[1] } else { 'none' })) + " start=" + $shape)
             if (Test-Path $curlErr) {
               $errText = (Get-Content $curlErr -Raw).Trim()
               if ($errText.Length -gt 0) { Row 'curl says' ($errText.Length -gt 160 ? $errText.Substring(0, 160) : $errText) }
