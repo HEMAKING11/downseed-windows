@@ -61,12 +61,39 @@ public class PendingRowTests
             // rules out is the two notes the restore itself writes: «user_pause» (waiting for a press that was already
             // made) and «interrupted» (the machine stopped it). Run 51359303335 caught the old assertion as a race:
             // the row was read after the queue had already moved it on, and a correct engine looked wrong.
-            Assert.True(back.State is DownloadState.Queued or DownloadState.Retrying or DownloadState.Running
-                or DownloadState.Failed or DownloadState.Paused, "the row came back as " + back.State);
+            // Queued, and nothing else. This assertion used to accept five states because the queue started the row
+            // on its own and then settled it wherever the unreachable page left it - which is the defect, not a race:
+            // a row the app has not read must not be started by the engine, so it is still Queued when it comes back
+            // (runner 2026-12-25: the row came back Paused and the step failed on it).
+            Assert.Equal(DownloadState.Queued, back.State);
+            Assert.False(back.UserPaused, "a row the person pressed came back as paused");
             Assert.NotEqual("user_pause", back.ReasonCode);
             Assert.NotEqual("interrupted", back.ReasonCode);
             await second.ShutdownAsync();
         }
+    }
+
+    [Fact]
+    public async Task The_engine_does_not_start_a_row_the_app_has_not_read()
+    {
+        var folder = NewFolder();
+        var queue = Path.Combine(folder, "queue.json");
+        await using var manager = new DownloadManager(new EngineSettings { Folder = folder, QueueFile = queue }, queue);
+        await manager.StartAsync();
+        var row = await manager.AddPendingAsync(new DownloadRequest
+        {
+            PageUrl = "https://example.test/فيلم/تجريبي/",
+            Title = "فيلم تجريبي 2026 مترجم",
+            Quality = "1080p",
+            Folder = folder,
+        });
+        // Four ticks, the same window in which the runner's row was picked up and settled as paused.
+        await Task.Delay(1200);
+        var still = manager.Rows.FirstOrDefault(r => r.Id == row.Id);
+        Assert.NotNull(still);
+        Assert.Equal(DownloadState.Queued, still!.State);
+        Assert.False(still.UserPaused);
+        await manager.ShutdownAsync();
     }
 
     [Fact]
