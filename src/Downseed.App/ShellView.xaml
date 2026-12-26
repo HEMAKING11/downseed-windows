@@ -783,8 +783,18 @@
             <RowDefinition Height="*" />
           </Grid.RowDefinitions>
 
-          <TextBlock x:Name="FilesTitle" FontSize="{StaticResource Downseed.Size.Title}"
-        LineHeight="{StaticResource Downseed.Size.Title.Line}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" Margin="0,0,0,12" />
+          <!-- The line is pieces, not one sentence: a size joined into an Arabic paragraph comes out «GB 1.2», and a
+               bidi isolate does nothing in this renderer (2d08180 measured it). The words keep their own element and the
+               value keeps its own, pinned left to right, so the paragraph cannot reorder the number and its unit. -->
+          <StackPanel x:Name="FilesTitleBar" Orientation="Horizontal" Spacing="8" Margin="0,0,0,12">
+            <TextBlock x:Name="FilesTitle" FontSize="{StaticResource Downseed.Size.Title}" VerticalAlignment="Center"
+                       LineHeight="{StaticResource Downseed.Size.Title.Line}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
+            <TextBlock x:Name="FilesTitleDot" Text="·" FontSize="{StaticResource Downseed.Size.Title}" VerticalAlignment="Center"
+                       LineHeight="{StaticResource Downseed.Size.Title.Line}" Foreground="{StaticResource TextSecondary}" Visibility="Collapsed" />
+            <TextBlock x:Name="FilesTitleSize" FontSize="{StaticResource Downseed.Size.Title}" VerticalAlignment="Center"
+                       LineHeight="{StaticResource Downseed.Size.Title.Line}" FlowDirection="LeftToRight" FontWeight="SemiBold"
+                       Foreground="{StaticResource TextPrimary}" Visibility="Collapsed" />
+          </StackPanel>
 
           <Grid Grid.Row="1">
             <!-- The same anatomy as the downloads empty state, because it is the same situation: a screen with

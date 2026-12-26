@@ -198,9 +198,22 @@ public sealed partial class Text
     /// so the one line at the top says how much is here: how many files, and how much disk they take. A count with no
     /// size would be a number without a cost, and the size is what a person with a full drive is asking about.
     /// </summary>
+    /// <summary>
+    /// The library's line as words only. The size is drawn as its own element pinned left to right: joined into this
+    /// Arabic sentence it came out «GB 1.2» on the frame of 2026-12-26, and a bidi isolate does nothing in this renderer
+    /// (2d08180 measured that: a build carrying LRI/PDI drew the same pixels). The sentence is still built here for the
+    /// screen reader, which hears one line and cannot see the two elements.
+    /// </summary>
     public string LibraryTitle(int count, long bytes, bool anyMissing = false)
     {
+        var files = LibraryCount(count, anyMissing);
         var size = bytes > 0 ? Fmt.Size(bytes, Language) : "";
+        return size.Length > 0 ? files + " · " + size : files;
+    }
+
+    /// <summary>The library's count, without the size: the words the header draws to the right of its own size element.</summary>
+    public string LibraryCount(int count, bool anyMissing = false)
+    {
         // The count is the files that are on the disk. When a row in the list says its file is gone, the line has to say
         // that the number is the ones that are still there, or two rows sit under «ملف واحد» and neither is wrong on its
         // own (frame sw-17-missing, 2026-12-22; main's wording, 2026-12-22).
@@ -237,7 +250,7 @@ public sealed partial class Text
                 _ => count.ToString(CultureInfo.InvariantCulture) + " files",
             },
         };
-        return size.Length > 0 ? files + " · " + size : files;
+        return files;
     }
 
     /// <summary>

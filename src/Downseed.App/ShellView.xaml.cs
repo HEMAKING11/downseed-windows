@@ -3108,7 +3108,14 @@ public sealed partial class ShellView : UserControl
         // in the total, so the screen said «ملفين · 1.7 GB» over a row saying its file is gone - one number true and the
         // other false, in the same box (frame sw-17-missing, 2026-12-22).
         var present = Completed.Where(r => !r.Missing).ToList();
-        FilesTitle.Text = _text.LibraryTitle(present.Count, present.Sum(r => r.Size), Completed.Any(r => r.Missing));
+        // The count is drawn as words and the size as its own element pinned left to right: as one Arabic sentence the
+        // size came out «GB 1.2» (frame 24-missing-file, 2026-12-26). The screen reader still hears one line.
+        var presentBytes = present.Sum(r => r.Size);
+        FilesTitle.Text = _text.LibraryCount(present.Count, Completed.Any(r => r.Missing));
+        FilesTitleSize.Text = presentBytes > 0 ? Fmt.Size(presentBytes, _text.Language) : "";
+        FilesTitleDot.Visibility = presentBytes > 0 ? Visibility.Visible : Visibility.Collapsed;
+        FilesTitleSize.Visibility = presentBytes > 0 ? Visibility.Visible : Visibility.Collapsed;
+        AutomationProperties.SetName(FilesTitleBar, _text.LibraryTitle(present.Count, presentBytes, Completed.Any(r => r.Missing)));
         // A page that asked for the keyboard while it had no rows asked a page with nothing focusable in it: the first
         // visit to the library in run 51083517229 answered "now=البحث", and the second visit - rows by then - answered
         // "now=افتح الملف". So when the rows arrive and the library is the page showing, the page asks again. Only on the
@@ -4817,7 +4824,7 @@ public sealed partial class ShellView : UserControl
                 }
                 if (child is RichTextBlock rtb)
                     foreach (var block in rtb.Blocks)
-                        if (block is Paragraph paragraph)
+                        if (block is Microsoft.UI.Xaml.Documents.Paragraph paragraph)
                             foreach (var inline in paragraph.Inlines) InlineWords(inline, parts);
                 Walk(child);
             }
@@ -8976,7 +8983,12 @@ public sealed partial class ShellView : UserControl
             Size = 320_000_000,
             CompletedAt = now.AddDays(-1),
         }, _text));
-        FilesTitle.Text = _text.LibraryTitle(Completed.Count, Completed.Sum(r => r.Size));
+        var seededBytes = Completed.Sum(r => r.Size);
+        FilesTitle.Text = _text.LibraryCount(Completed.Count);
+        FilesTitleSize.Text = seededBytes > 0 ? Fmt.Size(seededBytes, _text.Language) : "";
+        FilesTitleDot.Visibility = seededBytes > 0 ? Visibility.Visible : Visibility.Collapsed;
+        FilesTitleSize.Visibility = seededBytes > 0 ? Visibility.Visible : Visibility.Collapsed;
+        AutomationProperties.SetName(FilesTitleBar, _text.LibraryTitle(Completed.Count, seededBytes));
         PaintFilesEmpty();
         FilesEmpty.Visibility = Visibility.Collapsed;
         FilesList.Visibility = Visibility.Visible;
@@ -9933,12 +9945,36 @@ public sealed partial class ShellView : UserControl
             var said = "files missing: rows=" + Completed.Count
                        + " present=" + Completed.Count(r => !r.Missing)
                        + " missing=" + Completed.Count(r => r.Missing)
-                       + " header='" + FilesTitle.Text + "'"
+                       + " header='" + FilesTitle.Text + "' size='" + FilesTitleSize.Text + "'"
                        + " sentence='" + (missingRow?.MissingText ?? "-") + "'"
                        + " drawn=[" + drawn + "]";
             Diag.Log(said);
             File.AppendAllText(Path.Combine(dir, "shots-notes.txt"), said + Environment.NewLine);
             await CaptureAsync(Path.Combine(dir, "24-missing-file.png"));
+            // The bidi regression, asserted rather than eyeballed: a number and its Latin unit must read number-then-unit
+            // wherever they meet an Arabic sentence. This is the class of bug that put «GB 1.2» in this header twice, and
+            // a crop is not a test - the next one fails a run instead of waiting to be noticed (main, 2026-12-26).
+            var checks = new List<(string Field, string Drawn)>
+            {
+                ("librarySize", FilesTitleSize.Text),
+                ("libraryHeader", FilesTitle.Text + " " + FilesTitleSize.Text),
+                ("rowSize", Completed.FirstOrDefault(r => !r.Missing)?.SizeText ?? ""),
+                ("rowDate", Completed.FirstOrDefault(r => !r.Missing)?.WhenText ?? ""),
+                ("quality", Completed.FirstOrDefault(r => !r.Missing)?.Detail ?? ""),
+            };
+            var wrong = new List<string>();
+            foreach (var (field, value) in checks)
+            {
+                // The failure this catches is one shape: a Latin unit in front of its number - «GB 1.2», «%62». A field
+                // with no unit in it at all (a quality like 1080p, a date) is not this bug and is not flagged.
+                var reversed = System.Text.RegularExpressions.Regex.IsMatch(value, @"(GB|MB|KB|MB/s|%)\s?\d");
+                if (reversed) wrong.Add(field + "='" + value + "'");
+            }
+            var bidi = "bidi: checked=" + checks.Count + " wrong=" + wrong.Count
+                       + (wrong.Count > 0 ? " -> " + string.Join(" | ", wrong) : " -> none");
+            Diag.Log(bidi);
+            File.AppendAllText(Path.Combine(dir, "shots-notes.txt"), bidi + Environment.NewLine);
+            if (wrong.Count > 0) Diag.Log("bidi: FAILED - a number and its unit read out of order in " + string.Join(", ", wrong));
             _walkCompleted = null;
             try { System.IO.File.Delete(here); } catch (Exception) { /* the still is already taken */ }
         }
