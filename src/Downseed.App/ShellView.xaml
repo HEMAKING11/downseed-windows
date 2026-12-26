@@ -119,7 +119,7 @@
                            ratio on a ColumnDefinition was a measure pass for the whole bar on every progress update; a
                            transform is composited and costs the layout nothing. -->
                       <Border Style="{StaticResource ProgressFill}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
-                              RenderTransformOrigin="0,0.5" Loaded="ProgressFill_Loaded"
+                              Tag="pulse" RenderTransformOrigin="0,0.5" Loaded="ProgressFill_Loaded"
                               SizeChanged="ProgressFill_SizeChanged"
                               Visibility="{x:Bind BarStopped, Mode=OneWay, Converter={StaticResource BoolToVisCollapsed}}">
                         <Border.RenderTransform>
