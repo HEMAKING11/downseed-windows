@@ -90,6 +90,13 @@ public partial class App : Application
     /// <summary>True when the Jump List's «إيقاف الكل» was pressed.</summary>
     public static bool StopAllTask { get; private set; }
 
+    /// <summary>
+    /// The folder a restart proof writes to: a launch with this flag reads the queue file the previous process left and
+    /// exits without opening a window. A manager closed inside one process is not the app closing; this is (main,
+    /// 2026-12-26).
+    /// </summary>
+    public static string QueueDumpDir { get; private set; } = "";
+
     /// <summary>The folder the Explorer menu was pressed on, or null when the app was opened by itself.</summary>
     public static string? FolderArg { get; private set; }
     public static bool FastFlow { get; private set; }
@@ -209,6 +216,7 @@ public partial class App : Application
             // running. Both are the app's own sentences, and neither does anything a person could not do by hand.
             if (commandLine[i] == "--open-folder") OpenFolderTask = true;
             if (commandLine[i] == "--stop-all") StopAllTask = true;
+            if (commandLine[i] == "--queue-dump" && i + 1 < commandLine.Length) QueueDumpDir = commandLine[i + 1];
             if (commandLine[i] == "--film" && i + 1 < commandLine.Length) FilmDir = commandLine[i + 1];
             if (commandLine[i] == "--scroll-perf" && i + 1 < commandLine.Length)
             {

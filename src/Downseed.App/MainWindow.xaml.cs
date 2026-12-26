@@ -219,6 +219,55 @@ public sealed partial class MainWindow : Window
             {
                 Diag.Log("notify: invoked handler failed " + ex.GetType().Name);
             }
+            if (App.QueueDumpDir.Length > 0)
+            {
+                // The second half of the restart proof: a fresh process reads the queue file the previous one left and
+                // says what came back. The first process pressed a card, parked it and exited; if the parked row is in
+                // this file, it survived the app closing - which is the claim, and a manager closed inside one process
+                // is not the app closing (main, 2026-12-26).
+                try
+                {
+                    var queueFile = Downseed.Engine.DownloadManager.DefaultQueueFile();
+                    var lines = new List<string>();
+                    var parked = false;
+                    if (File.Exists(queueFile))
+                    {
+                        using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(queueFile));
+                        foreach (var property in doc.RootElement.EnumerateObject())
+                        {
+                            if (!property.Name.Equals("jobs", StringComparison.OrdinalIgnoreCase)) continue;
+                            if (property.Value.ValueKind != System.Text.Json.JsonValueKind.Array) continue;
+                            foreach (var job in property.Value.EnumerateArray())
+                            {
+                                string Field(string name)
+                                {
+                                    foreach (var p2 in job.EnumerateObject())
+                                        if (p2.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) return p2.Value.ToString();
+                                    return "";
+                                }
+                                var title = Field("title");
+                                var status = Field("status");
+                                var mode = Field("mode");
+                                lines.Add(title + " | " + status + " | " + mode);
+                                if (status.Equals("queued", StringComparison.OrdinalIgnoreCase)) parked = true;
+                            }
+                        }
+                    }
+                    System.IO.Directory.CreateDirectory(App.QueueDumpDir);
+                    var outPath = System.IO.Path.Combine(App.QueueDumpDir, "queue-dump.txt");
+                    File.WriteAllLines(outPath, lines.Count > 0 ? lines : new List<string> { "the queue file held no rows" });
+                    var said = "restart: rows=" + lines.Count + " parkedRow=" + (parked ? "yes" : "no");
+                    Diag.Log(said);
+                    File.AppendAllText(outPath, said + Environment.NewLine);
+                    Console.WriteLine(said);
+                    Environment.Exit(parked ? 0 : 1);
+                }
+                catch (Exception ex)
+                {
+                    Diag.Log("restart: the queue file could not be read " + ex.GetType().Name);
+                    Environment.Exit(2);
+                }
+            }
             if (App.TrayProbe)
             {
                 Diag.Log("tray probe: added=True hooked=True");

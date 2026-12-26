@@ -792,6 +792,24 @@ jobs:
           Write-Host ("exit code: {0}" -f $p.ExitCode)
           Write-Host ("stills written: {0}" -f (Get-ChildItem $dir -Filter *.png).Count)
 
+      - name: The parked row is still there in a fresh process
+        # The first process pressed a card, parked it and exited; this is a second process reading the same queue file on
+        # the same machine. A manager closed inside one process is not the app closing, and "no download is lost" is a
+        # claim about the app, not about the engine's own lifetime (main, 2026-12-26).
+        if: always()
+        shell: pwsh
+        run: |
+          $exe = (Resolve-Path publish\Downseed.exe).Path
+          $dir = Join-Path $env:GITHUB_WORKSPACE 'shots\design'
+          $dump = Join-Path $env:GITHUB_WORKSPACE 'shots\restart'
+          New-Item -ItemType Directory -Force -Path $dump | Out-Null
+          $p = Start-Process -FilePath $exe -ArgumentList @('--queue-dump', $dump) -PassThru -Wait
+          Write-Host ("restart exit code: {0}" -f $p.ExitCode)
+          $file = Join-Path $dump 'queue-dump.txt'
+          if (-not (Test-Path $file)) { throw 'the second process wrote no queue dump: nothing was measured' }
+          Get-Content $file | ForEach-Object { Write-Host ($_ -replace '[A-Za-z]:\\[^\s"]+', '<path>') }
+          if ($p.ExitCode -ne 0) { throw "the parked row did not survive the app closing (exit $($p.ExitCode))" }
+
       - name: What the app's own page requests did, as counts and its own structured lines
         # Counts and my own `shots:` fields only: no addresses, no page bodies, no free-form detail. The harness log
         # says whether a request ever arrived at all, which is the question a still cannot answer. Kept in perf mode:
