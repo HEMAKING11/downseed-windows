@@ -4812,15 +4812,32 @@ public sealed partial class ShellView : UserControl
                     if (!string.IsNullOrWhiteSpace(tb.Text)) parts.Add(tb.Text.Trim());
                     // A line built as runs draws words that TextBlock.Text does not hold: the parked row's quality and
                     // size are written that way, and a reader that stops at .Text reports a row with a title and
-                    // nothing else while the frame shows all three (2026-12-26).
-                    foreach (var inline in tb.Inlines)
-                        if (inline is Microsoft.UI.Xaml.Documents.Run run && !string.IsNullOrWhiteSpace(run.Text)) parts.Add(run.Text.Trim());
+                    // nothing else while the frame shows all three (2026-12-26). Spans nest, so the walk is recursive.
+                    foreach (var inline in tb.Inlines) InlineWords(inline, parts);
                 }
+                if (child is RichTextBlock rtb)
+                    foreach (var block in rtb.Blocks)
+                        if (block is Paragraph paragraph)
+                            foreach (var inline in paragraph.Inlines) InlineWords(inline, parts);
                 Walk(child);
             }
         }
         Walk(root);
         return string.Join(" | ", parts);
+    }
+
+    /// <summary>The words inside one inline, and inside the inlines nested in it.</summary>
+    private static void InlineWords(Microsoft.UI.Xaml.Documents.Inline inline, List<string> parts)
+    {
+        switch (inline)
+        {
+            case Microsoft.UI.Xaml.Documents.Run run when !string.IsNullOrWhiteSpace(run.Text):
+                parts.Add(run.Text.Trim());
+                break;
+            case Microsoft.UI.Xaml.Documents.Span span:
+                foreach (var child in span.Inlines) InlineWords(child, parts);
+                break;
+        }
     }
 
     private static string SafeHost(string? url)
@@ -9711,7 +9728,12 @@ public sealed partial class ShellView : UserControl
                         // still of the pulse needs motion turned on for these two frames and nothing else. The line says
                         // it, because a frame taken with motion forced must not read like a frame taken with it on.
                         Motion.ForceForShots = true;
-                        Diag.Log("pulse: motion forced for the two frames - the runner reports animations off");
+                        // The fill was loaded while motion was off, so its own start answered "not started" and nothing
+                        // asked again. Forcing motion has to be followed by the same start, or the switch changes a
+                        // setting and no animation: loops=0 on the still that was supposed to show one (2026-12-26).
+                        foreach (var fill in FillElementsStillOnScreen().ToList()) StartPulse(fill);
+                        Diag.Log("pulse: motion forced for the two frames - the runner reports animations off, "
+                                 + "fills=" + FillElementsStillOnScreen().Count() + " loops=" + _pulses.Count);
                         await CaptureAsync(Path.Combine(dir, "22-pulse-a.png"));
                         await Task.Delay(400);
                         await CaptureAsync(Path.Combine(dir, "22-pulse-b.png"));
