@@ -9707,15 +9707,21 @@ public sealed partial class ShellView : UserControl
                         // from them: the fill breathes between 0.82 and 1.0 every 1600ms, so the two frames cannot be
                         // identical while it is running - and a pulse that never started leaves them identical, which
                         // is what makes this a check rather than a picture.
+                        // The runner's Windows says animations are off, and that is the setting the pulse obeys, so the
+                        // still of the pulse needs motion turned on for these two frames and nothing else. The line says
+                        // it, because a frame taken with motion forced must not read like a frame taken with it on.
+                        Motion.ForceForShots = true;
+                        Diag.Log("pulse: motion forced for the two frames - the runner reports animations off");
                         await CaptureAsync(Path.Combine(dir, "22-pulse-a.png"));
                         await Task.Delay(400);
                         await CaptureAsync(Path.Combine(dir, "22-pulse-b.png"));
-                        var pulseSaid = "pulse: frames=a,b gapMs=400 motion=" + (Motion.Enabled ? "on" : "off")
+                        var pulseSaid = "pulse: frames=a,b gapMs=400 forced=yes motion=" + (Motion.Enabled ? "on" : "off")
                                         + " focused=" + (_windowFocused ? "yes" : "no")
                                         + " loops=" + _pulses.Count
                                         + " runningFill=" + (FillElementsStillOnScreen().Any() ? "found" : "none");
                         Diag.Log(pulseSaid);
                         File.AppendAllText(Path.Combine(dir, "shots-notes.txt"), pulseSaid + Environment.NewLine);
+                        Motion.ForceForShots = false;
                     }
                     if (row.Row.State is DownloadState.Done or DownloadState.Failed) break;
                 }

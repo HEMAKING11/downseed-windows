@@ -60,11 +60,18 @@ internal static class Motion
 
     private static bool? _enabled;
 
+    /// <summary>
+    /// The harness's own switch, and nothing else: the runner's Windows reports animations off, so a still of the pulse
+    /// cannot be taken there without it. It is never set by the app, and the line that turns it on says so in the log.
+    /// </summary>
+    internal static bool ForceForShots { get; set; }
+
     /// <summary>Whether motion may run. Read once from the system, and re-read when the system says it changed.</summary>
     public static bool Enabled
     {
         get
         {
+            if (ForceForShots) return true;
             if (_enabled is { } known) return known;
             try
             {
