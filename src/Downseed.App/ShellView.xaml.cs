@@ -9733,6 +9733,53 @@ public sealed partial class ShellView : UserControl
         }
         catch (Exception ex) { _walkScan = null; Diag.Log("parked press: step failed " + ex.GetType().Name); }
 
+        // The bulk menu, in the two states that matter: one where every command has something to act on, and one where
+        // two of the three have nothing - the second is the one that says whether a word that cannot act looks disabled
+        // or looks like a press that does nothing (main's list, item 8).
+        try
+        {
+            ShowPage("downloads");
+            _rows.Clear();
+            SeedStates();
+            QueuePaint();
+            UpdateBulkActions();
+            await Task.Delay(500);
+            var mixed = "bulk menu: state=mixed pause=" + (BulkPauseItem.IsEnabled ? "on" : "off")
+                        + " resume=" + (BulkResumeItem.IsEnabled ? "on" : "off")
+                        + " clear=" + (BulkClearItem.IsEnabled ? "on" : "off")
+                        + " more=" + BulkMore.Visibility;
+            Diag.Log(mixed);
+            File.AppendAllText(Path.Combine(dir, "shots-notes.txt"), mixed + Environment.NewLine);
+            BulkMore.Flyout.ShowAt(BulkMore);
+            await Task.Delay(600);
+            await CaptureAsync(Path.Combine(dir, "25-bulk-menu.png"));
+            BulkMore.Flyout.Hide();
+            await Task.Delay(300);
+            // Only finished rows: pausing or resuming has nothing to act on, and the menu has to say so by looking it.
+            var onlyDone = _rows.Where(r => r.Row.State is DownloadState.Done or DownloadState.Canceled or DownloadState.Failed).ToList();
+            _rows.Clear();
+            foreach (var kept in onlyDone) _rows.Add(kept);
+            QueuePaint();
+            UpdateBulkActions();
+            await Task.Delay(500);
+            var finishedOnly = "bulk menu: state=finished pause=" + (BulkPauseItem.IsEnabled ? "on" : "off")
+                               + " resume=" + (BulkResumeItem.IsEnabled ? "on" : "off")
+                               + " clear=" + (BulkClearItem.IsEnabled ? "on" : "off")
+                               + " more=" + BulkMore.Visibility;
+            Diag.Log(finishedOnly);
+            File.AppendAllText(Path.Combine(dir, "shots-notes.txt"), finishedOnly + Environment.NewLine);
+            BulkMore.Flyout.ShowAt(BulkMore);
+            await Task.Delay(600);
+            await CaptureAsync(Path.Combine(dir, "25b-bulk-menu-finished.png"));
+            BulkMore.Flyout.Hide();
+            await Task.Delay(300);
+            _rows.Clear();
+            SeedStates();
+            QueuePaint();
+            UpdateBulkActions();
+        }
+        catch (Exception ex) { Diag.Log("bulk menu: step failed " + ex.GetType().Name); }
+
         // What a person can actually reach: the same builder the window uses at startup, given a saved setting of eight,
         // then a real download from a loopback server that answers ranges. The row carries its own live count, so the
         // still shows the number beside the speed. The shell used to clamp at four while the engine allowed eight, and

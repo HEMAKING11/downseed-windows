@@ -273,6 +273,23 @@ public sealed class SearchScreenView : UserControl
             var row = index / columns;
             if (row >= _cards.RowDefinitions.Count) _cards.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             var card = Card(hit);
+            // Where the first card actually landed, so the still and the line agree: the results have to fill from the
+            // screen's own start edge - the right in Arabic, the left in English - and not leave the first cell empty
+            // with the screen blank beside it (main's list, item 6).
+            if (index == 0)
+            {
+                card.Loaded += (s, _) =>
+                {
+                    try
+                    {
+                        var at = ((FrameworkElement)s).TransformToVisual(this).TransformPoint(new Windows.Foundation.Point(0, 0));
+                        Diag.Log("search grid: first card x=" + Math.Round(at.X) + " w=" + Math.Round(((FrameworkElement)s).ActualWidth)
+                                 + " viewW=" + Math.Round(ActualWidth) + " flow=" + FlowDirection
+                                 + " columns=" + columns + " results=" + _pane.VisibleResults.Count);
+                    }
+                    catch (Exception ex) { Diag.Log("search grid: measure failed " + ex.GetType().Name); }
+                };
+            }
             Grid.SetRow(card, row);
             // Columns counted from the right, by hand: the grid's own FlowDirection did not mirror the assignment, and
             // the frame still showed the first result on the left under a heading on the right.
