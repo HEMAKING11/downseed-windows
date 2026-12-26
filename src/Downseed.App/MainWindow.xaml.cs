@@ -248,7 +248,16 @@ public sealed partial class MainWindow : Window
                                 var title = Field("title");
                                 var status = Field("status");
                                 var mode = Field("mode");
-                                lines.Add(title + " | " + status + " | " + mode);
+                                // This file is uploaded as an artifact, and the log-host gate refuses a host name in
+                                // anything a run uploads: a row's own record carries the address it came from. The host
+                                // is printed as the same mark the wire lines use (h1). Run 51993036267 failed that gate
+                                // on this file's second line, which is the file naming arabseed.com.
+                                var line = title + " | " + status + " | " + mode;
+                                line = System.Text.RegularExpressions.Regex.Replace(line, "https?://", "");
+                                line = System.Text.RegularExpressions.Regex.Replace(line,
+                                    @"\b[A-Za-z0-9][A-Za-z0-9-]*\.(?:com|net|org|io|tv|sbs|co|me|app|dev|info|xyz|top)\b",
+                                    "h1", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                                lines.Add(line);
                                 if (status.Equals("queued", StringComparison.OrdinalIgnoreCase)) parked = true;
                             }
                         }

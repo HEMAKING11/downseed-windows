@@ -1559,12 +1559,21 @@ public sealed partial class ShellView
             //     the seam it is instead of a frame of the dialog.
             try
             {
-                ShowPage("settings");
-                await Task.Delay(1000);
                 var folderBefore = _settings.Folder;
                 var wanted = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads", "DownseedPicked");
                 try { Directory.CreateDirectory(wanted); } catch { /* the picker says so itself if it cannot go there */ }
-                Note("picker: before=\"" + FolderText.Text + "\" wanted=\"" + wanted + "\" dialogs=" + Native.ShellDialogs());
+                // Any dialog this app left open belongs to an earlier step, and a key sent while one is up goes to it.
+                for (var i = 0; i < 3 && Native.ShellDialogs() > 0; i++) { Native.SendEscape(); await Task.Delay(500); }
+                ShowPage("settings");
+                await Task.Delay(1000);
+                // The window takes the foreground before any key is sent. In run 51994069970 the site step had just
+                // opened a browser, the keys went to Edge, and the dialog never saw them (`picker: altD+paste+enter
+                // landed=no … fg=pid=1520 Chrome_WidgetWin_1`).
+                try { Native.Foreground(WinRT.Interop.WindowNative.GetWindowHandle(Host)); } catch { }
+                try { FolderText.StartBringIntoView(); } catch { }
+                await Task.Delay(700);
+                Note("picker: before=\"" + FolderText.Text + "\" wanted=\"" + wanted + "\" dialogs=" + Native.ShellDialogs()
+                     + " fg=" + Native.ForegroundInfo());
                 await Frame("sw-25-folder-before.png");
                 var pressed = Invoke(FolderButton);
                 var up = await WaitFor(() => Native.ShellDialogs() > 0, 8);
@@ -1595,6 +1604,10 @@ public sealed partial class ShellView
                         if (landed) break;
                     }
                 }
+                // The row has to be in the frame: the settings page is taller than the window, and the frame of
+                // 51994069970 showed a series dialog over the top of the page instead of the row this step is about.
+                try { FolderText.StartBringIntoView(); } catch { }
+                await Task.Delay(700);
                 if (landed)
                 {
                     Note("picker: dialog=answered row=\"" + FolderText.Text + "\" line=\"" + FolderLineText.Text + "\" saved=\"" + _saved.Folder + "\"");

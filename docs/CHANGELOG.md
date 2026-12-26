@@ -13,6 +13,14 @@ release. The entries below were written against `47a0a13` and this branch has mo
 
 ### Added
 
+- **The queue dump is redacted, and the picker step takes the foreground (main, 2026-12-26).** Two runs failed the
+  log-host gate on `shots\restart\queue-dump.txt`, which is the file naming the site: the dump now prints any domain
+  as `h1`, the same mark the wire lines use. The picker step now counts only this app's own dialogs (counting every
+  `#32770` counted the runner's System Properties window, so `dialogs=1` was true before anything was pressed), sends
+  Escape to shut what an earlier step left open, takes the window's foreground before the keys - run 51994069970 sent
+  them to the browser the site step had just opened - and scrolls the folder row into view before its frame, which
+  that run had missed.
+
 - **The pulse line reads the fill when the frame is taken, and reads the fill's own opacity (main, 2026-12-26).**
   `runningFill` was read after both frames, so a download that finished between them reported `none` for a pulse that
   worked: run 51986025563 read `runningFill=none` and `moved=209715200` 1.5 ms apart, and the run before it, on code

@@ -274,9 +274,15 @@ internal static class Native
     public static int ShellDialogs()
     {
         var count = 0;
+        var mine = (uint)Environment.ProcessId;
         EnumWindows((h, _) =>
         {
             if (!IsWindowVisible(h)) return true;
+            GetWindowThreadProcessId(h, out var owner);
+            // Only this app's own dialogs. Counting every #32770 on the desktop counted the runner's System
+            // Properties window (run 51994069970 read `dialogs=1` before the folder button was pressed), and a
+            // number that is one before anything happened cannot say whether the picker opened.
+            if (owner != mine) return true;
             var cls = new StringBuilder(64);
             GetClassName(h, cls, 64);
             if (cls.ToString() == "#32770") count++;
