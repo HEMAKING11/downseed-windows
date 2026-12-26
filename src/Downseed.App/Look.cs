@@ -50,9 +50,12 @@ internal static class Look
     {
         var pieces = new List<(string, FlowDirection)>(3);
         if (hit.Category.Length > 0 && !string.Equals(hit.Category, rowTitle, StringComparison.Ordinal))
-            pieces.Add((hit.Category, DirectionOf(hit.Category)));
-        if (hit.HasGenre) pieces.Add((hit.Genre, DirectionOf(hit.Genre)));
-        if (hit.Quality.Length > 0) pieces.Add((hit.Quality, FlowDirection.LeftToRight));
+            pieces.Add((hit.Category.Trim(), DirectionOf(hit.Category)));
+        if (hit.HasGenre) pieces.Add((hit.Genre.Trim(), DirectionOf(hit.Genre)));
+        if (hit.Quality.Length > 0) pieces.Add((hit.Quality.Trim(), FlowDirection.LeftToRight));
+        // A piece with nothing in it draws a separator with nothing after it: the card read «أفلام أجنبية · Horror ·»
+        // with a dot hanging at the end of the line (frame 17-search-after-a-word, 2026-12-26).
+        pieces.RemoveAll(p => p.Item1.Length == 0);
         return pieces;
     }
 
