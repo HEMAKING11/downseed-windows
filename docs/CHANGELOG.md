@@ -325,6 +325,51 @@ gates.
 
 ## Every change, by commit (from 2026-12-21)
 
+### The queue branch, 2026-12-25 to 12-27 (queue/q9 to queue/q25)
+
+Grouped by what changed rather than one line per commit; the shas in each line are the commits that carry the group, so
+the group can still be checked against `git log`. This is the backfill main asked for on 2026-12-26, after the earlier
+list was found to cover 42 of the 1452 commits and read as complete.
+
+- **The library's size line, and every number that meets a unit inside an Arabic run** (`edeff80`, `2cc3d6e`): the value is
+  its own element pinned left to right, because this renderer ignores the Unicode isolates (measured in `2d08180`), and a
+  run now fails when a unit reads before its number. The reader also walks nested inlines and rich text, which is where
+  the card's note lives.
+- **The pulse, measured instead of photographed** (`ee8ed50`, `4302625`, `a54bb03`, `2cc3d6e`, `6df4146`, `2364865`): two
+  frames 400 ms apart, motion forced for exactly those two frames with the line saying so, the running fill marked so it is
+  the one and not a style instance the theme dictionary never matches, and finally the fill's own opacity read at each
+  frame (`fillOpacity=1.000,0.911 fillMoved=yes`) because a two-pixel diff cannot separate the pulse from the progress bar
+  moving beside it. `runningFill` is read when the frame is taken, with the end-of-step reading kept separately, after
+  `runningFill=none` turned out to be a download that finished between the frames.
+- **The card's note: category, one separator, genre** (`b60b179`, `f6d5df8`, `1c8c277`): drawn as pieces, a piece with no
+  words takes its separator with it, and the quality moved to the badge where it belongs instead of being the note's third
+  piece. The search card's position is read off the still rather than from the app's own transform, which could not see the
+  mirroring, and a CI step now measures that the first result starts at the page's own edge.
+- **The retry press is the word and nothing else** (`72a33db`, `2eb75f4`, `5afea69`): the refresh glyph was drawn under the
+  word on every failed row; the first fix narrowed it, the second was still wrong because `BoolToVisCollapsed` shows its
+  element when the value is false, and the third binds `BoolToVis` so the pause is the only press with a glyph. The line
+  that settles it reads the drawn press: `glyph=Collapsed` beside `texts="[]w16vVisible|[حاول مرة أخرى]w118vVisible"`.
+- **A parked row survives the app closing** (`ce2fe04`, `d044bac`, `d8ec7c9`, `e8f5a26`, `55d1513`): the park step goes
+  through the field's own press, the automation dump masks the host a row legitimately draws, and a second process reads
+  the queue file the first one left: `restart: rows=2 parkedRow=yes`. The dump prints any domain as `h1`, because the
+  artifact is uploaded and the log-host gate refuses a host name in it.
+- **The keyboard lands on the page it belongs to** (`82e8f44`, `18fdf73`, `58c7e36`, `a53c090`): an AutoSuggestBox is asked
+  through its own inner text box, which is the control that takes the keyboard, and the walk's check reads that box rather
+  than the field's name.
+- **The site button and the folder picker are read off the desktop** (`19b328e`, `de9ccb0`, `e63ab4a`, `30efc83`, `2f107f9`):
+  neither answer lives inside this app's window. The browser is proved by the address on its own command line compared as a
+  hash with the address the app passed (`len=21 ... trimmed=1 matches the app's=yes` - the shell adds the trailing slash),
+  and the desktop is photographed with the browser brought to the front. The folder dialog opens in its own host process, so
+  the dialog count spans every process and is compared with a baseline taken before the press. The dialog does not take
+  synthetic keys on this runner, so the app's half is proved across two processes instead: `--folder-proof set` writes the
+  folder through the app's own settings, and a fresh process reads it back and lands a row in it.
+- **The language switch and the home rebuild** (`dac427a`, `6df4146`, `578ae3f`): the switch is photographed on the queue and
+  on the home, the home still goes through the nav path, and the plate leaves room for the title.
+- **The debug borders** (`6df4146`): put back for the stills, because a frame without them cannot show where a row's bands
+  actually are.
+
+
+
 The rule from main: no change without a line in the same commit. The subjects below are the commits themselves, so the
 list can always be checked against `git log`. This section starts on 2026-12-21; earlier work is described above.
 
