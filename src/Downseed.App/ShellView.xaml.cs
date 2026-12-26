@@ -9932,6 +9932,20 @@ public sealed partial class ShellView : UserControl
         ShowPage("downloads");
         await Task.Delay(400);
         await CaptureAsync(Path.Combine(dir, "06-downloads-en.png"));
+        // A language switch is a rebuild, not a repaint: the queue's group headers and the home's own top are built from
+        // the catalogue, so the stills have to show both after the switch and the line has to say what they drew. The
+        // queue is read while it is still the page on screen - a list that is not showing has no containers to read.
+        var groupsEn = string.Join(" | ", _groups.Select(g => g.LineText));
+        var queueEn = RowsList.ContainerFromIndex(0) is { } firstEn ? DrawnText(firstEn) : "";
+        ShowPage("home");
+        await Task.Delay(1300);
+        Root.UpdateLayout();
+        await CaptureAsync(Path.Combine(dir, "06b-home-en.png"));
+        var homeEn = _browseScreens.TryGetValue("home", out var homeScreen) ? DrawnText(homeScreen.View) : "";
+        var langSaid = "language en: groups='" + groupsEn + "' queueRow=[" + queueEn + "] home=["
+                       + (homeEn.Length > 300 ? homeEn[..300] : homeEn) + "]";
+        Diag.Log(langSaid);
+        File.AppendAllText(Path.Combine(dir, "shots-notes.txt"), langSaid + Environment.NewLine);
 
         // The English screen with rows, not only the empty one. Units, the queue line and the rate are the three
         // pieces that read differently in the other direction, and an empty page shows none of them - so the
