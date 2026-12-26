@@ -9680,6 +9680,20 @@ public sealed partial class ShellView : UserControl
                         await Task.Delay(900);
                         if (row.Row.State == DownloadState.Running)
                             await CaptureAsync(Path.Combine(dir, "21b-connections.png"));
+                        // The pulse is the app's only loop (docs/STYLE.md section 6) and a still cannot show a loop
+                        // moving. Two frames of the same running row 400ms apart, and the two pixel readings are taken
+                        // from them: the fill breathes between 0.82 and 1.0 every 1600ms, so the two frames cannot be
+                        // identical while it is running - and a pulse that never started leaves them identical, which
+                        // is what makes this a check rather than a picture.
+                        await CaptureAsync(Path.Combine(dir, "22-pulse-a.png"));
+                        await Task.Delay(400);
+                        await CaptureAsync(Path.Combine(dir, "22-pulse-b.png"));
+                        var pulseSaid = "pulse: frames=a,b gapMs=400 motion=" + (Motion.Enabled ? "on" : "off")
+                                        + " focused=" + (_windowFocused ? "yes" : "no")
+                                        + " loops=" + _pulses.Count
+                                        + " runningFill=" + (FillElementsStillOnScreen().Any() ? "found" : "none");
+                        Diag.Log(pulseSaid);
+                        File.AppendAllText(Path.Combine(dir, "shots-notes.txt"), pulseSaid + Environment.NewLine);
                     }
                     if (row.Row.State is DownloadState.Done or DownloadState.Failed) break;
                 }
