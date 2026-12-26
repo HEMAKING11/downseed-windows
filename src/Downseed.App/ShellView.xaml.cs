@@ -122,6 +122,11 @@ public sealed partial class ShellView : UserControl
     private string _pendingMark = "";
     // The stage sink of the scan in flight, so every request the batch makes reports where it is.
     private IProgress<ScanServer>? _scanProgress;
+
+    /// <summary>The harness's own page reader, and nothing else. The runner's address is challenged by the site, so a
+    /// still that needed a live scan would prove nothing on the days it matters. Only the page read is the harness's:
+    /// the press, the picker and the park run through the same code a person's press runs through.</summary>
+    private Func<string, IProgress<ScanServer>?, CancellationToken, Task<ScanOutcome>>? _walkScan;
     private int _pendingSeq;
 
     /// <summary>
@@ -3509,7 +3514,7 @@ public sealed partial class ShellView : UserControl
             // A file address is not a series and not a page. Walking it as a series fetched the file's own body and
             // threw it away, which on a six megabyte link is most of a minute spent to learn nothing.
             var isFileAddress = Gateway.IsFileAddress(url);
-            if (!isFileAddress && await TrySeriesAsync(url)) { EndResolving(); return; }
+            if (_walkScan is null && !isFileAddress && await TrySeriesAsync(url)) { EndResolving(); return; }
 
             // The first press lists the qualities and their sizes and stops: the walk belongs to the row that downloads,
             // not to the press, so the person gets the list in two requests instead of nine to fifteen.
@@ -3517,7 +3522,9 @@ public sealed partial class ShellView : UserControl
             ScanOutcome outcome;
             try
             {
-                outcome = await _site.ScanAsync(url, _scanCts.Token, progress, listOnly: true);
+                outcome = _walkScan is { } walk
+                    ? await walk(url, progress, _scanCts.Token)
+                    : await _site.ScanAsync(url, _scanCts.Token, progress, listOnly: true);
             }
             catch (OperationCanceledException)
             {
@@ -4773,6 +4780,25 @@ public sealed partial class ShellView : UserControl
             if (deeper is not null) return deeper;
         }
         return null;
+    }
+
+    /// <summary>Every string a subtree actually draws, in order: the row as the person reads it, not the model behind
+    /// it. A line that says what a row carries has to be read from the row that is on the screen.</summary>
+    private static string DrawnText(DependencyObject root)
+    {
+        var parts = new List<string>();
+        void Walk(DependencyObject node)
+        {
+            var count = VisualTreeHelper.GetChildrenCount(node);
+            for (var i = 0; i < count; i++)
+            {
+                var child = VisualTreeHelper.GetChild(node, i);
+                if (child is TextBlock tb && !string.IsNullOrWhiteSpace(tb.Text)) parts.Add(tb.Text.Trim());
+                Walk(child);
+            }
+        }
+        Walk(root);
+        return string.Join(" | ", parts);
     }
 
     private static string SafeHost(string? url)
@@ -9502,9 +9528,6 @@ public sealed partial class ShellView : UserControl
             RefreshEmptyState();
             QueuePaint();
             await Task.Delay(300);
-            _pressTitle = "Clayface 2026";
-            _pressQuality = "1080p";
-            var pending = BeginResolving("Clayface 2026");
             var scanned = new Downseed.Site.ScanResult("Clayface 2026", "", "https://m.myseed.tv/clayface.film-download/",
                 new List<Downseed.Site.QualityLink>
                 {
@@ -9514,9 +9537,19 @@ public sealed partial class ShellView : UserControl
                         { ServerLabel = "server two", ServerHost = "two.example" },
                 },
                 Array.Empty<string>());
-            _ = PickQualityAsync(scanned);
+            // The page read is the harness's and nothing else is: the runner's address is challenged by the site, so a
+            // still that needed a live scan would prove nothing on the days it matters. The press, the picker and the
+            // park below go through the field's own entry - the one a card's press lands on - so what the frame shows
+            // is what a person's press does, not a row this step built by hand. Built by hand it drew «unknown» for a
+            // size the press had in hand, and the still said so: size=no (2026-12-26).
+            _walkScan = (_, _, _) => Task.FromResult(new Downseed.Site.ScanOutcome(
+                true, scanned, "", Downseed.Site.SiteFailureKind.None, false));
+            _pressTitle = "Clayface 2026";
+            _pressQuality = "1080p";
+            SetLink("https://m.myseed.tv/clayface.film-download/");
+            ScanButton_Click(this, new RoutedEventArgs());
             var picker = false;
-            for (var waited = 0; waited < 100 * 100 && !picker; waited += 100)
+            for (var waited = 0; waited < 150 * 100 && !picker; waited += 100)
             {
                 await Task.Delay(100);
                 picker = _dialogOpen;
@@ -9527,20 +9560,25 @@ public sealed partial class ShellView : UserControl
             ShowPage("settings");
             await Task.Delay(400);
             Native.SendEscape();
-            await Task.Delay(700);
+            await Task.Delay(900);
             ShowPage("downloads");
-            await Task.Delay(400);
+            await Task.Delay(600);
+            Root.UpdateLayout();
             var kept = _rows.Count > 0;
+            // What the row draws, read off the row itself: the frame and this line have to say the same thing.
+            var drawn = kept && RowsList.ContainerFromIndex(0) is { } firstRow ? DrawnText(firstRow) : "";
             var said = "parked press: picker=" + (picker ? "shown" : "NOT SHOWN")
                        + " dialogAtNav=" + (openAtNav ? "open" : "closed")
                        + " rowsAtPicker=" + atPicker + " rowsAfter=" + _rows.Count
                        + " title=" + (kept && _rows[0].Row.Title.Length > 0 ? "yes" : "no")
                        + " quality=" + (kept && _rows[0].Row.Quality.Length > 0 ? "yes" : "no")
                        + " size=" + (kept && _rows[0].Row.SizeKnown ? "yes" : "no")
-                       + " pending=" + (kept && _rows[0].IsResolving ? "yes" : "no");
+                       + " pending=" + (kept && _rows[0].IsResolving ? "yes" : "no")
+                       + " drawn=[" + drawn + "]";
             Diag.Log(said);
             File.AppendAllText(Path.Combine(dir, "shots-notes.txt"), said + Environment.NewLine);
             await CaptureAsync(Path.Combine(dir, "20-parked-press.png"));
+            _walkScan = null;
 
             // Two presses in quick succession (the review of 2026-12-19): the first card's scan is still walking when
             // the second card is pressed. The first result must be dropped and the field's own address read - before
@@ -9592,7 +9630,7 @@ public sealed partial class ShellView : UserControl
             QueuePaint();
             await Task.Delay(200);
         }
-        catch (Exception ex) { Diag.Log("parked press: step failed " + ex.GetType().Name); }
+        catch (Exception ex) { _walkScan = null; Diag.Log("parked press: step failed " + ex.GetType().Name); }
 
         // What a person can actually reach: the same builder the window uses at startup, given a saved setting of eight,
         // then a real download from a loopback server that answers ranges. The row carries its own live count, so the
