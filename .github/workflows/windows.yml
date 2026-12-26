@@ -1578,6 +1578,31 @@ jobs:
           $exe = Join-Path $env:LOCALAPPDATA 'Programs\Downseed\Downseed.exe'
           if (-not (Test-Path $exe)) { throw "nothing at $exe after the install" }
 
+      # The app's own half of the folder picker (main, 2026-12-27). Windows' folder dialog does not take synthetic
+      # keys on this runner, so what this app can get wrong is proved instead, across two processes: one writes the
+      # folder through the app's own saved settings, a fresh one reads it back and lands a real row in it, and the
+      # file is looked for on the disk under that folder. A setting that only lived in the process that set it is
+      # exactly the defect this is asking about, which is why it is two launches and not one.
+      - name: The folder the app saved, in a fresh process
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:GITHUB_WORKSPACE 'ui-walk-screens'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $wanted = Join-Path $env:USERPROFILE 'Downloads\DownseedSaved'
+          $exe = Join-Path $env:LOCALAPPDATA 'Programs\Downseed\Downseed.exe'
+          $log = Join-Path $env:TEMP 'downseed-shot.log'
+          Remove-Item $log -ErrorAction SilentlyContinue
+          $p = Start-Process -FilePath $exe -ArgumentList @('--folder-proof', 'set', $wanted) -PassThru
+          if (-not $p.WaitForExit(60000)) { $p.Kill(); Write-Host 'folder proof: the set run was killed at 60s' }
+          if (Test-Path $log) { Get-Content $log | Where-Object { $_ -match 'folder proof' } | Write-Host }
+          Remove-Item $log -ErrorAction SilentlyContinue
+          $p2 = Start-Process -FilePath $exe -ArgumentList @('--folder-proof', 'check') -PassThru
+          if (-not $p2.WaitForExit(180000)) { $p2.Kill(); Write-Host 'folder proof: the check run was killed at 180s' }
+          if (Test-Path $log) { Get-Content $log | Where-Object { $_ -match 'folder proof' } | Write-Host; Copy-Item $log (Join-Path $dir 'folder-proof.log') -Force }
+          else { Write-Host 'folder proof: the check run wrote no log' }
+          Get-ChildItem $wanted -File -ErrorAction SilentlyContinue | ForEach-Object { Write-Host ("folder proof: on disk {0} {1} bytes" -f $_.Name, $_.Length) }
+
       - name: Walk the search, the film page and the chips
         continue-on-error: true
         timeout-minutes: 20

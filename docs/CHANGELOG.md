@@ -13,6 +13,13 @@ release. The entries below were written against `47a0a13` and this branch has mo
 
 ### Added
 
+- **The folder setting, proved across two processes (main, 2026-12-27).** Windows' folder dialog does not take
+  synthetic keys on the runner, so the half this app owns is proved instead: `--folder-proof set <path>` writes the
+  folder through the app's own saved settings and exits, and `--folder-proof check` is a fresh process that reads the
+  folder back, hands it to a row the ordinary way, waits for the file, and prints the row's own folder and path beside
+  the files and bytes found on the disk under it. A setting that only lived in the process that set it is the defect
+  the two launches exist to catch. The ui-walk-screens job runs both and prints the lines.
+
 - **The retry word is drawn, the glyph is gone, and the browser gets the app's own address (main, 2026-12-26).** Three
   runs of evidence. `retry press: code=space_low name="حاول مرة أخرى" drawn="" drawnVisible=Visible drawnW=16
   glyph=Collapsed pressW=119 texts="[]w16vVisible|[حاول مرة أخرى]w118vVisible"` - the press holds the word at 118px in a

@@ -1,4 +1,4 @@
-using Microsoft.UI.Xaml;
+﻿using Microsoft.UI.Xaml;
 
 namespace Downseed.App;
 
@@ -96,6 +96,10 @@ public partial class App : Application
     /// 2026-12-26).
     /// </summary>
     public static string QueueDumpDir { get; private set; } = "";
+    /// <summary>The app's own half of the folder picker, proved across two processes (main, 2026-12-27): "set" writes
+    /// the folder through the app's own saved settings, "check" reads it back in a fresh process and lands a row in it.</summary>
+    public static string FolderProofMode { get; private set; } = "";
+    public static string FolderProofPath { get; private set; } = "";
 
     /// <summary>The folder the Explorer menu was pressed on, or null when the app was opened by itself.</summary>
     public static string? FolderArg { get; private set; }
@@ -178,7 +182,7 @@ public partial class App : Application
                 or "--film-browse" or "--film-series" or "--film-one" or "--film-fast" or "--film-pause"
                 or "--chain" or "--scroll-perf" or "--scroll-perf-bare" or "--scroll-perf-nopaint" or "--perf"
                 or "--challenge-probe" or "--probe" or "--picker-diag" or "--direct"
-                or "--tray-probe" or "--notify-probe" or "--notify-action-probe" or "--live-silent")
+                or "--tray-probe" or "--notify-probe" or "--notify-action-probe" or "--live-silent" or "--folder-proof")
                 Harness = true;
         if (!Harness)
         {
@@ -217,6 +221,11 @@ public partial class App : Application
             if (commandLine[i] == "--open-folder") OpenFolderTask = true;
             if (commandLine[i] == "--stop-all") StopAllTask = true;
             if (commandLine[i] == "--queue-dump" && i + 1 < commandLine.Length) QueueDumpDir = commandLine[i + 1];
+            if (commandLine[i] == "--folder-proof")
+            {
+                FolderProofMode = i + 1 < commandLine.Length ? commandLine[i + 1] : "check";
+                FolderProofPath = i + 2 < commandLine.Length ? commandLine[i + 2] : "";
+            }
             if (commandLine[i] == "--film" && i + 1 < commandLine.Length) FilmDir = commandLine[i + 1];
             if (commandLine[i] == "--scroll-perf" && i + 1 < commandLine.Length)
             {

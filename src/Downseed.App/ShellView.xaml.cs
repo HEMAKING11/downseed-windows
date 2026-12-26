@@ -376,6 +376,20 @@ public sealed partial class ShellView : UserControl
             Application.Current.Exit();
             return;
         }
+        if (App.FolderProofMode is { Length: > 0 } proofMode)
+        {
+            try
+            {
+                await FolderProofAsync(proofMode, App.FolderProofPath);
+            }
+            catch (Exception ex)
+            {
+                Diag.Log("FOLDER PROOF FAILED: " + ex);
+                Console.WriteLine("folder proof: threw " + ex.GetType().Name);
+            }
+            Application.Current.Exit();
+            return;
+        }
         if (App.PickerDiag)
         {
             try
@@ -12301,6 +12315,45 @@ public sealed partial class ShellView : UserControl
         var single = await _site.ScanAsync(url);
         Diag.Log("probe: single ok=" + single.Ok + " kind=" + single.Kind + " why=" + single.Message
                  + " links=" + (single.Result?.Links.Count ?? 0) + " title=" + (single.Result?.Title ?? ""));
+    }
+
+    /// <summary>
+    /// The app's own half of the folder picker, proved without Windows' dialog (main, 2026-12-27). The dialog belongs to
+    /// Windows and does not take synthetic keys on the runner, so the part that can be wrong in this app is proved
+    /// instead: the folder is written through the app's own saved settings by one process, read back by a fresh one,
+    /// handed to a row the ordinary way, and the file is looked for on the disk under it. Two processes on purpose - a
+    /// setting that only lives in the memory of the process that set it is exactly the defect this is asking about.
+    /// </summary>
+    private async Task FolderProofAsync(string mode, string path)
+    {
+        if (mode == "set")
+        {
+            Directory.CreateDirectory(path);
+            var ok = SettingsStore.Save(SettingsStore.Load() with { Folder = path });
+            var line = "folder proof: set='" + path + "' saved=" + ok + " settingsFile='" + SettingsStore.Path + "'";
+            Diag.Log(line);
+            Console.WriteLine(line);
+            return;
+        }
+        var settings = SettingsStore.Load();
+        var folder = settings.Folder;
+        var read = "folder proof: a fresh process read folder='" + folder + "' exists=" + Directory.Exists(folder) + " settingsFile='" + SettingsStore.Path + "'";
+        Diag.Log(read);
+        Console.WriteLine(read);
+        if (folder.Length == 0 || !Directory.Exists(folder)) return;
+        var row = await _engine.AddAsync(new Downseed.Engine.DownloadRequest
+        {
+            Url = "https://samplelib.com/mp4/sample-10s.mp4",
+            Title = "folder-proof",
+            Folder = folder,
+        });
+        for (var i = 0; i < 240 && row.State is not (DownloadState.Done or DownloadState.Failed); i++) await Task.Delay(500);
+        var files = Directory.GetFiles(folder, "folder-proof*");
+        var size = files.Length > 0 ? new FileInfo(files[0]).Length : 0;
+        var said = "folder proof: state=" + row.State + " rowFolder='" + row.Folder + "' rowPath='" + row.FinalPath + "'"
+                   + " filesInThatFolder=" + files.Length + " bytes=" + size;
+        Diag.Log(said);
+        Console.WriteLine(said);
     }
 
     private async Task PickerDiagnosticAsync()
