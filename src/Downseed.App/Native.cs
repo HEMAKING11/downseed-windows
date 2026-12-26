@@ -266,4 +266,51 @@ internal static class Native
         }, IntPtr.Zero);
         return parts.Count == 0 ? "no windows for this process" : string.Join(" ", parts);
     }
+
+    /// <summary>
+    /// How many shell dialogs are up on this desktop. Windows' own folder picker is one (class #32770), and it belongs
+    /// to the shell rather than to this window, so "did the picker open" and "did it close" are asked of the desktop.
+    /// </summary>
+    public static int ShellDialogs()
+    {
+        var count = 0;
+        EnumWindows((h, _) =>
+        {
+            if (!IsWindowVisible(h)) return true;
+            var cls = new StringBuilder(64);
+            GetClassName(h, cls, 64);
+            if (cls.ToString() == "#32770") count++;
+            return true;
+        }, IntPtr.Zero);
+        return count;
+    }
+
+    /// <summary>
+    /// The visible windows whose process is a browser, or "none". "It opened in the browser" is a fact about the
+    /// desktop and not about this window: the app hands an address to the shell, and what the shell did with it is
+    /// only visible outside the app.
+    /// </summary>
+    public static string BrowserWindows()
+    {
+        var browsers = new[] { "msedge", "chrome", "firefox", "brave", "opera", "vivaldi", "iexplore" };
+        var parts = new List<string>();
+        EnumWindows((h, _) =>
+        {
+            if (!IsWindowVisible(h)) return true;
+            GetWindowThreadProcessId(h, out var owner);
+            string proc;
+            try { proc = System.Diagnostics.Process.GetProcessById((int)owner).ProcessName; }
+            catch { return true; }
+            var isBrowser = false;
+            foreach (var name in browsers) if (string.Equals(name, proc, StringComparison.OrdinalIgnoreCase)) isBrowser = true;
+            if (!isBrowser) return true;
+            var cls = new StringBuilder(64);
+            GetClassName(h, cls, 64);
+            var title = new StringBuilder(256);
+            GetWindowText(h, title, 256);
+            parts.Add("[pid=" + owner + " " + proc + " " + cls + " '" + title + "']");
+            return true;
+        }, IntPtr.Zero);
+        return parts.Count == 0 ? "none" : string.Join(" ", parts);
+    }
 }

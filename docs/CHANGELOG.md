@@ -13,6 +13,16 @@ release. The entries below were written against `47a0a13` and this branch has mo
 
 ### Added
 
+- **The site button and the folder picker, proved on the desktop (main, 2026-12-26, items 4 and 5).** The site press
+  hands an address to the shell and the folder press opens Windows' own folder dialog, so neither answer lives inside
+  this app's window. The screens walk now reads the desktop for both: it lists the visible windows whose process is a
+  browser before and after the press (`site: browser=opened windows="[pid=… msedge …]"`), and it drives the folder
+  dialog the way a person does - the address bar, a pasted path, Enter - reading the settings row back off the live
+  element (`picker: altD+paste+enter landed=yes row="C:\…\DownseedPicked"`). When the dialog will not take synthetic
+  keys the note says so and drives the landing through the same method the picker's own result calls, named as the
+  seam it is. A new workflow step photographs the whole desktop after the walk exits, because a browser is not this
+  app's window and no frame of this app can show it, then closes the browser again.
+
 - **A still of the film page (main, 2026-12-24, the redesign round).** The shots harness photographed the downloads list,
   the home feed, a row, the search results and the chips, and the one page the round works on had no frame at all. It now
   opens the film page from a card the home feed just carried - the site's own address, no fixture - waits for the poster

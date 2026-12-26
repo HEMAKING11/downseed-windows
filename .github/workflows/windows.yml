@@ -1594,6 +1594,38 @@ jobs:
           $notes = Join-Path $dir 'ui-walk-screens-notes.txt'
           if (Test-Path $notes) { Get-Content $notes | Write-Host }
 
+      # The site button hands an address to the shell (main, 2026-12-26, item 5). Whatever the shell does with it
+      # happens outside this app's window, so no frame of the app can show it: the runner photographs the whole
+      # desktop instead, right after the walk has exited, and lists the browser processes that were running. The
+      # browsers are closed again so the steps after this one are not photographing somebody else's window.
+      - name: The desktop after the site press
+        if: always()
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:GITHUB_WORKSPACE 'ui-walk-screens'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $browsers = @(Get-Process msedge, chrome, firefox, brave -ErrorAction SilentlyContinue)
+          if ($browsers.Count -eq 0) { Write-Host 'browser: no browser process was running after the walk' }
+          foreach ($b in $browsers) { Write-Host ("browser: {0} pid={1} title='{2}'" -f $b.ProcessName, $b.Id, $b.MainWindowTitle) }
+          Add-Type -AssemblyName System.Windows.Forms
+          Add-Type -AssemblyName System.Drawing
+          $vs = [System.Windows.Forms.SystemInformation]::VirtualScreen
+          $bmp = New-Object System.Drawing.Bitmap $vs.Width, $vs.Height
+          $g = [System.Drawing.Graphics]::FromImage($bmp)
+          try {
+            $g.CopyFromScreen($vs.Left, $vs.Top, 0, 0, $bmp.Size)
+            $out = Join-Path $dir 'screen-after-site.png'
+            $bmp.Save($out, [System.Drawing.Imaging.ImageFormat]::Png)
+            Write-Host ("screen: {0} {1}x{2} bytes={3}" -f $out, $vs.Width, $vs.Height, (Get-Item $out).Length)
+          } catch {
+            Write-Host ("screen: the desktop could not be photographed - " + $_.Exception.Message)
+          } finally { $g.Dispose(); $bmp.Dispose() }
+          foreach ($b in $browsers) { try { $b.CloseMainWindow() | Out-Null } catch {} }
+          Start-Sleep -Seconds 3
+          foreach ($b in $browsers) { try { if (-not $b.HasExited) { $b.Kill() } } catch {} }
+          Write-Host 'browser: closed again'
+
       # Main's rule, 2026-12-22: a job that measures something on the screen and has no frame at all has measured
       # nothing, and it must say so as a failure instead of reporting success. Two runs proved the need - 51031810524 and
       # 51034936407 both stopped at "window activated", produced zero frames and zero notes, and the job went green. The

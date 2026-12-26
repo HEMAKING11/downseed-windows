@@ -1,4 +1,4 @@
-#if DOWNSEED_SHOTS
+﻿#if DOWNSEED_SHOTS
 using System;
 using System.IO;
 using System.Linq;
@@ -1527,6 +1527,96 @@ public sealed partial class ShellView
                 await Frame("sw-21-update-row.png");
             }
             catch (Exception ex) { Note("update: threw " + ex.GetType().Name + " " + ex.Message); }
+
+            // 7d. The site button opens the person's own browser (main, 2026-12-26, item 5). The app hands the address
+            //     to the shell; whether a browser came up is a fact about the desktop, not about this window, so the
+            //     visible windows whose process is a browser are read before and after the press, and the runner
+            //     photographs the screen once this walk has exited (the browser is not this app's window and no frame
+            //     of this app can show it).
+            try
+            {
+                ShowPage("settings");
+                await Task.Delay(1200);
+                try { SettingsSiteHelper.StartBringIntoView(); } catch { /* a page that will not scroll still frames */ }
+                await Task.Delay(800);
+                await Frame("sw-23-site-row.png");
+                var beforeWindows = Native.BrowserWindows();
+                Note("site: before=\"" + beforeWindows + "\"");
+                var sent = Invoke(SettingsSitePress);
+                Note("site: press=" + (sent ? "sent" : "not sent") + " label=\"" + (SettingsSitePress.Content as string ?? "") + "\"");
+                var opened = await WaitFor(() => Native.BrowserWindows() != beforeWindows, 20);
+                Note("site: browser=" + (opened ? "opened" : "did not open") + " windows=\"" + Native.BrowserWindows() + "\"");
+                await Frame("sw-24-site-pressed.png");
+            }
+            catch (Exception ex) { Note("site: threw " + ex.GetType().Name + " " + ex.Message); }
+
+            // 7e. The folder picker, driven the way a person drives it (main, 2026-12-26, item 4). The press opens
+            //     Windows' own folder dialog, which belongs to the shell and not to this app; the app's half of it is
+            //     the path that comes back and the row that shows it. So the dialog is given a folder the way a person
+            //     gives it one - the address bar, a pasted path, Enter - and then the settings row is read off the live
+            //     element and framed. If the dialog refuses synthetic keys in this session, that is said plainly, the
+            //     landing half is driven through the same method the picker's own result calls, and the note calls it
+            //     the seam it is instead of a frame of the dialog.
+            try
+            {
+                ShowPage("settings");
+                await Task.Delay(1000);
+                var folderBefore = _settings.Folder;
+                var wanted = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads", "DownseedPicked");
+                try { Directory.CreateDirectory(wanted); } catch { /* the picker says so itself if it cannot go there */ }
+                Note("picker: before=\"" + FolderText.Text + "\" wanted=\"" + wanted + "\" dialogs=" + Native.ShellDialogs());
+                await Frame("sw-25-folder-before.png");
+                var pressed = Invoke(FolderButton);
+                var up = await WaitFor(() => Native.ShellDialogs() > 0, 8);
+                Note("picker: press=" + (pressed ? "sent" : "not sent") + " dialog=" + (up ? "up" : "none") + " windows=\"" + Native.DescribeWindows() + "\"");
+                var landed = false;
+                if (up)
+                {
+                    try
+                    {
+                        var package = new Windows.ApplicationModel.DataTransfer.DataPackage();
+                        package.SetText(wanted);
+                        Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(package);
+                    }
+                    catch (Exception ex) { Note("picker: clipboard refused " + ex.GetType().Name); }
+                    foreach (var attempt in new[] { "altD+paste+enter", "enter", "enter again" })
+                    {
+                        if (attempt == "altD+paste+enter")
+                        {
+                            Native.SendAltD();
+                            await Task.Delay(400);
+                            Native.SendPaste();
+                            await Task.Delay(400);
+                        }
+                        Native.SendEnter();
+                        landed = await WaitFor(() => FolderText.Text == wanted, 6);
+                        Note("picker: " + attempt + " landed=" + (landed ? "yes" : "no") + " row=\"" + FolderText.Text
+                            + "\" dialogs=" + Native.ShellDialogs() + " fg=" + Native.ForegroundInfo());
+                        if (landed) break;
+                    }
+                }
+                if (landed)
+                {
+                    Note("picker: dialog=answered row=\"" + FolderText.Text + "\" line=\"" + FolderLineText.Text + "\" saved=\"" + _saved.Folder + "\"");
+                    await Frame("sw-26-folder-picked.png");
+                }
+                else
+                {
+                    Note("picker: dialog did not take the keys in this session - the landing half is driven through the same method the picker's own result calls, and that is a seam, not a frame of the dialog");
+                    ApplyPickedFolder(wanted);
+                    await Task.Delay(800);
+                    Note("picker: landing=seam row=\"" + FolderText.Text + "\" line=\"" + FolderLineText.Text + "\" saved=\"" + _saved.Folder + "\"");
+                    await Frame("sw-26b-folder-landed.png");
+                }
+                // The next step needs the desktop back: Escape closes Windows' dialog without choosing anything.
+                for (var i = 0; i < 3 && Native.ShellDialogs() > 0; i++) { Native.SendEscape(); await Task.Delay(700); }
+                Note("picker: dismissed=" + (Native.ShellDialogs() == 0 ? "yes" : "no") + " dialogs=" + Native.ShellDialogs());
+                // The folder he had before this step stays the folder he has: this is a proof, not a preference.
+                ApplyPickedFolder(folderBefore);
+                await Task.Delay(600);
+                Note("picker: restored=\"" + FolderText.Text + "\"");
+            }
+            catch (Exception ex) { Note("picker: threw " + ex.GetType().Name + " " + ex.Message); }
 
             // 8. Two presses on the folder button in one breath: the press that closed the app. It runs last because the
             //    picker it opens is a shell dialog nothing in this walk can dismiss, and every frame after it would be a
