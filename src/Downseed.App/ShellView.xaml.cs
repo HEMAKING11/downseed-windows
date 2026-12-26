@@ -3082,13 +3082,20 @@ public sealed partial class ShellView : UserControl
     /// The engine's own record of what finished, newest first. A file somebody deleted outside the app still
     /// appears: the record is what the engine wrote when it finished, and the list is not a disk scan.
     /// </summary>
+    /// <summary>
+    /// The harness's own finished-file records, and nothing else: the runner has no library of its own, so a still of
+    /// the page after a file was deleted outside the app has to be given the two records a person would have. Every line
+    /// of RefreshFiles runs for real on them - only where the records come from is the harness's.
+    /// </summary>
+    private List<CompletedFile>? _walkCompleted;
+
     private void RefreshFiles()
     {
         // The disk is asked on every refresh, not only when a row is pressed: the list is the app's claim about what it
         // has, and a file deleted outside the app made that claim false while the row still offered to open it. One
         // File.Exists per finished file on a screen that is repainted when a download finishes is not a cost worth
         // trading a lie for.
-        var ordered = _engine.CompletedFiles
+        var ordered = (_walkCompleted ?? _engine.CompletedFiles)
             .OrderByDescending(f => f.CompletedAt)
             .Select(f => new CompletedRowVm(f, _text, f.Path.Length == 0 || !File.Exists(f.Path)))
             .ToList();
@@ -4807,7 +4814,7 @@ public sealed partial class ShellView : UserControl
                     // size are written that way, and a reader that stops at .Text reports a row with a title and
                     // nothing else while the frame shows all three (2026-12-26).
                     foreach (var inline in tb.Inlines)
-                        if (inline is Run run && !string.IsNullOrWhiteSpace(run.Text)) parts.Add(run.Text.Trim());
+                        if (inline is Microsoft.UI.Xaml.Documents.Run run && !string.IsNullOrWhiteSpace(run.Text)) parts.Add(run.Text.Trim());
                 }
                 Walk(child);
             }
@@ -9875,6 +9882,39 @@ public sealed partial class ShellView : UserControl
         SeedCompleted();
         await Task.Delay(600);
         await CaptureAsync(Path.Combine(dir, "05b-files.png"));
+
+        // A file deleted outside the app: the row stays, says the file is gone instead of offering to open it, and the
+        // header counts what is on the disk rather than what the record remembers. The records come from the harness
+        // because the runner has no library; the refresh, the marking and the header are the page's own code.
+        try
+        {
+            var here = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "downseed-here-" + Guid.NewGuid().ToString("N") + ".mp4");
+            var gone = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "downseed-gone-" + Guid.NewGuid().ToString("N") + ".mp4");
+            System.IO.File.WriteAllBytes(here, new byte[2048]);
+            _walkCompleted = new List<CompletedFile>
+            {
+                new() { Path = here, Title = "Al Hayba", Quality = "1080p", EpisodeLabel = "S04E01", Size = 1_240_000_000, CompletedAt = DateTimeOffset.Now.AddHours(-3) },
+                new() { Path = gone, Title = "Short film", Quality = "720p", Size = 320_000_000, CompletedAt = DateTimeOffset.Now.AddDays(-1) },
+            };
+            RefreshFiles();
+            await Task.Delay(500);
+            Root.UpdateLayout();
+            var missingRow = Completed.FirstOrDefault(r => r.Missing);
+            var index = missingRow is null ? -1 : Completed.IndexOf(missingRow);
+            var drawn = index >= 0 && FilesList.ContainerFromIndex(index) is { } box ? DrawnText(box) : "";
+            var said = "files missing: rows=" + Completed.Count
+                       + " present=" + Completed.Count(r => !r.Missing)
+                       + " missing=" + Completed.Count(r => r.Missing)
+                       + " header='" + FilesTitle.Text + "'"
+                       + " sentence='" + (missingRow?.MissingText ?? "-") + "'"
+                       + " drawn=[" + drawn + "]";
+            Diag.Log(said);
+            File.AppendAllText(Path.Combine(dir, "shots-notes.txt"), said + Environment.NewLine);
+            await CaptureAsync(Path.Combine(dir, "24-missing-file.png"));
+            _walkCompleted = null;
+            try { System.IO.File.Delete(here); } catch (Exception) { /* the still is already taken */ }
+        }
+        catch (Exception ex) { _walkCompleted = null; Diag.Log("files missing: step failed " + ex.GetType().Name); }
 
         Completed.Clear();
         RefreshFiles();
