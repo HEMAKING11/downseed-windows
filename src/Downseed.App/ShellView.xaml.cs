@@ -9488,6 +9488,27 @@ public sealed partial class ShellView : UserControl
                                + " floor=45 code=" + vm.Row.ReasonCode;
                 Diag.Log(measured);
                 File.AppendAllText(notesPath, measured + Environment.NewLine);
+                // The retry press, read off the drawn element (main, 2026-12-26, item 3). A failed row's one press is a
+                // word rather than a glyph, and the still of 51994588226 showed no word on any failed row at all - so
+                // the frame could not say whether the word is missing, clipped to nothing inside a 32-wide press, or
+                // simply not on the rows that were in view. This line answers it from the tree: the word the element
+                // holds, whether it is visible, and whether the pause glyph is drawn in the same press.
+                if (vm.IsRetryAction)
+                {
+                    var press = WalkTree(grid).OfType<Button>()
+                        .FirstOrDefault(b => AutomationProperties.GetName(b) == vm.PrimaryActionName);
+                    var word = press is null ? null : WalkTree(press).OfType<TextBlock>().FirstOrDefault(t => t.Text.Length > 0);
+                    var glyph = press is null ? null : WalkTree(press).OfType<FontIcon>().FirstOrDefault();
+                    var retry = "retry press: code=" + vm.Row.ReasonCode + " name=\"" + vm.PrimaryActionName + "\""
+                                + " drawn=\"" + (word?.Text ?? "") + "\""
+                                + " drawnVisible=" + (word is null ? "none" : word.Visibility.ToString())
+                                + " drawnW=" + Math.Round(word?.ActualWidth ?? 0)
+                                + " glyph=" + (glyph is null ? "none" : glyph.Visibility.ToString())
+                                + " pressW=" + Math.Round(press?.ActualWidth ?? 0);
+                    Diag.Log(retry);
+                    File.AppendAllText(notesPath, retry + Environment.NewLine);
+                    await CaptureAsync(Path.Combine(dir, "01c2-retry-press.png"));
+                }
                 if (lines >= 2) await CaptureAsync(Path.Combine(dir, "01c-failed-row.png"));
             }
         }

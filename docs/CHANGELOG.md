@@ -13,6 +13,12 @@ release. The entries below were written against `47a0a13` and this branch has mo
 
 ### Added
 
+- **The retry press is read off the drawn element (main, 2026-12-26, item 3).** The still of 51994588226 showed no
+  retry word on any failed row, so the frame could not say whether the word is missing, clipped to nothing inside a
+  32-wide press, or simply not on the rows in view. The shots step now logs, for every failed row whose primary press
+  is a retry, the word the element holds, whether it is visible, its drawn width, whether the pause glyph is drawn in
+  the same press, and the press width - and takes `01c2-retry-press.png` beside it.
+
 - **Three measurements for the three questions the reorder and the site button raised (main, 2026-12-26).** The move
   logs `asked= from= now= changed=` from the engine's own order, because run 51994069970 said `to place 0
   changed=True` and then put the row at index 3 with the queue file unchanged; `MoveAsync` clamps a move to the row's
