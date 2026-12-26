@@ -478,8 +478,16 @@ internal static class HomeHeader
             sprite.Shadow = glow;
             sprite.Size = new System.Numerics.Vector2(
                 (float)Math.Max(1.0, press.ActualWidth), (float)Math.Max(1.0, press.ActualHeight));
-            press.SizeChanged += (_, _) => sprite.Size = new System.Numerics.Vector2(
-                (float)Math.Max(1.0, press.ActualWidth), (float)Math.Max(1.0, press.ActualHeight));
+            // The first size is the one that matters: the glow is applied before the button is laid out, so the line above
+            // says 0x0 on every run and proves nothing about what is drawn. This line says the size the sprite really took,
+            // which is what a frame of the button can be checked against (2026-12-26).
+            press.SizeChanged += (_, _) =>
+            {
+                sprite.Size = new System.Numerics.Vector2(
+                    (float)Math.Max(1.0, press.ActualWidth), (float)Math.Max(1.0, press.ActualHeight));
+                Diag.Log("hero glow: sized=" + Math.Round(press.ActualWidth) + "x" + Math.Round(press.ActualHeight)
+                         + " sprite=" + Math.Round(sprite.Size.X) + "x" + Math.Round(sprite.Size.Y));
+            };
             Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.SetElementChildVisual(press, sprite);
             // The numbers go in the log, so the next frame can be explained rather than re-guessed.
             Diag.Log("hero glow: opacity=" + glow.Opacity + " blur=" + glow.BlurRadius + " offsetY=" + glow.Offset.Y
