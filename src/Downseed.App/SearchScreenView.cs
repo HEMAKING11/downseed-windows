@@ -278,8 +278,14 @@ public sealed class SearchScreenView : UserControl
             // with the screen blank beside it (main's list, item 6).
             if (index == 0)
             {
-                card.Loaded += (s, _) =>
+                // Measured on the first size the card is given, not on Loaded: Loaded fires before the grid has placed
+                // the card, and the line said x=0 for a card the frame showed at the right edge - a measurement taken one
+                // step too early reads as a defect that is not there (run 51952419941, 2026-12-26).
+                var measured = false;
+                card.SizeChanged += (s, _) =>
                 {
+                    if (measured) return;
+                    measured = true;
                     try
                     {
                         var at = ((FrameworkElement)s).TransformToVisual(this).TransformPoint(new Windows.Foundation.Point(0, 0));

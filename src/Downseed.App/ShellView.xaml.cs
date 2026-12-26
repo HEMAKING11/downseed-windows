@@ -9742,6 +9742,15 @@ public sealed partial class ShellView : UserControl
         // or looks like a press that does nothing (main's list, item 8).
         try
         {
+            // A dialog an earlier step left open sits above everything and swallows the flyout: the first still of this
+            // step showed the quality picker instead of the menu, with the menu's own state line reading correctly
+            // underneath (2026-12-26). Close it and say so before the menu is asked for.
+            if (_dialogOpen)
+            {
+                Native.SendEscape();
+                await Task.Delay(700);
+                Diag.Log("bulk menu: a dialog from an earlier step was open, closed=" + (_dialogOpen ? "no" : "yes"));
+            }
             ShowPage("downloads");
             _rows.Clear();
             SeedStates();
@@ -9756,6 +9765,7 @@ public sealed partial class ShellView : UserControl
             File.AppendAllText(Path.Combine(dir, "shots-notes.txt"), mixed + Environment.NewLine);
             BulkMore.Flyout.ShowAt(BulkMore);
             await Task.Delay(600);
+            Diag.Log("bulk menu: first still open=" + (BulkMore.Flyout.IsOpen ? "yes" : "no"));
             await CaptureAsync(Path.Combine(dir, "25-bulk-menu.png"));
             BulkMore.Flyout.Hide();
             await Task.Delay(300);
@@ -9774,6 +9784,7 @@ public sealed partial class ShellView : UserControl
             File.AppendAllText(Path.Combine(dir, "shots-notes.txt"), finishedOnly + Environment.NewLine);
             BulkMore.Flyout.ShowAt(BulkMore);
             await Task.Delay(600);
+            Diag.Log("bulk menu: second still open=" + (BulkMore.Flyout.IsOpen ? "yes" : "no"));
             await CaptureAsync(Path.Combine(dir, "25b-bulk-menu-finished.png"));
             BulkMore.Flyout.Hide();
             await Task.Delay(300);
@@ -10092,8 +10103,14 @@ public sealed partial class ShellView : UserControl
         await Task.Delay(400);
         await CaptureAsync(Path.Combine(dir, "06-downloads-en.png"));
         // The page's own control has to take the keyboard, not the rail: this is the line that says which one did.
+        // The address field is an AutoSuggestBox and the keyboard lands in the text box inside it, so the check asks the
+        // inner box - comparing against the box itself answered "no" on a frame whose focused element was the field
+        // (run 51952419941: onAddressField=no with focused='رابط الحلقة أو الفيلم', 2026-12-26).
+        var addressInner = FindDescendant<TextBox>(LinkBox);
         var focusedNow = Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(Root.XamlRoot);
-        var focusCheck = "focus check: page=downloads onAddressField=" + (ReferenceEquals(focusedNow, LinkBox) ? "yes" : "no")
+        var onAddress = ReferenceEquals(focusedNow, LinkBox) || ReferenceEquals(focusedNow, addressInner)
+                        || (addressInner?.FocusState ?? FocusState.Unfocused) != FocusState.Unfocused;
+        var focusCheck = "focus check: page=downloads onAddressField=" + (onAddress ? "yes" : "no")
                         + " focused='" + FocusedName() + "'";
         Diag.Log(focusCheck);
         File.AppendAllText(Path.Combine(dir, "shots-notes.txt"), focusCheck + Environment.NewLine);
