@@ -273,11 +273,15 @@
                             Click="PrimaryAction_Click"
                             Visibility="{x:Bind HasPrimaryAction, Mode=OneWay, Converter={StaticResource BoolToVis}}">
                       <!-- The pause is two solid bars, drawn rather than taken from the icon font: that
-                           codepoint renders as two thin outlined capsules and reads as «00». -->
+                           codepoint renders as two thin outlined capsules and reads as «00».
+                           The icon is the pause's, not the retry's: the retry is the word below, and binding this
+                           FontIcon to IsPauseOrRetryAction drew the refresh glyph UNDER the word on every failed row -
+                           two things in one cell, which is what the comment under the word promised never to happen
+                           (2026-12-26). -->
                       <Grid>
                         <FontIcon Glyph="{x:Bind PrimaryGlyph, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Icon}"
                                   Foreground="{x:Bind PrimaryGlyphTone, Mode=OneWay, Converter={StaticResource ToneToBrush}}"
-                                  Visibility="{x:Bind IsPauseOrRetryAction, Mode=OneWay, Converter={StaticResource BoolToVisCollapsed}}" />
+                                  Visibility="{x:Bind IsPauseAction, Mode=OneWay, Converter={StaticResource BoolToVisCollapsed}}" />
                         <!-- The retry is the one row press that is a sentence: a word the screen shows and the reader
                              says the same. It takes the icon's place instead of sitting beside it, so the row keeps one
                              press. -->
