@@ -339,10 +339,14 @@ internal static class HomeHeader
         {
             // A plate with the film's own first letter, not a camera glyph. A camera on an empty plate says the
             // picture is broken; a letter says the picture has not arrived, and it is the same plate a card wears.
+            // 56 high, not 84: the panel is 96 and the tile is the plate plus the title under it. At 84 the plate took
+            // the whole panel and the title was pushed past its bottom edge and clipped - the frame of the home showed
+            // two tiles carrying nothing but their first letter, which read as a label collapsed to one character
+            // (main, 2026-12-26). 56 + 4 + 18 fits with room to spare.
             var plate = new Border
             {
                 Width = 56,
-                Height = 84,
+                Height = 56,
                 CornerRadius = new CornerRadius(8),
                 Background = new Microsoft.UI.Xaml.Media.LinearGradientBrush
                 {

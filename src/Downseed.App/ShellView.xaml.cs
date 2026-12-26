@@ -2383,6 +2383,22 @@ public sealed partial class ShellView : UserControl
             Diag.Log("focus: " + what + " is not there");
             return;
         }
+        // A page that has just been shown has not been laid out yet, and a focus request on an element that is not in
+        // the tree answers "failed" without a word: the Downloads page opened with the keyboard still in the rail's
+        // search box - "focus: page downloads asked, now=البحث" and "the address field try=failed" (run 51935086270,
+        // 2026-12-26). Ask again when the element says it is loaded, and once more after a beat if the answer is still
+        // "failed", so a page that opens late still lands the keyboard on its own control.
+        if (element is FrameworkElement pending && !pending.IsLoaded)
+        {
+            Diag.Log("focus: " + what + " is not laid out yet, asking again when it is");
+            void WhenLoaded(object? _, RoutedEventArgs __)
+            {
+                pending.Loaded -= WhenLoaded;
+                AskForFocus(pending, what + " once loaded");
+            }
+            pending.Loaded += WhenLoaded;
+            return;
+        }
         try
         {
             var task = Microsoft.UI.Xaml.Input.FocusManager.TryFocusAsync(element, FocusState.Programmatic);
@@ -2392,6 +2408,15 @@ public sealed partial class ShellView : UserControl
                     ? (t.Result.Succeeded ? "ok" : "failed")
                     : t.Exception?.GetType().Name ?? "unknown";
                 Diag.Log("focus: " + what + " try=" + result + " now=" + FocusedName());
+                if (result == "ok") return;
+                // One retry, on the next tick: the first ask can land while the page is still arranging itself, and a
+                // keyboard that stays in the rail is a page nobody can drive from the keyboard.
+                _ = DispatcherQueue.TryEnqueue(async () =>
+                {
+                    await Task.Delay(120);
+                    var again = await Microsoft.UI.Xaml.Input.FocusManager.TryFocusAsync(element, FocusState.Programmatic);
+                    Diag.Log("focus: " + what + " retry=" + (again.Succeeded ? "ok" : "failed") + " now=" + FocusedName());
+                });
             }, TaskScheduler.FromCurrentSynchronizationContext());
         }
         catch (Exception ex)
@@ -10015,6 +10040,12 @@ public sealed partial class ShellView : UserControl
         ShowPage("downloads");
         await Task.Delay(400);
         await CaptureAsync(Path.Combine(dir, "06-downloads-en.png"));
+        // The page's own control has to take the keyboard, not the rail: this is the line that says which one did.
+        var focusedNow = Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(Root.XamlRoot);
+        var focusCheck = "focus check: page=downloads onAddressField=" + (ReferenceEquals(focusedNow, LinkBox) ? "yes" : "no")
+                        + " focused='" + FocusedName() + "'";
+        Diag.Log(focusCheck);
+        File.AppendAllText(Path.Combine(dir, "shots-notes.txt"), focusCheck + Environment.NewLine);
         // A language switch is a rebuild, not a repaint: the queue's group headers and the home's own top are built from
         // the catalogue, so the stills have to show both after the switch and the line has to say what they drew. The
         // queue is read while it is still the page on screen - a list that is not showing has no containers to read.
