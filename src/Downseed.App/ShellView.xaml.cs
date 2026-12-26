@@ -3126,6 +3126,9 @@ public sealed partial class ShellView : UserControl
     /// </summary>
     private List<CompletedFile>? _walkCompleted;
 
+    /// <summary>What the search card's note drew, read in the search step and checked in the bidi step.</summary>
+    private string _lastCardNote = "";
+
     private void RefreshFiles()
     {
         // The disk is asked on every refresh, not only when a row is pressed: the list is the app's claim about what it
@@ -10078,6 +10081,8 @@ public sealed partial class ShellView : UserControl
                 ("rowSize", Completed.FirstOrDefault(r => !r.Missing)?.SizeText ?? ""),
                 ("rowDate", Completed.FirstOrDefault(r => !r.Missing)?.WhenText ?? ""),
                 ("quality", Completed.FirstOrDefault(r => !r.Missing)?.Detail ?? ""),
+                // The search card's note is the third instance of this class: a Latin genre inside an Arabic line.
+                ("searchCardNote", _lastCardNote),
             };
             var wrong = new List<string>();
             foreach (var (field, value) in checks)
@@ -10575,6 +10580,13 @@ public sealed partial class ShellView : UserControl
             await RunSearchAsync("clayface");
             await Task.Delay(1500);
             await CaptureAsync(Path.Combine(dir, "17-search-after-a-word.png"));
+            // The card's own note, read off the card that is drawn: the bidi step checks it like the header's value.
+            // The line used to be one paragraph - «Horror... · أفلام أجنبية» - and it is pieces now, so the check is
+            // that no piece was cut and that the genre is whole (2026-12-26).
+            _lastCardNote = DrawnText(SearchPage);
+            var noteSaid = "search card: drawn=[" + (_lastCardNote.Length > 240 ? _lastCardNote[..240] : _lastCardNote) + "]";
+            Diag.Log(noteSaid);
+            File.AppendAllText(Path.Combine(dir, "shots-notes.txt"), noteSaid + Environment.NewLine);
 
             // The same answer at a narrow window: the result grid's column count is what the width decides, and no
             // frame had ever shown it below 1366.

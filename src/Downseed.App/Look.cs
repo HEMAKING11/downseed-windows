@@ -39,6 +39,23 @@ internal static class Look
     public const double CardGap = 12;
 
     /// <summary>The two or three words the site gave about a title: what it is, its genre, its quality.</summary>
+    /// <summary>
+    /// The card's note as the pieces it is drawn from. One string mixing an Arabic category with a Latin genre is a
+    /// paragraph the renderer reorders and then trims: the search card read «Horror... · أفلام أجنبية» with the genre
+    /// cut and its own word order broken (frame 17-search-after-a-word, 2026-12-26). Each piece keeps its own direction
+    /// and is never trimmed, and the genre is shown whole - the site gives it in Latin, and cutting a word is worse than
+    /// a long one.
+    /// </summary>
+    public static List<(string Text, FlowDirection Direction)> NotePieces(SearchHitRow hit, string rowTitle = "")
+    {
+        var pieces = new List<(string, FlowDirection)>(3);
+        if (hit.Category.Length > 0 && !string.Equals(hit.Category, rowTitle, StringComparison.Ordinal))
+            pieces.Add((hit.Category, DirectionOf(hit.Category)));
+        if (hit.HasGenre) pieces.Add((hit.Genre, DirectionOf(hit.Genre)));
+        if (hit.Quality.Length > 0) pieces.Add((hit.Quality, FlowDirection.LeftToRight));
+        return pieces;
+    }
+
     public static string Note(SearchHitRow hit, string rowTitle = "")
     {
         var parts = new List<string>(3);
@@ -295,15 +312,36 @@ internal static class Look
         }
         if (note.Length > 0)
         {
-            words.Children.Add(new TextBlock
+            // Drawn as pieces, each its own paragraph: the category in its own direction, the genre whole in its own,
+            // the quality pinned left to right. A single TextBlock laid the whole line out as one paragraph, which is
+            // where «Horror... · أفلام أجنبية» came from (2026-12-26).
+            var noteLine = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+            var notePieces = NotePieces(hit, rowTitle);
+            for (var i = 0; i < notePieces.Count; i++)
             {
-                Text = note,
-                FontSize = Sizes.Card,
-                LineHeight = 20,
-                MaxLines = 1,
-                TextTrimming = TextTrimming.CharacterEllipsis,
-                Foreground = new SolidColorBrush(Ink.Color("Downseed.Color.NoteText")),
-            });
+                if (i > 0)
+                    noteLine.Children.Add(new TextBlock
+                    {
+                        Text = "·",
+                        FontSize = Sizes.Card,
+                        LineHeight = 20,
+                        Foreground = new SolidColorBrush(Ink.Color("Downseed.Color.NoteText")),
+                        VerticalAlignment = VerticalAlignment.Center,
+                    });
+                var (pieceText, pieceDirection) = notePieces[i];
+                noteLine.Children.Add(new TextBlock
+                {
+                    Text = pieceText,
+                    FontSize = Sizes.Card,
+                    LineHeight = 20,
+                    MaxLines = 1,
+                    FlowDirection = pieceDirection,
+                    TextWrapping = TextWrapping.NoWrap,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Foreground = new SolidColorBrush(Ink.Color("Downseed.Color.NoteText")),
+                });
+            }
+            words.Children.Add(noteLine);
         }
         // The title's direction is the title's. Setting it on the panel made every line inside it take the title's
         // direction, so a Latin-titled card laid its live line out left-to-right and the line read «MB · 858 KB/s · 0:10

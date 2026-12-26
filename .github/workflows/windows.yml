@@ -1015,6 +1015,16 @@ jobs:
           python3 tools/log-host-check.py shots
           echo "host-check: nothing this run produced names a host"
 
+      - name: The first search result starts at the page's own edge
+        # The app cannot answer this one itself: TransformToVisual does not see the RTL mirroring inside the scroller, and
+        # the line it logged said x=0 for a card the frame showed at the start edge, twice on two builds (2026-12-26). So
+        # the number is read from the still the harness already writes, and a card on the wrong edge fails the run.
+        if: always()
+        shell: bash
+        run: |
+          python -m pip install --quiet pillow
+          python3 tools/search-edge-check.py shots
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
