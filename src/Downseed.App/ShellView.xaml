@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <UserControl
     x:Class="Downseed.App.ShellView"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -73,7 +73,12 @@
                       <ColumnDefinition x:Name="PercentColumn" Width="72" />
                       <!-- One 32px press. It was 170 wide: 138 pixels of nothing that pushed the numbers off the left
                            edge of a narrow window. -->
-                      <ColumnDefinition x:Name="StateColumn" Width="40" />
+                      <!-- Auto with a 40 floor: the retry is a word, not a glyph, and a 40-wide column held a 119-wide
+                           press that overflowed to the left of the window. The still of 52016603146 shows it - the retry
+                           row's press reads «مرة أ» with the rest of «حاول مرة أخرى» outside the frame. A glyph row still
+                           measures 40, so the icons stay in one line; only a row whose press is a sentence takes more, and
+                           it takes it from the name column on its own row rather than from the window edge. -->
+                      <ColumnDefinition x:Name="StateColumn" Width="Auto" MinWidth="40" />
                     </Grid.ColumnDefinitions>
 
                     <Border Grid.RowSpan="3" x:Name="SelectBar" Grid.Column="0" Width="2" HorizontalAlignment="Left" CornerRadius="2"

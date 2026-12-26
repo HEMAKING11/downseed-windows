@@ -13,6 +13,14 @@ release. The entries below were written against `47a0a13` and this branch has mo
 
 ### Added
 
+- **The retry word had nowhere to go, and Edge's welcome screen was covering the site (main, 2026-12-27).** Two defects
+  found by the frames the instruments made possible. The retry press measures 119 wide and the state column was a fixed
+  40, so the word overflowed to the left of the window: the still of 52016603146 reads «مرة أ» with the rest of «حاول مرة
+  أخرى» outside the frame. The column is `Auto` with a 40 floor, so a glyph row still measures 40 and only a row whose
+  press is a sentence takes the extra width, from its own name column. And the desktop frame after the site press showed
+  Edge's own first-run welcome over the page, because the runner had never launched it: one `--no-first-run` launch
+  before the walk means the button's own launch opens the address it was given.
+
 - **The folder setting, proved across two processes (main, 2026-12-27).** Windows' folder dialog does not take
   synthetic keys on the runner, so the half this app owns is proved instead: `--folder-proof set <path>` writes the
   folder through the app's own saved settings and exits, and `--folder-proof check` is a fresh process that reads the

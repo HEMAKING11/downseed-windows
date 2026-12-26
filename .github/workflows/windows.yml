@@ -1603,6 +1603,25 @@ jobs:
           else { Write-Host 'folder proof: the check run wrote no log' }
           Get-ChildItem $wanted -File -ErrorAction SilentlyContinue | ForEach-Object { Write-Host ("folder proof: on disk {0} {1} bytes" -f $_.Name, $_.Length) }
 
+      # The site button opens the person's browser, and on a fresh runner Edge answers with its own welcome screen over
+      # the page: the desktop frame of 52016604755 is the Edge welcome, not the site. One launch with --no-first-run
+      # before the walk leaves the button's own launch to open the address it was given.
+      - name: Give Edge its first run before the walk opens a page
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $edge = @(
+            (Join-Path $env:ProgramFiles 'Microsoft\Edge\Application\msedge.exe'),
+            (Join-Path ${env:ProgramFiles(x86)} 'Microsoft\Edge\Application\msedge.exe')
+          ) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
+          if (-not $edge) { Write-Host 'edge: not installed, nothing to prepare'; exit 0 }
+          Start-Process -FilePath $edge -ArgumentList '--no-first-run', '--no-default-browser-check', 'about:blank' | Out-Null
+          Start-Sleep -Seconds 8
+          Get-Process msedge -ErrorAction SilentlyContinue | ForEach-Object { try { $_.CloseMainWindow() | Out-Null } catch {} }
+          Start-Sleep -Seconds 3
+          Get-Process msedge -ErrorAction SilentlyContinue | ForEach-Object { try { if (-not $_.HasExited) { $_.Kill() } } catch {} }
+          Write-Host 'edge: first run done and closed again'
+
       - name: Walk the search, the film page and the chips
         continue-on-error: true
         timeout-minutes: 20
