@@ -52,7 +52,10 @@ internal static class Look
         if (hit.Category.Length > 0 && !string.Equals(hit.Category, rowTitle, StringComparison.Ordinal))
             pieces.Add((hit.Category.Trim(), DirectionOf(hit.Category)));
         if (hit.HasGenre) pieces.Add((hit.Genre.Trim(), DirectionOf(hit.Genre)));
-        if (hit.Quality.Length > 0) pieces.Add((hit.Quality.Trim(), FlowDirection.LeftToRight));
+        // The quality is NOT in this line: the card already draws it as a badge on its own corner, and the note repeated
+        // it a second time - the third piece of «أفلام أجنبية · Horror · …» was the quality word, sitting past the card's
+        // edge where it was clipped to nothing, so all the line showed was its separator (frame 17-search-after-a-word,
+        // 2026-12-26). The screen reader still hears it, from Note().
         // A piece with nothing in it draws a separator with nothing after it: the card read «أفلام أجنبية · Horror ·»
         // with a dot hanging at the end of the line (frame 17-search-after-a-word, 2026-12-26).
         pieces.RemoveAll(p => p.Item1.Length == 0);
