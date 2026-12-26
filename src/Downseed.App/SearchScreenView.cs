@@ -273,36 +273,10 @@ public sealed class SearchScreenView : UserControl
             var row = index / columns;
             if (row >= _cards.RowDefinitions.Count) _cards.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             var card = Card(hit);
-            // Where the first card actually landed, so the still and the line agree: the results have to fill from the
-            // screen's own start edge - the right in Arabic, the left in English - and not leave the first cell empty
-            // with the screen blank beside it (main's list, item 6).
-            if (index == 0)
-            {
-                // Measured on the first size the card is given, not on Loaded: Loaded fires before the grid has placed
-                // the card, and the line said x=0 for a card the frame showed at the right edge - a measurement taken one
-                // step too early reads as a defect that is not there (run 51952419941, 2026-12-26).
-                var measured = false;
-                card.SizeChanged += (s, _) =>
-                {
-                    if (measured) return;
-                    measured = true;
-                    // Measured on the tick after the arrange, not inside SizeChanged: inside it the card has a size but no
-                    // position yet, and the line read x=0 for a card the frame showed at the start edge - twice, on two
-                    // builds (2026-12-26). A number that disagrees with the frame is the number that is wrong.
-                    var card0 = (FrameworkElement)s;
-                    DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
-                    {
-                        try
-                        {
-                            var at = card0.TransformToVisual(this).TransformPoint(new Windows.Foundation.Point(0, 0));
-                            Diag.Log("search grid: first card x=" + Math.Round(at.X) + " w=" + Math.Round(card0.ActualWidth)
-                                     + " viewW=" + Math.Round(ActualWidth) + " flow=" + FlowDirection
-                                     + " columns=" + columns + " results=" + _pane.VisibleResults.Count);
-                        }
-                        catch (Exception ex) { Diag.Log("search grid: measure failed " + ex.GetType().Name); }
-                    });
-                };
-            }
+            // The first card's position is read from the frame, not from here: TransformToVisual does not see the RTL
+            // mirroring inside the scroller, so the number this could log said x=0 for a card the frame showed at the
+            // start edge - twice, on two builds (2026-12-26). A measurement that disagrees with the frame is not
+            // evidence, and a wrong number left in the log is worse than no number.
             Grid.SetRow(card, row);
             // Columns counted from the right, by hand: the grid's own FlowDirection did not mirror the assignment, and
             // the frame still showed the first result on the left under a heading on the right.
