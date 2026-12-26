@@ -1622,8 +1622,14 @@ jobs:
             foreach ($m in [regex]::Matches([string]$proc.CommandLine, 'https?://[^\s"]+')) {
               $u = $m.Value
               $h = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($u))).Replace('-','').ToLower()
-              $same = if ($appHash -and $appHash -eq $h) { 'yes' } else { 'no' }
-              Write-Host ("site: browser address sha256={0} matches the app's={1}" -f $h, $same)
+              # The shell and the browser are entitled to normalise an address (a trailing slash is the usual one), so
+              # the comparison is made on the trimmed form as well and the length is printed: run 52001816142 printed
+              # `matches the app's=no` and a hash alone could not say whether the address was wrong or had one more
+              # character on the end.
+              $t = $u.TrimEnd('/')
+              $th = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($t))).Replace('-','').ToLower()
+              $same = if ($appHash -and $appHash -eq $th) { 'yes' } else { 'no' }
+              Write-Host ("site: browser address len={0} sha256={1} trimmed={2} matches the app's={3}" -f $u.Length, $h, ($u.Length - $t.Length), $same)
             }
           }
           Add-Type -AssemblyName System.Windows.Forms
