@@ -1540,7 +1540,7 @@ public sealed partial class ShellView : UserControl
         // stopped and failed fills carry their own styles and do not: a row that is not transferring must not look
         // like it is. Motion.Pulse answers nothing when Windows says the person asked for no animation, so the check
         // is the recipe's, not this call site's.
-        if (fill is Border border && PulseMarked(border))
+        if (fill is Border border && PulseMarked(border) && PulseBelongs(border))
         {
             StartPulse(fill);
             fill.Unloaded += (_, _) => StopPulse(fill);
@@ -1557,6 +1557,14 @@ public sealed partial class ShellView : UserControl
     private const string PulseMark = "pulse";
 
     private static bool PulseMarked(FrameworkElement element) => (element.Tag as string) == PulseMark;
+
+    /// <summary>
+    /// Whether the fill belongs to a row that is transferring. The style document bounds the pulse to running rows only
+    /// (at most the concurrency limit); the fill is also drawn, empty, on rows that are queued and paused, and starting
+    /// the loop on those put twenty pulses on one screen - `loops=20` on a queue with one running row (2026-12-26).
+    /// </summary>
+    private static bool PulseBelongs(FrameworkElement element) =>
+        element.DataContext is DownloadRowVm vm && vm.Row.State == DownloadState.Running;
 
     /// <summary>The pulses running now, one per transferring row, so the window losing focus can stop them all.</summary>
     private readonly Dictionary<FrameworkElement, Storyboard> _pulses = new();
@@ -1615,7 +1623,7 @@ public sealed partial class ShellView : UserControl
         var found = new List<FrameworkElement>();
         foreach (var node in WalkTree(this))
         {
-            if (node is Border border && PulseMarked(border)
+            if (node is Border border && PulseMarked(border) && PulseBelongs(border)
                 && border.Visibility == Visibility.Visible && border.XamlRoot is not null) found.Add(border);
         }
         return found;
@@ -4776,15 +4784,32 @@ public sealed partial class ShellView : UserControl
         {
             var brush = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(255, 0, 255, 0));
             var second = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(255, 255, 0, 255));
+            // The paint is for this one still and nothing else. It was never put back, so every frame after this step
+            // carried a magenta band across a group header - and the frame of the English queue, taken much later in the
+            // run, showed a header that looked broken rather than one still painted in a debug colour (2026-12-26).
+            Border? painted = null;
+            Brush? keptBorder = null;
+            var keptThickness = new Thickness(0);
+            StackPanel? headerPainted = null;
+            Brush? keptBackground = null;
             if (RowsList.ContainerFromItem(_rows[0]) is ListViewItem first)
             {
-                if (first.ContentTemplateRoot is Border b) { b.BorderBrush = brush; b.BorderThickness = new Thickness(1); }
-                var header = FindDescendant<StackPanel>(RowsList);
-                if (header is not null) { header.Background = second; }
+                if (first.ContentTemplateRoot is Border b)
+                {
+                    painted = b; keptBorder = b.BorderBrush; keptThickness = b.BorderThickness;
+                    b.BorderBrush = brush; b.BorderThickness = new Thickness(1);
+                }
+                headerPainted = FindDescendant<StackPanel>(RowsList);
+                if (headerPainted is not null) { keptBackground = headerPainted.Background; headerPainted.Background = second; }
             }
             await Task.Delay(600);
             Root.UpdateLayout();
             await CaptureAsync(Path.Combine(dir, name));
+            if (painted is not null) { painted.BorderBrush = keptBorder; painted.BorderThickness = keptThickness; }
+            if (headerPainted is not null) headerPainted.Background = keptBackground;
+            Root.UpdateLayout();
+            await Task.Delay(120);
+            Diag.Log("shots: the debug borders are put back after " + name);
         }
         catch (Exception ex) { Diag.Log("shots: border still failed " + ex.GetType().Name); }
     }
@@ -9995,7 +10020,9 @@ public sealed partial class ShellView : UserControl
         // queue is read while it is still the page on screen - a list that is not showing has no containers to read.
         var groupsEn = string.Join(" | ", _groups.Select(g => g.LineText));
         var queueEn = RowsList.ContainerFromIndex(0) is { } firstEn ? DrawnText(firstEn) : "";
-        ShowPage("home");
+        // The home is a browse destination, not a page: ShowPage("home") matched nothing and the still was taken on the
+        // queue with a home header that had never been rebuilt (the line said the home was still in Arabic, 2026-12-26).
+        ShowBrowse("home");
         await Task.Delay(1300);
         Root.UpdateLayout();
         await CaptureAsync(Path.Combine(dir, "06b-home-en.png"));
