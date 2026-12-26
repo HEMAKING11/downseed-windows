@@ -13,6 +13,13 @@ release. The entries below were written against `47a0a13` and this branch has mo
 
 ### Added
 
+- **The pulse line reads the fill when the frame is taken, and reads the fill's own opacity (main, 2026-12-26).**
+  `runningFill` was read after both frames, so a download that finished between them reported `none` for a pulse that
+  worked: run 51986025563 read `runningFill=none` and `moved=209715200` 1.5 ms apart, and the run before it, on code
+  differing only in the card note, read `found`. The line now carries the fill at the first frame, the fill at the
+  end as `runningFillAfter`, and the fill's own `fillOpacity=a,b` with `fillMoved=yes|no` - the animation is the
+  opacity, where two pixels of the row are the progress bar moving as well.
+
 - **The site button and the folder picker, proved on the desktop (main, 2026-12-26, items 4 and 5).** The site press
   hands an address to the shell and the folder press opens Windows' own folder dialog, so neither answer lives inside
   this app's window. The screens walk now reads the desktop for both: it lists the visible windows whose process is a

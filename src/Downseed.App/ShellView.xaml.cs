@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Linq;
 using Downseed.Core;
@@ -9866,13 +9866,28 @@ public sealed partial class ShellView : UserControl
                         foreach (var fill in FillElementsStillOnScreen().ToList()) StartPulse(fill);
                         Diag.Log("pulse: motion forced for the two frames - the runner reports animations off, "
                                  + "fills=" + FillElementsStillOnScreen().Count() + " loops=" + _pulses.Count);
+                        // The fill and its own opacity are read at each frame, not once at the end. Read at the end, the
+                        // number says whether a fill was still on screen after both captures, which on a fast finish is
+                        // "none" for a pulse that worked perfectly: run 51986025563 read runningFill=none and
+                        // moved=209715200 (the whole file) 1.5 ms apart, and the run before it, on code that differs
+                        // only in the card's note, read runningFill=found. Two readings of the fill's Opacity are the
+                        // pulse itself - the animation breathes 1.0 to 0.82 and back - where two pixels of the row are
+                        // the progress bar moving as well as the fill, and cannot tell the two apart.
+                        var fillA = FillElementsStillOnScreen().FirstOrDefault();
+                        var opacityA = fillA is null ? double.NaN : fillA.Opacity;
                         await CaptureAsync(Path.Combine(dir, "22-pulse-a.png"));
                         await Task.Delay(400);
+                        var fillB = FillElementsStillOnScreen().FirstOrDefault();
+                        var opacityB = fillB is null ? double.NaN : fillB.Opacity;
                         await CaptureAsync(Path.Combine(dir, "22-pulse-b.png"));
                         var pulseSaid = "pulse: frames=a,b gapMs=400 forced=yes motion=" + (Motion.Enabled ? "on" : "off")
                                         + " focused=" + (_windowFocused ? "yes" : "no")
                                         + " loops=" + _pulses.Count
-                                        + " runningFill=" + (FillElementsStillOnScreen().Any() ? "found" : "none");
+                                        + " runningFill=" + (fillA is null ? "none" : "found")
+                                        + " runningFillAfter=" + (FillElementsStillOnScreen().Any() ? "found" : "none")
+                                        + " fillOpacity=" + (double.IsNaN(opacityA) ? "none" : opacityA.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture))
+                                        + "," + (double.IsNaN(opacityB) ? "none" : opacityB.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture))
+                                        + " fillMoved=" + (!double.IsNaN(opacityA) && !double.IsNaN(opacityB) && Math.Abs(opacityA - opacityB) > 0.005 ? "yes" : "no");
                         Diag.Log(pulseSaid);
                         File.AppendAllText(Path.Combine(dir, "shots-notes.txt"), pulseSaid + Environment.NewLine);
                         Motion.ForceForShots = false;
