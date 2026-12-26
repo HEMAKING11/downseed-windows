@@ -286,14 +286,21 @@ public sealed class SearchScreenView : UserControl
                 {
                     if (measured) return;
                     measured = true;
-                    try
+                    // Measured on the tick after the arrange, not inside SizeChanged: inside it the card has a size but no
+                    // position yet, and the line read x=0 for a card the frame showed at the start edge - twice, on two
+                    // builds (2026-12-26). A number that disagrees with the frame is the number that is wrong.
+                    var card0 = (FrameworkElement)s;
+                    DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
                     {
-                        var at = ((FrameworkElement)s).TransformToVisual(this).TransformPoint(new Windows.Foundation.Point(0, 0));
-                        Diag.Log("search grid: first card x=" + Math.Round(at.X) + " w=" + Math.Round(((FrameworkElement)s).ActualWidth)
-                                 + " viewW=" + Math.Round(ActualWidth) + " flow=" + FlowDirection
-                                 + " columns=" + columns + " results=" + _pane.VisibleResults.Count);
-                    }
-                    catch (Exception ex) { Diag.Log("search grid: measure failed " + ex.GetType().Name); }
+                        try
+                        {
+                            var at = card0.TransformToVisual(this).TransformPoint(new Windows.Foundation.Point(0, 0));
+                            Diag.Log("search grid: first card x=" + Math.Round(at.X) + " w=" + Math.Round(card0.ActualWidth)
+                                     + " viewW=" + Math.Round(ActualWidth) + " flow=" + FlowDirection
+                                     + " columns=" + columns + " results=" + _pane.VisibleResults.Count);
+                        }
+                        catch (Exception ex) { Diag.Log("search grid: measure failed " + ex.GetType().Name); }
+                    });
                 };
             }
             Grid.SetRow(card, row);

@@ -9747,7 +9747,12 @@ public sealed partial class ShellView : UserControl
             // underneath (2026-12-26). Close it and say so before the menu is asked for.
             if (_dialogOpen)
             {
+                // Escape did not close it: the still showed the quality picker above the menu with the menu reported
+                // open underneath it, twice (2026-12-26). The dialog the shell is holding is closed by name instead.
                 Native.SendEscape();
+                await Task.Delay(400);
+                if (_qualityDialog is { } quality) { quality.Hide(); Diag.Log("bulk menu: the quality dialog was closed directly"); }
+                if (_openPicker is { } picker) { picker.Hide(); Diag.Log("bulk menu: the open picker was closed directly"); }
                 await Task.Delay(700);
                 Diag.Log("bulk menu: a dialog from an earlier step was open, closed=" + (_dialogOpen ? "no" : "yes"));
             }
