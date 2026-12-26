@@ -2378,6 +2378,10 @@ public sealed partial class ShellView : UserControl
     /// </summary>
     private void AskForFocus(DependencyObject? element, string what)
     {
+        // An AutoSuggestBox is not the control that takes the keyboard: its inner text box is. Asking the box itself
+        // answers "failed" every time, twice over - "the address field try=failed" then "retry=failed", with the keyboard
+        // still in the rail's search field (run 51946712559, 2026-12-26). The inner box is asked instead.
+        if (element is AutoSuggestBox suggest && FindDescendant<TextBox>(suggest) is { } inner) element = inner;
         if (element is null)
         {
             Diag.Log("focus: " + what + " is not there");
