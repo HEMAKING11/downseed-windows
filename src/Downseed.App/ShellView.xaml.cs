@@ -1540,16 +1540,23 @@ public sealed partial class ShellView : UserControl
         // stopped and failed fills carry their own styles and do not: a row that is not transferring must not look
         // like it is. Motion.Pulse answers nothing when Windows says the person asked for no animation, so the check
         // is the recipe's, not this call site's.
-        if (fill is Border border && ReferenceEquals(border.Style, RunningFillStyle()))
+        if (fill is Border border && PulseMarked(border))
         {
             StartPulse(fill);
             fill.Unloaded += (_, _) => StopPulse(fill);
         }
     }
 
-    /// <summary>The accent fill a transferring row draws, the one style of the three that pulses.</summary>
-    private static Style? RunningFillStyle() =>
-        Application.Current.Resources.TryGetValue("ProgressFill", out var style) ? style as Style : null;
+    /// <summary>
+    /// The accent fill a transferring row draws, the one of the three that pulses. It says so itself, with a mark in
+    /// the template, and not by comparing its Style: a Style resolved through a theme dictionary is a different object
+    /// from the one Application.Resources hands back, so the comparison answered "no" on every running row and the
+    /// pulse never started - with no line to say so, because the branch that would have said it was never reached
+    /// (the runner's own log had no `pulse:` line at all, 2026-12-26).
+    /// </summary>
+    private const string PulseMark = "pulse";
+
+    private static bool PulseMarked(FrameworkElement element) => (element.Tag as string) == PulseMark;
 
     /// <summary>The pulses running now, one per transferring row, so the window losing focus can stop them all.</summary>
     private readonly Dictionary<FrameworkElement, Storyboard> _pulses = new();
@@ -1608,7 +1615,7 @@ public sealed partial class ShellView : UserControl
         var found = new List<FrameworkElement>();
         foreach (var node in WalkTree(this))
         {
-            if (node is Border border && ReferenceEquals(border.Style, RunningFillStyle())
+            if (node is Border border && PulseMarked(border)
                 && border.Visibility == Visibility.Visible && border.XamlRoot is not null) found.Add(border);
         }
         return found;
@@ -4793,7 +4800,15 @@ public sealed partial class ShellView : UserControl
             for (var i = 0; i < count; i++)
             {
                 var child = VisualTreeHelper.GetChild(node, i);
-                if (child is TextBlock tb && !string.IsNullOrWhiteSpace(tb.Text)) parts.Add(tb.Text.Trim());
+                if (child is TextBlock tb)
+                {
+                    if (!string.IsNullOrWhiteSpace(tb.Text)) parts.Add(tb.Text.Trim());
+                    // A line built as runs draws words that TextBlock.Text does not hold: the parked row's quality and
+                    // size are written that way, and a reader that stops at .Text reports a row with a title and
+                    // nothing else while the frame shows all three (2026-12-26).
+                    foreach (var inline in tb.Inlines)
+                        if (inline is Run run && !string.IsNullOrWhiteSpace(run.Text)) parts.Add(run.Text.Trim());
+                }
                 Walk(child);
             }
         }
