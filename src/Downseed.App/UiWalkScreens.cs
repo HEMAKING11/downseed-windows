@@ -1599,12 +1599,22 @@ public sealed partial class ShellView
                         Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(package);
                     }
                     catch (Exception ex) { Note("picker: clipboard refused " + ex.GetType().Name); }
-                    foreach (var attempt in new[] { "altD+paste+enter", "enter", "enter again" })
+                    foreach (var attempt in new[] { "altD+paste+enter", "enter", "enter again", "tabs+paste+enter" })
                     {
                         if (attempt == "altD+paste+enter")
                         {
                             Native.SendAltD();
                             await Task.Delay(400);
+                            Native.SendPaste();
+                            await Task.Delay(400);
+                        }
+                        else if (attempt == "tabs+paste+enter")
+                        {
+                            // The dialog takes keys - Escape closed it in 52010527637 - but Alt+D does not reach an address
+                            // bar there, so the last route is the keyboard's own: Tab to whatever holds the path, paste,
+                            // Enter. If none of the four lands, the dialog is not drivable by synthetic keys and the note
+                            // says so with all four attempts named.
+                            for (var i = 0; i < 8; i++) { Native.SendTab(); await Task.Delay(120); }
                             Native.SendPaste();
                             await Task.Delay(400);
                         }

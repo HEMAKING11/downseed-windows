@@ -13,6 +13,16 @@ release. The entries below were written against `47a0a13` and this branch has mo
 
 ### Added
 
+- **The retry word is drawn, the glyph is gone, and the browser gets the app's own address (main, 2026-12-26).** Three
+  runs of evidence. `retry press: code=space_low name="حاول مرة أخرى" drawn="" drawnVisible=Visible drawnW=16
+  glyph=Collapsed pressW=119 texts="[]w16vVisible|[حاول مرة أخرى]w118vVisible"` - the press holds the word at 118px in a
+  119px press and the refresh glyph is collapsed, so the word is the press. `site: browser address len=21
+  sha256=421b… trimmed=1 matches the app's=yes` - the shell added one character (a trailing slash) to the app's
+  20-character address and the browser was started with it, so the button passes the site constant and nothing else.
+  The desktop frame still showed the runner's console in front of Edge, so the step now brings the browser window to
+  the front before it photographs the desktop, and the retry row is scrolled into view before its frame - both runs
+  had photographed the top of the list while the line was about a row below it.
+
 - **The refresh glyph was still drawn on every retry press, and the picker dialog was never seen (main, 2026-12-26).**
   Two defects from run 52001903828/52001816142, both found by the instruments added an hour earlier. The glyph: the
   narrow fix bound the FontIcon to `IsPauseAction` but kept the `BoolToVisCollapsed` converter, which shows its

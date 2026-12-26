@@ -9515,6 +9515,10 @@ public sealed partial class ShellView : UserControl
                                 + " texts=\"" + texts + "\"";
                     Diag.Log(retry);
                     File.AppendAllText(notesPath, retry + Environment.NewLine);
+                    // The row has to be in the frame: the still of 52001903828 and 52010481431 both photographed the top of
+                    // the list, and the retry row sits below it, so the frame and the line were about different rows.
+                    try { RowsList.ScrollIntoView(vm); RowsList.UpdateLayout(); } catch { }
+                    await Task.Delay(600);
                     await CaptureAsync(Path.Combine(dir, "01c2-retry-press.png"));
                 }
                 if (lines >= 2) await CaptureAsync(Path.Combine(dir, "01c-failed-row.png"));
