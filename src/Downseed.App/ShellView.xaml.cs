@@ -9497,14 +9497,22 @@ public sealed partial class ShellView : UserControl
                 {
                     var press = WalkTree(grid).OfType<Button>()
                         .FirstOrDefault(b => AutomationProperties.GetName(b) == vm.PrimaryActionName);
-                    var word = press is null ? null : WalkTree(press).OfType<TextBlock>().FirstOrDefault(t => t.Text.Length > 0);
+                    // Every text inside the press, not just the first: 52001903828 read `drawn="" drawnW=16`, so the
+                    // element the search found first was not the word, and a probe that stops at the first candidate
+                    // cannot say what the press actually holds.
+                    var texts = press is null
+                        ? ""
+                        : string.Join("|", WalkTree(press).OfType<TextBlock>()
+                            .Select(t => "[" + t.Text + "]w" + Math.Round(t.ActualWidth) + "v" + t.Visibility));
+                    var word = press is null ? null : WalkTree(press).OfType<TextBlock>().FirstOrDefault(t => t.Text.Trim().Length > 0);
                     var glyph = press is null ? null : WalkTree(press).OfType<FontIcon>().FirstOrDefault();
                     var retry = "retry press: code=" + vm.Row.ReasonCode + " name=\"" + vm.PrimaryActionName + "\""
                                 + " drawn=\"" + (word?.Text ?? "") + "\""
                                 + " drawnVisible=" + (word is null ? "none" : word.Visibility.ToString())
                                 + " drawnW=" + Math.Round(word?.ActualWidth ?? 0)
                                 + " glyph=" + (glyph is null ? "none" : glyph.Visibility.ToString())
-                                + " pressW=" + Math.Round(press?.ActualWidth ?? 0);
+                                + " pressW=" + Math.Round(press?.ActualWidth ?? 0)
+                                + " texts=\"" + texts + "\"";
                     Diag.Log(retry);
                     File.AppendAllText(notesPath, retry + Environment.NewLine);
                     await CaptureAsync(Path.Combine(dir, "01c2-retry-press.png"));

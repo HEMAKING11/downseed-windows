@@ -274,15 +274,13 @@ internal static class Native
     public static int ShellDialogs()
     {
         var count = 0;
-        var mine = (uint)Environment.ProcessId;
         EnumWindows((h, _) =>
         {
             if (!IsWindowVisible(h)) return true;
-            GetWindowThreadProcessId(h, out var owner);
-            // Only this app's own dialogs. Counting every #32770 on the desktop counted the runner's System
-            // Properties window (run 51994069970 read `dialogs=1` before the folder button was pressed), and a
-            // number that is one before anything happened cannot say whether the picker opened.
-            if (owner != mine) return true;
+            // Every process, not only this one: Windows' folder picker runs in its own host process - run 52001816142
+            // read `[pid=9436 #32770 'Select Folder' …]` while this app was pid 8824 - so a count of this process's own
+            // dialogs answered "no dialog" for a dialog that was on the screen. The runner's own System Properties
+            // window is why the count is compared with a baseline taken before the press rather than with zero.
             var cls = new StringBuilder(64);
             GetClassName(h, cls, 64);
             if (cls.ToString() == "#32770") count++;

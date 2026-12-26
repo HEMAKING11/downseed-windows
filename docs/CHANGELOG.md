@@ -13,6 +13,15 @@ release. The entries below were written against `47a0a13` and this branch has mo
 
 ### Added
 
+- **The refresh glyph was still drawn on every retry press, and the picker dialog was never seen (main, 2026-12-26).**
+  Two defects from run 52001903828/52001816142, both found by the instruments added an hour earlier. The glyph: the
+  narrow fix bound the FontIcon to `IsPauseAction` but kept the `BoolToVisCollapsed` converter, which shows its
+  element when the value is FALSE, so `retry press: code=space_low … glyph=Visible` - the glyph and the word in one
+  cell again. It is now bound with `BoolToVis`. The picker: the folder dialog runs in its own host process
+  (`[pid=9436 #32770 'Select Folder']` while the app was pid 8824), so counting this process's dialogs answered "no
+  dialog" for a dialog on the screen and the keys were never sent. The count is now every process's and is compared
+  with a baseline taken before the press, which also keeps the runner's own System Properties window out of it.
+
 - **The retry press is read off the drawn element (main, 2026-12-26, item 3).** The still of 51994588226 showed no
   retry word on any failed row, so the frame could not say whether the word is missing, clipped to nothing inside a
   32-wide press, or simply not on the rows in view. The shots step now logs, for every failed row whose primary press

@@ -277,11 +277,14 @@
                            The icon is the pause's, not the retry's: the retry is the word below, and binding this
                            FontIcon to IsPauseOrRetryAction drew the refresh glyph UNDER the word on every failed row -
                            two things in one cell, which is what the comment under the word promised never to happen
-                           (2026-12-26). -->
+                           (2026-12-26). The binding is BoolToVis, not BoolToVisCollapsed: that converter shows its
+                           element when the value is FALSE (Converters.cs), so the narrow fix still drew the refresh
+                           glyph on every retry press - run 52001903828 read `retry press: code=space_low
+                           drawnVisible=Visible glyph=Visible`, which is the glyph and the word in one cell again. -->
                       <Grid>
                         <FontIcon Glyph="{x:Bind PrimaryGlyph, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Icon}"
                                   Foreground="{x:Bind PrimaryGlyphTone, Mode=OneWay, Converter={StaticResource ToneToBrush}}"
-                                  Visibility="{x:Bind IsPauseAction, Mode=OneWay, Converter={StaticResource BoolToVisCollapsed}}" />
+                                  Visibility="{x:Bind IsPauseAction, Mode=OneWay, Converter={StaticResource BoolToVis}}" />
                         <!-- The retry is the one row press that is a sentence: a word the screen shows and the reader
                              says the same. It takes the icon's place instead of sitting beside it, so the row keeps one
                              press. -->

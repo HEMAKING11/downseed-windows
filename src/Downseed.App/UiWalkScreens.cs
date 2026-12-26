@@ -1570,7 +1570,11 @@ public sealed partial class ShellView
                 var wanted = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads", "DownseedPicked");
                 try { Directory.CreateDirectory(wanted); } catch { /* the picker says so itself if it cannot go there */ }
                 // Any dialog this app left open belongs to an earlier step, and a key sent while one is up goes to it.
-                for (var i = 0; i < 3 && Native.ShellDialogs() > 0; i++) { Native.SendEscape(); await Task.Delay(500); }
+                // The baseline is taken before anything is pressed, because the runner's own System Properties window is
+                // a #32770 too and a count compared with zero would read as "a dialog is up" before the picker exists.
+                var dialogsBefore = Native.ShellDialogs();
+                for (var i = 0; i < 3 && Native.ShellDialogs() > dialogsBefore; i++) { Native.SendEscape(); await Task.Delay(500); }
+                dialogsBefore = Native.ShellDialogs();
                 ShowPage("settings");
                 await Task.Delay(1000);
                 // The window takes the foreground before any key is sent. In run 51994069970 the site step had just
@@ -1579,11 +1583,11 @@ public sealed partial class ShellView
                 try { Native.Foreground(WinRT.Interop.WindowNative.GetWindowHandle(Host)); } catch { }
                 try { FolderText.StartBringIntoView(); } catch { }
                 await Task.Delay(700);
-                Note("picker: before=\"" + FolderText.Text + "\" wanted=\"" + wanted + "\" dialogs=" + Native.ShellDialogs()
+                Note("picker: before=\"" + FolderText.Text + "\" wanted=\"" + wanted + "\" dialogs=" + dialogsBefore
                      + " fg=" + Native.ForegroundInfo());
                 await Frame("sw-25-folder-before.png");
                 var pressed = Invoke(FolderButton);
-                var up = await WaitFor(() => Native.ShellDialogs() > 0, 8);
+                var up = await WaitFor(() => Native.ShellDialogs() > dialogsBefore, 8);
                 Note("picker: press=" + (pressed ? "sent" : "not sent") + " dialog=" + (up ? "up" : "none") + " windows=\"" + Native.DescribeWindows() + "\"");
                 var landed = false;
                 if (up)
@@ -1629,8 +1633,8 @@ public sealed partial class ShellView
                     await Frame("sw-26b-folder-landed.png");
                 }
                 // The next step needs the desktop back: Escape closes Windows' dialog without choosing anything.
-                for (var i = 0; i < 3 && Native.ShellDialogs() > 0; i++) { Native.SendEscape(); await Task.Delay(700); }
-                Note("picker: dismissed=" + (Native.ShellDialogs() == 0 ? "yes" : "no") + " dialogs=" + Native.ShellDialogs());
+                for (var i = 0; i < 3 && Native.ShellDialogs() > dialogsBefore; i++) { Native.SendEscape(); await Task.Delay(700); }
+                Note("picker: dismissed=" + (Native.ShellDialogs() <= dialogsBefore ? "yes" : "no") + " dialogs=" + Native.ShellDialogs() + " baseline=" + dialogsBefore);
                 // The folder he had before this step stays the folder he has: this is a proof, not a preference.
                 ApplyPickedFolder(folderBefore);
                 await Task.Delay(600);
