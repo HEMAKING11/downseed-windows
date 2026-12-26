@@ -12064,6 +12064,17 @@ public sealed partial class ShellView : UserControl
     /// is enabled. Written by walking the peers, not the visual tree, because the question is what a screen reader can
     /// reach and the two are not the same tree.
     /// </summary>
+    /// <summary>
+    /// The automation dump is an artifact anyone can open, so a host the window draws for the person is masked here.
+    /// The gate that caught this is right (tools/log-host-check.py): a row's group header legitimately names the site it
+    /// came from, and the dump copied that name into a public file. The mask is the gate's own list of endings, so it
+    /// takes a domain and leaves a file name like conn-proof.bin alone.
+    /// </summary>
+    private static string MaskHosts(string line) =>
+        System.Text.RegularExpressions.Regex.Replace(line,
+            @"\b(?!127\.0\.0\.1\b)(?:[A-Za-z0-9][A-Za-z0-9-]{0,62}\.)+(?:com|net|org|io|tv|sbs|co|me|app|dev|info|xyz|top)\b",
+            "host", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
     private void DumpAutomation(string path)
     {
         try
@@ -12079,7 +12090,7 @@ public sealed partial class ShellView : UserControl
             {
                 if (depth > 12 || peer is null) return;
                 string name;
-                try { name = peer.GetName() ?? ""; }
+                try { name = MaskHosts(peer.GetName() ?? ""); }
                 catch (Exception) { name = "?"; }
                 lines.Add(depth.ToString(System.Globalization.CultureInfo.InvariantCulture) + " "
                           + peer.GetAutomationControlType() + " name='" + name + "'"
