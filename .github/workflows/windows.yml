@@ -1608,6 +1608,24 @@ jobs:
           $browsers = @(Get-Process msedge, chrome, firefox, brave -ErrorAction SilentlyContinue)
           if ($browsers.Count -eq 0) { Write-Host 'browser: no browser process was running after the walk' }
           foreach ($b in $browsers) { Write-Host ("browser: {0} pid={1} title='{2}'" -f $b.ProcessName, $b.Id, $b.MainWindowTitle) }
+          # The address the button passed, taken back off the browser's own command line (main, 2026-12-26). Both sides
+          # are printed as a hash and neither names the site, so the comparison says the browser was given the address
+          # the app logged without putting an address in a log.
+          $appLog = Join-Path $dir 'downseed-shot.log'
+          $appHash = ''
+          if (Test-Path $appLog) {
+            $line = Get-Content $appLog | Where-Object { $_ -match 'site: opened in the browser address host=h1' } | Select-Object -Last 1
+            if ($line -and $line -match 'sha256=([0-9a-f]+)') { $appHash = $matches[1] }
+            if ($line) { Write-Host ("site: the app passed {0}" -f $line) } else { Write-Host 'site: the app logged no address' }
+          } else { Write-Host 'site: no app log to read the address from' }
+          foreach ($proc in (Get-CimInstance Win32_Process -Filter "Name='msedge.exe' OR Name='chrome.exe'" -ErrorAction SilentlyContinue)) {
+            foreach ($m in [regex]::Matches([string]$proc.CommandLine, 'https?://[^\s"]+')) {
+              $u = $m.Value
+              $h = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($u))).Replace('-','').ToLower()
+              $same = if ($appHash -and $appHash -eq $h) { 'yes' } else { 'no' }
+              Write-Host ("site: browser address sha256={0} matches the app's={1}" -f $h, $same)
+            }
+          }
           Add-Type -AssemblyName System.Windows.Forms
           Add-Type -AssemblyName System.Drawing
           $vs = [System.Windows.Forms.SystemInformation]::VirtualScreen

@@ -1361,10 +1361,16 @@ public sealed partial class ShellView : UserControl
     /// </summary>
     private void SettingsSitePress_Click(object sender, RoutedEventArgs e)
     {
+        var address = Downseed.Site.SearchClient.DefaultSite;
         try
         {
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Downseed.Site.SearchClient.DefaultSite) { UseShellExecute = true });
-            Diag.Log("site: opened in the browser");
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(address) { UseShellExecute = true });
+            // The address itself never goes in a log: the host is the mark h1 and the rest is a hash, so the next run
+            // can take the address back off the browser's own command line and compare the two hashes without either
+            // of them naming the site (main, 2026-12-26 - "prove the address the button actually passes").
+            var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(address))).ToLowerInvariant();
+            Diag.Log("site: opened in the browser address host=h1 scheme=" + (address.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ? "https" : "other")
+                     + " len=" + address.Length + " sha256=" + hash);
         }
         catch (Exception ex) { Diag.Log("site: could not open " + ex.GetType().Name); }
     }
@@ -6509,8 +6515,18 @@ public sealed partial class ShellView : UserControl
     /// </summary>
     private async Task<bool> MoveRowToAsync(DownloadRowVm row, int place)
     {
+        var beforePlace = -1;
+        for (var i = 0; i < _engine.Rows.Count; i++) if (string.Equals(_engine.Rows[i].Id, row.Id, StringComparison.Ordinal)) beforePlace = i;
         var changed = await _engine.MoveAsync(row.Id, place);
-        Diag.Log("rows: move id=" + row.Id + " to place " + place + " changed=" + changed);
+        var nowPlace = -1;
+        for (var i = 0; i < _engine.Rows.Count; i++) if (string.Equals(_engine.Rows[i].Id, row.Id, StringComparison.Ordinal)) nowPlace = i;
+        // The engine's own answer and the place it ended in, both said out loud (main, 2026-12-26). Run 51994069970
+        // logged `rows: move id=832a7a9f to place 0 changed=True` and then `focus=on the moved row index=3`, and the
+        // queue file read the same order before and after: three numbers that disagree, and nothing said which one
+        // was the move. MoveAsync clamps the target to the row's own group, so a row at the top of its group cannot
+        // reach place 0 - that is the prime suspect and these two numbers are what tell it apart from a save that
+        // never landed.
+        Diag.Log("rows: move id=" + row.Id + " asked=" + place + " from=" + beforePlace + " now=" + nowPlace + " changed=" + changed);
         // A drag moves the item on the screen and the engine is told afterwards, so the two agree either way. The two
         // commands are the other way round: the engine moves and the screen kept its old order until something else
         // rebuilt it, which is a press that changes the queue and looks like a press that did nothing (run 51225695732:

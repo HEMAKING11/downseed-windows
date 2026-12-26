@@ -13,6 +13,15 @@ release. The entries below were written against `47a0a13` and this branch has mo
 
 ### Added
 
+- **Three measurements for the three questions the reorder and the site button raised (main, 2026-12-26).** The move
+  logs `asked= from= now= changed=` from the engine's own order, because run 51994069970 said `to place 0
+  changed=True` and then put the row at index 3 with the queue file unchanged; `MoveAsync` clamps a move to the row's
+  own group, which is the prime suspect. The site handler logs the address it passes as a host mark, a length and a
+  sha256, and the workflow takes the address back off the browser's own command line and compares the two hashes, so
+  the browser is proved to have been given the app's address without an address in any log. The pointer routes take
+  the window's foreground before each one and say who held it, because a route that answers "no" while a browser is
+  in front has measured the wrong window.
+
 - **The queue dump is redacted, and the picker step takes the foreground (main, 2026-12-26).** Two runs failed the
   log-host gate on `shots\restart\queue-dump.txt`, which is the file naming the site: the dump now prints any domain
   as `h1`, the same mark the wire lines use. The picker step now counts only this app's own dialogs (counting every

@@ -820,6 +820,13 @@ public sealed partial class ShellView
                         ShowPage("downloads");
                         await Task.Delay(600);
                         var before = _currentPage;
+                        // A click goes to whatever is in front, exactly as a key does. Run 51994069970 proved that for the
+                        // keyboard: its keys went to a browser that the previous step had opened. So the window takes the
+                        // foreground before each route, and what held it is written down - a route that answers "no"
+                        // while a browser is in front has measured the wrong window, not a dead input stack.
+                        try { Native.Foreground(hwnd); } catch { }
+                        await Task.Delay(400);
+                        Note("pointer: " + route + " fg=" + Native.ForegroundInfo());
                         if (route == "sendinput") Native.SendInputClick(screenX, screenY);
                         else if (route == "postmessage") Native.PostClick(hwnd, clientX, clientY);
                         else ClickElement(library, out _);
