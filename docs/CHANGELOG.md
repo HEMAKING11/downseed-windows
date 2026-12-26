@@ -13,6 +13,12 @@ release. The entries below were written against `47a0a13` and this branch has mo
 
 ### Added
 
+- **The headline download says how much disk it was taken on (main, 2026-12-27).** A download that fails on a full disk
+  reads exactly like a download that failed because the engine is wrong, and the first question asked of a headline
+  number is how much room there was. The real-download step prints free space before and after the fetch, cleans the
+  job's own temp when there is not comfortably more than the 400 MB ceiling plus its curl copy, and says what it
+  removed.
+
 - **The retry word had nowhere to go, and Edge's welcome screen was covering the site (main, 2026-12-27).** Two defects
   found by the frames the instruments made possible. The retry press measures 119 wide and the state column was a fixed
   40, so the word overflowed to the left of the window: the still of 52016603146 reads «مرة أ» with the rest of «حاول مرة

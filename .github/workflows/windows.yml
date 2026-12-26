@@ -1257,6 +1257,23 @@ jobs:
             if ($t.StartsWith('measure:')) { Row 'measure' $t.Substring(8).Trim() }
           }
 
+          # How much room the headline number was taken on (main, 2026-12-27). A download that fails because the disk is
+          # full reads exactly like a download that failed because the engine is wrong, and the first question anybody
+          # asks of a headline number is how much space there was. The ceiling is 400 MB and the curl copy doubles it, so
+          # anything under 2 GB is cleaned first, and what was cleaned is said out loud.
+          $drive = (Get-Item $env:RUNNER_TEMP).PSDrive.Name
+          $free = (Get-PSDrive $drive).Free
+          Write-Host ("disk: before {0} GB free on {1}" -f [math]::Round($free / 1GB, 2), $drive)
+          if ($free -lt 2GB) {
+            Write-Host ("disk: {0} GB is not comfortably more than the 400 MB ceiling plus its curl copy - cleaning this job's temp" -f [math]::Round($free / 1GB, 2))
+            Get-ChildItem $env:RUNNER_TEMP -Directory -ErrorAction SilentlyContinue | ForEach-Object {
+              Write-Host ("disk: removing {0}" -f $_.Name)
+              Remove-Item $_.FullName -Recurse -Force -ErrorAction SilentlyContinue
+            }
+            $free = (Get-PSDrive $drive).Free
+            Write-Host ("disk: after cleanup {0} GB free on {1}" -f [math]::Round($free / 1GB, 2), $drive)
+          }
+
           $out = Join-Path $env:RUNNER_TEMP 'real-download'
           New-Item -ItemType Directory -Force -Path $out | Out-Null
 
@@ -1316,6 +1333,7 @@ jobs:
             } else { Row 'engine file' 'not a finished download' }
           }
           Row 'wall clock' ("{0} s" -f [math]::Round($clock.Elapsed.TotalSeconds, 1))
+          Row 'disk free after' ("{0} GB on {1}" -f [math]::Round((Get-PSDrive $drive).Free / 1GB, 2), $drive)
 
           # The row the engine printed, as fields, so the numbers are the engine's own and not a reading of its prose.
           $row = $null
