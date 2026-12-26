@@ -12349,7 +12349,9 @@ public sealed partial class ShellView : UserControl
         });
         for (var i = 0; i < 240 && row.State is not (DownloadState.Done or DownloadState.Failed); i++) await Task.Delay(500);
         var files = Directory.GetFiles(folder, "folder-proof*");
-        var size = files.Length > 0 ? new FileInfo(files[0]).Length : 0;
+        // Fully qualified: this file also has Downseed.Site.FileInfo in scope, and the two names collide (CS0104 on
+        // run 52016811884 - the build the folder proof first went out on).
+        var size = files.Length > 0 ? new System.IO.FileInfo(files[0]).Length : 0;
         var said = "folder proof: state=" + row.State + " rowFolder='" + row.Folder + "' rowPath='" + row.FinalPath + "'"
                    + " filesInThatFolder=" + files.Length + " bytes=" + size;
         Diag.Log(said);
