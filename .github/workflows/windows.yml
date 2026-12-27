@@ -1869,6 +1869,33 @@ jobs:
           $notes = Join-Path $dir 'ui-walk-notes.txt'
           if (Test-Path $notes) { Get-Content $notes | Write-Host }
 
+      # Direction A (main, 2026-12-27): the twenty-shot walk the director critiques, on the installed build - the same
+      # pass the shots job runs from the publish folder, run here from the copy under Program Files, because the thing
+      # a person double-clicks is the thing being designed. 1008 wide, not 1366: this runner's display is 1024, and a
+      # still wider than the window it came from cuts the frame's own right-hand edge off - the gutter that makes the
+      # rail read as a panel sits in exactly those pixels.
+      - name: The twenty-shot walk, from the installed copy
+        timeout-minutes: 12
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $dir = Join-Path $env:GITHUB_WORKSPACE 'ui-walk\tour'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $env:DOWNSEED_DIAG = $dir
+          $exe = Join-Path $env:LOCALAPPDATA 'Programs\Downseed\Downseed.exe'
+          if (-not (Test-Path $exe)) { throw "the installed app is not at $exe" }
+          $clock = [Diagnostics.Stopwatch]::StartNew()
+          $p = Start-Process -FilePath $exe -ArgumentList @('--film-browse', $dir, '--lang', 'ar', '--size', '1008x768') -PassThru
+          if (-not $p.WaitForExit(300000)) { $p.Kill(); Write-Host 'the tour was killed at 300s: the frames it wrote before that are not the whole walk' }
+          $clock.Stop()
+          Write-Host ("tour: the window closed after {0} s" -f [math]::Round($clock.Elapsed.TotalSeconds, 1))
+          $frames = @(Get-ChildItem $dir -Filter 'f*.png')
+          Write-Host ("tour frames: {0}" -f $frames.Count)
+          foreach ($f in $frames) { Write-Host ("  {0} {1:N0} bytes" -f $f.Name, $f.Length) }
+          $notes = Join-Path $dir 'film-notes.txt'
+          if (Test-Path $notes) { Get-Content $notes | Write-Host } else { Write-Host 'tour: no notes written' }
+          if ($frames.Count -lt 20) { throw "the tour left $($frames.Count) frames: fewer than the twenty the pass promises" }
+
       - name: The film, from the frames the window wrote
         if: always()
         shell: pwsh
