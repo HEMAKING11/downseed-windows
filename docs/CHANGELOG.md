@@ -15,6 +15,12 @@ release. The entries below were written against `47a0a13` and this branch has mo
 
 ### Fixed
 
+- **The retry word is set in the row's font (main, 2026-12-27, item 3, second cut).** The first cut of this made the word
+  one line and the still still drew two words of three, with the line reading `wordWrap=NoWrap drawn="حاول مرة أخرى"
+  needW=95 drawnW=118`. The word was inheriting `RowIconButton`'s font - `Segoe UI Variable Text, Segoe UI`, a Latin family
+  the icon style owns - so layout and rendering each fell back for Arabic on their own terms and disagreed by a whole word,
+  while every other string in the row is Noto Sans Arabic. The word carries `AppText` now.
+
 - **The retry press draws one line of its word (main, 2026-12-27, item 3).** Run 52035342223 read the press at 119 wide
   holding a 118-wide word element whose string measures 123 in an unconstrained TextBlock, and the still of the same run
   showed «حاول مرة» of «حاول مرة أخرى» ending cleanly with no cut glyph and no ellipsis - a string that is not being

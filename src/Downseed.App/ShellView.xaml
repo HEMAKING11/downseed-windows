@@ -301,7 +301,15 @@
                              lines the 32-tall press cannot show, and the frame photographed the first one. The word
                              is one line, the way every other string in a row is, and the Auto column can then take
                              the 123 plus its padding. -->
+                        <!-- The font, because this is the one word in a row that was not in the app's own: the press
+                             takes RowIconButton's `Segoe UI Variable Text, Segoe UI`, which is a Latin family chosen
+                             for the glyphs, and the word inherited it. Run 52041202697 measured the string at 95 in
+                             that family and the still drew two of its three words in about 70 pixels - the layout
+                             and the renderer disagreeing about a family neither of them owns for Arabic, while every
+                             other string in the row is Noto Sans Arabic and draws as measured. A word is set in the
+                             row's font; the icon style keeps its own. -->
                         <TextBlock Text="{x:Bind PrimaryActionName, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Card}"
+                                   FontFamily="{StaticResource AppText}"
                                    Foreground="{x:Bind PrimaryGlyphTone, Mode=OneWay, Converter={StaticResource ToneToBrush}}"
                                    TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
                                    Padding="12,0" VerticalAlignment="Center"
