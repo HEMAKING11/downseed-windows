@@ -102,6 +102,13 @@ async function main() {
   const listed = await cdp.ev(page, "[...document.querySelectorAll('.ds-row')].map(r => r.querySelector('.ds-q').innerText.replace(/\\n/g, ' / '))").catch(() => []);
   check("the panel lists the page's qualities with their sizes", rows > 0, JSON.stringify(listed));
   await shot("03-panel-open.png");
+  await cdp.ev(page, "document.querySelector('.ds-help-btn').click(); 'ok'");
+  await sleep(700);
+  await shot("09-help.png");
+  await cdp.ev(page, "document.querySelector('.ds-x').click(); 'ok'");
+  await sleep(200);
+  await cdp.ev(page, "document.querySelector('.ds-mark').click(); 'ok'");
+  await sleep(1600);
 
   // A series page opens on the episode list: walk it the way a person would.
   // On an episode page the panel opens on that episode's qualities; the list is one step back.
