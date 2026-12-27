@@ -12370,18 +12370,20 @@ public sealed partial class ShellView : UserControl
             if (live.State is DownloadState.Done or DownloadState.Failed) break;
             await Task.Delay(500);
         }
-        var path = live.FinalPath ?? "";
+        // landedPath, not path: this method's own parameter is the path the "set" half was given, and the two names in
+        // one scope is CS0841 (run 52030160251, the build this probe first went out on).
+        var landedPath = live.FinalPath ?? "";
         var size = 0L;
         var written = "";
         var afterStart = "no file";
-        if (path.Length > 0 && File.Exists(path))
+        if (landedPath.Length > 0 && File.Exists(landedPath))
         {
-            var info = new System.IO.FileInfo(path);
+            var info = new System.IO.FileInfo(landedPath);
             size = info.Length;
             written = info.LastWriteTime.ToString("HH:mm:ss.fff", System.Globalization.CultureInfo.InvariantCulture);
             afterStart = (info.LastWriteTime >= started).ToString();
         }
-        var said = "folder proof: state=" + live.State + " rowFolder='" + live.Folder + "' rowPath='" + path + "'"
+        var said = "folder proof: state=" + live.State + " rowFolder='" + live.Folder + "' rowPath='" + landedPath + "'"
                    + " bytes=" + size + " started=" + started.ToString("HH:mm:ss.fff", System.Globalization.CultureInfo.InvariantCulture)
                    + " fileWritten=" + (written.Length > 0 ? written : "none") + " writtenAfterStart=" + afterStart
                    + " filesInThatFolder=" + Directory.GetFiles(folder, "folder-proof*").Length;
