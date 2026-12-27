@@ -9530,7 +9530,24 @@ public sealed partial class ShellView : UserControl
                             .Select(t => "[" + t.Text + "]w" + Math.Round(t.ActualWidth) + "v" + t.Visibility));
                     var word = press is null ? null : WalkTree(press).OfType<TextBlock>().FirstOrDefault(t => t.Text.Trim().Length > 0);
                     var glyph = press is null ? null : WalkTree(press).OfType<FontIcon>().FirstOrDefault();
+                    // What the string actually needs, measured by a TextBlock that nothing constrains: if that number is
+                    // bigger than the element's, the press is too narrow and the frame is telling the truth about a
+                    // string that is being cut, not about a string that was never there (run 52030438099 drew «حاول مرة»
+                    // of «حاول مرة أخرى» in a 118-wide element with 60 pixels of ink).
+                    var measure = new TextBlock
+                    {
+                        Text = vm.PrimaryActionName,
+                        FontSize = word?.FontSize ?? 14,
+                        FontFamily = word?.FontFamily,
+                        TextWrapping = TextWrapping.NoWrap,
+                    };
+                    measure.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+                    var needW = Math.Round(measure.DesiredSize.Width);
                     var retry = "retry press: code=" + vm.Row.ReasonCode + " name=\"" + vm.PrimaryActionName + "\""
+                                + " needW=" + needW + " pressPad='" + (press?.Padding.ToString() ?? "-") + "'"
+                                + " pressAlign=" + (press is null ? "-" : press.HorizontalContentAlignment.ToString())
+                                + " wordDesired=" + Math.Round(word?.DesiredSize.Width ?? 0)
+                                + " buttonName=\"" + (press is null ? "" : AutomationProperties.GetName(press)) + "\""
                                 + " drawn=\"" + (word?.Text ?? "") + "\""
                                 + " drawnVisible=" + (word is null ? "none" : word.Visibility.ToString())
                                 + " drawnW=" + Math.Round(word?.ActualWidth ?? 0)

@@ -13,6 +13,13 @@ release. The entries below were written against `47a0a13` and this branch has mo
 
 ### Added
 
+- **The retry press is measured against the string it is supposed to hold (main, 2026-12-27).** The still of 52030438099
+  reads «حاول مرة» of «حاول مرة أخرى» with no cut glyph and no ellipsis, so the element is not being squeezed - something
+  shorter is being drawn. The probe now prints what the string needs beside what the element got: `needW=` (the same
+  words in a TextBlock nothing constrains), `wordDesired=`, the press's own padding and content alignment, and the drawn
+  button's AutomationProperties.Name beside the drawn TextBlock's text, so the two strings can be compared in one line
+  instead of argued about.
+
 - **The folder proof watches the live row, not the snapshot `AddAsync` returned (main, 2026-12-27).** The first run of
   it read `state=Queued rowPath=''` because the object it held was the one the engine handed back, which left a reviewer
   free to say the file in the folder was a leftover from an earlier step. The probe now looks the row up in the engine on
