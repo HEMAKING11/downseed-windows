@@ -88,6 +88,12 @@
 .ds-titles { min-width: 0; }
 .ds-titles b { display: block; font-size: 17px; font-weight: 600; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ds-titles small { display: block; margin-top: 2px; font-size: 15px; font-weight: 400; color: var(--ds-text-2); }
+.ds-help-btn {
+  width: 28px; height: 28px; flex: 0 0 auto; display: grid; place-items: center;
+  border: 1px solid var(--ds-line); border-radius: 50%; background: transparent; color: var(--ds-text-2);
+  font-family: inherit; font-size: 15px; font-weight: 600; cursor: pointer; padding: 0;
+}
+.ds-help-btn:hover { color: #fff; border-color: rgba(255, 255, 255, .24); }
 .ds-x {
   margin-inline-start: auto; width: 28px; height: 28px; flex: 0 0 auto;
   display: grid; place-items: center;
@@ -99,6 +105,10 @@
 .ds-note { color: var(--ds-text-2); font-size: 15px; font-weight: 400; line-height: 1.8; margin: 8px 10px 12px; }
 .ds-note small { display: block; color: var(--ds-text-2); font-size: 15px; font-weight: 400; margin-top: 2px; direction: ltr; text-align: right; }
 
+.ds-help { padding: 4px 12px 14px; }
+.ds-help p { margin: 0 0 10px; font-size: 15px; font-weight: 400; line-height: 1.75; color: var(--ds-text-2); unicode-bidi: plaintext; }
+.ds-help p b { display: block; color: var(--ds-text); font-weight: 600; margin-bottom: 2px; }
+.ds-help-foot { color: var(--ds-text-2); }
 .ds-jump { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid rgba(255, 255, 255, .07); }
 .ds-jump span { font-size: 15px; font-weight: 400; color: var(--ds-text-2); }
 .ds-jump input {
@@ -133,7 +143,11 @@
   min-height: 64px;
   padding: 12px;
 }
-.ds-row + .ds-jump { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid rgba(255, 255, 255, .07); }
+.ds-row + .ds-help { padding: 4px 12px 14px; }
+.ds-help p { margin: 0 0 10px; font-size: 15px; font-weight: 400; line-height: 1.75; color: var(--ds-text-2); unicode-bidi: plaintext; }
+.ds-help p b { display: block; color: var(--ds-text); font-weight: 600; margin-bottom: 2px; }
+.ds-help-foot { color: var(--ds-text-2); }
+.ds-jump { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid rgba(255, 255, 255, .07); }
 .ds-jump span { font-size: 15px; font-weight: 400; color: var(--ds-text-2); }
 .ds-jump input {
   width: 74px; height: 30px; padding: 0 8px;
