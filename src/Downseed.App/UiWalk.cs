@@ -61,7 +61,8 @@ public sealed partial class ShellView
                 var (pixels, width, height) = await RenderAsync(Root);
                 var x = Math.Max(0, (int)Math.Round(at.X));
                 var y = Math.Max(0, (int)Math.Round(at.Y));
-                var w = Math.Min((int)Math.Round(container.ActualWidth), width - x);
+                var measuredWidth = (int)Math.Round(Math.Max(container.ActualWidth, container.RenderSize.Width));
+                var w = Math.Min(measuredWidth > 0 ? measuredWidth : (int)Math.Round(RowsList.ActualWidth), width - x);
                 // The list's item answered ActualHeight 0 on every frame of run 52142053262 while its row was on the
                 // screen and moving ("row frame uw-05-paused-row.png: empty rect 740x0"), so the height comes from
                 // whatever the element does answer and, when it answers nothing, from a band under the item's top:
@@ -178,14 +179,16 @@ public sealed partial class ShellView
                 {
                     // A series page offers its episodes ticked, and one press starts the batch. The press is made inside
                     // the popup, by its words, because that is where a person's press lands.
-                    Note("series: picker up; pressing \"" + _text["series.downloadNeutral"] + "\"");
-                    var hit = PressInPopup(_text["series.downloadNeutral"]);
-                    Note("series: pressed=\"" + hit + "\" closed=" + (_openPicker is null ? "yes" : "no"));
+                    var (hit, waited) = await PressInPopupWhenReadyAsync(_text["series.downloadNeutral"], () => _openPicker is null, NewRow);
+                    Note("series: pressed=\"" + hit + "\" closed=" + (_openPicker is null ? "yes" : "no") + " waited=" + waited);
                 }
                 else if (_qualityDialog is not null)
                 {
-                    var hit = PressInPopup(_text["quality.download"]);
-                    Note("quality: pressed=\"" + hit + "\" closed=" + (_qualityDialog is null ? "yes" : "no"));
+                    // A dialog is in the tree before its own press can be pressed. Run 52146007727 pressed card#3 and
+                    // found nothing to press (hit="") while the dialog was up, after cards #1 and #2 answered at once:
+                    // the press is waited for, not assumed.
+                    var (hit, waited) = await PressInPopupWhenReadyAsync(_text["quality.download"], () => _qualityDialog is null, NewRow);
+                    Note("quality: pressed=\"" + hit + "\" closed=" + (_qualityDialog is null ? "yes" : "no") + " waited=" + waited);
                 }
 
                 var appeared = await WaitFor(NewRow, 90);
@@ -202,19 +205,40 @@ public sealed partial class ShellView
                 return started;
             }
 
+            // The press inside a popup, waited for: the dialog is in the tree before the button that does the work is
+            // built and enabled, and a press made at that moment finds nothing.
+            async Task<(string Hit, string Waited)> PressInPopupWhenReadyAsync(string word, Func<bool> closed, Func<bool> newRow)
+            {
+                var hit = "";
+                var tries = 0;
+                while (hit.Length == 0 && tries < 30 && !closed() && !newRow())
+                {
+                    hit = PressInPopup(word);
+                    if (hit.Length == 0) { await Task.Delay(500); tries++; }
+                }
+                return (hit, tries == 0 ? "at once" : tries * 500 + "ms");
+            }
+
             // 3. One row stopped, from its own button, the moment it is moving. At this site's speed a 377 MB file is
             //    twenty seconds long: a pause pressed after the progress frames lands at 97%, which proves the stop but
             //    says nothing about the bytes that were still to come. The stop is proved by the byte count at both
             //    ends of a wait - a state that says Paused over bytes that keep arriving is not a stop.
             async Task<bool> PauseAsync(DownloadRowVm vm, string label, int holdSeconds)
             {
+                // A row that has finished has no pause button and nothing to stop: run 52146007727 reached this with
+                // row#1 at Done and wrote three lines about a stop that could not be made, plus a dump of the list's
+                // buttons. The row says what it is instead.
+                if (vm.Row.State == DownloadState.Done)
+                {
+                    Note(label + ": the row finished before it could be stopped (state=Done bytes=" + vm.Row.BytesDone + ")");
+                    return false;
+                }
                 var before = vm.Row.BytesDone;
                 var button = RowButtonFor(vm, "pause");
                 bool pressed;
                 if (button is null)
                 {
                     Note(label + ": no pause button in the row's own container; calling the row's own action directly");
-                    DescribeRowsTree(Note);
                     await RunActionAsync(vm, "pause");
                     pressed = true;
                 }
@@ -238,12 +262,16 @@ public sealed partial class ShellView
             //    and the state is written down as what it was when the walk looked.
             async Task<bool> ResumeAsync(DownloadRowVm vm, string label)
             {
+                if (vm.Row.State == DownloadState.Done)
+                {
+                    Note(label + ": the row is already finished (state=Done bytes=" + vm.Row.BytesDone + ")");
+                    return false;
+                }
                 var at = vm.Row.BytesDone;
                 var button = RowButtonFor(vm, "resume");
                 if (button is null)
                 {
                     Note(label + ": no resume button in the row's own container; calling the row's own action directly");
-                    DescribeRowsTree(Note);
                     await RunActionAsync(vm, "resume");
                 }
                 else
@@ -261,7 +289,7 @@ public sealed partial class ShellView
             }
 
             var started = new List<DownloadRowVm>();
-            for (var cardIndex = 0; cardIndex < 3; cardIndex++)
+            for (var cardIndex = 0; cardIndex < 5 && started.Count < 3; cardIndex++)
             {
                 if (cardIndex > 0) { ShowPage("browse"); await Task.Delay(1000); }
                 var row = await StartRowAsync(cardIndex);
@@ -285,18 +313,28 @@ public sealed partial class ShellView
             Note("stopped now: " + string.Join(" | ", started.Select(r => r.Row.State + "/" + r.Row.BytesDone)));
             await Frame("uw-02-three-stopped.png");
 
-            // 5. One row, stopped and restarted twice more: one stop is a press that worked, three is a state.
-            await ResumeAsync(first, "row#1 cycle1");
-            for (var cycle = 2; cycle <= 3; cycle++)
+            // 5. One row, stopped and restarted twice more: one stop is a press that worked, three is a state. Each
+            //    cycle is measured in bytes, not in seconds: this site moves 15-20 MB a second, and the fixed three
+            //    second wait between a resume and the next stop walked row#1 into Done on run 52146007727
+            //    ("cycle2: stopped=no ... state=Done bytes-before=268435456"), so the second and third stops could not
+            //    be made at all.
+            const long CycleGrowthBytes = 20000000;
+            async Task<bool> CycleAsync(DownloadRowVm vm, int cycle)
             {
-                await Task.Delay(3000);
-                await PauseAsync(first, "row#1 cycle" + cycle, 4);
-                await ResumeAsync(first, "row#1 cycle" + cycle);
+                var label = "row#1 cycle" + cycle;
+                if (!await ResumeAsync(vm, label)) return false;
+                var from = vm.Row.BytesDone;
+                await WaitFor(() => vm.Row.BytesDone >= from + CycleGrowthBytes, 30);
+                return await PauseAsync(vm, label, 4);
             }
+            await CycleAsync(first, 1);
+            await CycleAsync(first, 2);
+            await CycleAsync(first, 3);
 
-            // 6. The other two restarted, each from the byte it stopped at: three rows stopped in succession and
-            //    restarted, which is the state the matrix asks for.
+            // 6. The other rows restarted, each from the byte it stopped at, and then the first row started again to
+            //    run to the end: rows stopped in succession and restarted, which is the state the matrix asks for.
             for (var i = 1; i < started.Count; i++) await ResumeAsync(started[i], "row#" + (i + 1));
+            await ResumeAsync(first, "row#1 final");
             await Frame("uw-03-three-resumed.png");
 
             // 7. The bytes moving on the screen, read off the row, with a frame of the window and a frame of the row.
