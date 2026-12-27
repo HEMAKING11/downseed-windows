@@ -235,6 +235,7 @@
       } else if (st.phase === "saved") {
         setState(state, "اتحفظ في Downloads/Downseed", "Saved to Downloads/Downseed.");
         state.classList.add("ds-ok");
+        row.classList.add("ds-done");
         const bar = row.querySelector(".ds-bar");
         if (bar) { bar.style.display = "block"; bar.querySelector("i").style.width = "100%"; }
         return;

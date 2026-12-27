@@ -119,8 +119,11 @@
 .ds-go.ds-primary:hover { filter: brightness(1.07); }
 .ds-go:disabled { opacity: .5; cursor: default; }
 
-.ds-bar { grid-column: 1 / -1; display: none; height: 2px; border-radius: 2px; background: rgba(255, 255, 255, .08); margin-top: 10px; overflow: hidden; }
+/* The bar belongs to the row it describes: the text column's width, never the panel's, and it turns green when the
+   row is done - red is this project's failure colour and a full red bar on success says the opposite of the line. */
+.ds-bar { grid-column: 1; display: none; height: 2px; border-radius: 2px; background: rgba(255, 255, 255, .08); margin-top: 10px; overflow: hidden; }
 .ds-bar i { display: block; height: 100%; width: 0; background: var(--ds-accent); transition: width .3s ease; }
+.ds-row.ds-done .ds-bar i { background: #57d69a; }
 
 .ds-state { grid-column: 1 / -1; margin: 6px 0 0; font-size: 15px; font-weight: 400; color: var(--ds-text-2); line-height: 1.6; unicode-bidi: plaintext; }
 .ds-state small { display: block; margin-top: 2px; font-size: 15px; font-weight: 400; color: var(--ds-text-2); direction: ltr; text-align: right; }
