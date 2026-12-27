@@ -15,6 +15,7 @@ const args = process.argv.slice(2);
 const arg = (n, d) => { const i = args.indexOf("--" + n); return i >= 0 && args[i + 1] ? args[i + 1] : d; };
 const PAGE = arg("page");
 const QUALITY = arg("quality", "1080");
+const EXPECT_NO_MARK = args.includes("--expect-no-mark");
 if (!PAGE) { console.error("need --page"); process.exit(64); }
 
 fs.rmSync(OUT, { recursive: true, force: true });
@@ -81,6 +82,17 @@ async function main() {
     ready = await cdp.ev(page, "!!document.querySelector('a[href$=\"/download\"], a[href$=\"/download/\"], .tab__inner[data-quality]')").catch(() => false);
   }
   check("the film page is loaded", ready, PAGE);
+
+  if (EXPECT_NO_MARK) {
+    await sleep(2500);
+    const found = await cdp.ev(page, "!!document.querySelector('.ds-mark')");
+    check("nothing is injected on a page that is not the site's", !found, found ? "a mark appeared" : "no mark");
+    const wire = [];
+    fs.writeFileSync(path.join(OUT, "results.json"), JSON.stringify({ page: PAGE, results }, null, 2));
+    console.log("\n" + (results.every((r) => r.ok) ? "ALL PASS" : "FAILURES") + "  (" + OUT + ")");
+    chrome.kill("SIGTERM");
+    process.exit(results.every((r) => r.ok) ? 0 : 1);
+  }
 
   let mark = "";
   for (let i = 0; i < 20 && !mark; i++) {
