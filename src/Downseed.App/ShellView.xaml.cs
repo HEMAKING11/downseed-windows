@@ -6759,6 +6759,16 @@ public sealed partial class ShellView : UserControl
             }
             for (var c = 0; c < columns.Length; c++)
             {
+                // The press column, when the press is a word. The descriptor's fixed width is right for a glyph and cuts
+                // «حاول مرة أخرى» down to «مرة أ» at the window edge: the stills of 52016603146 and 52024214191 both show
+                // it, and the second of those was taken after the template's own column was made Auto - this table sets
+                // every column's width on every layout pass and put the fixed width straight back. Auto here lets the
+                // row's own name column pay for the words instead of the window.
+                if (c == 4 && _rows[i].IsRetryAction)
+                {
+                    grid.ColumnDefinitions[c].Width = GridLength.Auto;
+                    continue;
+                }
                 var value = columns[c].Value;
                 // A finished row carries two presses in the last column and every other row carries one, so that one
                 // column is wider on that row and the title's star takes the difference. The alternative was a column
