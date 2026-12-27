@@ -311,6 +311,7 @@
                         <TextBlock Text="{x:Bind PrimaryActionName, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Card}"
                                    FontFamily="{StaticResource AppText}"
                                    Foreground="{x:Bind PrimaryGlyphTone, Mode=OneWay, Converter={StaticResource ToneToBrush}}"
+                                   FlowDirection="RightToLeft"
                                    TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
                                    Padding="12,0" VerticalAlignment="Center"
                                    Visibility="{x:Bind IsRetryAction, Mode=OneWay, Converter={StaticResource BoolToVis}}" />

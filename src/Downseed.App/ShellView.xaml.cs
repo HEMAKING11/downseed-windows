@@ -9595,11 +9595,12 @@ public sealed partial class ShellView : UserControl
                                     at = Math.Round(t.X) + "," + Math.Round(t.Y);
                                 }
                                 catch { }
-                                var text = fe is TextBlock tb
-                                    ? " text=\"" + tb.Text + "\" align=" + tb.TextAlignment + " dir=" + tb.FlowDirection
+                                var dir = " dir=" + fe.FlowDirection;
+                                var text = dir + (fe is TextBlock tb
+                                    ? " text=\"" + tb.Text + "\" align=" + tb.TextAlignment
                                       + " wrap=" + tb.TextWrapping + " trim=" + tb.TextTrimming + " maxW=" + tb.MaxWidth
                                       + " pad='" + tb.Padding + "'"
-                                    : "";
+                                    : "");
                                 var clip = fe.Clip is null ? "" : " clip=" + Math.Round(fe.Clip.Bounds.Width) + "x" + Math.Round(fe.Clip.Bounds.Height);
                                 lines.Add(pad + fe.GetType().Name + " at=" + at + " w=" + Math.Round(fe.ActualWidth) + " h=" + Math.Round(fe.ActualHeight) + " vis=" + fe.Visibility + clip + text);
                                 var n = VisualTreeHelper.GetChildrenCount(fe);
