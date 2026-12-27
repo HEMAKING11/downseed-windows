@@ -104,12 +104,18 @@ public sealed partial class ShellView
             //    opens and closes it, and the frame is the panel's own pixels.
             try
             {
+                // The window has to be laid out before a dialog can be shown against it: the first run of this opened
+                // the panel two seconds in, got an ArgumentException, and framed a window with no panel on it.
+                for (var i = 0; i < 20 && (Root.XamlRoot is null || Root.ActualWidth <= 0); i++) await Task.Delay(500);
                 var guidance = ShowExtensionGuidanceAsync();
-                await Task.Delay(1500);
+                for (var i = 0; i < 10 && _guidanceDialog is null; i++) await Task.Delay(500);
+                await Task.Delay(1200);
                 await Frame("uw-00-extension-guidance.png");
+                var up = _guidanceDialog is not null;
                 _guidanceDialog?.Hide();
                 await Task.Delay(600);
-                Note("extension guidance: framed, dialog up=" + (guidance.IsCompleted ? "no" : "yes")
+                Note("extension guidance: framed, dialog up=" + (up ? "yes" : "no")
+                    + " finished=" + (guidance.IsCompleted ? "yes" : "no")
                     + " folder=" + ExtensionFolder + " exists=" + Directory.Exists(ExtensionFolder));
             }
             catch (Exception ex) { Note("extension guidance frame failed " + ex.GetType().Name + " " + ex.Message); }

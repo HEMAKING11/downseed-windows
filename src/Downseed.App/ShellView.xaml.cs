@@ -2899,9 +2899,26 @@ public sealed partial class ShellView : UserControl
         StyleDialog(dialog);
         dialog.Background = (Brush)Application.Current.Resources["Surface"];
         _guidanceDialog = dialog;
-        try { await dialog.ShowAsync(); }
-        catch (Exception ex) { Diag.Log("extension: the guidance panel did not open " + ex.GetType().Name); }
-        finally { _guidanceDialog = null; }
+        // A dialog cannot be shown against a XamlRoot that is not attached yet, and ShowAsync answers that with an
+        // ArgumentException rather than a wait: run 52164280772 opened this two seconds into the walk and the frame it
+        // wrote had no panel on it. One retry after the window has settled, then the log says what happened.
+        for (var attempt = 1; attempt <= 2; attempt++)
+        {
+            try
+            {
+                await dialog.ShowAsync();
+                break;
+            }
+            catch (Exception ex)
+            {
+                Diag.Log("extension: the guidance panel did not open " + ex.GetType().Name + " attempt=" + attempt
+                    + " hr=0x" + ex.HResult.ToString("X8") + " message=" + ex.Message
+                    + " xamlroot=" + (Root.XamlRoot is null ? "null" : "set"));
+                if (attempt == 2) break;
+                await Task.Delay(700);
+            }
+        }
+        _guidanceDialog = null;
     }
 
     /// <summary>The panel while it is up, so the harness can photograph it and close it the way a person would.</summary>
