@@ -37,6 +37,20 @@ $report.Add("| silent install | $installSeconds s |")
 $report.Add("| installed size | $($files.Count) files, $installedMb MB |")
 $report.Add("| installed into | ``$appDir`` |")
 
+# The Link Opener extension (extension team, main 2026-12-27): the app's guidance dialog hands a person the path of an
+# `extension` folder inside the install, so the folder has to be there after a real install. The publish output carries
+# it through the csproj's own Content item and the installer copies the publish folder recursively - two hops, and this
+# checks the second one on the installed tree instead of trusting either.
+$extDir = Join-Path $appDir 'extension'
+if (-not (Test-Path $extDir)) { throw "no extension folder at $extDir after the install" }
+$extFiles = Get-ChildItem $extDir -Recurse -File
+$extNeeded = @('manifest.json', 'background.js', 'content.js', 'rules.json', 'popup.html', 'help.html', 'handoff.html', 'handoff.js')
+$extMissing = @($extNeeded | Where-Object { -not (Test-Path (Join-Path $extDir $_)) })
+Write-Host ("extension folder: {0} files under {1}" -f $extFiles.Count, $extDir)
+Write-Host ("extension files: {0}" -f (($extFiles | Select-Object -ExpandProperty Name) -join ', '))
+$report.Add("| extension folder after install | $($extFiles.Count) files, ``$extDir`` |")
+if ($extMissing.Count -gt 0) { throw "the installed extension folder is missing: $($extMissing -join ', ')" }
+
 $shortcut = Join-Path $menuDir 'Downseed.lnk'
 if (-not (Test-Path $shortcut)) { throw "no Start Menu shortcut at $shortcut" }
 if (-not (Test-Path $uninstallKey)) { throw "no uninstall entry at $uninstallKey" }

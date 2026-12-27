@@ -37,6 +37,11 @@
          this line neither file is in the output, so both images decode to nothing and draw as blank space. Two
          frames in a row showed the gap and the instrument said decoded=no. -->
     <Content Include="Assets\*.png" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The browser half of the external path ships inside the install folder (extension team, main 2026-12-27): the
+         guidance dialog hands a person this folder's path, and a path to a folder that is not in the install is a dead
+         end. The installer copies the publish folder recursively, so a copy here is a copy under Program Files after
+         the install - which installer\verify-install.ps1 checks on the installed tree rather than assuming. -->
+    <Content Include="..\..\extension\**\*" Link="extension\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Downseed.Copy\Downseed.Copy.csproj" />
