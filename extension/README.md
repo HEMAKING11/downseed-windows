@@ -42,6 +42,17 @@ Nothing is hard-coded to a domain: the extension reads the address and the refer
 
 The extension's own `help.html` (opened from its toolbar button) shows the same steps in Arabic.
 
+## What is built
+
+- The opener (phase one): the app's handoff, the block rule, the probe gate, the download with the referer, the status
+  page. Proven on a real 1.8 GB address.
+- The panel (phase two): a 36px mark on the site's own pages - anchored inside the download block when there is one, a
+  fixed pill otherwise - opening a panel with the film's name and its qualities as the page states them (size and
+  server count). Two levels for series: the episode list with a jump field, then an episode's qualities with a back
+  step. Every state in Arabic with an English line: reading, none found, resolving, downloading with a bar and a
+  percentage, saved, refused, failed. Help inside the panel.
+- Nothing is injected on a page that is not the site's.
+
 ## Tests
 
 `tests/link-opener/` drives a real Chrome with the extension loaded against a fixture host that refuses a request
@@ -51,3 +62,7 @@ without the referer the way the real host does:
 
 It checks the bytes on disk, the headers on the wire, that the marked address never reaches the host, that an HTML
 answer creates no download, that a 403 creates none, and that a signed query string survives untouched.
+
+    node tests/link-opener/panel.mjs    # the panel's whole lifecycle, one quality, and a page whose markup changed
+    node tests/link-opener/site.mjs --page "<film or episode url>"   # the real site
+    node tests/link-opener/record.mjs   # records the real flow to flow.mp4

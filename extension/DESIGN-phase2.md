@@ -1,6 +1,6 @@
 # Phase two: the site-side resolver
 
-Status: first slice built (mark, panel, resolution, handoff). Series pages and the install guidance are not built. Phase one (the opener) is in `extension/` and proven; this note is the starting point for
+Status: built - mark, panel, resolution, handoff, series picker, help. Open: Edge and IDM, both untested. Phase one (the opener) is in `extension/` and proven; this note is the starting point for
 the next run, written from the live site rather than from the app's code.
 
 ## The goal
