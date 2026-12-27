@@ -1112,6 +1112,21 @@
                         </ToggleSwitch.Resources>
                       </ToggleSwitch>
                     </Grid>
+
+                    <Border Height="1" Background="{StaticResource Line}" />
+                    <!-- The extension's own help entry (main, 2026-12-27): the guidance panel is never shown after a
+                         hand-off that worked, so this row is the one place a person can open it on purpose. -->
+                    <Grid MinHeight="52" ColumnSpacing="24" Padding="0,4,0,4">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                      </Grid.ColumnDefinitions>
+                      <StackPanel VerticalAlignment="Center">
+                        <TextBlock x:Name="SettingsExtensionLabel" FontSize="{StaticResource Downseed.Size.Label}" LineHeight="{StaticResource Downseed.Size.Label.Line}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
+                        <TextBlock x:Name="SettingsExtensionHelper" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" />
+                      </StackPanel>
+                      <Button x:Name="ExtensionHelpButton" Grid.Column="1" Height="32" CornerRadius="8" VerticalAlignment="Center" Click="ExtensionHelpButton_Click" />
+                    </Grid>
                   </StackPanel>
                 </Grid>
               </Border>

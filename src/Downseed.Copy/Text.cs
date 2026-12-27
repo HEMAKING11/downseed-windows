@@ -729,6 +729,21 @@ public sealed partial class Text
         "status.canceled" => "أُلغي",
         "speed.perSecond" => "{0}",
         "common.close" => "إغلاق",
+        // The extension's guidance, word for word from the extension team through main (2026-12-27): the heading, the
+        // folder line, the two button labels, and the line under the buttons. Four strings and two labels, nothing else
+        // on the screen. The only thing this app adds is a way out of a modal («إغلاق»).
+        "extension.heading" => "الإضافة مش متثبتة في المتصفح ده.",
+        // Rendered as two runs, split at the colon, because the path is Latin inside an Arabic sentence and this
+        // renderer reorders a mixed paragraph. The words are theirs, unchanged; the split is only where the line breaks.
+        "extension.folderLine" => "هتلاقيها في فولدر التطبيق: %LOCALAPPDATA%\\Programs\\Downseed\\extension",
+        "extension.openFolder" => "افتح فولدر الإضافة",
+        "extension.openPage" => "افتح صفحة الإضافات",
+        "extension.steps" => "بعدها: وضع المطوّر ← تحميل غير مضغوط ← اختار الفولدر ده.",
+        // MINE, NOT HIS: the settings row that opens the panel on purpose. Main gave the panel's four strings and its
+        // two labels and no label for this row, so it carries a marked placeholder until he names it.
+        "settings.extension" => "[مؤقت] الإضافة",
+        "settings.extension.helper" => "[مؤقت] طريقة تركيب الإضافة في المتصفح.",
+        "settings.extension.open" => "[مؤقت] اعرض الخطوات",
         "common.yes" => "امسح",
         "common.no" => "أبقِها",
         "list.separator" => "، ",
@@ -1358,6 +1373,16 @@ public sealed partial class Text
         "status.canceled" => "Canceled",
         "speed.perSecond" => "{0}",
         "common.close" => "Close",
+        // The extension team's guidance, translated; the Arabic above is the copy of record.
+        "extension.heading" => "The extension is not installed in this browser.",
+        "extension.folderLine" => "It is in the app's folder: %LOCALAPPDATA%\\Programs\\Downseed\\extension",
+        "extension.openFolder" => "Open the extension folder",
+        "extension.openPage" => "Open the extensions page",
+        "extension.steps" => "Then: Developer mode, Load unpacked, and choose this folder.",
+        // MINE, NOT HIS - see the Arabic block.
+        "settings.extension" => "[placeholder] The extension",
+        "settings.extension.helper" => "[placeholder] How to load the extension in the browser.",
+        "settings.extension.open" => "[placeholder] Show the steps",
         "common.yes" => "Delete",
         "common.no" => "Keep them",
         "list.separator" => ", ",

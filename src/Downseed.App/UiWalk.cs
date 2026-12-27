@@ -99,6 +99,21 @@ public sealed partial class ShellView
                 + (App.SizeOverride.Length > 0 ? App.SizeOverride : "none") + " scale="
                 + (Root.XamlRoot?.RasterizationScale ?? 1.0) + " exe=" + Environment.ProcessPath);
 
+            // 0. The extension's guidance panel, photographed first: this walk runs the installed copy, and the folder
+            //    line on that panel is only true of an installed copy. The panel is opened and closed the way a person
+            //    opens and closes it, and the frame is the panel's own pixels.
+            try
+            {
+                var guidance = ShowExtensionGuidanceAsync();
+                await Task.Delay(1500);
+                await Frame("uw-00-extension-guidance.png");
+                _guidanceDialog?.Hide();
+                await Task.Delay(600);
+                Note("extension guidance: framed, dialog up=" + (guidance.IsCompleted ? "no" : "yes")
+                    + " folder=" + ExtensionFolder + " exists=" + Directory.Exists(ExtensionFolder));
+            }
+            catch (Exception ex) { Note("extension guidance frame failed " + ex.GetType().Name + " " + ex.Message); }
+
             // 1. The home feed, loaded by the app itself from the site, with nothing standing in for it.
             ShowBrowse("home");
             var (pane, view) = ScreenFor("home");

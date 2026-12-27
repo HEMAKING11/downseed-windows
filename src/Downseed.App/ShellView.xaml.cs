@@ -1,5 +1,6 @@
 ﻿using System.Collections.ObjectModel;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Linq;
 using Downseed.Core;
 using Downseed.Copy;
@@ -1875,6 +1876,10 @@ public sealed partial class ShellView : UserControl
         AutomationProperties.SetName(ClipboardWatchToggle, _text["settings.clipboard"]);
         AutomationProperties.SetLabeledBy(ClipboardWatchToggle, SettingsClipboardLabel);
         ClipboardWatchToggle.IsOn = _saved.WatchClipboard;
+        SettingsExtensionLabel.Text = _text["settings.extension"];
+        SettingsExtensionHelper.Text = _text["settings.extension.helper"];
+        ExtensionHelpButton.Content = _text["settings.extension.open"];
+        AutomationProperties.SetName(ExtensionHelpButton, _text["settings.extension.open"]);
         // The watcher starts with the window, not with a press on the switch: the setting is on by default, and a
         // default that needs a visit to Settings before it does anything is a default that does nothing.
         StartClipboardWatch();
@@ -2802,16 +2807,179 @@ public sealed partial class ShellView : UserControl
         }
         try
         {
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true });
+            var started = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true });
             var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(url))).ToLowerInvariant();
             Diag.Log("external: handed over kind=" + (direct ? "file" : "server") + " server=\"" + label + "\""
                 + " host=" + SafeHost(url)
                 + " scheme=" + (url.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ? "https" : "other")
                 + " len=" + url.Length + " sha256=" + hash);
+            if (started is null)
+            {
+                Diag.Log("external: no browser answered the hand-over");
+                _ = ShowExtensionGuidanceAsync();
+            }
         }
         catch (Exception ex)
         {
             Diag.Log("external: the shell refused " + ex.GetType().Name);
+            // No browser at all is one of the two cases the extension's guidance may be shown in (main, 2026-12-27).
+            _ = ShowExtensionGuidanceAsync();
+        }
+    }
+
+    /// <summary>
+    /// The extension's guidance panel (extension team through main, 2026-12-27). Shown in exactly two places: when the
+    /// app could not start a browser at all, and when the person opens it from Settings. Never after a hand-off that
+    /// worked - the app cannot see whether an extension answered, so it does not get to imply that it did or did not.
+    ///
+    /// The four strings and two labels are the extension team's, word for word. The only thing added is «إغلاق», because
+    /// a modal with no way out is a dead end of its own.
+    /// </summary>
+    private async Task ShowExtensionGuidanceAsync()
+    {
+        if (_guidanceDialog is not null) return;
+        var primary = (Brush)Application.Current.Resources["TextPrimary"];
+        var muted = (Brush)Application.Current.Resources["TextMuted"];
+        var lines = new StackPanel { Spacing = 10 };
+        lines.Children.Add(new TextBlock
+        {
+            Text = _text["extension.heading"], FontSize = Sizes.Label, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            Foreground = primary, TextWrapping = TextWrapping.Wrap,
+        });
+        // The folder line is theirs, split at its colon: the path is a Latin run inside an Arabic sentence and this
+        // renderer puts a mixed paragraph's Latin part at the wrong end. Two runs, same words, same order.
+        var folderLine = _text["extension.folderLine"];
+        var colon = folderLine.IndexOf(':');
+        if (colon > 0)
+        {
+            lines.Children.Add(new TextBlock
+            {
+                Text = folderLine.Substring(0, colon + 1), FontSize = Sizes.Body, Foreground = muted, TextWrapping = TextWrapping.Wrap,
+            });
+            lines.Children.Add(new TextBlock
+            {
+                Text = folderLine.Substring(colon + 1).Trim(), FontSize = Sizes.Body, Foreground = primary,
+                FlowDirection = FlowDirection.LeftToRight, TextAlignment = TextAlignment.Right, TextWrapping = TextWrapping.Wrap,
+            });
+        }
+        else lines.Children.Add(new TextBlock { Text = folderLine, FontSize = Sizes.Body, Foreground = muted, TextWrapping = TextWrapping.Wrap });
+
+        var folderPress = new Button
+        {
+            Content = _text["extension.openFolder"], Style = (Style)Application.Current.Resources["PrimaryButton"],
+            Height = 32, Padding = new Thickness(14, 0, 14, 0), CornerRadius = new CornerRadius(8),
+        };
+        AutomationProperties.SetName(folderPress, _text["extension.openFolder"]);
+        folderPress.Click += (_, _) => OpenExtensionFolder();
+        var pagePress = new Button
+        {
+            Content = _text["extension.openPage"], Style = (Style)Application.Current.Resources["QuietButton"],
+            Height = 32, Padding = new Thickness(14, 0, 14, 0), CornerRadius = new CornerRadius(8),
+        };
+        AutomationProperties.SetName(pagePress, _text["extension.openPage"]);
+        pagePress.Click += (_, _) => OpenBrowserExtensionsPage();
+        var presses = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
+        // The order they gave: the folder first, then the extensions page. In an Arabic window the first child is the
+        // rightmost, which is where the first thing on a line belongs.
+        presses.Children.Add(folderPress);
+        presses.Children.Add(pagePress);
+        lines.Children.Add(presses);
+        lines.Children.Add(new TextBlock
+        {
+            Text = _text["extension.steps"], FontSize = Sizes.Body, Foreground = muted, TextWrapping = TextWrapping.Wrap,
+        });
+
+        var dialog = new ContentDialog
+        {
+            XamlRoot = Root.XamlRoot,
+            FlowDirection = Root.FlowDirection,
+            Content = new ScrollViewer { Content = lines, MaxHeight = 420, VerticalScrollBarVisibility = ScrollBarVisibility.Auto },
+            CloseButtonText = _text["common.close"],
+            DefaultButton = ContentDialogButton.None,
+        };
+        StyleDialog(dialog);
+        dialog.Background = (Brush)Application.Current.Resources["Surface"];
+        _guidanceDialog = dialog;
+        try { await dialog.ShowAsync(); }
+        catch (Exception ex) { Diag.Log("extension: the guidance panel did not open " + ex.GetType().Name); }
+        finally { _guidanceDialog = null; }
+    }
+
+    /// <summary>The panel while it is up, so the harness can photograph it and close it the way a person would.</summary>
+    private ContentDialog? _guidanceDialog;
+
+    /// <summary>The installed extension folder: beside the exe, which is where the installer puts the publish folder.</summary>
+    private static string ExtensionFolder => Path.Combine(AppContext.BaseDirectory, "extension");
+
+    /// <summary>Explorer at the installed extension folder - the first of the panel's two presses.</summary>
+    private void OpenExtensionFolder()
+    {
+        try
+        {
+            var folder = ExtensionFolder;
+            if (!Directory.Exists(folder))
+            {
+                // Cannot happen after the installer carries the folder, and if it ever does the log is the only place
+                // that can say so: the panel's line is the extension team's and this app does not edit it.
+                Diag.Log("extension: no folder at the install path");
+                return;
+            }
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", "\"" + folder + "\"") { UseShellExecute = true });
+            Diag.Log("extension: opened the folder");
+        }
+        catch (Exception ex) { Diag.Log("extension: the folder could not be opened " + ex.GetType().Name); }
+    }
+
+    // The default browser's executable, the way Windows resolves an https address. ShellExecute cannot open a
+    // chrome:// or edge:// address (main, 2026-12-27), so the executable is started with the address as its argument.
+    [DllImport("Shlwapi.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern int AssocQueryString(int flags, int str, string assoc, string? extra,
+        System.Text.StringBuilder output, ref int size);
+
+    /// <summary>The second press: the browser the app just tried, on its own extensions page.</summary>
+    private void OpenBrowserExtensionsPage()
+    {
+        var (exe, address) = BrowserForExtensions();
+        if (exe.Length == 0 || address.Length == 0)
+        {
+            Diag.Log("extension: no browser was found to open the extensions page in");
+            return;
+        }
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe) { Arguments = address, UseShellExecute = false });
+            // The browser's name only: the address is the browser's own scheme and the log gate is right that an
+            // address on a log line is a habit worth not having.
+            Diag.Log("extension: opened the extensions page browser=" + Path.GetFileNameWithoutExtension(exe));
+        }
+        catch (Exception ex) { Diag.Log("extension: the extensions page could not be opened " + ex.GetType().Name); }
+    }
+
+    private static (string Exe, string Address) BrowserForExtensions()
+    {
+        try
+        {
+            var size = 1024;
+            var buffer = new System.Text.StringBuilder(size);
+            // ASSOCF_NONE, ASSOCSTR_EXECUTABLE: what Windows would run for an https address, which is the person's own
+            // default browser - the one the app just tried to hand the address to.
+            if (AssocQueryString(0, 2, "https", null, buffer, ref size) != 0) return ("", "");
+            var exe = buffer.ToString();
+            var address = Path.GetFileNameWithoutExtension(exe).ToLowerInvariant() switch
+            {
+                "chrome" => "chrome://extensions",
+                "msedge" => "edge://extensions",
+                "brave" => "brave://extensions",
+                "vivaldi" => "vivaldi://extensions",
+                "opera" => "opera://extensions",
+                _ => "",
+            };
+            return File.Exists(exe) && address.Length > 0 ? (exe, address) : ("", "");
+        }
+        catch (Exception ex)
+        {
+            Diag.Log("extension: the default browser could not be read " + ex.GetType().Name);
+            return ("", "");
         }
     }
 
@@ -8015,6 +8183,9 @@ public sealed partial class ShellView : UserControl
     }
 
     // ---- settings -----------------------------------------------------------------------------------
+
+    /// <summary>The settings row's press: the extension's guidance, opened on purpose (main, 2026-12-27).</summary>
+    private void ExtensionHelpButton_Click(object sender, RoutedEventArgs e) => _ = ShowExtensionGuidanceAsync();
 
     private async void FolderButton_Click(object sender, RoutedEventArgs e)
     {
