@@ -98,6 +98,16 @@ const server = http.createServer((req, res) => {
 
 
   // --- The site's own shape, for the panel's lifecycle: a download page, the wrapper, the intermediate page, the file.
+  if (path === "/site/download-one/" || path === "/site/download-broken/") {
+    const file = path.includes("one") ? "./fixture-one.html" : "./fixture-broken.html";
+    const html = fs.readFileSync(new URL(file, import.meta.url), "utf8")
+      .replaceAll("SERVER_BASE", `http://127.0.0.1:${port}/site`);
+    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+    res.end(html);
+    record({ ...entry, status: 200 });
+    return;
+  }
+
   if (path === "/site/download/") {
     const html = fs.readFileSync(new URL("./fixture-page.html", import.meta.url), "utf8")
       .replaceAll("SERVER_BASE", `http://127.0.0.1:${port}/site`);

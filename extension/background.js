@@ -394,11 +394,8 @@ chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
 // ---------------------------------------------------------------------------------------------------------------
 // The page asks for the state of its handoff.
 
-chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
-  if (!msg || msg.type !== "downseed-state") return false;
-  const st = handoffs.get(Number(msg.id));
-  if (!st) { reply({ missing: true }); return false; }
-  reply({
+function snapshot(st) {
+  return {
     id: st.id,
     phase: st.phase,
     message: st.message || "",
@@ -410,7 +407,25 @@ chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
     url: st.url,
     referer: st.referer,
     downloadId: st.downloadId || 0,
-  });
+  };
+}
+
+chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
+  if (!msg || msg.type !== "downseed-state") return false;
+  const st = handoffs.get(Number(msg.id));
+  if (!st) { reply({ missing: true }); return false; }
+  // Progress is read from the download itself rather than from the change events: a throttled event stream left the
+  // panel saying "0 of 85 MB" for a transfer that was half done.
+  if (st.downloadId) {
+    chrome.downloads.search({ id: st.downloadId })
+      .then(([item]) => {
+        if (item) state(st.id, { received: item.bytesReceived || 0, bytes: item.totalBytes || st.bytes });
+        reply(snapshot(handoffs.get(st.id) || st));
+      })
+      .catch(() => reply(snapshot(st)));
+    return true;
+  }
+  reply(snapshot(st));
   return false;
 });
 
