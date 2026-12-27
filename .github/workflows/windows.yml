@@ -1506,7 +1506,13 @@ jobs:
           # the site's Referer, one with none - and only the status codes are printed, so the address stays out of the log.
           $noRef = & curl.exe -sS -o NUL -w '%{http_code}' -A 'Mozilla/5.0' --max-time 120 --range 0-1023 $direct
           $withRef = & curl.exe -sS -o NUL -w '%{http_code}' -A 'Mozilla/5.0' -e 'https://arabseed.com/' --max-time 120 --range 0-1023 $direct
-          Write-Host ("referer-test: no-referer={0} referer={1}" -f $noRef, $withRef)
+          # And whether a signed address survives one appended parameter (main, 2026-12-27, the extension contract). The
+          # parameter is the real shape - `__downseed` carrying base64url of {"v":1} - because the point is to test the
+          # thing we would actually append. A 403 here stops the contract before any app code is written: an address that
+          # dies when a parameter is added cannot carry one, and the app must not try.
+          $sep = if ($direct.Contains('?')) { '&' } else { '?' }
+          $withParam = & curl.exe -sS -o NUL -w '%{http_code}' -A 'Mozilla/5.0' -e 'https://arabseed.com/' --max-time 120 --range 0-1023 ($direct + $sep + '__downseed=eyJ2IjoxfQ')
+          Write-Host ("referer-test: no-referer={0} referer={1} with-param={2}" -f $noRef, $withRef, $withParam)
           if (Test-Path $curlCopy) {
             $curlHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $curlCopy).Hash
             Row 'curl bytes' (Get-Item $curlCopy).Length
