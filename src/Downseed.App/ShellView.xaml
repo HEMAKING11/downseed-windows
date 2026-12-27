@@ -293,8 +293,17 @@
                         <!-- The retry is the one row press that is a sentence: a word the screen shows and the reader
                              says the same. It takes the icon's place instead of sitting beside it, so the row keeps one
                              press. -->
+                        <!-- NoWrap, and the reason is a measurement rather than a taste: run 52035342223 read the
+                             press at 119 wide holding a 118-wide word element whose string measures 123 in an
+                             unconstrained TextBlock, with `Padding="12,0"` eating 24 of the 118 - and the still
+                             showed «حاول مرة» of «حاول مرة أخرى» with a clean ending and no ellipsis. A TextBlock's
+                             TextWrapping defaults to Wrap, so the string had a second place to go: it laid out in
+                             lines the 32-tall press cannot show, and the frame photographed the first one. The word
+                             is one line, the way every other string in a row is, and the Auto column can then take
+                             the 123 plus its padding. -->
                         <TextBlock Text="{x:Bind PrimaryActionName, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Card}"
                                    Foreground="{x:Bind PrimaryGlyphTone, Mode=OneWay, Converter={StaticResource ToneToBrush}}"
+                                   TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
                                    Padding="12,0" VerticalAlignment="Center"
                                    Visibility="{x:Bind IsRetryAction, Mode=OneWay, Converter={StaticResource BoolToVis}}" />
                         <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center"

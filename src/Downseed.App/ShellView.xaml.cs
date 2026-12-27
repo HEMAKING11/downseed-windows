@@ -9528,7 +9528,11 @@ public sealed partial class ShellView : UserControl
                         ? ""
                         : string.Join("|", WalkTree(press).OfType<TextBlock>()
                             .Select(t => "[" + t.Text + "]w" + Math.Round(t.ActualWidth) + "v" + t.Visibility));
-                    var word = press is null ? null : WalkTree(press).OfType<TextBlock>().FirstOrDefault(t => t.Text.Trim().Length > 0);
+                    // A letter or a digit, not `Trim().Length > 0`: run 52035342223 read `drawn="" drawnVisible=Visible
+                    // drawnW=16` beside a `texts` list whose other entry was the word, so the element this search found
+                    // was one holding an invisible directional mark - a bidi control is not whitespace, so Trim left it
+                    // in place and the probe spent the run measuring the wrong element's font.
+                    var word = press is null ? null : WalkTree(press).OfType<TextBlock>().FirstOrDefault(t => t.Text.Any(char.IsLetterOrDigit));
                     var glyph = press is null ? null : WalkTree(press).OfType<FontIcon>().FirstOrDefault();
                     // What the string actually needs, measured by a TextBlock that nothing constrains: if that number is
                     // bigger than the element's, the press is too narrow and the frame is telling the truth about a
@@ -9553,6 +9557,11 @@ public sealed partial class ShellView : UserControl
                                 + " drawnW=" + Math.Round(word?.ActualWidth ?? 0)
                                 + " glyph=" + (glyph is null ? "none" : glyph.Visibility.ToString())
                                 + " pressW=" + Math.Round(press?.ActualWidth ?? 0)
+                                + " pressWant=" + Math.Round(press?.DesiredSize.Width ?? 0)
+                                + " wordWrap=" + (word is null ? "-" : word.TextWrapping.ToString())
+                                + " wordPad='" + (word?.Padding.ToString() ?? "-") + "'"
+                                + " wordFont=" + (word is null ? 0 : word.FontSize)
+                                + " wordLines=" + Math.Round((word?.ActualHeight ?? 0) / Math.Max(1, word?.LineHeight ?? 1))
                                 + " texts=\"" + texts + "\"";
                     Diag.Log(retry);
                     File.AppendAllText(notesPath, retry + Environment.NewLine);

@@ -13,6 +13,19 @@ release. The entries below were written against `47a0a13` and this branch has mo
 
 ### Added
 
+### Fixed
+
+- **The retry press draws one line of its word (main, 2026-12-27, item 3).** Run 52035342223 read the press at 119 wide
+  holding a 118-wide word element whose string measures 123 in an unconstrained TextBlock, and the still of the same run
+  showed «حاول مرة» of «حاول مرة أخرى» ending cleanly with no cut glyph and no ellipsis - a string that is not being
+  squeezed but one whose remainder went somewhere the frame cannot see. It did: a TextBlock's `TextWrapping` defaults to
+  `Wrap`, and the row's other strings are all `NoWrap`, so the retry was the one word in a row free to lay out in lines
+  the 32-tall press cannot show. It is one line now, with `CharacterEllipsis` so a press that ever is too narrow says so
+  in the string rather than by dropping a word in silence. The probe also stops picking the wrong element: it used
+  `Trim().Length > 0`, and the element it found held an invisible bidi mark (a control character is not whitespace), so
+  the run measured that element's font instead of the word's. It now looks for a letter or a digit and prints the word's
+  own wrap mode, padding, font size and line count beside what the string needs.
+
 - **The retry press is measured against the string it is supposed to hold (main, 2026-12-27).** The still of 52030438099
   reads «حاول مرة» of «حاول مرة أخرى» with no cut glyph and no ellipsis, so the element is not being squeezed - something
   shorter is being drawn. The probe now prints what the string needs beside what the element got: `needW=` (the same
