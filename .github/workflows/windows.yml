@@ -3021,6 +3021,14 @@ jobs:
           # design at 1366x768, and the window-sized ones (an empty state, a hover, a focus ring), which are captured at
           # the size of the window that shows them. It also named frames this pass does not write - 01j, 05*, 06, 08 are
           # the shots workflow's - so the build job failed on its own gate for three runs (2026-12-20).
+          # The design size is the size this run asked for, not a number written here: a pass dispatched at 1028 was
+          # failing a gate that insisted every still be 1366, which is a gate measuring the run's request and not the
+          # run's frames. The default is still 1366x768, so an ordinary pass checks exactly what it always did.
+          $asked = if ('${{ inputs.size }}') { '${{ inputs.size }}' } else { '1366x768' }
+          $askedParts = $asked.Split('x')
+          $askedW = [int]$askedParts[0]
+          $askedH = [int]$askedParts[1]
+          Write-Host ("design size for this pass: {0}x{1}" -f $askedW, $askedH)
           $design = @('01-downloads-states', '01b-downloads-end', '01f-group-running', '01g-group-waiting',
                       '01h-group-scrolled-1366')
           $window = @('01c-files-empty', '01k-header-borders', '02-row-hover', '03-row-focus', '04-empty')
@@ -3030,7 +3038,7 @@ jobs:
             if (-not (Test-Path $path)) { $bad += "$name missing"; continue }
             $size = Get-PngSize $path
             Write-Host ("{0}: {1}x{2}" -f $name, $size[0], $size[1])
-            if ($size[0] -ne 1366 -or $size[1] -ne 768) { $bad += ("{0} is {1}x{2}" -f $name, $size[0], $size[1]) }
+            if ($size[0] -ne $askedW -or $size[1] -ne $askedH) { $bad += ("{0} is {1}x{2}, this pass asked for {3}x{4}" -f $name, $size[0], $size[1], $askedW, $askedH) }
           }
           foreach ($name in $window) {
             $path = Join-Path 'shots' "$name.png"

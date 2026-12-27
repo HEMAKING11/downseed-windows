@@ -444,7 +444,12 @@
         <ColumnDefinition Width="*" />
       </Grid.ColumnDefinitions>
 
-      <Border x:Name="SidebarPanel" Grid.Column="0" Background="{StaticResource SidebarScrim}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0">
+      <!-- The rail is a panel floating on the window (direction A, main 2026-12-27): inset from every edge, rounded, and
+           filled with the window's own background rather than the scrim it used to be. What makes it read as floating is
+           the 8px gutter around it, which is the window itself showing between the rail and the page. The border is a
+           hairline on all four sides now: a panel has four edges, and the old single right-hand rule was a column's edge,
+           not a panel's. -->
+      <Border x:Name="SidebarPanel" Grid.Column="0" Background="{StaticResource AppBackground}" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="8" Margin="8,6,8,12">
         <Grid x:Name="SidebarInner" Padding="16,8,16,12">
           <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />

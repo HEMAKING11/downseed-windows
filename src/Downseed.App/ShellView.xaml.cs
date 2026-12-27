@@ -8914,8 +8914,11 @@ public sealed partial class ShellView : UserControl
         SidebarColumn.Width = new GridLength(SidebarWidth);
     }
 
-    /// <summary>The rail's one width, written once.</summary>
-    private const double SidebarWidth = 220;
+    /// <summary>
+    /// The rail's one width, written once: 236 of column for a 220 panel, because the panel floats 8 from each edge and
+    /// the words inside it keep the 188 of room they had before it floated.
+    /// </summary>
+    private const double SidebarWidth = 236;
 
     /// <summary>
     /// Fifty rows against a loopback server, timed from the last press to the last finished file. Fixtures only: no
