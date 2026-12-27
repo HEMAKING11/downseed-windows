@@ -13,6 +13,12 @@ release. The entries below were written against `47a0a13` and this branch has mo
 
 ### Added
 
+- **The folder proof watches the live row, not the snapshot `AddAsync` returned (main, 2026-12-27).** The first run of
+  it read `state=Queued rowPath=''` because the object it held was the one the engine handed back, which left a reviewer
+  free to say the file in the folder was a leftover from an earlier step. The probe now looks the row up in the engine on
+  every poll until it is `Done` or `Failed`, reads that row's own `FinalPath`, and prints the file's write time beside the
+  moment the row started, so the claim is "this row wrote this file here" and not "a file is here".
+
 - **The headline download says how much disk it was taken on (main, 2026-12-27).** A download that fails on a full disk
   reads exactly like a download that failed because the engine is wrong, and the first question asked of a headline
   number is how much room there was. The real-download step prints free space before and after the fetch, cleans the

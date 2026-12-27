@@ -12351,19 +12351,40 @@ public sealed partial class ShellView : UserControl
         Diag.Log(read);
         Console.WriteLine(read);
         if (folder.Length == 0 || !Directory.Exists(folder)) return;
-        var row = await _engine.AddAsync(new Downseed.Engine.DownloadRequest
+        var started = DateTime.Now;
+        var added = await _engine.AddAsync(new Downseed.Engine.DownloadRequest
         {
             Url = "https://samplelib.com/mp4/sample-10s.mp4",
             Title = "folder-proof",
             Folder = folder,
         });
-        for (var i = 0; i < 240 && row.State is not (DownloadState.Done or DownloadState.Failed); i++) await Task.Delay(500);
-        var files = Directory.GetFiles(folder, "folder-proof*");
-        // Fully qualified: this file also has Downseed.Site.FileInfo in scope, and the two names collide (CS0104 on
-        // run 52016811884 - the build the folder proof first went out on).
-        var size = files.Length > 0 ? new System.IO.FileInfo(files[0]).Length : 0;
-        var said = "folder proof: state=" + row.State + " rowFolder='" + row.Folder + "' rowPath='" + row.FinalPath + "'"
-                   + " filesInThatFolder=" + files.Length + " bytes=" + size;
+        // The live engine row, not the object AddAsync handed back: that one is a snapshot, and its state=Queued with an
+        // empty rowPath on run 52024215938 let a reviewer say the file in the folder was a leftover. The row is looked up
+        // in the engine on every poll, and the file's own write time is compared with the moment this row started, so the
+        // claim is "this row wrote this file here" and not "a file is here".
+        var live = added;
+        for (var i = 0; i < 240; i++)
+        {
+            var found = _engine.Rows.FirstOrDefault(r => string.Equals(r.Id, added.Id, StringComparison.Ordinal));
+            if (found is not null) live = found;
+            if (live.State is DownloadState.Done or DownloadState.Failed) break;
+            await Task.Delay(500);
+        }
+        var path = live.FinalPath ?? "";
+        var size = 0L;
+        var written = "";
+        var afterStart = "no file";
+        if (path.Length > 0 && File.Exists(path))
+        {
+            var info = new System.IO.FileInfo(path);
+            size = info.Length;
+            written = info.LastWriteTime.ToString("HH:mm:ss.fff", System.Globalization.CultureInfo.InvariantCulture);
+            afterStart = (info.LastWriteTime >= started).ToString();
+        }
+        var said = "folder proof: state=" + live.State + " rowFolder='" + live.Folder + "' rowPath='" + path + "'"
+                   + " bytes=" + size + " started=" + started.ToString("HH:mm:ss.fff", System.Globalization.CultureInfo.InvariantCulture)
+                   + " fileWritten=" + (written.Length > 0 ? written : "none") + " writtenAfterStart=" + afterStart
+                   + " filesInThatFolder=" + Directory.GetFiles(folder, "folder-proof*").Length;
         Diag.Log(said);
         Console.WriteLine(said);
     }
