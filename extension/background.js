@@ -124,6 +124,31 @@ function parseHandoff(rawUrl) {
 // ---------------------------------------------------------------------------------------------------------------
 // Taking the navigation over.
 
+const waiting = new Map(); // tab -> the handoff page it should be showing
+
+function restore(tabId, url) {
+  const page = waiting.get(tabId);
+  if (!page) return;
+  // One restore per handoff: the entry is taken before navigating, so a second event cannot start a loop.
+  waiting.delete(tabId);
+  if ((url || "").startsWith(page.split("#")[0])) return;
+  if ((url || "").startsWith("chrome-error://")) {
+    chrome.tabs.update(tabId, { url: page }).catch(() => {});
+    return;
+  }
+  chrome.tabs.update(tabId, { url: page }).catch(() => {});
+}
+
+chrome.webNavigation.onCommitted.addListener((details) => {
+  if (details.frameId !== 0) return;
+  restore(details.tabId, details.url);
+});
+
+chrome.webNavigation.onErrorOccurred.addListener((details) => {
+  if (details.frameId !== 0) return;
+  restore(details.tabId, "");
+});
+
 chrome.webNavigation.onBeforeNavigate.addListener((details) => {
   if (details.frameId !== 0) return;
   const parsed = parseHandoff(details.url);
@@ -139,12 +164,10 @@ chrome.webNavigation.onBeforeNavigate.addListener((details) => {
   // blocked navigation can still land its error page over ours, so the tab is checked once more just after.
   const page = chrome.runtime.getURL("handoff.html#" + id);
   chrome.tabs.update(details.tabId, { url: page }).catch(() => {});
+  // The blocked navigation can still land its error page over ours after a timer has already looked. So the tab is
+  // watched instead of polled: the moment it commits anything that is not our page, it is put back.
+  waiting.set(details.tabId, page);
   if (parsed.problem) return;
-  setTimeout(() => {
-    chrome.tabs.get(details.tabId)
-      .then((tab) => { if (!(tab.url || "").startsWith(chrome.runtime.getURL("handoff.html"))) chrome.tabs.update(details.tabId, { url: page }); })
-      .catch(() => {});
-  }, 400);
   run(id).catch((err) => finish(id, "failed", "unexpected: " + (err && err.message ? err.message : String(err))));
 });
 
@@ -244,6 +267,8 @@ async function run(id) {
 
   const name = pickName(st.name, head.disposition, head.url);
   state(id, { phase: "downloading", name, bytes: head.length });
+  // The tab is about to become the download; it must not be pulled back to the status page by the restore watch.
+  if (st.tabId) waiting.delete(st.tabId);
   pendingByUrl.set(st.url, id);
   pendingByUrl.set(head.url, id);
 
