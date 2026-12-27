@@ -51,18 +51,23 @@ public sealed partial class ShellView
         // 1366-wide picture is not evidence, and the number that has to move is on the row. Rendering the row's
         // container on its own threw «Value does not fall within the expected range» on every frame of two runs, so
         // the row is cut from the frame that did render.
-        async Task RowFrame(string name)
+        async Task RowFrame(string name, DownloadRowVm vm)
         {
             try
             {
-                var container = RowContainer();
+                var container = RowContainerFor(vm);
                 if (container is null) { Note("row frame " + name + ": no row container"); return; }
                 var at = container.TransformToVisual(Root).TransformPoint(new Windows.Foundation.Point(0, 0));
                 var (pixels, width, height) = await RenderAsync(Root);
                 var x = Math.Max(0, (int)Math.Round(at.X));
                 var y = Math.Max(0, (int)Math.Round(at.Y));
                 var w = Math.Min((int)Math.Round(container.ActualWidth), width - x);
-                var h = Math.Min((int)Math.Round(container.ActualHeight), height - y);
+                // The list's item answered ActualHeight 0 on every frame of run 52142053262 while its row was on the
+                // screen and moving ("row frame uw-05-paused-row.png: empty rect 740x0"), so the height comes from
+                // whatever the element does answer and, when it answers nothing, from a band under the item's top:
+                // the row is one line of text and a band holds it.
+                var measured = (int)Math.Round(Math.Max(container.ActualHeight, container.RenderSize.Height));
+                var h = Math.Min(measured > 0 ? measured : RowBandHeight, height - y);
                 if (w <= 0 || h <= 0) { Note("row frame " + name + ": empty rect " + w + "x" + h); return; }
                 var crop = new byte[w * h * 4];
                 for (var line = 0; line < h; line++)
@@ -109,19 +114,23 @@ public sealed partial class ShellView
                 Note("home row=\"" + row.Title + "\" cards=" + row.Count
                     + " first=\"" + (row.Rows.FirstOrDefault()?.Title ?? "") + "\"");
             await Frame("uw-01-home.png");
+            // The window the presses are aimed in, read once it has been laid out: the started line prints before the
+            // first layout, where both numbers are still zero, and a press that misses is only explainable against
+            // the window it missed in.
+            Note("window client=" + Math.Round(Root.ActualWidth) + "x" + Math.Round(Root.ActualHeight)
+                + " scale=" + (Root.XamlRoot?.RasterizationScale ?? 1.0));
 
-            // 2. A real card, pressed. The first three cards of the feed are tried in turn, and each press is driven to
-            //    a row through whichever answer the app gave it. There are three today: a film's own page with its
-            //    qualities and one «حمّل» press on it (main, 2026-12-22), a series picker with the episodes ticked and
-            //    one press that starts the batch, and a title whose link resolves at once and makes the row itself.
-            //    Waiting for a row straight after the press was written when the press made one itself: on 2026-12-27
-            //    (run 52130972982) the press opened the series picker, the picker sat on the screen for 30 s, and the
-            //    walk wrote "made no moving row" three times over a dialog that was in its own frame.
-            DownloadRowVm? row0 = null;
-            for (var cardIndex = 0; cardIndex < 3 && row0 is null; cardIndex++)
+            // 2. Three real cards, pressed, each driven to a row through whichever answer the app gave it. There are
+            //    three answers today: a film's own page with its qualities and one «حمّل» press on it (main,
+            //    2026-12-22), a series picker with the episodes ticked and one press that starts the batch, and a
+            //    title whose link resolves at once and makes the row itself. Waiting for a row straight after the
+            //    press was written when the press made one itself: on 2026-12-27 (run 52130972982) the press opened the
+            //    series picker, the picker sat on the screen for 30 s, and the walk wrote "made no moving row" three
+            //    times over a dialog that was in its own frame.
+            async Task<DownloadRowVm?> StartRowAsync(int cardIndex)
             {
                 var button = view.CardButtonAt(cardIndex);
-                if (button is null) { Note("card#" + (cardIndex + 1) + " not built"); continue; }
+                if (button is null) { Note("card#" + (cardIndex + 1) + " not built"); return null; }
                 var label = Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(button);
                 var before = _rows.Select(r => r.Row.Id).ToHashSet(StringComparer.Ordinal);
                 bool NewRow() => _rows.Any(r => !before.Contains(r.Row.Id));
@@ -181,109 +190,146 @@ public sealed partial class ShellView
 
                 var appeared = await WaitFor(NewRow, 90);
                 Note("card#" + (cardIndex + 1) + " new-row=" + (appeared ? "yes" : "no") + " rows=" + _rows.Count);
-                if (appeared)
-                {
-                    var moving = await WaitFor(() => _rows.Any(r => !before.Contains(r.Row.Id) && r.Row.BytesDone > 0), 120);
-                    // A batch starts more rows than the engine runs at once, so the row this walk pauses is one that is
-                    // actually moving, not one that is only queued behind the others.
-                    row0 = _rows.LastOrDefault(r => !before.Contains(r.Row.Id) && r.Row.State == DownloadState.Running
-                                                     && r.Row.BytesDone > 0)
-                           ?? _rows.LastOrDefault(r => !before.Contains(r.Row.Id) && r.Row.BytesDone > 0);
-                    Note("card#" + (cardIndex + 1) + " moving=" + (moving ? "yes" : "no") + " new rows="
-                        + _rows.Count(r => !before.Contains(r.Row.Id)));
-                }
-                if (row0 is null) await Frame("uw-02-row-resolving.png");
+                if (!appeared) return null;
+                var moving = await WaitFor(() => _rows.Any(r => !before.Contains(r.Row.Id) && r.Row.BytesDone > 0), 120);
+                // A batch starts more rows than the engine runs at once, so the row this walk stops is one that is
+                // actually moving, not one that is only queued behind the others.
+                var started = _rows.LastOrDefault(r => !before.Contains(r.Row.Id) && r.Row.State == DownloadState.Running
+                                                        && r.Row.BytesDone > 0)
+                              ?? _rows.LastOrDefault(r => !before.Contains(r.Row.Id) && r.Row.BytesDone > 0);
+                Note("card#" + (cardIndex + 1) + " moving=" + (moving ? "yes" : "no") + " row=\""
+                    + (started?.Row.Title ?? "") + "\"");
+                return started;
             }
-            if (row0 is null)
+
+            // 3. One row stopped, from its own button, the moment it is moving. At this site's speed a 377 MB file is
+            //    twenty seconds long: a pause pressed after the progress frames lands at 97%, which proves the stop but
+            //    says nothing about the bytes that were still to come. The stop is proved by the byte count at both
+            //    ends of a wait - a state that says Paused over bytes that keep arriving is not a stop.
+            async Task<bool> PauseAsync(DownloadRowVm vm, string label, int holdSeconds)
             {
-                Note("no card produced a moving row; the walk stops here");
+                var before = vm.Row.BytesDone;
+                var button = RowButtonFor(vm, "pause");
+                bool pressed;
+                if (button is null)
+                {
+                    Note(label + ": no pause button in the row's own container; calling the row's own action directly");
+                    DescribeRowsTree(Note);
+                    await RunActionAsync(vm, "pause");
+                    pressed = true;
+                }
+                else
+                {
+                    pressed = await PressRowAction(button, "pause",
+                        () => vm.Row.State is DownloadState.Paused or DownloadState.Pausing, Note, label);
+                }
+                var stopped = await WaitFor(() => vm.Row.State is DownloadState.Paused, 12);
+                var at = vm.Row.BytesDone;
+                await Task.Delay(holdSeconds * 1000);
+                var later = vm.Row.BytesDone;
+                Note(label + ": stopped=" + (stopped ? "yes" : "no") + " pressed=" + (pressed ? "yes" : "no")
+                    + " state=" + vm.Row.State + " bytes-before=" + before + " bytes-at-stop=" + at
+                    + " bytes-" + holdSeconds + "s-later=" + later + " moved-while-stopped=" + (later - at));
+                return stopped && later == at;
+            }
+
+            // 4. The same row restarted from its own button, and the bytes carry on from the byte it stopped at. A row
+            //    that is nearly finished answers a resume with Done in under the poll: the bytes growing is the proof,
+            //    and the state is written down as what it was when the walk looked.
+            async Task<bool> ResumeAsync(DownloadRowVm vm, string label)
+            {
+                var at = vm.Row.BytesDone;
+                var button = RowButtonFor(vm, "resume");
+                if (button is null)
+                {
+                    Note(label + ": no resume button in the row's own container; calling the row's own action directly");
+                    DescribeRowsTree(Note);
+                    await RunActionAsync(vm, "resume");
+                }
+                else
+                {
+                    await PressRowAction(button, "resume",
+                        () => vm.Row.State is DownloadState.Running or DownloadState.Done, Note, label);
+                }
+                var moved = await WaitFor(() => vm.Row.BytesDone > at, 20);
+                await Task.Delay(1500);
+                var now = vm.Row.BytesDone;
+                Note(label + ": restarted=" + (moved ? "yes" : "no") + " state=" + vm.Row.State
+                    + " bytes-at-stop=" + at + " bytes-after-restart=" + now + " grown=" + (now - at)
+                    + " restarted-from-zero=" + (now < at ? "yes" : "no"));
+                return moved && now > at;
+            }
+
+            var started = new List<DownloadRowVm>();
+            for (var cardIndex = 0; cardIndex < 3; cardIndex++)
+            {
+                if (cardIndex > 0) { ShowPage("browse"); await Task.Delay(1000); }
+                var row = await StartRowAsync(cardIndex);
+                if (row is null) { await Frame("uw-02-card-" + (cardIndex + 1) + "-no-row.png"); continue; }
+                started.Add(row);
+                // The row's own buttons live on the downloads page: the press on a card leaves another page in front of
+                // it, so the walk goes back to the list before it stops the row.
+                ShowPage("downloads");
+                await Task.Delay(1200);
+                await PauseAsync(row, "row#" + started.Count, 5);
+            }
+            if (started.Count == 0)
+            {
+                Note("no card produced a row; the walk stops here");
                 Note("frames=" + frames + " seconds=" + Math.Round(clock.Elapsed.TotalSeconds, 1));
                 Application.Current.Exit();
                 return;
             }
-            // The row's own buttons live on the downloads page, and the film page or the picker left another page in
-            // front of it: the pause and the resume below are the row's own presses, so the walk goes back to the list
-            // instead of falling back to calling the row's action directly.
-            ShowPage("downloads");
-            await Task.Delay(1500);
-            Note("downloads page: page=\"" + _currentPage + "\" rows=" + _rows.Count);
-            Note("row title=\"" + row0.Row.Title + "\" state=" + row0.Row.State + " bytes=" + row0.Row.BytesDone
-                + " expected=" + row0.Row.ExpectedSize + " server=" + row0.Row.TotalBytes);
-            await Frame("uw-03-row-starting.png");
-            await RowFrame("uw-03-row-starting-row.png");
+            var first = started[0];
+            Note("rows started=" + started.Count + " titles=" + string.Join(" | ", started.Select(r => r.Row.Title)));
+            Note("stopped now: " + string.Join(" | ", started.Select(r => r.Row.State + "/" + r.Row.BytesDone)));
+            await Frame("uw-02-three-stopped.png");
 
-            // 3. The bytes moving, read off the row the screen draws, with a frame of the whole window and a frame of
-            //    the row alone each time, so the movement is in the pictures and not only in the notes.
-            long firstBytes = row0.Row.BytesDone;
+            // 5. One row, stopped and restarted twice more: one stop is a press that worked, three is a state.
+            await ResumeAsync(first, "row#1 cycle1");
+            for (var cycle = 2; cycle <= 3; cycle++)
+            {
+                await Task.Delay(3000);
+                await PauseAsync(first, "row#1 cycle" + cycle, 4);
+                await ResumeAsync(first, "row#1 cycle" + cycle);
+            }
+
+            // 6. The other two restarted, each from the byte it stopped at: three rows stopped in succession and
+            //    restarted, which is the state the matrix asks for.
+            for (var i = 1; i < started.Count; i++) await ResumeAsync(started[i], "row#" + (i + 1));
+            await Frame("uw-03-three-resumed.png");
+
+            // 7. The bytes moving on the screen, read off the row, with a frame of the window and a frame of the row.
+            long firstBytes = first.Row.BytesDone;
             var progressFrames = 0;
-            while (row0.Row.State == DownloadState.Running && progressFrames < 10 && clock.Elapsed.TotalSeconds < 300)
+            while (first.Row.State == DownloadState.Running && progressFrames < 8 && clock.Elapsed.TotalSeconds < 600)
             {
                 await Task.Delay(1500);
                 progressFrames++;
-                Note("progress " + progressFrames + " bytes=" + row0.Row.BytesDone + " speed=" + row0.Row.BytesPerSecond
-                    + " state=" + row0.Row.State);
+                Note("progress " + progressFrames + " bytes=" + first.Row.BytesDone + " speed=" + first.Row.BytesPerSecond
+                    + " state=" + first.Row.State);
                 await Frame("uw-04-progress-" + progressFrames.ToString("00") + ".png");
-                await RowFrame("uw-04-progress-" + progressFrames.ToString("00") + "-row.png");
+                await RowFrame("uw-04-progress-" + progressFrames.ToString("00") + "-row.png", first);
             }
-            Note("bytes moved before the pause=" + (row0.Row.BytesDone - firstBytes));
+            Note("bytes moved after the restarts=" + (first.Row.BytesDone - firstBytes));
+            await Frame("uw-05-running.png");
+            await RowFrame("uw-05-running-row.png", first);
 
-            // 4. Pause, from the row's own button: pointer first, then Invoke, and both answers written down.
-            var atBeforePause = row0.Row.BytesDone;
-            Note("row primary=\"" + row0.PrimaryAction + "\" has=" + row0.HasPrimaryAction
-                + " pending=" + row0.IsResolving + " state=" + row0.Row.State);
-            var pauseButton = RowActionButton("pause");
-            if (pauseButton is null) DescribeRowsTree(Note);
-            var paused = await PressRowAction(pauseButton, "pause", () => row0.Row.State is DownloadState.Paused or DownloadState.Pausing, Note);
-            if (!paused)
-            {
-                // The same action the button's Click calls, said as what it is: no button was in the tree to press.
-                Note("pause: no button to press, so the row's own action is called directly");
-                await RunActionAsync(row0, "pause");
-                await WaitFor(() => row0.Row.State is DownloadState.Paused or DownloadState.Pausing, 6);
-            }
-            var atPause = row0.Row.BytesDone;
-            Note("paused worked=" + (paused ? "yes" : "no") + " state=" + row0.Row.State
-                + " bytes-before=" + atBeforePause + " bytes-at-pause=" + atPause);
-            await Frame("uw-05-paused.png");
-            await RowFrame("uw-05-paused-row.png");
-            await Task.Delay(6000);
-            Note("paused +6s state=" + row0.Row.State + " bytes=" + row0.Row.BytesDone
-                + " moved while paused=" + (row0.Row.BytesDone - atPause));
-
-            // 5. Resume, from the same row's own button, and the bytes carry on from where they stopped.
-            var resumeButton = RowActionButton("resume");
-            if (resumeButton is null) DescribeRowsTree(Note);
-            var resumed = await PressRowAction(resumeButton, "resume", () => row0.Row.State == DownloadState.Running, Note);
-            if (!resumed)
-            {
-                Note("resume: no button to press, so the row's own action is called directly");
-                await RunActionAsync(row0, "resume");
-                await WaitFor(() => row0.Row.State == DownloadState.Running, 6);
-            }
-            Note("resumed worked=" + (resumed ? "yes" : "no") + " state=" + row0.Row.State
-                + " bytes-at-pause=" + atPause + " bytes-after-resume=" + row0.Row.BytesDone);
-            await Frame("uw-06-resumed.png");
-            await RowFrame("uw-06-resumed-row.png");
-            await Task.Delay(5000);
-            Note("resumed +5s state=" + row0.Row.State + " bytes=" + row0.Row.BytesDone
-                + " grown-since-pause=" + (row0.Row.BytesDone - atPause)
-                + " restarted-from-zero=" + (row0.Row.BytesDone < atPause ? "yes" : "no"));
-
-            // 6. To the end, with frames on the way, then the file itself.
+            // 8. To the end, with frames on the way, then the file itself.
             var waited = 0;
-            while (row0.Row.State is DownloadState.Running or DownloadState.Queued or DownloadState.Paused or DownloadState.Verifying
+            while (first.Row.State is DownloadState.Running or DownloadState.Queued or DownloadState.Paused or DownloadState.Verifying
                    && waited < 480 && clock.Elapsed.TotalSeconds < walkCapSeconds)
             {
                 await Task.Delay(2000);
                 waited += 2;
-                if (waited % 20 == 0) Note("waiting " + waited + " s state=" + row0.Row.State + " bytes=" + row0.Row.BytesDone);
+                if (waited % 20 == 0) Note("waiting " + waited + " s state=" + first.Row.State + " bytes=" + first.Row.BytesDone);
             }
-            Note("final state=" + row0.Row.State + " bytes=" + row0.Row.BytesDone
-                + " reasonCode=" + (row0.Row.ReasonCode.Length > 0 ? row0.Row.ReasonCode : "none"));
+            Note("final state=" + first.Row.State + " bytes=" + first.Row.BytesDone
+                + " reasonCode=" + (first.Row.ReasonCode.Length > 0 ? first.Row.ReasonCode : "none"));
             await Frame("uw-07-done.png");
-            await RowFrame("uw-07-done-row.png");
+            await RowFrame("uw-07-done-row.png", first);
 
-            var file = row0.Row.FinalPath;
+            var file = first.Row.FinalPath;
             if (file is { Length: > 0 } && File.Exists(file))
             {
                 var length = new FileInfo(file).Length;
@@ -313,34 +359,37 @@ public sealed partial class ShellView
     /// did not change, the control's own automation Invoke. Both attempts are written down, because a press that only
     /// works one way is a fact about this runner that the film cannot show.
     /// </summary>
-    private async Task<bool> PressRowAction(Button? button, string action, Func<bool> changed, Action<string> note)
+    private async Task<bool> PressRowAction(Button? button, string action, Func<bool> changed, Action<string> note, string label = "")
     {
         if (button is null)
         {
-            note("press " + action + ": the button was not found in the list");
+            note(label + " press " + action + ": the button was not found in the row");
             return false;
         }
         var pointer = ClickElement(button, out var at);
         for (var i = 0; i < 8; i++) { await Task.Delay(500); if (changed()) break; }
         var byPointer = changed();
-        note("press " + action + ": pointer=" + (pointer ? "sent at " + at : "not sent") + " worked=" + (byPointer ? "yes" : "no"));
+        note(label + " press " + action + ": pointer=" + (pointer ? "sent at " + at : "not sent") + " worked=" + (byPointer ? "yes" : "no"));
         if (byPointer) return true;
         var invoked = Invoke(button);
         for (var i = 0; i < 8; i++) { await Task.Delay(500); if (changed()) break; }
         var byInvoke = changed();
-        note("press " + action + ": invoke=" + (invoked ? "sent" : "not sent") + " worked=" + (byInvoke ? "yes" : "no"));
+        note(label + " press " + action + ": invoke=" + (invoked ? "sent" : "not sent") + " worked=" + (byInvoke ? "yes" : "no"));
         return byInvoke;
     }
 
-    /// <summary>The first row in the list, as an element whose bounds can be cut out of the frame.</summary>
-    private FrameworkElement? RowContainer()
+    /// <summary>A row's own container in the list, as an element whose bounds can be cut out of the frame.</summary>
+    private FrameworkElement? RowContainerFor(DownloadRowVm vm)
     {
         RowsList.UpdateLayout();
-        if (RowsList.ContainerFromIndex(0) is FrameworkElement byIndex) return byIndex;
+        if (RowsList.ContainerFromItem(vm) is FrameworkElement byItem) return byItem;
         foreach (var node in WalkTree(RowsList))
-            if (node is ListViewItem item && item.Content is DownloadRowVm) return item;
+            if (node is ListViewItem item && ReferenceEquals(item.Content, vm)) return item;
         return null;
     }
+
+    /// <summary>The band a row frame takes when the list's item reports no height at all.</summary>
+    private const int RowBandHeight = 96;
 
     /// <summary>One PNG from pixels the window rendered, cropped or whole.</summary>
     private static async Task WritePngAsync(byte[] pixels, int width, int height, string path)
@@ -360,10 +409,25 @@ public sealed partial class ShellView
         await File.WriteAllBytesAsync(path, png);
     }
 
-    /// <summary>The row's own action button, found in the list's visual tree by the action it carries.</summary>
+    /// <summary>The first button of an action anywhere in the list, for the walks that run one row at a time.</summary>
     private Button? RowActionButton(string action)
     {
         foreach (var node in WalkTree(RowsList))
+            if (node is Button button && button.Tag as string == action && button.Visibility == Visibility.Visible)
+                return button;
+        return null;
+    }
+
+    /// <summary>
+    /// The named action button of one row, looked for inside that row's own container. The whole list cannot be
+    /// walked for it: with three rows on the screen the first button carrying "pause" belongs to whichever row was
+    /// built first, and the walk would stop and restart a row it never started.
+    /// </summary>
+    private Button? RowButtonFor(DownloadRowVm vm, string action)
+    {
+        var container = RowContainerFor(vm);
+        if (container is null) return null;
+        foreach (var node in WalkTree(container))
             if (node is Button button && button.Tag as string == action && button.Visibility == Visibility.Visible)
                 return button;
         return null;
