@@ -309,9 +309,22 @@ public sealed partial class ShellView
                 return;
             }
             var first = started[0];
-            Note("rows started=" + started.Count + " titles=" + string.Join(" | ", started.Select(r => r.Row.Title)));
+            Note("rows started=" + started.Count + " of 3 asked; titles=" + string.Join(" | ", started.Select(r => r.Row.Title)));
+            // A press that was never answered leaves its dialog on the screen, and a frame with a popup over the rows is
+            // not a frame of the rows: run 52146007727 wrote uw-02-three-stopped.png with card#3's dialog filling the
+            // middle of it and the rows behind the dialog. The dialog is closed and the walk goes back to the list
+            // before it looks.
+            if (_qualityDialog is not null || _openPicker is not null)
+            {
+                var closed = PressInPopup(_text["quality.cancel"]);
+                await Task.Delay(800);
+                Note("leftover dialog: closed with=\"" + closed + "\" quality-dialog=" + (_qualityDialog is null ? "no" : "yes")
+                    + " series-picker=" + (_openPicker is null ? "no" : "yes"));
+            }
+            ShowPage("downloads");
+            await Task.Delay(1200);
             Note("stopped now: " + string.Join(" | ", started.Select(r => r.Row.State + "/" + r.Row.BytesDone)));
-            await Frame("uw-02-three-stopped.png");
+            await Frame("uw-02-stopped-" + started.Count + ".png");
 
             // 5. One row, stopped and restarted twice more: one stop is a press that worked, three is a state. Each
             //    cycle is measured in bytes, not in seconds: this site moves 15-20 MB a second, and the fixed three
@@ -335,7 +348,7 @@ public sealed partial class ShellView
             //    run to the end: rows stopped in succession and restarted, which is the state the matrix asks for.
             for (var i = 1; i < started.Count; i++) await ResumeAsync(started[i], "row#" + (i + 1));
             await ResumeAsync(first, "row#1 final");
-            await Frame("uw-03-three-resumed.png");
+            await Frame("uw-03-restarted-" + started.Count + ".png");
 
             // 7. The bytes moving on the screen, read off the row, with a frame of the window and a frame of the row.
             long firstBytes = first.Row.BytesDone;
