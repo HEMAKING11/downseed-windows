@@ -78,7 +78,7 @@ await cdp.ev(page, "document.querySelector('.ds-row .ds-go').click(); 'ok'");
 let dl = null;
 for (let i = 0; i < 80; i++) {
   await sleep(250);
-  const list = await cdp.ev(sw, "chrome.downloads.search({}).then(l => l.map(d => ({state:d.state,bytes:d.bytesReceived,total:d.totalBytes,url:d.url,file:d.filename,mime:d.mime})))");
+  const list = await cdp.ev(sw, "chrome.downloads.search({}).then(l => l.map(d => ({state:d.state,bytes:d.bytesReceived,total:d.totalBytes,url:d.url,finalUrl:d.finalUrl,file:d.filename,mime:d.mime,byExtensionId:d.byExtensionId||'',byExtensionName:d.byExtensionName||''})))");
   dl = (list || [])[0];
   if (dl && (dl.state === "complete" || dl.state === "interrupted")) break;
 }
@@ -87,6 +87,11 @@ if (dl) {
   const bytes = fs.existsSync(dl.file) ? fs.readFileSync(dl.file) : null;
   const hash = bytes ? crypto.createHash("sha256").update(bytes).digest("hex") : "";
   check("the file on disk is what the host served", hash === ready.hash, bytes ? bytes.length + " bytes" : "missing");
+  // The property IDM depends on: the browser owns this download. It is not an API download made by the extension,
+  // and the bytes are not a blob the extension produced.
+  check("the browser's own download manager owns it", !dl.byExtensionId && !dl.byExtensionName, dl.byExtensionId ? "byExtensionId=" + dl.byExtensionId : "no extension on the download item");
+  check("it is a plain http download, not a blob or a data url", /^https?:/i.test(dl.url), dl.url.slice(0, 60));
+  check("the browser's request carried the referer (the host answered with the file)", /video\//.test(dl.mime || ""), dl.mime);
 }
 // The panel polls the worker every 400 ms; wait for it to say so rather than reading once.
 let stateText = "";
