@@ -96,6 +96,38 @@ const server = http.createServer((req, res) => {
 
   const name = decodeURIComponent(path.split("/").pop() || "file.bin");
 
+
+  // --- The site's own shape, for the panel's lifecycle: a download page, the wrapper, the intermediate page, the file.
+  if (path === "/site/download/") {
+    const html = fs.readFileSync(new URL("./fixture-page.html", import.meta.url), "utf8")
+      .replaceAll("SERVER_BASE", `http://127.0.0.1:${port}/site`);
+    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+    res.end(html);
+    record({ ...entry, status: 200 });
+    return;
+  }
+
+  if (path.startsWith("/site/l/")) {
+    res.writeHead(302, { Location: `/site/category/dl/?r=1` });
+    res.end();
+    record({ ...entry, status: 302 });
+    return;
+  }
+
+  if (path === "/site/category/dl/") {
+    if (!url.searchParams.get("as")) {
+      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+      res.end(`<!DOCTYPE html><html dir="rtl"><body><a href="/site/category/dl/?r=1&as=1">تحميل</a></body></html>`);
+      record({ ...entry, status: 200 });
+      return;
+    }
+    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+    // The file host is a different host on purpose: the panel only accepts a file address that is not the site's own.
+    res.end(`<!DOCTYPE html><html dir="rtl"><body><a href="http://localhost:${port}/media/Fixture.Film.2026.1080p.mkv">تحميل</a></body></html>`);
+    record({ ...entry, status: 200 });
+    return;
+  }
+
   if (path.startsWith("/site/")) {
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
     res.end(`<!DOCTYPE html><html><head><title>Site</title></head><body><h1>${name}</h1></body></html>`);
@@ -135,7 +167,9 @@ const server = http.createServer((req, res) => {
   }
 
   if (path.startsWith("/media/")) {
-    if (referer !== SITE) {
+    // The panel hands the site's own origin as the referer; the phase-one tests hand the site path. Both are the
+    // site; an empty or foreign referer is still refused.
+    if (referer !== SITE && referer !== `http://127.0.0.1:${port}/`) {
       // The refusal that made the old build save an HTML page: 200, and a page.
       res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
       res.end(PLACEHOLDER);
