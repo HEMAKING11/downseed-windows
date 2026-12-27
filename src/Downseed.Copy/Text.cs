@@ -135,6 +135,10 @@ public sealed partial class Text
         if (t.Active > 0) parts.Add(new QueuePiece(QueueCount(t.Active), Slot: 72));
         if (t.SpeedBytesPerSecond > 0) parts.Add(new QueuePiece(Fmt.Speed(t.SpeedBytesPerSecond, Language), Pinned: true, Slot: 76));
         if (t.Waiting > 0) parts.Add(new QueuePiece(string.Format(CultureInfo.InvariantCulture, IsArabic ? "{0} في الانتظار" : "{0} waiting", t.Waiting), Slot: 92));
+        // The rows the person stopped, said as stopped. «موقوف» is the same register as «في الانتظار» beside it and the
+        // same word the row uses («أوقفته. سيكمل من مكانه.»): a count of rows that are not moving because somebody
+        // pressed stop is not a count of rows waiting their turn.
+        if (t.Paused > 0) parts.Add(new QueuePiece(string.Format(CultureInfo.InvariantCulture, IsArabic ? "{0} موقوف" : "{0} stopped", t.Paused), Slot: 76));
         if (t.RemainingBytes > 0)
         {
             if (IsArabic) parts.Add(new QueuePiece("الباقي", Slot: 48));

@@ -13,7 +13,7 @@ public static class QueueMath
     public static QueueTotals Of(IEnumerable<DownloadRow> rows)
     {
         long remaining = 0, speed = 0, doneBytes = 0, totalBytes = 0;
-        int active = 0, waiting = 0, done = 0;
+        int active = 0, waiting = 0, done = 0, paused = 0;
         foreach (var row in rows)
         {
             switch (row.State)
@@ -34,6 +34,13 @@ public static class QueueMath
                 case DownloadState.Verifying:
                     active++;
                     break;
+                // A row the person stopped is its own state, not a kind of waiting. It used to fall into the waiting
+                // bucket, and the line above the rows then said «3 في الانتظار» over three rows that each said
+                // «أوقفته. سيكمل من مكانه.» - the same three rows described two ways, one of them wrong.
+                case DownloadState.Paused:
+                case DownloadState.Pausing:
+                    paused++;
+                    break;
                 default:
                     waiting++;
                     break;
@@ -46,6 +53,6 @@ public static class QueueMath
         }
         TimeSpan? left = speed > 0 && remaining > 0 ? TimeSpan.FromSeconds((double)remaining / speed) : null;
         var percent = totalBytes > 0 ? Math.Clamp((double)doneBytes / totalBytes, 0, 1) : 0;
-        return new QueueTotals(remaining, speed, left, percent, active, waiting, done);
+        return new QueueTotals(remaining, speed, left, percent, active, waiting, done, paused);
     }
 }

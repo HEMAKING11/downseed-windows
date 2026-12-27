@@ -86,6 +86,9 @@ public sealed class DownloadGroup
 
     public int Waiting => Members.Count(m => m.Row.State is DownloadState.Queued or DownloadState.Retrying);
 
+    /// <summary>The members the person stopped: not waiting for a turn, waiting for a press.</summary>
+    public int Paused => Members.Count(m => m.Row.State is DownloadState.Paused or DownloadState.Pausing);
+
     public bool IsSingle => Members.Count == 1;
 
     /// <summary>
@@ -95,7 +98,7 @@ public sealed class DownloadGroup
     /// </summary>
     public string ControlKey => Active > 0 ? "bulk.pauseAll" : "bulk.resumeAll";
 
-    public QueueTotals Totals => new(BytesExpected - BytesDone, SpeedBytesPerSecond, null, Progress, Active, Waiting, 0);
+    public QueueTotals Totals => new(BytesExpected - BytesDone, SpeedBytesPerSecond, null, Progress, Active, Waiting, 0, Paused);
 }
 
 public static class QueueGrouping

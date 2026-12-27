@@ -110,7 +110,9 @@ internal sealed class TaskbarProgress
     {
         percent = (int)Math.Round(Math.Clamp(totals.Percent, 0, 1) * 100);
         if (totals.Active > 0) return totals.HasNumbers ? Normal : Indeterminate;
-        if (totals.Waiting > 0) return Paused;
+        // A stopped row and a queued row both mean "nothing is moving and it is not over": the yellow bar is for
+        // both, and a queue of stopped rows used to fall through to the bar that means the queue is empty.
+        if (totals.Waiting > 0 || totals.Paused > 0) return Paused;
         if (failed > 0) return Error;
         return NoProgress;
     }

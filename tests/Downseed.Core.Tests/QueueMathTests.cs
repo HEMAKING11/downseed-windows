@@ -59,9 +59,24 @@ public class QueueMathTests
         });
         Assert.Equal(900_000, t.RemainingBytes);
         Assert.Equal(1, t.Done);
-        Assert.Equal(1, t.Waiting);
+        // The stopped row is counted as stopped, not as waiting: the line over the rows and the rows themselves have
+        // to say the same thing about the same row.
+        Assert.Equal(1, t.Paused);
+        Assert.Equal(0, t.Waiting);
         Assert.Equal(0, t.Active);
         Assert.Null(t.TimeLeft);   // nothing moving, so no honest estimate
+    }
+
+    [Fact]
+    public void AStoppedRowIsCountedAsStoppedAndTheLineSaysSo()
+    {
+        var text = new Text(UiLanguage.Arabic);
+        var t = QueueMath.Of(new[] { Row(DownloadState.Paused, 1_000_000, 400_000, 0) });
+        var line = text.QueueLine(t);
+        // The row itself says «أوقفته. سيكمل من مكانه.» (pinned in SentenceTextTests); the line above it has to agree.
+        // It said «1 في الانتظار» over exactly that row until 2026-12-27, and the walk's own frame carried both.
+        Assert.Contains("1 موقوف", line);
+        Assert.DoesNotContain("في الانتظار", line);
     }
 
     [Fact]
