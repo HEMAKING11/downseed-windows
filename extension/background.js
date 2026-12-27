@@ -124,8 +124,15 @@ chrome.webNavigation.onBeforeNavigate.addListener((details) => {
   if (!parsed) return;
   const id = nextId++;
   state(id, { ...parsed, phase: "starting", tabId: details.tabId, at: Date.now() });
-  // The tab is put on the extension's own page at once: the file address must never become the tab's document.
-  chrome.tabs.update(details.tabId, { url: chrome.runtime.getURL("handoff.html#" + id) }).catch(() => {});
+  // The tab is put on the extension's own page at once: the file address must never become the tab's document. The
+  // blocked navigation can still land its error page over ours, so the tab is checked once more just after.
+  const page = chrome.runtime.getURL("handoff.html#" + id);
+  chrome.tabs.update(details.tabId, { url: page }).catch(() => {});
+  setTimeout(() => {
+    chrome.tabs.get(details.tabId)
+      .then((tab) => { if (!(tab.url || "").startsWith(chrome.runtime.getURL("handoff.html"))) chrome.tabs.update(details.tabId, { url: page }); })
+      .catch(() => {});
+  }, 400);
   run(id).catch((err) => finish(id, "failed", "unexpected: " + (err && err.message ? err.message : String(err))));
 });
 
@@ -312,6 +319,10 @@ chrome.downloads.onCreated.addListener((item) => {
   if (st.watch) { clearTimeout(st.watch); delete st.watch; }
   state(id, { downloadId: item.id, bytes: item.totalBytes || st.bytes, phase: "downloading" });
   byDownload.set(item.id, id);
+  if (st.ephemeral && st.tabId) {
+    chrome.tabs.remove(st.tabId).catch(() => {});
+    state(id, { tabId: 0 });
+  }
 });
 
 // The name the app asked for, and the folder that keeps external downloads apart from everything else.
@@ -343,6 +354,29 @@ chrome.downloads.onChanged.addListener((delta) => {
   if (delta.bytesReceived && delta.bytesReceived.current) {
     state(id, { received: delta.bytesReceived.current });
   }
+});
+
+// A handoff from the site's own page (phase two): the file address was resolved in the page, and the download still
+// needs a navigation to carry the referer - so it gets a tab of its own that nobody sees, closed the moment the
+// download exists.
+chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
+  if (!msg || msg.type !== "downseed-handoff") return false;
+  let url;
+  try { url = new URL(msg.url); } catch { reply({ ok: false, why: "bad-url" }); return false; }
+  if (url.protocol !== "http:" && url.protocol !== "https:") { reply({ ok: false, why: "bad-url" }); return false; }
+  let ref;
+  try { ref = new URL(msg.referer); } catch { reply({ ok: false, why: "bad-referer" }); return false; }
+  if (ref.protocol !== "http:" && ref.protocol !== "https:") { reply({ ok: false, why: "bad-referer" }); return false; }
+
+  const id = nextId++;
+  state(id, { url: msg.url, referer: msg.referer, name: typeof msg.name === "string" ? msg.name : "", phase: "starting", ephemeral: true, at: Date.now() });
+  reply({ ok: true, id });
+  (async () => {
+    const tab = await chrome.tabs.create({ url: "about:blank", active: false });
+    state(id, { tabId: tab.id });
+    await run(id);
+  })().catch((err) => finish(id, "failed", String(err), "unexpected"));
+  return false;
 });
 
 // ---------------------------------------------------------------------------------------------------------------
