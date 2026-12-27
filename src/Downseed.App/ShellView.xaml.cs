@@ -1877,7 +1877,6 @@ public sealed partial class ShellView : UserControl
         AutomationProperties.SetLabeledBy(ClipboardWatchToggle, SettingsClipboardLabel);
         ClipboardWatchToggle.IsOn = _saved.WatchClipboard;
         SettingsExtensionLabel.Text = _text["settings.extension"];
-        SettingsExtensionHelper.Text = _text["settings.extension.helper"];
         ExtensionHelpButton.Content = _text["settings.extension.open"];
         AutomationProperties.SetName(ExtensionHelpButton, _text["settings.extension.open"]);
         // The watcher starts with the window, not with a press on the switch: the setting is on by default, and a

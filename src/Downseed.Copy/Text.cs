@@ -739,11 +739,11 @@ public sealed partial class Text
         "extension.openFolder" => "افتح فولدر الإضافة",
         "extension.openPage" => "افتح صفحة الإضافات",
         "extension.steps" => "بعدها: وضع المطوّر ← تحميل غير مضغوط ← اختار الفولدر ده.",
-        // MINE, NOT HIS: the settings row that opens the panel on purpose. Main gave the panel's four strings and its
-        // two labels and no label for this row, so it carries a marked placeholder until he names it.
-        "settings.extension" => "[مؤقت] الإضافة",
-        "settings.extension.helper" => "[مؤقت] طريقة تركيب الإضافة في المتصفح.",
-        "settings.extension.open" => "[مؤقت] اعرض الخطوات",
+        // The settings row that opens the panel on purpose (main, 2026-12-27): the row's own name, and the press inside
+        // it. Two labels and no helper - the panel is where the words are, and a row that explains itself twice is a
+        // row that has not decided what it is.
+        "settings.extension" => "الإضافة",
+        "settings.extension.open" => "خطوات تركيب الإضافة",
         "common.yes" => "امسح",
         "common.no" => "أبقِها",
         "list.separator" => "، ",
@@ -1379,10 +1379,9 @@ public sealed partial class Text
         "extension.openFolder" => "Open the extension folder",
         "extension.openPage" => "Open the extensions page",
         "extension.steps" => "Then: Developer mode, Load unpacked, and choose this folder.",
-        // MINE, NOT HIS - see the Arabic block.
-        "settings.extension" => "[placeholder] The extension",
-        "settings.extension.helper" => "[placeholder] How to load the extension in the browser.",
-        "settings.extension.open" => "[placeholder] Show the steps",
+        // See the Arabic block.
+        "settings.extension" => "The extension",
+        "settings.extension.open" => "How to install the extension",
         "common.yes" => "Delete",
         "common.no" => "Keep them",
         "list.separator" => ", ",
