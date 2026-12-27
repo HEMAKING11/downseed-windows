@@ -1664,6 +1664,57 @@ jobs:
           $notes = Join-Path $dir 'ui-walk-screens-notes.txt'
           if (Test-Path $notes) { Get-Content $notes | Write-Host }
 
+      # He reads video, not stills (main, 2026-12-27). The stills above are the installed copy already; this is the same
+      # copy walking the screens at one frame a second, encoded here. The duration comes from the frame count rather
+      # than from a fixed rate: the walk writes however many steps it has, and a film that is 40 s one day and 90 s the
+      # next is a film whose length says nothing. Whatever the count, the film is stretched to about a minute.
+      - name: Install ffmpeg for the tour film
+        if: always()
+        shell: pwsh
+        run: |
+          if (Get-Command ffmpeg -ErrorAction SilentlyContinue) { Write-Host 'ffmpeg already present'; exit 0 }
+          choco install ffmpeg -y --no-progress
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) { throw 'ffmpeg install did not put ffmpeg on PATH' }
+
+      - name: The tour film, from the installed copy
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 20
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:GITHUB_WORKSPACE 'tour-film'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $exe = Join-Path $env:LOCALAPPDATA 'Programs\Downseed\Downseed.exe'
+          if (-not (Test-Path $exe)) { throw 'the installed copy is not where the install put it' }
+          $env:DOWNSEED_DIAG = $dir
+          $saved = Join-Path $env:GITHUB_WORKSPACE 'tests/Downseed.Site.Tests/Fixtures'
+          $alive = $false
+          try { $null = Invoke-WebRequest -Uri 'https://myseed.tv/main/' -UseBasicParsing -TimeoutSec 5; $alive = $true } catch { $alive = $false }
+          if (-not $alive) {
+            $server = Start-Process -FilePath python -PassThru -RedirectStandardOutput tour-server.log -RedirectStandardError tour-server.err `
+                -ArgumentList @('-u','tools/site-server.py','--port','443','--fixtures','tests/Downseed.Site.Tests/Fixtures','--cert','site-cert.pem','--key','site-key.pem')
+            Set-Content -Path tour-server.pid -Value $server.Id
+            Start-Sleep -Seconds 3
+            try { $null = Invoke-WebRequest -Uri 'https://myseed.tv/main/' -UseBasicParsing -TimeoutSec 5; Write-Host 'tour: saved-answer server started for this step' }
+            catch { Write-Host 'tour: the server is not answering and the frames will say so' }
+          } else { Write-Host 'tour: saved-answer server already answering' }
+          $p = Start-Process -FilePath $exe -ArgumentList @('--film-browse', $dir, '--lang', 'ar', '--size', '1024x768', '--saved-answers', $saved) -PassThru
+          if (-not $p.WaitForExit(300000)) { $p.Kill(); Write-Host 'the tour film was killed at 300s' }
+          $frames = (Get-ChildItem $dir -Filter 'f*.png').Count
+          Write-Host ("tour frames: {0}" -f $frames)
+          $notes = Join-Path $dir 'film-notes.txt'
+          if (Test-Path $notes) { Get-Content $notes | Write-Host } else { Write-Host 'tour: no notes written' }
+          if ($frames -lt 6) { throw ("the tour wrote only {0} frames" -f $frames) }
+          $ff = Get-Command ffmpeg -ErrorAction SilentlyContinue
+          if (-not $ff) { throw 'ffmpeg is not on this runner, so the frames cannot become a film' }
+          $mult = [math]::Max(1.0, [math]::Round(60.0 / $frames, 2))
+          Write-Host ("tour: {0} frames, each held {1} s, so about {2} s" -f $frames, $mult, [math]::Round($frames * $mult, 1))
+          $mp4 = Join-Path $env:GITHUB_WORKSPACE 'shots\tour.mp4'
+          & ffmpeg -y -framerate 1 -i (Join-Path $dir 'f%03d.png') -vf ("setpts={0}*PTS,fps=30,scale=trunc(iw/2)*2:trunc(ih/2)*2" -f $mult) -c:v libx264 -pix_fmt yuv420p $mp4 2>&1 | Select-Object -Last 3 | Write-Host
+          if (-not (Test-Path $mp4)) { throw 'no tour film was written' }
+          $probe = & ffprobe -v error -count_frames -select_streams v:0 -show_entries stream=nb_read_frames,duration -of csv=p=0 $mp4 2>$null
+          Write-Host ("tour film: {0} bytes, {1}" -f (Get-Item $mp4).Length, $probe)
+
       # The site button hands an address to the shell (main, 2026-12-26, item 5). Whatever the shell does with it
       # happens outside this app's window, so no frame of the app can show it: the runner photographs the whole
       # desktop instead, right after the walk has exited, and lists the browser processes that were running. The
@@ -1790,7 +1841,10 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ui-walk-screens
-          path: ui-walk-screens/
+          path: |
+            ui-walk-screens/
+            tour-film/
+            shots/tour.mp4
           if-no-files-found: warn
 
   ui-walk:
