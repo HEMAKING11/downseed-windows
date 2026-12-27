@@ -1,0 +1,373 @@
+// Downseed Link Opener - the browser half of the app's «تحميل خارجي» path.
+//
+// The app resolves a file's own address on the site's server and hands it to the browser. That server refuses the
+// address without the site's referer, which the internal engine sends and a browser cannot. So the app hands the
+// address with one extra query parameter (`__downseed=<payload>`) carrying the referer for that link. This worker
+// takes the navigation over, strips the parameter, asks the host for the first kilobyte with the referer attached,
+// and only then lets the browser download it - and only if the answer is a file.
+//
+// Two guards, and they are separate on purpose:
+//   1. rules.json blocks every main-frame navigation that carries `__downseed=`, in the browser's network stack,
+//      before a service worker is even awake. So the file host is never asked for the address by the tab itself -
+//      which is what used to save an HTML page under the film's name.
+//   2. Nothing is handed to the download manager until the probe's own answer says it is a file: an HTML or text
+//      answer is refused, never saved, and the page says why.
+
+const MARK = "__downseed";
+
+// Media and archive types this tool is for. The address is only taken when its path ends in one of these, or when
+// the app named a file that does - the same shape test the app's own site layer uses.
+const FILE_EXT = /\.(mp4|mkv|avi|webm|mov|m4v|ts|zip|rar|7z|mp3|m4a|flac|wav)(?:$|[?#])/i;
+
+const DOWNLOAD_FOLDER = "Downseed/";
+
+// ---------------------------------------------------------------------------------------------------------------
+// State, one entry per handoff, so the page can render what the worker is doing and survive the page being closed.
+
+let nextId = 1;
+const nextRuleId = (() => {
+  let id = 5000;
+  return () => id++;
+})();
+const handoffs = new Map(); // id -> state
+const byDownload = new Map(); // downloadId -> state
+const pendingByUrl = new Map(); // address -> handoff, for the download the tab is about to start
+
+function state(id, fields) {
+  const current = handoffs.get(id) || {};
+  const next = { ...current, ...fields, id };
+  handoffs.set(id, next);
+  return next;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The app's link format.
+
+function decodePayload(raw) {
+  let s = raw.replace(/-/g, "+").replace(/_/g, "/");
+  while (s.length % 4) s += "=";
+  const bin = atob(s);
+  const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+  return JSON.parse(new TextDecoder().decode(bytes));
+}
+
+/// Remove our parameter by cutting exactly its characters out of the address. Re-serialising through URLSearchParams
+/// would re-encode the whole query string, and a signed address stops matching the moment one byte of it changes.
+function stripMark(rawUrl) {
+  const hashAt = rawUrl.indexOf("#");
+  const head = hashAt >= 0 ? rawUrl.slice(0, hashAt) : rawUrl;
+  const tail = hashAt >= 0 ? rawUrl.slice(hashAt) : "";
+
+  const first = head.indexOf("?" + MARK + "=");
+  const later = head.indexOf("&" + MARK + "=");
+  let clean = head;
+  if (first >= 0) {
+    const amp = head.indexOf("&", first + 1);
+    clean = amp >= 0 ? head.slice(0, first + 1) + head.slice(amp + 1) : head.slice(0, first);
+  } else if (later >= 0) {
+    const amp = head.indexOf("&", later + 1);
+    clean = amp >= 0 ? head.slice(0, later) + head.slice(amp) : head.slice(0, later);
+  }
+  // The fragment form is the fallback shape: the payload rides after the `#`, where no server ever sees it.
+  const fragTail = tail.startsWith("#" + MARK + "=") ? "" : tail;
+  return clean + fragTail;
+}
+
+function isFileAddress(url) {
+  let u;
+  try { u = new URL(url); } catch { return false; }
+  if (u.protocol !== "http:" && u.protocol !== "https:") return false;
+  if (!FILE_EXT.test(u.pathname)) return false;
+  // A file host's view page ends in the file's own name (/view/ABC123/Name.mkv); it is a page about the file.
+  for (const segment of u.pathname.split("/")) {
+    const s = segment.toLowerCase();
+    if (s === "view" || s === "file") return false;
+  }
+  return true;
+}
+
+function parseHandoff(rawUrl) {
+  let u;
+  try { u = new URL(rawUrl); } catch { return null; }
+  if (u.protocol !== "http:" && u.protocol !== "https:") return null;
+
+  let raw = u.searchParams.get(MARK);
+  if (!raw && u.hash.startsWith("#" + MARK + "=")) raw = u.hash.slice(MARK.length + 2);
+  if (!raw) return null;
+
+  let payload;
+  try { payload = decodePayload(raw); } catch { return null; }
+  if (!payload || payload.v !== 1) return null;
+
+  const clean = stripMark(rawUrl);
+  let cu;
+  try { cu = new URL(clean); } catch { return null; }
+  if (cu.protocol !== "http:" && cu.protocol !== "https:") return null;
+
+  const referer = typeof payload.r === "string" ? payload.r : "";
+  let ru = null;
+  try { ru = new URL(referer); } catch { ru = null; }
+  if (!ru || (ru.protocol !== "http:" && ru.protocol !== "https:")) return null;
+
+  const name = typeof payload.n === "string" ? payload.n : "";
+  if (!isFileAddress(clean) && !(name && FILE_EXT.test(name))) return null;
+
+  return { url: clean, referer, name };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Taking the navigation over.
+
+chrome.webNavigation.onBeforeNavigate.addListener((details) => {
+  if (details.frameId !== 0) return;
+  const parsed = parseHandoff(details.url);
+  if (!parsed) return;
+  const id = nextId++;
+  state(id, { ...parsed, phase: "starting", tabId: details.tabId, at: Date.now() });
+  // The tab is put on the extension's own page at once: the file address must never become the tab's document.
+  chrome.tabs.update(details.tabId, { url: chrome.runtime.getURL("handoff.html#" + id) }).catch(() => {});
+  run(id).catch((err) => finish(id, "failed", "unexpected: " + (err && err.message ? err.message : String(err))));
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// The pipeline.
+
+async function setRefererRule(ruleId, url, referer) {
+  await chrome.declarativeNetRequest.updateSessionRules({
+    removeRuleIds: [ruleId],
+    addRules: [
+      {
+        id: ruleId,
+        priority: 1,
+        action: {
+          type: "modifyHeaders",
+          requestHeaders: [{ header: "referer", operation: "set", value: referer }],
+        },
+        condition: {
+          urlFilter: "|" + url + "|",
+          resourceTypes: ["main_frame", "sub_frame", "xmlhttprequest", "other", "media"],
+        },
+      },
+    ],
+  });
+}
+
+async function dropRule(ruleId) {
+  try { await chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: [ruleId] }); } catch { /* gone already */ }
+}
+
+async function run(id) {
+  const st = handoffs.get(id);
+  if (!st) return;
+  const ruleId = nextRuleId();
+  state(id, { ruleId, phase: "checking" });
+
+  // One rule carries the referer for both halves: the probe, and the download the tab starts afterwards. It is
+  // scoped to the one address the app handed over, and to nothing else in the browser.
+  try {
+    await setRefererRule(ruleId, st.url, st.referer);
+  } catch (err) {
+    finish(id, "failed", "could not attach the referer: " + (err && err.message ? err.message : String(err)), "rule");
+    return;
+  }
+
+  // The probe: ask for the first kilobyte and stop at the headers. The body is never read - a host that ignores the
+  // range would otherwise put the whole film through the extension's memory.
+  const ctrl = new AbortController();
+  let res;
+  let head;
+  try {
+    res = await fetch(st.url, {
+      method: "GET",
+      headers: { Range: "bytes=0-1023" },
+      credentials: "omit",
+      cache: "no-store",
+      redirect: "follow",
+      signal: ctrl.signal,
+    });
+    head = {
+      status: res.status,
+      type: (res.headers.get("content-type") || "").toLowerCase(),
+      disposition: res.headers.get("content-disposition") || "",
+      length: Number(res.headers.get("content-length") || 0) || 0,
+      url: res.url || st.url,
+      range: res.headers.get("content-range") || "",
+    };
+  } catch (err) {
+    finish(id, "failed", "the host did not answer: " + (err && err.message ? err.message : String(err)), "no-answer");
+    return;
+  } finally {
+    try { ctrl.abort(); } catch { /* already done */ }
+  }
+
+  // 200 and 206 are the file. 416 says the range was refused but the file is there and states its size.
+  const answered = head.status === 200 || head.status === 206 || (head.status === 416 && head.range !== "");
+  const looksLikePage =
+    head.type.includes("html") ||
+    head.type.includes("xml") ||
+    head.type.startsWith("text/") ||
+    (head.type === "" && head.disposition === "");
+
+  if (!answered || looksLikePage) {
+    // The exact old defect, refused here and nowhere near the download manager: an answer that is a page is never
+    // saved, whatever it is called and whatever the address ends in.
+    const why = !answered
+      ? "the host answered " + head.status + (head.status === 403 ? " - it did not accept the referer" : "") + ", so nothing was saved"
+      : "the host answered with a page instead of the file, so nothing was saved";
+    finish(id, "refused", why, answered ? "page" : "status", head.status);
+    return;
+  }
+
+  // A redirect that landed elsewhere needs its own rule: the referer is attached per address.
+  if (head.url !== st.url) {
+    try { await setRefererRule(ruleId, head.url, st.referer); } catch { /* the download will say so */ }
+  }
+
+  const name = pickName(st.name, head.disposition, head.url);
+  state(id, { phase: "downloading", name, bytes: head.length });
+  pendingByUrl.set(st.url, id);
+  pendingByUrl.set(head.url, id);
+
+  // The download is the tab's own request, not chrome.downloads.download: a download started by the API cannot carry
+  // a Referer (the header is refused as unsafe, and a header rule does not reach it), while a navigation does carry
+  // one. So the tab is pointed at the clean address with the referer attached, the browser's download manager takes
+  // it from there, and the tab stays on this page because a navigation that becomes a download commits nothing.
+  try {
+    await chrome.tabs.update(st.tabId, { url: head.url });
+  } catch (err) {
+    finish(id, "failed", "could not hand the address to the browser: " + (err && err.message ? err.message : String(err)), "download");
+    return;
+  }
+
+  // If the browser commits a page instead, no download exists to watch: the address answered with a page after all.
+  const watch = setTimeout(async () => {
+    const cur = handoffs.get(id);
+    if (!cur || cur.downloadId) return;
+    let committed = "";
+    try { const tab = await chrome.tabs.get(cur.tabId); committed = tab.url || ""; } catch { committed = ""; }
+    if (committed && committed !== "about:blank" && !committed.startsWith("chrome-extension://")) {
+      finish(id, "refused", "the host answered with a page instead of the file, so nothing was saved", "page", 200);
+      chrome.tabs.update(cur.tabId, { url: chrome.runtime.getURL("handoff.html#" + id) }).catch(() => {});
+    } else {
+      finish(id, "failed", "the download never started", "download");
+    }
+  }, 20000);
+  handoffs.get(id).watch = watch;
+}
+
+function pickName(fromApp, disposition, url) {
+  let name = fromApp || "";
+  if (!name) {
+    const star = /filename\*\s*=\s*UTF-8''([^;]+)/i.exec(disposition);
+    const plain = /filename\s*=\s*"?([^";]+)"?/i.exec(disposition);
+    if (star) { try { name = decodeURIComponent(star[1].trim()); } catch { name = star[1].trim(); } }
+    else if (plain) name = plain[1].trim();
+  }
+  if (!name) {
+    try {
+      const last = new URL(url).pathname.split("/").filter(Boolean).pop() || "";
+      name = decodeURIComponent(last);
+    } catch { name = ""; }
+  }
+  return sanitise(name || "downseed-download.bin");
+}
+
+function sanitise(name) {
+  let n = name.replace(/[<>:"/\\|?*\u0000-\u001f]/g, "_").replace(/\s+/g, " ").trim();
+  n = n.replace(/^\.+/, "").replace(/[. ]+$/, "");
+  if (n.length === 0) n = "downseed-download.bin";
+  if (n.length > 180) {
+    const dot = n.lastIndexOf(".");
+    const ext = dot > 0 ? n.slice(dot) : "";
+    n = n.slice(0, 180 - ext.length) + ext;
+  }
+  return n;
+}
+
+function finish(id, phase, message, reason, status) {
+  const st = handoffs.get(id);
+  if (!st) return;
+  state(id, { phase, message, reason: reason || "", status: status || 0 });
+  if (st.ruleId) dropRule(st.ruleId);
+  if (phase === "refused" || phase === "failed") {
+    chrome.action.setBadgeText({ text: "!" }).catch(() => {});
+    chrome.action.setBadgeBackgroundColor({ color: "#C62828" }).catch(() => {});
+    chrome.action.setTitle({ title: "Downseed Link Opener - " + message }).catch(() => {});
+    chrome.storage.local.set({ lastProblem: { message, at: Date.now(), url: st.url } }).catch(() => {});
+    setTimeout(() => { chrome.action.setBadgeText({ text: "" }).catch(() => {}); }, 30000);
+  }
+}
+
+chrome.downloads.onCreated.addListener((item) => {
+  const id = pendingByUrl.get(item.url) || pendingByUrl.get(item.finalUrl || "");
+  if (!id) return;
+  const st = handoffs.get(id);
+  if (!st) return;
+  if (st.watch) { clearTimeout(st.watch); delete st.watch; }
+  state(id, { downloadId: item.id, bytes: item.totalBytes || st.bytes, phase: "downloading" });
+  byDownload.set(item.id, id);
+});
+
+// The name the app asked for, and the folder that keeps external downloads apart from everything else.
+chrome.downloads.onDeterminingFilename.addListener((item, suggest) => {
+  const id = pendingByUrl.get(item.url) || pendingByUrl.get(item.finalUrl || "");
+  if (!id) return false;
+  const st = handoffs.get(id);
+  if (!st) return false;
+  const name = st.name || "";
+  suggest(name ? { filename: DOWNLOAD_FOLDER + name, conflictAction: "uniquify" } : { conflictAction: "uniquify" });
+  return false;
+});
+
+chrome.downloads.onChanged.addListener((delta) => {
+  const id = byDownload.get(delta.id);
+  if (!id) return;
+  const st = handoffs.get(id);
+  if (!st) return;
+  if (delta.state) {
+    if (delta.state.current === "complete") {
+      state(id, { phase: "saved", message: "saved" });
+      if (st.ruleId) dropRule(st.ruleId);
+      pendingByUrl.delete(st.url);
+    } else if (delta.state.current === "interrupted") {
+      const reason = delta.error ? delta.error.current : "interrupted";
+      finish(id, "failed", "the browser stopped the download: " + reason, "interrupted");
+    }
+  }
+  if (delta.bytesReceived && delta.bytesReceived.current) {
+    state(id, { received: delta.bytesReceived.current });
+  }
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// The page asks for the state of its handoff.
+
+chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
+  if (!msg || msg.type !== "downseed-state") return false;
+  const st = handoffs.get(Number(msg.id));
+  if (!st) { reply({ missing: true }); return false; }
+  reply({
+    id: st.id,
+    phase: st.phase,
+    message: st.message || "",
+    reason: st.reason || "",
+    status: st.status || 0,
+    name: st.name || "",
+    bytes: st.bytes || 0,
+    received: st.received || 0,
+    url: st.url,
+    referer: st.referer,
+    downloadId: st.downloadId || 0,
+  });
+  return false;
+});
+
+chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
+  if (!msg || msg.type !== "downseed-retry") return false;
+  const st = handoffs.get(Number(msg.id));
+  if (!st) { reply({ ok: false }); return false; }
+  state(st.id, { phase: "starting", message: "" });
+  run(st.id).catch((err) => finish(st.id, "failed", String(err)));
+  reply({ ok: true });
+  return false;
+});
