@@ -44,6 +44,12 @@ public sealed class FilmPageView : UserControl
     // pick, and pressing a tile is the person's. They carry the words Settings already uses for the same two answers,
     // so nothing here is a new sentence for Hema to approve.
     private readonly StackPanel _autoRow = new() { Orientation = Orientation.Horizontal, Spacing = 8, Visibility = Visibility.Collapsed };
+    // The servers the page named for the chosen quality (Hema, 2026-12-27, «تتحط بدائل تحت مسار عرب سيد، وكل واحد منها
+    // يتمشي يدوي عن طريق البراوزر»). The first is the one the engine takes: its press hands the file's own address to the
+    // shell, which is the path a link opener reads as a download rather than as a page. The rest are the same page's
+    // other servers, each carrying its own address, and each one opens in the browser for the person to finish - because
+    // a server behind a captcha or a countdown cannot be taken by an engine at all.
+    private readonly WrapPanel _servers = new() { Spacing = 8, RowSpacing = 8, Visibility = Visibility.Collapsed };
     // The mark on the film's own page (main, 2026-12-23, defect 5): the star existed only on the feed's cards and on the
     // favourites page, so the one page a person is on when they decide they like a film had no way to say so.
     private readonly Button _star = new()
@@ -68,6 +74,15 @@ public sealed class FilmPageView : UserControl
 
     /// <summary>The star: the shell owns the marks, this page only says the press happened.</summary>
     public event EventHandler? FavouriteAsked;
+
+    /// <summary>
+    /// A server press: the shell hands the address to the shell's own browser. <c>Direct</c> says the address is the
+    /// file's own, which is the external download; the others are a server's page, which is the manual path.
+    /// </summary>
+    public event EventHandler<ServerPress>? LinkAsked;
+
+    /// <summary>One server press: the address to hand over, the page's name for that server, and whether it is the file.</summary>
+    public sealed record ServerPress(string Url, string Label, bool Direct);
 
     public FilmPageView(Text text)
     {
@@ -130,6 +145,7 @@ public sealed class FilmPageView : UserControl
         _column.Children.Add(titleRow);
         _column.Children.Add(_state);
         _column.Children.Add(_autoRow);
+        _column.Children.Add(_servers);
         _column.Children.Add(_tiles);
         _column.Children.Add(pressRow);
 
@@ -174,6 +190,8 @@ public sealed class FilmPageView : UserControl
         _tiles.Visibility = Visibility.Collapsed;
         _tiles.Children.Clear();
         _download.Visibility = Visibility.Collapsed;
+        _servers.Children.Clear();
+        _servers.Visibility = Visibility.Collapsed;
         _links = Array.Empty<QualityLink>();
         _chosen = null;
         _poster.Source = null;
@@ -271,6 +289,43 @@ public sealed class FilmPageView : UserControl
         }
     }
 
+    /// <summary>
+    /// The chosen quality's servers. The default carries the app's own «افتح الرابط» - the same sentence the failed row
+    /// already uses for the same act - because that press opens the file's own address and lets the browser's opener
+    /// start it. Every other server carries the page's own name for it, and its press opens that server's address.
+    /// Nothing here is a new sentence for Hema to approve: the only words on these presses are the catalogue's own and
+    /// the site's own server names.
+    /// </summary>
+    private void PaintServers(QualityLink link)
+    {
+        _servers.Children.Clear();
+        var offers = link.Servers;
+        if (offers.Count == 0)
+        {
+            _servers.Visibility = Visibility.Collapsed;
+            return;
+        }
+        foreach (var offer in offers)
+        {
+            var direct = offer.IsDefault && !offer.Manual;
+            var label = direct || offer.Label.Length == 0 ? _text["row.openLink"] : offer.Label;
+            var press = new Button
+            {
+                Content = label,
+                Height = 32,
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(12, 0, 12, 0),
+            };
+            press.Style = (Style)Application.Current.Resources["QuietButton"];
+            AutomationProperties.SetName(press, label);
+            if (offer.Host.Length > 0) ToolTipService.SetToolTip(press, offer.Host);
+            var carried = offer;
+            press.Click += (_, _) => LinkAsked?.Invoke(this, new ServerPress(carried.Url, carried.Label, direct));
+            _servers.Children.Add(press);
+        }
+        _servers.Visibility = Visibility.Visible;
+    }
+
     /// <summary>The site answered and there is nothing to start: the sentence is the site's answer, said on the page.</summary>
     public void ShowFailure(string sentence)
     {
@@ -284,6 +339,7 @@ public sealed class FilmPageView : UserControl
     private void Choose(QualityLink link)
     {
         _chosen = link;
+        PaintServers(link);
         var accentSoft = (Brush)Application.Current.Resources["AccentSoft"];
         var accentRim = (Brush)Application.Current.Resources["AccentRim"];
         var clear = new SolidColorBrush(Microsoft.UI.Colors.Transparent);

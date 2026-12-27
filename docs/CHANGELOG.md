@@ -13,6 +13,15 @@ release. The entries below were written against `47a0a13` and this branch has mo
 
 ### Added
 
+- **The servers the page names sit under the quality, and one of them is the external download (Hema, 2026-12-27).** The
+  site layer has read every mirror for every quality since the port and kept them in `ScanResult.Mirrors`; nothing outside
+  the site layer ever saw one, and a manual address reached a person only after a row had already failed with
+  `not_a_file`. The quality now carries its own servers: the one the engine resolved, marked as the default, and the rest
+  as the page named them. On the film page, under the chosen quality, the default's press hands **the file's own address**
+  to the shell so a link opener reads it as a download rather than as a page, and each other server's press hands over
+  that server's page, which is the manual path. The words on those presses are the catalogue's own «افتح الرابط» and the
+  site's own server names - no new sentence was written for this.
+
 ### Fixed
 
 - **The retry press is given the width its own sentence needs, and the row is given room to hold it (main, 2026-12-27,

@@ -2754,6 +2754,10 @@ public sealed partial class ShellView : UserControl
             await StartQualityAsync(scan, link);
             ShowPage("downloads");
         };
+        // The servers under the chosen quality (Hema, 2026-12-27). The page says which press it was and the shell hands
+        // the address over; the page never starts a browser itself, so the one place that logs an address is the one place
+        // that hands one over.
+        view.LinkAsked += (_, press) => HandOverAddress(press.Url, press.Label, press.Direct);
         view.Closed += (_, _) => ShowPage("browse");
         // The star on the film's own page (defect 5): the shell owns the marks, so the page asks and the shell answers
         // with the new state. The log line is the proof - a press that writes a mark nobody reads back is a press that
@@ -2767,6 +2771,35 @@ public sealed partial class ShellView : UserControl
         FilmPage.Children.Clear();
         FilmPage.Children.Add(view);
         return view;
+    }
+
+    /// <summary>
+    /// Hands an address to the shell's own browser (Hema, 2026-12-27: «تحميل خارجي» has to open the link in the form the
+    /// opener reads, so the browser starts the download itself and not a page in a tab). The direct press passes the
+    /// file's own address; a server press passes that server's page, which is the manual path. The address never goes in
+    /// the log - the host is a mark and the rest is a hash - so a run can take the same address back off the browser's
+    /// own command line and compare the two without either of them naming the site.
+    /// </summary>
+    private void HandOverAddress(string url, string label, bool direct)
+    {
+        if (url.Length == 0)
+        {
+            Diag.Log("external: nothing to hand over label=\"" + label + "\"");
+            return;
+        }
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true });
+            var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(url))).ToLowerInvariant();
+            Diag.Log("external: handed over kind=" + (direct ? "file" : "server") + " server=\"" + label + "\""
+                + " host=" + SafeHost(url)
+                + " scheme=" + (url.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ? "https" : "other")
+                + " len=" + url.Length + " sha256=" + hash);
+        }
+        catch (Exception ex)
+        {
+            Diag.Log("external: the shell refused " + ex.GetType().Name);
+        }
     }
 
     private async Task OpenBrowseCardAsync(string url, string title = "", string quality = "", string poster = "", string kind = "")

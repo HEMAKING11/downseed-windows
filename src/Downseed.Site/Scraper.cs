@@ -28,7 +28,23 @@ public sealed record QualityLink(string Quality, string DirectUrl, string Refere
 
     public int PageCount { get; init; }
 
+    /// <summary>
+    /// Every server the page named for this quality, in the page's own order, with the one the engine resolved marked as
+    /// the default and the rest carried as the manual path - each with its own address, which lands on that server's
+    /// page for a person to finish. Kept on the quality because the person is choosing the quality and the server at the
+    /// same moment: Hema, 2026-12-27, «تتحط بدائل تحت مسار عرب سيد، وكل واحد منها يتمشي يدوي عن طريق البراوزر». Before
+    /// this the list stopped at the site layer and a person only met a manual address after a row had already failed.
+    /// </summary>
+    public IReadOnlyList<ServerOffer> Servers { get; init; } = Array.Empty<ServerOffer>();
+
 }
+
+/// <summary>
+/// One server the page offered for a quality. <see cref="Url"/> is what a press hands the shell: for the default it is
+/// the file's own address, so a link opener sees a file and starts it, and for the others it is the address that lands
+/// on that server's page, which is the only thing a server behind a captcha or a countdown can be given.
+/// </summary>
+public sealed record ServerOffer(string Label, string Host, string Url, bool IsDefault, bool Manual);
 
 public sealed record ScanResult(
     string Title,
@@ -42,6 +58,31 @@ public sealed record ScanResult(
     /// the engine proves gone can be replaced by the next mirror without fetching the page again.
     /// </summary>
     public IReadOnlyList<MirrorLink> Mirrors { get; init; } = Array.Empty<MirrorLink>();
+}
+
+/// <summary>
+/// The servers a quality carries, built from the page's own tile list. The default is the one the engine resolved, and
+/// its address is the file's; every other tile keeps its wrapper address, because that is what a person opens when the
+/// engine cannot take that server at all.
+/// </summary>
+internal static class ServerOffers
+{
+    public static IReadOnlyList<ServerOffer> Build(IReadOnlyList<MirrorLink> plan, FileInfo? chosen, string direct)
+    {
+        var offers = new List<ServerOffer>();
+        var chosenLabel = chosen?.ServerLabel ?? "";
+        foreach (var mirror in plan)
+        {
+            var isDefault = chosen is not null && chosenLabel.Length > 0
+                            && string.Equals(mirror.ServerLabel, chosenLabel, StringComparison.OrdinalIgnoreCase);
+            var url = isDefault && direct.Length > 0 ? direct : mirror.WrapperHref;
+            if (url.Length == 0) continue;
+            offers.Add(new ServerOffer(mirror.ServerLabel, mirror.ServerHost, url, isDefault, !isDefault));
+        }
+        if (offers.Count == 0 && chosen is not null && chosen.ServerLabel.Length > 0 && direct.Length > 0)
+            offers.Add(new ServerOffer(chosen.ServerLabel, chosen.ServerHost, direct, true, false));
+        return offers;
+    }
 }
 
 public sealed record ScanOutcome(bool Ok, ScanResult? Result, string Message, SiteFailureKind Kind, bool Transient, bool Challenged = false)
@@ -232,7 +273,10 @@ public sealed class Scraper
                     // The page states the size in the block, so the list can show it without resolving anything. The
                     // mirrors are kept, which is what a later single-quality resolution walks.
                     var stated = sizes is not null && sizes.TryGetValue(quality, out var size) ? size : "";
-                    links.Add(new QualityLink(Label(quality), "", referer, stated, ParseSizeBytes(stated)));
+                    links.Add(new QualityLink(Label(quality), "", referer, stated, ParseSizeBytes(stated))
+                    {
+                        Servers = ServerOffers.Build(plan, null, ""),
+                    });
                     firstQuality = false;
                     continue;
                 }
@@ -245,6 +289,7 @@ public sealed class Scraper
                     {
                         ServerLabel = info.ServerLabel,
                         ServerHost = info.ServerHost,
+                        Servers = ServerOffers.Build(plan, info, info.DirectLink),
                     });
                 }
                 else
