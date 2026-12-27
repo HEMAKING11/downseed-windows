@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <title>Downseed - تحميل خارجي</title>
+  <link rel="stylesheet" href="page.css">
+</head>
+<body>
+  <main class="card">
+    <header class="head">
+      <img src="icons/icon48.png" alt="" class="mark">
+      <div>
+        <h1>Downseed</h1>
+        <p class="sub">التحميل الخارجي</p>
+      </div>
+    </header>
+
+    <section class="state" id="state" data-phase="checking">
+      <div class="spinner" id="spinner" aria-hidden="true"></div>
+      <p class="line" id="line">بنتأكد من اللينك قبل ما ننزّل أي حاجة…</p>
+      <p class="detail" id="detail"></p>
+      <div class="bar"><div class="fill" id="fill"></div></div>
+    </section>
+
+    <section class="meta" id="meta">
+      <div class="row"><span>الملف</span><b id="name">—</b></div>
+      <div class="row"><span>الحجم</span><b id="size">—</b></div>
+      <div class="row"><span>بيتبعت مع اللينك</span><b id="referer" class="mono">—</b></div>
+    </section>
+
+    <footer class="actions">
+      <button id="folder" class="ghost" hidden>افتح فولدر التحميل</button>
+      <button id="retry" class="primary" hidden>جرّب تاني</button>
+      <button id="close" class="ghost">اقفل التاب</button>
+    </footer>
+
+    <p class="note" id="note"></p>
+  </main>
+  <script src="handoff.js"></script>
+</body>
+</html>

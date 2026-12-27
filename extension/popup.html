@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <title>Downseed Link Opener</title>
+  <link rel="stylesheet" href="page.css">
+</head>
+<body class="popup">
+  <main>
+    <header class="head">
+      <img src="icons/icon48.png" alt="" class="mark">
+      <div>
+        <h1>Downseed</h1>
+        <p class="sub">Link Opener <span id="version"></span></p>
+      </div>
+    </header>
+
+    <p class="state" id="ready" data-phase="saved" style="margin-top:16px">
+      <span class="line" style="font-size:14px">جاهزة. أي «تحميل خارجي» من التطبيق هيتحفظ من هنا بالـ referer الصح.</span>
+    </p>
+
+    <p class="detail" id="lastProblem" hidden></p>
+
+    <div class="actions">
+      <button id="help" class="ghost">إزاي بتشتغل؟</button>
+    </div>
+  </main>
+  <script src="popup.js"></script>
+</body>
+</html>
