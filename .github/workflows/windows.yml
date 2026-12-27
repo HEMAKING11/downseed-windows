@@ -1500,6 +1500,13 @@ jobs:
           if (-not (Test-Path $curlCopy)) {
             & curl.exe -sS -L --max-time 1800 -A 'Mozilla/5.0' -e 'https://arabseed.com/' -o $curlCopy $direct
           }
+          # Does the file host serve a bare address? (main, 2026-12-27.) Decision 11 says the CDN rejects a direct link with
+          # no Referer, and that is the difference between the external press working on its own and the external press
+          # existing only with an extension. Two ranged requests against the address this run already resolved - one with
+          # the site's Referer, one with none - and only the status codes are printed, so the address stays out of the log.
+          $noRef = & curl.exe -sS -o NUL -w '%{http_code}' -A 'Mozilla/5.0' --max-time 120 --range 0-1023 $direct
+          $withRef = & curl.exe -sS -o NUL -w '%{http_code}' -A 'Mozilla/5.0' -e 'https://arabseed.com/' --max-time 120 --range 0-1023 $direct
+          Write-Host ("referer-test: no-referer={0} referer={1}" -f $noRef, $withRef)
           if (Test-Path $curlCopy) {
             $curlHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $curlCopy).Hash
             Row 'curl bytes' (Get-Item $curlCopy).Length
