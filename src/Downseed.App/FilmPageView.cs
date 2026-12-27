@@ -81,8 +81,12 @@ public sealed class FilmPageView : UserControl
     /// </summary>
     public event EventHandler<ServerPress>? LinkAsked;
 
-    /// <summary>One server press: the address to hand over, the page's name for that server, and whether it is the file.</summary>
-    public sealed record ServerPress(string Url, string Label, bool Direct);
+    /// <summary>
+    /// One server press: the address to hand over, the page's name for that server, whether it is the file, and - for the
+    /// file - the quality page's Referer exactly as the engine uses it and a suggested file name, which is what the
+    /// extension contract carries in its marker.
+    /// </summary>
+    public sealed record ServerPress(string Url, string Label, bool Direct, string Referer, string Name);
 
     public FilmPageView(Text text)
     {
@@ -320,7 +324,7 @@ public sealed class FilmPageView : UserControl
             AutomationProperties.SetName(press, label);
             if (offer.Host.Length > 0) ToolTipService.SetToolTip(press, offer.Host);
             var carried = offer;
-            press.Click += (_, _) => LinkAsked?.Invoke(this, new ServerPress(carried.Url, carried.Label, direct));
+            press.Click += (_, _) => LinkAsked?.Invoke(this, new ServerPress(carried.Url, carried.Label, direct, link.Referer, _title.Text));
             _servers.Children.Add(press);
         }
         _servers.Visibility = Visibility.Visible;

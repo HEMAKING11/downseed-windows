@@ -2757,7 +2757,7 @@ public sealed partial class ShellView : UserControl
         // The servers under the chosen quality (Hema, 2026-12-27). The page says which press it was and the shell hands
         // the address over; the page never starts a browser itself, so the one place that logs an address is the one place
         // that hands one over.
-        view.LinkAsked += (_, press) => HandOverAddress(press.Url, press.Label, press.Direct);
+        view.LinkAsked += (_, press) => HandOverAddress(press.Url, press.Label, press.Direct, press.Referer, press.Name);
         view.Closed += (_, _) => ShowPage("browse");
         // The star on the film's own page (defect 5): the shell owns the marks, so the page asks and the shell answers
         // with the new state. The log line is the proof - a press that writes a mark nobody reads back is a press that
@@ -2774,14 +2774,36 @@ public sealed partial class ShellView : UserControl
     }
 
     /// <summary>
+    /// The address the extension reads: unchanged except for one appended parameter. <c>__downseed</c> carries base64url
+    /// without padding of `{"v":1,"referer":…,"name":…}` in UTF-8, so the browser's half can tell our hand-over from any
+    /// other navigation and can send the Referer the host demands.
+    /// </summary>
+    private static string WithMarker(string url, string referer, string name)
+    {
+        var payload = System.Text.Json.JsonSerializer.Serialize(new { v = 1, referer, name });
+        var encoded = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(payload))
+            .TrimEnd('=')
+            .Replace('+', '-')
+            .Replace('/', '_');
+        var separator = url.Contains('?') ? "&" : "?";
+        return url + separator + "__downseed=" + encoded;
+    }
+
+    /// <summary>
     /// Hands an address to the shell's own browser (Hema, 2026-12-27: «تحميل خارجي» has to open the link in the form the
     /// opener reads, so the browser starts the download itself and not a page in a tab). The direct press passes the
     /// file's own address; a server press passes that server's page, which is the manual path. The address never goes in
     /// the log - the host is a mark and the rest is a hash - so a run can take the same address back off the browser's
     /// own command line and compare the two without either of them naming the site.
     /// </summary>
-    private void HandOverAddress(string url, string label, bool direct)
+    private void HandOverAddress(string url, string label, bool direct, string referer = "", string name = "")
     {
+        // The extension contract (main, 2026-12-27): the file's own address with one parameter appended, and nothing else
+        // in the address touched. The parameter is base64url without padding of a small UTF-8 JSON payload - version, the
+        // quality page's Referer exactly as the engine uses it, and a suggested file name - and it is appended with `&`
+        // when the address already carries a query. Proven safe on a real signed address before it was written: the same
+        // 200, the same length, the same first bytes.
+        if (direct && url.Length > 0) url = WithMarker(url, referer, name);
         if (url.Length == 0)
         {
             Diag.Log("external: nothing to hand over label=\"" + label + "\"");
