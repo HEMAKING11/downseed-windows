@@ -357,6 +357,11 @@
         <Setter Property="HorizontalContentAlignment" Value="Center" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
       </Style>
+      <!-- This family is the glyphs', not the words'. It has no Arabic in it, and a TextBlock that inherits it gets
+           measured in one fallback and drawn in another - run 52041202697 drew two words of «حاول مرة أخرى» in a press
+           whose layout said all three fitted, with no ellipsis and nothing in a log to say so. Every text child inside
+           a control that carries this style names `AppText` itself; after 2026-12-27 the count of such children is one,
+           the retry press's word. -->
       <Style x:Key="RowIconButton" TargetType="Button">
         <Setter Property="FontFamily" Value="{StaticResource AppText}" />
         <Setter Property="Width" Value="32" />
@@ -370,6 +375,8 @@
         <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI" />
       </Style>
 
+      <!-- Same rule as RowIconButton: the family below is for glyphs. The rail's labels are Arabic words and each one
+           names `AppText`, because a word set in a Latin family fails quietly - see the note above. -->
       <Style x:Key="NavButton" TargetType="Button">
         <Setter Property="FontFamily" Value="{StaticResource AppText}" />
         <Setter Property="HorizontalAlignment" Value="Stretch" />

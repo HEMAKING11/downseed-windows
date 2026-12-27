@@ -15,6 +15,13 @@ release. The entries below were written against `47a0a13` and this branch has mo
 
 ### Fixed
 
+- **The icon styles no longer decide the font of a word (main, 2026-12-27).** The retry press was one instance of a
+  class: `RowIconButton` and `NavButton` both set `Segoe UI Variable Text, Segoe UI`, a Latin family chosen for glyphs, and
+  any Arabic string inside them inherited it. Swept: four uses of `RowIconButton`, of which one holds text (the retry
+  press, fixed) and three hold a `FontIcon` only; nine text children of `NavButton` - the eight rail labels and the
+  downloads count - which now name `AppText` themselves. A `NumberBox` in the settings pane keeps the Latin family
+  deliberately: what it holds is a number.
+
 - **The retry word is set in the row's font (main, 2026-12-27, item 3, second cut).** The first cut of this made the word
   one line and the still still drew two words of three, with the line reading `wordWrap=NoWrap drawn="حاول مرة أخرى"
   needW=95 drawnW=118`. The word was inheriting `RowIconButton`'s font - `Segoe UI Variable Text, Segoe UI`, a Latin family
