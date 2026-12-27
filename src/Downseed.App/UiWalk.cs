@@ -324,6 +324,11 @@ public sealed partial class ShellView
             ShowPage("downloads");
             await Task.Delay(1200);
             Note("stopped now: " + string.Join(" | ", started.Select(r => r.Row.State + "/" + r.Row.BytesDone)));
+            // The row's own two sizes, written down while it is still a row: the page's estimate and the number the
+            // server sent, so the file on the disk can be held against the second one and not the first.
+            foreach (var r in started)
+                Note("row \"" + r.Row.Title + "\" expected=" + r.Row.ExpectedSize + " server=" + r.Row.TotalBytes
+                    + " sizeKnown=" + r.Row.SizeKnown);
             await Frame("uw-02-stopped-" + started.Count + ".png");
 
             // 5. One row, stopped and restarted twice more: one stop is a press that worked, three is a state. Each
@@ -403,6 +408,8 @@ public sealed partial class ShellView
                 var head = new byte[12];
                 using (var stream = File.OpenRead(file)) stream.Read(head, 0, head.Length);
                 Note("file=\"" + Path.GetFileName(file) + "\" bytes=" + length
+                    + " server=" + watcher.Row.TotalBytes + " size-matches-server="
+                    + (length == watcher.Row.TotalBytes ? "yes" : "no")
                     + " head=" + string.Concat(head.Select(b => b.ToString("x2"))));
             }
             else
