@@ -1633,6 +1633,14 @@ jobs:
             (Join-Path ${env:ProgramFiles(x86)} 'Microsoft\Edge\Application\msedge.exe')
           ) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
           if (-not $edge) { Write-Host 'edge: not installed, nothing to prepare'; exit 0 }
+          # --no-first-run did not stop the welcome page (the desktop frame of 52024215938 is still the Edge welcome),
+          # because that page is the browser's own first-run experience and it is a policy that turns it off.
+          $key = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge'
+          try {
+            New-Item -Path $key -Force | Out-Null
+            New-ItemProperty -Path $key -Name 'HideFirstRunExperience' -Value 1 -PropertyType DWord -Force | Out-Null
+            Write-Host 'edge: HideFirstRunExperience=1'
+          } catch { Write-Host ('edge: could not set the policy - ' + $_.Exception.Message) }
           Start-Process -FilePath $edge -ArgumentList '--no-first-run', '--no-default-browser-check', 'about:blank' | Out-Null
           Start-Sleep -Seconds 8
           Get-Process msedge -ErrorAction SilentlyContinue | ForEach-Object { try { $_.CloseMainWindow() | Out-Null } catch {} }
