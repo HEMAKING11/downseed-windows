@@ -9570,6 +9570,48 @@ public sealed partial class ShellView : UserControl
                     try { RowsList.ScrollIntoView(vm); RowsList.UpdateLayout(); } catch { }
                     await Task.Delay(600);
                     await CaptureAsync(Path.Combine(dir, "01c2-retry-press.png"));
+                    // A bisect, because four heads drew the same two words while the tree kept reading three. The ink of
+                    // 52045947650 is 57 pixels wide starting at the press's text edge, and «حاول مرة أخرى» in the app's
+                    // font at 16 measures 97: the drawn run is the first two words, ending 37 pixels short of the text
+                    // area's far edge, so nothing is being clipped by the press and nothing is missing from the string
+                    // the element holds. That leaves the element's own composition. Three stills, one after each step:
+                    // as drawn, after a forced re-measure, and with a fresh TextBlock holding the same string beside it.
+                    if (word is not null && press is not null)
+                    {
+                        var beforeW = Math.Round(word.ActualWidth);
+                        word.InvalidateMeasure();
+                        word.InvalidateArrange();
+                        word.UpdateLayout();
+                        await Task.Delay(500);
+                        await CaptureAsync(Path.Combine(dir, "01c2b-retry-relayout.png"));
+                        var afterW = Math.Round(word.ActualWidth);
+                        TextBlock? clone = null;
+                        if (word.Parent is Panel host)
+                        {
+                            clone = new TextBlock
+                            {
+                                Text = vm.PrimaryActionName,
+                                FontSize = word.FontSize,
+                                FontFamily = word.FontFamily,
+                                TextWrapping = TextWrapping.NoWrap,
+                                Padding = word.Padding,
+                                Foreground = word.Foreground,
+                                VerticalAlignment = VerticalAlignment.Center,
+                            };
+                            host.Children.Add(clone);
+                            word.Visibility = Visibility.Collapsed;
+                            host.UpdateLayout();
+                            await Task.Delay(500);
+                            await CaptureAsync(Path.Combine(dir, "01c2c-retry-clone.png"));
+                        }
+                        var bisect = "retry bisect: beforeW=" + beforeW + " afterRelayoutW=" + afterW
+                                     + " cloneW=" + Math.Round(clone?.ActualWidth ?? 0)
+                                     + " cloneAdded=" + (clone is not null)
+                                     + " font=" + (word.FontFamily?.Source ?? "-")
+                                     + " frames=01c2b,01c2c";
+                        Diag.Log(bisect);
+                        File.AppendAllText(notesPath, bisect + Environment.NewLine);
+                    }
                 }
                 if (lines >= 2) await CaptureAsync(Path.Combine(dir, "01c-failed-row.png"));
             }
