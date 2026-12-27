@@ -27,7 +27,10 @@ const check = (n, ok, d) => { results.push({ name: n, ok, detail: d }); console.
 
 class CDP {
   constructor(ws) { this.ws = ws; this.id = 0; this.pending = new Map();
+    this.events = [];
     ws.addEventListener("message", (e) => { const m = JSON.parse(e.data);
+      if (m.method === "Runtime.exceptionThrown") this.events.push((m.params.exceptionDetails.exception && m.params.exceptionDetails.exception.description || JSON.stringify(m.params.exceptionDetails)).slice(0, 500));
+      if (m.method === "Runtime.consoleAPICalled") this.events.push("console: " + (m.params.args || []).map(a => a.value || a.description || "").join(" ").slice(0, 200));
       if (m.id && this.pending.has(m.id)) { const p = this.pending.get(m.id); this.pending.delete(m.id);
         m.error ? p.reject(new Error(JSON.stringify(m.error))) : p.resolve(m.result); } }); }
   send(method, params = {}, sessionId) { const id = ++this.id;
@@ -65,6 +68,7 @@ async function main() {
   const { targetId } = await cdp.send("Target.createTarget", { url: PAGE });
   const page = await cdp.attach(targetId);
   await cdp.send("Page.enable", {}, page).catch(() => {});
+  await cdp.send("Runtime.enable", {}, page).catch(() => {});
   const shot = async (name) => {
     const { data } = await cdp.send("Page.captureScreenshot", { format: "png" }, page);
     fs.writeFileSync(path.join(OUT, name), Buffer.from(data, "base64"));
@@ -99,6 +103,43 @@ async function main() {
   check("the panel lists the page's qualities with their sizes", rows > 0, JSON.stringify(listed));
   await shot("03-panel-open.png");
 
+  // A series page opens on the episode list: walk it the way a person would.
+  // On an episode page the panel opens on that episode's qualities; the list is one step back.
+  const canGoBack = await cdp.ev(page, "(() => { const b = document.querySelector('.ds-back'); return !!b && !b.hidden; })()").catch(() => false);
+  if (canGoBack) {
+    await cdp.ev(page, "document.querySelector('.ds-back').click(); 'ok'");
+    await sleep(1200);
+  }
+  const atList = await cdp.ev(page, "!!document.querySelector('.ds-jump')").catch(() => false);
+  if (atList) {
+    const count = await cdp.ev(page, "document.querySelectorAll('.ds-ep-row').length");
+    check("the panel lists the episodes", count > 1, count + " episodes, jump field present");
+    await shot("06-episode-list.png");
+    const picked = await cdp.ev(page, `(() => {
+      const rows = [...document.querySelectorAll('.ds-ep-row')];
+      const row = rows.find(r => r.querySelector('.ds-q b').textContent.includes(${JSON.stringify(QUALITY)})) || rows[rows.length - 1];
+      row.querySelector('.ds-go').click();
+      return row.querySelector('.ds-q b').textContent;
+    })()`);
+    check("an episode can be opened", !!picked, picked);
+    await sleep(2500);
+    await shot("07-episode-qualities.png");
+    const where = await cdp.ev(page, "document.querySelector('.ds-where').textContent");
+    check("the header names where the person is", /الحلقة/.test(where), where);
+    await cdp.ev(page, "document.querySelector('.ds-back').click(); 'ok'");
+    await sleep(800);
+    const backToList = await cdp.ev(page, "!!document.querySelector('.ds-jump')");
+    check("the back step returns to the list", backToList, backToList ? "list" : "not the list");
+    await shot("08-back-to-list.png");
+    // Open the same episode again to press one of its qualities.
+    await cdp.ev(page, `(() => {
+      const rows = [...document.querySelectorAll('.ds-ep-row')];
+      const row = rows.find(r => r.querySelector('.ds-q b').textContent.includes(${JSON.stringify(QUALITY)})) || rows[rows.length - 1];
+      row.querySelector('.ds-go').click();
+    })()`);
+    await sleep(2500);
+  }
+
   // Press the quality asked for.
   const pressed = await cdp.ev(page, `(() => {
     const rows = [...document.querySelectorAll('.ds-row')];
@@ -108,7 +149,10 @@ async function main() {
     return row.querySelector('.ds-q b').textContent;
   })()`).catch((e) => "err " + e.message);
   check("a quality can be pressed", !!pressed && !pressed.startsWith("err"), pressed);
-  await sleep(1200);
+  await sleep(2500);
+  const dbgState = await cdp.ev(page, "[...document.querySelectorAll('.ds-state')].map(e => e.innerText).join(' | ')").catch(() => "");
+  console.log("debug state:", JSON.stringify(dbgState));
+  console.log("debug events:", JSON.stringify(cdp.events.slice(-6)));
   await shot("04-resolving.png");
 
   let dl = null;

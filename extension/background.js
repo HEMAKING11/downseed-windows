@@ -104,12 +104,18 @@ function parseHandoff(rawUrl) {
   try { cu = new URL(clean); } catch { return null; }
   if (cu.protocol !== "http:" && cu.protocol !== "https:") return null;
 
-  const referer = typeof payload.r === "string" ? payload.r : "";
+  // A key name is not a place to be strict: a payload that says `referer` or `name` means the same thing, and a
+  // refused handoff that looks like the host rejecting the address is a bad trade for spelling.
+  const referer = typeof payload.r === "string" ? payload.r
+    : typeof payload.referer === "string" ? payload.referer : "";
+  const name = typeof payload.n === "string" ? payload.n
+    : typeof payload.name === "string" ? payload.name : "";
+
   let ru = null;
   try { ru = new URL(referer); } catch { ru = null; }
-  if (!ru || (ru.protocol !== "http:" && ru.protocol !== "https:")) return null;
-
-  const name = typeof payload.n === "string" ? payload.n : "";
+  if (!ru || (ru.protocol !== "http:" && ru.protocol !== "https:")) {
+    return { problem: "no-referer", url: stripMark(rawUrl), referer: "", name };
+  }
   if (!isFileAddress(clean) && !(name && FILE_EXT.test(name))) return null;
 
   return { url: clean, referer, name };
@@ -123,11 +129,17 @@ chrome.webNavigation.onBeforeNavigate.addListener((details) => {
   const parsed = parseHandoff(details.url);
   if (!parsed) return;
   const id = nextId++;
-  state(id, { ...parsed, phase: "starting", tabId: details.tabId, at: Date.now() });
+  if (parsed.problem) {
+    state(id, { ...parsed, phase: "refused", reason: parsed.problem, tabId: details.tabId, at: Date.now(),
+      message: "the handoff carried no referer" });
+  } else {
+    state(id, { ...parsed, phase: "starting", tabId: details.tabId, at: Date.now() });
+  }
   // The tab is put on the extension's own page at once: the file address must never become the tab's document. The
   // blocked navigation can still land its error page over ours, so the tab is checked once more just after.
   const page = chrome.runtime.getURL("handoff.html#" + id);
   chrome.tabs.update(details.tabId, { url: page }).catch(() => {});
+  if (parsed.problem) return;
   setTimeout(() => {
     chrome.tabs.get(details.tabId)
       .then((tab) => { if (!(tab.url || "").startsWith(chrome.runtime.getURL("handoff.html"))) chrome.tabs.update(details.tabId, { url: page }); })
