@@ -1,0 +1,73 @@
+/* The mark and the panel, on the site's own page. It borrows the site's own surface and accent so it reads as part
+   of the page, never as an advert stuck on top of it. */
+
+.ds-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 12px 7px 9px;
+  border: 1px solid rgba(217, 43, 58, .45);
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(29, 38, 60, .96), rgba(12, 18, 30, .96));
+  color: #eef2f8;
+  font-family: "Cairo", "Segoe UI", system-ui, sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .35);
+  transition: transform .15s ease, box-shadow .15s ease, border-color .15s ease;
+}
+.ds-mark img { width: 18px; height: 18px; border-radius: 5px; display: block; }
+.ds-mark:hover { transform: translateY(-1px); border-color: rgba(230, 57, 70, .8); box-shadow: 0 10px 24px rgba(0, 0, 0, .45); }
+.ds-mark.ds-open { border-color: #e63946; }
+.ds-mark.ds-anchored { margin: 10px 0 2px; }
+.ds-mark.ds-fixed { position: fixed; inset-inline-start: 18px; bottom: 18px; z-index: 2147483000; }
+
+.ds-panel {
+  position: fixed;
+  left: 18px;
+  top: 70px;
+  z-index: 2147483001;
+  width: 360px;
+  max-width: calc(100vw - 36px);
+  background: linear-gradient(180deg, rgba(20, 28, 46, .99), rgba(10, 15, 26, .99));
+  border: 1px solid rgba(255, 255, 255, .09);
+  border-radius: 14px;
+  box-shadow: 0 22px 55px rgba(0, 0, 0, .55);
+  color: #eef2f8;
+  font-family: "Cairo", "Segoe UI", system-ui, sans-serif;
+  overflow: hidden;
+}
+.ds-panel[hidden] { display: none; }
+
+.ds-head { display: flex; align-items: center; gap: 9px; padding: 12px 14px; border-bottom: 1px solid rgba(255, 255, 255, .07); }
+.ds-head img { width: 26px; height: 26px; border-radius: 7px; }
+.ds-head b { display: block; font-size: 14px; }
+.ds-film { padding: 9px 14px; font-size: 12px; color: #c8d3e6; border-bottom: 1px solid rgba(255, 255, 255, .05); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ds-film:empty { display: none; }
+.ds-head small { display: block; color: #9aa7bd; font-size: 11px; margin-top: 2px; }
+.ds-x { margin-inline-start: auto; background: transparent; border: 0; color: #9aa7bd; font-size: 20px; line-height: 1; cursor: pointer; padding: 0 4px; }
+.ds-x:hover { color: #fff; }
+
+.ds-body { padding: 8px 10px 12px; max-height: 60vh; overflow: auto; }
+.ds-note { color: #9aa7bd; font-size: 12.5px; line-height: 1.8; margin: 8px 4px; }
+
+.ds-row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 10px; padding: 10px 8px; border-radius: 10px; }
+.ds-row + .ds-row { border-top: 1px solid rgba(255, 255, 255, .05); }
+.ds-row:hover { background: rgba(255, 255, 255, .03); }
+.ds-q b { display: block; font-size: 13.5px; }
+.ds-q span { display: block; color: #9aa7bd; font-size: 12px; margin-top: 3px; unicode-bidi: plaintext; }
+.ds-go {
+  border: 0; border-radius: 9px; padding: 8px 16px; cursor: pointer;
+  background: linear-gradient(180deg, #e63946, #d92b3a); color: #fff; font-weight: 700; font-size: 13px;
+  font-family: inherit;
+}
+.ds-go:hover { filter: brightness(1.08); }
+.ds-go:disabled { opacity: .55; cursor: default; }
+.ds-state { grid-column: 1 / -1; margin: 6px 0 0; color: #9aa7bd; font-size: 12px; line-height: 1.7; unicode-bidi: plaintext; }
+.ds-state small { display: block; color: #6f7d94; font-size: 11px; margin-top: 2px; direction: ltr; text-align: right; }
+.ds-state.ds-ok { color: #4ad08a; }
+.ds-state.ds-bad { color: #ef5350; }
+.ds-note small { display: block; color: #6f7d94; font-size: 11px; margin-top: 4px; direction: ltr; text-align: right; }
+.ds-state:empty { display: none; }
