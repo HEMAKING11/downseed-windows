@@ -132,6 +132,7 @@
       </button>
       <img class="ds-logo" src="${chrome.runtime.getURL("icons/icon32.png")}" alt="">
       <div class="ds-titles"><b class="ds-film"></b><small class="ds-where">التحميل المباشر · Downseed</small></div>
+      <button type="button" class="ds-help-btn" aria-label="مساعدة">؟</button>
       <button type="button" class="ds-x" aria-label="إغلاق">×</button>
     </header>
     <div class="ds-body"><p class="ds-note">بنجيب الجودات من الصفحة…</p></div>`;
@@ -185,6 +186,21 @@
   });
   panel.querySelector(".ds-x").addEventListener("click", () => show(false));
   panel.querySelector(".ds-back").addEventListener("click", () => renderEpisodes());
+  panel.querySelector(".ds-help-btn").addEventListener("click", () => {
+    // Help lives inside the panel: a person who wonders what this is should not be sent to another tab.
+    const body = panel.querySelector(".ds-body");
+    panel.querySelector(".ds-back").hidden = true;
+    panel.querySelector(".ds-where").textContent = "إزاي بتشتغل";
+    body.innerHTML = `
+      <div class="ds-help">
+        <p><b>الجودات والأحجام</b> بنقراها من صفحة التحميل بتاعة الموقع نفسها، مش من التخمين.</p>
+        <p><b>التحميل</b> بيبدأ في المتصفح بالـ referer اللي سيرفر الموقع بيطلبه، وبيتحفظ في <span dir="ltr">Downloads/Downseed</span>.</p>
+        <p><b>مش محتاجة التطبيق</b> - الإضافة شغالة لوحدها على صفحات الموقع. التطبيق بيفتح نفس الإضافة لما تضغط «تحميل خارجي».</p>
+        <p><b>لو الإضافة اختفت</b> من المتصفح، رجّعها من <span dir="ltr">chrome://extensions</span> ← وضع المطوّر ← تحميل غير مضغوط ← فولدر <span dir="ltr">extension</span> جوه فولدر تثبيت Downseed.</p>
+        <p class="ds-help-foot">مفيش حاجة بتتحفظ قبل ما نتأكد إن الرد ملف، ومفيش تاب بيتفتح على اللينك.</p>
+      </div>`;
+    placePanel();
+  });
 
   function filmName() {
     const h1 = document.querySelector("h1");
