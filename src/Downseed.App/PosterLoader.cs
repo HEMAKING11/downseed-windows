@@ -78,6 +78,31 @@ public static class PosterLoader
     // per cent of one core. These numbers either confirm that or refute it, and either way they are what the next change
     // is judged against.
     private static int _fetches, _decodes, _fails, _asks, _hits, _transcodes, _joined;
+
+    /// <summary>How wide the copy a tint is read from is: 32 pixels is 1024 of them, which is all an average needs.</summary>
+    private const int TintWidth = 32;
+
+    /// <summary>
+    /// The colour of each poster the app has already drawn, by address. Bounded like the picture cache: a long session
+    /// must not grow it, and a tint that is forgotten is a tint that is read again from the next decode.
+    /// </summary>
+    private static readonly Dictionary<string, Downseed.Core.PosterTint.Tint> Tints = new(StringComparer.Ordinal);
+    private const int MaxTints = 512;
+
+    /// <summary>The colour of a poster the app has already drawn, or null when it has not seen that poster.</summary>
+    public static Downseed.Core.PosterTint.Tint? TintFor(string url)
+    {
+        lock (Tints) return Tints.TryGetValue(url, out var tint) ? tint : null;
+    }
+
+    private static void RememberTint(string url, Downseed.Core.PosterTint.Tint tint)
+    {
+        lock (Tints)
+        {
+            if (Tints.Count >= MaxTints) Tints.Clear();
+            Tints[url] = tint;
+        }
+    }
     // Which addresses were asked for. A total that counts repeats cannot say whether the cache works or whether the
     // same card is being built again: one number beside the total answers that, and it was the first question the
     // 821-fetch line raised. Bounded like the cache, because a set of every address a long session has seen is a leak
@@ -228,6 +253,7 @@ public static class PosterLoader
             // depth in about 12 MB and the memory cache drops from about 28 MB of byte arrays to about 10.
             Interlocked.Increment(ref _transcodes);
             byte[] png;
+            var tint = default(Downseed.Core.PosterTint.Tint);
             var decodeClock = System.Diagnostics.Stopwatch.StartNew();
             try
             {
@@ -240,6 +266,22 @@ public static class PosterLoader
                 // pixel of it, and the bytes handed to the BitmapImage are then small enough to decode in a frame.
                 const int MaxPosterWidth = 320;
                 if (image.Width > MaxPosterWidth) image.Mutate(x => x.Resize(MaxPosterWidth, 0));
+                // Direction A (main, 2026-12-27): a card's plate takes its colour from its own poster. The copy is made
+                // from the image that is already decoded - there is no second decode of the bytes, which is the whole
+                // point of doing it here - and the arithmetic lives in Downseed.Core so it can be pinned without a
+                // window. A tint that fails must not cost the picture: the catch is here and the card simply has none.
+                try
+                {
+                    // A copy in a known pixel order, so the arithmetic is over RGBA and not over whatever the site's
+                    // format happened to be. This is a conversion of pixels that are already decoded, not a decode.
+                    using var rgba = image.CloneAs<SixLabors.ImageSharp.PixelFormats.Rgba32>();
+                    using var small = rgba.Clone(x => x.Resize(TintWidth, TintWidth));
+                    var pixels = new byte[TintWidth * TintWidth * 4];
+                    small.CopyPixelDataTo(pixels);
+                    tint = Downseed.Core.PosterTint.Average(pixels, TintWidth, TintWidth);
+                    RememberTint(url, tint);
+                }
+                catch (Exception ex) { Diag.Log("poster: tint failed " + ex.GetType().Name); }
                 using var output = new MemoryStream();
                 await image.SaveAsJpegAsync(output, new SixLabors.ImageSharp.Formats.Jpeg.JpegEncoder { Quality = 85 }).ConfigureAwait(false);
                 png = output.ToArray();
@@ -256,7 +298,7 @@ public static class PosterLoader
             Interlocked.Add(ref _decodeMs, decodeClock.ElapsedMilliseconds);
             Interlocked.Add(ref _imageBytes, png.Length);
             Mark();
-            Diag.Log("poster: decode ok jpg=" + png.Length + " ms=" + clock.ElapsedMilliseconds);
+            Diag.Log("poster: decode ok jpg=" + png.Length + " ms=" + clock.ElapsedMilliseconds + " tint=" + tint.ToString());
             Remember(url, png);
             PosterDiskCache.Write(url, png);
             return png;
