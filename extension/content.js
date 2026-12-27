@@ -44,6 +44,36 @@
       .filter((q) => q.servers.length > 0);
   }
 
+  // A series page lists its own episodes; the links are siblings whose path differs only in a number, so the series
+  // is recognised by its shape rather than by a title, a slug or a domain.
+  function episodeLinks() {
+    const key = (p) => p.replace(/\d+/g, "#");
+    const here = key(location.pathname);
+    const found = new Map();
+    for (const a of document.querySelectorAll("a[href]")) {
+      let u;
+      try { u = new URL(a.href); } catch { continue; }
+      if (u.host !== location.host) continue;
+      if (/\/(download|watch)\/?$/.test(u.pathname)) continue;
+      if (key(u.pathname) !== here) continue;
+      const m = u.pathname.match(/(\d+)\/?$/);
+      if (!m) continue;
+      if (!found.has(u.pathname)) found.set(u.pathname, { href: u.href, n: Number(m[1]) });
+    }
+    return [...found.values()].sort((a, b) => a.n - b.n);
+  }
+
+  async function qualitiesFor(pageHref) {
+    const res = await fetch(pageHref, { credentials: "same-origin", redirect: "follow" });
+    if (!res.ok) return [];
+    const doc = new DOMParser().parseFromString(await res.text(), "text/html");
+    const dl = [...doc.querySelectorAll("a[href]")].map((a) => a.href).find((h) => /\/download\/?$/.test(h));
+    if (!dl) return [];
+    const page = await fetch(dl, { credentials: "same-origin", redirect: "follow" });
+    if (!page.ok) return [];
+    return readQualities(new DOMParser().parseFromString(await page.text(), "text/html"));
+  }
+
   async function loadQualities() {
     if (onDownloadPage()) return readQualities(document);
     const href = downloadHref();
@@ -97,8 +127,11 @@
   panel.hidden = true;
   panel.innerHTML = `
     <header class="ds-head">
-      <img src="${chrome.runtime.getURL("icons/icon32.png")}" alt="">
-      <div class="ds-titles"><b class="ds-film"></b><small>التحميل المباشر · Downseed</small></div>
+      <button type="button" class="ds-back" aria-label="رجوع" hidden>
+        <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M7.4 2 3.6 6l3.8 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <img class="ds-logo" src="${chrome.runtime.getURL("icons/icon32.png")}" alt="">
+      <div class="ds-titles"><b class="ds-film"></b><small class="ds-where">التحميل المباشر · Downseed</small></div>
       <button type="button" class="ds-x" aria-label="إغلاق">×</button>
     </header>
     <div class="ds-body"><p class="ds-note">بنجيب الجودات من الصفحة…</p></div>`;
@@ -151,6 +184,7 @@
     if (!panel.hidden) render();
   });
   panel.querySelector(".ds-x").addEventListener("click", () => show(false));
+  panel.querySelector(".ds-back").addEventListener("click", () => renderEpisodes());
 
   function filmName() {
     const h1 = document.querySelector("h1");
@@ -159,22 +193,69 @@
     return t.replace(/\s+/g, " ").trim().slice(0, 90);
   }
 
-  async function render() {
+  let episodes = [];
+  let level = "qualities"; // "episodes" | "qualities"
+  let current = "";        // the episode whose qualities are shown, "" for the page itself
+
+  function episodeOf(href) {
+    const p = new URL(href).pathname;
+    return episodes.find((e) => new URL(e.href).pathname === p) || null;
+  }
+
+  async function renderEpisodes() {
+    level = "episodes";
+    panel.querySelector(".ds-back").hidden = true;
+    panel.querySelector(".ds-where").textContent = "الحلقات · " + episodes.length + " حلقة";
     const body = panel.querySelector(".ds-body");
-    const film = panel.querySelector(".ds-film");
-    film.textContent = filmName();
+    body.innerHTML = "";
+    placePanel();
+
+    // A series can have a hundred episodes: say how many, and let a person get to a later one without scrolling.
+    const jump = document.createElement("div");
+    jump.className = "ds-jump";
+    jump.innerHTML = `<span>روح للحلقة</span><input type="number" min="1" max="${episodes.length}" inputmode="numeric"><button type="button">اذهب</button>`;
+    const go = () => {
+      const n = Number(jump.querySelector("input").value);
+      const ep = episodes.find((e) => e.n === n);
+      if (ep) renderQualities(ep.href);
+    };
+    jump.querySelector("button").addEventListener("click", go);
+    jump.querySelector("input").addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
+    body.appendChild(jump);
+
+    for (const ep of episodes) {
+      const row = document.createElement("div");
+      row.className = "ds-row ds-ep-row";
+      row.innerHTML = `<div class="ds-q"><b>الحلقة ${ep.n}</b></div><button type="button" class="ds-go">افتح<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M7.4 2 3.6 6l3.8 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`;
+      row.querySelector(".ds-go").addEventListener("click", () => renderQualities(ep.href));
+      body.appendChild(row);
+    }
+    placePanel();
+  }
+
+  async function renderQualities(episodeHref) {
+    level = "qualities";
+    current = episodeHref || "";
+    const ep = episodeHref ? episodeOf(episodeHref) : episodeOf(location.href);
+    panel.querySelector(".ds-back").hidden = !(episodes.length > 1);
+    panel.querySelector(".ds-where").textContent = ep
+      ? "الحلقة " + ep.n + " من " + episodes.length + " · التحليل المباشر"
+      : "التحميل المباشر · Downseed";
+    const body = panel.querySelector(".ds-body");
     body.innerHTML = `<p class="ds-note">بنجيب الجودات من الصفحة…</p>`;
+    placePanel();
     let qualities = [];
-    try { qualities = await loadQualities(); } catch { qualities = []; }
+    try { qualities = episodeHref ? await qualitiesFor(episodeHref) : await loadQualities(); } catch { qualities = []; }
     if (qualities.length === 0) {
       body.innerHTML = `<p class="ds-note">مش لاقيين جودات على الصفحة دي.<small>No qualities found on this page.</small></p>`;
+      placePanel();
       return;
     }
     body.innerHTML = "";
     for (const q of qualities) {
+      const first = body.children.length === 0;
       const row = document.createElement("div");
       row.className = "ds-row";
-      const first = body.children.length === 0;
       row.innerHTML = `
         <div class="ds-q"><b>${q.title}</b><span>${q.size || "الحجم مش مكتوب"}${q.count ? " · " + q.count : ""}</span></div>
         <button type="button" class="ds-go${first ? " ds-primary" : ""}">نزّل<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 2v7M2.6 5.6 6 9l3.4-3.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
@@ -186,6 +267,7 @@
         button.disabled = true;
         setState(state, "بندوّر على اللينك…", "Resolving the link…");
         try {
+          if (typeof chrome === "undefined" || !chrome.runtime || !chrome.runtime.id) throw new Error("no-extension-context");
           const server = q.servers.find((s) => s.recommended) || q.servers[0];
           const file = await resolveFile(server.href);
           const reply = await chrome.runtime.sendMessage({
@@ -197,7 +279,9 @@
           if (!reply || !reply.ok) throw new Error("handoff");
           watch(reply.id, row, state, button);
         } catch (err) {
-          if (err && err.message === "no-file-link") {
+          if (err && /no-extension-context|Extension context/.test(err.message || "")) {
+            setState(state, "الصفحة دي اتفتحت قبل ما الإضافة تتركب. اعمل ريفريش وجرّب تاني.", "Reload the page: the extension was not there when it opened.");
+          } else if (err && err.message === "no-file-link") {
             setState(state, "اللينك ده مش بيوصّل لملف - جرّب سيرفر تاني من صفحة التحميل.", "That server did not lead to a file.");
           } else {
             setState(state, "مش عارفين نجيب اللينك من الصفحة. افتح صفحة التحميل وجرّب من هناك.", "Could not resolve the link from this page.");
@@ -208,6 +292,15 @@
       body.appendChild(row);
     }
     placePanel();
+  }
+
+  async function render() {
+    panel.querySelector(".ds-film").textContent = filmName();
+    if (episodes.length === 0) episodes = episodeLinks();
+    const here = episodeOf(location.href);
+    // On an episode page the person wants that episode's qualities; on a series page they want the list first.
+    if (episodes.length > 1 && !here) return renderEpisodes();
+    return renderQualities(here ? here.href : "");
   }
 
   function setState(el, ar, en) {
