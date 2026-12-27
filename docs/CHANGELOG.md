@@ -15,6 +15,15 @@ release. The entries below were written against `47a0a13` and this branch has mo
 
 ### Fixed
 
+- **The retry press is given the width its own sentence needs, and the row is given room to hold it (main, 2026-12-27,
+  item 3).** The box dump of 52064470425 settled it: the press wanted 119, held a word element 118 wide with 12 of padding
+  each side, so the text area was 94 and the string measures 95 - one pixel short, and a trimmer one pixel short does not
+  lose a pixel, it loses the last word and draws no ellipsis where it went. The width is measured now, in the font the
+  word is drawn in, with six pixels of room. The second half was the row: with a word press the row's floor is 811 inside
+  the 760 the list has at the narrowest window the app ships for, so the press sat at x=-19 and the window cut what was
+  left of the sentence. A failed row's numbers column takes only the width its own numbers need, because most of its
+  slots are empty and the running rows' fixed 300 is there to stop their digits shimmering.
+
 - **The icon styles no longer decide the font of a word (main, 2026-12-27).** The retry press was one instance of a
   class: `RowIconButton` and `NavButton` both set `Segoe UI Variable Text, Segoe UI`, a Latin family chosen for glyphs, and
   any Arabic string inside them inherited it. Swept: four uses of `RowIconButton`, of which one holds text (the retry

@@ -6944,6 +6944,7 @@ public sealed partial class ShellView : UserControl
     /// does.
     /// </summary>
     private readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, object> _menuWired = new();
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, object> _retryFit = new();
 
     /// <summary>
     /// The row's name has to follow the row. The container was named once, when it was bound, and a row that started
@@ -6979,6 +6980,37 @@ public sealed partial class ShellView : UserControl
     private readonly Dictionary<DependencyObject, (DownloadRowVm Vm, System.ComponentModel.PropertyChangedEventHandler Handler)> _rowNames = new();
 
     /// <summary>True the first time a container is seen, false after that. Add returns void, so the test lives here.</summary>
+    private static void FitRetryPress(DependencyObject container, DownloadRowVm vm)
+    {
+        if (!vm.IsRetryAction) return;
+        var press = WalkTree(container).OfType<Button>()
+            .FirstOrDefault(b => AutomationProperties.GetName(b) == vm.PrimaryActionName);
+        var word = press is null
+            ? null
+            : WalkTree(press).OfType<TextBlock>().FirstOrDefault(t => t.Text.Any(char.IsLetterOrDigit));
+        if (press is null || word is null) return;
+        var probe = new TextBlock
+        {
+            Text = vm.PrimaryActionName,
+            FontSize = word.FontSize,
+            FontFamily = word.FontFamily,
+            FlowDirection = word.FlowDirection,
+            TextWrapping = TextWrapping.NoWrap,
+        };
+        probe.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+        var need = Math.Ceiling(probe.DesiredSize.Width) + word.Padding.Left + word.Padding.Right + 6;
+        if (press.MinWidth < need) press.MinWidth = need;
+        // And the row has to have somewhere to put it. The row's floor with a 32-wide glyph press is 724 inside the 760
+        // the list has at the narrowest window the app ships for; the word press takes 87 more, so the row measured 811
+        // and the overflow went off the left edge - the press sat at x=-19 and the window cut the last word of a
+        // sentence that had already been trimmed. The numbers column is 300 fixed for every row because the running
+        // numbers must not shimmer as their digits change; on a failed row most of those slots are empty, so this row's
+        // numbers column takes only what its own numbers need and the press keeps the trailing edge.
+        var rowGrid = WalkTree(container).OfType<Grid>().FirstOrDefault(g => g.Name == "RowGrid");
+        if (rowGrid is not null && rowGrid.ColumnDefinitions.Count > 4)
+            rowGrid.ColumnDefinitions[2].Width = GridLength.Auto;
+    }
+
     private bool WireMenuOnce(object container)
     {
         if (_menuWired.TryGetValue(container, out _)) return false;
@@ -7003,6 +7035,21 @@ public sealed partial class ShellView : UserControl
         if (args.Item is not DownloadRowVm vm) return;
         if (args.ItemContainer is null) return;
         var container = args.ItemContainer;
+        // The retry press holds a sentence, so its width has to come from the sentence. Four heads drew two words of
+        // «حاول مرة أخرى» and every line read honest: the press wanted 119, held an element 118 wide, and the string
+        // measured 95 - so the text area was 94 and the string was one pixel wider than the box it was given. A
+        // one-pixel shortfall is not a one-pixel loss: the trimmer takes the last word and draws no ellipsis. The width
+        // is measured here, in the font the word is drawn in, with a little room to spare, so it cannot happen again
+        // when the copy or the font size changes.
+        FitRetryPress(container, vm);
+        if (_retryFit.TryGetValue(container, out _) is false)
+        {
+            _retryFit.Add(container, container);
+            container.Loaded += (_, _) =>
+            {
+                if (container.DataContext is DownloadRowVm current) FitRetryPress(container, current);
+            };
+        }
         // Wired once per container and reading the row it is holding now. Adding a handler on every bind left one behind
         // per bind on every recycled container, so a right-click after scrolling opened several menus and the one on top
         // could belong to a row the person had scrolled past - delete or restart then acted on a row he was not looking
