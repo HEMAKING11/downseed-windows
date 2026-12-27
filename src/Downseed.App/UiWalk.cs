@@ -331,56 +331,72 @@ public sealed partial class ShellView
             //    second wait between a resume and the next stop walked row#1 into Done on run 52146007727
             //    ("cycle2: stopped=no ... state=Done bytes-before=268435456"), so the second and third stops could not
             //    be made at all.
-            const long CycleGrowthBytes = 20000000;
+            // The cycling row is the biggest one started: a cycle costs two presses and a hold, and at this site's
+            // speed that is a hundred megabytes of the file, so a 295 MB episode answers two cycles and a film answers
+            // more. Run 52150338835 cycled the first row and found it at Done inside cycle1.
+            var cycling = started.OrderByDescending(r => r.Row.ExpectedSize).First();
+            var cyclingLabel = "row#" + (started.IndexOf(cycling) + 1);
+            Note("cycling row=\"" + cycling.Row.Title + "\" expected=" + cycling.Row.ExpectedSize
+                + " label=" + cyclingLabel);
             async Task<bool> CycleAsync(DownloadRowVm vm, int cycle)
             {
-                var label = "row#1 cycle" + cycle;
+                var label = cyclingLabel + " cycle" + cycle;
                 if (!await ResumeAsync(vm, label)) return false;
                 var from = vm.Row.BytesDone;
-                await WaitFor(() => vm.Row.BytesDone >= from + CycleGrowthBytes, 30);
-                return await PauseAsync(vm, label, 4);
+                // Any growth at all, not a number: the pause press itself takes two seconds, and two seconds is
+                // forty megabytes on this site - waiting for twenty more after that is waiting for the file to end.
+                await WaitFor(() => vm.Row.BytesDone > from, 30);
+                return await PauseAsync(vm, label, 3);
             }
-            await CycleAsync(first, 1);
-            await CycleAsync(first, 2);
-            await CycleAsync(first, 3);
+            await CycleAsync(cycling, 1);
+            await CycleAsync(cycling, 2);
+            await CycleAsync(cycling, 3);
 
-            // 6. The other rows restarted, each from the byte it stopped at, and then the first row started again to
-            //    run to the end: rows stopped in succession and restarted, which is the state the matrix asks for.
-            for (var i = 1; i < started.Count; i++) await ResumeAsync(started[i], "row#" + (i + 1));
-            await ResumeAsync(first, "row#1 final");
+            // 6. Every row that is still stopped restarted, each from the byte it stopped at - including the cycling row,
+            //    which ends its cycles stopped - so the frame after this one is a list of rows that were all stopped and
+            //    are all moving again. That is the state the matrix asks for.
+            for (var i = 0; i < started.Count; i++)
+            {
+                if (started[i].Row.State is DownloadState.Running or DownloadState.Done) continue;
+                await ResumeAsync(started[i], "row#" + (i + 1));
+            }
             await Frame("uw-03-restarted-" + started.Count + ".png");
 
             // 7. The bytes moving on the screen, read off the row, with a frame of the window and a frame of the row.
-            long firstBytes = first.Row.BytesDone;
+            //    The row watched is one that is still moving: run 52150338835 watched a row that had already finished,
+            //    so its progress frames never ran and both row frames said "no row container".
+            var watcher = started.FirstOrDefault(r => r.Row.State == DownloadState.Running) ?? first;
+            Note("watching row=\"" + watcher.Row.Title + "\" state=" + watcher.Row.State + " bytes=" + watcher.Row.BytesDone);
+            long firstBytes = watcher.Row.BytesDone;
             var progressFrames = 0;
-            while (first.Row.State == DownloadState.Running && progressFrames < 8 && clock.Elapsed.TotalSeconds < 600)
+            while (watcher.Row.State == DownloadState.Running && progressFrames < 8 && clock.Elapsed.TotalSeconds < 600)
             {
                 await Task.Delay(1500);
                 progressFrames++;
-                Note("progress " + progressFrames + " bytes=" + first.Row.BytesDone + " speed=" + first.Row.BytesPerSecond
-                    + " state=" + first.Row.State);
+                Note("progress " + progressFrames + " bytes=" + watcher.Row.BytesDone + " speed=" + watcher.Row.BytesPerSecond
+                    + " state=" + watcher.Row.State);
                 await Frame("uw-04-progress-" + progressFrames.ToString("00") + ".png");
                 await RowFrame("uw-04-progress-" + progressFrames.ToString("00") + "-row.png", first);
             }
-            Note("bytes moved after the restarts=" + (first.Row.BytesDone - firstBytes));
+            Note("bytes moved after the restarts=" + (watcher.Row.BytesDone - firstBytes));
             await Frame("uw-05-running.png");
-            await RowFrame("uw-05-running-row.png", first);
+            await RowFrame("uw-05-running-row.png", watcher);
 
             // 8. To the end, with frames on the way, then the file itself.
             var waited = 0;
-            while (first.Row.State is DownloadState.Running or DownloadState.Queued or DownloadState.Paused or DownloadState.Verifying
+            while (watcher.Row.State is DownloadState.Running or DownloadState.Queued or DownloadState.Paused or DownloadState.Verifying
                    && waited < 480 && clock.Elapsed.TotalSeconds < walkCapSeconds)
             {
                 await Task.Delay(2000);
                 waited += 2;
-                if (waited % 20 == 0) Note("waiting " + waited + " s state=" + first.Row.State + " bytes=" + first.Row.BytesDone);
+                if (waited % 20 == 0) Note("waiting " + waited + " s state=" + watcher.Row.State + " bytes=" + watcher.Row.BytesDone);
             }
-            Note("final state=" + first.Row.State + " bytes=" + first.Row.BytesDone
-                + " reasonCode=" + (first.Row.ReasonCode.Length > 0 ? first.Row.ReasonCode : "none"));
+            Note("final state=" + watcher.Row.State + " bytes=" + watcher.Row.BytesDone
+                + " reasonCode=" + (watcher.Row.ReasonCode.Length > 0 ? watcher.Row.ReasonCode : "none"));
             await Frame("uw-07-done.png");
-            await RowFrame("uw-07-done-row.png", first);
+            await RowFrame("uw-07-done-row.png", watcher);
 
-            var file = first.Row.FinalPath;
+            var file = watcher.Row.FinalPath;
             if (file is { Length: > 0 } && File.Exists(file))
             {
                 var length = new FileInfo(file).Length;
@@ -417,8 +433,11 @@ public sealed partial class ShellView
             note(label + " press " + action + ": the button was not found in the row");
             return false;
         }
+        // The pointer attempt is short on purpose. It has not once worked on this runner (every note says
+        // "pointer=sent ... worked=no"), and four seconds of waiting for it is four seconds of downloading that the
+        // next press is too late for: run 52150338835 spent them and found row#1 at Done instead of at its stop.
         var pointer = ClickElement(button, out var at);
-        for (var i = 0; i < 8; i++) { await Task.Delay(500); if (changed()) break; }
+        for (var i = 0; i < 3; i++) { await Task.Delay(500); if (changed()) break; }
         var byPointer = changed();
         note(label + " press " + action + ": pointer=" + (pointer ? "sent at " + at : "not sent") + " worked=" + (byPointer ? "yes" : "no"));
         if (byPointer) return true;
