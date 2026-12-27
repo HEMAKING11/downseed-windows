@@ -177,7 +177,7 @@ async function main() {
   let dl = null;
   for (let i = 0; i < 120; i++) {
     await sleep(500);
-    const list = await cdp.ev(sw, "chrome.downloads.search({}).then(l => l.map(d => ({state:d.state,bytes:d.bytesReceived,total:d.totalBytes,url:d.url,file:d.filename,mime:d.mime})))");
+    const list = await cdp.ev(sw, "chrome.downloads.search({}).then(l => l.map(d => ({state:d.state,bytes:d.bytesReceived,total:d.totalBytes,url:d.url,file:d.filename,mime:d.mime,byExtensionId:d.byExtensionId||'',byExtensionName:d.byExtensionName||''})))");
     dl = (list || [])[0];
     if (dl && (dl.state !== "in_progress" || dl.bytes > 8 * 1024 * 1024)) break;
   }
@@ -186,6 +186,8 @@ async function main() {
     check("it is the file, not a page", !/html|text\//.test(dl.mime || ""), dl.mime);
     check("the marker never reached the host", !dl.url.includes("__downseed"), dl.url.slice(0, 100));
     check("it is in the Downseed folder", dl.file.includes("/Downloads/Downseed/"), path.basename(dl.file));
+    check("the browser's own download manager owns it", !dl.byExtensionId && !dl.byExtensionName, dl.byExtensionId ? "byExtensionId=" + dl.byExtensionId : "no extension on the download item");
+    check("it is a plain http download, not a blob or a data url", /^https?:/i.test(dl.url), dl.url.slice(0, 70));
   }
   const stateLine = await cdp.ev(page, "[...document.querySelectorAll('.ds-row')].map(r => (r.querySelector('.ds-state').textContent||'').trim()).filter(Boolean).join(' | ')").catch(() => "");
   check("the panel says what is happening", /بيتحمّل|اتحفظ/.test(stateLine), stateLine);
