@@ -18,7 +18,9 @@ release. The entries below were written against `47a0a13` and this branch has mo
   `&` when the address already has a query and nothing else in the address touched. The Referer is the quality page's,
   exactly as the engine uses it, because the host refuses a bare navigation (measured: no Referer 403, wrong Referer 403,
   the site's own origin 200). The parameter was proven safe on a real signed address before it was written: same 200, same
-  length, same first bytes.
+  length, same first bytes. The payload's keys are the contract's one-letter `v`, `r` and `n`, and a Core test decodes what
+  the app produces and asserts them - so a rename on either side fails in CI, which is where it should fail, rather than
+  on the person's machine where a refused hand-over looks like the host refusing the address.
 
 - **The servers the page names sit under the quality, and one of them is the external download (Hema, 2026-12-27).** The
   site layer has read every mirror for every quality since the port and kept them in `ScanResult.Mirrors`; nothing outside

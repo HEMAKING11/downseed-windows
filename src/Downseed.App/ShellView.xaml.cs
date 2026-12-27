@@ -2778,16 +2778,7 @@ public sealed partial class ShellView : UserControl
     /// without padding of `{"v":1,"referer":…,"name":…}` in UTF-8, so the browser's half can tell our hand-over from any
     /// other navigation and can send the Referer the host demands.
     /// </summary>
-    private static string WithMarker(string url, string referer, string name)
-    {
-        var payload = System.Text.Json.JsonSerializer.Serialize(new { v = 1, referer, name });
-        var encoded = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(payload))
-            .TrimEnd('=')
-            .Replace('+', '-')
-            .Replace('/', '_');
-        var separator = url.Contains('?') ? "&" : "?";
-        return url + separator + "__downseed=" + encoded;
-    }
+    private static string WithMarker(string url, string referer, string name) => LinkMarker.Append(url, referer, name);
 
     /// <summary>
     /// Hands an address to the shell's own browser (Hema, 2026-12-27: «تحميل خارجي» has to open the link in the form the
