@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <title>Downseed Link Opener - إزاي بتشتغل</title>
+  <link rel="stylesheet" href="page.css">
+</head>
+<body>
+  <main class="card help">
+    <header class="head">
+      <img src="icons/icon48.png" alt="" class="mark">
+      <div>
+        <h1>Downseed Link Opener</h1>
+        <p class="sub">الإضافة اللي بتخلّي «تحميل خارجي» ينفع من المتصفح</p>
+      </div>
+    </header>
+
+    <h2>ليه محتاجينها</h2>
+    <p>
+      سيرفر الموقع بيرفض اللينك المباشر لو مش جاي معاه الـ referer بتاع صفحة الموقع. التطبيق بيعرف يبعته،
+      لكن المتصفح لوحده مش بيعرف. الإضافة بتاخد اللينك من التطبيق، بتضيف الـ referer الصح، وبتنزّل الملف.
+    </p>
+
+    <h2>إزاي بتشتغل</h2>
+    <ol>
+      <li>التطبيق بيفتح اللينك في المتصفح ومعاه علامة صغيرة (<code>__downseed</code>) فيها الـ referer.</li>
+      <li>الإضافة بتشيل العلامة قبل أي طلب، فالسيرفر بيشوف اللينك الأصلي زي ما هو.</li>
+      <li>بنسأل السيرفر عن أول كيلوبايت بس، بالـ referer. لو رد بصفحة HTML مش ملف، بنقف ومفيش أي حاجة بتتحفظ.</li>
+      <li>لو الرد ملف، التحميل بيبدأ في مدير التحميل بتاع المتصفح، وبيتحفظ في فولدر <code>Downseed</code>.</li>
+    </ol>
+
+    <h2>التركيب (Chrome)</h2>
+    <ol>
+      <li>افتح <code>chrome://extensions</code>.</li>
+      <li>شغّل «وضع المطور» (Developer mode) من فوق على اليمين.</li>
+      <li>اضغط «تحميل غير مضغوط» (Load unpacked).</li>
+      <li>اختار فولدر <code>extension</code> اللي جوه فولدر تثبيت Downseed.</li>
+    </ol>
+
+    <h2>التركيب (Edge)</h2>
+    <ol>
+      <li>افتح <code>edge://extensions</code>.</li>
+      <li>شغّل «وضع المطور».</li>
+      <li>اضغط «تحميل غير مضغوط» واختار نفس الفولدر.</li>
+    </ol>
+
+    <p class="note">
+      الإضافة مالهاش أي دومين ثابت: بتشتغل مع أي عنوان الموقع بيستخدمه دلوقتي، ومش محتاجة تحديث لما الموقع يتغيّر.
+    </p>
+  </main>
+</body>
+</html>
