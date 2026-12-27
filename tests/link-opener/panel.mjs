@@ -102,6 +102,33 @@ const wire = fs.readFileSync(path.join(OUT, "wire.log"), "utf8").trim().split("\
 check("the host was asked with the site's referer", wire.some((w) => w.path.includes("/media/") && w.referer === `http://127.0.0.1:${PORT}/`), wire.filter((w) => w.path.includes("/media/")).map((w) => w.referer).join(" | "));
 check("the marker never reached the host", !wire.some((w) => (w.path || "").includes("__downseed")), "clean");
 
+// --- a film with one quality, and a page whose markup changed ------------------------------------------
+const oneTab = await cdp.send("Target.createTarget", { url: `http://127.0.0.1:${PORT}/site/download-one/` });
+const oneSession = await cdp.attach(oneTab.targetId);
+await cdp.send("Page.enable", {}, oneSession).catch(() => {});
+await sleep(1500);
+const oneEv = (expr) => cdp.ev(oneSession, expr);
+await oneEv("document.querySelector('.ds-mark').click(); 'ok'");
+await sleep(1500);
+const oneRows = await oneEv("document.querySelectorAll('.ds-row').length");
+const oneText = await oneEv("[...document.querySelectorAll('.ds-q')].map(e => e.innerText.replace(/\\n/g,' / '))");
+check("a film with one quality shows exactly one row", oneRows === 1, JSON.stringify(oneText));
+const oneShot = await cdp.send("Page.captureScreenshot", { format: "png" }, oneSession).catch(() => ({}));
+if (oneShot.data) fs.writeFileSync(path.join(OUT, "04-one-quality.png"), Buffer.from(oneShot.data, "base64"));
+
+const brokenTab = await cdp.send("Target.createTarget", { url: `http://127.0.0.1:${PORT}/site/download-broken/` });
+const brokenSession = await cdp.attach(brokenTab.targetId);
+await cdp.send("Page.enable", {}, brokenSession).catch(() => {});
+await sleep(1500);
+const brokenEv = (expr) => cdp.ev(brokenSession, expr);
+await brokenEv("document.querySelector('.ds-mark').click(); 'ok'");
+await sleep(1800);
+const brokenRows = await brokenEv("document.querySelectorAll('.ds-row').length");
+const brokenNote = await brokenEv("(document.querySelector('.ds-note')||{}).innerText || ''");
+check("a page whose markup changed says so instead of showing an empty list", brokenRows === 0 && /مش لاقيين/.test(brokenNote), brokenNote.replace(/\n/g, " | "));
+const brokenShot = await cdp.send("Page.captureScreenshot", { format: "png" }, brokenSession).catch(() => ({}));
+if (brokenShot.data) fs.writeFileSync(path.join(OUT, "05-markup-changed.png"), Buffer.from(brokenShot.data, "base64"));
+
 fs.writeFileSync(path.join(OUT, "results.json"), JSON.stringify(results, null, 2));
 console.log("\n" + (results.every((r) => r.ok) ? "ALL PASS" : "FAILURES") + "  (" + OUT + ")");
 chrome.kill("SIGTERM"); server.kill("SIGTERM");
