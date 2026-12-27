@@ -288,6 +288,12 @@ function finish(id, phase, message, reason, status) {
   const st = handoffs.get(id);
   if (!st) return;
   state(id, { phase, message, reason: reason || "", status: status || 0 });
+  // A handoff that ends without a download must stop owning its address, or a later ordinary download of the same
+  // address would be renamed into the app's folder by a handoff that never happened.
+  if (!st.downloadId) {
+    pendingByUrl.delete(st.url);
+    if (st.finalUrl) pendingByUrl.delete(st.finalUrl);
+  }
   if (st.ruleId) dropRule(st.ruleId);
   if (phase === "refused" || phase === "failed") {
     chrome.action.setBadgeText({ text: "!" }).catch(() => {});
