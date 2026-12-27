@@ -136,6 +136,29 @@ public sealed partial class ShellView
                 // Put it back: the walk must not leave a mark on the person's own list that he did not make.
                 if (_favorites.Has(_filmUrl) != beforeMark) { Invoke(star); await Task.Delay(400); }
             }
+            // The servers under the chosen quality (Hema, 2026-12-27): the external press hands the file's own address to
+            // the shell, and a server press hands that server's page. Pressed here, on the page a person is on and through
+            // the page's own presses, because a proof of the external path that builds its own press proves the shell can
+            // open an address - not that this page hands one over. The shell's own line («external: handed over …») is the
+            // record; the job takes the same address back off the browser's command line and compares the hashes.
+            var filmView = FilmPage.Children.OfType<FilmPageView>().FirstOrDefault();
+            var serverPresses = filmView?.ServerPresses ?? (IReadOnlyList<Button>)Array.Empty<Button>();
+            Note("external: server presses=" + serverPresses.Count + " names="
+                + string.Join(" | ", serverPresses.Select(p => AutomationProperties.GetName(p))));
+            if (serverPresses.Count > 0)
+            {
+                Invoke(serverPresses[0]);
+                await Task.Delay(1500);
+                await Frame("sw-27-external-file.png");
+                Note("external: pressed the default, kind should be file");
+            }
+            if (serverPresses.Count > 1)
+            {
+                Invoke(serverPresses[1]);
+                await Task.Delay(1500);
+                await Frame("sw-28-external-server.png");
+                Note("external: pressed server #2");
+            }
             await Frame(pageFrame);
             var press = WalkTree(FilmPage).OfType<Button>().FirstOrDefault(b => AutomationProperties.GetName(b) == downloadName);
             if (press is null) { Note("film: no \"" + downloadName + "\" press on the page, nothing to start"); return 0; }

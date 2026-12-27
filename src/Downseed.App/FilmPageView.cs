@@ -326,6 +326,13 @@ public sealed class FilmPageView : UserControl
         _servers.Visibility = Visibility.Visible;
     }
 
+    /// <summary>
+    /// The server presses the page is drawing, in the page's order, the default first. The walk reads them so a proof of
+    /// the external path presses the page's own press instead of building one of its own: a proof that makes its own press
+    /// proves the shell can open an address, not that the page hands one over.
+    /// </summary>
+    public IReadOnlyList<Button> ServerPresses => _servers.Children.OfType<Button>().ToList();
+
     /// <summary>The site answered and there is nothing to start: the sentence is the site's answer, said on the page.</summary>
     public void ShowFailure(string sentence)
     {
