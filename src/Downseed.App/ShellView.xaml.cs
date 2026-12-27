@@ -2877,6 +2877,9 @@ public sealed partial class ShellView : UserControl
         };
         AutomationProperties.SetName(pagePress, _text["extension.openPage"]);
         pagePress.Click += (_, _) => OpenBrowserExtensionsPage();
+        // Kept so the harness can press them the way a person would; the panel is the only thing that owns them.
+        _guidanceFolderButton = folderPress;
+        _guidancePageButton = pagePress;
         var presses = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
         // The order they gave: the folder first, then the extensions page. In an Arabic window the first child is the
         // rightmost, which is where the first thing on a line belongs.
@@ -2923,6 +2926,10 @@ public sealed partial class ShellView : UserControl
 
     /// <summary>The panel while it is up, so the harness can photograph it and close it the way a person would.</summary>
     private ContentDialog? _guidanceDialog;
+
+    /// <summary>The panel's two presses, for the same reason: a press nobody can make is not a press that works.</summary>
+    private Button? _guidanceFolderButton;
+    private Button? _guidancePageButton;
 
     /// <summary>The installed extension folder: beside the exe, which is where the installer puts the publish folder.</summary>
     private static string ExtensionFolder => Path.Combine(AppContext.BaseDirectory, "extension");

@@ -112,6 +112,17 @@ public sealed partial class ShellView
                 await Task.Delay(1200);
                 await Frame("uw-00-extension-guidance.png");
                 var up = _guidanceDialog is not null;
+                // Both presses made, on the panel that is on the screen, and each one's own log line is the record:
+                // the frame can show the two labels, and only these lines can show what the labels do.
+                if (up)
+                {
+                    var folder = Invoke(_guidanceFolderButton);
+                    Note("extension guidance: pressed «افتح فولدر الإضافة» sent=" + (folder ? "yes" : "no"));
+                    await Task.Delay(2500);
+                    var page = Invoke(_guidancePageButton);
+                    Note("extension guidance: pressed «افتح صفحة الإضافات» sent=" + (page ? "yes" : "no"));
+                    await Task.Delay(2500);
+                }
                 _guidanceDialog?.Hide();
                 await Task.Delay(600);
                 Note("extension guidance: framed, dialog up=" + (up ? "yes" : "no")
