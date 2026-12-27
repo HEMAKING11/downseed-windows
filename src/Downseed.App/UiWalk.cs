@@ -84,8 +84,14 @@ public sealed partial class ShellView
 
         try
         {
-            Note("ui-walk started " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " size=" + Root.Width + "x" + Root.Height
-                + " exe=" + Environment.ProcessPath);
+            // The window's real size, not the number the run asked for: a session whose desktop is smaller than the
+            // request gets the desktop's window, and a press aimed below it presses nothing (run 52130972982 aimed at
+            // (488,790) on a 1008x681 window). The old line printed Root.Width, which is NaN on a stretched root and
+            // said nothing about either.
+            Note("ui-walk started " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " window="
+                + Math.Round(Root.ActualWidth) + "x" + Math.Round(Root.ActualHeight) + " asked="
+                + (App.SizeOverride.Length > 0 ? App.SizeOverride : "none") + " scale="
+                + (Root.XamlRoot?.RasterizationScale ?? 1.0) + " exe=" + Environment.ProcessPath);
 
             // 1. The home feed, loaded by the app itself from the site, with nothing standing in for it.
             ShowBrowse("home");
@@ -104,27 +110,88 @@ public sealed partial class ShellView
                     + " first=\"" + (row.Rows.FirstOrDefault()?.Title ?? "") + "\"");
             await Frame("uw-01-home.png");
 
-            // 2. A real card, pressed. The first three cards of the feed are tried in turn: the site changes what it
-            //    offers, and a card that turns out to be a series page asks for one more press rather than a file.
+            // 2. A real card, pressed. The first three cards of the feed are tried in turn, and each press is driven to
+            //    a row through whichever answer the app gave it. There are three today: a film's own page with its
+            //    qualities and one «حمّل» press on it (main, 2026-12-22), a series picker with the episodes ticked and
+            //    one press that starts the batch, and a title whose link resolves at once and makes the row itself.
+            //    Waiting for a row straight after the press was written when the press made one itself: on 2026-12-27
+            //    (run 52130972982) the press opened the series picker, the picker sat on the screen for 30 s, and the
+            //    walk wrote "made no moving row" three times over a dialog that was in its own frame.
             DownloadRowVm? row0 = null;
             for (var cardIndex = 0; cardIndex < 3 && row0 is null; cardIndex++)
             {
                 var button = view.CardButtonAt(cardIndex);
                 if (button is null) { Note("card#" + (cardIndex + 1) + " not built"); continue; }
                 var label = Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(button);
-                var before = _rows.Count;
+                var before = _rows.Select(r => r.Row.Id).ToHashSet(StringComparer.Ordinal);
+                bool NewRow() => _rows.Any(r => !before.Contains(r.Row.Id));
+                bool Answered() => _currentPage == "film" || _openPicker is not null || _qualityDialog is not null || NewRow();
                 var pointer = ClickElement(button, out var at);
-                var byPointer = await WaitFor(() => _rows.Count > before, 20);
-                Note("press card#" + (cardIndex + 1) + " name=\"" + label + "\" pointer=" + (pointer ? "sent at " + at : "not sent")
-                    + " row-appeared=" + (byPointer ? "yes" : "no"));
-                if (!byPointer)
+                // The pointer is aimed in screen pixels and this session's window is the display's, so a card low in a
+                // row reports a point below the window and presses nothing. The invoke is what a keyboard press does,
+                // and the walk's job is to press the card, not to grade the pointer.
+                var answered = await WaitFor(Answered, 12);
+                Note("press card#" + (cardIndex + 1) + " name=\"" + label + "\" pointer="
+                    + (pointer ? "sent at " + at : "not sent") + " answered=" + (answered ? "yes" : "no")
+                    + " page=\"" + _currentPage + "\"");
+                if (!answered)
                 {
                     var invoked = Invoke(button);
                     Note("press card#" + (cardIndex + 1) + " invoke=" + (invoked ? "sent" : "not sent"));
+                    answered = await WaitFor(Answered, 45);
                 }
-                var moving = await WaitFor(() => _rows.LastOrDefault()?.Row.BytesDone > 0, 30);
-                if (moving) row0 = _rows.Last();
-                else Note("card#" + (cardIndex + 1) + " made no moving row in 30 s; rows=" + _rows.Count);
+                Note("card#" + (cardIndex + 1) + " answer page=\"" + _currentPage + "\" series-picker="
+                    + (_openPicker is null ? "no" : "yes") + " quality-dialog=" + (_qualityDialog is null ? "no" : "yes")
+                    + " rows=" + _rows.Count);
+
+                if (_currentPage == "film")
+                {
+                    // The page is up before the site has answered: a press named «حمّل» exists from the moment the page
+                    // is built, so the tiles are what is waited for - the qualities themselves.
+                    var downloadName = _text["quality.download"];
+                    var backName = _text["quality.cancel"];
+                    var tiles = await WaitFor(() => _filmScan is not null
+                        && WalkTree(FilmPage).OfType<Button>().Count(b =>
+                        {
+                            var n = Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(b);
+                            return !string.IsNullOrEmpty(n) && n != downloadName && n != backName;
+                        }) > 0, 150);
+                    var carries = string.Join(" | ", WalkTree(FilmPage).OfType<Button>()
+                        .Select(b => Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(b))
+                        .Where(n => !string.IsNullOrEmpty(n)));
+                    Note("film: qualities answered=" + (tiles ? "yes" : "no") + " carries: " + carries);
+                    var press = WalkTree(FilmPage).OfType<Button>().FirstOrDefault(b =>
+                        Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(b) == downloadName);
+                    Note("film: download press=" + (press is null ? "missing" : "present"));
+                    if (press is not null) Invoke(press);
+                }
+                else if (_openPicker is not null)
+                {
+                    // A series page offers its episodes ticked, and one press starts the batch. The press is made inside
+                    // the popup, by its words, because that is where a person's press lands.
+                    Note("series: picker up; pressing \"" + _text["series.downloadNeutral"] + "\"");
+                    var hit = PressInPopup(_text["series.downloadNeutral"]);
+                    Note("series: pressed=\"" + hit + "\" closed=" + (_openPicker is null ? "yes" : "no"));
+                }
+                else if (_qualityDialog is not null)
+                {
+                    var hit = PressInPopup(_text["quality.download"]);
+                    Note("quality: pressed=\"" + hit + "\" closed=" + (_qualityDialog is null ? "yes" : "no"));
+                }
+
+                var appeared = await WaitFor(NewRow, 90);
+                Note("card#" + (cardIndex + 1) + " new-row=" + (appeared ? "yes" : "no") + " rows=" + _rows.Count);
+                if (appeared)
+                {
+                    var moving = await WaitFor(() => _rows.Any(r => !before.Contains(r.Row.Id) && r.Row.BytesDone > 0), 120);
+                    // A batch starts more rows than the engine runs at once, so the row this walk pauses is one that is
+                    // actually moving, not one that is only queued behind the others.
+                    row0 = _rows.LastOrDefault(r => !before.Contains(r.Row.Id) && r.Row.State == DownloadState.Running
+                                                     && r.Row.BytesDone > 0)
+                           ?? _rows.LastOrDefault(r => !before.Contains(r.Row.Id) && r.Row.BytesDone > 0);
+                    Note("card#" + (cardIndex + 1) + " moving=" + (moving ? "yes" : "no") + " new rows="
+                        + _rows.Count(r => !before.Contains(r.Row.Id)));
+                }
                 if (row0 is null) await Frame("uw-02-row-resolving.png");
             }
             if (row0 is null)
@@ -134,6 +201,12 @@ public sealed partial class ShellView
                 Application.Current.Exit();
                 return;
             }
+            // The row's own buttons live on the downloads page, and the film page or the picker left another page in
+            // front of it: the pause and the resume below are the row's own presses, so the walk goes back to the list
+            // instead of falling back to calling the row's action directly.
+            ShowPage("downloads");
+            await Task.Delay(1500);
+            Note("downloads page: page=\"" + _currentPage + "\" rows=" + _rows.Count);
             Note("row title=\"" + row0.Row.Title + "\" state=" + row0.Row.State + " bytes=" + row0.Row.BytesDone
                 + " expected=" + row0.Row.ExpectedSize + " server=" + row0.Row.TotalBytes);
             await Frame("uw-03-row-starting.png");
