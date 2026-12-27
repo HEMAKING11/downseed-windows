@@ -1886,7 +1886,12 @@ jobs:
           if (-not (Test-Path $exe)) { throw "the installed app is not at $exe" }
           $clock = [Diagnostics.Stopwatch]::StartNew()
           $p = Start-Process -FilePath $exe -ArgumentList @('--film-browse', $dir, '--lang', 'ar', '--size', '1008x768') -PassThru
-          if (-not $p.WaitForExit(300000)) { $p.Kill(); Write-Host 'the tour was killed at 300s: the frames it wrote before that are not the whole walk' }
+          # 600 s, not the shots job's 300: that pass runs against the site's saved answers, and this one runs against
+          # the real site from the installed copy. At 300 it was killed on its first run (2026-12-28, 44 frames, the
+          # notes ending at "scanning a link that is not there"), and a killed walk writes a partial set that looks
+          # like a whole one - which is why a kill fails this step instead of being a line nobody reads.
+          $killed = $false
+          if (-not $p.WaitForExit(600000)) { $p.Kill(); $killed = $true }
           $clock.Stop()
           Write-Host ("tour: the window closed after {0} s" -f [math]::Round($clock.Elapsed.TotalSeconds, 1))
           $frames = @(Get-ChildItem $dir -Filter 'f*.png')
@@ -1894,6 +1899,7 @@ jobs:
           foreach ($f in $frames) { Write-Host ("  {0} {1:N0} bytes" -f $f.Name, $f.Length) }
           $notes = Join-Path $dir 'film-notes.txt'
           if (Test-Path $notes) { Get-Content $notes | Write-Host } else { Write-Host 'tour: no notes written' }
+          if ($killed) { throw "the tour was killed at 600 s: the $($frames.Count) frames it wrote are not the whole walk" }
           if ($frames.Count -lt 20) { throw "the tour left $($frames.Count) frames: fewer than the twenty the pass promises" }
 
       - name: The film, from the frames the window wrote
