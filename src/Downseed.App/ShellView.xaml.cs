@@ -9579,7 +9579,7 @@ public sealed partial class ShellView : UserControl
                     // box instead of to an assumption.
                     if (word is not null && press is not null)
                     {
-                        var lines = new System.Collections.Generic.List<string>();
+                        var treeLines = new System.Collections.Generic.List<string>();
                         try
                         {
                             var root = (UIElement)Content;
@@ -9602,7 +9602,7 @@ public sealed partial class ShellView : UserControl
                                       + " pad='" + tb.Padding + "'"
                                     : "");
                                 var clip = fe.Clip is null ? "" : " clip=" + Math.Round(fe.Clip.Bounds.Width) + "x" + Math.Round(fe.Clip.Bounds.Height);
-                                lines.Add(pad + fe.GetType().Name + " at=" + at + " w=" + Math.Round(fe.ActualWidth) + " h=" + Math.Round(fe.ActualHeight) + " vis=" + fe.Visibility + clip + text);
+                                treeLines.Add(pad + fe.GetType().Name + " at=" + at + " w=" + Math.Round(fe.ActualWidth) + " h=" + Math.Round(fe.ActualHeight) + " vis=" + fe.Visibility + clip + text);
                                 var n = VisualTreeHelper.GetChildrenCount(fe);
                                 for (var i = 0; i < n; i++) Dump(VisualTreeHelper.GetChild(fe, i), depth + 1);
                             }
@@ -9613,11 +9613,11 @@ public sealed partial class ShellView : UserControl
                                 if (up is FrameworkElement ufe) chain.Add(ufe.GetType().Name + ":" + Math.Round(ufe.ActualWidth));
                                 up = VisualTreeHelper.GetParent(up);
                             }
-                            lines.Add("press ancestors: " + string.Join(" < ", chain));
+                            treeLines.Add("press ancestors: " + string.Join(" < ", chain));
                             Dump(press, 0);
                         }
-                        catch (Exception ex) { lines.Add("tree failed: " + ex.GetType().Name + " " + ex.Message); }
-                        foreach (var l in lines) { Diag.Log("retry tree: " + l); File.AppendAllText(notesPath, "retry tree: " + l + Environment.NewLine); }
+                        catch (Exception ex) { treeLines.Add("tree failed: " + ex.GetType().Name + " " + ex.Message); }
+                        foreach (var l in treeLines) { Diag.Log("retry tree: " + l); File.AppendAllText(notesPath, "retry tree: " + l + Environment.NewLine); }
                     }
                 }
                 if (lines >= 2) await CaptureAsync(Path.Combine(dir, "01c-failed-row.png"));
