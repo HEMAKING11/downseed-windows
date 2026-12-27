@@ -9570,47 +9570,53 @@ public sealed partial class ShellView : UserControl
                     try { RowsList.ScrollIntoView(vm); RowsList.UpdateLayout(); } catch { }
                     await Task.Delay(600);
                     await CaptureAsync(Path.Combine(dir, "01c2-retry-press.png"));
-                    // A bisect, because four heads drew the same two words while the tree kept reading three. The ink of
-                    // 52045947650 is 57 pixels wide starting at the press's text edge, and «حاول مرة أخرى» in the app's
-                    // font at 16 measures 97: the drawn run is the first two words, ending 37 pixels short of the text
-                    // area's far edge, so nothing is being clipped by the press and nothing is missing from the string
-                    // the element holds. That leaves the element's own composition. Three stills, one after each step:
-                    // as drawn, after a forced re-measure, and with a fresh TextBlock holding the same string beside it.
+                    // A tree, because the bisect drew the same two words in a fresh element too (52051308094: all
+                    // three stills identical, cloneW=118, font=Noto Sans Arabic). So the string, the font and the
+                    // element's own composition are all ruled out, and what is left is the geometry: an element that
+                    // says it is 118 wide while the ink it produces is 57 wide starting at its left edge, with the
+                    // third word missing from the far end. This writes every box in the press with its position in the
+                    // window, its size, its alignment and direction, and its text, so the drawing can be matched to a
+                    // box instead of to an assumption.
                     if (word is not null && press is not null)
                     {
-                        var beforeW = Math.Round(word.ActualWidth);
-                        word.InvalidateMeasure();
-                        word.InvalidateArrange();
-                        word.UpdateLayout();
-                        await Task.Delay(500);
-                        await CaptureAsync(Path.Combine(dir, "01c2b-retry-relayout.png"));
-                        var afterW = Math.Round(word.ActualWidth);
-                        TextBlock? clone = null;
-                        if (word.Parent is Panel host)
+                        var lines = new System.Collections.Generic.List<string>();
+                        try
                         {
-                            clone = new TextBlock
+                            var root = (UIElement)Content;
+                            void Dump(DependencyObject node, int depth)
                             {
-                                Text = vm.PrimaryActionName,
-                                FontSize = word.FontSize,
-                                FontFamily = word.FontFamily,
-                                TextWrapping = TextWrapping.NoWrap,
-                                Padding = word.Padding,
-                                Foreground = word.Foreground,
-                                VerticalAlignment = VerticalAlignment.Center,
-                            };
-                            host.Children.Add(clone);
-                            word.Visibility = Visibility.Collapsed;
-                            host.UpdateLayout();
-                            await Task.Delay(500);
-                            await CaptureAsync(Path.Combine(dir, "01c2c-retry-clone.png"));
+                                if (depth > 6) return;
+                                if (node is not FrameworkElement fe) return;
+                                var pad = new string('.', depth);
+                                var at = "-";
+                                try
+                                {
+                                    var t = fe.TransformToVisual(root).TransformPoint(new Windows.Foundation.Point(0, 0));
+                                    at = Math.Round(t.X) + "," + Math.Round(t.Y);
+                                }
+                                catch { }
+                                var text = fe is TextBlock tb
+                                    ? " text=\"" + tb.Text + "\" align=" + tb.TextAlignment + " dir=" + tb.FlowDirection
+                                      + " wrap=" + tb.TextWrapping + " trim=" + tb.TextTrimming + " maxW=" + tb.MaxWidth
+                                      + " pad='" + tb.Padding + "'"
+                                    : "";
+                                var clip = fe.Clip is null ? "" : " clip=" + Math.Round(fe.Clip.Bounds.Width) + "x" + Math.Round(fe.Clip.Bounds.Height);
+                                lines.Add(pad + fe.GetType().Name + " at=" + at + " w=" + Math.Round(fe.ActualWidth) + " h=" + Math.Round(fe.ActualHeight) + " vis=" + fe.Visibility + clip + text);
+                                var n = VisualTreeHelper.GetChildrenCount(fe);
+                                for (var i = 0; i < n; i++) Dump(VisualTreeHelper.GetChild(fe, i), depth + 1);
+                            }
+                            var chain = new System.Collections.Generic.List<string>();
+                            DependencyObject? up = press;
+                            while (up is not null)
+                            {
+                                if (up is FrameworkElement ufe) chain.Add(ufe.GetType().Name + ":" + Math.Round(ufe.ActualWidth));
+                                up = VisualTreeHelper.GetParent(up);
+                            }
+                            lines.Add("press ancestors: " + string.Join(" < ", chain));
+                            Dump(press, 0);
                         }
-                        var bisect = "retry bisect: beforeW=" + beforeW + " afterRelayoutW=" + afterW
-                                     + " cloneW=" + Math.Round(clone?.ActualWidth ?? 0)
-                                     + " cloneAdded=" + (clone is not null)
-                                     + " font=" + (word.FontFamily?.Source ?? "-")
-                                     + " frames=01c2b,01c2c";
-                        Diag.Log(bisect);
-                        File.AppendAllText(notesPath, bisect + Environment.NewLine);
+                        catch (Exception ex) { lines.Add("tree failed: " + ex.GetType().Name + " " + ex.Message); }
+                        foreach (var l in lines) { Diag.Log("retry tree: " + l); File.AppendAllText(notesPath, "retry tree: " + l + Environment.NewLine); }
                     }
                 }
                 if (lines >= 2) await CaptureAsync(Path.Combine(dir, "01c-failed-row.png"));
