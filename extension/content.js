@@ -89,7 +89,7 @@
   mark.type = "button";
   mark.className = "ds-mark";
   mark.title = "Downseed - الجودات والتحميل المباشر";
-  mark.innerHTML = `<img src="${chrome.runtime.getURL("icons/icon32.png")}" alt=""><span>تحميل مباشر</span>`;
+  mark.innerHTML = `<img src="${chrome.runtime.getURL("icons/icon32.png")}" alt="">`;
 
   const panel = document.createElement("div");
   panel.className = "ds-panel";
@@ -98,10 +98,9 @@
   panel.innerHTML = `
     <header class="ds-head">
       <img src="${chrome.runtime.getURL("icons/icon32.png")}" alt="">
-      <div><b>Downseed</b><small>التحميل المباشر</small></div>
+      <div class="ds-titles"><b class="ds-film"></b><small>التحميل المباشر · Downseed</small></div>
       <button type="button" class="ds-x" aria-label="إغلاق">×</button>
     </header>
-    <div class="ds-film"></div>
     <div class="ds-body"><p class="ds-note">بنجيب الجودات من الصفحة…</p></div>`;
 
   function place() {
@@ -119,23 +118,30 @@
     }
   }
 
-  function show(open) {
-    panel.hidden = !open;
-    mark.classList.toggle("ds-open", open);
-    if (!open) return;
-    // The panel opens under the mark and stays on screen: a fixed corner can land on the page's own rows, which is
-    // exactly what it did over the server list.
+  function placePanel() {
+    if (panel.hidden) return;
     const r = mark.getBoundingClientRect();
-    const width = panel.offsetWidth || 340;
-    const height = panel.offsetHeight || 300;
+    const width = panel.offsetWidth || 380;
+    const height = panel.offsetHeight || 320;
     let left = r.left;
     if (document.dir === "rtl") left = Math.min(r.left, window.innerWidth - width - 14);
     left = Math.max(14, Math.min(left, window.innerWidth - width - 14));
-    let top = r.bottom + 10;
-    if (top + height > window.innerHeight - 14) top = Math.max(14, r.top - height - 10);
+    let top = r.bottom + 12;
+    const above = top + height > window.innerHeight - 14;
+    if (above) top = Math.max(14, r.top - height - 12);
+    panel.classList.toggle("ds-above", above);
     panel.style.left = left + "px";
     panel.style.top = top + "px";
     panel.style.bottom = "auto";
+    // The arrow points at the mark, wherever the panel had to land.
+    const centre = r.left + r.width / 2 - left;
+    panel.style.setProperty("--ds-arrow-x", Math.max(12, Math.min(centre - 4, width - 28)) + "px");
+  }
+
+  function show(open) {
+    panel.hidden = !open;
+    mark.classList.toggle("ds-open", open);
+    if (open) placePanel();
   }
 
   mark.addEventListener("click", async (e) => {
@@ -168,9 +174,11 @@
     for (const q of qualities) {
       const row = document.createElement("div");
       row.className = "ds-row";
+      const first = body.children.length === 0;
       row.innerHTML = `
         <div class="ds-q"><b>${q.title}</b><span>${q.size || "الحجم مش مكتوب"}${q.count ? " · " + q.count : ""}</span></div>
-        <button type="button" class="ds-go">نزّل</button>
+        <button type="button" class="ds-go${first ? " ds-primary" : ""}">نزّل<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 2v7M2.6 5.6 6 9l3.4-3.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <div class="ds-bar"><i></i></div>
         <p class="ds-state"></p>`;
       const button = row.querySelector(".ds-go");
       const state = row.querySelector(".ds-state");
@@ -187,7 +195,7 @@
             name: nameOf(file),
           });
           if (!reply || !reply.ok) throw new Error("handoff");
-          watch(reply.id, state, button);
+          watch(reply.id, row, state, button);
         } catch (err) {
           if (err && err.message === "no-file-link") {
             setState(state, "اللينك ده مش بيوصّل لملف - جرّب سيرفر تاني من صفحة التحميل.", "That server did not lead to a file.");
@@ -199,14 +207,15 @@
       });
       body.appendChild(row);
     }
-    show(true);
+    placePanel();
   }
 
   function setState(el, ar, en) {
     el.innerHTML = `${ar}<small>${en}</small>`;
+    placePanel();
   }
 
-  async function watch(id, state, button) {
+  async function watch(id, row, state, button) {
     for (let i = 0; i < 240; i++) {
       await new Promise((r) => setTimeout(r, 400));
       const st = await chrome.runtime.sendMessage({ type: "downseed-state", id }).catch(() => null);
@@ -215,9 +224,19 @@
         const got = st.received ? (st.received / (1024 * 1024)).toFixed(1) : "0";
         const total = st.bytes ? (st.bytes / (1024 * 1024)).toFixed(0) : "";
         setState(state, "بيتحمّل… " + got + (total ? " من " + total : "") + " ميجا", "Downloading in the browser.");
+        if (st.bytes && st.received) {
+          const pct = Math.min(100, (st.received / st.bytes) * 100);
+          row.querySelector(".ds-bar").style.display = "block";
+          row.querySelector(".ds-bar i").style.width = pct.toFixed(1) + "%";
+          const meta = row.querySelector(".ds-q span");
+          if (meta) meta.dataset.base = meta.dataset.base || meta.textContent;
+          if (meta) meta.textContent = meta.dataset.base + " · " + pct.toFixed(0) + "٪";
+        }
       } else if (st.phase === "saved") {
         setState(state, "اتحفظ في Downloads/Downseed", "Saved to Downloads/Downseed.");
         state.classList.add("ds-ok");
+        const bar = row.querySelector(".ds-bar");
+        if (bar) { bar.style.display = "block"; bar.querySelector("i").style.width = "100%"; }
         return;
       } else if (st.phase === "refused" || st.phase === "failed") {
         if (st.reason === "page") setState(state, "السيرفر رد بصفحة مش ملف، فمفيش حاجة اتحفظت.", "The host answered with a page, so nothing was saved.");
