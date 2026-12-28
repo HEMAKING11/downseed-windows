@@ -44,22 +44,26 @@
       .filter((q) => q.servers.length > 0);
   }
 
-  // An episode page is one of a numbered run: this page's own path ends in a number, and its siblings are the links
-  // that end in a different number under the same prefix. A film page has no such number, so it never gets a list -
-  // measured the hard way: matching on "the path with its digits masked" made a film page claim 85 episodes, because
-  // the page's own year is a digit run and its pagination links end in numbers too.
+  // An episode page is one of a numbered run: the page's own path ends in a bare number segment (/.../12/), and its
+  // siblings are links whose path is the same but for that number. Anything else - a film page, a page ending in a
+  // year, a title that is just words - gets no list. Two false positives taught this. Masking every digit run made a
+  // film page claim 85 episodes. Then reading the raw pathname matched again, because an Arabic title is
+  // percent-encoded and the encoding's own hex digits end in "85".
   function episodeLinks() {
-    const own = location.pathname.match(/(\d+)\/?$/);
+    const decode = (p) => { try { return decodeURIComponent(p); } catch { return p; } };
+    const here = decode(location.pathname);
+    const own = here.match(/\/(\d+)\/?$/);
     if (!own) return [];
-    const prefix = location.pathname.slice(0, own.index);
+    const prefix = here.slice(0, own.index + 1);
     const found = new Map();
     for (const a of document.querySelectorAll("a[href]")) {
       let u;
       try { u = new URL(a.href); } catch { continue; }
       if (u.host !== location.host) continue;
-      if (/\/(download|watch)\/?$/.test(u.pathname)) continue;
-      if (!u.pathname.startsWith(prefix)) continue;
-      const m = u.pathname.slice(prefix.length).match(/^(\d+)\/?$/);
+      const p = decode(u.pathname);
+      if (/\/(download|watch)\/?$/.test(p)) continue;
+      if (!p.startsWith(prefix)) continue;
+      const m = p.slice(prefix.length).match(/^(\d+)\/?$/);
       if (!m) continue;
       if (!found.has(u.pathname)) found.set(u.pathname, { href: u.href, n: Number(m[1]) });
     }
@@ -305,7 +309,7 @@
     const ep = episodeHref ? episodeOf(episodeHref) : episodeOf(location.href);
     panel.querySelector(".ds-back").hidden = !(episodes.length > 1);
     panel.querySelector(".ds-where").textContent = ep
-      ? "الحلقة " + ep.n + " من " + episodes.length + " · التحليل المباشر"
+      ? "الحلقة " + ep.n + " من " + episodes.length + " · التحميل المباشر"
       : "التحميل المباشر · Downseed";
     const body = panel.querySelector(".ds-body");
     body.innerHTML = `<p class="ds-note">بنجيب الجودات من الصفحة…</p>`;
