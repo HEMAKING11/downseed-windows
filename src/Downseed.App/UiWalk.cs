@@ -448,6 +448,56 @@ public sealed partial class ShellView
             {
                 Note("file not found at finalPath=\"" + (file ?? "") + "\"");
             }
+            // 9. The library, and then the same file taken off the disk. The missing-file state is the one the queue
+            //    asked for a real frame of (main, 2026-12-27). The runner has no library of its own, but this walk has
+            //    just downloaded a real file into the real folder, so the state is forced on the real site rather than
+            //    seeded: the page is shown with the file there, the file is deleted outside the app, and the page is
+            //    asked again. Every record here is the one the engine wrote; nothing is a fixture.
+            ShowPage("files");
+            await Task.Delay(900);
+            Root.UpdateLayout();
+            Note("library before rows=" + Completed.Count + " present=" + Completed.Count(r => !r.Missing)
+                + " missing=" + Completed.Count(r => r.Missing)
+                + " header=\"" + FilesTitle.Text + "\" size=\"" + FilesTitleSize.Text + "\""
+                + " when=\"" + (Completed.FirstOrDefault()?.WhenText ?? "-") + "\"");
+            await Frame("uw-08-library.png");
+
+            var onDisk = Completed.FirstOrDefault(r => !r.Missing && r.Path.Length > 0 && File.Exists(r.Path));
+            if (onDisk is null)
+            {
+                Note("library missing: no row with a file on the disk, so the state was not forced");
+            }
+            else
+            {
+                var gonePath = onDisk.Path;
+                try
+                {
+                    File.Delete(gonePath);
+                    Note("library missing: deleted \"" + Path.GetFileName(gonePath) + "\" outside the app, exists="
+                        + File.Exists(gonePath));
+                    // Away and back: the page reads the disk when it opens, which is the route a person takes after
+                    // emptying the folder in Explorer.
+                    ShowPage("downloads");
+                    await Task.Delay(400);
+                    ShowPage("files");
+                    await Task.Delay(900);
+                    Root.UpdateLayout();
+                    var missingRow = Completed.FirstOrDefault(r => r.Missing);
+                    var missingIndex = missingRow is null ? -1 : Completed.IndexOf(missingRow);
+                    var drawn = missingIndex >= 0 && FilesList.ContainerFromIndex(missingIndex) is { } box
+                        ? DrawnText(box) : "";
+                    Note("library after rows=" + Completed.Count + " present=" + Completed.Count(r => !r.Missing)
+                        + " missing=" + Completed.Count(r => r.Missing)
+                        + " header=\"" + FilesTitle.Text + "\" size=\"" + FilesTitleSize.Text + "\""
+                        + " sentence=\"" + (missingRow?.MissingText ?? "-") + "\" drawn=[" + drawn + "]");
+                    await Frame("uw-09-library-missing.png");
+                }
+                catch (Exception ex)
+                {
+                    Note("library missing failed " + ex.GetType().Name + " " + ex.Message);
+                }
+            }
+
             Note("frames=" + frames + " seconds=" + Math.Round(clock.Elapsed.TotalSeconds, 1));
         }
         catch (Exception ex)
