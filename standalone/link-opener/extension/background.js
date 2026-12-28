@@ -417,6 +417,44 @@ chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
 });
 
 // ---------------------------------------------------------------------------------------------------------------
+// A fetch the page cannot make itself.
+//
+// The walk from a server's link to the file's own address leaves the site's origin (the wrapper hands off to the file
+// host's own page), and a content script's fetch is bound by that page's CORS rules. The worker is not: with the
+// extension's host permissions it reads the host's answer, and the referer the host demands is set for exactly the
+// address being walked and dropped the moment the step is done.
+
+chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
+  if (!msg || msg.type !== "downseed-fetch") return false;
+  (async () => {
+    const ruleId = nextRuleId();
+    try {
+      if (msg.referer) await setRefererRule(ruleId, msg.url, msg.referer);
+      const init = { credentials: "include", redirect: "follow", cache: "no-store" };
+      if (msg.method === "POST") {
+        init.method = "POST";
+        init.body = msg.body || "";
+        init.headers = { "Content-Type": "application/x-www-form-urlencoded" };
+      }
+      const res = await fetch(msg.url, init);
+      const body = await res.text();
+      reply({
+        ok: res.ok,
+        status: res.status,
+        url: res.url || msg.url,
+        type: (res.headers.get("content-type") || "").toLowerCase(),
+        text: body,
+      });
+    } catch (err) {
+      reply({ error: String((err && err.message) || err) });
+    } finally {
+      await dropRule(ruleId);
+    }
+  })();
+  return true;
+});
+
+// ---------------------------------------------------------------------------------------------------------------
 // The page asks for the state of its handoff.
 
 function snapshot(st) {

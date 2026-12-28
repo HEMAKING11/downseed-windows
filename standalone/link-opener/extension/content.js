@@ -84,26 +84,73 @@
     return readQualities(doc);
   }
 
-  // The walk from a server's link to the file's own address, all of it on the site's own origin: the wrapper
-  // redirects to an intermediate page, that page's own «تحميل» link is the second hop, and the third hop names the
-  // file on the file host. Same-origin throughout, so the cookies the site set are already there.
+  // The wrapper the site puts in front of a server: /l/<base64url of the server's own address>. Decoding it here means
+  // the first request already goes to the address that answers, instead of a redirect the page cannot follow.
+  function decodeWrapper(href) {
+    try {
+      const u = new URL(href);
+      const m = /^\/l\/(.+)$/.exec(u.pathname);
+      if (!m) return href;
+      let s = m[1].replace(/-/g, "+").replace(/_/g, "/");
+      while (s.length % 4) s += "=";
+      const bin = atob(s);
+      return new TextDecoder("utf-8").decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)));
+    } catch {
+      return href;
+    }
+  }
+
+  function hostOf(url) {
+    try { return new URL(url).host.toLowerCase(); } catch { return ""; }
+  }
+
+  // A fetch the page cannot make: the walk leaves the site's origin, and the worker is not bound by the page's CORS.
+  async function workerFetch(url, opts) {
+    if (typeof chrome === "undefined" || !chrome.runtime || !chrome.runtime.id) throw new Error("no-extension-context");
+    const reply = await chrome.runtime.sendMessage(Object.assign({
+      type: "downseed-fetch",
+      url,
+      referer: location.origin + "/",
+    }, opts || {}));
+    if (!reply) throw new Error("no-reply");
+    if (reply.error) throw new Error(reply.error);
+    return reply;
+  }
+
+  function fileIn(doc, base) {
+    for (const a of doc.querySelectorAll("a[href]")) {
+      let u;
+      try { u = new URL(a.getAttribute("href"), base); } catch { continue; }
+      if (u.protocol !== "http:" && u.protocol !== "https:") continue;
+      if (MEDIA.test(u.pathname) && !/\/(view|file)\//i.test(u.pathname)) return u.href;
+    }
+    return "";
+  }
+
+  // A server's link to the file's own address: the server's page, then whatever form it puts up, until a page names
+  // the file. The file host refuses the address without the site's referer, which the worker sets for the one address
+  // being walked. Bounded, and every stop is a reason the panel can say out loud.
   async function resolveFile(serverHref) {
-    let res = await fetch(serverHref, { credentials: "same-origin", redirect: "follow" });
-    let doc = new DOMParser().parseFromString(await res.text(), "text/html");
+    const target = decodeWrapper(serverHref);
+    const host = hostOf(target);
+    if (!host) throw new Error("bad-link");
+    if (!/(^|\.)arabseed\./i.test(host)) throw new Error("other-host");
 
-    const second = [...doc.querySelectorAll("a[href]")].map((a) => a.href).find((h) => h.includes("/category/dl/"));
-    if (!second) throw new Error("no-second-hop");
-    res = await fetch(second, { credentials: "same-origin", redirect: "follow" });
-    doc = new DOMParser().parseFromString(await res.text(), "text/html");
-
-    const file = [...doc.querySelectorAll("a[href]")].map((a) => a.href).find((h) => {
-      try {
-        const u = new URL(h);
-        return u.host !== location.host && MEDIA.test(u.pathname);
-      } catch { return false; }
-    });
-    if (!file) throw new Error("no-file-link");
-    return file;
+    let page = await workerFetch(target);
+    let doc = new DOMParser().parseFromString(page.text || "", "text/html");
+    for (let step = 0; step < 5; step++) {
+      const file = fileIn(doc, page.url || target);
+      if (file) return file;
+      const form = doc.querySelector("form");
+      if (!form) throw new Error("no-form");
+      const body = new URLSearchParams();
+      form.querySelectorAll("input[name]").forEach((i) => body.append(i.name, i.value));
+      let action = page.url || target;
+      try { action = new URL(form.getAttribute("action") || "", action).href; } catch { /* the page itself */ }
+      page = await workerFetch(action, { method: "POST", body: body.toString() });
+      doc = new DOMParser().parseFromString(page.text || "", "text/html");
+    }
+    throw new Error("too-many-steps");
   }
 
   function nameOf(url) {
@@ -284,7 +331,8 @@
         setState(state, "بندوّر على اللينك…", "Resolving the link…");
         try {
           if (typeof chrome === "undefined" || !chrome.runtime || !chrome.runtime.id) throw new Error("no-extension-context");
-          const server = q.servers.find((s) => s.recommended) || q.servers[0];
+          const direct = q.servers.find((s) => /(^|\.)arabseed\./i.test(hostOf(decodeWrapper(s.href))));
+          const server = direct || q.servers.find((s) => s.recommended) || q.servers[0];
           const file = await resolveFile(server.href);
           const reply = await chrome.runtime.sendMessage({
             type: "downseed-handoff",
@@ -297,8 +345,10 @@
         } catch (err) {
           if (err && /no-extension-context|Extension context/.test(err.message || "")) {
             setState(state, "الصفحة دي اتفتحت قبل ما الإضافة تتركب. اعمل ريفريش وجرّب تاني.", "Reload the page: the extension was not there when it opened.");
-          } else if (err && err.message === "no-file-link") {
-            setState(state, "اللينك ده مش بيوصّل لملف - جرّب سيرفر تاني من صفحة التحميل.", "That server did not lead to a file.");
+          } else if (err && err.message === "other-host") {
+            setState(state, "السيرفر ده مش بتاع الموقع، فمش بنقدر نجيب منه لينك مباشر. جرّب «سيرفر ماي سيد المباشر».", "That server is not the site's own, so there is no direct link to resolve.");
+          } else if (err && err.message === "no-form") {
+            setState(state, "صفحة السيرفر مش زي ما توقعنا - مفيش فورم نكمل بيه.", "The server's page did not carry the step we know.");
           } else {
             setState(state, "مش عارفين نجيب اللينك من الصفحة. افتح صفحة التحميل وجرّب من هناك.", "Could not resolve the link from this page.");
           }
