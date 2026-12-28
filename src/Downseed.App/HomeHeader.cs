@@ -17,7 +17,9 @@ namespace Downseed.App;
 /// </summary>
 internal static class HomeHeader
 {
-    private const double HeroHeight = 240;
+    /// <summary>The default hero's height. Direction A asks for 280 (its document, §4) and passes it in; the default
+    /// keeps 240, which is the height every frame before the design round was taken at.</summary>
+    internal const double HeroHeight = 240;
     private const double OwnHeight = 96;
     private const int HeroItems = 5;
 
@@ -41,7 +43,8 @@ internal static class HomeHeader
         Action<Border, string> loadPoster,
         IReadOnlyList<RecentEntry>? recents = null,
         Action<string>? openRecent = null,
-        Action? clearRecents = null)
+        Action? clearRecents = null,
+        double heroHeight = HeroHeight)
     {
         var slides = rows
             .Where(r => r.Rows.Count >= 3)
@@ -64,7 +67,7 @@ internal static class HomeHeader
         var stack = new StackPanel { Spacing = 32 };
         UIElement? hero = null;
         var dots = new List<Button>();
-        if (slides.Count > 0) stack.Children.Add(hero = Hero(text, slides, open, loadPoster, dots));
+        if (slides.Count > 0) stack.Children.Add(hero = Hero(text, slides, open, loadPoster, dots, heroHeight));
         // The panel is always there, even with nothing in it: it is where his things live, and a surface that appears
         // only once he has something is a surface he never learns about. With nothing in it, it says so in the
         // catalogue's own words for an empty downloads screen.
@@ -152,7 +155,7 @@ internal static class HomeHeader
     /// keyboard is inside it - an auto-advancing thing on a desktop is a thing people resent - and it carries two
     /// buttons that move it by hand, so nothing here moves that the person cannot also move.
     /// </summary>
-    private static UIElement Hero(Text text, IReadOnlyList<SearchHitRow> slides, Action<string> open, Action<Border, string> loadPoster, List<Button> dotsOut)
+    private static UIElement Hero(Text text, IReadOnlyList<SearchHitRow> slides, Action<string> open, Action<Border, string> loadPoster, List<Button> dotsOut, double heroHeight)
     {
         // The hero plate is poster-shaped, which is the one place 12 is allowed: UX-STANDARD 23.3.
         var backdrop = new Border { CornerRadius = new CornerRadius(12) };
@@ -227,9 +230,9 @@ internal static class HomeHeader
 
         var hero = new Border
         {
-            Height = HeroHeight,
+            Height = heroHeight,
             CornerRadius = new CornerRadius(12),
-            Clip = new Microsoft.UI.Xaml.Media.RectangleGeometry { Rect = new Windows.Foundation.Rect(0, 0, 4000, HeroHeight) },
+            Clip = new Microsoft.UI.Xaml.Media.RectangleGeometry { Rect = new Windows.Foundation.Rect(0, 0, 4000, heroHeight) },
             Child = grid,
             Background = (Brush)Application.Current.Resources["Surface"],
         };

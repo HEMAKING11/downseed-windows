@@ -884,7 +884,8 @@ public sealed partial class ShellView : UserControl
             screen.View.LoadPosterInto,
             _recents.Items,
             url => _ = OpenBrowseCardAsync(url),
-            () => _ = ClearRecentsAsync())?.Root);
+            () => _ = ClearRecentsAsync(),
+            heroHeight: _direction.Direction == DesignDirection.A ? 280 : HomeHeader.HeroHeight)?.Root);
     }
 
     /// <summary>
@@ -1820,6 +1821,7 @@ public sealed partial class ShellView : UserControl
         FitSearchPlaceholder();
         AutomationProperties.SetName(SearchBox, _text["search.title"]);
         AutomationProperties.SetName(ExploreSearch, _text["search.title"]);
+        QueuePageTitle.Text = _text["nav.queue"];
         // Direction A's doors are named from the catalogue like every other nav word; the words are the direction's own
         // («استكشاف», «الطابور», «المكتبة»), not invented here.
         DoorExploreText.Text = _text["nav.explore"];
@@ -2820,7 +2822,8 @@ public sealed partial class ShellView : UserControl
             view.LoadPosterInto,
             _recents.Items,
             url => _ = OpenBrowseCardAsync(url),
-            () => _ = ClearRecentsAsync())?.Root);
+            () => _ = ClearRecentsAsync(),
+            heroHeight: _direction.Direction == DesignDirection.A ? 280 : HomeHeader.HeroHeight)?.Root);
         view.FocusFirst();
     }
 
@@ -9131,6 +9134,12 @@ public sealed partial class ShellView : UserControl
         var doors = _direction.Direction == DesignDirection.A;
         NavDoors.Visibility = doors ? Visibility.Visible : Visibility.Collapsed;
         NavItems.Visibility = doors ? Visibility.Collapsed : Visibility.Visible;
+        // A's page frame, §3: the page's name at 24, one status line under it, content from 64. The queue page gains a
+        // title it did not have; the library's title was 20 and takes the frame's 24. Both go back to what they were
+        // when the direction is not A.
+        QueuePageTitle.Visibility = doors ? Visibility.Visible : Visibility.Collapsed;
+        FilesTitle.FontSize = doors ? Sizes.Hero : Sizes.Title;
+        FilesTitle.LineHeight = (double)Application.Current.Resources[doors ? "Downseed.Size.Hero.Line" : "Downseed.Size.Title.Line"];
         RailSearch.Visibility = doors ? Visibility.Collapsed : Visibility.Visible;
         ExploreSearchRow.Visibility = doors ? Visibility.Visible : Visibility.Collapsed;
         if (doors)
@@ -11616,7 +11625,8 @@ public sealed partial class ShellView : UserControl
             view.LoadPosterInto,
             _recents.Items,
             url => _ = OpenBrowseCardAsync(url),
-            () => _ = ClearRecentsAsync());
+            () => _ = ClearRecentsAsync(),
+            heroHeight: _direction.Direction == DesignDirection.A ? 280 : HomeHeader.HeroHeight);
         view.SetHeader(top?.Root);
         await Task.Delay(1200);
         File.AppendAllText(notes, "window=1366x900 rows=" + pane.Rows.Count + " dots=" + (top?.Dots.Count ?? 0)
@@ -11818,8 +11828,34 @@ public sealed partial class ShellView : UserControl
             await Task.Delay(120);
             // And the count goes in the log, so "nothing is composited over the content" is a reading per frame rather
             // than a claim about the set: a frame that carried a popup says so.
+            // Ink, not liveness. A popup root stays open with nothing drawn inside it: f019 and f028 of run 52324867282
+            // both read popups=1 with an empty root and nothing over the page, while f038 read 2 for the app's own
+            // "page not found" dialog. A count that cannot tell those apart is how a clean claim stood on a frame with a
+            // bubble on it this afternoon, so each open popup is asked whether it actually draws: a visible child, a
+            // real size, bounds that meet the window. The total stays in the line beside it, so the two readings can
+            // never be confused again.
             var open = Root.XamlRoot is null ? 0 : VisualTreeHelper.GetOpenPopupsForXamlRoot(Root.XamlRoot).Count;
-            Diag.Log("tour frame " + (frame + 1) + " popups=" + open);
+            var ink = 0;
+            var where = "";
+            if (Root.XamlRoot is not null)
+            {
+                foreach (var popup in VisualTreeHelper.GetOpenPopupsForXamlRoot(Root.XamlRoot))
+                {
+                    if (popup.Child is not FrameworkElement drawn || drawn.Visibility != Visibility.Visible) continue;
+                    if (drawn.ActualWidth <= 0 || drawn.ActualHeight <= 0) continue;
+                    var bounds = drawn.TransformToVisual(null).TransformBounds(
+                        new Windows.Foundation.Rect(0, 0, drawn.ActualWidth, drawn.ActualHeight));
+                    if (bounds.Right <= 0 || bounds.Bottom <= 0) continue;
+                    if (bounds.Left >= Root.ActualWidth || bounds.Top >= Root.ActualHeight) continue;
+                    ink++;
+                    if (where.Length == 0)
+                    {
+                        where = " first=" + (int)bounds.X + "," + (int)bounds.Y
+                            + " " + (int)bounds.Width + "x" + (int)bounds.Height;
+                    }
+                }
+            }
+            Diag.Log("tour frame " + (frame + 1) + " ink=" + ink + " of=" + open + where);
             await CaptureAsync(Path.Combine(dir, "f" + (++frame).ToString("000") + ".png"));
             File.AppendAllText(notes, frame.ToString("000") + " " + what + Environment.NewLine);
         }

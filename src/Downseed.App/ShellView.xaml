@@ -609,6 +609,12 @@
           </Grid.RowDefinitions>
 
           <StackPanel Spacing="4">
+            <!-- Direction A's page frame (its document, §3): the page's name at 24 on the first line, one status line
+                 under it, and content from 64. The queue page had no title of its own - the two view tabs sat where a
+                 title goes - so A gives it the door's name, and it is drawn only when the direction is A. -->
+            <TextBlock x:Name="QueuePageTitle" FontSize="{StaticResource Downseed.Size.Hero}" FontWeight="SemiBold"
+                       LineHeight="{StaticResource Downseed.Size.Hero.Line}" Foreground="{StaticResource TextPrimary}"
+                       Visibility="Collapsed" />
             <Grid>
               <!-- Main's decision 2026-12-21: the queue's line gets a row of its own under the title. Beside the title it
                    ran out of room at 1024 and the last pieces - the speed and the time left - were the ones cut, which
