@@ -1,0 +1,9 @@
+# Downseed Link Opener - standalone load proof
+run 2026-12-28 22:51:48 on runnervm8z2it
+
+PROOF zip name=downseed-link-opener-2.0.0.zip bytes=38178 sha256=6c6eb7b05347705571778fc164f80b2ae9d5d97d627c4f6235233fd0dfb0727d entries=15
+PROOF zip extracted=D:\a\_temp\link-opener-from-zip-ea3a1c3a8a3546cbbe05e552f2fd6f6f files=15 source=zip
+PROOF app installed=no checked=C:\Users\runneradmin\AppData\Local\Programs\Downseed;C:\Program Files\Downseed;C:\Program Files (x86)\Downseed processes=0
+PROOF browser=C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe pid=1448 profile=D:\a\_temp\link-opener-profile-e4e05b360a404aeead9e4c29f0013061 downloads=D:\a\_temp\link-opener-dl-b0f0b0d602674229ab572d1e80de68d4
+PROOF worker url=chrome-extension://admccjkmockfdflocgggjfgdacdodkdf/background.js state=running
+PROOF worker-eval id=admccjkmockfdflocgggjfgdacdodkdf manifest-version= storage=
