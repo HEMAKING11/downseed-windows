@@ -38,13 +38,26 @@ public sealed class DesignDirectionTests
     }
 
     [Fact]
-    public void Direction_a_is_the_default_today_because_a_is_what_the_app_draws()
+    public void The_default_plan_carries_the_values_the_app_already_draws()
     {
-        var a = DirectionPlan.For(DesignDirection.A);
+        // This test used to compare A with the default, because A was born carrying the app's own values so that a
+        // direction flag could not move the default by a pixel. A now carries its document's geometry instead, and the
+        // default is the thing that has to stay where it was: 236 wide, floating, with the tint - the values every
+        // frame before the design round was taken at.
         var current = DirectionPlan.For(DesignDirection.Current);
-        Assert.Equal(current.RailWidth, a.RailWidth);
-        Assert.Equal(current.FloatingRail, a.FloatingRail);
-        Assert.Equal(current.PosterTint, a.PosterTint);
+        Assert.Equal(236, current.RailWidth);
+        Assert.True(current.FloatingRail);
+        Assert.True(current.PosterTint);
+    }
+
+    [Fact]
+    public void Direction_a_carries_its_documents_rail()
+    {
+        // A 220 panel inside a 244 column, 12 from the window's top and sides. The number lives in the plan because the
+        // frame's own log line has to trace to the direction that drew it - it read 236 while the drawing code drew 244.
+        var a = DirectionPlan.For(DesignDirection.A);
+        Assert.Equal(244, a.RailWidth);
+        Assert.Contains("rail=244", a.Label);
     }
 
     [Fact]
