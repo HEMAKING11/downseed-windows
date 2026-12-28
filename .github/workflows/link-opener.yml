@@ -15,6 +15,12 @@ on:
 permissions:
   contents: write
 
+# One run at a time for this branch: a proof that downloads a real file is worth waiting for, and an older run
+# cancelled by a newer push has nothing to say about the commit that replaced it.
+concurrency:
+  group: link-opener-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   standalone:
     name: standalone zip, loaded in a real browser
@@ -35,19 +41,19 @@ jobs:
           if (-not $zip) { throw 'build.ps1 produced no zip' }
           pwsh -NoProfile -ExecutionPolicy Bypass -File verify-load.ps1 -Zip $zip -OutDir proof
 
-      - name: The app page, end to end in a real browser
+      - name: On the site's own pages, in a real browser
         shell: pwsh
         working-directory: standalone/link-opener
         run: |
           $zip = (Get-ChildItem dist -Filter 'downseed-link-opener-*.zip' | Select-Object -First 1).FullName
           if (-not $zip) { throw 'build.ps1 produced no zip' }
-          pwsh -NoProfile -ExecutionPolicy Bypass -File verify-app.ps1 -Zip $zip -OutDir proof
+          pwsh -NoProfile -ExecutionPolicy Bypass -File verify-site.ps1 -Zip $zip -OutDir proof
 
       - name: Put the proof on this run's summary
         if: always()
         shell: pwsh
         run: |
-          foreach ($f in @('standalone/link-opener/proof/last-run.txt', 'standalone/link-opener/proof/last-app-run.txt')) {
+          foreach ($f in @('standalone/link-opener/proof/last-run.txt', 'standalone/link-opener/proof/last-site-run.txt')) {
             if (Test-Path $f) { Get-Content $f -Encoding utf8 | Out-File -Append -Encoding utf8 -FilePath $env:GITHUB_STEP_SUMMARY }
           }
 
@@ -63,4 +69,11 @@ jobs:
           git add $dir
           if (git diff --cached --quiet) { Write-Host 'proof unchanged'; exit 0 }
           git commit -m 'proof: the standalone zip loaded in a real browser, no app installed'
-          git push origin "HEAD:refs/heads/${{ github.ref_name }}"
+          # The branch moves while a run is going (every commit here is a push), so the proof commit is rebased onto
+          # whatever is there now instead of being refused as stale.
+          for ($try = 1; $try -le 3; $try++) {
+            git fetch origin "refs/heads/${{ github.ref_name }}:refs/remotes/origin/${{ github.ref_name }}" --depth=50
+            git rebase "origin/${{ github.ref_name }}"
+            git push origin "HEAD:refs/heads/${{ github.ref_name }}" && break
+            Start-Sleep -Seconds 3
+          }
