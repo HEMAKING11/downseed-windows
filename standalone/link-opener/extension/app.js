@@ -75,20 +75,30 @@ function section(title, hits, note) {
 // ---------------------------------------------------------------------------------------------------------------
 // Views.
 
+// The rows are the site's own sections, read from the paths its front page links to. One row that fails is skipped
+// and said out loud; it never takes the page down with it.
+const HOME_ROWS = [
+  ["أضيف حديثًا", "/recently/"],
+  ["الأفلام", "/movies/"],
+  ["مسلسلات", "/category/arabic-series/"],
+];
+
 async function showHome() {
   view.textContent = "";
   view.appendChild(node("p", "empty", "بنجيب أحدث اللي على الموقع…"));
-  try {
-    const recent = await Site.listing("/recently/");
-    view.textContent = "";
-    view.appendChild(section("أضيف حديثًا", recent.hits.slice(0, 24)));
-    const movies = await Site.listing("/movies/");
-    view.appendChild(section("الأفلام", movies.hits.slice(0, 24)));
-  } catch (err) {
-    view.textContent = "";
-    view.appendChild(node("p", "empty", err.message || "الموقع مش راد"));
-    say(err.message, true);
+  let shown = 0;
+  for (const [label, path] of HOME_ROWS) {
+    try {
+      const row = await Site.listing(path);
+      if (shown === 0) view.textContent = "";
+      view.appendChild(section(label, row.hits.slice(0, 24)));
+      shown += 1;
+    } catch (err) {
+      if (shown === 0) view.textContent = "";
+      say(label + ": " + (err.message || "مش راد"), true);
+    }
   }
+  if (!shown) view.appendChild(node("p", "empty", "الموقع مش راد دلوقتي."));
 }
 
 async function doSearch(word) {
