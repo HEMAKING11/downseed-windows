@@ -35,12 +35,21 @@ jobs:
           if (-not $zip) { throw 'build.ps1 produced no zip' }
           pwsh -NoProfile -ExecutionPolicy Bypass -File verify-load.ps1 -Zip $zip -OutDir proof
 
+      - name: The app page, end to end in a real browser
+        shell: pwsh
+        working-directory: standalone/link-opener
+        run: |
+          $zip = (Get-ChildItem dist -Filter 'downseed-link-opener-*.zip' | Select-Object -First 1).FullName
+          if (-not $zip) { throw 'build.ps1 produced no zip' }
+          pwsh -NoProfile -ExecutionPolicy Bypass -File verify-app.ps1 -Zip $zip -OutDir proof
+
       - name: Put the proof on this run's summary
         if: always()
         shell: pwsh
         run: |
-          $f = 'standalone/link-opener/proof/last-run.txt'
-          if (Test-Path $f) { Get-Content $f -Encoding utf8 | Out-File -Append -Encoding utf8 -FilePath $env:GITHUB_STEP_SUMMARY }
+          foreach ($f in @('standalone/link-opener/proof/last-run.txt', 'standalone/link-opener/proof/last-app-run.txt')) {
+            if (Test-Path $f) { Get-Content $f -Encoding utf8 | Out-File -Append -Encoding utf8 -FilePath $env:GITHUB_STEP_SUMMARY }
+          }
 
       - name: Keep the proof and the frames in the branch
         if: always()
