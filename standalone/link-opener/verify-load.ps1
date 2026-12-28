@@ -350,6 +350,9 @@ try {
             Say ("PROOF save file={0} bytes={1} played={2} dir={3}" -f $saved.Name, $saved.Length, $(if ($played) { 'yes' } else { 'no' }), $saved.DirectoryName)
         }
         Get-Content $fixtureLog -Encoding UTF8 | ForEach-Object { Say "PROOF fixture $_" }
+        # The page is captured once the worker has heard the download finish, so the frame shows the state a person
+        # actually ends on (saved, with the file's size) rather than a bar a moment before the end.
+        Start-Sleep -Seconds 3
         $null = Save-Frame 'handoff.html' 'handoff'
     }
 
