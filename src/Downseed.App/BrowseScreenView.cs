@@ -55,7 +55,7 @@ public sealed class BrowseScreenView : UserControl
     /// Whether a row draws its filter chips. Off while the site refuses the filter and the cards carry nothing a chip
     /// could match; see the note where it is read for the evidence and the way back.
     /// </summary>
-    private const bool ChipsEnabled = false;
+    internal const bool ChipsEnabled = false;
 #if DOWNSEED_SHOTS
     /// <summary>
     /// The button of the nth card this view drew, in the order it drew them, so a capture run can press a card the

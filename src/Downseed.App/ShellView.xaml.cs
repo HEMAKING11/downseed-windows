@@ -11715,6 +11715,13 @@ public sealed partial class ShellView : UserControl
         // A fast scroll, and the picture question with it: the cards that come onto the screen have to fill quickly, not
         // when the scroll stops. Two frames and a count at each moment, because a still cannot say how long a plate
         // stayed empty and this is the one risk the deferred load carries.
+        // The scroll is made on the feed, so the feed has to be the page on the screen. Run 52190837284 scrolled the
+        // browse view while the library was showing - the step before it ends on `ShowPage("files")` - and the two
+        // "after a fast scroll" frames came out byte-identical to the library frame, because nothing on the screen had
+        // moved. A frame captioned "after the scroll" that shows the page before the scroll is not that frame.
+        ShowPage("browse");
+        await Task.Delay(900);
+        File.AppendAllText(notes, "fast scroll: page=" + _currentPage + Environment.NewLine);
         view.ScrollBy(760);
         await Task.Delay(150);
         await Shot("150 ms after a fast scroll down the feed");
@@ -11757,12 +11764,25 @@ public sealed partial class ShellView : UserControl
 
         // A chip press, with the row's cards changing under it. The helper keeps the pair only when the cards really
         // change, so the film never shows a press that did nothing.
-        await Shot("the chip row before the press");
-        await Task.Delay(700);
-        await ChipPressAsync(pane, view, dir);
-        await Shot("after the press");
-        await Task.Delay(1200);
-        await Shot("after the press, held");
+        // The chips are off in the app while the site refuses the filter (BrowseScreenView.ChipsEnabled), so there is
+        // no chip on the screen to press and the three frames of this step came out byte-identical on 2026-12-28. The
+        // walk says so in one line instead of photographing a press that could not happen: a caption over a frame that
+        // shows no change is the thing the director would find in ten seconds.
+        if (!BrowseScreenView.ChipsEnabled)
+        {
+            await Shot("the chip row, which the app does not draw");
+            File.AppendAllText(notes, "chips: off in the app (ChipsEnabled=false), so no press was made and no change expected"
+                + Environment.NewLine);
+        }
+        else
+        {
+            await Shot("the chip row before the press");
+            await Task.Delay(700);
+            await ChipPressAsync(pane, view, dir);
+            await Shot("after the press");
+            await Task.Delay(1200);
+            await Shot("after the press, held");
+        }
 
         // Everything a person does that this film never did. Each step photographs the screen and writes one line,
         // so a defect in one of these paths shows in this run instead of being found by a person later.

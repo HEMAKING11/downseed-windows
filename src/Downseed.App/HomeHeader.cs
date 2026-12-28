@@ -48,7 +48,11 @@ internal static class HomeHeader
             .SelectMany(r => r.Rows)
             .Take(HeroItems)
             .ToList();
-        var own = mine.Take(3).ToList();
+        // Two rows, not three. The panel is 96 high and three rows do not fit in it: the tour frame of 2026-12-28
+        // (f003) showed the third row cut in half by the panel's own bottom edge - a half-row is worse than one fewer
+        // row, and growing the panel pushes the feed down at 1008, which is the wrong trade for a glance (main,
+        // 2026-12-28: keep the height, show what fits).
+        var own = mine.Take(2).ToList();
         // The person's own trail (main, 2026-12-21, gap 3): the last titles he opened, newest first, under his panel. It
         // is not the site's "recently" feed - that one is the shop's - and it is the fastest way back to something
         // half-watched, which is why the phone keeps it and why it sits above the feed rather than inside it.
