@@ -1787,7 +1787,14 @@ public sealed partial class ShellView : UserControl
         SidebarTagline.Text = _text["sidebar.tagline"];
         UpdateSidebarStats();
 
+        // The field's own direction follows the language. It was pinned RightToLeft in the XAML and nothing changed it,
+        // so the English placeholder was laid out from the right and its beginning fell outside the clip: the English
+        // home screen read "rch for a film or a series" (main, 2026-12-28, frame 06b-home-en.png). A string too long for
+        // the field must lose its end, not its beginning.
+        SearchBox.FlowDirection = arabic ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+        SearchBox.TextAlignment = arabic ? TextAlignment.Right : TextAlignment.Left;
         SearchBox.PlaceholderText = _text["search.placeholder"];
+        LogSearchField();
         AutomationProperties.SetName(SearchBox, _text["search.title"]);
         NavDownloadsText.Text = _text["nav.downloads"];
         NavHomeText.Text = _text["nav.home"];
@@ -1840,7 +1847,14 @@ public sealed partial class ShellView : UserControl
         AutomationProperties.SetName(EmptyBrowsePress, _text["downloads.empty.browsePress"]);
         // The empty state's own words are the view's, so they are painted by the one method that knows the view.
         RefreshEmptyState();
+        // The field's own direction follows the language. It was pinned RightToLeft in the XAML and nothing changed it,
+        // so the English placeholder was laid out from the right and its beginning fell outside the clip: the English
+        // home screen read "rch for a film or a series" (main, 2026-12-28, frame 06b-home-en.png). A string too long for
+        // the field must lose its end, not its beginning.
+        SearchBox.FlowDirection = arabic ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+        SearchBox.TextAlignment = arabic ? TextAlignment.Right : TextAlignment.Left;
         SearchBox.PlaceholderText = _text["search.placeholder"];
+        LogSearchField();
         SearchPress.Content = _text["search.press"];
         AutomationProperties.SetName(SearchPress, _text["search.press"]);
 
@@ -2384,6 +2398,31 @@ public sealed partial class ShellView : UserControl
     }
 
     /// <summary>The name a screen reader would say for whatever has the focus right now, or the element's own name.</summary>
+    /// <summary>
+    /// How the search field's placeholder sits in the field, in numbers. A placeholder that does not fit is a string
+    /// laid out past the clip, and the clip loses the leading edge when the field's direction disagrees with the
+    /// language - so the reading says the field's width, the text's own width and which direction both were laid out in.
+    /// </summary>
+    private void LogSearchField()
+    {
+        try
+        {
+            var probe = new TextBlock
+            {
+                Text = SearchBox.PlaceholderText ?? "",
+                FontSize = SearchBox.FontSize,
+                FlowDirection = SearchBox.FlowDirection,
+            };
+            probe.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+            var field = Math.Round(SearchBox.ActualWidth);
+            var text = Math.Round(probe.DesiredSize.Width);
+            Diag.Log("search field: lang=" + _text.Language + " flow=" + SearchBox.FlowDirection
+                     + " field=" + field + " placeholder=" + text
+                     + " fits=" + (text <= Math.Max(0, field - 24) ? "yes" : "no"));
+        }
+        catch (Exception ex) { Diag.Log("search field: measure failed " + ex.GetType().Name); }
+    }
+
     private string FocusedName()
     {
         var focused = Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(Root.XamlRoot) as DependencyObject;
@@ -2391,6 +2430,23 @@ public sealed partial class ShellView : UserControl
         var said = AutomationProperties.GetName(focused);
         if (!string.IsNullOrEmpty(said)) return said;
         return focused is FrameworkElement element && element.Name.Length > 0 ? element.Name : focused.GetType().Name;
+    }
+
+    /// <summary>
+    /// Whether the keyboard is on the rail rather than on the page a press opened. A destination that opens and leaves
+    /// the keyboard behind on the item that was pressed is a page a keyboard user has to walk into by hand every time;
+    /// the answer is read from the focused element's own ancestors rather than from the page's opinion of itself.
+    /// </summary>
+    private bool FocusOnRail()
+    {
+        var focused = Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(Root.XamlRoot) as DependencyObject;
+        var rail = VisualTreeHelper.GetParent(NavHome);
+        while (focused is not null && rail is not null)
+        {
+            if (ReferenceEquals(focused, rail)) return true;
+            focused = VisualTreeHelper.GetParent(focused);
+        }
+        return false;
     }
 
     /// <summary>The first control of a page, which is where the keyboard should be when the page opens.</summary>
@@ -10868,6 +10924,8 @@ public sealed partial class ShellView : UserControl
                      .Append(" page=").Append(_currentPage)
                      .Append(" dest=").Append(_dest)
                      .Append(" current=").Append(CurrentNavItem())
+                     .Append(" focus=\"").Append(FocusedName()).Append("\"")
+                     .Append(" onRail=").Append(FocusOnRail() ? "yes" : "no")
                      .Append(' ').Append(ScreenFor(stop.Name).View.CardProbeLine())
                      .Append(Environment.NewLine);
             }
@@ -10911,6 +10969,8 @@ public sealed partial class ShellView : UserControl
                 narrowNotes.Append("narrow ").Append(stop.Name)
                            .Append(" page=").Append(_currentPage)
                            .Append(" current=").Append(CurrentNavItem())
+                     .Append(" focus=\"").Append(FocusedName()).Append("\"")
+                     .Append(" onRail=").Append(FocusOnRail() ? "yes" : "no")
                            .Append(" root=").Append(Root.Width.ToString("0"))
                            .Append(" ").Append(ScreenFor(stop.Name).View.CardProbeLine())
                            .Append(Environment.NewLine);
