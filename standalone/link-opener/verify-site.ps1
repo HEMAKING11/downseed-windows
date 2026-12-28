@@ -241,6 +241,15 @@ try {
             $st = Invoke-CdpEval $ws "JSON.stringify([...document.querySelectorAll('.ds-state')].map(s => s.textContent))"
             throw "no download appeared in the browser (panel says: $st)"
         }
+        # A download item shows up before the browser knows its name or has pulled any bytes: wait for both, so the
+        # proof line names the file that was saved instead of an empty name and zero bytes.
+        for ($j = 0; $j -lt 20; $j++) {
+            if ($first.filename -and [long]$first.bytesReceived -gt 0) { break }
+            Start-Sleep -Milliseconds 500
+            $again = $null
+            try { $again = Invoke-CdpEval $worker.webSocketDebuggerUrl "chrome.downloads.search({limit: 1, orderBy: ['-startTime']}).then(d => JSON.stringify(d[0] || null))" } catch { }
+            if ($again -and $again -ne 'null') { $again = $again | ConvertFrom-Json; if ($again) { $first = $again } }
+        }
         $script:downloadOk = $true
         $bytesA = [long]$first.bytesReceived
         $url = ($first.url -replace '\?.*$', '')
