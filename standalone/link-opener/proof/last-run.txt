@@ -1,15 +1,15 @@
 # Downseed Link Opener - standalone load proof
-run 2026-12-28 23:32:12 on runnervm8z2it
+run 2026-12-28 23:40:41 on runnervm8z2it
 
-PROOF zip name=downseed-link-opener-2.1.0.zip bytes=40120 sha256=0adbbfb2d366f8e2c5a55fb796ccabbc0b6470411eb1f6cac178c0179c78f361 entries=15
-PROOF zip extracted=D:\a\_temp\link-opener-from-zip-75820e9c0d744287a6d4c378bc1371c3 files=15 source=zip
+PROOF zip name=downseed-link-opener-2.1.0.zip bytes=40259 sha256=6d14bdc00879ca51d0c5a9dc555830647811bb5f5b3af3db85ccc1e00e21ee16 entries=15
+PROOF zip extracted=D:\a\_temp\link-opener-from-zip-453ff8d47ef54c80b46ee85d375f2eb5 files=15 source=zip
 PROOF app installed=no checked=C:\Users\runneradmin\AppData\Local\Programs\Downseed;C:\Program Files\Downseed;C:\Program Files (x86)\Downseed processes=0
-PROOF browser=C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe pid=1760 profile=D:\a\_temp\link-opener-profile-746ee59876cb47d9933c2ef3e635f593 downloads=D:\a\_temp\link-opener-dl-c9e4e9af4ede4f2aa376e04b800081c2
-PROOF worker url=chrome-extension://chpemfcpllhloijbnhokpbganajhkalc/background.js state=running name=Downseed Link Opener
-PROOF worker-eval id=chpemfcpllhloijbnhokpbganajhkalc manifest-name=Downseed Link Opener manifest-version=2.1.0 loaded-manifest=1483 bytes, version 2.1.0 storage={}
-PROOF frame opened popup tab=1939183271 by=the extension itself
-PROOF frame load path=D:\a\downseed-windows\downseed-windows\standalone\link-opener\proof\frame-load.png bytes=128982 tab=chrome-extension://chpemfcpllhloijbnhokpbganajhkalc/popup.html
-PROOF downloads set=D:\a\_temp\link-opener-dl-c9e4e9af4ede4f2aa376e04b800081c2 by=browser
+PROOF browser=C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe pid=4600 profile=D:\a\_temp\link-opener-profile-82cb2a160820439689a6dfe3b594c465 downloads=D:\a\_temp\link-opener-dl-9cb95475f3bb4270b15c6859701c4968
+PROOF worker url=chrome-extension://dnjkikphdmjkggdhmpmmfgkneefioaak/background.js state=running name=Downseed Link Opener
+PROOF worker-eval id=dnjkikphdmjkggdhmpmmfgkneefioaak manifest-name=Downseed Link Opener manifest-version=2.1.0 loaded-manifest=1483 bytes, version 2.1.0 storage={}
+PROOF frame opened popup tab=2008569722 by=the extension itself
+PROOF frame load path=D:\a\downseed-windows\downseed-windows\standalone\link-opener\proof\frame-load.png bytes=128982 tab=chrome-extension://dnjkikphdmjkggdhmpmmfgkneefioaak/popup.html
+PROOF downloads set=D:\a\_temp\link-opener-dl-9cb95475f3bb4270b15c6859701c4968 by=browser
 PROOF fixture listening=127.0.0.1:8099 serves=file.mp4 1048576 bytes and verify.html as text/html
 PROOF save link=http://127.0.0.1:8099/file.mp4?__downseed=eyJ2IjoxLCJyIjoiaHR0cHM6Ly9teXNlZWQudHYvIiwibiI6ImZpeHR1cmUtZmlsZS5tcDQifQ
 PROOF save file=fixture-file.mp4 bytes=1048576 played=no dir=C:\Users\runneradmin\Downloads\Downseed
@@ -18,8 +18,8 @@ PROOF fixture FIXTURE-NOT-SITE listening 127.0.0.1:8099
 PROOF fixture GET /file.mp4 range=bytes=0-9 referer=none -> 206 Partial Content video/mp4 10 bytes
 PROOF fixture GET /file.mp4 range=bytes=0-1023 referer=https://myseed.tv/ -> 206 Partial Content video/mp4 1024 bytes
 PROOF fixture GET /file.mp4 range=none referer=https://myseed.tv/ -> 200 OK video/mp4 1048576 bytes
-PROOF frame handoff path=D:\a\downseed-windows\downseed-windows\standalone\link-opener\proof\frame-handoff.png bytes=124701 tab=chrome-extension://chpemfcpllhloijbnhokpbganajhkalc/handoff.html#1
+PROOF frame handoff path=D:\a\downseed-windows\downseed-windows\standalone\link-opener\proof\frame-handoff.png bytes=124701 tab=chrome-extension://dnjkikphdmjkggdhmpmmfgkneefioaak/handoff.html#1
 PROOF html link=http://127.0.0.1:8099/verify.html?__downseed=eyJ2IjoxLCJyIjoiaHR0cHM6Ly9teXNlZWQudHYvIiwibiI6InZlcmlmeS5tcDQifQ answer=text/html
-PROOF html saved=no files-before=0 files-after=0 storage={}
+PROOF html saved=no files-before=0 files-after=0 storage={"lastProblem":{"at":1798501247590,"message":"the host answered with a page instead of the file, so nothing was saved","url":"http://127.0.0.1:8099/verify.html"}}
 PROOF result loaded=yes frame=yes saved=yes html-refused=yes
 PROOF: PASS - the zip loaded in a real browser with no Downseed app on the machine, its worker ran, a handoff saved, and an HTML answer saved nothing
