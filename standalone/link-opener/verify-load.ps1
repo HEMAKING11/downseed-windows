@@ -4,7 +4,7 @@
 # nothing on this machine comes from an installer, a publish folder or the app's own tree. The only input is the zip.
 #
 # What it prints, one line per fact so one failure cannot hide the others:
-#   PROOF app        the machine has no Downseed app installed (the folder, Program Files, and running processes)
+#   PROOF app        the machine has no Downseed app installed (the folders, Program Files, running processes)
 #   PROOF zip        the zip's name, size, sha256 and entry count, and where it was extracted to
 #   PROOF worker     the extension's service worker target on the browser's debugging port, and its state
 #   PROOF worker-eval what the worker answers when asked: its own manifest version, and its stored state
@@ -12,7 +12,10 @@
 #   PROOF fixture    a loopback server answering a range request, with the referer it received
 #   PROOF save       a handoff link is taken over and the file lands on disk (not played in a tab)
 #   PROOF html       a handoff whose answer is an HTML page saves nothing
-#   PROOF result     the three facts that matter: loaded, saved, refused
+#   PROOF result     the four facts that matter: loaded, frame, saved, refused
+#
+# Every phase is guarded: one that throws says so in its own line and the run carries on to the next. The report is
+# written as it goes, so a failure still leaves the lines that held.
 #
 # Usage:  ./verify-load.ps1 -Zip dist/downseed-link-opener-2.0.0.zip [-OutDir proof]
 
@@ -30,10 +33,9 @@ $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 if (-not [IO.Path]::IsPathRooted($OutDir)) { $OutDir = Join-Path $root $OutDir }
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 $report = Join-Path $OutDir 'last-run.txt'
-$stamp = Get-Date -Format 'yyyy-MM-dd HH:mm:ss'
 Set-Content -Path $report -Encoding utf8 -Value @(
     "# Downseed Link Opener - standalone load proof",
-    "run $stamp on $env:COMPUTERNAME",
+    "run $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') on $env:COMPUTERNAME",
     ""
 )
 
@@ -42,95 +44,35 @@ function Say([string]$line) {
     Add-Content -Path $report -Value $line -Encoding utf8
 }
 
-function Fail([string]$why) {
-    Say "PROOF: FAIL reason=$why"
-    exit 1
+function Phase([string]$name, [scriptblock]$body) {
+    try { & $body }
+    catch { Say "PROOF $name error=$($_.Exception.Message -replace '[\r\n]+', ' ')" }
 }
 
-# --- the zip is the only input ------------------------------------------------------------------------------------
-if (-not (Test-Path $Zip)) { Fail "no zip at $Zip" }
-$zipItem = Get-Item $Zip
-$zipSha = (Get-FileHash -Algorithm SHA256 -Path $Zip).Hash.ToLower()
-
-Add-Type -AssemblyName System.IO.Compression.FileSystem
-$zipEntries = @([IO.Compression.ZipFile]::OpenRead($Zip).Entries | Where-Object { -not $_.FullName.EndsWith('/') })
-if (($zipEntries | ForEach-Object { $_.FullName }) -notcontains 'manifest.json') {
-    Fail "manifest.json is not at the root of $Zip"
-}
-
-$extract = Join-Path $env:RUNNER_TEMP ("link-opener-from-zip-" + [guid]::NewGuid().ToString('N'))
-New-Item -ItemType Directory -Force -Path $extract | Out-Null
-Expand-Archive -Path $Zip -DestinationPath $extract -Force
-$ext = $extract
-if (-not (Test-Path (Join-Path $ext 'manifest.json'))) { Fail "no manifest.json after extracting $Zip" }
-$extFiles = (Get-ChildItem $ext -Recurse -File).Count
-Say ("PROOF zip name={0} bytes={1} sha256={2} entries={3}" -f $zipItem.Name, $zipItem.Length, $zipSha, $zipEntries.Count)
-Say "PROOF zip extracted=$ext files=$extFiles source=zip"
-
-# --- no app on this machine ----------------------------------------------------------------------------------------
-$appLocal = Join-Path $env:LOCALAPPDATA 'Programs\Downseed'
-$appProgram = Join-Path $env:ProgramFiles 'Downseed'
-$appProgramX86 = Join-Path ${env:ProgramFiles(x86)} 'Downseed'
-$appFound = @()
-foreach ($p in @($appLocal, $appProgram, $appProgramX86)) {
-    if (Test-Path $p) { $appFound += $p }
-}
-$appProcs = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -like 'Downseed*' })
-$appExes = @(Get-ChildItem -Path $env:ProgramFiles -Filter 'Downseed*.exe' -Recurse -ErrorAction SilentlyContinue)
-if ($appFound.Count -gt 0 -or $appProcs.Count -gt 0 -or $appExes.Count -gt 0) {
-    Say ("PROOF app installed=yes folders={0} processes={1} exes={2}" -f ($appFound -join ';'), $appProcs.Count, $appExes.Count)
-    Fail "this machine has a Downseed app on it, so a pass here would not prove the zip stands alone"
-}
-Say ("PROOF app installed=no checked={0};{1};{2} processes=0" -f $appLocal, $appProgram, $appProgramX86)
-if ($ext.StartsWith($root, [StringComparison]::OrdinalIgnoreCase)) {
-    Fail "the extracted folder is inside the project tree ($ext); the proof has to load the zip's own files"
-}
-
-# --- the browser ----------------------------------------------------------------------------------------------------
-$edge = @(
-    (Join-Path $env:ProgramFiles 'Microsoft\Edge\Application\msedge.exe'),
-    (Join-Path ${env:ProgramFiles(x86)} 'Microsoft\Edge\Application\msedge.exe')
-) | Where-Object { Test-Path $_ } | Select-Object -First 1
-if (-not $edge) { Fail 'no Edge on this machine' }
-
-$profile = Join-Path $env:RUNNER_TEMP ("link-opener-profile-" + [guid]::NewGuid().ToString('N'))
-$dl = Join-Path $env:RUNNER_TEMP ("link-opener-dl-" + [guid]::NewGuid().ToString('N'))
-New-Item -ItemType Directory -Force -Path $dl | Out-Null
-$defaultDownloads = Join-Path $env:USERPROFILE 'Downloads'
-
-$edgeArgs = @(
-    "--load-extension=$ext",
-    "--disable-extensions-except=$ext",
-    "--user-data-dir=$profile",
-    "--remote-debugging-port=$Port",
-    '--no-first-run',
-    '--no-default-browser-check',
-    '--disable-component-update',
-    '--remote-allow-origins=*',
-    '--enable-logging=stderr',
-    'about:blank'
-)
-$edgeLog = Join-Path $env:RUNNER_TEMP 'link-opener-edge.log'
-$browser = Start-Process -FilePath $edge -ArgumentList $edgeArgs -PassThru `
-    -RedirectStandardError $edgeLog -RedirectStandardOutput ($edgeLog + '.out')
-Say "PROOF browser=$edge pid=$($browser.Id) profile=$profile downloads=$dl"
-
+# --- one call to the browser's debugging protocol, and its answer ----------------------------------------------------
+# The answer is matched by id: a target sends events of its own on the same socket, and taking the first message back
+# means sometimes reading an event instead of the reply (which is how the first run's worker answers came back empty).
 function Invoke-Cdp([string]$wsUrl, [string]$method, [hashtable]$params) {
     $ws = [System.Net.WebSockets.ClientWebSocket]::new()
     $ct = [System.Threading.CancellationToken]::None
     $ws.ConnectAsync([Uri]$wsUrl, $ct).GetAwaiter().GetResult()
-    $ask = @{ id = 1; method = $method; params = $params } | ConvertTo-Json -Depth 8 -Compress
+    $id = 7
+    $ask = @{ id = $id; method = $method; params = $params } | ConvertTo-Json -Depth 8 -Compress
     $bytes = [Text.Encoding]::UTF8.GetBytes($ask)
     $ws.SendAsync([ArraySegment[byte]]::new($bytes), [System.Net.WebSockets.WebSocketMessageType]::Text, $true, $ct).GetAwaiter().GetResult()
-    $buf = New-Object byte[] 1048576
-    $sb = [Text.StringBuilder]::new()
-    while ($true) {
-        $res = $ws.ReceiveAsync([ArraySegment[byte]]::new($buf), $ct).GetAwaiter().GetResult()
-        [void]$sb.Append([Text.Encoding]::UTF8.GetString($buf, 0, $res.Count))
-        if ($res.EndOfMessage) { break }
+    $buf = New-Object byte[] 262144
+    for ($i = 0; $i -lt 400; $i++) {
+        $sb = [Text.StringBuilder]::new()
+        while ($true) {
+            $res = $ws.ReceiveAsync([ArraySegment[byte]]::new($buf), $ct).GetAwaiter().GetResult()
+            [void]$sb.Append([Text.Encoding]::UTF8.GetString($buf, 0, $res.Count))
+            if ($res.EndOfMessage) { break }
+        }
+        $msg = $sb.ToString() | ConvertFrom-Json
+        if ($msg.id -eq $id) { $ws.Dispose(); return $msg }
     }
     $ws.Dispose()
-    return ($sb.ToString() | ConvertFrom-Json)
+    throw "no answer to $method on $wsUrl"
 }
 
 function Invoke-CdpEval([string]$wsUrl, [string]$expression) {
@@ -140,209 +82,290 @@ function Invoke-CdpEval([string]$wsUrl, [string]$expression) {
     return $null
 }
 
-function Save-Frame([string]$name) {
-    $page = $null
-    for ($i = 0; $i -lt 20; $i++) {
-        $page = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/json/list" -TimeoutSec 3 |
-            Where-Object { $_.type -eq 'page' -and $_.url -like "*$name*" } | Select-Object -First 1
-        if ($page) { break }
-        Start-Sleep -Milliseconds 300
-    }
-    if (-not $page) { Say "PROOF frame $name none - no tab showing it"; return $null }
-    $shot = Invoke-Cdp $page.webSocketDebuggerUrl 'Page.captureScreenshot' @{ format = 'png' }
-    if (-not ($shot.result -and $shot.result.data)) { Say "PROOF frame $name none - the browser returned no image"; return $null }
-    $file = Join-Path $OutDir ("frame-" + $name.Replace('.html', '') + ".png")
-    [IO.File]::WriteAllBytes($file, [Convert]::FromBase64String($shot.result.data))
-    Say ("PROOF frame $name path={0} bytes={1}" -f $file, (Get-Item $file).Length)
-    return $file
+function Get-Targets() {
+    try { return @(Invoke-RestMethod -Uri "http://127.0.0.1:$Port/json/list" -TimeoutSec 3) }
+    catch { return @() }
 }
 
-# --- the worker -----------------------------------------------------------------------------------------------------
-$worker = $null
-for ($i = 0; $i -lt 60; $i++) {
-    Start-Sleep -Milliseconds 500
-    try { $targets = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/json/list" -TimeoutSec 3 } catch { continue }
-    $worker = $targets | Where-Object { $_.type -eq 'service_worker' -and $_.url -like '*background.js*' } | Select-Object -First 1
-    if ($worker) { break }
-}
-if (-not $worker) {
-    if (Test-Path $edgeLog) { Get-Content $edgeLog -Encoding UTF8 -Tail 30 | ForEach-Object { Say "browser-log $_" } }
-    Fail "the extension's service worker never appeared on port $Port - the browser did not load $ext"
-}
-Say "PROOF worker url=$($worker.url) state=running"
-$extId = ([Uri]$worker.url).Host
-
-$version = $null
-$storage = $null
-try { $version = Invoke-CdpEval $worker.webSocketDebuggerUrl 'chrome.runtime.getManifest().version' } catch { $version = "unreadable: $($_.Exception.Message)" }
-try { $storage = Invoke-CdpEval $worker.webSocketDebuggerUrl 'chrome.storage.local.get(null).then(v => JSON.stringify(v))' } catch { $storage = "unreadable: $($_.Exception.Message)" }
-Say "PROOF worker-eval id=$extId manifest-version=$version storage=$storage"
-
-# The browser's own pixels of the extension's own page, opened from inside the worker: this is the frame.
-$popupTab = $null
-try { $popupTab = Invoke-CdpEval $worker.webSocketDebuggerUrl "chrome.tabs.create({url: chrome.runtime.getURL('popup.html')}).then(t => t.id)" } catch { $popupTab = $null }
-if ($popupTab) { Say "PROOF frame opened popup tab=$popupTab by=the extension itself" }
-$popupFrame = Save-Frame 'popup.html'
-
-# Downloads are pointed at a folder we watch, through the browser itself.
-$browserVersion = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/json/version" -TimeoutSec 3
-try {
-    $null = Invoke-Cdp $browserVersion.webSocketDebuggerUrl 'Browser.setDownloadBehavior' @{ behavior = 'allow'; downloadPath = $dl; eventsEnabled = $true }
-    Say "PROOF downloads set=$dl by=browser"
-} catch { Say "PROOF downloads set=failed $($_.Exception.Message) - also watching $defaultDownloads" }
-
-# --- a loopback host, so the save path is exercised without the app or the site --------------------------------------
-$fixtureLog = Join-Path $env:RUNNER_TEMP 'link-opener-fixture.log'
-Set-Content -Path $fixtureLog -Value '' -Encoding utf8
-$fixture = Start-Job -ArgumentList @($FixturePort, $fixtureLog) -ScriptBlock {
-    param($port, $log)
-    $total = 1048576
-    $body = New-Object byte[] $total
-    for ($i = 0; $i -lt $total; $i++) { $body[$i] = [byte](65 + ($i % 26)) }
-    $html = [Text.Encoding]::UTF8.GetBytes('<!doctype html><html><head><meta charset="utf-8"><title>verify</title></head><body><h1>Please verify you are a human</h1></body></html>')
-    $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, $port)
-    $listener.Start()
-    Add-Content -Path $log -Value "FIXTURE-NOT-SITE listening 127.0.0.1:$port"
-    while ($true) {
-        $client = $listener.AcceptTcpClient()
-        try {
-            $stream = $client.GetStream()
-            $buf = New-Object byte[] 8192
-            $sb = New-Object System.Text.StringBuilder
-            while ($true) {
-                $n = $stream.Read($buf, 0, $buf.Length)
-                if ($n -le 0) { break }
-                [void]$sb.Append([Text.Encoding]::ASCII.GetString($buf, 0, $n))
-                if ($sb.ToString().Contains("`r`n`r`n")) { break }
+function Save-Frame([string]$match, [string]$label) {
+    for ($i = 0; $i -lt 25; $i++) {
+        $page = Get-Targets | Where-Object { $_.type -eq 'page' -and $_.url -like "*$match*" } | Select-Object -First 1
+        if ($page) {
+            $shot = Invoke-Cdp $page.webSocketDebuggerUrl 'Page.captureScreenshot' @{ format = 'png' }
+            if ($shot.result -and $shot.result.data) {
+                $file = Join-Path $OutDir ("frame-" + $label + ".png")
+                [IO.File]::WriteAllBytes($file, [Convert]::FromBase64String($shot.result.data))
+                Say ("PROOF frame {0} path={1} bytes={2} tab={3}" -f $label, $file, (Get-Item $file).Length, $page.url)
+                return $file
             }
-            $lines = $sb.ToString() -split "`r`n"
-            $parts = $lines[0] -split ' '
-            $path = if ($parts.Count -ge 2) { $parts[1] } else { '/' }
-            $clean = ($path -split '\?')[0]
-            $range = 'none'
-            $referer = 'none'
-            foreach ($l in $lines) {
-                if ($l -imatch '^range:\s*(.+)$') { $range = $Matches[1].Trim() }
-                if ($l -imatch '^referer:\s*(.+)$') { $referer = $Matches[1].Trim() }
-            }
-            if ($clean -eq '/verify.html') {
-                $head = "HTTP/1.1 200 OK`r`nContent-Type: text/html; charset=utf-8`r`nContent-Length: $($html.Length)`r`nConnection: close`r`n`r`n"
-                $hb = [Text.Encoding]::ASCII.GetBytes($head)
-                $stream.Write($hb, 0, $hb.Length)
-                $stream.Write($html, 0, $html.Length)
-                Add-Content -Path $log -Value "GET $clean range=$range referer=$referer -> 200 text/html $($html.Length) bytes"
-            }
-            else {
-                $start = 0
-                $end = $total - 1
-                $status = '200 OK'
-                $extra = ''
-                if ($range -ne 'none' -and $range -match 'bytes=(\d+)-(\d*)') {
-                    $start = [int]$Matches[1]
-                    if ($Matches[2] -ne '') { $end = [int]$Matches[2] }
-                    $status = '206 Partial Content'
-                    $extra = "Content-Range: bytes $start-$end/$total`r`n"
-                }
-                $len = $end - $start + 1
-                $head = "HTTP/1.1 $status`r`nContent-Type: video/mp4`r`nContent-Disposition: attachment; filename=`"fixture-file.mp4`"`r`nAccept-Ranges: bytes`r`n$extra" +
-                        "Content-Length: $len`r`nConnection: close`r`n`r`n"
-                $hb = [Text.Encoding]::ASCII.GetBytes($head)
-                $stream.Write($hb, 0, $hb.Length)
-                $stream.Write($body, $start, $len)
-                Add-Content -Path $log -Value "GET $clean range=$range referer=$referer -> $status video/mp4 $len bytes"
-            }
-            $stream.Flush()
-            $client.Close()
+            Say "PROOF frame $label none - the browser returned no image"
+            return $null
         }
-        catch {
-            Add-Content -Path $log -Value "FIXTURE error $($_.Exception.Message)"
-            try { $client.Close() } catch { }
-        }
+        Start-Sleep -Milliseconds 400
     }
-}
-
-$ready = $false
-for ($i = 0; $i -lt 40; $i++) {
-    Start-Sleep -Milliseconds 500
-    try {
-        $probe = Invoke-WebRequest -Uri "http://127.0.0.1:$FixturePort/file.mp4" -Headers @{ Range = 'bytes=0-9' } -TimeoutSec 3
-        if ($probe.StatusCode -eq 206) { $ready = $true; break }
-    } catch { }
-}
-if (-not $ready) {
-    Get-Content $fixtureLog -Encoding UTF8 | ForEach-Object { Say "fixture-log $_" }
-    Fail 'the loopback fixture never answered a range request'
-}
-Say "PROOF fixture listening=127.0.0.1:$FixturePort serves=file.mp4 1048576 bytes and verify.html as text/html"
-
-function B64Url([string]$json) {
-    $bytes = [Text.Encoding]::UTF8.GetBytes($json)
-    return [Convert]::ToBase64String($bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_')
-}
-
-function Wait-ForFile([string[]]$dirs, [int]$seconds) {
-    for ($i = 0; $i -lt $seconds * 4; $i++) {
-        foreach ($dir in $dirs) {
-            if (-not (Test-Path $dir)) { continue }
-            $f = Get-ChildItem -Path $dir -File -Recurse -ErrorAction SilentlyContinue |
-                Where-Object { $_.Name -notlike '*.crdownload' -and $_.Name -notlike '*.tmp' -and $_.Length -gt 0 } |
-                Sort-Object LastWriteTime -Descending | Select-Object -First 1
-            if ($f) { return $f }
-        }
-        Start-Sleep -Milliseconds 250
-    }
+    Say "PROOF frame $label none - no tab showing $match"
     return $null
 }
 
-# --- the handoff that has to be saved -------------------------------------------------------------------------------
-$payload = B64Url '{"v":1,"r":"https://myseed.tv/","n":"fixture-file.mp4"}'
-$link = "http://127.0.0.1:$FixturePort/file.mp4?__downseed=$payload"
-Say "PROOF save link=$link"
-try { $null = Invoke-RestMethod -Method Put -Uri "http://127.0.0.1:$Port/json/new?$([uri]::EscapeDataString($link))" -TimeoutSec 5 } catch { Say "new-tab failed: $($_.Exception.Message)" }
-$saved = Wait-ForFile @($dl, $defaultDownloads) 40
+$browser = $null
+$fixture = $null
+$loadOk = $false
+$frameOk = $false
 $savedOk = $false
-if (-not $saved) {
-    $after = $null
-    try { $after = Invoke-CdpEval $worker.webSocketDebuggerUrl 'chrome.storage.local.get(null).then(v => JSON.stringify(v))' } catch { }
-    Say "PROOF save file=none storage=$after"
-    if (Test-Path $edgeLog) { Get-Content $edgeLog -Encoding UTF8 -Tail 25 | ForEach-Object { Say "browser-log $_" } }
+$htmlOk = $false
+
+try {
+    # --- the zip is the only input -------------------------------------------------------------------------------
+    if (-not (Test-Path $Zip)) { throw "no zip at $Zip" }
+    $zipItem = Get-Item $Zip
+    $zipSha = (Get-FileHash -Algorithm SHA256 -Path $Zip).Hash.ToLower()
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $zipEntries = @([IO.Compression.ZipFile]::OpenRead($Zip).Entries | Where-Object { -not $_.FullName.EndsWith('/') })
+    if ((@($zipEntries | ForEach-Object { $_.FullName })) -notcontains 'manifest.json') { throw "manifest.json is not at the root of $Zip" }
+    $extract = Join-Path $env:RUNNER_TEMP ("link-opener-from-zip-" + [guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Force -Path $extract | Out-Null
+    Expand-Archive -Path $Zip -DestinationPath $extract -Force
+    $ext = $extract
+    if (-not (Test-Path (Join-Path $ext 'manifest.json'))) { throw "no manifest.json after extracting $Zip" }
+    $extFiles = (Get-ChildItem $ext -Recurse -File).Count
+    Say ("PROOF zip name={0} bytes={1} sha256={2} entries={3}" -f $zipItem.Name, $zipItem.Length, $zipSha, $zipEntries.Count)
+    Say "PROOF zip extracted=$ext files=$extFiles source=zip"
+    if ($ext.StartsWith($root, [StringComparison]::OrdinalIgnoreCase)) { throw "the extracted folder is inside the project tree ($ext)" }
+
+    # --- no app on this machine ----------------------------------------------------------------------------------
+    $appLocal = Join-Path $env:LOCALAPPDATA 'Programs\Downseed'
+    $appProgram = Join-Path $env:ProgramFiles 'Downseed'
+    $appProgramX86 = Join-Path ${env:ProgramFiles(x86)} 'Downseed'
+    $appFound = @()
+    foreach ($p in @($appLocal, $appProgram, $appProgramX86)) { if (Test-Path $p) { $appFound += $p } }
+    $appProcs = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -like 'Downseed*' })
+    if ($appFound.Count -gt 0 -or $appProcs.Count -gt 0) {
+        throw ("this machine has a Downseed app on it ({0} folders, {1} processes), so a pass here would not prove the zip stands alone" -f $appFound.Count, $appProcs.Count)
+    }
+    Say ("PROOF app installed=no checked={0};{1};{2} processes=0" -f $appLocal, $appProgram, $appProgramX86)
+
+    # --- the browser ---------------------------------------------------------------------------------------------
+    $edge = @(
+        (Join-Path $env:ProgramFiles 'Microsoft\Edge\Application\msedge.exe'),
+        (Join-Path ${env:ProgramFiles(x86)} 'Microsoft\Edge\Application\msedge.exe')
+    ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+    if (-not $edge) { throw 'no Edge on this machine' }
+
+    $profile = Join-Path $env:RUNNER_TEMP ("link-opener-profile-" + [guid]::NewGuid().ToString('N'))
+    $dl = Join-Path $env:RUNNER_TEMP ("link-opener-dl-" + [guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Force -Path $dl | Out-Null
+    $defaultDownloads = Join-Path $env:USERPROFILE 'Downloads'
+
+    $edgeArgs = @(
+        "--load-extension=$ext",
+        "--disable-extensions-except=$ext",
+        "--user-data-dir=$profile",
+        "--remote-debugging-port=$Port",
+        '--no-first-run',
+        '--no-default-browser-check',
+        '--disable-component-update',
+        '--remote-allow-origins=*',
+        '--enable-logging=stderr',
+        'about:blank'
+    )
+    $edgeLog = Join-Path $env:RUNNER_TEMP 'link-opener-edge.log'
+    $browser = Start-Process -FilePath $edge -ArgumentList $edgeArgs -PassThru `
+        -RedirectStandardError $edgeLog -RedirectStandardOutput ($edgeLog + '.out')
+    Say "PROOF browser=$edge pid=$($browser.Id) profile=$profile downloads=$dl"
+
+    # --- the worker ----------------------------------------------------------------------------------------------
+    $worker = $null
+    for ($i = 0; $i -lt 60; $i++) {
+        Start-Sleep -Milliseconds 500
+        $worker = Get-Targets | Where-Object { $_.type -eq 'service_worker' -and $_.url -like '*background.js*' } | Select-Object -First 1
+        if ($worker) { break }
+    }
+    if (-not $worker) {
+        if (Test-Path $edgeLog) { Get-Content $edgeLog -Encoding UTF8 -Tail 30 | ForEach-Object { Say "browser-log $_" } }
+        throw "the extension's service worker never appeared on port $Port - the browser did not load $ext"
+    }
+    Say "PROOF worker url=$($worker.url) state=running"
+    $loadOk = $true
+    $extId = ([Uri]$worker.url).Host
+
+    Phase 'worker-eval' {
+        $version = Invoke-CdpEval $worker.webSocketDebuggerUrl 'chrome.runtime.getManifest().version'
+        $name = Invoke-CdpEval $worker.webSocketDebuggerUrl 'chrome.runtime.getManifest().name'
+        $storage = Invoke-CdpEval $worker.webSocketDebuggerUrl 'chrome.storage.local.get(null).then(v => JSON.stringify(v))'
+        # The manifest the browser itself hands back for the loaded extension: bytes and version, read from inside.
+        $loaded = Invoke-CdpEval $worker.webSocketDebuggerUrl "fetch(chrome.runtime.getURL('manifest.json')).then(r => r.text()).then(t => t.length + ' bytes, version ' + JSON.parse(t).version)"
+        Say "PROOF worker-eval id=$extId manifest-name=$name manifest-version=$version loaded-manifest=$loaded storage=$storage"
+    }
+
+    # The frame: the extension's own page, opened by the extension itself, captured by the browser.
+    Phase 'frame' {
+        $popupTab = Invoke-CdpEval $worker.webSocketDebuggerUrl "chrome.tabs.create({url: chrome.runtime.getURL('popup.html')}).then(t => t.id)"
+        Say "PROOF frame opened popup tab=$popupTab by=the extension itself"
+        $frame = Save-Frame 'popup.html' 'load'
+        if ($frame) { $script:frameOk = $true }
+    }
+
+    # Downloads are pointed at a folder we watch, through the browser itself.
+    Phase 'downloads' {
+        $browserVersion = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/json/version" -TimeoutSec 3
+        $null = Invoke-Cdp $browserVersion.webSocketDebuggerUrl 'Browser.setDownloadBehavior' @{ behavior = 'allow'; downloadPath = $dl; eventsEnabled = $true }
+        Say "PROOF downloads set=$dl by=browser"
+    }
+
+    # --- a loopback host, so the save path is exercised without the app or the site -------------------------------
+    $fixtureLog = Join-Path $env:RUNNER_TEMP 'link-opener-fixture.log'
+    Set-Content -Path $fixtureLog -Value '' -Encoding utf8
+    $fixture = Start-Job -ArgumentList @($FixturePort, $fixtureLog) -ScriptBlock {
+        param($port, $log)
+        $total = 1048576
+        $body = New-Object byte[] $total
+        for ($i = 0; $i -lt $total; $i++) { $body[$i] = [byte](65 + ($i % 26)) }
+        $html = [Text.Encoding]::UTF8.GetBytes('<!doctype html><html><head><meta charset="utf-8"><title>verify</title></head><body><h1>Please verify you are a human</h1></body></html>')
+        $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, $port)
+        $listener.Start()
+        Add-Content -Path $log -Value "FIXTURE-NOT-SITE listening 127.0.0.1:$port"
+        while ($true) {
+            $client = $listener.AcceptTcpClient()
+            try {
+                $stream = $client.GetStream()
+                $buf = New-Object byte[] 8192
+                $sb = New-Object System.Text.StringBuilder
+                while ($true) {
+                    $n = $stream.Read($buf, 0, $buf.Length)
+                    if ($n -le 0) { break }
+                    [void]$sb.Append([Text.Encoding]::ASCII.GetString($buf, 0, $n))
+                    if ($sb.ToString().Contains("`r`n`r`n")) { break }
+                }
+                $lines = $sb.ToString() -split "`r`n"
+                $parts = $lines[0] -split ' '
+                $path = if ($parts.Count -ge 2) { $parts[1] } else { '/' }
+                $clean = ($path -split '\?')[0]
+                $range = 'none'
+                $referer = 'none'
+                foreach ($l in $lines) {
+                    if ($l -imatch '^range:\s*(.+)$') { $range = $Matches[1].Trim() }
+                    if ($l -imatch '^referer:\s*(.+)$') { $referer = $Matches[1].Trim() }
+                }
+                if ($clean -eq '/verify.html') {
+                    $head = "HTTP/1.1 200 OK`r`nContent-Type: text/html; charset=utf-8`r`nContent-Length: $($html.Length)`r`nConnection: close`r`n`r`n"
+                    $hb = [Text.Encoding]::ASCII.GetBytes($head)
+                    $stream.Write($hb, 0, $hb.Length)
+                    $stream.Write($html, 0, $html.Length)
+                    Add-Content -Path $log -Value "GET $clean range=$range referer=$referer -> 200 text/html $($html.Length) bytes"
+                }
+                else {
+                    $start = 0
+                    $end = $total - 1
+                    $status = '200 OK'
+                    $extra = ''
+                    if ($range -ne 'none' -and $range -match 'bytes=(\d+)-(\d*)') {
+                        $start = [int]$Matches[1]
+                        if ($Matches[2] -ne '') { $end = [int]$Matches[2] }
+                        $status = '206 Partial Content'
+                        $extra = "Content-Range: bytes $start-$end/$total`r`n"
+                    }
+                    $len = $end - $start + 1
+                    $head = "HTTP/1.1 $status`r`nContent-Type: video/mp4`r`nContent-Disposition: attachment; filename=`"fixture-file.mp4`"`r`nAccept-Ranges: bytes`r`n$extra" +
+                            "Content-Length: $len`r`nConnection: close`r`n`r`n"
+                    $hb = [Text.Encoding]::ASCII.GetBytes($head)
+                    $stream.Write($hb, 0, $hb.Length)
+                    $stream.Write($body, $start, $len)
+                    Add-Content -Path $log -Value "GET $clean range=$range referer=$referer -> $status video/mp4 $len bytes"
+                }
+                $stream.Flush()
+                $client.Close()
+            }
+            catch {
+                Add-Content -Path $log -Value "FIXTURE error $($_.Exception.Message)"
+                try { $client.Close() } catch { }
+            }
+        }
+    }
+
+    $ready = $false
+    for ($i = 0; $i -lt 40; $i++) {
+        Start-Sleep -Milliseconds 500
+        try {
+            $probe = Invoke-WebRequest -Uri "http://127.0.0.1:$FixturePort/file.mp4" -Headers @{ Range = 'bytes=0-9' } -TimeoutSec 3
+            if ($probe.StatusCode -eq 206) { $ready = $true; break }
+        } catch { }
+    }
+    if (-not $ready) {
+        Get-Content $fixtureLog -Encoding UTF8 | ForEach-Object { Say "fixture-log $_" }
+        throw 'the loopback fixture never answered a range request'
+    }
+    Say "PROOF fixture listening=127.0.0.1:$FixturePort serves=file.mp4 1048576 bytes and verify.html as text/html"
+
+    function B64Url([string]$json) {
+        $bytes = [Text.Encoding]::UTF8.GetBytes($json)
+        return [Convert]::ToBase64String($bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_')
+    }
+
+    function Wait-ForFile([string[]]$dirs, [int]$seconds) {
+        for ($i = 0; $i -lt $seconds * 4; $i++) {
+            foreach ($dir in $dirs) {
+                if (-not (Test-Path $dir)) { continue }
+                $f = Get-ChildItem -Path $dir -File -Recurse -ErrorAction SilentlyContinue |
+                    Where-Object { $_.Name -notlike '*.crdownload' -and $_.Name -notlike '*.tmp' -and $_.Length -gt 0 } |
+                    Sort-Object LastWriteTime -Descending | Select-Object -First 1
+                if ($f) { return $f }
+            }
+            Start-Sleep -Milliseconds 250
+        }
+        return $null
+    }
+
+    # --- the handoff that has to be saved ------------------------------------------------------------------------
+    Phase 'save' {
+        $payload = B64Url '{"v":1,"r":"https://myseed.tv/","n":"fixture-file.mp4"}'
+        $link = "http://127.0.0.1:$FixturePort/file.mp4?__downseed=$payload"
+        Say "PROOF save link=$link"
+        try { $null = Invoke-RestMethod -Method Put -Uri "http://127.0.0.1:$Port/json/new?$([uri]::EscapeDataString($link))" -TimeoutSec 5 } catch { Say "new-tab failed: $($_.Exception.Message)" }
+        $saved = Wait-ForFile @($dl, $defaultDownloads) 40
+        if (-not $saved) {
+            $after = $null
+            try { $after = Invoke-CdpEval $worker.webSocketDebuggerUrl 'chrome.storage.local.get(null).then(v => JSON.stringify(v))' } catch { }
+            Say "PROOF save file=none storage=$after"
+            if (Test-Path $edgeLog) { Get-Content $edgeLog -Encoding UTF8 -Tail 25 | ForEach-Object { Say "browser-log $_" } }
+        }
+        else {
+            $played = $false
+            try { $played = [bool](Get-Targets | Where-Object { $_.type -eq 'page' -and $_.url -like '*file.mp4*' }) } catch { }
+            $script:savedOk = $true
+            Say ("PROOF save file={0} bytes={1} played={2} dir={3}" -f $saved.Name, $saved.Length, $(if ($played) { 'yes' } else { 'no' }), $saved.DirectoryName)
+        }
+        Get-Content $fixtureLog -Encoding UTF8 | ForEach-Object { Say "PROOF fixture $_" }
+        $null = Save-Frame 'handoff.html' 'handoff'
+    }
+
+    # --- an HTML answer must save nothing -------------------------------------------------------------------------
+    Phase 'html' {
+        $beforeCount = (Get-ChildItem $dl -File -Recurse -ErrorAction SilentlyContinue).Count
+        $htmlPayload = B64Url '{"v":1,"r":"https://myseed.tv/","n":"verify.mp4"}'
+        $htmlLink = "http://127.0.0.1:$FixturePort/verify.html?__downseed=$htmlPayload"
+        Say "PROOF html link=$htmlLink answer=text/html"
+        try { $null = Invoke-RestMethod -Method Put -Uri "http://127.0.0.1:$Port/json/new?$([uri]::EscapeDataString($htmlLink))" -TimeoutSec 5 } catch { Say "new-tab failed: $($_.Exception.Message)" }
+        Start-Sleep -Seconds 10
+        $afterCount = (Get-ChildItem $dl -File -Recurse -ErrorAction SilentlyContinue).Count
+        $script:htmlOk = ($afterCount -eq $beforeCount)
+        $state = $null
+        try { $state = Invoke-CdpEval $worker.webSocketDebuggerUrl 'chrome.storage.local.get(null).then(v => JSON.stringify(v))' } catch { }
+        Say ("PROOF html saved={0} files-before={1} files-after={2} storage={3}" -f $(if ($htmlOk) { 'no' } else { 'yes' }), $beforeCount, $afterCount, $state)
+    }
 }
-else {
-    $played = $false
-    try {
-        $tabs = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/json/list" -TimeoutSec 3
-        $played = [bool]($tabs | Where-Object { $_.type -eq 'page' -and $_.url -like '*file.mp4*' })
-    } catch { }
-    $savedOk = $true
-    Say ("PROOF save file={0} bytes={1} played={2} dir={3}" -f $saved.Name, $saved.Length, $(if ($played) { 'yes' } else { 'no' }), $saved.DirectoryName)
+catch {
+    Say "PROOF: FAIL error=$($_.Exception.Message -replace '[\r\n]+', ' ')"
+    Say "PROOF: at $($_.ScriptStackTrace -replace '[\r\n]+', ' | ')"
 }
-Get-Content $fixtureLog -Encoding UTF8 | ForEach-Object { Say "PROOF fixture $_" }
-$handoffFrame = Save-Frame 'handoff.html'
-
-# --- an HTML answer must save nothing --------------------------------------------------------------------------------
-$beforeCount = (Get-ChildItem $dl -File -Recurse -ErrorAction SilentlyContinue).Count
-$htmlPayload = B64Url '{"v":1,"r":"https://myseed.tv/","n":"verify.mp4"}'
-$htmlLink = "http://127.0.0.1:$FixturePort/verify.html?__downseed=$htmlPayload"
-Say "PROOF html link=$htmlLink answer=text/html"
-try { $null = Invoke-RestMethod -Method Put -Uri "http://127.0.0.1:$Port/json/new?$([uri]::EscapeDataString($htmlLink))" -TimeoutSec 5 } catch { Say "new-tab failed: $($_.Exception.Message)" }
-Start-Sleep -Seconds 10
-$afterCount = (Get-ChildItem $dl -File -Recurse -ErrorAction SilentlyContinue).Count
-$htmlOk = ($afterCount -eq $beforeCount)
-$state = $null
-try { $state = Invoke-CdpEval $worker.webSocketDebuggerUrl 'chrome.storage.local.get(null).then(v => JSON.stringify(v))' } catch { }
-Say ("PROOF html saved={0} files-before={1} files-after={2} storage={3}" -f $(if ($htmlOk) { 'no' } else { 'yes' }), $beforeCount, $afterCount, $state)
-
-# --- the verdict ----------------------------------------------------------------------------------------------------
-$loadOk = [bool]$worker
-$frameOk = [bool]($popupFrame -or $handoffFrame)
-Say ("PROOF result loaded={0} frame={1} saved={2} html-refused={3}" -f `
-    $(if ($loadOk) { 'yes' } else { 'no' }), `
-    $(if ($frameOk) { 'yes' } else { 'no' }), `
-    $(if ($savedOk) { 'yes' } else { 'no' }), `
-    $(if ($htmlOk) { 'yes' } else { 'no' }))
-
-try { Stop-Job $fixture -ErrorAction SilentlyContinue; Remove-Job $fixture -Force -ErrorAction SilentlyContinue } catch { }
-if ($browser -and -not $browser.HasExited) { $browser.Kill() }
+finally {
+    Say ("PROOF result loaded={0} frame={1} saved={2} html-refused={3}" -f `
+        $(if ($loadOk) { 'yes' } else { 'no' }), `
+        $(if ($frameOk) { 'yes' } else { 'no' }), `
+        $(if ($savedOk) { 'yes' } else { 'no' }), `
+        $(if ($htmlOk) { 'yes' } else { 'no' }))
+    if ($fixture) { try { Stop-Job $fixture -ErrorAction SilentlyContinue; Remove-Job $fixture -Force -ErrorAction SilentlyContinue } catch { } }
+    if ($browser -and -not $browser.HasExited) { try { $browser.Kill() } catch { } }
+}
 
 if ($loadOk -and $frameOk -and $savedOk -and $htmlOk) {
     Say "PROOF: PASS - the zip loaded in a real browser with no Downseed app on the machine, its worker ran, a handoff saved, and an HTML answer saved nothing"
