@@ -327,7 +327,7 @@
       const row = document.createElement("div");
       row.className = "ds-row";
       row.innerHTML = `
-        <div class="ds-q"><b>${q.title}</b><span data-base="${q.size || "الحجم مش مكتوب"}${q.count ? " · " + q.count : ""}">${q.size || "الحجم مش مكتوب"}${q.count ? " · " + q.count : ""}</span></div>
+        <div class="ds-q"><b>${q.title}</b><span>${q.size || "الحجم مش مكتوب"}${q.count ? " · " + q.count : ""}</span></div>
         <button type="button" class="ds-go${first ? " ds-primary" : ""}">نزّل<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 2v7M2.6 5.6 6 9l3.4-3.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
         <div class="ds-bar"><i></i></div>
         <p class="ds-state"></p>`;
@@ -389,13 +389,13 @@
       if (st.phase === "downloading") {
         const got = st.received ? (st.received / (1024 * 1024)).toFixed(1) : "0";
         const total = st.bytes ? (st.bytes / (1024 * 1024)).toFixed(0) : "";
-        setState(state, "بيتحمّل… " + got + (total ? " من " + total : "") + " ميجا", "Downloading in the browser.");
-        if (st.bytes && st.received) {
-          const pct = Math.min(100, (st.received / st.bytes) * 100);
+        // The percentage belongs in the progress line, never in the quality line: the quality line says what the
+        // file is and how big it is, and appending progress to it turned "337.27 MB · 4 سيرفرات" into "4 · 2 ٪".
+        const pct = st.bytes && st.received ? Math.min(100, (st.received / st.bytes) * 100) : 0;
+        setState(state, "بيتحمّل… " + got + (total ? " من " + total : "") + " ميجا" + (pct ? " · " + pct.toFixed(0) + "٪" : ""), "Downloading in the browser.");
+        if (pct) {
           row.querySelector(".ds-bar").style.display = "block";
           row.querySelector(".ds-bar i").style.width = pct.toFixed(1) + "%";
-          const meta = row.querySelector(".ds-q span");
-          if (meta) meta.textContent = (meta.dataset.base || "") + " · " + pct.toFixed(0) + "٪";
         }
       } else if (st.phase === "saved") {
         setState(state, "اتحفظ في Downloads/Downseed", "Saved to Downloads/Downseed.");
