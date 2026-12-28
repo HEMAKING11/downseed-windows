@@ -83,6 +83,7 @@ $menuBg = if (Test-Path $menuBgKey) { (Get-ItemProperty $menuBgKey).'(default)' 
 Write-Host ("explorer menu: '{0}' -> {1} (background: '{2}')" -f $menuLabel, $menuCommand, $menuBg)
 $report.Add("| Explorer menu after install | '$menuLabel' |")
 $report.Add("| Explorer menu command | $menuCommand |")
+Write-Host ("autostart after install: " + (AutostartState))
 $report.Add("| autostart after install | $(AutostartState) |")
 if ($menuLabel -ne 'نزّل بـDownseed') { throw "the Explorer menu entry says '$menuLabel', not «نزّل بـDownseed»" }
 if ($menuCommand -notlike "*--folder*") { throw "the Explorer menu command does not pass a folder: $menuCommand" }
@@ -268,10 +269,15 @@ Write-Host ("uninstall: {0} s, {1} files left in {2}" -f $uninstallSeconds, $lef
 foreach ($f in $left) { Write-Host ("  left: " + $f.FullName) }
 $report.Add("| silent uninstall | $uninstallSeconds s |")
 $report.Add("| files left in the install folder | $($left.Count) |")
+Write-Host ("after uninstall: startMenu=" + $(if (Test-Path $menuDir) { 'still there' } else { 'gone' })
+  + " uninstallEntry=" + $(if (Test-Path $uninstallKey) { 'still there' } else { 'gone' })
+  + " settingsFolder=" + $(if (Test-Path $dataDir) { 'still there' } else { 'gone' })
+  + " filesLeft=" + $left.Count)
 $report.Add("| Start Menu shortcut after uninstall | $(if (Test-Path $menuDir) { 'still there' } else { 'gone' }) |")
 $report.Add("| uninstall entry after uninstall | $(if (Test-Path $uninstallKey) { 'still there' } else { 'gone' }) |")
 $menuLeft = (Test-Path $menuKey) -or (Test-Path $menuBgKey)
 $report.Add("| Explorer menu after uninstall | $(if ($menuLeft) { 'still there' } else { 'gone' }) |")
+Write-Host ("autostart after uninstall: " + (AutostartState))
 $report.Add("| autostart after uninstall | $(AutostartState) |")
 Write-Host ("explorer menu after uninstall: " + $(if ($menuLeft) { 'still there' } else { 'gone' }))
 if ($menuLeft) { throw 'the uninstall left the Explorer menu entry behind' }
