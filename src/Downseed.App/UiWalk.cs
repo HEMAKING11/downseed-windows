@@ -485,7 +485,7 @@ public sealed partial class ShellView
                     var missingRow = Completed.FirstOrDefault(r => r.Missing);
                     var missingIndex = missingRow is null ? -1 : Completed.IndexOf(missingRow);
                     var drawn = missingIndex >= 0 && FilesList.ContainerFromIndex(missingIndex) is { } box
-                        ? DrawnText(box) : "";
+                        ? DrawnTextVisible(box) : "";
                     Note("library after rows=" + Completed.Count + " present=" + Completed.Count(r => !r.Missing)
                         + " missing=" + Completed.Count(r => r.Missing)
                         + " header=\"" + FilesTitle.Text + "\" size=\"" + FilesTitleSize.Text + "\""
@@ -494,7 +494,8 @@ public sealed partial class ShellView
                     // offer to open it. Read off the drawn text rather than the template, because a template that
                     // hides the press and a row that still shows it are the same file.
                     Note("library missing: gone row draws the open press="
-                        + (drawn.Contains(_text["files.open"]) ? "yes" : "no"));
+                        + (drawn.Contains(_text["files.open"]) ? "yes" : "no")
+                        + " (visible text only)");
                     await Frame("uw-09-library-missing.png");
                 }
                 catch (Exception ex)

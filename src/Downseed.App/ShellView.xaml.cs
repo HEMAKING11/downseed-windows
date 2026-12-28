@@ -5149,6 +5149,39 @@ public sealed partial class ShellView : UserControl
         return string.Join(" | ", parts);
     }
 
+    /// <summary>
+    /// What the row actually draws: the same reading as <see cref="DrawnText"/>, minus everything the screen is not
+    /// showing. A press hidden with Visibility=Collapsed keeps its text in the tree, so a reader that walks the tree
+    /// alone reports a press nobody can see - it read `open press=yes` on a row whose frame has no press in it at all
+    /// (run 52243606530, frame uw-09-library-missing.png). What a person can press is what is Visible, so this reads
+    /// that and only that.
+    /// </summary>
+    private static string DrawnTextVisible(DependencyObject root)
+    {
+        var parts = new List<string>();
+        void Walk(DependencyObject node)
+        {
+            var count = VisualTreeHelper.GetChildrenCount(node);
+            for (var i = 0; i < count; i++)
+            {
+                var child = VisualTreeHelper.GetChild(node, i);
+                if (child is UIElement element && element.Visibility != Visibility.Visible) continue;
+                if (child is TextBlock tb)
+                {
+                    if (!string.IsNullOrWhiteSpace(tb.Text)) parts.Add(tb.Text.Trim());
+                    foreach (var inline in tb.Inlines) InlineWords(inline, parts);
+                }
+                if (child is RichTextBlock rtb)
+                    foreach (var block in rtb.Blocks)
+                        if (block is Microsoft.UI.Xaml.Documents.Paragraph paragraph)
+                            foreach (var inline in paragraph.Inlines) InlineWords(inline, parts);
+                Walk(child);
+            }
+        }
+        Walk(root);
+        return string.Join(" | ", parts);
+    }
+
     /// <summary>The words inside one inline, and inside the inlines nested in it.</summary>
     private static void InlineWords(Microsoft.UI.Xaml.Documents.Inline inline, List<string> parts)
     {
@@ -10519,7 +10552,7 @@ public sealed partial class ShellView : UserControl
             Root.UpdateLayout();
             var missingRow = Completed.FirstOrDefault(r => r.Missing);
             var index = missingRow is null ? -1 : Completed.IndexOf(missingRow);
-            var drawn = index >= 0 && FilesList.ContainerFromIndex(index) is { } box ? DrawnText(box) : "";
+            var drawn = index >= 0 && FilesList.ContainerFromIndex(index) is { } box ? DrawnTextVisible(box) : "";
             var said = "files missing: rows=" + Completed.Count
                        + " present=" + Completed.Count(r => !r.Missing)
                        + " missing=" + Completed.Count(r => r.Missing)
