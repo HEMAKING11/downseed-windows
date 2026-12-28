@@ -28,6 +28,11 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+# The harness writes its rows in UTF-8 and the row's own words are Arabic. Read them as anything else and every
+# sentence becomes a row of question marks - which is what the first dispatch printed, and it took the two readings
+# this step exists for with it: the waits and the attempt count are inside those words.
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+$OutputEncoding = [Text.Encoding]::UTF8
 $harness = (Resolve-Path $Harness).Path
 $dir = Join-Path $env:RUNNER_TEMP "ladder"
 New-Item -ItemType Directory -Force -Path $dir | Out-Null
@@ -55,7 +60,7 @@ $lastSentence = ""
 while (-not $p.HasExited -and $clock.Elapsed.TotalSeconds -lt ($CeilingSeconds + 60)) {
     Start-Sleep -Seconds 2
     if (-not (Test-Path $log)) { continue }
-    $lines = @(Get-Content $log -ErrorAction SilentlyContinue)
+    $lines = @(Get-Content $log -Encoding UTF8 -ErrorAction SilentlyContinue)
     foreach ($line in $lines) {
         if ($line -match '^\[[0-9a-f]+\]\s+(\w+)\s+(\S+)\s+.*?(\d+)?%?\s*(.*)$') {
             $state = $Matches[1]; $status = $Matches[2]; $rest = $Matches[4]
@@ -77,12 +82,12 @@ $clock.Stop()
 $exit = $p.ExitCode
 
 $sentence = ""
-$exits = @(Get-Content $log -ErrorAction SilentlyContinue | Where-Object { $_ -match '^EXIT ' })
+$exits = @(Get-Content $log -Encoding UTF8 -ErrorAction SilentlyContinue | Where-Object { $_ -match '^EXIT ' })
 if ($exits.Count -gt 0) {
     $parts = $exits[-1] -split '\s+'
     $lastState = $parts[1]; $lastReason = $parts[3]
 }
-$sentenceLine = @(Get-Content $log -ErrorAction SilentlyContinue | Where-Object { $_ -match '\|' })
+$sentenceLine = @(Get-Content $log -Encoding UTF8 -ErrorAction SilentlyContinue | Where-Object { $_ -match '\|' })
 if ($sentenceLine.Count -gt 0) { $sentence = ($sentenceLine[-1] -split '\|')[-1].Trim() }
 
 $waitsText = ($waits -join ',')
@@ -94,6 +99,6 @@ if ($ok) {
     Write-Host "LADDER: PASS - the row ended by itself, with a reason, inside the ceiling"
 } else {
     Write-Host "LADDER: FAIL - see the readings above; do not loosen this check, report the state"
-    Get-Content "$log.err" -ErrorAction SilentlyContinue | Write-Host
+    Get-Content "$log.err" -Encoding UTF8 -ErrorAction SilentlyContinue | Write-Host
     exit 1
 }
