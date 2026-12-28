@@ -272,6 +272,8 @@ try {
         }
         if ($app2) {
             $ws2 = $app2.webSocketDebuggerUrl
+            # The tray is the app's own view of the browser's list; wait for it to have something to show.
+            $null = Wait-App $ws2 "document.querySelectorAll('#downloads .dl').length" 25
             $later = $null
             try { $later = Invoke-CdpEval $ws2 "chrome.downloads.search({limit: 1, orderBy: ['-startTime']}).then(d => JSON.stringify(d[0] || null))" } catch { }
             if ($later -and $later -ne 'null') {
@@ -281,6 +283,8 @@ try {
                 $grew = ($bytesB -gt $bytesA) -or ($stateB -eq 'complete')
                 if ($grew) { $script:keepOk = $true }
                 Say ("PROOF download after-ui-closed state={0} bytes={1} before={2} grew={3}" -f $stateB, $bytesB, $bytesA, $(if ($grew) { 'yes' } else { 'no' }))
+                $null = Invoke-CdpEval $ws2 "window.scrollTo(0, 0); 'top'"
+                Start-Sleep -Seconds 1
                 Save-Frame 'app.html' 'app-after-close'
             }
         }
