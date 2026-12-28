@@ -48,32 +48,47 @@ $clock = [System.Diagnostics.Stopwatch]::StartNew()
 $p = Start-Process -FilePath $harness -PassThru -RedirectStandardOutput $log -RedirectStandardError "$log.err" `
     -ArgumentList @('run', $url, '--out', $dir, '--queue', $queue, '--title', 'ladder.bin', '--timeout', "$CeilingSeconds")
 
-# One line per change of the row's own words, stamped, so the waits are read from the app's voice and not from a
-# summary of it.
+# The readings come from the queue file, not from the harness's console output. Two dispatches proved why: the engine
+# writes its console in the Windows code page when stdout is redirected, so every Arabic word arrived as question marks
+# and the waits and attempt counts - which live inside those words - were unreadable. The queue file is written as UTF-8
+# JSON by the engine itself and carries the same facts as fields: status, retryAttempt, the reason code, the sentence,
+# and the values behind it. The console output is still printed for a human reading the log; nothing is parsed from it.
+$queue = Join-Path $dir "queue.json"
 $seen = @{}
-$attempts = New-Object System.Collections.Generic.HashSet[int]
 $waits = New-Object System.Collections.Generic.List[int]
-$lastState = ""
-$lastReason = ""
+$maxAttempt = 0
+$lastStatus = ""
+$lastCode = ""
 $lastSentence = ""
+$lastValues = ""
 
 while (-not $p.HasExited -and $clock.Elapsed.TotalSeconds -lt ($CeilingSeconds + 60)) {
     Start-Sleep -Seconds 2
-    if (-not (Test-Path $log)) { continue }
-    $lines = @(Get-Content $log -Encoding UTF8 -ErrorAction SilentlyContinue)
-    foreach ($line in $lines) {
-        if ($line -match '^\[[0-9a-f]+\]\s+(\w+)\s+(\S+)\s+.*?(\d+)?%?\s*(.*)$') {
-            $state = $Matches[1]; $status = $Matches[2]; $rest = $Matches[4]
-            $key = "$state|$status|$rest"
-            if (-not $seen.ContainsKey($key)) {
-                $seen[$key] = $true
-                Write-Host ("ladder +{0,4:0}s {1} {2} {3}" -f $clock.Elapsed.TotalSeconds, $state, $status, $rest)
-            }
-            $lastState = $state
-            if ($rest -match 'بعد\s+(\d+)\s+ثانية') { $w = [int]$Matches[1]; if ($waits.Count -eq 0 -or $waits[$waits.Count - 1] -ne $w) { $waits.Add($w) } }
-            if ($rest -match '\((\d+)\s+من\s+(\d+)\)') { [void]$attempts.Add([int]$Matches[1]) }
+    if (-not (Test-Path $queue)) { continue }
+    $q = $null
+    try { $q = Get-Content $queue -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json } catch { continue }
+    $rows = @()
+    if ($q.jobs) { $rows += @($q.jobs) }
+    if ($q.history) { $rows += @($q.history) }
+    foreach ($row in $rows) {
+        if ($null -eq $row) { continue }
+        $status = [string]$row.status
+        $code = [string]$row.noteCode
+        $sentence = [string]$row.noteSentence
+        $key = "$status|$code|$sentence"
+        if (-not $seen.ContainsKey($key)) {
+            $seen[$key] = $true
+            Write-Host ("ladder +{0,4:0}s {1} attempt={2} code={3} {4}" -f $clock.Elapsed.TotalSeconds, $status, $row.retryAttempt, $code, $sentence)
         }
-        if ($line -match 'EXIT\s+(\S+)\s+(\S*)\s+(\S*)') { $lastState = $Matches[1]; $lastReason = $Matches[3] }
+        if ($row.retryAttempt -gt $maxAttempt) { $maxAttempt = [int]$row.retryAttempt }
+        if ($sentence -match '(\d+)\s*ثانية') {
+            $w = [int]$Matches[1]
+            if (-not $waits.Contains($w)) { $waits.Add($w) }
+        }
+        if ($row.noteValues) { $lastValues = ($row.noteValues | ConvertTo-Json -Compress) }
+        if ($status) { $lastStatus = $status }
+        if ($code) { $lastCode = $code }
+        if ($sentence) { $lastSentence = $sentence }
     }
     $p.Refresh()
 }
@@ -81,20 +96,30 @@ if (-not $p.HasExited) { $p.Kill(); Write-Host "ladder: the step's own ceiling w
 $clock.Stop()
 $exit = $p.ExitCode
 
-$sentence = ""
-$exits = @(Get-Content $log -Encoding UTF8 -ErrorAction SilentlyContinue | Where-Object { $_ -match '^EXIT ' })
-if ($exits.Count -gt 0) {
-    $parts = $exits[-1] -split '\s+'
-    $lastState = $parts[1]; $lastReason = $parts[3]
+# One last read, after the process has gone: the ending is a field in the queue file and the file is written on the way
+# out, so the final row is read from the same place every other reading came from.
+if (Test-Path $queue) {
+    try {
+        $q = Get-Content $queue -Raw -Encoding UTF8 | ConvertFrom-Json
+        $rows = @()
+        if ($q.jobs) { $rows += @($q.jobs) }
+        if ($q.history) { $rows += @($q.history) }
+        foreach ($row in $rows) {
+            if ($null -eq $row) { continue }
+            if ($row.status) { $lastStatus = [string]$row.status }
+            if ($row.noteCode) { $lastCode = [string]$row.noteCode }
+            if ($row.noteSentence) { $lastSentence = [string]$row.noteSentence }
+            if ($row.retryAttempt -gt $maxAttempt) { $maxAttempt = [int]$row.retryAttempt }
+        }
+    } catch { Write-Host "ladder: the queue file could not be read at the end - $($_.Exception.Message)" }
 }
-$sentenceLine = @(Get-Content $log -Encoding UTF8 -ErrorAction SilentlyContinue | Where-Object { $_ -match '\|' })
-if ($sentenceLine.Count -gt 0) { $sentence = ($sentenceLine[-1] -split '\|')[-1].Trim() }
 
 $waitsText = ($waits -join ',')
-Write-Host ("LADDER attempts={0} waits={1} elapsed={2:0} exit={3}" -f $attempts.Count, $waitsText, $clock.Elapsed.TotalSeconds, $exit)
-Write-Host ("LADDER final state={0} reason={1} sentence={2}" -f $lastState, $lastReason, $sentence)
+Write-Host ("LADDER attempts={0} waits={1} elapsed={2:0} exit={3}" -f $maxAttempt, $waitsText, $clock.Elapsed.TotalSeconds, $exit)
+Write-Host ("LADDER final state={0} reason={1} sentence={2}" -f $lastStatus, $lastCode, $lastSentence)
+if ($lastValues) { Write-Host ("LADDER values={0}" -f $lastValues) }
 
-$ok = ($exit -eq 2) -and ($lastState -ne "done") -and ($lastReason -ne "") -and ($clock.Elapsed.TotalSeconds -lt $CeilingSeconds) -and ($attempts.Count -ge 2)
+$ok = ($exit -eq 2) -and ($lastStatus -ne "done") -and ($lastCode -ne "") -and ($lastSentence -ne "") -and ($clock.Elapsed.TotalSeconds -lt $CeilingSeconds) -and ($maxAttempt -ge 2)
 if ($ok) {
     Write-Host "LADDER: PASS - the row ended by itself, with a reason, inside the ceiling"
 } else {
