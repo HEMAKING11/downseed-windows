@@ -3652,6 +3652,31 @@ jobs:
           # Pass and fail are defined in the script's header, and the script prints the three waits it observed.
           .\tools\ladder-exhaustion.ps1 -Harness publish\downseed-engine.exe -CeilingSeconds 1000
 
+      # The browser half of «تحميل خارجي», loaded into a real browser and used, from the INSTALLED copy - the folder a
+      # person's browser actually loads, not the repo's. Four facts are reported on their own lines: the worker is
+      # running, a handoff is saved rather than played, an HTML answer is refused, and whether the file host accepts
+      # the address with the referer attached. The last one needs the real site; if the site does not answer the
+      # runner it is BLOCKED with the reason, and the other three stand on their own.
+      #
+      # Nothing here pretends to be the site: every request made to a local server is printed with the address it
+      # went to, the fixture is labelled FIXTURE-NOT-SITE on the line that starts it, and the site's own address is
+      # asked separately and reported separately.
+      - name: The extension, loaded into a real browser and used
+        shell: pwsh
+        timeout-minutes: 25
+        run: |
+          # The installed copy is what a browser loads, so the installer is built and run silently first.
+          .\installer\build-installer.ps1
+          $setup = (Get-ChildItem -Path dist-installer -Filter 'DownseedSetup-*.exe' | Select-Object -First 1).FullName
+          .\tools\extension-live.ps1 -Setup $setup
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: downseed-extension-live
+          path: shots/extension
+          if-no-files-found: warn
+
       - name: A download on a local server, killed mid-transfer, then resumed
         shell: pwsh
         run: |
