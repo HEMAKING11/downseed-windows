@@ -269,19 +269,19 @@ Write-Host ("uninstall: {0} s, {1} files left in {2}" -f $uninstallSeconds, $lef
 foreach ($f in $left) { Write-Host ("  left: " + $f.FullName) }
 $report.Add("| silent uninstall | $uninstallSeconds s |")
 $report.Add("| files left in the install folder | $($left.Count) |")
-Write-Host ("after uninstall: startMenu=" + $(if (Test-Path $menuDir) { 'still there' } else { 'gone' })
-  + " uninstallEntry=" + $(if (Test-Path $uninstallKey) { 'still there' } else { 'gone' })
-  + " settingsFolder=" + $(if (Test-Path $dataDir) { 'still there' } else { 'gone' })
-  + " filesLeft=" + $left.Count)
-$report.Add("| Start Menu shortcut after uninstall | $(if (Test-Path $menuDir) { 'still there' } else { 'gone' }) |")
-$report.Add("| uninstall entry after uninstall | $(if (Test-Path $uninstallKey) { 'still there' } else { 'gone' }) |")
+$startMenuAfter = if (Test-Path $menuDir) { 'still there' } else { 'gone' }
+$uninstallEntryAfter = if (Test-Path $uninstallKey) { 'still there' } else { 'gone' }
+$settingsAfter = if (Test-Path $dataDir) { 'still there' } else { 'gone' }
+Write-Host ("after uninstall: startMenu=" + $startMenuAfter + " uninstallEntry=" + $uninstallEntryAfter + " settingsFolder=" + $settingsAfter + " filesLeft=" + $left.Count)
+$report.Add("| Start Menu shortcut after uninstall | $startMenuAfter |")
+$report.Add("| uninstall entry after uninstall | $uninstallEntryAfter |")
 $menuLeft = (Test-Path $menuKey) -or (Test-Path $menuBgKey)
 $report.Add("| Explorer menu after uninstall | $(if ($menuLeft) { 'still there' } else { 'gone' }) |")
 Write-Host ("autostart after uninstall: " + (AutostartState))
 $report.Add("| autostart after uninstall | $(AutostartState) |")
 Write-Host ("explorer menu after uninstall: " + $(if ($menuLeft) { 'still there' } else { 'gone' }))
 if ($menuLeft) { throw 'the uninstall left the Explorer menu entry behind' }
-$report.Add("| settings folder after uninstall | $(if (Test-Path $dataDir) { 'still there' } else { 'gone' }) |")
+$report.Add("| settings folder after uninstall | $settingsAfter |")
 
 $problems = @()
 if ($left.Count -gt 0) { $problems += "$($left.Count) files left under $appDir" }
