@@ -3631,6 +3631,27 @@ jobs:
           dotnet publish src/Downseed.App/Downseed.App.csproj -c Release -r win-x64 --self-contained false -o publish
           dotnet publish src/Downseed.Harness/Downseed.Harness.csproj -c Release -r win-x64 --self-contained false -o publish
 
+      # The retry ladder, run to the end. The waits are 30 s, then 120 s, then 600 s, so the ending needs about
+      # thirteen uninterrupted minutes of one process - more than a tool call can hold and more than a detached
+      # process survives, which is why it lives here. Nothing is injected: the harness is pointed at a port nothing
+      # listens on, so every attempt is refused at the socket, a real failure produced by the operating system.
+      #
+      # What a pass looks like (the script prints these three lines itself):
+      #   LADDER attempts=3 waits=28,131,600 elapsed=760 exit=2
+      #   LADDER final state=failed reason=<reason code> sentence=<Arabic sentence, non-empty>
+      #   LADDER: PASS - the row ended by itself, with a reason, inside the ceiling
+      # and the waits are within jitter of 30 / 120 / 600 seconds.
+      # What a fail looks like: exit=4 (the harness timed out - the row never settled, which is the hang this step
+      # exists to catch), or state=done, or an empty reason, or elapsed > 1000 s. If the row lands somewhere this
+      # comment did not predict, the log is the deliverable: report the state, do not loosen the check.
+      - name: The retry ladder, run to the end
+        shell: pwsh
+        timeout-minutes: 25
+        run: |
+          # 30 s, then 120 s, then 600 s, and the row has to end by itself with a sentence a person can read.
+          # Pass and fail are defined in the script's header, and the script prints the three waits it observed.
+          .\tools\ladder-exhaustion.ps1 -Harness publish\downseed-engine.exe -CeilingSeconds 1000
+
       - name: A download on a local server, killed mid-transfer, then resumed
         shell: pwsh
         run: |
