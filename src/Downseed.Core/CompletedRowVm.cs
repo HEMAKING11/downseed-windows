@@ -45,7 +45,12 @@ public sealed class CompletedRowVm
 
     public string SizeText => Fmt.Size(_file.Size, _text.Language);
 
-    public string WhenText => _file.CompletedAt.ToLocalTime().ToString("yyyy-MM-dd");
+    /// <summary>
+    /// When the file landed, to the minute. It was a date alone, and a person with three episodes of the same series
+    /// from the same evening could not tell which one he had just downloaded: the hour is the fact that separates them
+    /// (main, 2026-12-28: the library has to say when, not which day).
+    /// </summary>
+    public string WhenText => _file.CompletedAt.ToLocalTime().ToString("yyyy-MM-dd · HH:mm");
 
     /// <summary>The two actions the row offers, named from the catalogue rather than typed into the view.</summary>
     public string OpenActionName => _text["files.open"];

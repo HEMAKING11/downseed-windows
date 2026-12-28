@@ -829,6 +829,11 @@
             <TextBlock x:Name="FilesTitleSize" FontSize="{StaticResource Downseed.Size.Title}" VerticalAlignment="Center"
                        LineHeight="{StaticResource Downseed.Size.Title.Line}" FlowDirection="LeftToRight" FontWeight="SemiBold"
                        Foreground="{StaticResource TextPrimary}" Visibility="Collapsed" />
+            <!-- The page says where its files live, and offers the one press that answers it (main, 2026-12-28: the
+                 library has to read as a place a person's downloads live). The path itself stays in Settings: this is
+                 the verb, not a second copy of the folder line. -->
+            <Button x:Name="FilesFolderPress" Style="{StaticResource QuietButton}" Height="28" Padding="12,0,12,0"
+                    VerticalAlignment="Center" Margin="8,0,0,0" Click="FilesFolderPress_Click" />
           </StackPanel>
 
           <Grid Grid.Row="1">
@@ -891,10 +896,15 @@
                       <!-- One visible action, and it is the one a finished file is for: open it. Opening its folder is a
                            press on the row's own menu, where the row's other verbs already are, and a second button on
                            every row bought a toolbar the screen did not need. -->
-                      <Button Grid.Column="3" Style="{StaticResource RowIconButton}" Width="32" Height="30" VerticalAlignment="Center" Margin="16,0,0,0"
+                      <!-- The press carries its word. An icon alone was the row's only verb and nobody could read it
+                           (main, 2026-12-28): a finished file's one press should say what it does. -->
+                      <Button Grid.Column="3" Style="{StaticResource QuietButton}" Height="30" Padding="12,0,12,0" VerticalAlignment="Center" Margin="16,0,0,0"
                               Tag="{x:Bind Path}" Click="FileRow_Open_Click"
                               AutomationProperties.Name="{x:Bind OpenActionName}" ToolTipService.ToolTip="{x:Bind OpenActionName}">
-                        <FontIcon Glyph="&#xE8E5;" FontSize="{StaticResource Downseed.Size.Icon}" />
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                          <FontIcon Glyph="&#xE8E5;" FontSize="{StaticResource Downseed.Size.Icon}" />
+                          <TextBlock Text="{x:Bind OpenActionName}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" VerticalAlignment="Center" />
+                        </StackPanel>
                       </Button>
                     </Grid>
                     </Grid>

@@ -1876,6 +1876,8 @@ public sealed partial class ShellView : UserControl
         AutomationProperties.SetName(ClipboardWatchToggle, _text["settings.clipboard"]);
         AutomationProperties.SetLabeledBy(ClipboardWatchToggle, SettingsClipboardLabel);
         ClipboardWatchToggle.IsOn = _saved.WatchClipboard;
+        FilesFolderPress.Content = _text["files.openFolder"];
+        AutomationProperties.SetName(FilesFolderPress, _text["files.openFolder"]);
         SettingsExtensionLabel.Text = _text["settings.extension"];
         ExtensionHelpButton.Content = _text["settings.extension.open"];
         AutomationProperties.SetName(ExtensionHelpButton, _text["settings.extension.open"]);
@@ -6546,6 +6548,9 @@ public sealed partial class ShellView : UserControl
     // The library's empty press opens the folder the files will land in, which is the only thing a person can do on a
     // library with nothing in it, and it is the same route the settings row already takes.
     private void FilesEmptyPress_Click(object sender, RoutedEventArgs e) => OpenFolderPath(_settings.Folder);
+
+    /// <summary>The library's own «افتح المجلد»: the page says where its files live and offers the press that answers it.</summary>
+    private void FilesFolderPress_Click(object sender, RoutedEventArgs e) => OpenFolderPath(_settings.Folder);
 
     private void OpenFolderPath(string folder)
     {
