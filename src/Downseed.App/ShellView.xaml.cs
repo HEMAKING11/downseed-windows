@@ -10307,6 +10307,11 @@ public sealed partial class ShellView : UserControl
                 var peakMib = 0.0;
                 long moved = 0;
                 var shot = false;
+                var pulseDone = false;
+                // The pointer that pressed the card rests on the row and draws its address bubble across the very row the
+                // next frame is meant to show (run 52255388204, 22-pulse-a.png). Parked once, before the sampling, so the
+                // park costs no time inside the window where the row is still transferring.
+                var parked = ParkCursor(12, 12);
                 // A slow server is a legitimate way to photograph a fast client: on loopback a 200 MB file is gone in a
                 // second and the count never has time to settle. This samples for twenty-five seconds, and the still is
                 // taken while the row is actually transferring, not before it starts.
@@ -10322,26 +10327,14 @@ public sealed partial class ShellView : UserControl
                     // said two connections and the painted frame still read 0% and "waiting its turn", which is a
                     // photograph of the queue, not of the transfer. Bytes moving and a speed on the row, then a beat
                     // for the paint, then the capture - and a second one a second later in case the first is early.
-                    if (!shot && row.Row.State == DownloadState.Running && row.Row.BytesDone > 0 && row.Row.BytesPerSecond > 0)
+                    var ready = row.Row.State == DownloadState.Running && row.Row.BytesDone > 0 && row.Row.BytesPerSecond > 0;
+                    if (ready && !pulseDone)
                     {
-                        shot = true;
-                        // The row's own words at the moment the still is taken, so a frame whose sentence disagrees with
-                        // its numbers can be traced to the property that produced it instead of guessed at.
-                        Diag.Log("connections paint: state=" + row.Row.State + " status='" + row.StatusText
-                                 + "' reason='" + row.ReasonText + "' count='" + row.ConnectionsText + "'");
-                        await Task.Delay(350);
-                        await CaptureAsync(Path.Combine(dir, "21-connections.png"));
-                        await Task.Delay(900);
-                        if (row.Row.State == DownloadState.Running)
-                            await CaptureAsync(Path.Combine(dir, "21b-connections.png"));
-                        // The pulse is the app's only loop (docs/STYLE.md section 6) and a still cannot show a loop
-                        // moving. Two frames of the same running row 400ms apart, and the two pixel readings are taken
-                        // from them: the fill breathes between 0.82 and 1.0 every 1600ms, so the two frames cannot be
-                        // identical while it is running - and a pulse that never started leaves them identical, which
-                        // is what makes this a check rather than a picture.
-                        // The runner's Windows says animations are off, and that is the setting the pulse obeys, so the
-                        // still of the pulse needs motion turned on for these two frames and nothing else. The line says
-                        // it, because a frame taken with motion forced must not read like a frame taken with it on.
+                        // The pair comes first now: it is the only capture that needs the same row still running 400 ms
+                        // later, and the two stills that used to come before it cost a second and a quarter on a file
+                        // that finished in two. Run 52262083146 read fillOpacity=0.857,none - a pulse that was running,
+                        // photographed once and then lost with its row. A missed pair is not a pass: the flag stays
+                        // false and the next running row is asked for the pair again.
                         Motion.ForceForShots = true;
                         // The fill was loaded while motion was off, so its own start answered "not started" and nothing
                         // asked again. Forcing motion has to be followed by the same start, or the switch changes a
@@ -10349,17 +10342,15 @@ public sealed partial class ShellView : UserControl
                         foreach (var fill in FillElementsStillOnScreen().ToList()) StartPulse(fill);
                         Diag.Log("pulse: motion forced for the two frames - the runner reports animations off, "
                                  + "fills=" + FillElementsStillOnScreen().Count() + " loops=" + _pulses.Count);
+                        // A beat for the breath to move off 1.0 before the first reading, or both readings sit at the
+                        // top of the loop and the pair says "not moving" about a pulse that is.
+                        await Task.Delay(120);
                         // The fill and its own opacity are read at each frame, not once at the end. Read at the end, the
                         // number says whether a fill was still on screen after both captures, which on a fast finish is
                         // "none" for a pulse that worked perfectly: run 51986025563 read runningFill=none and
-                        // moved=209715200 (the whole file) 1.5 ms apart, and the run before it, on code that differs
-                        // only in the card's note, read runningFill=found. Two readings of the fill's Opacity are the
+                        // moved=209715200 (the whole file) 1.5 ms apart. Two readings of the fill's Opacity are the
                         // pulse itself - the animation breathes 1.0 to 0.82 and back - where two pixels of the row are
                         // the progress bar moving as well as the fill, and cannot tell the two apart.
-                        // Parked before either frame, with the wait a tooltip needs to close: the press that started
-                        // this row left the pointer resting on it, and the bubble drew across the row.
-                        var parked = ParkCursor(12, 12);
-                        await Task.Delay(300);
                         var fillA = FillElementsStillOnScreen().FirstOrDefault();
                         var opacityA = fillA is null ? double.NaN : fillA.Opacity;
                         await CaptureAsync(Path.Combine(dir, "22-pulse-a.png"));
@@ -10367,6 +10358,7 @@ public sealed partial class ShellView : UserControl
                         var fillB = FillElementsStillOnScreen().FirstOrDefault();
                         var opacityB = fillB is null ? double.NaN : fillB.Opacity;
                         await CaptureAsync(Path.Combine(dir, "22-pulse-b.png"));
+                        Motion.ForceForShots = false;
                         var pulseSaid = "pulse: frames=a,b gapMs=400 forced=yes parked=" + (parked ? "yes" : "no")
                                         + " motion=" + (Motion.Enabled ? "on" : "off")
                                         + " focused=" + (_windowFocused ? "yes" : "no")
@@ -10378,7 +10370,22 @@ public sealed partial class ShellView : UserControl
                                         + " fillMoved=" + (!double.IsNaN(opacityA) && !double.IsNaN(opacityB) && Math.Abs(opacityA - opacityB) > 0.005 ? "yes" : "no");
                         Diag.Log(pulseSaid);
                         File.AppendAllText(Path.Combine(dir, "shots-notes.txt"), pulseSaid + Environment.NewLine);
-                        Motion.ForceForShots = false;
+                        pulseDone = !double.IsNaN(opacityA) && !double.IsNaN(opacityB);
+                        if (!pulseDone)
+                            Diag.Log("pulse: pair missed - the row finished between the two frames, asking the next one");
+                    }
+                    if (ready && !shot)
+                    {
+                        shot = true;
+                        // The row's own words at the moment the still is taken, so a frame whose sentence disagrees with
+                        // its numbers can be traced to the property that produced it instead of guessed at.
+                        Diag.Log("connections paint: state=" + row.Row.State + " status='" + row.StatusText
+                                 + "' reason='" + row.ReasonText + "' count='" + row.ConnectionsText + "'");
+                        await Task.Delay(350);
+                        await CaptureAsync(Path.Combine(dir, "21-connections.png"));
+                        await Task.Delay(900);
+                        if (row.Row.State == DownloadState.Running)
+                            await CaptureAsync(Path.Combine(dir, "21b-connections.png"));
                     }
                     if (row.Row.State is DownloadState.Done or DownloadState.Failed) break;
                 }
