@@ -1792,9 +1792,15 @@ public sealed partial class ShellView : UserControl
         // home screen read "rch for a film or a series" (main, 2026-12-28, frame 06b-home-en.png). A string too long for
         // the field must lose its end, not its beginning.
         SearchBox.FlowDirection = arabic ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+        // The fit is a function of the field's width, so it is asked again whenever the field is laid out at a new one:
+        // a placeholder that fits at 1366 and not at 1024 is exactly the class of bug that only shows at one size.
+        if (!_searchFieldHooked)
+        {
+            _searchFieldHooked = true;
+            SearchBox.SizeChanged += (_, _) => FitSearchPlaceholder();
+        }
         SearchBox.TextAlignment = arabic ? TextAlignment.Right : TextAlignment.Left;
-        SearchBox.PlaceholderText = _text["search.placeholder"];
-        LogSearchField();
+        FitSearchPlaceholder();
         AutomationProperties.SetName(SearchBox, _text["search.title"]);
         NavDownloadsText.Text = _text["nav.downloads"];
         NavHomeText.Text = _text["nav.home"];
@@ -1852,9 +1858,15 @@ public sealed partial class ShellView : UserControl
         // home screen read "rch for a film or a series" (main, 2026-12-28, frame 06b-home-en.png). A string too long for
         // the field must lose its end, not its beginning.
         SearchBox.FlowDirection = arabic ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+        // The fit is a function of the field's width, so it is asked again whenever the field is laid out at a new one:
+        // a placeholder that fits at 1366 and not at 1024 is exactly the class of bug that only shows at one size.
+        if (!_searchFieldHooked)
+        {
+            _searchFieldHooked = true;
+            SearchBox.SizeChanged += (_, _) => FitSearchPlaceholder();
+        }
         SearchBox.TextAlignment = arabic ? TextAlignment.Right : TextAlignment.Left;
-        SearchBox.PlaceholderText = _text["search.placeholder"];
-        LogSearchField();
+        FitSearchPlaceholder();
         SearchPress.Content = _text["search.press"];
         AutomationProperties.SetName(SearchPress, _text["search.press"]);
 
@@ -2399,29 +2411,54 @@ public sealed partial class ShellView : UserControl
 
     /// <summary>The name a screen reader would say for whatever has the focus right now, or the element's own name.</summary>
     /// <summary>
-    /// How the search field's placeholder sits in the field, in numbers. A placeholder that does not fit is a string
-    /// laid out past the clip, and the clip loses the leading edge when the field's direction disagrees with the
-    /// language - so the reading says the field's width, the text's own width and which direction both were laid out in.
+    /// The placeholder, cut at its own end with an ellipsis when the field cannot hold it. A field that clips a string
+    /// shows a word cut in half and says nothing about the rest; a field that ellipsizes says the string is longer than
+    /// the box. The catalogue's string is used whole whenever it fits, which is every Arabic case measured so far and
+    /// the English one on a wider rail.
     /// </summary>
-    private void LogSearchField()
+    private void FitSearchPlaceholder()
     {
         try
         {
-            var probe = new TextBlock
-            {
-                Text = SearchBox.PlaceholderText ?? "",
-                FontSize = SearchBox.FontSize,
-                FlowDirection = SearchBox.FlowDirection,
-            };
-            probe.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
-            var field = Math.Round(SearchBox.ActualWidth);
-            var text = Math.Round(probe.DesiredSize.Width);
+            var wanted = _text["search.placeholder"];
+            var content = Math.Max(0, SearchBox.ActualWidth - 24);
+            var shown = content > 0 ? FitPlaceholder(wanted, content) : wanted;
+            if (SearchBox.PlaceholderText != shown) SearchBox.PlaceholderText = shown;
+            var wantedWidth = Math.Round(MeasurePlaceholder(wanted));
+            var shownWidth = Math.Round(MeasurePlaceholder(shown));
             Diag.Log("search field: lang=" + _text.Language + " flow=" + SearchBox.FlowDirection
-                     + " field=" + field + " placeholder=" + text
-                     + " fits=" + (text <= Math.Max(0, field - 24) ? "yes" : "no"));
+                     + " field=" + Math.Round(SearchBox.ActualWidth) + " content=" + Math.Round(content)
+                     + " wanted=" + wantedWidth + " placeholder=" + shownWidth
+                     + " trimmed=" + (shown == wanted ? "no" : "yes")
+                     + " fits=" + (shownWidth <= content ? "yes" : "no"));
         }
         catch (Exception ex) { Diag.Log("search field: measure failed " + ex.GetType().Name); }
     }
+
+    /// <summary>The placeholder cut to fit: whole when it fits, otherwise the longest prefix that fits with an ellipsis.</summary>
+    private string FitPlaceholder(string wanted, double content)
+    {
+        if (MeasurePlaceholder(wanted) <= content) return wanted;
+        var cut = wanted;
+        while (cut.Length > 1 && MeasurePlaceholder(cut + "…") > content) cut = cut.Substring(0, cut.Length - 1);
+        return cut.TrimEnd() + "…";
+    }
+
+    /// <summary>A string's width in the field's own font and direction, measured off the tree.</summary>
+    private double MeasurePlaceholder(string text)
+    {
+        var probe = new TextBlock
+        {
+            Text = text,
+            FontSize = SearchBox.FontSize,
+            FlowDirection = SearchBox.FlowDirection,
+        };
+        probe.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+        return probe.DesiredSize.Width;
+    }
+
+    /// <summary>Whether the search field's own size handler has been attached. One handler, however often the language changes.</summary>
+    private bool _searchFieldHooked;
 
     private string FocusedName()
     {
