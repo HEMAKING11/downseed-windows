@@ -1,15 +1,40 @@
-/* The app page: the whole site in one window. Same palette as the extension's other pages (page.css), laid out like a
-   program rather than a document: a fixed bar, a scrolling body, a downloads tray that follows the browser. */
+/* The app page: the whole site in one window.
+   Its own stylesheet on purpose. The other pages in this extension share page.css, whose class names (.bar, .card,
+   .meta, .state) are the handoff page's - and a page that borrows them inherits a 6px-tall progress bar where its
+   header should be. Nothing here is shared, so nothing here can be broken from elsewhere. */
+
+:root {
+  --navy: #0b1220;
+  --navy-2: #121b2e;
+  --red: #d92b3a;
+  --ink: #eef2f8;
+  --muted: #9aa7bd;
+  --ok: #2fbf71;
+  --warn: #f0a020;
+  --bad: #ef5350;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  min-height: 100%;
+  background: radial-gradient(1200px 600px at 70% -10%, #1b2743 0%, var(--navy) 55%, #060a13 100%);
+  color: var(--ink);
+  font-family: "Segoe UI", "Cairo", "Noto Naskh Arabic", system-ui, sans-serif;
+}
 
 body.app {
   display: block;
   padding: 0;
   min-height: 100vh;
-  background: radial-gradient(1200px 600px at 70% -10%, #1b2743 0%, var(--navy) 55%, #060a13 100%);
 }
 
+body.app main { width: 100%; }
+
 .bar {
-  position: sticky;
+  position: fixed;
+  inset-inline: 0;
   top: 0;
   z-index: 20;
   display: grid;
@@ -55,7 +80,7 @@ body.app {
 }
 .types button.on { color: var(--ink); border-color: rgba(217, 43, 58, .6); background: rgba(217, 43, 58, .16); }
 
-main { padding: 22px 22px 90px; max-width: 1500px; margin: 0 auto; }
+main { padding: 22px 22px 90px; max-width: 1500px; margin: 0 auto; padding-top: 92px; }
 
 .row-head { display: flex; align-items: baseline; gap: 10px; margin: 26px 0 12px; }
 .row-head h2 { font-size: 16px; margin: 0; }
