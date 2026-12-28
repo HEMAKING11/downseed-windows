@@ -898,7 +898,11 @@
                            every row bought a toolbar the screen did not need. -->
                       <!-- The press carries its word. An icon alone was the row's only verb and nobody could read it
                            (main, 2026-12-28): a finished file's one press should say what it does. -->
+                      <!-- A row whose file is gone does not offer to open it: the sentence above already says the file
+                           is not on the disk, and a press that cannot work is the one thing a screen must not keep
+                           (found by the walk's own missing-file frame, run 52237930842). -->
                       <Button Grid.Column="3" Style="{StaticResource QuietButton}" Height="30" Padding="12,0,12,0" VerticalAlignment="Center" Margin="16,0,0,0"
+                              Visibility="{x:Bind Missing, Converter={StaticResource BoolToVisCollapsed}}"
                               Tag="{x:Bind Path}" Click="FileRow_Open_Click"
                               AutomationProperties.Name="{x:Bind OpenActionName}" ToolTipService.ToolTip="{x:Bind OpenActionName}">
                         <StackPanel Orientation="Horizontal" Spacing="6">

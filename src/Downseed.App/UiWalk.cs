@@ -490,6 +490,11 @@ public sealed partial class ShellView
                         + " missing=" + Completed.Count(r => r.Missing)
                         + " header=\"" + FilesTitle.Text + "\" size=\"" + FilesTitleSize.Text + "\""
                         + " sentence=\"" + (missingRow?.MissingText ?? "-") + "\" drawn=[" + drawn + "]");
+                    // The gone row's sentence and its press are one claim: a file that is not on the disk must not
+                    // offer to open it. Read off the drawn text rather than the template, because a template that
+                    // hides the press and a row that still shows it are the same file.
+                    Note("library missing: gone row draws the open press="
+                        + (drawn.Contains(_text["files.open"]) ? "yes" : "no"));
                     await Frame("uw-09-library-missing.png");
                 }
                 catch (Exception ex)

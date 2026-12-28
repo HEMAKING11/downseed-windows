@@ -1951,6 +1951,20 @@ jobs:
           Write-Host ("frames: {0}" -f $frames)
           if ($frames -lt 1) { throw "the walk left no frames: a run that measured nothing is not a run that passed" }
 
+      # The row for a file that is gone must not offer to open it. Run 52237930842's frame showed it doing exactly
+      # that: the row said the file was not on the disk and the press beside it was the one thing on the screen that
+      # could not work. The walk writes the reading off the row's drawn text; this step is what makes it fail a run.
+      - name: The row for a file that is gone offers no open press
+        if: always()
+        shell: pwsh
+        run: |
+          $notes = Join-Path $env:GITHUB_WORKSPACE 'ui-walk\ui-walk-notes.txt'
+          if (-not (Test-Path $notes)) { throw "no walk notes: the library reading was never written" }
+          $line = Get-Content $notes | Where-Object { $_ -match 'gone row draws the open press=' } | Select-Object -Last 1
+          if (-not $line) { throw "the walk never read the gone row: no 'gone row draws the open press=' line" }
+          Write-Host $line
+          if ($line -match 'open press=yes') { throw "the row for a file that is gone still offers to open it" }
+
       - name: Upload the walk
         if: always()
         uses: actions/upload-artifact@v4
