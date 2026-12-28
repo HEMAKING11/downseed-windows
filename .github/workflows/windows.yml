@@ -23,6 +23,9 @@ on:
       wire:
         description: 'temporary experiment switch for a chain run: no-cookies, or fresh-connection; empty for none'
         default: ''
+      direction:
+        description: 'the design direction a capture run draws: a, b, c, d or e; empty draws the default rendering, which is the one the existing frames were taken from'
+        default: ''
 
 # The group carries the mode as well as the ref. Every lane pushes to main and every lane wants a run, and with one group
 # per ref the newest dispatch cancelled whatever was in flight - so a shots run somebody needed was thrown away by an
@@ -783,7 +786,11 @@ jobs:
             try { $r = Invoke-WebRequest -Uri $env:DOWNSEED_CONN_PROOF_URL -Headers @{ Range = 'bytes=0-9' } -TimeoutSec 3; if ($r.StatusCode -eq 206) { $connReady = $true; break } } catch { }
           }
           if (-not $connReady) { Write-Host 'connections: the byte server never answered, and the proof line will say so' }
-          $p = Start-Process -FilePath $exe -ArgumentList @('--shots', $dir, '--lang', 'ar', '--size', $size, '--saved-answers', $saved) -PassThru
+          # A direction is drawn only when the dispatch names one, so every run that does not name one photographs the
+          # default rendering - the same frames the direction switch is checked against.
+          $dirArg = if ('${{ inputs.direction }}') { @('--direction', '${{ inputs.direction }}') } else { @() }
+          Write-Host ("direction: {0}" -f $(if ($dirArg.Count) { '${{ inputs.direction }}' } else { 'default' }))
+          $p = Start-Process -FilePath $exe -ArgumentList (@('--shots', $dir, '--lang', 'ar', '--size', $size, '--saved-answers', $saved) + $dirArg) -PassThru
           # The kill is expected, and it is not a failure: the shot run writes every still and then does not exit, so
           # this watchdog ends it at 300 seconds. Twenty-eight stills written and this line in the log is a clean pass.
           # Read the count on the next line, not the exit code.
@@ -1878,7 +1885,8 @@ jobs:
           $exe = Join-Path $env:LOCALAPPDATA 'Programs\Downseed\Downseed.exe'
           if (-not (Test-Path $exe)) { throw "the installed app is not at $exe" }
           $clock = [Diagnostics.Stopwatch]::StartNew()
-          & $exe --ui-walk $dir --size 1366x768 2>&1 | Out-String | Write-Host
+          $dirArg = if ('${{ inputs.direction }}') { @('--direction', '${{ inputs.direction }}') } else { @() }
+          & $exe --ui-walk $dir --size 1366x768 @dirArg 2>&1 | Out-String | Write-Host
           $clock.Stop()
           Write-Host ("ui-walk: the window closed after {0} s" -f [math]::Round($clock.Elapsed.TotalSeconds, 1))
           $notes = Join-Path $dir 'ui-walk-notes.txt'
