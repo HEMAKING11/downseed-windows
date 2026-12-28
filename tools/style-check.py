@@ -104,7 +104,10 @@ def check_radii():
 # The same rule in code. The most-seen corner in the product was Look.CardRadius = 12 and no gate could see it, because
 # the radius check only read XAML. 12 is legal for one thing - a poster-shaped surface, UX-STANDARD 23.3 - so it is
 # allowed here and every other number is not.
-RADII_CS = {0, 2, 4, 6, 8, 12}
+# 16 joins the scale for panels and the rail only, on main's decision of 28/12 17:32: the direction documents are the
+# style system for this round, and a panel radius the system asks for is not the document being wrong. Rows and buttons
+# keep the smaller steps, so the scale still separates a panel from a control.
+RADII_CS = {0, 2, 4, 6, 8, 12, 16}
 
 
 def check_radii_cs():

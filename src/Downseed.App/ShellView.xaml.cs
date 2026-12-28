@@ -1819,6 +1819,7 @@ public sealed partial class ShellView : UserControl
         SearchBox.TextAlignment = arabic ? TextAlignment.Right : TextAlignment.Left;
         FitSearchPlaceholder();
         AutomationProperties.SetName(SearchBox, _text["search.title"]);
+        AutomationProperties.SetName(ExploreSearch, _text["search.title"]);
         // Direction A's doors are named from the catalogue like every other nav word; the words are the direction's own
         // («استكشاف», «الطابور», «المكتبة»), not invented here.
         DoorExploreText.Text = _text["nav.explore"];
@@ -1894,6 +1895,8 @@ public sealed partial class ShellView : UserControl
         FitSearchPlaceholder();
         SearchPress.Content = _text["search.press"];
         AutomationProperties.SetName(SearchPress, _text["search.press"]);
+        ExploreSearchPress.Content = _text["search.press"];
+        AutomationProperties.SetName(ExploreSearchPress, _text["search.press"]);
 
         SettingsFolderLabel.Text = _text["settings.folder"];
         SettingsLanguageLabel.Text = _text["settings.language"];
@@ -3386,6 +3389,25 @@ public sealed partial class ShellView : UserControl
         DownloadsBack.Content = label;
         DownloadsBack.Visibility = label.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         if (label.Length > 0) AutomationProperties.SetName(DownloadsBack, label);
+    }
+
+    /// <summary>
+    /// Direction A's search field, in the explore header instead of the rail. It is the same search: the text goes into
+    /// the rail's box and the rail's own press runs, so Enter here does exactly what Enter there does, including the
+    /// page it lands on. There is one search in this app, drawn in two places.
+    /// </summary>
+    private void ExploreSearch_KeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
+    {
+        if (e.Key != Windows.System.VirtualKey.Enter) return;
+        e.Handled = true;
+        SearchBox.Text = ExploreSearch.Text;
+        SearchPress_Click(this, new RoutedEventArgs());
+    }
+
+    private void ExploreSearchPress_Click(object sender, RoutedEventArgs e)
+    {
+        SearchBox.Text = ExploreSearch.Text;
+        SearchPress_Click(this, new RoutedEventArgs());
     }
 
     private void SearchBox_KeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
@@ -9109,13 +9131,15 @@ public sealed partial class ShellView : UserControl
         var doors = _direction.Direction == DesignDirection.A;
         NavDoors.Visibility = doors ? Visibility.Visible : Visibility.Collapsed;
         NavItems.Visibility = doors ? Visibility.Collapsed : Visibility.Visible;
+        RailSearch.Visibility = doors ? Visibility.Collapsed : Visibility.Visible;
+        ExploreSearchRow.Visibility = doors ? Visibility.Visible : Visibility.Collapsed;
         if (doors)
         {
             SidebarColumn.Width = new GridLength(244);
             SidebarPanel.Margin = new Thickness(12, 12, 12, 12);
-            // The document asks for 16 and this app's radius scale is 0/2/4/6/8/12, enforced by its own gate: the rail
-            // takes 12, the scale's top step, and the deviation is named here rather than hidden in a number.
-            SidebarPanel.CornerRadius = new CornerRadius(12);
+            // The document's own number. The scale gained 16 for panels on main's decision (28/12 17:32), so the rail
+            // and every direction's panels share one radius language; rows and buttons keep the smaller steps.
+            SidebarPanel.CornerRadius = new CornerRadius(16);
             SidebarPanel.BorderThickness = new Thickness(1);
         }
     }

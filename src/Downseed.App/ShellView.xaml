@@ -963,6 +963,19 @@
             <RowDefinition Height="*" />
           </Grid.RowDefinitions>
           <!-- The feed's three faces. The page's own long title stays in the content header; a tab is a word. -->
+          <!-- Direction A takes search out of the rail and puts it in the explore header (its document, §2). It is the
+               same field and the same press - the text is handed to the rail's box before the press runs - so there is
+               one search in the app, drawn in two places, and no second piece of state to keep in step. Collapsed
+               unless direction A is drawn, so the default header is exactly what it was. -->
+          <StackPanel x:Name="ExploreSearchRow" Grid.Row="0" Orientation="Horizontal" Spacing="8"
+                      HorizontalAlignment="Left" Visibility="Collapsed">
+            <TextBox x:Name="ExploreSearch" Height="32" Width="320" FontSize="{StaticResource Downseed.Size.Body}" CornerRadius="6" IsSpellCheckEnabled="False"
+                     FlowDirection="RightToLeft" TextAlignment="Right"
+                     KeyDown="ExploreSearch_KeyDown" AutomationProperties.Name="البحث" />
+            <Button x:Name="ExploreSearchPress" Style="{StaticResource QuietButton}" Height="28" Padding="12,4,12,4"
+                    VerticalAlignment="Center" Click="ExploreSearchPress_Click" />
+          </StackPanel>
+
           <StackPanel x:Name="FeedTabs" Orientation="Horizontal" Spacing="4" Visibility="Collapsed">
             <Button x:Name="TabHome" Height="{StaticResource Downseed.Size.Nav}" Padding="12,0,12,2" CornerRadius="6" BorderThickness="0" Background="Transparent" Click="TabHome_Click" KeyDown="Tab_KeyDown" AutomationProperties.Name="رئيسية">
               <Grid>
