@@ -1043,6 +1043,21 @@ jobs:
           python -m pip install --quiet pillow
           python3 tools/search-edge-check.py shots
 
+      # A destination that opens and leaves the keyboard behind on the rail item that was pressed is a page a keyboard
+      # user walks into by hand every time. The nav walk writes one line per destination; this step is what makes a rail
+      # focus fail a run instead of being read by whoever happens to open the file.
+      - name: No destination leaves the keyboard on the rail
+        if: always()
+        shell: pwsh
+        run: |
+          $notes = Join-Path $env:GITHUB_WORKSPACE 'shots\design\nav-walk.txt'
+          if (-not (Test-Path $notes)) { throw "no nav walk: the seven destinations were never read" }
+          $lines = @(Get-Content $notes | Where-Object { $_ -match '^nav ' })
+          if ($lines.Count -lt 7) { throw "the nav walk read $($lines.Count) destinations, not seven" }
+          foreach ($line in $lines) { Write-Host $line }
+          $stuck = @($lines | Where-Object { $_ -match 'onRail=yes' })
+          if ($stuck.Count -gt 0) { throw "$($stuck.Count) destination(s) left the keyboard on the rail" }
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -1964,21 +1979,6 @@ jobs:
           if (-not $line) { throw "the walk never read the gone row: no 'gone row draws the open press=' line" }
           Write-Host $line
           if ($line -match 'open press=yes') { throw "the row for a file that is gone still offers to open it" }
-
-      # A destination that opens and leaves the keyboard behind on the rail item that was pressed is a page a keyboard
-      # user walks into by hand every time. The nav walk writes one line per destination; this step is what makes a rail
-      # focus fail a run instead of being read by whoever happens to open the file.
-      - name: No destination leaves the keyboard on the rail
-        if: always()
-        shell: pwsh
-        run: |
-          $notes = Join-Path $env:GITHUB_WORKSPACE 'shots\design\nav-walk.txt'
-          if (-not (Test-Path $notes)) { throw "no nav walk: the seven destinations were never read" }
-          $lines = @(Get-Content $notes | Where-Object { $_ -match '^nav ' })
-          if ($lines.Count -lt 7) { throw "the nav walk read $($lines.Count) destinations, not seven" }
-          foreach ($line in $lines) { Write-Host $line }
-          $stuck = @($lines | Where-Object { $_ -match 'onRail=yes' })
-          if ($stuck.Count -gt 0) { throw "$($stuck.Count) destination(s) left the keyboard on the rail" }
 
       - name: Upload the walk
         if: always()
