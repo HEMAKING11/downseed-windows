@@ -196,9 +196,10 @@ try {
     if (-not $app) { throw 'the app page never opened' }
     $ws = $app.webSocketDebuggerUrl
 
-    $domain = Wait-App $ws "document.getElementById('domain') ? document.getElementById('domain').textContent : ''" 40
-    if ($domain -and $domain -notlike '*بندور*') { $appOk = $true; Say "PROOF app domain=$domain found-by=the extension" }
-    else { Say "PROOF app domain=none (the page says: $domain)" }
+    # The domain the client found, asked of the client itself: "" until discovery answers.
+    $domain = Wait-App $ws "Site.knownBase()" 90
+    if ($domain -match '^https?://') { $script:appOk = $true; Say "PROOF app domain=$domain found-by=the extension" }
+    else { Say "PROOF app domain=none (status: $(Invoke-CdpEval $ws "document.getElementById('status').textContent"))") }
     Start-Sleep -Seconds 2
     Save-Frame 'app.html' 'app-home'
 
@@ -207,7 +208,7 @@ try {
         $null = Invoke-CdpEval $ws "document.getElementById('q').value = '$Query'; document.getElementById('find').dispatchEvent(new Event('submit', {cancelable: true})); 'sent'"
         $count = Wait-App $ws "document.querySelectorAll('#view .grid .card').length" 40
         if ($count -and [int]$count -gt 0) {
-            $searchOk = $true
+            $script:searchOk = $true
             Say "PROOF app search query=$Query cards=$count"
         }
         else { Say "PROOF app search query=$Query cards=0 status=$(Invoke-CdpEval $ws "document.getElementById('status').textContent")" }
@@ -219,12 +220,12 @@ try {
         $null = Invoke-CdpEval $ws "document.querySelector('#view .grid .card').click(); 'clicked'"
         $name = Wait-App $ws "document.querySelector('.title-view h2') ? document.querySelector('.title-view h2').textContent : ''" 60
         if ($name) {
-            $titleOk = $true
+            $script:titleOk = $true
             Say "PROOF app title=$name"
         }
         $qjson = Invoke-CdpEval $ws "JSON.stringify([...document.querySelectorAll('.q')].map(q => ({label: q.querySelector('.qname') ? q.querySelector('.qname').textContent : '', size: q.querySelector('.qsize') ? q.querySelector('.qsize').textContent : '', servers: [...q.querySelectorAll('.server .name')].map(n => n.textContent)})))"
         if ($qjson -and $qjson -ne '[]') {
-            $qualitiesOk = $true
+            $script:qualitiesOk = $true
             Say "PROOF app qualities=$qjson"
         }
         else { Say "PROOF app qualities=[] status=$(Invoke-CdpEval $ws "document.getElementById('status').textContent")" }
@@ -249,7 +250,7 @@ try {
             if ($i -eq 30) { Say "PROOF download waiting status=$(Invoke-CdpEval $ws "document.getElementById('status').textContent")" }
         }
         if (-not $first) { throw "no download appeared in the browser (status: $(Invoke-CdpEval $ws "document.getElementById('status').textContent"))" }
-        $downloadOk = $true
+        $script:downloadOk = $true
         $bytesA = [long]$first.bytesReceived
         Say ("PROOF download file={0} state={1} bytes={2} total={3} url={4}" -f `
             ([IO.Path]::GetFileName($first.filename)), $first.state, $bytesA, $first.totalBytes, ($first.url -replace '\?.*$', ''))
@@ -278,7 +279,7 @@ try {
                 $bytesB = [long]$second.bytesReceived
                 $stateB = $second.state
                 $grew = ($bytesB -gt $bytesA) -or ($stateB -eq 'complete')
-                if ($grew) { $keepOk = $true }
+                if ($grew) { $script:keepOk = $true }
                 Say ("PROOF download after-ui-closed state={0} bytes={1} before={2} grew={3}" -f $stateB, $bytesB, $bytesA, $(if ($grew) { 'yes' } else { 'no' }))
                 Save-Frame 'app.html' 'app-after-close'
             }
