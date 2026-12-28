@@ -327,6 +327,8 @@ public sealed partial class Text
     {
         "app.name" => "Downseed",
         "nav.downloads" => "التحميلات",
+        "nav.explore" => "استكشاف",
+        "nav.queue" => "الطابور",
         // DownloadCount's own words, in the catalogue rather than only in the method: the dead-key scan read them as
         // unwired because the method spelled them out, and a sentence in two places is the shape this project keeps
         // paying for. 0 and 2 have no key yet and stay in the method until someone writes them.
@@ -1057,6 +1059,8 @@ public sealed partial class Text
     {
         "app.name" => "Downseed",
         "nav.downloads" => "Downloads",
+        "nav.explore" => "Explore",
+        "nav.queue" => "Queue",
         "summary.oneDownload" => "1 download",
         "summary.downloads" => "{0} downloads",
         "favorites.title" => "Favourites",

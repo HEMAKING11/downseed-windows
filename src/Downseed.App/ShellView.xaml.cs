@@ -1208,6 +1208,11 @@ public sealed partial class ShellView : UserControl
         NavDownloadsDot.Visibility = _rows.Any(r => r.Row.State == DownloadState.Running)
             ? Visibility.Visible
             : Visibility.Collapsed;
+        // Direction A's door says the same two things as the row it replaces: how many are waiting, and whether one is
+        // moving. Painted from the same numbers on the same tick, so the two can never disagree.
+        DoorQueueCount.Text = NavDownloadsCount.Text;
+        DoorQueueCount.Visibility = NavDownloadsCount.Visibility;
+        DoorQueueDot.Visibility = NavDownloadsDot.Visibility;
     }
 
     /// <summary>
@@ -1814,6 +1819,14 @@ public sealed partial class ShellView : UserControl
         SearchBox.TextAlignment = arabic ? TextAlignment.Right : TextAlignment.Left;
         FitSearchPlaceholder();
         AutomationProperties.SetName(SearchBox, _text["search.title"]);
+        // Direction A's doors are named from the catalogue like every other nav word; the words are the direction's own
+        // («استكشاف», «الطابور», «المكتبة»), not invented here.
+        DoorExploreText.Text = _text["nav.explore"];
+        DoorQueueText.Text = _text["nav.queue"];
+        DoorLibraryText.Text = _text["nav.files"];
+        AutomationProperties.SetName(DoorExplore, _text["nav.explore"]);
+        AutomationProperties.SetName(DoorQueue, _text["nav.queue"]);
+        AutomationProperties.SetName(DoorLibrary, _text["nav.files"]);
         NavDownloadsText.Text = _text["nav.downloads"];
         NavHomeText.Text = _text["nav.home"];
         NavFilmsText.Text = _text["nav.films"];
@@ -9089,6 +9102,22 @@ public sealed partial class ShellView : UserControl
         SidebarPanel.Margin = _direction.FloatingRail ? new Thickness(8, 6, 8, 12) : new Thickness(0);
         SidebarPanel.CornerRadius = _direction.FloatingRail ? new CornerRadius(8) : new CornerRadius(0);
         SidebarPanel.BorderThickness = _direction.FloatingRail ? new Thickness(1) : new Thickness(0, 0, 1, 0);
+
+        // Direction A proper (its document, §2): seven destinations become three doors, and the rail's geometry is the
+        // document's own numbers - 12 from the window's top and side, radius 16, a 220 panel inside a 244 column. The
+        // default keeps the values above, which are the ones the frames were taken from.
+        var doors = _direction.Direction == DesignDirection.A;
+        NavDoors.Visibility = doors ? Visibility.Visible : Visibility.Collapsed;
+        NavItems.Visibility = doors ? Visibility.Collapsed : Visibility.Visible;
+        if (doors)
+        {
+            SidebarColumn.Width = new GridLength(244);
+            SidebarPanel.Margin = new Thickness(12, 12, 12, 12);
+            // The document asks for 16 and this app's radius scale is 0/2/4/6/8/12, enforced by its own gate: the rail
+            // takes 12, the scale's top step, and the deviation is named here rather than hidden in a number.
+            SidebarPanel.CornerRadius = new CornerRadius(12);
+            SidebarPanel.BorderThickness = new Thickness(1);
+        }
     }
 
     private void ApplySidebarWidth(double width)

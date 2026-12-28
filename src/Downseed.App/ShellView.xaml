@@ -467,16 +467,51 @@
             <TextBlock x:Name="SidebarTagline" FontSize="{StaticResource Downseed.Size.Body}"
         LineHeight="{StaticResource Downseed.Size.Body.Line}" Foreground="{StaticResource TextMuted}" />
             <!-- Search belongs to the window, not to the first line of every page: in the rail it is in one place, every
-                 page keeps its own title as the first thing on the screen, and Ctrl+K still reaches it. -->
+                 page keeps its own title as the first thing on the screen, and Ctrl+K still reaches it. Direction A moves
+                 it into the explore header, so the block has a name and can be taken out of the rail whole. -->
+            <StackPanel x:Name="RailSearch">
             <TextBox x:Name="SearchBox" Height="32" Margin="0,8,0,0" FontSize="{StaticResource Downseed.Size.Body}" CornerRadius="6" IsSpellCheckEnabled="False"
                      HorizontalAlignment="Stretch" FlowDirection="RightToLeft" TextAlignment="Right"
                      KeyDown="SearchBox_KeyDown" AutomationProperties.Name="البحث" />
             <!-- Enter was the only way to search: a field with no press beside it reads as a filter, not as a search. -->
             <Button x:Name="SearchPress" Style="{StaticResource QuietButton}" Height="28" Padding="12,4,12,4" Margin="0,6,0,0"
                     HorizontalAlignment="Right" Click="SearchPress_Click" />
+            </StackPanel>
           </StackPanel>
 
-          <StackPanel Grid.Row="1" Spacing="2">
+          <!-- Direction A's four doors (the direction's own document, §2): seven destinations collapse into three doors
+               plus the settings row in the tail, and what is inside a door is reached by tabs. Hidden unless direction A
+               is the one being drawn, so the default rail is untouched and the two can never be drawn at once. -->
+          <StackPanel x:Name="NavDoors" Grid.Row="1" Spacing="2" Visibility="Collapsed">
+            <Button x:Name="DoorExplore" Style="{StaticResource NavButton}" Click="NavHome_Click" AutomationProperties.Name="استكشاف" Height="{StaticResource Downseed.Size.Nav}">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <FontIcon Glyph="&#xE721;" FontSize="{StaticResource Downseed.Size.Icon}" />
+                <TextBlock x:Name="DoorExploreText" FontFamily="{StaticResource AppText}" FontSize="{StaticResource Downseed.Size.Label}"
+        LineHeight="{StaticResource Downseed.Size.Label.Line}" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Button x:Name="DoorQueue" Style="{StaticResource NavButton}" Click="NavDownloads_Click" AutomationProperties.Name="الطابور" Height="{StaticResource Downseed.Size.Nav}">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <FontIcon Glyph="&#xE896;" FontSize="{StaticResource Downseed.Size.Icon}" />
+                <TextBlock x:Name="DoorQueueText" FontFamily="{StaticResource AppText}" FontSize="{StaticResource Downseed.Size.Label}"
+        LineHeight="{StaticResource Downseed.Size.Label.Line}" VerticalAlignment="Center" />
+                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                  <Ellipse x:Name="DoorQueueDot" Width="6" Height="6" Fill="{StaticResource AccentRim}" Visibility="Collapsed" />
+                  <TextBlock x:Name="DoorQueueCount" FontFamily="{StaticResource AppText}" FontSize="{StaticResource Downseed.Size.Label}"
+        LineHeight="{StaticResource Downseed.Size.Label.Line}" VerticalAlignment="Center" Foreground="{StaticResource TextMuted}" Visibility="Collapsed" />
+                </StackPanel>
+              </StackPanel>
+            </Button>
+            <Button x:Name="DoorLibrary" Style="{StaticResource NavButton}" Click="NavFiles_Click" AutomationProperties.Name="المكتبة" Height="{StaticResource Downseed.Size.Nav}">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <FontIcon Glyph="&#xE8F1;" FontSize="{StaticResource Downseed.Size.Icon}" />
+                <TextBlock x:Name="DoorLibraryText" FontFamily="{StaticResource AppText}" FontSize="{StaticResource Downseed.Size.Label}"
+        LineHeight="{StaticResource Downseed.Size.Label.Line}" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+          </StackPanel>
+
+          <StackPanel x:Name="NavItems" Grid.Row="1" Spacing="2">
             <Button x:Name="NavHome" Style="{StaticResource NavButton}" Click="NavHome_Click" AutomationProperties.Name="الرئيسية" Height="{StaticResource Downseed.Size.Nav}">
               <StackPanel Orientation="Horizontal" Spacing="8">
                 <FontIcon Glyph="&#xE80F;" FontSize="{StaticResource Downseed.Size.Icon}" />
