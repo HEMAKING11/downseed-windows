@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Downseed Link Opener - طريقة التركيب</title>
+  <style>
+    body {
+      margin: 0;
+      padding: 32px 20px 64px;
+      background: #101114;
+      color: #e7e8ea;
+      font-family: "Segoe UI", Tahoma, Arial, sans-serif;
+      line-height: 1.9;
+    }
+    main { max-width: 760px; margin: 0 auto; }
+    h1 { font-size: 26px; margin: 0 0 6px; }
+    h2 { font-size: 19px; margin: 34px 0 10px; padding-top: 18px; border-top: 1px solid #26282d; }
+    p { margin: 10px 0; }
+    ol, ul { margin: 10px 0; padding-inline-start: 26px; }
+    li { margin: 8px 0; }
+    code {
+      background: #1b1d21;
+      border: 1px solid #2a2d33;
+      border-radius: 5px;
+      padding: 1px 6px;
+      font-family: Consolas, "Courier New", monospace;
+      direction: ltr;
+      unicode-bidi: embed;
+      font-size: 14px;
+    }
+    .sub { color: #a5a8ae; margin: 0 0 22px; }
+    .note {
+      background: #17191d;
+      border: 1px solid #2a2d33;
+      border-radius: 8px;
+      padding: 14px 16px;
+      margin: 18px 0;
+      color: #cfd2d6;
+    }
+    .step { color: #9fd0a0; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Downseed Link Opener</h1>
+  <p class="sub">إضافة المتصفح اللي بتخلّي «تحميل خارجي» من Downseed ينفع من Chrome وEdge.</p>
+
+  <p>
+    الموقع بيرفض اللينك المباشر لو مش جاي معاه الـ referer بتاع صفحته. التطبيق بيعرف يبعته، والمتصفح لوحده لأ.
+    الإضافة بتاخد اللينك من التطبيق، بتحطّ الـ referer الصح، وبتنزّل الملف. لو الرد كان صفحة HTML مش ملف،
+    مش بتنزّل حاجة.
+  </p>
+
+  <div class="note">
+    الإضافة دي مش من متجر إضافات. بتتركّب من فولدر على جهازك، وده معناه إن Chrome وEdge هيعتبروها إضافة
+    «وضع المطوّر» - وده طبيعي ومتوقع.
+  </div>
+
+  <h2>قبل ما تبدأ</h2>
+  <ol>
+    <li>
+      فك ضغط الملف <code>downseed-link-opener-2.0.0.zip</code> في مكان ثابت على الجهاز
+      (مثلاً <code>C:\Downseed</code>). الفولدر اللي هيطلع فيه ملف اسمه <code>manifest.json</code> هو الفولدر
+      اللي هتختاره في الخطوات اللي جاية.
+    </li>
+    <li>
+      سيب الفولدر مكانه. لو نقلته أو مسحته، الإضافة بتتعطّل، ولازم تعمل الخطوات من الأول.
+    </li>
+  </ol>
+
+  <h2>التركيب في Chrome</h2>
+  <ol>
+    <li>افتح Chrome، واكتب في شريط العنوان: <code>chrome://extensions</code></li>
+    <li>شغّل <b>وضع المطوّر</b> (Developer mode) من المفتاح اللي فوق على اليمين.</li>
+    <li>هيظهر زراير جديدة تحت. اضغط <b>تحميل غير مضغوط</b> (Load unpacked).</li>
+    <li>اختار الفولدر اللي فيه <code>manifest.json</code>، واضغط <b>تحديد فولدر</b> (Select Folder).</li>
+    <li>هتلاقي كارت اسمه <b>Downseed Link Opener</b> ظهر في الصفحة، وجنبه رقم الإصدار.</li>
+  </ol>
+
+  <h2>التركيب في Edge</h2>
+  <ol>
+    <li>افتح Edge، واكتب في شريط العنوان: <code>edge://extensions</code></li>
+    <li>شغّل <b>وضع المطوّر</b> (Developer mode) من المفتاح اللي في الشريط الجانبي على الشمال.</li>
+    <li>اضغط <b>تحميل غير مضغوط</b> (Load unpacked).</li>
+    <li>اختار نفس الفولدر اللي فيه <code>manifest.json</code>، واضغط <b>تحديد فولدر</b>.</li>
+    <li>هتلاقي كارت <b>Downseed Link Opener</b> ظهر، وجنبه رقم الإصدار.</li>
+  </ol>
+
+  <h2>إزاي تتأكد إنها شغالة</h2>
+  <ul>
+    <li>في صفحة الإضافات، الكارت بتاعها بيبقى مفعّل (المفتاح مفتوح).</li>
+    <li>في نفس الكارت فيه سطر <b>Service worker</b> - لو ضغطت عليه بيفتح لوحة فيها إن الـ worker شغال.</li>
+    <li>دوس على أيقونة الإضافة في شريط المتصفح: هتفتح صفحة صغيرة مكتوب فيها «جاهزة» ورقم الإصدار.</li>
+  </ul>
+
+  <h2>حاجات لازم تعرفها</h2>
+  <ul>
+    <li>
+      Chrome وEdge ممكن يعرضوا رسالة عند تشغيل المتصفح عن «إضافات وضع المطوّر». دي بتحصل مع أي إضافة مش من
+      المتجر، ومالهاش علاقة بمشكلة في الإضافة.
+    </li>
+    <li>
+      لو مسحت الفولدر أو نقلته، الإضافة بتقف. ارجع لنفس الفولدر أو ركّبها من جديد من مكانه الجديد.
+    </li>
+    <li>
+      الملفات بتنزل في فولدر <code>Downseed</code> جوه فولدر التنزيلات بتاع المتصفح.
+    </li>
+    <li>
+      الإضافة مالهاش دومين ثابت: بتشتغل مع أي عنوان الموقع بيستخدمه دلوقتي، فمش محتاجة تحديث لما الموقع يتغيّر.
+    </li>
+  </ul>
+</main>
+</body>
+</html>
