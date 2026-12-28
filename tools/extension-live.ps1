@@ -1,11 +1,11 @@
 # The browser half of «تحميل خارجي», loaded into a real browser and used.
 #
 # Why this exists: the extension ships with the app (18 files under extension\ in the installed folder) and the
-# empty-browser guidance is proven, but nothing has ever loaded it into a browser and completed a handoff. This step
+# empty-browser guidance is proven, but nothing had ever loaded it into a browser and completed a handoff. This step
 # is that, on the runner, from the INSTALLED copy - not from the repo - because the installed folder is what a
 # person's browser actually loads.
 #
-# Four facts, and each is reported on its own line so one of them being blocked cannot hide the other three:
+# Four facts, each on its own line so one being blocked cannot hide the others:
 #   EXT worker   - the extension's service worker is running (its target on the debugging port, not a promise)
 #   EXT save     - a handoff link is taken over and the file is SAVED, not played in a tab
 #   EXT html     - a link whose answer is an HTML page is refused: nothing is saved
@@ -14,17 +14,17 @@
 #
 # WHAT A PASS LOOKS LIKE:
 #   EXT worker url=chrome-extension://<id>/background.js state=running
-#   EXT save file=<name> bytes=<n> played=no
-#   EXT html saved=no reason=<the extension's own sentence>
+#   EXT save file=<name> bytes=<n> played=no dir=<where>
+#   EXT html saved=no reason=<the extension's own state>
 #   EXT referer accepted=yes | accepted=no | BLOCKED reason=<why>
-#   EXT: PASS - three mechanics proven in the browser, referer <state>
+#   EXT: PASS - three mechanics proven in a real browser, referer <state>
 #
-# WHAT A FAIL LOOKS LIKE: no worker target (the extension did not load), a file that never lands, an HTML answer
-# that gets saved, or a file saved under the page's name. The log is the deliverable; nothing here loosens to pass.
+# WHAT A FAIL LOOKS LIKE: no worker target (the extension did not load), a file that never lands, an HTML answer that
+# gets saved, or a file saved under the page's name. The log is the deliverable; nothing here loosens to pass.
 #
-# NOTHING PRETENDS TO BE THE SITE: every request made to a local server is printed with the address it went to, and
-# the site's own address is printed separately with whether it answered. A fixture standing in for the site is the
-# one thing this step must never do quietly.
+# NOTHING PRETENDS TO BE THE SITE: every request made to a local server is printed with the address it went to, the
+# fixture is labelled FIXTURE-NOT-SITE on the line that starts it, and the site's own address is asked separately and
+# reported separately.
 
 param(
     [string]$Setup = "",
@@ -35,6 +35,8 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+$OutputEncoding = [Text.Encoding]::UTF8
 
 function Say([string]$line) { Write-Host "EXT $line" }
 
@@ -43,16 +45,17 @@ function B64Url([string]$json) {
     return [Convert]::ToBase64String($bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_')
 }
 
-# One expression, evaluated inside the extension's own service worker, so what is printed is the worker's state and
-# not this script's guess about it.
-function Invoke-CdpEval([string]$wsUrl, [string]$expression) {
+# One call to the browser's debugging protocol, and the parsed answer. Used for evaluating inside the extension's own
+# worker and for telling the browser where to put a download - both of which have to be the browser's answer, not this
+# script's assumption.
+function Invoke-Cdp([string]$wsUrl, [string]$method, [hashtable]$params) {
     $ws = [System.Net.WebSockets.ClientWebSocket]::new()
     $ct = [System.Threading.CancellationToken]::None
     $ws.ConnectAsync([Uri]$wsUrl, $ct).GetAwaiter().GetResult()
-    $msg = @{ id = 1; method = 'Runtime.evaluate'; params = @{ expression = $expression; awaitPromise = $true; returnByValue = $true } } | ConvertTo-Json -Depth 6 -Compress
-    $bytes = [Text.Encoding]::UTF8.GetBytes($msg)
+    $ask = @{ id = 1; method = $method; params = $params } | ConvertTo-Json -Depth 8 -Compress
+    $bytes = [Text.Encoding]::UTF8.GetBytes($ask)
     $ws.SendAsync([ArraySegment[byte]]::new($bytes), [System.Net.WebSockets.WebSocketMessageType]::Text, $true, $ct).GetAwaiter().GetResult()
-    $buf = New-Object byte[] 65536
+    $buf = New-Object byte[] 1048576
     $sb = [Text.StringBuilder]::new()
     while ($true) {
         $res = $ws.ReceiveAsync([ArraySegment[byte]]::new($buf), $ct).GetAwaiter().GetResult()
@@ -60,17 +63,25 @@ function Invoke-CdpEval([string]$wsUrl, [string]$expression) {
         if ($res.EndOfMessage) { break }
     }
     $ws.Dispose()
-    $obj = $sb.ToString() | ConvertFrom-Json
-    if ($obj.result.exceptionDetails) { return "exception: " + $obj.result.exceptionDetails.text }
-    return $obj.result.result.value
+    return ($sb.ToString() | ConvertFrom-Json)
 }
 
-function Wait-ForFile([string]$dir, [int]$seconds) {
+function Invoke-CdpEval([string]$wsUrl, [string]$expression) {
+    $answer = Invoke-Cdp $wsUrl 'Runtime.evaluate' @{ expression = $expression; awaitPromise = $true; returnByValue = $true }
+    if ($answer.result -and $answer.result.exceptionDetails) { return "exception: " + $answer.result.exceptionDetails.text }
+    if ($answer.result -and $answer.result.result) { return $answer.result.result.value }
+    return $null
+}
+
+function Wait-ForFile([string[]]$dirs, [int]$seconds) {
     for ($i = 0; $i -lt $seconds * 4; $i++) {
-        $f = Get-ChildItem -Path $dir -File -Recurse -ErrorAction SilentlyContinue |
-            Where-Object { $_.Name -notlike '*.crdownload' -and $_.Length -gt 0 } |
-            Sort-Object LastWriteTime -Descending | Select-Object -First 1
-        if ($f) { return $f }
+        foreach ($dir in $dirs) {
+            if (-not (Test-Path $dir)) { continue }
+            $f = Get-ChildItem -Path $dir -File -Recurse -ErrorAction SilentlyContinue |
+                Where-Object { $_.Name -notlike '*.crdownload' -and $_.Name -notlike '*.tmp' -and $_.Length -gt 0 } |
+                Sort-Object LastWriteTime -Descending | Select-Object -First 1
+            if ($f) { return $f }
+        }
         Start-Sleep -Milliseconds 250
     }
     return $null
@@ -100,11 +111,7 @@ $stamp = [guid]::NewGuid().ToString('N')
 $profile = Join-Path $env:RUNNER_TEMP "extprofile-$stamp"
 $dl = Join-Path $env:RUNNER_TEMP "extdl-$stamp"
 New-Item -ItemType Directory -Force -Path $dl | Out-Null
-# The profile is made before the browser starts, so the download folder is a setting and not a default that happens
-# to point at the runner's user folder.
-New-Item -ItemType Directory -Force -Path (Join-Path $profile 'Default') | Out-Null
-$prefs = @{ download = @{ default_directory = $dl; prompt_for_download = $false; directory_upgrade = $true } } | ConvertTo-Json -Depth 4
-Set-Content -Path (Join-Path $profile 'Default\Preferences') -Value $prefs -Encoding UTF8
+$defaultDownloads = Join-Path $env:USERPROFILE 'Downloads'
 
 $edgeArgs = @(
     "--load-extension=$ext",
@@ -132,12 +139,38 @@ for ($i = 0; $i -lt 60; $i++) {
     if ($worker) { break }
 }
 if (-not $worker) {
-    if (Test-Path $edgeLog) { Get-Content $edgeLog -Tail 30 | ForEach-Object { Say "browser-log $_" } }
+    if (Test-Path $edgeLog) { Get-Content $edgeLog -Encoding UTF8 -Tail 30 | ForEach-Object { Say "browser-log $_" } }
     throw "the extension's service worker never appeared on port $Port - the browser did not load $ext"
 }
 Say "worker url=$($worker.url) state=running"
-$before = Invoke-CdpEval $worker.webSocketDebuggerUrl 'chrome.storage.local.get(null).then(v => JSON.stringify(v))'
-Say "storage before=$before"
+
+# The download folder is set through the browser itself. A Preferences file written before the first run is not
+# reliable - the browser writes its own on start - and the first dispatch's save went to a folder nobody was watching.
+$version = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/json/version" -TimeoutSec 3
+try {
+    $null = Invoke-Cdp $version.webSocketDebuggerUrl 'Browser.setDownloadBehavior' @{ behavior = 'allow'; downloadPath = $dl; eventsEnabled = $true }
+    Say "downloads set=$dl by=browser"
+} catch { Say "downloads set=failed $($_.Exception.Message) - will also watch $defaultDownloads" }
+
+$storage = Invoke-CdpEval $worker.webSocketDebuggerUrl 'chrome.storage.local.get(null).then(v => JSON.stringify(v))'
+Say "storage before=$storage"
+
+# The frame main asked for: the browser with the extension loaded, taken by the browser itself through the debugging
+# port, so it is the browser's own pixels. Taken BEFORE the handoff, because a frame is wanted whatever the handoff
+# does next.
+$shotDir = Join-Path $env:GITHUB_WORKSPACE 'shots\extension'
+New-Item -ItemType Directory -Force -Path $shotDir | Out-Null
+try {
+    $page = (Invoke-RestMethod -Uri "http://127.0.0.1:$Port/json/list" -TimeoutSec 3 | Where-Object { $_.type -eq 'page' } | Select-Object -First 1)
+    if ($page) {
+        $shot = Invoke-Cdp $page.webSocketDebuggerUrl 'Page.captureScreenshot' @{ format = 'png' }
+        if ($shot.result -and $shot.result.data) {
+            $file = Join-Path $shotDir 'browser-extension.png'
+            [IO.File]::WriteAllBytes($file, [Convert]::FromBase64String($shot.result.data))
+            Say "frame path=$file bytes=$((Get-Item $file).Length)"
+        } else { Say 'frame none - the browser returned no image' }
+    }
+} catch { Say "frame failed: $($_.Exception.Message)" }
 
 # --- 4. a handoff that has to be SAVED, against a local fixture ---------------------------------------------------
 # The fixture is the engine harness serving bytes on loopback. It is named as a fixture on every line that touches
@@ -162,45 +195,24 @@ $payload = B64Url (@{ v = 1; r = 'https://myseed.tv/'; n = 'fixture-file.bin' } 
 $link = "http://127.0.0.1:$FixturePort/file.bin?__downseed=$payload"
 Say "save link=$link fixture=yes"
 try { Invoke-RestMethod -Method Put -Uri "http://127.0.0.1:$Port/json/new?$([uri]::EscapeDataString($link))" -TimeoutSec 5 | Out-Null } catch { Say "new-tab failed: $($_.Exception.Message)" }
-$saved = Wait-ForFile $dl 30
-if (-not $saved) { throw 'no file landed in the download folder for the fixture handoff' }
+$saved = Wait-ForFile @($dl, $defaultDownloads) 40
+if (-not $saved) {
+    $after = Invoke-CdpEval $worker.webSocketDebuggerUrl 'chrome.storage.local.get(null).then(v => JSON.stringify(v))'
+    Say "save none storage=$after"
+    if (Test-Path $edgeLog) { Get-Content $edgeLog -Encoding UTF8 -Tail 25 | ForEach-Object { Say "browser-log $_" } }
+    try {
+        $tabs = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/json/list" -TimeoutSec 3
+        foreach ($t in $tabs) { Say "tab type=$($t.type) url=$($t.url)" }
+    } catch { }
+    throw 'no file landed in the download folder for the fixture handoff'
+}
 $played = $false
 try {
     $tabs = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/json/list" -TimeoutSec 3
     $played = [bool]($tabs | Where-Object { $_.type -eq 'page' -and $_.url -like '*file.bin*' })
 } catch { }
 $playedText = if ($played) { 'yes' } else { 'no' }
-Say "save file=$($saved.Name) bytes=$($saved.Length) played=$playedText"
-
-# The frame main asked for: the browser window with the extension loaded, taken by the browser itself through the
-# debugging port, so it is the browser's own pixels and not a screen grab of whatever was in front.
-$shotDir = Join-Path $env:GITHUB_WORKSPACE 'shots\extension'
-New-Item -ItemType Directory -Force -Path $shotDir | Out-Null
-try {
-    $page = (Invoke-RestMethod -Uri "http://127.0.0.1:$Port/json/list" -TimeoutSec 3 | Where-Object { $_.type -eq 'page' } | Select-Object -First 1)
-    if ($page) {
-        $ws = [System.Net.WebSockets.ClientWebSocket]::new()
-        $ct = [System.Threading.CancellationToken]::None
-        $ws.ConnectAsync([Uri]$page.webSocketDebuggerUrl, $ct).GetAwaiter().GetResult()
-        $ask = @{ id = 1; method = 'Page.captureScreenshot'; params = @{ format = 'png' } } | ConvertTo-Json -Depth 4 -Compress
-        $bytes = [Text.Encoding]::UTF8.GetBytes($ask)
-        $ws.SendAsync([ArraySegment[byte]]::new($bytes), [System.Net.WebSockets.WebSocketMessageType]::Text, $true, $ct).GetAwaiter().GetResult()
-        $buf = New-Object byte[] 1048576
-        $sb = [Text.StringBuilder]::new()
-        while ($true) {
-            $res = $ws.ReceiveAsync([ArraySegment[byte]]::new($buf), $ct).GetAwaiter().GetResult()
-            [void]$sb.Append([Text.Encoding]::UTF8.GetString($buf, 0, $res.Count))
-            if ($res.EndOfMessage) { break }
-        }
-        $ws.Dispose()
-        $data = ($sb.ToString() | ConvertFrom-Json).result.data
-        if ($data) {
-            $shot = Join-Path $shotDir 'browser-extension.png'
-            [IO.File]::WriteAllBytes($shot, [Convert]::FromBase64String($data))
-            Say "frame path=$shot bytes=$((Get-Item $shot).Length)"
-        } else { Say 'frame none - the browser returned no image' }
-    }
-} catch { Say "frame failed: $($_.Exception.Message)" }
+Say "save file=$($saved.Name) bytes=$($saved.Length) played=$playedText dir=$($saved.DirectoryName)"
 
 # --- 5. an HTML answer must not be saved --------------------------------------------------------------------------
 $htmlDir = Join-Path $env:RUNNER_TEMP "exthtml-$stamp"
@@ -216,7 +228,7 @@ $htmlPayload = B64Url (@{ v = 1; r = 'https://myseed.tv/'; n = 'verify.mp4' } | 
 $htmlLink = "http://127.0.0.1:$HtmlPort/verify.html?__downseed=$htmlPayload"
 Say "html link=$htmlLink fixture=yes answer=text/html"
 try { Invoke-RestMethod -Method Put -Uri "http://127.0.0.1:$Port/json/new?$([uri]::EscapeDataString($htmlLink))" -TimeoutSec 5 | Out-Null } catch { Say "new-tab failed: $($_.Exception.Message)" }
-Start-Sleep -Seconds 8
+Start-Sleep -Seconds 10
 $afterCount = (Get-ChildItem $dl -File -Recurse -ErrorAction SilentlyContinue).Count
 $after = Invoke-CdpEval $worker.webSocketDebuggerUrl 'chrome.storage.local.get(null).then(v => JSON.stringify(v))'
 $htmlSaved = if ($afterCount -gt $beforeCount) { 'yes' } else { 'no' }

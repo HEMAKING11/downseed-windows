@@ -3645,6 +3645,8 @@ jobs:
       # went to, the fixture is labelled FIXTURE-NOT-SITE on the line that starts it, and the site's own address is
       # asked separately and reported separately.
       - name: The extension, loaded into a real browser and used
+        id: extension
+        continue-on-error: true
         shell: pwsh
         timeout-minutes: 25
         run: |
@@ -3674,12 +3676,25 @@ jobs:
       # exists to catch), or state=done, or an empty reason, or elapsed > 1000 s. If the row lands somewhere this
       # comment did not predict, the log is the deliverable: report the state, do not loosen the check.
       - name: The retry ladder, run to the end
+        id: ladder
+        continue-on-error: true
         shell: pwsh
         timeout-minutes: 25
         run: |
           # 30 s, then 120 s, then 600 s, and the row has to end by itself with a sentence a person can read.
           # Pass and fail are defined in the script's header, and the script prints the three waits it observed.
           .\tools\ladder-exhaustion.ps1 -Harness publish\downseed-engine.exe -CeilingSeconds 1000
+
+      # Both proofs run on every dispatch and neither can silence the other: a step that fails is marked and the
+      # verdict is taken here, once, from the two outcomes. Twice now one step's failure cancelled the other's run.
+      - name: Both runner proofs must have passed
+        if: always()
+        shell: pwsh
+        run: |
+          $extension = '${{ steps.extension.outcome }}'
+          $ladder = '${{ steps.ladder.outcome }}'
+          Write-Host "extension=$extension ladder=$ladder"
+          if ($extension -ne 'success' -or $ladder -ne 'success') { exit 1 }
 
       - name: A download on a local server, killed mid-transfer, then resumed
         shell: pwsh
