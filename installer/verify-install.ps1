@@ -15,6 +15,24 @@ $menuDir = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Downsee
 $uninstallKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Downseed_is1'
 $report = New-Object System.Collections.Generic.List[string]
 
+# Autostart, read rather than judged. The app has no code that registers itself to start with Windows, so the honest
+# answer to "what does the tray app leave behind" is a reading of both places Windows keeps such an entry - before the
+# install is judged and again after the uninstall. Reported in the table, never fixed here: a release candidate needs
+# the fact, and a pass that quietly wrote or deleted a Run key would be the thing it was measuring.
+$runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+$startupDir = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Startup'
+function AutostartState {
+  $run = ''
+  if (Test-Path $runKey) {
+    $run = (@(Get-ItemProperty $runKey).PSObject.Properties |
+      Where-Object { $_.Name -match 'Downseed' } |
+      ForEach-Object { $_.Name + '=' + $_.Value }) -join ';'
+  }
+  $lnk = @(Get-ChildItem $startupDir -Filter '*Downseed*' -ErrorAction SilentlyContinue | ForEach-Object { $_.Name })
+  $folder = if ($lnk.Count -gt 0) { $lnk -join ';' } else { 'none' }
+  return "runKey='" + $run + "' startupFolder=" + $folder
+}
+
 $log = Join-Path $env:TEMP 'downseed-install.log'
 $sw = [Diagnostics.Stopwatch]::StartNew()
 $inst = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$log" -Wait -PassThru
@@ -65,6 +83,7 @@ $menuBg = if (Test-Path $menuBgKey) { (Get-ItemProperty $menuBgKey).'(default)' 
 Write-Host ("explorer menu: '{0}' -> {1} (background: '{2}')" -f $menuLabel, $menuCommand, $menuBg)
 $report.Add("| Explorer menu after install | '$menuLabel' |")
 $report.Add("| Explorer menu command | $menuCommand |")
+$report.Add("| autostart after install | $(AutostartState) |")
 if ($menuLabel -ne 'نزّل بـDownseed') { throw "the Explorer menu entry says '$menuLabel', not «نزّل بـDownseed»" }
 if ($menuCommand -notlike "*--folder*") { throw "the Explorer menu command does not pass a folder: $menuCommand" }
 if ($menuBg -ne 'نزّل بـDownseed') { throw "the background menu entry says '$menuBg'" }
@@ -253,6 +272,7 @@ $report.Add("| Start Menu shortcut after uninstall | $(if (Test-Path $menuDir) {
 $report.Add("| uninstall entry after uninstall | $(if (Test-Path $uninstallKey) { 'still there' } else { 'gone' }) |")
 $menuLeft = (Test-Path $menuKey) -or (Test-Path $menuBgKey)
 $report.Add("| Explorer menu after uninstall | $(if ($menuLeft) { 'still there' } else { 'gone' }) |")
+$report.Add("| autostart after uninstall | $(AutostartState) |")
 Write-Host ("explorer menu after uninstall: " + $(if ($menuLeft) { 'still there' } else { 'gone' }))
 if ($menuLeft) { throw 'the uninstall left the Explorer menu entry behind' }
 $report.Add("| settings folder after uninstall | $(if (Test-Path $dataDir) { 'still there' } else { 'gone' }) |")
