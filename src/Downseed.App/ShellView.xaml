@@ -485,7 +485,9 @@
           <StackPanel x:Name="NavDoors" Grid.Row="1" Spacing="2" Visibility="Collapsed">
             <Button x:Name="DoorExplore" Style="{StaticResource NavButton}" Click="NavHome_Click" AutomationProperties.Name="استكشاف" Height="{StaticResource Downseed.Size.Nav}">
               <StackPanel Orientation="Horizontal" Spacing="8">
-                <FontIcon Glyph="&#xE721;" FontSize="{StaticResource Downseed.Size.Icon}" />
+                <!-- A compass, not a magnifier: E721 is the magnifier, and once search left the rail the one place a
+                     magnifier appears is the field in استكشاف's header, so a magnifier on the door would say search. -->
+                <FontIcon Glyph="&#xE774;" FontSize="{StaticResource Downseed.Size.Icon}" />
                 <TextBlock x:Name="DoorExploreText" FontFamily="{StaticResource AppText}" FontSize="{StaticResource Downseed.Size.Label}"
         LineHeight="{StaticResource Downseed.Size.Label.Line}" VerticalAlignment="Center" />
               </StackPanel>

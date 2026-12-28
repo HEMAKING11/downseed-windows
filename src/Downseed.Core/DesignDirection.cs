@@ -38,7 +38,10 @@ public sealed record DirectionPlan(
     /// <summary>The plan for a direction. Unknown values are the default, never a crash: a typo in a flag is not a reason for a window that will not open.</summary>
     public static DirectionPlan For(DesignDirection direction) => direction switch
     {
-        DesignDirection.A => new(direction, 236, true, true, "a"),
+        // A's rail is the document's: a 220 panel inside a 244 column, 12 from the window's top and sides. The plan
+        // carries it because the frame's log line has to trace to the direction that drew it - it said 236 while the
+        // drawing code drew 244, which is the one thing a direction's own line must never do.
+        DesignDirection.A => new(direction, 244, true, true, "a rail=244 radius=16 inset=12"),
         DesignDirection.B => new(direction, 236, true, true, "b (not written yet: a's values)"),
         DesignDirection.C => new(direction, 236, true, true, "c (not written yet: a's values)"),
         DesignDirection.D => new(direction, 236, true, true, "d (not written yet: a's values)"),
