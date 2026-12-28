@@ -1,9 +1,12 @@
 # Downseed Link Opener - standalone load proof
-run 2026-12-28 22:51:48 on runnervm8z2it
+run 2026-12-28 22:56:13 on runnervm8z2it
 
-PROOF zip name=downseed-link-opener-2.0.0.zip bytes=38178 sha256=6c6eb7b05347705571778fc164f80b2ae9d5d97d627c4f6235233fd0dfb0727d entries=15
-PROOF zip extracted=D:\a\_temp\link-opener-from-zip-ea3a1c3a8a3546cbbe05e552f2fd6f6f files=15 source=zip
+PROOF zip name=downseed-link-opener-2.0.0.zip bytes=38178 sha256=942ab4f35d007f0f277132451c445ee9eb25c2758de767cc74f6b54ce57fe531 entries=15
+PROOF zip extracted=D:\a\_temp\link-opener-from-zip-54a2f58c4ecd48c5b129da22a4fd1641 files=15 source=zip
 PROOF app installed=no checked=C:\Users\runneradmin\AppData\Local\Programs\Downseed;C:\Program Files\Downseed;C:\Program Files (x86)\Downseed processes=0
-PROOF browser=C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe pid=1448 profile=D:\a\_temp\link-opener-profile-e4e05b360a404aeead9e4c29f0013061 downloads=D:\a\_temp\link-opener-dl-b0f0b0d602674229ab572d1e80de68d4
-PROOF worker url=chrome-extension://admccjkmockfdflocgggjfgdacdodkdf/background.js state=running
-PROOF worker-eval id=admccjkmockfdflocgggjfgdacdodkdf manifest-version= storage=
+PROOF browser=C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe pid=7692 profile=D:\a\_temp\link-opener-profile-641dde39fdd140168302364eb1db9127 downloads=D:\a\_temp\link-opener-dl-c2038c878176466596a530d16222e2ec
+PROOF worker url=chrome-extension://jdiccldimpdaibmpdkjnbmckianbfold/_generated_background_page.html chrome-extension://ncbjelpjchkpbikbpkcchkhkblodoama/_generated_background_page.html chrome-extension://fikbjbembnmfhppjfnmfkahdhfohhjmg/_generated_background_page.html chrome-extension://ihmafllikibpmigkcoadcmckbfhibefp/_generated_background_page.html about:blank chrome-extension://nkeimhogjdpnpccoofpliimaahmaaome/thunk.js chrome-extension://ndcpkimcihhghdcddljkfmmjccdmcmof/background.rollup.js chrome-extension://admccjkmockfdflocgggjfgdacdodkdf/background.js chrome-extension://gpopifmeghhimdaaieegjbipgpmnabfc/background.js state=running
+PROOF: FAIL error=Cannot convert the "System.Object[]" value of type "System.Object[]" to type "System.Uri".
+PROOF: at at <ScriptBlock>, D:\a\downseed-windows\downseed-windows\standalone\link-opener\verify-load.ps1: line 189
+PROOF result loaded=yes frame=no saved=no html-refused=no
+PROOF: FAIL - see the lines above for which fact did not hold
