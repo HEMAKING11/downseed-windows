@@ -35,7 +35,7 @@ $named.Add($manifest.action.default_popup)
 foreach ($prop in $manifest.icons.PSObject.Properties) { $named.Add($prop.Value) }
 foreach ($war in $manifest.web_accessible_resources) { foreach ($r in $war.resources) { $named.Add($r) } }
 # Loaded by the files above, not named by the manifest.
-foreach ($extra in @('handoff.html', 'handoff.js', 'help.html', 'page.css', 'popup.js')) { $named.Add($extra) }
+foreach ($extra in @('handoff.html', 'handoff.js', 'help.html', 'page.css', 'popup.js', 'app.html', 'app.css', 'app.js', 'site.js')) { $named.Add($extra) }
 
 $missing = @()
 foreach ($n in ($named | Where-Object { $_ } | Sort-Object -Unique)) {
