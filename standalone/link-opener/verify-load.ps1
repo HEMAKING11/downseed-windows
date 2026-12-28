@@ -82,9 +82,14 @@ function Invoke-CdpEval([string]$wsUrl, [string]$expression) {
     return $null
 }
 
+# One target per item out of the function. Invoke-RestMethod hands back a JSON array as a single object, and returning
+# that wrapped in @() sends the whole array down the pipe as one item - which is how a list of every extension in the
+# browser once arrived where one worker was expected.
 function Get-Targets() {
-    try { return @(Invoke-RestMethod -Uri "http://127.0.0.1:$Port/json/list" -TimeoutSec 3) }
-    catch { return @() }
+    $r = $null
+    try { $r = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/json/list" -TimeoutSec 3 } catch { return }
+    if ($null -eq $r) { return }
+    foreach ($t in @($r)) { $t }
 }
 
 function Save-Frame([string]$match, [string]$label) {
@@ -174,17 +179,27 @@ try {
     Say "PROOF browser=$edge pid=$($browser.Id) profile=$profile downloads=$dl"
 
     # --- the worker ----------------------------------------------------------------------------------------------
+    # A browser carries extensions of its own, so "a background.js worker is running" is not a fact about this zip.
+    # The worker is the one that answers with this extension's own name when asked; nothing else is accepted.
+    $wantName = (Get-Content -Path (Join-Path $ext 'manifest.json') -Raw -Encoding UTF8 | ConvertFrom-Json).name
     $worker = $null
-    for ($i = 0; $i -lt 60; $i++) {
+    $seen = @()
+    for ($i = 0; $i -lt 60 -and -not $worker; $i++) {
         Start-Sleep -Milliseconds 500
-        $worker = Get-Targets | Where-Object { $_.type -eq 'service_worker' -and $_.url -like '*background.js*' } | Select-Object -First 1
-        if ($worker) { break }
+        $cands = @(Get-Targets | Where-Object { $_.type -eq 'service_worker' -and $_.url -like '*background.js*' })
+        $seen = @($cands | ForEach-Object { $_.url })
+        foreach ($c in $cands) {
+            $who = $null
+            try { $who = Invoke-CdpEval $c.webSocketDebuggerUrl 'chrome.runtime.getManifest().name' } catch { continue }
+            if ($who -eq $wantName) { $worker = $c; break }
+        }
     }
     if (-not $worker) {
+        Say ("PROOF worker candidates={0} wanted={1}" -f ($seen -join ', '), $wantName)
         if (Test-Path $edgeLog) { Get-Content $edgeLog -Encoding UTF8 -Tail 30 | ForEach-Object { Say "browser-log $_" } }
-        throw "the extension's service worker never appeared on port $Port - the browser did not load $ext"
+        throw "no service worker in the browser answered as '$wantName' on port $Port - the zip's extension did not load"
     }
-    Say "PROOF worker url=$($worker.url) state=running"
+    Say "PROOF worker url=$($worker.url) state=running name=$wantName"
     $loadOk = $true
     $extId = ([Uri]$worker.url).Host
 
