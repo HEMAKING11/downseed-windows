@@ -119,7 +119,15 @@ Write-Host ("LADDER attempts={0} waits={1} elapsed={2:0} exit={3}" -f $maxAttemp
 Write-Host ("LADDER final state={0} reason={1} sentence={2}" -f $lastStatus, $lastCode, $lastSentence)
 if ($lastValues) { Write-Host ("LADDER values={0}" -f $lastValues) }
 
-$ok = ($exit -eq 2) -and ($lastStatus -ne "done") -and ($lastCode -ne "") -and ($lastSentence -ne "") -and ($clock.Elapsed.TotalSeconds -lt $CeilingSeconds) -and ($maxAttempt -ge 2)
+# The ending is a terminal state. "paused" is not an ending: it is the row waiting for its next rung, and the first
+# run that printed a readable queue ended there - paused, reason=dropped, sentence "tries again by itself in 133
+# seconds" - while the process exited underneath it. A check that accepts anything but "done" calls that a pass, and it
+# is the exact mistake this step exists to catch: a row that never ended is not a row that failed cleanly.
+$terminal = @('failed', 'cancelled', 'stopped')
+$ok = ($exit -eq 2) -and ($terminal -contains $lastStatus) -and ($lastCode -ne "") -and ($lastSentence -ne "") -and ($clock.Elapsed.TotalSeconds -lt $CeilingSeconds) -and ($maxAttempt -ge 2)
+if ($lastStatus -eq 'paused') {
+    Write-Host ("LADDER: NOT REACHED - the row was still waiting for its next rung ({0}) when the process exited; the ending was not observed" -f $lastSentence)
+}
 if ($ok) {
     Write-Host "LADDER: PASS - the row ended by itself, with a reason, inside the ceiling"
 } else {

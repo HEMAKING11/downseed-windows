@@ -121,6 +121,9 @@ $edgeArgs = @(
     '--no-first-run',
     '--no-default-browser-check',
     '--disable-component-update',
+    # A debugging client is not a browser page: without this the protocol's own websocket handshake is refused and the
+    # first run's frame failed with "status code 500 when 101 was expected".
+    '--remote-allow-origins=*',
     '--enable-logging=stderr',
     'about:blank'
 )
@@ -152,7 +155,8 @@ try {
     Say "downloads set=$dl by=browser"
 } catch { Say "downloads set=failed $($_.Exception.Message) - will also watch $defaultDownloads" }
 
-$storage = Invoke-CdpEval $worker.webSocketDebuggerUrl 'chrome.storage.local.get(null).then(v => JSON.stringify(v))'
+$storage = ''
+try { $storage = Invoke-CdpEval $worker.webSocketDebuggerUrl 'chrome.storage.local.get(null).then(v => JSON.stringify(v))' } catch { $storage = "unreadable: $($_.Exception.Message)" }
 Say "storage before=$storage"
 
 # The frame main asked for: the browser with the extension loaded, taken by the browser itself through the debugging
@@ -197,7 +201,8 @@ Say "save link=$link fixture=yes"
 try { Invoke-RestMethod -Method Put -Uri "http://127.0.0.1:$Port/json/new?$([uri]::EscapeDataString($link))" -TimeoutSec 5 | Out-Null } catch { Say "new-tab failed: $($_.Exception.Message)" }
 $saved = Wait-ForFile @($dl, $defaultDownloads) 40
 if (-not $saved) {
-    $after = Invoke-CdpEval $worker.webSocketDebuggerUrl 'chrome.storage.local.get(null).then(v => JSON.stringify(v))'
+    $after = ''
+    try { $after = Invoke-CdpEval $worker.webSocketDebuggerUrl 'chrome.storage.local.get(null).then(v => JSON.stringify(v))' } catch { $after = "unreadable: $($_.Exception.Message)" }
     Say "save none storage=$after"
     if (Test-Path $edgeLog) { Get-Content $edgeLog -Encoding UTF8 -Tail 25 | ForEach-Object { Say "browser-log $_" } }
     try {
@@ -230,7 +235,8 @@ Say "html link=$htmlLink fixture=yes answer=text/html"
 try { Invoke-RestMethod -Method Put -Uri "http://127.0.0.1:$Port/json/new?$([uri]::EscapeDataString($htmlLink))" -TimeoutSec 5 | Out-Null } catch { Say "new-tab failed: $($_.Exception.Message)" }
 Start-Sleep -Seconds 10
 $afterCount = (Get-ChildItem $dl -File -Recurse -ErrorAction SilentlyContinue).Count
-$after = Invoke-CdpEval $worker.webSocketDebuggerUrl 'chrome.storage.local.get(null).then(v => JSON.stringify(v))'
+$after = ''
+try { $after = Invoke-CdpEval $worker.webSocketDebuggerUrl 'chrome.storage.local.get(null).then(v => JSON.stringify(v))' } catch { $after = "unreadable: $($_.Exception.Message)" }
 $htmlSaved = if ($afterCount -gt $beforeCount) { 'yes' } else { 'no' }
 Say "html saved=$htmlSaved files-before=$beforeCount files-after=$afterCount storage=$after"
 
