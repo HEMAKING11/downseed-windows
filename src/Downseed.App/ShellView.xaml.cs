@@ -10368,11 +10368,17 @@ public sealed partial class ShellView : UserControl
                         // the progress bar moving as well as the fill, and cannot tell the two apart.
                         var fillA = FillElementsStillOnScreen().FirstOrDefault();
                         var opacityA = fillA is null ? double.NaN : fillA.Opacity;
-                        await CaptureAsync(Path.Combine(dir, "22-pulse-a.png"));
+                        // Popups excluded, deliberately. This capture composites every open popup over the page (a
+                        // dialog that was up must not look as if it never opened), and an open tooltip is one: the row's
+                        // own sentence bubble drew across the row in three runs running, whatever was done to the
+                        // pointer. What these two frames are of is the row, so the row is what they carry - and the line
+                        // says the layer was left out, because a frame that quietly drops part of the window is a frame
+                        // that cannot be trusted about the rest of it.
+                        await CaptureAsync(Path.Combine(dir, "22-pulse-a.png"), popups: false);
                         await Task.Delay(400);
                         var fillB = FillElementsStillOnScreen().FirstOrDefault();
                         var opacityB = fillB is null ? double.NaN : fillB.Opacity;
-                        await CaptureAsync(Path.Combine(dir, "22-pulse-b.png"));
+                        await CaptureAsync(Path.Combine(dir, "22-pulse-b.png"), popups: false);
                         Motion.ForceForShots = false;
                         // Read before the switch goes back: taken after it, this field said `motion=off` about two frames
                         // that were photographed with motion forced on (run 52269604558).
@@ -10385,7 +10391,8 @@ public sealed partial class ShellView : UserControl
                                         + " runningFillAfter=" + (FillElementsStillOnScreen().Any() ? "found" : "none")
                                         + " fillOpacity=" + (double.IsNaN(opacityA) ? "none" : opacityA.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture))
                                         + "," + (double.IsNaN(opacityB) ? "none" : opacityB.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture))
-                                        + " fillMoved=" + (!double.IsNaN(opacityA) && !double.IsNaN(opacityB) && Math.Abs(opacityA - opacityB) > 0.005 ? "yes" : "no");
+                                        + " fillMoved=" + (!double.IsNaN(opacityA) && !double.IsNaN(opacityB) && Math.Abs(opacityA - opacityB) > 0.005 ? "yes" : "no")
+                                        + " popups=excluded";
                         Diag.Log(pulseSaid);
                         File.AppendAllText(Path.Combine(dir, "shots-notes.txt"), pulseSaid + Environment.NewLine);
                         pulseDone = !double.IsNaN(opacityA) && !double.IsNaN(opacityB);
@@ -13015,7 +13022,7 @@ public sealed partial class ShellView : UserControl
         }
     }
 
-    private async Task CaptureAsync(string path, int settleMs = 250)
+    private async Task CaptureAsync(string path, int settleMs = 250, bool popups = true)
     {
         Root.UpdateLayout();
         if (settleMs > 0) await Task.Delay(settleMs);
@@ -13026,7 +13033,7 @@ public sealed partial class ShellView : UserControl
         // so rendering the page alone loses it. Render each open popup on top at its own offset: without
         // this the film showed a dialog that was up on screen as if it had never opened.
         var xamlRoot = Root.XamlRoot;
-        if (xamlRoot is not null)
+        if (popups && xamlRoot is not null)
         {
             foreach (var popup in VisualTreeHelper.GetOpenPopupsForXamlRoot(xamlRoot))
             {
