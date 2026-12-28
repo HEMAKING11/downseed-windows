@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <title>Downseed</title>
+  <link rel="stylesheet" href="page.css">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body class="app">
+  <header class="bar">
+    <div class="brand">
+      <img src="icons/icon48.png" alt="" class="mark">
+      <div>
+        <h1>Downseed</h1>
+        <p class="sub" id="domain">بندور على الموقع…</p>
+      </div>
+    </div>
+
+    <form class="find" id="find" autocomplete="off">
+      <input id="q" type="search" placeholder="دوّر على فيلم أو مسلسل أو حلقة" aria-label="بحث">
+      <button class="primary" type="submit">دوّر</button>
+    </form>
+
+    <nav class="types" id="types">
+      <button data-type="" class="on">الكل</button>
+      <button data-type="movies">أفلام</button>
+      <button data-type="series">مسلسلات</button>
+      <button data-type="episodes">حلقات</button>
+    </nav>
+  </header>
+
+  <main id="view"></main>
+
+  <aside class="tray" id="tray" hidden>
+    <h2>التحميلات في المتصفح</h2>
+    <div id="downloads"></div>
+  </aside>
+
+  <div class="status" id="status" hidden></div>
+
+  <script src="site.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
