@@ -11727,6 +11727,16 @@ public sealed partial class ShellView : UserControl
         var frame = 0;
         async Task Shot(string what)
         {
+            // The pointer that pressed something on the previous step is still resting on it, and that element's own
+            // tooltip is a popup - and this capture composites popups over the page on purpose, so a bubble sat on the
+            // content of the frame that was meant to show the content (main, 2026-12-28, f003: the downloads bubble
+            // across the paste bar). Parked before every frame, with the move event the window actually hears.
+            ParkCursor(12, 12);
+            await Task.Delay(120);
+            // And the count goes in the log, so "nothing is composited over the content" is a reading per frame rather
+            // than a claim about the set: a frame that carried a popup says so.
+            var open = Root.XamlRoot is null ? 0 : VisualTreeHelper.GetOpenPopupsForXamlRoot(Root.XamlRoot).Count;
+            Diag.Log("tour frame " + (frame + 1) + " popups=" + open);
             await CaptureAsync(Path.Combine(dir, "f" + (++frame).ToString("000") + ".png"));
             File.AppendAllText(notes, frame.ToString("000") + " " + what + Environment.NewLine);
         }
