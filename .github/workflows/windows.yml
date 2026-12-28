@@ -1886,10 +1886,10 @@ jobs:
           if (-not (Test-Path $exe)) { throw "the installed app is not at $exe" }
           $clock = [Diagnostics.Stopwatch]::StartNew()
           $p = Start-Process -FilePath $exe -ArgumentList @('--film-browse', $dir, '--lang', 'ar', '--size', '1008x768') -PassThru
-          # 600 s, not the shots job's 300: that pass runs against the site's saved answers, and this one runs against
-          # the real site from the installed copy. At 300 it was killed on its first run (2026-12-28, 44 frames, the
-          # notes ending at "scanning a link that is not there"), and a killed walk writes a partial set that looks
-          # like a whole one - which is why a kill fails this step instead of being a line nobody reads.
+          # The app does not exit by itself after this walk - the shots job has always killed it at 300 s and called
+          # that expected - so a kill here is expected too and is not what says whether the walk finished. What says it
+          # is the walk's own last line, `walk rows at the end=N`, written when its steps are done. 600 s is room for
+          # the real site rather than the shots job's saved answers; the kill after it is the process, not the walk.
           $killed = $false
           if (-not $p.WaitForExit(600000)) { $p.Kill(); $killed = $true }
           $clock.Stop()
@@ -1899,7 +1899,10 @@ jobs:
           foreach ($f in $frames) { Write-Host ("  {0} {1:N0} bytes" -f $f.Name, $f.Length) }
           $notes = Join-Path $dir 'film-notes.txt'
           if (Test-Path $notes) { Get-Content $notes | Write-Host } else { Write-Host 'tour: no notes written' }
-          if ($killed) { throw "the tour was killed at 600 s: the $($frames.Count) frames it wrote are not the whole walk" }
+          if ($killed) { Write-Host 'tour: the process was still up after its steps and was killed - expected for this walk' }
+          $ended = if (Test-Path $notes) { @(Get-Content $notes | Where-Object { $_ -match 'walk rows at the end=' }).Count } else { 0 }
+          Write-Host ("tour: the walk's own last line is {0}" -f $(if ($ended -gt 0) { 'present' } else { 'missing' }))
+          if ($ended -eq 0) { throw "the walk never reached its own end: no 'walk rows at the end=' line in the notes, so the $($frames.Count) frames are a partial set" }
           if ($frames.Count -lt 20) { throw "the tour left $($frames.Count) frames: fewer than the twenty the pass promises" }
 
       - name: The film, from the frames the window wrote
