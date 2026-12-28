@@ -41,6 +41,13 @@ public sealed record AppSettings
     /// </summary>
     public bool WatchClipboard { get; init; } = true;
 
+    /// <summary>
+    /// Which design direction the window draws, as one letter or empty for the default. A setting rather than only a
+    /// flag (main, 2026-12-28): the round compares five looks, and the one a person last looked at should still be the
+    /// one that opens until they choose again.
+    /// </summary>
+    public string Direction { get; init; } = "";
+
     /// <summary>"HH:mm" or empty: when the queue starts itself. Local wall-clock, read by Core.Schedule.</summary>
     public string ScheduleStart { get; init; } = "";
 

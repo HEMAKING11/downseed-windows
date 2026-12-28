@@ -33,6 +33,13 @@ public partial class App : Application
     public static bool LiveSilent { get; private set; }
 
     /// <summary>
+    /// The design direction asked for on the command line, or empty when the saved setting decides. A flag as well as a
+    /// setting because a capture run photographs five directions from one build without writing five settings files,
+    /// and a setting because the look a person last chose should be the look that opens.
+    /// </summary>
+    public static string DirectionArg { get; private set; } = "";
+
+    /// <summary>
     /// --notify-action-probe: build the argument string exactly as the toast does, resolve it the way a press does, and
     /// say whether it lands on the file and the folder it should. The OS hop is the only part this cannot prove.
     /// </summary>
@@ -216,6 +223,7 @@ public partial class App : Application
             // The Explorer menu's own argument (main, 2026-12-23, feature 2): the folder a person right-clicked is the
             // folder the next download goes into. Nothing else about the launch changes.
             if (commandLine[i] == "--folder" && i + 1 < commandLine.Length) FolderArg = commandLine[i + 1];
+            if (commandLine[i] == "--direction" && i + 1 < commandLine.Length) DirectionArg = commandLine[i + 1];
             // The two Jump List tasks land here: one opens the download folder, the other stops everything that is
             // running. Both are the app's own sentences, and neither does anything a person could not do by hand.
             if (commandLine[i] == "--open-folder") OpenFolderTask = true;

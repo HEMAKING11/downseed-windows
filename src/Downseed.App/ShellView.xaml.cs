@@ -187,6 +187,18 @@ public sealed partial class ShellView : UserControl
         Diag.SweepPrevious();
         InitializeComponent();
 
+        // Which design direction this window draws (main, 2026-12-28). One build carries all of them, and the flag
+        // outranks the saved setting because a capture run photographs five directions without writing five settings
+        // files. The plan is read once here and logged with every value it decided, so a frame can be traced to the
+        // direction that produced it instead of to the branch it came from.
+        _direction = DirectionPlan.For(DirectionPlan.Parse(
+            App.DirectionArg.Length > 0 ? App.DirectionArg : _saved.Direction));
+        Diag.Log("direction: " + DirectionPlan.Word(_direction.Direction)
+                 + " label=\"" + _direction.Label + "\""
+                 + " rail=" + _direction.RailWidth
+                 + " floating=" + (_direction.FloatingRail ? "yes" : "no")
+                 + " tint=" + (_direction.PosterTint ? "yes" : "no"));
+        ApplyDirection();
         _text = new Text(App.ShotLanguage == "en" || _saved.Language == "en" ? UiLanguage.English : UiLanguage.Arabic);
         _settings = BuildEngineSettings(_saved);
         // Opened from the Explorer menu: the folder that was pressed becomes the download folder, and the settings
@@ -9061,6 +9073,24 @@ public sealed partial class ShellView : UserControl
     /// icons; two layouts for one rail is two things to keep correct, and the icon-only one had already drifted from
     /// the words it stood for. The rail keeps its labels at every width.
     /// </summary>
+    /// <summary>The direction this window draws, read once at startup from the flag or the saved setting.</summary>
+    private DirectionPlan _direction = DirectionPlan.For(DesignDirection.Current);
+
+    /// <summary>
+    /// Puts the direction's decisions on the window. A direction only ever decides how the rail and the pages are
+    /// drawn: the download path and the engine never read it. The default's values are the ones the XAML already
+    /// carries, so the default rendering does not move by a pixel - the existing frames are the check on that.
+    /// </summary>
+    private void ApplyDirection()
+    {
+        SidebarColumn.Width = new GridLength(_direction.RailWidth);
+        // A floating rail is a panel: inset from the window's edges, rounded, hairline on all four sides. A flush rail
+        // is the column the app had before direction A - full height, no inset, one rule down its edge.
+        SidebarPanel.Margin = _direction.FloatingRail ? new Thickness(8, 6, 8, 12) : new Thickness(0);
+        SidebarPanel.CornerRadius = _direction.FloatingRail ? new CornerRadius(8) : new CornerRadius(0);
+        SidebarPanel.BorderThickness = _direction.FloatingRail ? new Thickness(1) : new Thickness(0, 0, 1, 0);
+    }
+
     private void ApplySidebarWidth(double width)
     {
         if (SidebarColumn.Width.Value == SidebarWidth) return;
