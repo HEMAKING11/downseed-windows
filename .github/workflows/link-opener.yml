@@ -1,0 +1,57 @@
+name: link-opener
+
+# The standalone project's own pipeline: build the zip, then load THAT zip into a real browser on a machine with no
+# Downseed app installed, and keep the proof. Nothing here builds or touches the app.
+#
+# It triggers on a push that changes the standalone project, so a proof exists for the exact commit that was pushed.
+
+on:
+  push:
+    paths:
+      - 'standalone/link-opener/**'
+      - '.github/workflows/link-opener.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  standalone:
+    name: standalone zip, loaded in a real browser
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the zip
+        shell: pwsh
+        working-directory: standalone/link-opener
+        run: pwsh -NoProfile -ExecutionPolicy Bypass -File build.ps1
+
+      - name: Load the zip in Edge, with no Downseed app on the machine
+        shell: pwsh
+        working-directory: standalone/link-opener
+        run: |
+          $zip = (Get-ChildItem dist -Filter 'downseed-link-opener-*.zip' | Select-Object -First 1).FullName
+          if (-not $zip) { throw 'build.ps1 produced no zip' }
+          pwsh -NoProfile -ExecutionPolicy Bypass -File verify-load.ps1 -Zip $zip -OutDir proof
+
+      - name: Put the proof on this run's summary
+        if: always()
+        shell: pwsh
+        run: |
+          $f = 'standalone/link-opener/proof/last-run.txt'
+          if (Test-Path $f) { Get-Content $f -Encoding utf8 | Out-File -Append -Encoding utf8 -FilePath $env:GITHUB_STEP_SUMMARY }
+
+      - name: Keep the proof and the frames in the branch
+        if: always()
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $dir = 'standalone/link-opener/proof'
+          if (-not (Test-Path $dir)) { Write-Host 'no proof folder to keep'; exit 0 }
+          git config user.name 'link-opener'
+          git config user.email 'link-opener@downseed.local'
+          git add $dir
+          if (git diff --cached --quiet) { Write-Host 'proof unchanged'; exit 0 }
+          git commit -m 'proof: the standalone zip loaded in a real browser, no app installed'
+          git push origin "HEAD:refs/heads/${{ github.ref_name }}"
