@@ -62,15 +62,25 @@ async function page(url, opts) {
 
 async function base(force) {
   if (siteBase && !force) return siteBase;
-  const res = await request(SiteEntry);
-  const html = await res.text();
-  const landed = res.url || SiteEntry;
-  const looks = /myseed|arabseed|ماي سيد|عرب سيد/i.test(html.slice(0, 6000))
-    || /item__contents|movie__block|downloads__links__list/i.test(html);
-  if (!looks) throw new SiteError("الرد من " + landed + " مش صفحة الموقع", "shape");
-  siteBase = new URL(landed).origin;
-  siteBaseAt = Date.now();
-  return siteBase;
+  let last = null;
+  // Two tries with a clock: the entry point redirects through whatever the site answers today, and a slow first
+  // answer must not leave the app saying "looking" forever.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const res = await request(SiteEntry, { signal: AbortSignal.timeout(25000) });
+      const html = await res.text();
+      const landed = res.url || SiteEntry;
+      const looks = /myseed|arabseed|ماي سيد|عرب سيد/i.test(html.slice(0, 6000))
+        || /item__contents|movie__block|downloads__links__list/i.test(html);
+      if (!looks) throw new SiteError("الرد من " + landed + " مش صفحة الموقع", "shape");
+      siteBase = new URL(landed).origin;
+      siteBaseAt = Date.now();
+      return siteBase;
+    } catch (err) {
+      last = err;
+    }
+  }
+  throw last || new SiteError("الموقع مش راد", "network");
 }
 
 function knownBase() { return siteBase; }
