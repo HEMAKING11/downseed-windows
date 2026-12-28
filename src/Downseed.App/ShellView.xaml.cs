@@ -2961,8 +2961,23 @@ public sealed partial class ShellView : UserControl
     // The shots pass presses rows with real mouse input, and the pointer it leaves behind draws that row's own tooltip
     // over the very row the next frame is meant to show: 22-pulse-a.png in run 52255388204 carried the address bubble
     // across the row. A frame with a popup over it is not a frame of the row, so the pointer is parked off it first.
-    // Named apart from the walk's own declaration for the same call, which lives in the shots-only half of this class.
-    [DllImport("user32.dll", EntryPoint = "SetCursorPos")] private static extern bool ParkCursor(int x, int y);
+    // Named apart from the walk's own declarations for the same calls, which live in the shots-only half of this class.
+    [DllImport("user32.dll", EntryPoint = "SetCursorPos")] private static extern bool MoveCursorTo(int x, int y);
+    [DllImport("user32.dll", EntryPoint = "mouse_event")] private static extern void MoveMouseRelative(uint flags, uint dx, uint dy, uint data, UIntPtr extra);
+
+    /// <summary>
+    /// Moves the pointer off whatever it was resting on, and makes the window hear it. SetCursorPos alone answers true
+    /// and the tooltip stays drawn: run 52269604558 parked the pointer, logged `parked=yes`, and 22-pulse-a.png still
+    /// carried the address bubble across the row, because a cursor that moves without an input event is a cursor the
+    /// window was never told about. One relative move is the event, and the bubble closes.
+    /// </summary>
+    private static bool ParkCursor(int x, int y)
+    {
+        var moved = MoveCursorTo(x, y);
+        try { MoveMouseRelative(0x0001, 1, 0, 0, UIntPtr.Zero); }
+        catch (Exception ex) { Diag.Log("park: the move event failed " + ex.GetType().Name); }
+        return moved;
+    }
 
     [DllImport("Shlwapi.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern int AssocQueryString(int flags, int str, string assoc, string? extra,
@@ -10359,8 +10374,11 @@ public sealed partial class ShellView : UserControl
                         var opacityB = fillB is null ? double.NaN : fillB.Opacity;
                         await CaptureAsync(Path.Combine(dir, "22-pulse-b.png"));
                         Motion.ForceForShots = false;
+                        // Read before the switch goes back: taken after it, this field said `motion=off` about two frames
+                        // that were photographed with motion forced on (run 52269604558).
+                        var motionWasForced = true;
                         var pulseSaid = "pulse: frames=a,b gapMs=400 forced=yes parked=" + (parked ? "yes" : "no")
-                                        + " motion=" + (Motion.Enabled ? "on" : "off")
+                                        + " motion=" + (motionWasForced ? "forced" : (Motion.Enabled ? "on" : "off"))
                                         + " focused=" + (_windowFocused ? "yes" : "no")
                                         + " loops=" + _pulses.Count
                                         + " runningFill=" + (fillA is null ? "none" : "found")
