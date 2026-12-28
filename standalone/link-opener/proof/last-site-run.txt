@@ -1,0 +1,22 @@
+# Downseed Link Opener - on the site's own pages
+run 2026-12-28 23:34:31 on runnervm8z2it
+
+PROOF zip name=downseed-link-opener-2.1.0.zip bytes=40120 sha256=0adbbfb2d366f8e2c5a55fb796ccabbc0b6470411eb1f6cac178c0179c78f361 entries=15
+PROOF app installed=no processes=0
+PROOF browser=C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe pid=3500 downloads=D:\a\_temp\link-opener-site-dl-157eabe8bccf4184b2ed12b7b1c1f3e7
+PROOF worker url=chrome-extension://lafjplnlbghidgnfbeejmlanofbkaahp/background.js name=Downseed Link Opener
+PROOF downloads set=D:\a\_temp\link-opener-site-dl-157eabe8bccf4184b2ed12b7b1c1f3e7 by=browser
+PROOF site domain=https://myseed.sbs/
+PROOF site search=https://myseed.sbs/find/?word=%D9%81%D9%8A%D9%84%D9%85&type=movies cards=24
+PROOF site page=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-dust-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/ mark=1
+PROOF frame site-page path=D:\a\downseed-windows\downseed-windows\standalone\link-opener\proof\frame-site-page.png bytes=398869
+PROOF site qualities=[{"q":"تحميل 1080p","size":"1.76 GB · 4 سيرفرات"},{"q":"تحميل 720p","size":"593.46 MB · 4 سيرفرات"},{"q":"تحميل 480p","size":"337.27 MB · 4 سيرفرات"}]
+PROOF frame site-panel path=D:\a\downseed-windows\downseed-windows\standalone\link-opener\proof\frame-site-panel.png bytes=354919
+PROOF site press=pressed تحميل 480p
+PROOF site resolved host=cdnfdcp2505.myseed.cfd name=[myseed].Dust.2026.480p.WEB-DL.mp4
+PROOF download file=[myseed].Dust.2026.480p.WEB-DL.mp4 state=in_progress bytes=794624 total=353652546 url=https://cdnfdcp2505.myseed.cfd/d/cqqtuantfsrnuwfuyj6ib47cvlw34ywycq7u7iczdfnm3rdc644pb5uvrupzsnzyms2mudst/[myseed].Dust.2026.480p.WEB-DL.mp4
+PROOF frame site-download path=D:\a\downseed-windows\downseed-windows\standalone\link-opener\proof\frame-site-download.png bytes=357921
+PROOF download ui=closed
+PROOF download after-tab-closed state=in_progress bytes=214433792 before=794624 grew=yes
+PROOF result domain=yes mark=yes qualities=yes resolved=yes download=yes kept-after-close=yes
+PROOF: PASS - on a real page of the site, the extension listed every quality with its size, resolved the direct address, and the browser downloaded the file and kept downloading after the tab was closed
