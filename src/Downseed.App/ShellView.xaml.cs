@@ -2957,6 +2957,13 @@ public sealed partial class ShellView : UserControl
 
     // The default browser's executable, the way Windows resolves an https address. ShellExecute cannot open a
     // chrome:// or edge:// address (main, 2026-12-27), so the executable is started with the address as its argument.
+    // ---- the pointer -----------------------------------------------------------------------------------------------
+    // The shots pass presses rows with real mouse input, and the pointer it leaves behind draws that row's own tooltip
+    // over the very row the next frame is meant to show: 22-pulse-a.png in run 52255388204 carried the address bubble
+    // across the row. A frame with a popup over it is not a frame of the row, so the pointer is parked off it first.
+    // Named apart from the walk's own declaration for the same call, which lives in the shots-only half of this class.
+    [DllImport("user32.dll", EntryPoint = "SetCursorPos")] private static extern bool ParkCursor(int x, int y);
+
     [DllImport("Shlwapi.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern int AssocQueryString(int flags, int str, string assoc, string? extra,
         System.Text.StringBuilder output, ref int size);
@@ -10349,6 +10356,10 @@ public sealed partial class ShellView : UserControl
                         // only in the card's note, read runningFill=found. Two readings of the fill's Opacity are the
                         // pulse itself - the animation breathes 1.0 to 0.82 and back - where two pixels of the row are
                         // the progress bar moving as well as the fill, and cannot tell the two apart.
+                        // Parked before either frame, with the wait a tooltip needs to close: the press that started
+                        // this row left the pointer resting on it, and the bubble drew across the row.
+                        var parked = ParkCursor(12, 12);
+                        await Task.Delay(300);
                         var fillA = FillElementsStillOnScreen().FirstOrDefault();
                         var opacityA = fillA is null ? double.NaN : fillA.Opacity;
                         await CaptureAsync(Path.Combine(dir, "22-pulse-a.png"));
@@ -10356,7 +10367,8 @@ public sealed partial class ShellView : UserControl
                         var fillB = FillElementsStillOnScreen().FirstOrDefault();
                         var opacityB = fillB is null ? double.NaN : fillB.Opacity;
                         await CaptureAsync(Path.Combine(dir, "22-pulse-b.png"));
-                        var pulseSaid = "pulse: frames=a,b gapMs=400 forced=yes motion=" + (Motion.Enabled ? "on" : "off")
+                        var pulseSaid = "pulse: frames=a,b gapMs=400 forced=yes parked=" + (parked ? "yes" : "no")
+                                        + " motion=" + (Motion.Enabled ? "on" : "off")
                                         + " focused=" + (_windowFocused ? "yes" : "no")
                                         + " loops=" + _pulses.Count
                                         + " runningFill=" + (fillA is null ? "none" : "found")
