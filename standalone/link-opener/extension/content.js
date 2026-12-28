@@ -44,19 +44,22 @@
       .filter((q) => q.servers.length > 0);
   }
 
-  // A series page lists its own episodes; the links are siblings whose path differs only in a number, so the series
-  // is recognised by its shape rather than by a title, a slug or a domain.
+  // An episode page is one of a numbered run: this page's own path ends in a number, and its siblings are the links
+  // that end in a different number under the same prefix. A film page has no such number, so it never gets a list -
+  // measured the hard way: matching on "the path with its digits masked" made a film page claim 85 episodes, because
+  // the page's own year is a digit run and its pagination links end in numbers too.
   function episodeLinks() {
-    const key = (p) => p.replace(/\d+/g, "#");
-    const here = key(location.pathname);
+    const own = location.pathname.match(/(\d+)\/?$/);
+    if (!own) return [];
+    const prefix = location.pathname.slice(0, own.index);
     const found = new Map();
     for (const a of document.querySelectorAll("a[href]")) {
       let u;
       try { u = new URL(a.href); } catch { continue; }
       if (u.host !== location.host) continue;
       if (/\/(download|watch)\/?$/.test(u.pathname)) continue;
-      if (key(u.pathname) !== here) continue;
-      const m = u.pathname.match(/(\d+)\/?$/);
+      if (!u.pathname.startsWith(prefix)) continue;
+      const m = u.pathname.slice(prefix.length).match(/^(\d+)\/?$/);
       if (!m) continue;
       if (!found.has(u.pathname)) found.set(u.pathname, { href: u.href, n: Number(m[1]) });
     }
@@ -320,7 +323,7 @@
       const row = document.createElement("div");
       row.className = "ds-row";
       row.innerHTML = `
-        <div class="ds-q"><b>${q.title}</b><span>${q.size || "الحجم مش مكتوب"}${q.count ? " · " + q.count : ""}</span></div>
+        <div class="ds-q"><b>${q.title}</b><span data-base="${q.size || "الحجم مش مكتوب"}${q.count ? " · " + q.count : ""}">${q.size || "الحجم مش مكتوب"}${q.count ? " · " + q.count : ""}</span></div>
         <button type="button" class="ds-go${first ? " ds-primary" : ""}">نزّل<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 2v7M2.6 5.6 6 9l3.4-3.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
         <div class="ds-bar"><i></i></div>
         <p class="ds-state"></p>`;
@@ -388,8 +391,7 @@
           row.querySelector(".ds-bar").style.display = "block";
           row.querySelector(".ds-bar i").style.width = pct.toFixed(1) + "%";
           const meta = row.querySelector(".ds-q span");
-          if (meta) meta.dataset.base = meta.dataset.base || meta.textContent;
-          if (meta) meta.textContent = meta.dataset.base + " · " + pct.toFixed(0) + "٪";
+          if (meta) meta.textContent = (meta.dataset.base || "") + " · " + pct.toFixed(0) + "٪";
         }
       } else if (st.phase === "saved") {
         setState(state, "اتحفظ في Downloads/Downseed", "Saved to Downloads/Downseed.");
