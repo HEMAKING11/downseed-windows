@@ -1,15 +1,17 @@
 # Downseed Link Opener - standalone load proof
-run 2026-12-29 20:38:34 on runnervm8z2it
+run 2026-12-29 21:12:55 on runnervm8z2it
 
-PROOF zip name=downseed-link-opener-2.1.0.zip bytes=45471 sha256=8e00e1e3dccc4825b12759efa464e66b939d5f3afaf263acc5040995585a8d0a entries=15
-PROOF zip extracted=D:\a\_temp\link-opener-from-zip-3a9ae75a50e041abbb53ce5762780b89 files=15 source=zip
+PROOF zip name=downseed-link-opener-2.1.0.zip bytes=46222 sha256=bcb7cd1b5a0f6a91f198ccfe67f3cad4a84d061e6b5e7e6fac56c920d41bf722 entries=15
+PROOF zip extracted=D:\a\_temp\link-opener-from-zip-eca295273dba41f7a3b2542f6591f294 files=15 source=zip
 PROOF app installed=no checked=C:\Users\runneradmin\AppData\Local\Programs\Downseed;C:\Program Files\Downseed;C:\Program Files (x86)\Downseed processes=0
-PROOF browser=C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe pid=4992 profile=D:\a\_temp\link-opener-profile-f669f65ed937473b917202f197d5dde2 downloads=D:\a\_temp\link-opener-dl-2053db73dec045ea95041c1e890d47ea
-PROOF worker url=chrome-extension://hlngcfejccmedfllcndggjbolhejhnfj/background.js state=running name=Downseed Link Opener
-PROOF worker-eval id=hlngcfejccmedfllcndggjbolhejhnfj manifest-name=Downseed Link Opener manifest-version=2.1.0 loaded-manifest=1483 bytes, version 2.1.0 storage={}
-PROOF frame opened popup tab=1491439075 by=the extension itself
-PROOF frame load path=D:\a\downseed-windows\downseed-windows\standalone\link-opener\proof\frame-load.png bytes=133673 tab=chrome-extension://hlngcfejccmedfllcndggjbolhejhnfj/popup.html
-PROOF downloads set=D:\a\_temp\link-opener-dl-2053db73dec045ea95041c1e890d47ea by=browser
+PROOF browser=C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe pid=9880 profile=D:\a\_temp\link-opener-profile-10b9c813fb7b4507ad4bc968e619b86d downloads=D:\a\_temp\link-opener-dl-f6b2e698b3af46a683ce93687e87fb15
+PROOF worker url=chrome-extension://lkkehjlgahjgbmlhmhdapbbkahcelcpl/background.js state=running name=Downseed Link Opener
+PROOF worker-eval id=lkkehjlgahjgbmlhmhdapbbkahcelcpl manifest-name=Downseed Link Opener manifest-version=2.1.0 loaded-manifest=1483 bytes, version 2.1.0 storage={}
+PROOF frame opened popup tab=710917136 by=the extension itself
+PROOF frame load path=D:\a\downseed-windows\downseed-windows\standalone\link-opener\proof\frame-load.png bytes=133673 tab=chrome-extension://lkkehjlgahjgbmlhmhdapbbkahcelcpl/popup.html
+PROOF downloads set=D:\a\_temp\link-opener-dl-f6b2e698b3af46a683ce93687e87fb15 by=browser
 PROOF fixture listening=127.0.0.1:8099 serves=file.mp4 1048576 bytes and verify.html as text/html
 PROOF save attempt=1 link=http://127.0.0.1:8099/file.mp4?__downseed=eyJ2IjoxLCJyIjoiaHR0cHM6Ly9teXNlZWQudHYvIiwibiI6ImZpeHR1cmUtZmlsZS5tcDQifQ
-PROOF result loaded=yes frame=yes saved=0/3 html-refused=no foreign=no
+PROOF save attempt=1 result=saved file=fixture-file.mp4 bytes=1048576 played=no dir=C:\Users\runneradmin\Downloads
+PROOF save attempt=2 link=http://127.0.0.1:8099/file.mp4?__downseed=eyJ2IjoxLCJyIjoiaHR0cHM6Ly9teXNlZWQudHYvIiwibiI6ImZpeHR1cmUtZmlsZS5tcDQifQ
+PROOF result loaded=yes frame=yes saved=1/3 html-refused=no foreign=no
