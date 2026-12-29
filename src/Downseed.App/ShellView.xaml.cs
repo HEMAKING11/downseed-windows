@@ -2152,6 +2152,10 @@ public sealed partial class ShellView : UserControl
         var favorites = page == "favorites";
         var film = page == "film";
         var settings = !downloads && !files && !browse && !categories && !search && !favorites && !film;
+        // A's light belongs to the three screens with real art (§4b): the home, the film page and the browse pages, each
+        // setting its own from the poster it shows. Every other page is a clean page colour, so the change of screen is
+        // felt - a tint carried onto the queue would be a colour with nothing behind it.
+        if (!browse && !film) ApplyPageTint(null);
         if (settings) RefreshNotificationState();
         DownloadsPage.Visibility = downloads ? Visibility.Visible : Visibility.Collapsed;
         FilesPage.Visibility = files ? Visibility.Visible : Visibility.Collapsed;
