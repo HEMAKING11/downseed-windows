@@ -63,8 +63,10 @@ try {
         # The child is started and waited for, not piped. Piping its output through this script turned its first
         # stderr line into a fatal error here, which ended the campaign a minute into run 1.
         $log = Join-Path $runDir 'console.txt'
+        $clock = [Diagnostics.Stopwatch]::StartNew()
         $proc = Start-Process -FilePath 'pwsh' -ArgumentList $argList -Wait -PassThru -NoNewWindow -RedirectStandardOutput $log -RedirectStandardError ($log + '.err')
         $code = $proc.ExitCode
+        $secs = [math]::Round($clock.Elapsed.TotalSeconds, 1)
 
         $report = Join-Path $runDir 'last-site-run.txt'
         $result = 'no-report'
@@ -76,7 +78,10 @@ try {
             $causeLine = $lines | Where-Object { $_ -match 'error=|PROOF: FAIL|second-press=none|both-arrived=no|two-at-once=no|foreign=no|saved=[0-2]|page-kept=no|tabs-restored=no|card=no|after-tab-closed second|two-at-once first=' } | Select-Object -First 1
             if ($causeLine) { $cause = ($causeLine -replace '\s+', ' ').Trim() }
             $facts = ($lines | Where-Object { $_ -match '^PROOF result' }) -join ' | '
-            Say ("run {0} result={1} exit={2} {3}" -f $i, $result, $code, $varied)
+            # Every row carries this run's own nonce and its own measured duration: a row cannot be inherited from
+            # an earlier campaign, and a row that claims a full proof in four seconds is visible as one.
+            $childStart = ($lines | Where-Object { $_ -match '^run \d{4}-' } | Select-Object -First 1)
+            Say ("run {0} result={1} exit={2} secs={3} nonce={4} child={5} {6}" -f $i, $result, $code, $secs, $nonce, ($childStart -replace '^run ', ''), $varied)
             if ($facts) { Say ("run {0} facts {1}" -f $i, $facts) }
             if ($cause) { Say ("run {0} cause {1}" -f $i, $cause) }
         }
