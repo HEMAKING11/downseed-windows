@@ -156,7 +156,7 @@ chrome.webNavigation.onBeforeNavigate.addListener((details) => {
   const id = nextId++;
   if (parsed.problem) {
     state(id, { ...parsed, phase: "refused", reason: parsed.problem, tabId: details.tabId, at: Date.now(),
-      message: "the handoff carried no referer" });
+      message: "اللينك وصل من غير علامة صفحة الموقع" });
   } else {
     state(id, { ...parsed, phase: "starting", tabId: details.tabId, at: Date.now() });
   }
@@ -254,8 +254,8 @@ async function run(id) {
     // The exact old defect, refused here and nowhere near the download manager: an answer that is a page is never
     // saved, whatever it is called and whatever the address ends in.
     const why = !answered
-      ? "the host answered " + head.status + (head.status === 403 ? " - it did not accept the referer" : "") + ", so nothing was saved"
-      : "the host answered with a page instead of the file, so nothing was saved";
+      ? "السيرفر رد بـ " + head.status + (head.status === 403 ? " - مش قابل إن الطلب جاي من صفحة الموقع" : "") + "، فمفيش حاجة اتحفظت"
+      : "السيرفر رد بصفحة مش ملف، فمفيش حاجة اتحفظت";
     finish(id, "refused", why, answered ? "page" : "status", head.status);
     return;
   }
@@ -290,7 +290,7 @@ async function run(id) {
     let committed = "";
     try { const tab = await chrome.tabs.get(cur.tabId); committed = tab.url || ""; } catch { committed = ""; }
     if (committed && committed !== "about:blank" && !committed.startsWith("chrome-extension://")) {
-      finish(id, "refused", "the host answered with a page instead of the file, so nothing was saved", "page", 200);
+      finish(id, "refused", "السيرفر رد بصفحة مش ملف، فمفيش حاجة اتحفظت", "page", 200);
       chrome.tabs.update(cur.tabId, { url: chrome.runtime.getURL("handoff.html#" + id) }).catch(() => {});
     } else {
       finish(id, "failed", "the download never started", "download");

@@ -7,30 +7,6 @@
   <style>
     body.popup { padding: 16px; }
     body.popup main { width: 330px; }
-    .go {
-      width: 100%;
-      margin-top: 12px;
-      padding: 11px 14px;
-      border: 0;
-      border-radius: 10px;
-      font-size: 14px;
-      font-family: inherit;
-      cursor: pointer;
-    }
-    .quick { display: flex; gap: 8px; margin-top: 14px; }
-    .quick input {
-      flex: 1;
-      min-width: 0;
-      background: rgba(255, 255, 255, .06);
-      border: 1px solid rgba(255, 255, 255, .12);
-      border-radius: 10px;
-      color: var(--ink);
-      padding: 10px 12px;
-      font-size: 13px;
-      font-family: inherit;
-    }
-    .quick input:focus { outline: none; border-color: rgba(217, 43, 58, .7); }
-    .quick button { padding: 10px 14px; border-radius: 10px; border: 0; cursor: pointer; font-family: inherit; font-size: 13px; }
   </style>
 </head>
 <body class="popup">
@@ -43,15 +19,8 @@
       </div>
     </header>
 
-    <button class="primary go" id="open">افتح التطبيق</button>
-
-    <form class="quick" id="quick" autocomplete="off">
-      <input id="q" type="search" placeholder="دوّر على فيلم أو مسلسل" aria-label="بحث">
-      <button class="ghost" type="submit">دوّر</button>
-    </form>
-
     <p class="state" id="ready" data-phase="saved" style="margin-top:14px">
-      <span class="line" style="font-size:13px">أي «تحميل خارجي» من الموقع هيتحول لتحميل في المتصفح بالـ referer الصح.</span>
+      <span class="line" style="font-size:13px">افتح أي فيلم أو حلقة على الموقع، هتلاقي كارت جانب الصفحة فيه الجودات وأحجامها. دوس «نزّل» جنب اللي عايزه، والملف بينزل في فولدر Downseed جوه التنزيلات.</span>
     </p>
 
     <p class="detail" id="lastProblem" hidden></p>

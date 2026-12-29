@@ -248,9 +248,9 @@
     body.innerHTML = `
       <div class="ds-help">
         <p><b>الجودات والأحجام</b> بنقراها من صفحة التحميل بتاعة الموقع نفسها، مش من التخمين.</p>
-        <p><b>التحميل</b> بيبدأ في المتصفح بالـ referer اللي سيرفر الموقع بيطلبه، وبيتحفظ في <span dir="ltr">Downloads/Downseed</span>.</p>
+        <p><b>التحميل</b> بيبدأ في المتصفح وهو بيقول للسيرفر إنه جاي من صفحة الموقع، وبيتحفظ في فولدر <b>Downseed</b> جوه التنزيلات.</p>
         <p><b>مش محتاجة التطبيق</b> - الإضافة شغالة لوحدها على صفحات الموقع. التطبيق بيفتح نفس الإضافة لما تضغط «تحميل خارجي».</p>
-        <p><b>لو الإضافة اختفت</b> من المتصفح، رجّعها من <span dir="ltr">chrome://extensions</span> ← وضع المطوّر ← تحميل غير مضغوط ← فولدر <span dir="ltr">extension</span> جوه فولدر تثبيت Downseed.</p>
+        <p><b>لو الإضافة اختفت</b> من المتصفح، رجّعها من <span dir="ltr">chrome://extensions</span> ← وضع المطوّر ← تحميل غير مضغوط ← الفولدر اللي فككت الضغط فيه.</p>
         <p class="ds-help-foot">مفيش حاجة بتتحفظ قبل ما نتأكد إن الرد ملف، ومفيش تاب بيتفتح على اللينك.</p>
       </div>`;
     placePanel();
@@ -317,7 +317,7 @@
     let qualities = [];
     try { qualities = episodeHref ? await qualitiesFor(episodeHref) : await loadQualities(); } catch { qualities = []; }
     if (qualities.length === 0) {
-      body.innerHTML = `<p class="ds-note">مش لاقيين جودات على الصفحة دي.<small>No qualities found on this page.</small></p>`;
+      body.innerHTML = `<p class="ds-note">مش لاقيين جودات على الصفحة دي.</p>`;
       placePanel();
       return;
     }
@@ -335,7 +335,7 @@
       const state = row.querySelector(".ds-state");
       button.addEventListener("click", async () => {
         button.disabled = true;
-        setState(state, "بندوّر على اللينك…", "Resolving the link…");
+        setState(state, "بندوّر على اللينك…");
         try {
           if (typeof chrome === "undefined" || !chrome.runtime || !chrome.runtime.id) throw new Error("no-extension-context");
           const direct = q.servers.find((s) => /(^|\.)arabseed\./i.test(hostOf(decodeWrapper(s.href))));
@@ -351,13 +351,13 @@
           watch(reply.id, row, state, button);
         } catch (err) {
           if (err && /no-extension-context|Extension context/.test(err.message || "")) {
-            setState(state, "الصفحة دي اتفتحت قبل ما الإضافة تتركب. اعمل ريفريش وجرّب تاني.", "Reload the page: the extension was not there when it opened.");
+            setState(state, "الصفحة دي اتفتحت قبل ما الإضافة تتركب. اعمل ريفريش وجرّب تاني.");
           } else if (err && err.message === "other-host") {
-            setState(state, "السيرفر ده مش بتاع الموقع، فمش بنقدر نجيب منه لينك مباشر. جرّب «سيرفر ماي سيد المباشر».", "That server is not the site's own, so there is no direct link to resolve.");
+            setState(state, "السيرفر ده مش بتاع الموقع، فمش بنقدر نجيب منه لينك مباشر. جرّب «سيرفر ماي سيد المباشر».");
           } else if (err && err.message === "no-form") {
-            setState(state, "صفحة السيرفر مش زي ما توقعنا - مفيش فورم نكمل بيه.", "The server's page did not carry the step we know.");
+            setState(state, "صفحة السيرفر مش زي ما توقعنا - مفيش فورم نكمل بيه.");
           } else {
-            setState(state, "مش عارفين نجيب اللينك من الصفحة. افتح صفحة التحميل وجرّب من هناك.", "Could not resolve the link from this page.");
+            setState(state, "مش عارفين نجيب اللينك من الصفحة. افتح صفحة التحميل وجرّب من هناك.");
           }
           button.disabled = false;
         }
@@ -376,8 +376,10 @@
     return renderQualities(here ? here.href : "");
   }
 
-  function setState(el, ar, en) {
-    el.innerHTML = `${ar}<small>${en}</small>`;
+  // One line, in the language the card is written in. It used to carry an English translation under every
+  // message, which left a Latin sentence sitting in the middle of an Arabic card.
+  function setState(el, ar) {
+    el.textContent = ar;
     placePanel();
   }
 
@@ -392,22 +394,22 @@
         // The percentage belongs in the progress line, never in the quality line: the quality line says what the
         // file is and how big it is, and appending progress to it turned "337.27 MB · 4 سيرفرات" into "4 · 2 ٪".
         const pct = st.bytes && st.received ? Math.min(100, (st.received / st.bytes) * 100) : 0;
-        setState(state, "بيتحمّل… " + got + (total ? " من " + total : "") + " ميجا" + (pct ? " · " + pct.toFixed(0) + "٪" : ""), "Downloading in the browser.");
+        setState(state, "بيتحمّل… " + got + (total ? " من " + total : "") + " ميجا" + (pct ? " · " + pct.toFixed(0) + "٪" : ""));
         if (pct) {
           row.querySelector(".ds-bar").style.display = "block";
           row.querySelector(".ds-bar i").style.width = pct.toFixed(1) + "%";
         }
       } else if (st.phase === "saved") {
-        setState(state, "اتحفظ في Downloads/Downseed", "Saved to Downloads/Downseed.");
+        setState(state, "اتحفظ في فولدر Downseed جوه التنزيلات.");
         state.classList.add("ds-ok");
         row.classList.add("ds-done");
         const bar = row.querySelector(".ds-bar");
         if (bar) { bar.style.display = "block"; bar.querySelector("i").style.width = "100%"; }
         return;
       } else if (st.phase === "refused" || st.phase === "failed") {
-        if (st.reason === "page") setState(state, "السيرفر رد بصفحة مش ملف، فمفيش حاجة اتحفظت.", "The host answered with a page, so nothing was saved.");
-        else if (st.reason === "status") setState(state, "السيرفر رفض اللينك (" + st.status + ").", "The host refused the link.");
-        else setState(state, "التحميل ما حصلش.", "The download did not start.");
+        if (st.reason === "page") setState(state, "السيرفر رد بصفحة مش ملف، فمفيش حاجة اتحفظت.");
+        else if (st.reason === "status") setState(state, "السيرفر رفض اللينك (" + st.status + ").");
+        else setState(state, "التحميل ما حصلش.");
         state.classList.add("ds-bad");
         button.disabled = false;
         return;
