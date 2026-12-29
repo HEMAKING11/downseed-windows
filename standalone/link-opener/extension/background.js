@@ -440,6 +440,18 @@ chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
 // extension's host permissions it reads the host's answer, and the referer the host demands is set for exactly the
 // address being walked and dropped the moment the step is done.
 
+// A quality with no server of the site's own has no direct address to resolve: the card asks for the server itself
+// to be opened, and only http(s) is ever opened.
+chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
+  if (!msg || msg.type !== "downseed-open") return false;
+  let url;
+  try { url = new URL(msg.url); } catch { reply({ error: "bad-url" }); return false; }
+  if (url.protocol !== "http:" && url.protocol !== "https:") { reply({ error: "bad-url" }); return false; }
+  chrome.tabs.create({ url: url.href }).catch(() => {});
+  reply({ opened: true });
+  return false;
+});
+
 chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
   if (!msg || msg.type !== "downseed-fetch") return false;
   (async () => {

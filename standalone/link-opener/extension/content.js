@@ -344,12 +344,31 @@
       const button = row.querySelector(".ds-go");
       const state = row.querySelector(".ds-state");
       button.addEventListener("click", async () => {
+        // A quality whose servers are all somebody else's has nothing to resolve: the same press opens that server in
+        // a tab, and the card says so before it happens.
+        if (button.dataset.open) {
+          if (typeof chrome !== "undefined" && chrome.runtime && chrome.runtime.id) {
+            chrome.runtime.sendMessage({ type: "downseed-open", url: button.dataset.open }).catch(() => {});
+          }
+          return;
+        }
         button.disabled = true;
         setState(state, "بندوّر على اللينك…");
         try {
           if (typeof chrome === "undefined" || !chrome.runtime || !chrome.runtime.id) throw new Error("no-extension-context");
-          const direct = q.servers.find((s) => /(^|\.)arabseed\./i.test(hostOf(decodeWrapper(s.href))));
-          const server = direct || q.servers.find((s) => s.recommended) || q.servers[0];
+          // The site marks its own server on the page, so that marking decides first. The old rule matched the host
+          // against "arabseed." and nothing else, which is a domain pinned into a product that must not know one: the
+          // day the files move to another host the card would have pressed a stranger's server instead.
+          const site = q.servers.find((s) => s.recommended) ||
+            q.servers.find((s) => /(^|\.)arabseed\./i.test(hostOf(decodeWrapper(s.href))));
+          if (!site) {
+            button.dataset.open = decodeWrapper(q.servers[0].href);
+            button.innerHTML = "افتح";
+            button.disabled = false;
+            setState(state, "مفيش سيرفر مباشر للجودة دي. الزرار بيفتح السيرفر اللي شايلها.");
+            return;
+          }
+          const server = site;
           const file = await resolveFile(server.href);
           const reply = await chrome.runtime.sendMessage({
             type: "downseed-handoff",
