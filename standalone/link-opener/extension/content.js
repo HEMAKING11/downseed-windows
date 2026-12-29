@@ -467,7 +467,11 @@
             url: file,
             referer: location.origin + "/",
           });
-          if (!reply || !reply.ok) throw new Error("handoff");
+          // The worker answers with what actually happened: a refusal is a refusal, not a delivered link.
+          if (!reply || !reply.ok) {
+            const why = String((reply && reply.why) || "handoff");
+            throw new Error(why === "status" ? "status:" + ((reply && reply.status) || "") : why);
+          }
           setState(state, "اللينك اتسلم للمتصفح. التحميل في مدير التنزيلات.");
           button.textContent = "تم";
           button.disabled = true;
@@ -486,6 +490,10 @@
             setState(state, "صفحة السيرفر مش زي ما توقعنا - مفيش فورم نكمل بيه.");
           } else if (/^page$|^not-a-file$/.test(code)) {
             setState(state, "السيرفر رد بصفحة مش ملف، فمفيش حاجة اتحفظت. جرّب جودة تانية.");
+          } else if (/^status:/.test(code)) {
+            setState(state, "السيرفر رفض الطلب. جرّب تاني بعد شوية.");
+          } else if (/^download$|^handoff$/.test(code)) {
+            setState(state, "المتصفح مش عارف يبدأ التحميل. جرّب تاني.");
           } else {
             setState(state, "مش عارفين نجيب اللينك من الصفحة. افتح صفحة التحميل وجرّب من هناك.");
           }
