@@ -11,6 +11,10 @@ on:
       - 'standalone/link-opener/**'
       - '.github/workflows/link-opener.yml'
   workflow_dispatch:
+    inputs:
+      repeat:
+        description: 'how many times to run the site proof (10 is the bar)'
+        default: '1'
 
 permissions:
   contents: write
@@ -44,16 +48,26 @@ jobs:
       - name: On the site's own pages, in a real browser
         shell: pwsh
         working-directory: standalone/link-opener
+        env:
+          REPEAT: ${{ github.event.inputs.repeat || '1' }}
         run: |
           $zip = (Get-ChildItem dist -Filter 'downseed-link-opener-*.zip' | Select-Object -First 1).FullName
           if (-not $zip) { throw 'build.ps1 produced no zip' }
-          pwsh -NoProfile -ExecutionPolicy Bypass -File verify-site.ps1 -Zip $zip -OutDir proof
+          $repeat = 1
+          if ($env:REPEAT) { $repeat = [int]$env:REPEAT }
+          if ($repeat -gt 1) {
+            Write-Host "running the site proof $repeat times"
+            pwsh -NoProfile -ExecutionPolicy Bypass -File verify-repeat.ps1 -Zip $zip -OutDir proof -Repeat $repeat
+          }
+          else {
+            pwsh -NoProfile -ExecutionPolicy Bypass -File verify-site.ps1 -Zip $zip -OutDir proof
+          }
 
       - name: Put the proof on this run's summary
         if: always()
         shell: pwsh
         run: |
-          foreach ($f in @('standalone/link-opener/proof/last-run.txt', 'standalone/link-opener/proof/last-site-run.txt')) {
+          foreach ($f in @('standalone/link-opener/proof/last-run.txt', 'standalone/link-opener/proof/last-site-run.txt', 'standalone/link-opener/proof/repeat.txt')) {
             if (Test-Path $f) { Get-Content $f -Encoding utf8 | Out-File -Append -Encoding utf8 -FilePath $env:GITHUB_STEP_SUMMARY }
           }
 
@@ -66,7 +80,8 @@ jobs:
           if (-not (Test-Path $dir)) { Write-Host 'no proof folder to keep'; exit 0 }
           git config user.name 'link-opener'
           git config user.email 'link-opener@downseed.local'
-          git add $dir
+          # The per-run folders hold every frame of every run - useful on the run, too heavy for the branch.
+          git add "$dir/*.txt" "$dir/*.png"
           if (git diff --cached --quiet) { Write-Host 'proof unchanged'; exit 0 }
           git commit -m 'proof: the standalone zip loaded in a real browser, no app installed'
           $proof = git rev-parse HEAD
@@ -77,8 +92,8 @@ jobs:
           for ($try = 1; $try -le 3; $try++) {
             git fetch origin "refs/heads/${{ github.ref_name }}:refs/remotes/origin/${{ github.ref_name }}" --depth=50
             git checkout -B proof-push "origin/${{ github.ref_name }}"
-            git checkout $proof -- standalone/link-opener/proof
-            git add standalone/link-opener/proof
+            git checkout $proof -- "standalone/link-opener/proof/*.txt" "standalone/link-opener/proof/*.png"
+            git add "standalone/link-opener/proof/*.txt" "standalone/link-opener/proof/*.png"
             if (-not (git diff --cached --quiet)) { git commit -m 'proof: the standalone zip loaded in a real browser, no app installed' }
             git push origin "HEAD:refs/heads/${{ github.ref_name }}" && break
             Start-Sleep -Seconds 3
