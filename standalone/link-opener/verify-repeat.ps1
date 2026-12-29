@@ -61,10 +61,13 @@ for ($i = 1; $i -le $Repeat; $i++) {
     Say ("run {0} starting {1}" -f $i, $varied)
 
     $log = Join-Path $runDir 'console.txt'
-    # Every line the run prints is echoed into this job's log as well: a cause that only exists in a per-run file is
-    # a cause nobody can read afterwards.
-    & pwsh @argList *>&1 | Tee-Object -FilePath $log | ForEach-Object { Write-Host $_ }
+    # The child's output goes to its file first, and is echoed afterwards. Piping it through the pipeline with
+    # $ErrorActionPreference = 'Stop' turns the first line the child writes to stderr into a terminating error in
+    # *this* script, which killed the campaign a minute into run 1 and left a table that looked like a product
+    # failure. A file cannot do that.
+    & pwsh @argList > $log 2>&1
     $code = $LASTEXITCODE
+    if (Test-Path $log) { Get-Content -Path $log -Encoding UTF8 | ForEach-Object { Write-Host $_ } }
 
     $report = Join-Path $runDir 'last-site-run.txt'
     $result = 'no-report'
