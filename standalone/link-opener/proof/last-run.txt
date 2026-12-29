@@ -1,41 +1,49 @@
 # Downseed Link Opener - standalone load proof
-run 2026-12-29 10:59:37 on runnervm8z2it
+run 2026-12-29 11:53:20 on runnervm8z2it
 
-PROOF zip name=downseed-link-opener-2.1.0.zip bytes=45413 sha256=74352ad63081ee9b0c5e399f12f5cd0375f6e5ea77ff4092ac6b0ce94ad0096d entries=15
-PROOF zip extracted=D:\a\_temp\link-opener-from-zip-1548fd4a63634958879320a04989d152 files=15 source=zip
+PROOF zip name=downseed-link-opener-2.1.0.zip bytes=45413 sha256=5b1a681528e8103755351d98e19393d139c31cf0ac73b62b79a1d1ba43a99b94 entries=15
+PROOF zip extracted=D:\a\_temp\link-opener-from-zip-53d8c1711bda4899b758c8c96b0f24b5 files=15 source=zip
 PROOF app installed=no checked=C:\Users\runneradmin\AppData\Local\Programs\Downseed;C:\Program Files\Downseed;C:\Program Files (x86)\Downseed processes=0
-PROOF browser=C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe pid=3188 profile=D:\a\_temp\link-opener-profile-cdf8af24a5d94d4886ee2e4038c5656e downloads=D:\a\_temp\link-opener-dl-906b0d66157a4f87aa4482b650a1ce75
-PROOF worker url=chrome-extension://dihjeacjeffdhnhlfnecdndbfaoppmfp/background.js state=running name=Downseed Link Opener
-PROOF worker-eval id=dihjeacjeffdhnhlfnecdndbfaoppmfp manifest-name=Downseed Link Opener manifest-version=2.1.0 loaded-manifest=1483 bytes, version 2.1.0 storage={}
-PROOF frame opened popup tab=1806042872 by=the extension itself
-PROOF frame load path=D:\a\downseed-windows\downseed-windows\standalone\link-opener\proof\frame-load.png bytes=133673 tab=chrome-extension://dihjeacjeffdhnhlfnecdndbfaoppmfp/popup.html
-PROOF downloads set=D:\a\_temp\link-opener-dl-906b0d66157a4f87aa4482b650a1ce75 by=browser
+PROOF browser=C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe pid=6948 profile=D:\a\_temp\link-opener-profile-6ad1400c7c754462991e931448223780 downloads=D:\a\_temp\link-opener-dl-d2c88d0d077e497c9f7f52af0b2a0b2c
+PROOF worker url=chrome-extension://amihoncndngkjcahogmglfnaecbhggpc/background.js state=running name=Downseed Link Opener
+PROOF worker-eval id=amihoncndngkjcahogmglfnaecbhggpc manifest-name=Downseed Link Opener manifest-version=2.1.0 loaded-manifest=1483 bytes, version 2.1.0 storage={}
+PROOF frame opened popup tab=117313685 by=the extension itself
+PROOF frame load path=D:\a\downseed-windows\downseed-windows\standalone\link-opener\proof\frame-load.png bytes=133673 tab=chrome-extension://amihoncndngkjcahogmglfnaecbhggpc/popup.html
+PROOF downloads set=D:\a\_temp\link-opener-dl-d2c88d0d077e497c9f7f52af0b2a0b2c by=browser
 PROOF fixture listening=127.0.0.1:8099 serves=file.mp4 1048576 bytes and verify.html as text/html
 PROOF save attempt=1 link=http://127.0.0.1:8099/file.mp4?__downseed=eyJ2IjoxLCJyIjoiaHR0cHM6Ly9teXNlZWQudHYvIiwibiI6ImZpeHR1cmUtZmlsZS5tcDQifQ
-PROOF save attempt=1 result=saved file=fixture-file.mp4 bytes=1048576 played=no dir=C:\Users\runneradmin\Downloads
+PROOF save attempt=1 result=none storage={"lastProblem":{"at":1798545207146,"detail":"","message":"السيرفر رد بصفحة مش ملف، فمفيش حاجة اتحفظت","url":"http://127.0.0.1:8099/file.mp4"}}
+browser-log [6948:7136:1229/115320.704:ERROR:components\optimization_guide\core\model_execution\performance_class.cc:115] Edge LLM: Not supported on non Desktop SKU
+browser-log 
+browser-log DevTools listening on ws://127.0.0.1:9344/devtools/browser/a8354ce6-49ce-481d-8cf2-8ea1fb60ea06
+browser-log [6948:7136:1229/115321.669:INFO:CONSOLE:7330] "[ProtocolLaunch] handler constructed; wiring port events.", source: chrome-extension://ndcpkimcihhghdcddljkfmmjccdmcmof/background.rollup.js (7330)
+browser-log [6948:7136:1229/115324.885:ERROR:chrome\browser\task_manager\providers\fallback_task_provider.cc:126] Every renderer should have at least one task provided by a primary task provider. If a "Renderer" fallback task is shown, it is a bug. If you have repro steps, please file a new bug and tag it as a dependency of crbug.com/40528867.
+browser-log [6948:7136:1229/115326.200:WARNING:chrome\browser\extensions\edge_dialogs\delegates\dev_mode_bubble_delegate.cc:170] Dev mode bubble shown. This may cause test failures. To fix such failures, disable this dialog for the test.: The operation completed successfully. (0x0)
+browser-log [6948:7136:1229/115329.212:WARNING:chrome\browser\ui\edge_window_tab_manager\api\wtm_image_web_contents_helper.cc:925] Favicon request has been preempted. Skipping.  old request_start_time=2026-12-29 11:53:24.525429 UTC, pending_favicon_request_start_time_=2026-12-29 11:53:27.189281 UTC
+browser-log [6948:7136:1229/115329.212:WARNING:chrome\browser\ui\edge_window_tab_manager\api\wtm_image_web_contents_helper.cc:925] Favicon request has been preempted. Skipping.  old request_start_time=2026-12-29 11:53:27.153681 UTC, pending_favicon_request_start_time_=2026-12-29 11:53:27.189281 UTC
+browser-log [6948:7136:1229/115329.212:WARNING:chrome\browser\ui\edge_window_tab_manager\api\wtm_image_web_contents_helper.cc:925] Favicon request has been preempted. Skipping.  old request_start_time=2026-12-29 11:53:27.181791 UTC, pending_favicon_request_start_time_=2026-12-29 11:53:27.189281 UTC
 PROOF save attempt=2 link=http://127.0.0.1:8099/file.mp4?__downseed=eyJ2IjoxLCJyIjoiaHR0cHM6Ly9teXNlZWQudHYvIiwibiI6ImZpeHR1cmUtZmlsZS5tcDQifQ
-PROOF save attempt=2 result=saved file=fixture-file (1).mp4 bytes=1048576 played=no dir=C:\Users\runneradmin\Downloads
+PROOF save attempt=2 result=saved file=fixture-file.mp4 bytes=1048576 played=no dir=C:\Users\runneradmin\Downloads
 PROOF save attempt=3 link=http://127.0.0.1:8099/file.mp4?__downseed=eyJ2IjoxLCJyIjoiaHR0cHM6Ly9teXNlZWQudHYvIiwibiI6ImZpeHR1cmUtZmlsZS5tcDQifQ
-PROOF save attempt=3 result=saved file=fixture-file (2).mp4 bytes=1048576 played=no dir=C:\Users\runneradmin\Downloads
-PROOF save attempts=3 of 3
+PROOF save attempt=3 result=saved file=fixture-file (1).mp4 bytes=1048576 played=no dir=C:\Users\runneradmin\Downloads
+PROOF save attempts=2 of 3
 PROOF fixture 
 PROOF fixture FIXTURE-NOT-SITE listening 127.0.0.1:8099
 PROOF fixture GET /file.mp4 range=bytes=0-9 referer=none -> 206 Partial Content video/mp4 10 bytes
 PROOF fixture GET /file.mp4 range=bytes=0-1023 referer=https://myseed.tv/ -> 206 Partial Content video/mp4 1024 bytes
 PROOF fixture FIXTURE idle-connection dropped (no request on it)
-PROOF fixture GET /file.mp4 range=none referer=https://myseed.tv/ -> 200 OK video/mp4 1048576 bytes
+PROOF fixture FIXTURE error Exception calling "Write" with "3" argument(s): "Unable to write data to the transport connection: An established connection was aborted by the software in your host machine.."
 PROOF fixture GET /file.mp4 range=bytes=0-1023 referer=https://myseed.tv/ -> 206 Partial Content video/mp4 1024 bytes
 PROOF fixture GET /file.mp4 range=none referer=https://myseed.tv/ -> 200 OK video/mp4 1048576 bytes
 PROOF fixture FIXTURE idle-connection dropped (no request on it)
 PROOF fixture GET /file.mp4 range=bytes=0-1023 referer=https://myseed.tv/ -> 206 Partial Content video/mp4 1024 bytes
-PROOF fixture FIXTURE idle-connection dropped (no request on it)
 PROOF fixture GET /file.mp4 range=none referer=https://myseed.tv/ -> 200 OK video/mp4 1048576 bytes
-PROOF frame handoff path=D:\a\downseed-windows\downseed-windows\standalone\link-opener\proof\frame-handoff.png bytes=124625 tab=chrome-extension://dihjeacjeffdhnhlfnecdndbfaoppmfp/handoff.html#3
+PROOF frame handoff path=D:\a\downseed-windows\downseed-windows\standalone\link-opener\proof\frame-handoff.png bytes=124701 tab=chrome-extension://amihoncndngkjcahogmglfnaecbhggpc/handoff.html#3
 PROOF html link=http://127.0.0.1:8099/verify.html?__downseed=eyJ2IjoxLCJyIjoiaHR0cHM6Ly9teXNlZWQudHYvIiwibiI6InZlcmlmeS5tcDQifQ answer=text/html
-PROOF html saved=no files-before=0 files-after=0 storage={"lastProblem":{"at":1798541997422,"detail":"","message":"السيرفر رد بصفحة مش ملف، فمفيش حاجة اتحفظت","url":"http://127.0.0.1:8099/verify.html"}}
+PROOF html saved=no files-before=0 files-after=0 storage={"lastProblem":{"at":1798545252853,"detail":"","message":"السيرفر رد بصفحة مش ملف، فمفيش حاجة اتحفظت","url":"http://127.0.0.1:8099/verify.html"}}
 PROOF foreign page=http://127.0.0.1:8099/dl-fixture.html mark=1
 PROOF foreign where=التحميل المباشر · Downseed qualities=[{"q":"تحميل 1080p","size":"1.20 GB · 2 سيرفرات"}]
 PROOF foreign press=pressed label=افتح message=مفيش سيرفر مباشر للجودة دي. الزرار بيفتح السيرفر اللي شايلها.
 PROOF frame foreign path=D:\a\downseed-windows\downseed-windows\standalone\link-opener\proof\frame-foreign.png bytes=35585 tab=http://127.0.0.1:8099/dl-fixture.html
-PROOF result loaded=yes frame=yes saved=3/3 html-refused=yes foreign=yes
-PROOF: PASS - the zip loaded in a real browser with no Downseed app on the machine, its worker ran, a handoff saved three times, an HTML answer saved nothing, and a quality with no server of the site's own offered the server instead of a dead end
+PROOF result loaded=yes frame=yes saved=2/3 html-refused=yes foreign=yes
+PROOF: FAIL - see the lines above for which fact did not hold
