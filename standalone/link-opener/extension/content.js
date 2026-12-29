@@ -172,6 +172,17 @@
   // A server's link to the file's own address: the server's page, then whatever form it puts up, until a page names
   // the file. The file host refuses the address without the site's referer, which the worker sets for the one address
   // being walked. Bounded, and every stop is a reason the panel can say out loud.
+  // The address is only handed over once it has answered with a file. A ranged read of the first kilobyte is enough
+  // and costs nothing: an HTML answer here is the difference between a download and the site's page being replaced by
+  // an error page in his tab.
+  async function probeFile(url) {
+    const res = await fetchStep(url, { range: "bytes=0-1023" }, 2);
+    const type = String((res && res.type) || "").toLowerCase();
+    if (res && res.status >= 400) return { file: false, why: "status:" + res.status };
+    if (/text\/html|application\/(json|xml)|text\/plain/.test(type)) return { file: false, why: "page" };
+    return { file: true };
+  }
+
   // The site's own gate, or a bot check in front of it. Named so the card can say what it is instead of "not found".
   const CHALLENGE = /just a moment|checking your browser|attention required|cf-browser-verification|cf_chl|verify you are (a )?human|ddos protection|access denied/i;
 
@@ -295,7 +306,7 @@
     body.innerHTML = `
       <div class="ds-help">
         <p><b>الجودات والأحجام</b> بنقراها من صفحة التحميل بتاعة الموقع نفسها، مش من التخمين.</p>
-        <p><b>التحميل</b> بيبدأ في المتصفح وهو بيقول للسيرفر إنه جاي من صفحة الموقع، وبيتحفظ في فولدر <b>Downseed</b> جوه التنزيلات.</p>
+        <p><b>التحميل</b> بيبدأ في المتصفح وهو بيقول للسيرفر إنه جاي من صفحة الموقع، وبيتحفظ في مكان التنزيلات اللي إنت ظابطه في المتصفح، زي أي تحميل تاني.</p>
         <p><b>مش محتاجة التطبيق</b> - الإضافة شغالة لوحدها على صفحات الموقع. التطبيق بيفتح نفس الإضافة لما تضغط «تحميل خارجي».</p>
         <p><b>لو الإضافة اختفت</b> من المتصفح، رجّعها من <span dir="ltr">chrome://extensions</span> ← وضع المطوّر ← تحميل غير مضغوط ← الفولدر اللي فككت الضغط فيه.</p>
         <p class="ds-help-foot">مفيش حاجة بتتحفظ قبل ما نتأكد إن الرد ملف، ومفيش تاب بيتفتح على اللينك.</p>
@@ -411,14 +422,16 @@
           }
           const server = site;
           const file = await resolveFile(server.href);
-          const reply = await chrome.runtime.sendMessage({
-            type: "downseed-handoff",
-            url: file,
-            referer: location.origin + "/",
-            name: nameOf(file),
-          });
-          if (!reply || !reply.ok) throw new Error("handoff");
-          watch(reply.id, row, state, button);
+          // One check that the address answers with a file and not a page, and then the tab is pointed at it: the
+          // download is the browser's from that moment - its folder, its name, its own download manager. Nothing here
+          // watches it, renames it, moves it or keeps a second progress bar for it.
+          const probe = await probeFile(file);
+          if (!probe.file) throw new Error(probe.why || "not-a-file");
+          location.assign(file);
+          setState(state, "اللينك اتسلم للمتصفح. التحميل في مدير التنزيلات.");
+          button.textContent = "تم";
+          button.disabled = true;
+          return;
         } catch (err) {
           const code = String((err && err.message) || err);
           if (/no-extension-context|Extension context/.test(code)) {
@@ -458,55 +471,6 @@
   function setState(el, ar) {
     el.textContent = ar;
     placePanel();
-  }
-
-  async function watch(id, row, state, button) {
-    // A download outlives the worker that started it: the browser tears an idle worker down, and this card used to
-    // stop updating the moment that happened - a bar frozen mid-way with no word about it. It keeps asking now, and
-    // says plainly when the state really is gone instead of going quiet.
-    let misses = 0;
-    for (let i = 0; i < 1800; i++) {
-      await new Promise((r) => setTimeout(r, 400));
-      const st = await chrome.runtime.sendMessage({ type: "downseed-state", id }).catch(() => null);
-      if (!st || st.missing) {
-        misses += 1;
-        if (misses > 5) {
-          setState(state, "الكارت مش شايف التقدم، بس التحميل بيكمل في المتصفح.");
-          return;
-        }
-        continue;
-      }
-      misses = 0;
-      if (st.phase === "downloading") {
-        const got = st.received ? (st.received / (1024 * 1024)).toFixed(1) : "0";
-        const total = st.bytes ? (st.bytes / (1024 * 1024)).toFixed(0) : "";
-        // The percentage belongs in the progress line, never in the quality line: the quality line says what the
-        // file is and how big it is, and appending progress to it turned "337.27 MB · 4 سيرفرات" into "4 · 2 ٪".
-        const pct = st.bytes && st.received ? Math.min(100, (st.received / st.bytes) * 100) : 0;
-        setState(state, "بيتحمّل… " + got + (total ? " من " + total : "") + " ميجا" + (pct ? " · " + pct.toFixed(0) + "٪" : ""));
-        if (pct) {
-          row.querySelector(".ds-bar").style.display = "block";
-          row.querySelector(".ds-bar i").style.width = pct.toFixed(1) + "%";
-        }
-      } else if (st.phase === "saved") {
-        setState(state, "اتحفظ في فولدر Downseed جوه التنزيلات.");
-        state.classList.add("ds-ok");
-        row.classList.add("ds-done");
-        const bar = row.querySelector(".ds-bar");
-        if (bar) { bar.style.display = "block"; bar.querySelector("i").style.width = "100%"; }
-        return;
-      } else if (st.phase === "refused" || st.phase === "failed") {
-        if (st.reason === "page") setState(state, "السيرفر رد بصفحة مش ملف، فمفيش حاجة اتحفظت.");
-        else if (st.reason === "status") setState(state, "السيرفر رفض اللينك (" + st.status + ").");
-        else if (st.reason === "interrupted") setState(state, "التحميل وقف قبل ما يخلص. جرّب تاني.");
-        else setState(state, "التحميل ما حصلش.");
-        state.classList.add("ds-bad");
-        button.disabled = false;
-        showProblem(row, st.detail || st.reason || st.phase || "");
-        return;
-      }
-    }
-    setState(state, "التحميل لسه شغال في المتصفح.");
   }
 
   // One line, behind a press, naming the step that failed. He reads Arabic; this is the part he can send back to us

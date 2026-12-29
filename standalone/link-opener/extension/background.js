@@ -19,7 +19,6 @@ const MARK = "__downseed";
 // the app named a file that does - the same shape test the app's own site layer uses.
 const FILE_EXT = /\.(mp4|mkv|avi|webm|mov|m4v|ts|zip|rar|7z|mp3|m4a|flac|wav)(?:$|[?#])/i;
 
-const DOWNLOAD_FOLDER = "Downseed/";
 
 // ---------------------------------------------------------------------------------------------------------------
 // State, one entry per handoff, so the page can render what the worker is doing and survive the page being closed.
@@ -403,16 +402,8 @@ chrome.downloads.onCreated.addListener((item) => {
   }
 });
 
-// The name the app asked for, and the folder that keeps external downloads apart from everything else.
-chrome.downloads.onDeterminingFilename.addListener((item, suggest) => {
-  const id = pendingByUrl.get(item.url) || pendingByUrl.get(item.finalUrl || "");
-  if (!id) return false;
-  const st = handoffs.get(id);
-  if (!st) return false;
-  const name = st.name || "";
-  suggest(name ? { filename: DOWNLOAD_FOLDER + name, conflictAction: "uniquify" } : { conflictAction: "uniquify" });
-  return false;
-});
+// Nothing here names a download or moves it: it lands where the browser puts downloads, under the name the server
+// gives it, exactly like any other download from any other site.
 
 chrome.downloads.onChanged.addListener((delta) => {
   const id = byDownload.get(delta.id);
@@ -484,10 +475,11 @@ chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
     try {
       if (msg.referer) await setRefererRule(ruleId, msg.url, msg.referer);
       const init = { credentials: "include", redirect: "follow", cache: "no-store" };
+      if (msg.range) init.headers = { Range: String(msg.range) };
       if (msg.method === "POST") {
         init.method = "POST";
         init.body = msg.body || "";
-        init.headers = { "Content-Type": "application/x-www-form-urlencoded" };
+        init.headers = { ...(init.headers || {}), "Content-Type": "application/x-www-form-urlencoded" };
       }
       const res = await fetch(msg.url, init);
       const body = await res.text();
