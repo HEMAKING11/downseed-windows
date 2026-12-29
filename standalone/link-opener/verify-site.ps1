@@ -342,8 +342,15 @@ try {
         for ($try = 0; $try -lt 3; $try++) {
             $press = Invoke-CdpEval $ws "(() => { const rows = [...document.querySelectorAll('.ds-row')]; if (!rows.length) return 'no-rows'; const r = rows[rows.length - 1 - $try]; if (!r) return 'no-row'; const b = r.querySelector('.ds-go'); if (!b) return 'no-button'; b.click(); return 'pressed ' + ((r.querySelector('.ds-q b')||{}).textContent || ''); })()"
             Say "PROOF site press=$press"
-            Start-Sleep -Seconds 3
-            $cardAfter = Invoke-CdpEval $ws "JSON.stringify([...document.querySelectorAll('.ds-state')].map(s => s.textContent))"
+            # The card settles when the browser answers, and that is not three seconds: the handoff's own deadline is
+            # twelve. Reading it early read «بندوّر على اللينك…» on every press, so the fall-through to the next
+            # quality never happened and one refused quality ended the whole half. The card is waited for instead.
+            $cardAfter = ''
+            for ($w = 0; $w -lt 20; $w++) {
+                Start-Sleep -Seconds 1
+                $cardAfter = Invoke-CdpEval $ws "JSON.stringify([...document.querySelectorAll('.ds-state')].map(s => s.textContent))"
+                if ($cardAfter -and $cardAfter -notmatch 'بندوّر على اللينك') { break }
+            }
             if ($cardAfter -match 'صفحة مش ملف') { Say "PROOF site press-refused-page quality=$press"; continue }
             break
         }
