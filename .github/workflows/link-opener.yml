@@ -81,6 +81,7 @@ jobs:
               git checkout -B proof-push "origin/$($branch)" 2>$null
               Copy-Item (Join-Path $work $name) -Destination (Join-Path 'proof' $name) -Force
               Get-ChildItem -Path $out -Filter 'frame-*.png' -ErrorAction SilentlyContinue | ForEach-Object { Copy-Item $_.FullName -Destination (Join-Path 'proof' "run-$($env:RUN_ID)-$i-$($_.Name)") -Force }
+              foreach ($c in @('console.txt','console.err.txt')) { $p = Join-Path $out $c; if ((Test-Path $p) -and (Get-Item $p).Length -gt 0) { Copy-Item $p -Destination (Join-Path 'proof' "run-$($env:RUN_ID)-$i-$c") -Force } }
               git add -A proof
               if (git diff --cached --quiet) { break }
               git commit -m "proof: run $i of $($env:RUN_ID) - $verdict" --quiet
