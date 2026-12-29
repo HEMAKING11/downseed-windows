@@ -234,7 +234,7 @@ async function run(id) {
     await setRefererRule(ruleId, st.url, st.referer);
   } catch (err) {
     finish(id, "failed", "could not attach the referer: " + (err && err.message ? err.message : String(err)), "rule");
-    return;
+    return { ok: false, why: "rule" };
   }
 
   // The probe: ask for the first kilobyte and stop at the headers. The body is never read - a host that ignores the
@@ -261,7 +261,7 @@ async function run(id) {
     };
   } catch (err) {
     finish(id, "failed", "the host did not answer: " + (err && err.message ? err.message : String(err)), "no-answer");
-    return;
+    return { ok: false, why: "no-answer" };
   } finally {
     try { ctrl.abort(); } catch { /* already done */ }
   }
@@ -281,7 +281,7 @@ async function run(id) {
       ? "السيرفر رد بـ " + head.status + (head.status === 403 ? " - مش قابل إن الطلب جاي من صفحة الموقع" : "") + "، فمفيش حاجة اتحفظت"
       : "السيرفر رد بصفحة مش ملف، فمفيش حاجة اتحفظت";
     finish(id, "refused", why, answered ? "page" : "status", head.status);
-    return;
+    return { ok: false, why: answered ? "page" : "status", status: head.status };
   }
 
   // A redirect that landed elsewhere needs its own rule: the referer is attached per address.
@@ -305,10 +305,11 @@ async function run(id) {
       const dlId = await chrome.downloads.download({ url: head.url, conflictAction: "uniquify" });
       state(id, { downloadId: dlId, phase: "downloading" });
       setTimeout(() => dropRule(ruleId), 30000);
+      return { ok: true, id: dlId };
     } catch (err) {
       finish(id, "failed", "مش عارفين نبدأ التحميل في المتصفح", "download", 0, "downloads.download: " + (err && err.message ? err.message : String(err)));
     }
-    return;
+    return { ok: false, why: "download" };
   }
 
   // The app's own hand-off arrives on a tab the person already navigated, so that tab carries the address itself.
@@ -320,7 +321,7 @@ async function run(id) {
     await chrome.tabs.update(st.tabId, { url: head.url });
   } catch (err) {
     finish(id, "failed", "could not hand the address to the browser: " + (err && err.message ? err.message : String(err)), "download");
-    return;
+    return { ok: false, why: "download" };
   }
 
   // If the browser commits a page instead, no download exists to watch: the address answered with a page after all.
@@ -467,11 +468,10 @@ chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
 
   const id = nextId++;
   state(id, { url: msg.url, referer: msg.referer, name: typeof msg.name === "string" ? msg.name : "", phase: "starting", ephemeral: true, at: Date.now() });
-  reply({ ok: true, id });
-  // No tab is opened for a press in the panel: the address goes straight to the browser's own downloader below, so
-  // nothing appears in his strip and nothing of his is navigated.
-  run(id).catch((err) => finish(id, "failed", String(err), "unexpected"));
-  return false;
+  // The card must not say the link was delivered before the browser has it. The reply carries the outcome of the
+  // probe and of the download itself, so a refusal reaches the card as a refusal.
+  run(id).then((r) => reply(r || { ok: true })).catch((err) => reply({ ok: false, why: "unexpected", detail: String((err && err.message) || err) }));
+  return true;
 });
 
 // ---------------------------------------------------------------------------------------------------------------
