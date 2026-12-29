@@ -123,6 +123,7 @@ jobs:
             git checkout $proof -- "standalone/link-opener/proof/*.txt" "standalone/link-opener/proof/*.png"
             git add -A "$dir"
             if (-not (git diff --cached --quiet)) { git commit -m 'proof: the standalone zip loaded in a real browser, no app installed' }
-            git push origin "HEAD:refs/heads/${{ github.ref_name }}" && break
+            git push origin "HEAD:refs/heads/${{ github.ref_name }}"
+            if ($LASTEXITCODE -eq 0) { break }
             Start-Sleep -Seconds 3
           }
