@@ -76,6 +76,9 @@ public sealed class FilmPageView : UserControl
             _directionA = value;
             _title.FontSize = value ? Sizes.Display : Sizes.Title;
             _title.LineHeight = value ? 40 : 28;
+            // A's text column is 560 wide (§5). Without it the column is as wide as the title wants, so a 32px name runs
+            // off the window's edge and is cut - which is exactly what the first still of this page showed.
+            _column.MaxWidth = value ? 560 : double.PositiveInfinity;
         }
     }
 
