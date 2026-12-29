@@ -80,7 +80,17 @@ function Invoke-Cdp([string]$wsUrl, [string]$method, [hashtable]$params) {
 
 function Invoke-CdpEval([string]$wsUrl, [string]$expression) {
     $answer = Invoke-Cdp $wsUrl 'Runtime.evaluate' @{ expression = $expression; awaitPromise = $true; returnByValue = $true }
-    if ($answer.result -and $answer.result.exceptionDetails) { return "exception: " + $answer.result.exceptionDetails.text }
+    # An exception inside the page or the worker is the most useful line a run can print, and it used to be swallowed:
+    # the string "exception: ..." went back to the caller, the caller parsed it as JSON, and the parse error replaced
+    # the reason. So the reason is said out loud here and the caller gets nothing, which every caller already handles.
+    if ($answer.result -and $answer.result.exceptionDetails) {
+        $d = $answer.result.exceptionDetails
+        $text = if ($d.exception -and $d.exception.description) { $d.exception.description } else { $d.text }
+        if ($text) { $text = ($text -replace '[\r\n]+', ' ') }
+        if ($text -and $text.Length -gt 400) { $text = $text.Substring(0, 400) }
+        Say ("PROOF worker exception {0}" -f $text)
+        return $null
+    }
     if ($answer.result -and $answer.result.result) { return $answer.result.result.value }
     return $null
 }
