@@ -51,7 +51,7 @@ jobs:
         env:
           REPEAT: ${{ github.event.inputs.repeat || vars.LINK_OPENER_REPEAT || '1' }}
         run: |
-          "started $(Get-Date -Format o) run=$env:GITHUB_RUN_ID repeat=$env:REPEAT pwd=$PWD" | Out-File -Encoding utf8 proof/repeat-start.txt
+          New-Item -ItemType Directory -Force -Path proof | Out-Null; "started $(Get-Date -Format o) run=$env:GITHUB_RUN_ID repeat=$env:REPEAT pwd=$PWD" | Out-File -Encoding utf8 proof/repeat-start.txt
           $zip = (Get-ChildItem dist -Filter 'downseed-link-opener-*.zip' | Select-Object -First 1).FullName
           if (-not $zip) { throw 'build.ps1 produced no zip' }
           $repeat = 1
@@ -96,7 +96,7 @@ jobs:
             git fetch origin "refs/heads/${{ github.ref_name }}:refs/remotes/origin/${{ github.ref_name }}" --depth=50
             git checkout -B proof-push "origin/${{ github.ref_name }}"
             git checkout $proof -- "standalone/link-opener/proof/*.txt" "standalone/link-opener/proof/*.png"
-            git add "standalone/link-opener/proof/*.txt" "standalone/link-opener/proof/*.png"
+            git add -A "$dir"
             if (-not (git diff --cached --quiet)) { git commit -m 'proof: the standalone zip loaded in a real browser, no app installed' }
             git push origin "HEAD:refs/heads/${{ github.ref_name }}" && break
             Start-Sleep -Seconds 3
