@@ -49,7 +49,7 @@ jobs:
         shell: pwsh
         working-directory: standalone/link-opener
         env:
-          REPEAT: ${{ github.event.inputs.repeat || '1' }}
+          REPEAT: ${{ github.event.inputs.repeat || vars.LINK_OPENER_REPEAT || '1' }}
         run: |
           $zip = (Get-ChildItem dist -Filter 'downseed-link-opener-*.zip' | Select-Object -First 1).FullName
           if (-not $zip) { throw 'build.ps1 produced no zip' }
