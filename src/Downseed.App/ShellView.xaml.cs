@@ -9321,7 +9321,10 @@ public sealed partial class ShellView : UserControl
         // B's queue is a table: the column header appears and every row is drawn by the table template, whose seven
         // columns are the header's own widths. The default and A keep the two-line row and no header.
         QueueHeader.Visibility = _direction.QueueHeader ? Visibility.Visible : Visibility.Collapsed;
-        RowsSelector.Table = _direction.QueueHeader;
+        // The selector is reached through the list rather than named in the XAML: a name on an object element inside a
+        // property element is the kind of thing that compiles and then fails to load, and this file has paid for that
+        // once tonight (the window of 7db44ae would not open).
+        if (RowsList.ItemTemplateSelector is DownloadItemTemplateSelector selector) selector.Table = _direction.QueueHeader;
         QueueColName.Text = _text["queue.col.name"];
         QueueColQuality.Text = _text["queue.col.quality"];
         QueueColSize.Text = _text["queue.col.size"];

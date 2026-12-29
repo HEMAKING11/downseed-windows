@@ -895,7 +895,7 @@
               <!-- One header per group: its title, its byte-weighted line, a 3px bar and the one control that acts on
                    the whole group. The members keep their own rows under it, with their own state words. -->
               <ListView.ItemTemplateSelector>
-                <app:DownloadItemTemplateSelector x:Name="RowsSelector" Header="{StaticResource GroupHeaderTemplate}" Row="{StaticResource RowTemplate}" RowB="{StaticResource RowTemplateB}" />
+                <app:DownloadItemTemplateSelector Header="{StaticResource GroupHeaderTemplate}" Row="{StaticResource RowTemplate}" RowB="{StaticResource RowTemplateB}" />
               </ListView.ItemTemplateSelector>
 
             </ListView>
