@@ -69,11 +69,17 @@ jobs:
           git add $dir
           if (git diff --cached --quiet) { Write-Host 'proof unchanged'; exit 0 }
           git commit -m 'proof: the standalone zip loaded in a real browser, no app installed'
-          # The branch moves while a run is going (every commit here is a push), so the proof commit is rebased onto
-          # whatever is there now instead of being refused as stale.
+          $proof = git rev-parse HEAD
+          # The branch moves while a run is going, and the frames are binaries that two runs both rewrite: rebasing this
+          # commit onto a branch that already carries another run's frames conflicts every time, and a proof that never
+          # lands is a proof nobody can look at. So the branch tip is taken as it is and this run's proof files are laid
+          # over it - the newest frames win, and there is nothing to conflict with.
           for ($try = 1; $try -le 3; $try++) {
             git fetch origin "refs/heads/${{ github.ref_name }}:refs/remotes/origin/${{ github.ref_name }}" --depth=50
-            git rebase "origin/${{ github.ref_name }}"
+            git checkout -B proof-push "origin/${{ github.ref_name }}"
+            git checkout $proof -- standalone/link-opener/proof
+            git add standalone/link-opener/proof
+            if (-not (git diff --cached --quiet)) { git commit -m 'proof: the standalone zip loaded in a real browser, no app installed' }
             git push origin "HEAD:refs/heads/${{ github.ref_name }}" && break
             Start-Sleep -Seconds 3
           }
