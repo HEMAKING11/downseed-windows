@@ -169,6 +169,25 @@
     return "";
   }
 
+  // A walk can end on an address that is a page wearing a file's name: the site answers a quality it will not serve
+  // with an HTML page, and the file host hands that page over as an attachment called `...1080p.htm`. Saving it is
+  // worse than refusing it - the person gets a file that looks downloaded and plays nothing. So the address is asked
+  // for its first kilobyte first, and an HTML answer, by type or by its own opening bytes, is not a file.
+  async function probeFile(url) {
+    let res;
+    try { res = await fetchStep(url, { range: "bytes=0-1023" }, 2); } catch (err) {
+      return { file: false, why: String((err && err.message) || err) };
+    }
+    if (!res) return { file: false, why: "no-answer" };
+    if (res.status >= 400) return { file: false, why: "status:" + res.status };
+    const type = String(res.type || "").toLowerCase();
+    const opening = String(res.text || "").replace(/^\s+/, "").slice(0, 300).toLowerCase();
+    const looksPage = /text\/html|application\/(json|xml)|text\/plain/.test(type) ||
+      opening.startsWith("<") || opening.includes("<!doctype html") || opening.includes("<html");
+    if (looksPage) return { file: false, why: "page" };
+    return { file: true };
+  }
+
   // A server's link to the file's own address: the server's page, then whatever form it puts up, until a page names
   // the file. The file host refuses the address without the site's referer, which the worker sets for the one address
   // being walked. Bounded, and every stop is a reason the panel can say out loud.
@@ -409,8 +428,27 @@
             setState(state, "مفيش سيرفر مباشر للجودة دي. الزرار بيفتح السيرفر اللي شايلها.");
             return;
           }
-          const server = site;
-          const file = await resolveFile(server.href);
+          // A quality can be carried by more than one of the site's own servers, and one of them can answer with a
+          // page instead of the file. The press tries them in turn - the site's marked one first - and only an
+          // address that answers as a file is handed to the browser.
+          const own = (s) => /(^|\.)arabseed\./i.test(hostOf(decodeWrapper(s.href)));
+          const ranked = [site, ...q.servers.filter((s) => s !== site && own(s))];
+          let file = "";
+          let lastWhy = "";
+          for (const cand of ranked) {
+            try {
+              const addr = await resolveFile(cand.href);
+              // The walk ended on a page address: the site's own "this quality is not served here" answer.
+              if (/\.(html?|php)(?:$|\?)/i.test(addr)) { lastWhy = "page"; continue; }
+              const probe = await probeFile(addr);
+              if (!probe.file) { lastWhy = probe.why || "not-a-file"; continue; }
+              file = addr;
+              break;
+            } catch (err) {
+              lastWhy = String((err && err.message) || err);
+            }
+          }
+          if (!file) throw new Error(lastWhy || "not-a-file");
           // One check that the address answers with a file and not a page, and then the tab is pointed at it: the
           // download is the browser's from that moment - its folder, its name, its own download manager. Nothing here
           // watches it, renames it, moves it or keeps a second progress bar for it.
@@ -441,6 +479,8 @@
             setState(state, "السيرفر مش بيرد. جرّب تاني بعد شوية.");
           } else if (/^no-form/.test(code)) {
             setState(state, "صفحة السيرفر مش زي ما توقعنا - مفيش فورم نكمل بيه.");
+          } else if (/^page$|^not-a-file$/.test(code)) {
+            setState(state, "السيرفر رد بصفحة مش ملف، فمفيش حاجة اتحفظت. جرّب جودة تانية.");
           } else {
             setState(state, "مش عارفين نجيب اللينك من الصفحة. افتح صفحة التحميل وجرّب من هناك.");
           }
