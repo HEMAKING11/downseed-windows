@@ -43,6 +43,8 @@ jobs:
         run: |
           $zip = (Get-ChildItem dist -Filter 'downseed-link-opener-*.zip' | Select-Object -First 1).FullName
           if (-not $zip) { throw 'build.ps1 produced no zip' }
+          # Same rule as the site step: a proof file already in the checkout is another run's evidence.
+          Remove-Item -Force -ErrorAction SilentlyContinue proof/last-run.txt
           pwsh -NoProfile -ExecutionPolicy Bypass -File verify-load.ps1 -Zip $zip -OutDir proof
 
       - name: On the site's own pages, in a real browser
