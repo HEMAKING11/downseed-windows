@@ -16,7 +16,16 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            Diag.Log("MAINWINDOW XAML FAILED: " + ex.HResult + " " + ex + " inner=" + ex.InnerException);
+            // One field per line, because the harness prints one matching line and the rest was lost: three runs went
+            // on the type name alone. The message, the stack, every inner exception, and - when the markup was loaded
+            // from a file - the line and column the parser stopped at.
+            Diag.Log("MAINWINDOW XAML FAILED: " + ex.HResult + " " + ex.GetType().FullName + ": " + ex.Message);
+            // LineNumber, LinePosition and KeyContext are WPF's, not WinUI's: checked, and this type carries none of
+            // them. What is left is the message, the stack and the inner chain - which is where the answer lives when the
+            // markup is compiled rather than read from a file.
+            Diag.Log("MAINWINDOW XAML STACK: " + ex.StackTrace);
+            for (var inner = ex.InnerException; inner is not null; inner = inner.InnerException)
+                Diag.Log("MAINWINDOW XAML INNER: " + inner.GetType().FullName + ": " + inner.Message + " | " + inner.StackTrace);
             throw;
         }
 
