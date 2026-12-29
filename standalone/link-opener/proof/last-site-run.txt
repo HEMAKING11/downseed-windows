@@ -1,11 +1,11 @@
 # Downseed Link Opener - on the site's own pages
-run 2026-12-29 00:41:43 on runnervm8z2it
+run 2026-12-29 00:54:24 on runnervm8z2it
 
-PROOF zip name=downseed-link-opener-2.1.0.zip bytes=40555 sha256=94fe93759ff8a6aff16847d999ec6e58bc49423463526889c55bd6d813c568ff entries=15
+PROOF zip name=downseed-link-opener-2.1.0.zip bytes=41033 sha256=82fff53960d779eb698c735652539a2a6a9b8b4f7c5f3e6c38cf8e62f640173f entries=15
 PROOF app installed=no processes=0
-PROOF browser=C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe pid=8 downloads=D:\a\_temp\link-opener-site-dl-a9ea91967bfd4769a23b03669b0a97cf
-PROOF worker url=chrome-extension://jdalbokbkbkejnamcdokpdpjghingime/background.js name=Downseed Link Opener
-PROOF downloads set=D:\a\_temp\link-opener-site-dl-a9ea91967bfd4769a23b03669b0a97cf by=browser
+PROOF browser=C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe pid=6836 downloads=D:\a\_temp\link-opener-site-dl-07fa9d933a3740fe95b1e749656e2c16
+PROOF worker url=chrome-extension://kdecbalipfjmmeliklcpgaheicnomheb/background.js name=Downseed Link Opener
+PROOF downloads set=D:\a\_temp\link-opener-site-dl-07fa9d933a3740fe95b1e749656e2c16 by=browser
 PROOF site domain=https://myseed.sbs/
 PROOF site search=https://myseed.sbs/find/?word=%D9%81%D9%8A%D9%84%D9%85&type=movies cards=24
 PROOF site page=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-dust-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/ mark=1
@@ -14,15 +14,15 @@ PROOF site qualities=[{"q":"تحميل 1080p","size":"1.76 GB · 4 سيرفرا�
 PROOF frame site-panel path=D:\a\downseed-windows\downseed-windows\standalone\link-opener\proof\frame-site-panel.png bytes=300702
 PROOF site press=pressed تحميل 480p
 PROOF site resolved host=cdnfdcp2505.myseed.cfd name=[myseed].Dust.2026.480p.WEB-DL.mp4
-PROOF download file=[myseed].Dust.2026.480p.WEB-DL.mp4 state=in_progress bytes=434176 total=353652546 url=https://cdnfdcp2505.myseed.cfd/d/cqqtuantfsrnuwfuyj6ib47cvlw34ywycq7u7iczdfnp3s3ni34futj4xbtucmenmfujx74y/[myseed].Dust.2026.480p.WEB-DL.mp4
-PROOF frame site-download path=D:\a\downseed-windows\downseed-windows\standalone\link-opener\proof\frame-site-download.png bytes=302275
+PROOF download file=[myseed].Dust.2026.480p.WEB-DL.mp4 state=in_progress bytes=3145728 total=353652546 url=https://cdnfdcp2505.myseed.cfd/d/cqqtuantfsrnuwfuyj6ib47cvlw34ywycq7u7iczdfnfl3qny3qawmtmb4ixukqwkznd4rig/[myseed].Dust.2026.480p.WEB-DL.mp4
+PROOF frame site-download path=D:\a\downseed-windows\downseed-windows\standalone\link-opener\proof\frame-site-download.png bytes=302136
 PROOF download ui=closed
-PROOF download after-tab-closed state=in_progress bytes=255590400 before=434176 grew=yes
+PROOF download after-tab-closed state=in_progress bytes=130547712 before=3145728 grew=yes
 PROOF series search=https://myseed.sbs/find/?word=%D9%85%D8%B3%D9%84%D8%B3%D9%84&type=series episodes=20
 PROOF series page=https://myseed.sbs/%d9%85%d8%b3%d9%84%d8%b3%d9%84-tank-chair-s1-eps12/ mark=1 title=مسلسل Tank Chair الموسم الاول الحلقة 12 الثانية عشر والاخيرة مترجمة
 PROOF frame series-page path=D:\a\downseed-windows\downseed-windows\standalone\link-opener\proof\frame-series-page.png bytes=552318
 PROOF series episode where=الحلقة 12 · التحميل المباشر qualities=[{"q":"تحميل 720p","size":"248.68 MB · 4 سيرفرات"},{"q":"تحميل 480p","size":"132.75 MB · 4 سيرفرات"}]
-PROOF frame series-panel path=D:\a\downseed-windows\downseed-windows\standalone\link-opener\proof\frame-series-panel.png bytes=463168
+PROOF frame series-panel path=D:\a\downseed-windows\downseed-windows\standalone\link-opener\proof\frame-series-panel.png bytes=463167
 PROOF series back=back
 PROOF series list count=12 rows=["الحلقة 1","الحلقة 2","الحلقة 3","الحلقة 4","الحلقة 5","الحلقة 6","الحلقة 7","الحلقة 8","الحلقة 9","الحلقة 10","الحلقة 11","الحلقة 12"]
 PROOF frame series-list path=D:\a\downseed-windows\downseed-windows\standalone\link-opener\proof\frame-series-list.png bytes=381917
@@ -31,10 +31,10 @@ PROOF series picked where=الحلقة 1 · التحميل المباشر qualit
 PROOF frame series-picked path=D:\a\downseed-windows\downseed-windows\standalone\link-opener\proof\frame-series-picked.png bytes=463096
 PROOF series press=pressed تحميل 480p
 PROOF series resolved host=cdnfdcp2505.myseed.cfd name=[myseed].Tank.Chair.01.480p.WEB-DL.mp4
-PROOF series download file=[myseed].Tank.Chair.01.480p.WEB-DL.mp4 state=in_progress bytes=417792 total=168345587 url=https://cdnfdcp2505.myseed.cfd/d/cqqsiantfsrnuwfuyj6ifovqvi4o4gxkrslbpqmfoyeodhwbgwt4gw36vkzl4fodgpm34vws/[myseed].Tank.Chair.01.480p.WEB-DL.mp4
-PROOF frame series-download path=D:\a\downseed-windows\downseed-windows\standalone\link-opener\proof\frame-series-download.png bytes=444166
+PROOF series download file=[myseed].Tank.Chair.01.480p.WEB-DL.mp4 state=in_progress bytes=1464145 total=168345587 url=https://cdnfdcp2505.myseed.cfd/d/cqqsiantfsrnuwfuyj6ifovqvi4o4gxkrslbpqmfoyeeto5bwww3q2u3tye6kde6h4hftcdm/[myseed].Tank.Chair.01.480p.WEB-DL.mp4
+PROOF frame series-download path=D:\a\downseed-windows\downseed-windows\standalone\link-opener\proof\frame-series-download.png bytes=444148
 PROOF series ui=closed
-PROOF series after-tab-closed state=in_progress bytes=156491776 before=417792 grew=yes
+PROOF series after-tab-closed state=in_progress bytes=86507520 before=1464145 grew=yes
 PROOF result domain=yes mark=yes qualities=yes resolved=yes download=yes kept-after-close=yes
 PROOF result series mark=yes episode-qualities=yes episode-list=yes picked=yes download=yes kept-after-close=yes
 PROOF: PASS - on a real film page and on a real series episode, the extension listed every quality with its size, resolved the direct address, and the browser downloaded the file and kept downloading after the tab was closed; the episode's run came from the page itself and one episode out of it did the same
