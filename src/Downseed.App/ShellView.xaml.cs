@@ -2862,6 +2862,35 @@ public sealed partial class ShellView : UserControl
     /// site instead of showing an empty frame. A refusal is the site's answer and is said on the page; there is no
     /// dialog here at all.
     /// </summary>
+    /// <summary>
+    /// The episodes of the film page's own series, drawn inside the page. The count is the catalogue's own words for a
+    /// count; the heading is not drawn at all, because a heading is copy and copy is not mine to write.
+    /// </summary>
+    private async Task LoadFilmEpisodesAsync(string url)
+    {
+        if (_filmView is null) return;
+        try
+        {
+            var outcome = await _series.ScanSeriesAsync(url);
+            var series = outcome.Result;
+            if (series is null || series.Episodes.Count == 0) return;
+            // The page may have moved on while the scan was out: a person who left is not waiting for this answer.
+            if (!string.Equals(_filmUrl, url, StringComparison.Ordinal)) return;
+            var rows = series.Episodes
+                .Select(e => (Label: e.Numbered ? e.Number.ToString(System.Globalization.CultureInfo.InvariantCulture) + " · " + e.Title : e.Title,
+                              Url: e.Url))
+                .Where(r => r.Url.Length > 0)
+                .ToList();
+            Diag.Log("film page: episodes=" + rows.Count + " for the page's own series");
+            _filmView.ShowEpisodes(rows, _text.EpisodeCount(series.Episodes.Count), target => _ = OpenFilmAsync(target, "", ""));
+        }
+        catch (Exception ex)
+        {
+            // A series that cannot be read is not the page's failure: the qualities are already on it.
+            Diag.Log("film page: episodes unreadable " + ex.GetType().Name);
+        }
+    }
+
     private async Task OpenFilmAsync(string url, string title, string quality, string posterUrl = "")
     {
         _filmUrl = url;
@@ -2873,6 +2902,10 @@ public sealed partial class ShellView : UserControl
         _filmView.Show(title, posterUrl);
         // A's third screen with real art: the film's own poster lights its page.
         ApplyPageTint(posterUrl);
+        // A series' episodes belong inside the page (§5), not in a window over it. The page asks in the background and
+        // draws them when they arrive; a film answers "not a series" and nothing is drawn, which is why this cannot be
+        // decided from the link alone.
+        if (_direction.Direction == DesignDirection.A) _ = LoadFilmEpisodesAsync(url);
         // The page opens showing the truth about the mark, not a hollow star that turns out to be filled on the next
         // screen: the state comes from the store, and the store is the file.
         _filmView.SetFavourite(_favorites.Has(url));

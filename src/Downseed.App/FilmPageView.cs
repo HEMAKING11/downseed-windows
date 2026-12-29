@@ -81,6 +81,49 @@ public sealed class FilmPageView : UserControl
 
     private bool _directionA;
 
+    /// <summary>
+    /// The episodes of a series, inside the page rather than in a window over it (direction A, its §5: «الصفحة مش بتغطي
+    /// نفسها»). Rows of 44, each one a press that opens that episode. The section says how many there are in the
+    /// catalogue's own words for a count - the words for a heading belong to whoever writes the copy, so this draws none.
+    /// </summary>
+    private readonly StackPanel _episodes = new() { Spacing = 8, Visibility = Visibility.Collapsed };
+
+    public void ShowEpisodes(IReadOnlyList<(string Label, string Url)> rows, string countLine, Action<string> open)
+    {
+        _episodes.Children.Clear();
+        if (rows.Count == 0)
+        {
+            _episodes.Visibility = Visibility.Collapsed;
+            return;
+        }
+        _episodes.Children.Add(new TextBlock
+        {
+            Text = countLine,
+            FontSize = Sizes.Body,
+            LineHeight = 20,
+            Foreground = (Brush)Application.Current.Resources["TextSecondary"],
+        });
+        foreach (var (label, url) in rows)
+        {
+            var press = new Button
+            {
+                Content = new TextBlock { Text = label, FontSize = Sizes.Label, VerticalAlignment = VerticalAlignment.Center },
+                Height = 44,
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Right,
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(12, 0, 12, 0),
+                Background = (Brush)Application.Current.Resources["Surface"],
+                BorderThickness = new Thickness(0),
+            };
+            AutomationProperties.SetName(press, label);
+            var target = url;
+            press.Click += (_, _) => open(target);
+            _episodes.Children.Add(press);
+        }
+        _episodes.Visibility = Visibility.Visible;
+    }
+
     private IReadOnlyList<QualityLink> _links = Array.Empty<QualityLink>();
     private QualityLink? _chosen;
 
@@ -189,6 +232,7 @@ public sealed class FilmPageView : UserControl
 
         var root = new StackPanel { Spacing = 12, VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Stretch };
         root.Children.Add(grid);
+        root.Children.Add(_episodes);
         Content = root;
     }
 
