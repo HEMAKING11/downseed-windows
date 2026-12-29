@@ -1,5 +1,5 @@
 # Downseed Link Opener - the site proof, repeated
-started 2026-12-29 04:48:05 on runnervm8z2it
+started 2026-12-29 05:18:22 on runnervm8z2it
 runs=10
 
 run 1 starting delay=0s downloads=two profile=cold
@@ -12,8 +12,9 @@ run 3 starting delay=0s downloads=two profile=warm
 run 3 result=pass exit=0 delay=0s downloads=two profile=warm
 run 3 facts PROOF result domain=yes mark=yes qualities=yes resolved=yes download=yes kept-after-close=yes | PROOF result series mark=yes episode-qualities=yes episode-list=yes picked=yes download=yes kept-after-close=yes two-at-once=yes card=yes page-kept=yes tabs-restored=yes
 run 4 starting delay=4s downloads=one profile=cold
-run 4 result=pass exit=0 delay=4s downloads=one profile=cold
-run 4 facts PROOF result domain=yes mark=yes qualities=yes resolved=yes download=yes kept-after-close=yes | PROOF result series mark=yes episode-qualities=yes episode-list=yes picked=yes download=yes kept-after-close=yes two-at-once=yes card=yes page-kept=yes tabs-restored=yes
+run 4 result=fail exit=1 delay=4s downloads=one profile=cold
+run 4 facts PROOF result domain=yes mark=yes qualities=yes resolved=yes download=yes kept-after-close=yes | PROOF result series mark=yes episode-qualities=yes episode-list=yes picked=yes download=yes kept-after-close=yes two-at-once=yes card=yes page-kept=no tabs-restored=yes
+run 4 cause PROOF: FAIL - see the lines above for which fact did not hold
 run 5 starting delay=0s downloads=two profile=cold
 run 5 result=pass exit=0 delay=0s downloads=two profile=cold
 run 5 facts PROOF result domain=yes mark=yes qualities=yes resolved=yes download=yes kept-after-close=yes | PROOF result series mark=yes episode-qualities=yes episode-list=yes picked=yes download=yes kept-after-close=yes two-at-once=yes card=yes page-kept=yes tabs-restored=yes
@@ -32,6 +33,7 @@ run 9 facts PROOF result domain=yes mark=yes qualities=yes resolved=yes download
 run 10 starting delay=4s downloads=one profile=cold
 run 10 result=pass exit=0 delay=4s downloads=one profile=cold
 run 10 facts PROOF result domain=yes mark=yes qualities=yes resolved=yes download=yes kept-after-close=yes | PROOF result series mark=yes episode-qualities=yes episode-list=yes picked=yes download=yes kept-after-close=yes two-at-once=yes card=yes page-kept=yes tabs-restored=yes
+frames kept from run 10
 
-PROOF repeat passed=10 failed=0 of 10
-PROOF: PASS - the site proof passed every one of its runs
+PROOF repeat passed=9 failed=1 of 10
+PROOF: FAIL - see the run lines above for which run failed and why
