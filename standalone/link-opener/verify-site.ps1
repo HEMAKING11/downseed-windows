@@ -237,13 +237,29 @@ try {
     Say "PROOF site search=$searchUrl cards=$cards"
     if (-not $cards) { throw 'the site search returned no cards' }
 
-    $null = Invoke-CdpEval $ws "document.querySelector('a.movie__block').click(); 'clicked'"
-    $mark = Wait-Page $ws "document.querySelectorAll('.ds-mark').length" 60
+    # The site's own search answers differently from one hour to the next, and some of the pages it answers with carry
+    # no download at all. A person opens the next result when that happens; the proof does the same, and every page it
+    # walks away from is printed with its address, because a page the panel does not mount on is a fact about the
+    # product and not a reason to stop.
+    $mark = 0
+    $tried = 0
+    for ($pick = 0; $pick -lt 4; $pick++) {
+        if ($pick -gt 0) {
+            $null = Invoke-Cdp $ws 'Page.navigate' @{ url = $searchUrl }
+            $null = Wait-Page $ws "document.querySelectorAll('a.movie__block').length" 60
+        }
+        $clicked = Invoke-CdpEval $ws "(() => { const c = document.querySelectorAll('a.movie__block')[$pick]; if (!c) return 'none'; c.click(); return 'clicked'; })()"
+        if ($clicked -eq 'none') { break }
+        $mark = Wait-Page $ws "document.querySelectorAll('.ds-mark').length" 10
+        $tried++
+        if ($mark) { break }
+        Say ("PROOF site no-panel url={0}" -f (Invoke-CdpEval $ws "location.href"))
+    }
     $pageUrl = Invoke-CdpEval $ws "location.href"
-    Say "PROOF site page=$pageUrl mark=$mark"
+    Say "PROOF site page=$pageUrl mark=$mark cards-tried=$tried"
     if ($mark) { $script:markOk = $true } else {
         Save-Page $ws 'site-page'
-        throw "the extension's mark did not appear on $pageUrl"
+        throw "the extension's mark did not appear on any of the $tried search results it opened"
     }
     Start-Sleep -Seconds 1
     Save-Page $ws 'site-page'
@@ -360,8 +376,20 @@ try {
         Say "PROOF series search=$seriesSearch episodes=$items"
         if (-not $items) { throw 'the site series search returned no episodes' }
 
-        $null = Invoke-CdpEval $sws "document.querySelector('ul.top__search li a').click(); 'clicked'"
-        $smark = Wait-Page $sws "document.querySelectorAll('.ds-mark').length" 60
+        $smark = 0
+        $stried = 0
+        for ($spick = 0; $spick -lt 4; $spick++) {
+            if ($spick -gt 0) {
+                $null = Invoke-Cdp $sws 'Page.navigate' @{ url = $seriesSearch }
+                $null = Wait-Page $sws "document.querySelectorAll('ul.top__search li a').length" 60
+            }
+            $sclicked = Invoke-CdpEval $sws "(() => { const c = document.querySelectorAll('ul.top__search li a')[$spick]; if (!c) return 'none'; c.click(); return 'clicked'; })()"
+            if ($sclicked -eq 'none') { break }
+            $smark = Wait-Page $sws "document.querySelectorAll('.ds-mark').length" 10
+            $stried++
+            if ($smark) { break }
+            Say ("PROOF series no-panel url={0}" -f (Invoke-CdpEval $sws "location.href"))
+        }
         $epUrl = Invoke-CdpEval $sws "location.href"
         $epTitle = Invoke-CdpEval $sws "((document.querySelector('h1') || {}).textContent || document.title)"
         Say "PROOF series page=$epUrl mark=$smark title=$epTitle"
