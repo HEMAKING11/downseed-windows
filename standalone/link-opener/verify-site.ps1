@@ -492,26 +492,35 @@ try {
 
         try { $null = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/json/close/$seriesTabId" -TimeoutSec 5 } catch { }
         Say "PROOF series ui=closed"
-        Start-Sleep -Seconds 14
-        $snap = $null
-        try { $snap = Invoke-CdpEval $worker.webSocketDebuggerUrl "chrome.downloads.search({}).then(d => JSON.stringify(d.map(x => ({id: x.id, state: x.state, bytes: x.bytesReceived, name: x.filename}))))" } catch { }
+        # Both downloads have to still be the browser's after the page is closed. A download that starts a few seconds
+        # later is not a failure - what would be a failure is one that never moves - so the two are watched for a
+        # while, and the state each of them ended in is printed with its bytes and the browser's own error, if any.
         $grewA = $false
         $grewB = $false
-        if ($snap) {
+        $stateA = 'not-read'
+        $stateB = 'not-read'
+        for ($k = 0; $k -lt 30; $k++) {
+            Start-Sleep -Milliseconds 1500
+            $snap = $null
+            try { $snap = Invoke-CdpEval $worker.webSocketDebuggerUrl "chrome.downloads.search({}).then(d => JSON.stringify(d.map(x => ({id: x.id, state: x.state, bytes: x.bytesReceived, name: x.filename, err: (x.error || '')}))))" } catch { }
+            if (-not $snap) { continue }
             $items = @($snap | ConvertFrom-Json)
             $a = $items | Where-Object { $_.id -eq $sd.id } | Select-Object -First 1
             if ($a) {
                 $grewA = ([long]$a.bytes -gt $sbytes) -or ($a.state -eq 'complete')
-                Say ("PROOF series after-tab-closed first state={0} bytes={1} before={2} grew={3}" -f $a.state, $a.bytes, $sbytes, $(if ($grewA) { 'yes' } else { 'no' }))
+                $stateA = ("{0}/{1}b/{2}" -f $a.state, $a.bytes, $a.err)
             }
             if ($sdB) {
                 $b = $items | Where-Object { $_.id -eq $sdB.id } | Select-Object -First 1
                 if ($b) {
                     $grewB = ([long]$b.bytes -gt $sbytesB) -or ($b.state -eq 'complete')
-                    Say ("PROOF series after-tab-closed second state={0} bytes={1} before={2} grew={3}" -f $b.state, $b.bytes, $sbytesB, $(if ($grewB) { 'yes' } else { 'no' }))
+                    $stateB = ("{0}/{1}b/{2}" -f $b.state, $b.bytes, $b.err)
                 }
             }
+            if ($grewA -and $grewB) { break }
         }
+        Say ("PROOF series after-tab-closed first state={0} before={1} grew={2}" -f $stateA, $sbytes, $(if ($grewA) { 'yes' } else { 'no' }))
+        if ($sdB) { Say ("PROOF series after-tab-closed second state={0} before={1} grew={2}" -f $stateB, $sbytesB, $(if ($grewB) { 'yes' } else { 'no' })) }
         if ($grewA) { $script:seriesKeptOk = $true }
         if ($grewA -and $grewB) { $script:twoOk = $true }
         if (-not $OneDownload) { Say ("PROOF series two-at-once both-arrived={0}" -f $(if ($twoOk) { 'yes' } else { 'no' })) }
