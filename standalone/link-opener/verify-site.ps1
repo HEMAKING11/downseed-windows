@@ -29,6 +29,9 @@ param(
     # or two at once, and a profile that is new or already warm from an earlier visit.
     [int]$PressDelay = 0,
     [switch]$OneDownload,
+    # Which search result to open. It was always the first, so a campaign could only ever say things about one film;
+    # this is the other axis the matrix needs.
+    [int]$FilmPick = 0,
     [string]$Profile = ""
 )
 
@@ -292,7 +295,7 @@ try {
     # product and not a reason to stop.
     $mark = 0
     $tried = 0
-    for ($pick = 0; $pick -lt 4; $pick++) {
+    for ($pick = $FilmPick; $pick -lt ($FilmPick + 4); $pick++) {
         if ($pick -gt 0) {
             $null = Invoke-Cdp $ws 'Page.navigate' @{ url = $searchUrl }
             $null = Wait-Page $ws "document.querySelectorAll('a.movie__block').length" 60
