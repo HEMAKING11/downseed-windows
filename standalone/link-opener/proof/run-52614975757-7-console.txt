@@ -1,0 +1,69 @@
+PROOF zip name=downseed-link-opener-2.1.0.zip bytes=46222 sha256=df977c1253c8ffd68ff842f55d4f04db899864c42303b1d0a1259295337fd5fe entries=15
+PROOF app installed=no processes=0
+PROOF browser=C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe pid=10412 downloads=D:\a\_temp\link-opener-site-dl-ef16d502d005457896037fe8d4eb9413
+PROOF worker url=chrome-extension://fccknfblljbjmfgfhbbeldjjokmbnjai/background.js name=Downseed Link Opener
+PROOF downloads set=D:\a\_temp\link-opener-site-dl-ef16d502d005457896037fe8d4eb9413 by=browser
+PROOF site domain=https://myseed.sbs/
+PROOF site search=https://myseed.sbs/find/?word=%D9%81%D9%8A%D9%84%D9%85&type=movies cards=24
+PROOF site page=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-night-at-the-museum-2006-%d9%85%d8%aa%d8%b1%d8%ac%d9%85-%d8%a8%d8%a7%d9%84%d8%b9%d8%a7%d9%85%d9%8a%d8%a9-%d8%a7%d9%84%d9%85%d8%b5%d8%b1%d9%8a%d8%a9/ mark=1 cards-tried=1
+PROOF frame site-page path=D:\a\_temp\runs-52614975757\run-7\frame-site-page.png bytes=441322
+PROOF site qualities=[{"q":"تحميل 1080p","size":"4.30 GB · 3 سيرفرات"},{"q":"تحميل 720p","size":"1.49 GB · 3 سيرفرات"},{"q":"تحميل 480p","size":"718.96 MB · 3 سيرفرات"}]
+PROOF frame site-panel path=D:\a\_temp\runs-52614975757\run-7\frame-site-panel.png bytes=394568
+PROOF site press=pressed تحميل 480p
+PROOF site card-after-press=["","","بندوّر على اللينك…"] tab=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-night-at-the-museum-2006-%d9%85%d8%aa%d8%b1%d8%ac%d9%85-%d8%a8%d8%a7%d9%84%d8%b9%d8%a7%d9%85%d9%8a%d8%a9-%d8%a7%d9%84%d9%85%d8%b5%d8%b1%d9%8a%d8%a9/ rows=3
+PROOF site kept card=no tab=yes rows=yes expected-tab=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-night-at-the-museum-2006-%d9%85%d8%aa%d8%b1%d8%ac%d9%85-%d8%a8%d8%a7%d9%84%d8%b9%d8%a7%d9%85%d9%8a%d8%a9-%d8%a7%d9%84%d9%85%d8%b5%d8%b1%d9%8a%d8%a9/
+PROOF site page-kept=no
+PROOF site tabs before=1 after=1 restored-after=0s
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF site waiting states=["","","بندوّر على اللينك…"]
+PROOF site resolved host=cdnfdcp2505.myseed.cfd name=[myseed].Night.At.The.Museum.2006.480p.BluRay.htm
+PROOF download file=[myseed].Night.At.The.Museum.2006.480p.BluRay.htm state=interrupted bytes=0 total=0 url=https://cdnfdcp2505.myseed.cfd/d/cqqvuantfsrnuwfuyj6izyfsufufnwqtkq3sy233v6fukmnhmp2vqghrmpykshhkzg7njmdg/[myseed].Night.At.The.Museum.2006.480p.BluRay.mp4
+PROOF frame site-download path=D:\a\_temp\runs-52614975757\run-7\frame-site-download.png bytes=391764
+PROOF site card-final=["","","السيرفر رد بصفحة مش ملف، فمفيش حاجة اتحفظت. جرّب جودة تانية."]
+PROOF download ui=closed
+PROOF series search=https://myseed.sbs/find/?word=%D9%85%D8%B3%D9%84%D8%B3%D9%84&type=series episodes=20
+PROOF series page=https://myseed.sbs/%d9%85%d8%b3%d9%84%d8%b3%d9%84-the-five-star-weekend-s1-eps8/ mark=1 title=مسلسل The Five Star Weekend الموسم الاول الحلقة 8 الثامنة والاخيرة مترجمة
+PROOF frame series-page path=D:\a\_temp\runs-52614975757\run-7\frame-series-page.png bytes=437532
+PROOF series episode where=الحلقة 8 · التحميل المباشر qualities=[{"q":"تحميل 720p","size":"403.79 MB · 4 سيرفرات"},{"q":"تحميل 480p","size":"216.82 MB · 4 سيرفرات"}]
+PROOF frame series-panel path=D:\a\_temp\runs-52614975757\run-7\frame-series-panel.png bytes=382845
+PROOF series back=back
+PROOF series list count=8 rows=["الحلقة 1","الحلقة 2","الحلقة 3","الحلقة 4","الحلقة 5","الحلقة 6","الحلقة 7","الحلقة 8"]
+PROOF frame series-list path=D:\a\_temp\runs-52614975757\run-7\frame-series-list.png bytes=328615
+PROOF series pick=picked الحلقة 1
+PROOF series picked where=الحلقة 1 · التحميل المباشر qualities=[{"q":"تحميل 720p","size":"476.15 MB · 4 سيرفرات"},{"q":"تحميل 480p","size":"257.73 MB · 4 سيرفرات"}]
+PROOF frame series-picked path=D:\a\_temp\runs-52614975757\run-7\frame-series-picked.png bytes=382639
+PROOF series press=pressed تحميل 480p
+PROOF series card-after-press=["","اللينك اتسلم للمتصفح. التحميل في مدير التنزيلات."] tab=https://myseed.sbs/%d9%85%d8%b3%d9%84%d8%b3%d9%84-the-five-star-weekend-s1-eps8/ rows=2 picked-rows=2 expected-tab=https://myseed.sbs/%d9%85%d8%b3%d9%84%d8%b3%d9%84-the-five-star-weekend-s1-eps8/
+PROOF series kept card=yes tab=yes rows=yes
+PROOF series page-kept=yes
+PROOF series tabs before=2 after=2 restored-after=0s
+PROOF series resolved host=cdnfdcp2505.myseed.cfd name=[myseed].The.Five.Star.Weekend.S01E01.480p (3).mp4
+PROOF series download file=[myseed].The.Five.Star.Weekend.S01E01.480p (3).mp4 state=in_progress bytes=30834688 total=270252655 url=https://cdnfdcp2505.myseed.cfd/d/cqquuantfsrnuwfuyj6jzzx4vv2bxotz7r3lvga6cfjkdthaslykcwxb2gjnp5o7wvodonlt/[myseed].The.Five.Star.Weekend.S01E01.480p.mp4
+PROOF frame series-download path=D:\a\_temp\runs-52614975757\run-7\frame-series-download.png bytes=377333
+PROOF series second-press=pressed تحميل 720p
+PROOF series two-at-once first=[myseed].The.Five.Star.Weekend.S01E01.480p (3).mp4 second=[myseed].The.Five.Star.Weekend.S01E01.720p.mp4
+PROOF frame series-two path=D:\a\_temp\runs-52614975757\run-7\frame-series-two.png bytes=372093
+PROOF series ui=closed
+PROOF series after-tab-closed first state=in_progress/155189248b/ before=30834688 grew=yes
+PROOF series after-tab-closed second state=in_progress/34078720b/ before=876544 grew=yes
+PROOF series error=Exception calling "GetResult" with "0" argument(s): "The server returned status code '500' when status code '101' was expected."
+PROOF result domain=yes mark=yes qualities=yes resolved=yes download=yes kept-after-close=no
+PROOF result series mark=yes episode-qualities=yes episode-list=yes picked=yes download=yes kept-after-close=yes two-at-once=no card=no page-kept=no tabs-restored=yes
+PROOF: FAIL - see the lines above for which fact did not hold
