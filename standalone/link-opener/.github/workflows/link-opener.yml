@@ -62,13 +62,27 @@ jobs:
           $repeat = 1
           if ($env:REPEAT) { $repeat = [int]$env:REPEAT }
           Write-Host "site proof runs: $repeat"
-          Write-Host "proof files cleared: $((Get-ChildItem proof -Filter '*.txt' -ErrorAction SilentlyContinue).Count) left"
-          if ($repeat -gt 1) {
-            Write-Host "running the site proof $repeat times"
-            pwsh -NoProfile -ExecutionPolicy Bypass -File verify-repeat.ps1 -Zip $zip -OutDir proof -Repeat $repeat
+          # Whatever happens in here, the reason is left in a file this run wrote: the job log is not readable from
+          # outside the repository, and a step that dies without a word is a cause nobody can act on.
+          try {
+            if ($repeat -gt 1) {
+              Write-Host "running the site proof $repeat times"
+              pwsh -NoProfile -ExecutionPolicy Bypass -File verify-repeat.ps1 -Zip $zip -OutDir proof -Repeat $repeat
+              if ($LASTEXITCODE -ne 0) { Write-Host "campaign exit=$LASTEXITCODE" }
+            }
+            else {
+              pwsh -NoProfile -ExecutionPolicy Bypass -File verify-site.ps1 -Zip $zip -OutDir proof
+              if ($LASTEXITCODE -ne 0) { Write-Host "single run exit=$LASTEXITCODE" }
+            }
           }
-          else {
-            pwsh -NoProfile -ExecutionPolicy Bypass -File verify-site.ps1 -Zip $zip -OutDir proof
+          catch {
+            $why = ($_ | Out-String)
+            Write-Host $why
+            Set-Content -Path proof/repeat.txt -Encoding utf8 -Value @(
+              ("# site step failed before or during the proof, run " + $env:GITHUB_RUN_ID),
+              $why
+            )
+            throw
           }
 
       - name: Put the proof on this run's summary
