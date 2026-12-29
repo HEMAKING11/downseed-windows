@@ -388,7 +388,7 @@ try {
 
         # Two at once: the second quality pressed while the first is still arriving. A person does this inside his
         # first minute, and the second press must not cancel, rename or swallow the first download.
-        $pressB = Invoke-CdpEval $sws "(() => { const rows = [...document.querySelectorAll('.ds-row:not(.ds-ep-row)')]; if (rows.length -lt 2) return 'fewer-than-two'; const b = rows[0].querySelector('.ds-go'); if (!b) return 'no-button'; b.click(); return 'pressed ' + ((rows[0].querySelector('.ds-q b') || {}).textContent || ''); })()"
+        $pressB = Invoke-CdpEval $sws "(() => { const rows = [...document.querySelectorAll('.ds-row:not(.ds-ep-row)')]; if (rows.length < 2) return 'fewer-than-two'; const b = rows[0].querySelector('.ds-go'); if (!b) return 'no-button'; b.click(); return 'pressed ' + ((rows[0].querySelector('.ds-q b') || {}).textContent || ''); })()"
         Say "PROOF series second-press=$pressB"
         $sdB = $null
         for ($i = 0; $i -lt 60; $i++) {
