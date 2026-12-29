@@ -82,6 +82,11 @@ if (Test-Path $lastDir) {
     Get-ChildItem -Path $lastDir -Filter 'frame-*.png' -ErrorAction SilentlyContinue | ForEach-Object {
         Copy-Item -Path $_.FullName -Destination (Join-Path $OutDir $_.Name) -Force
     }
+    # The pages the panel did not mount on travel with the proof: they are the only record of that failure, and the
+    # plain request cannot fetch them.
+    Get-ChildItem -Path $OutDir -Filter 'no-panel-*.txt' -ErrorAction SilentlyContinue | ForEach-Object {
+        Say ("kept capture {0} ({1} bytes)" -f $_.Name, $_.Length)
+    }
     Say ("frames kept from run {0}" -f $Repeat)
 }
 
