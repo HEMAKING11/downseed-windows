@@ -92,6 +92,20 @@ function Get-Targets() {
     foreach ($t in @($r)) { $t }
 }
 
+# The tab count coming back is not instant: the hand-off opens a tab that is never brought to the front, lets the
+# browser start the download, and closes it the moment the download exists. How long that takes depends on the site's
+# servers, so the count is waited for instead of read once - a tab that is still open after the wait is a tab left
+# behind, and the seconds it took are printed so the wait itself can be judged rather than trusted.
+function Wait-Tabs([int]$Expected, [int]$Seconds) {
+    $started = Get-Date
+    for ($k = 0; $k -le $Seconds; $k++) {
+        $now = @(Get-Targets | Where-Object { $_.type -eq 'page' }).Count
+        if ($now -eq $Expected) { return @{ count = $now; seconds = [math]::Round(((Get-Date) - $started).TotalSeconds, 1) } }
+        Start-Sleep -Seconds 1
+    }
+    return @{ count = @(Get-Targets | Where-Object { $_.type -eq 'page' }).Count; seconds = $Seconds }
+}
+
 function Save-Page([string]$ws, [string]$label) {
     try {
         $shot = Invoke-Cdp $ws 'Page.captureScreenshot' @{ format = 'png' }
@@ -264,8 +278,9 @@ try {
         if ($filmCardOk -and $filmTabOk -and $filmRowsOk) { $script:filmPageOk = $true }
         Say ("PROOF site page-kept={0}" -f $(if ($filmPageOk) { 'yes' } else { 'no' }))
         # No tab may be left behind: ten presses in an evening must not leave ten blank tabs.
-        $tabsAfter = @(Get-Targets | Where-Object { $_.type -eq 'page' }).Count
-        Say "PROOF site tabs before=$tabsBefore after=$tabsAfter"
+        $tabWait = Wait-Tabs -Expected $tabsBefore -Seconds 25
+        $tabsAfter = $tabWait.count
+        Say "PROOF site tabs before=$tabsBefore after=$tabsAfter restored-after=$($tabWait.seconds)s"
         if ($tabsAfter -eq $tabsBefore) { $script:filmTabsOk = $true }
         $first = $null
         for ($i = 0; $i -lt 90; $i++) {
@@ -398,8 +413,9 @@ try {
         Say ("PROOF series kept card={0} tab={1} rows={2}" -f $(if ($sCardOk) { 'yes' } else { 'no' }), $(if ($sTabOk) { 'yes' } else { 'no' }), $(if ($sRowsOk) { 'yes' } else { 'no' }))
         if ($sCardOk -and $sTabOk -and $sRowsOk) { $script:seriesPageOk = $true }
         Say ("PROOF series page-kept={0}" -f $(if ($seriesPageOk) { 'yes' } else { 'no' }))
-        $sTabsAfter = @(Get-Targets | Where-Object { $_.type -eq 'page' }).Count
-        Say "PROOF series tabs before=$sTabsBefore after=$sTabsAfter"
+        $sTabWait = Wait-Tabs -Expected $sTabsBefore -Seconds 25
+        $sTabsAfter = $sTabWait.count
+        Say "PROOF series tabs before=$sTabsBefore after=$sTabsAfter restored-after=$($sTabWait.seconds)s"
         if ($sTabsAfter -eq $sTabsBefore) { $script:seriesTabsOk = $true }
         $sd = $null
         for ($i = 0; $i -lt 90; $i++) {
