@@ -335,7 +335,9 @@ try {
         }
         if (-not $first) {
             $st = Invoke-CdpEval $ws "JSON.stringify([...document.querySelectorAll('.ds-state')].map(s => s.textContent))"
-            throw "no download appeared in the browser (panel says: $st)"
+            $lp = ''
+            try { $lp = Invoke-CdpEval $worker.webSocketDebuggerUrl "chrome.storage.local.get('lastProblem').then(v => JSON.stringify(v.lastProblem || null))" } catch { }
+            throw "no download appeared in the browser (panel says: $st) (worker says: $lp)"
         }
         # A download item shows up before the browser knows its name or has pulled any bytes: wait for both, so the
         # proof line names the file that was saved instead of an empty name and zero bytes.
@@ -486,7 +488,9 @@ try {
         }
         if (-not $sd) {
             $st = Invoke-CdpEval $sws "JSON.stringify([...document.querySelectorAll('.ds-state')].map(s => s.textContent))"
-            throw "no series download appeared in the browser (panel says: $st)"
+            $lp = ''
+            try { $lp = Invoke-CdpEval $worker.webSocketDebuggerUrl "chrome.storage.local.get('lastProblem').then(v => JSON.stringify(v.lastProblem || null))" } catch { }
+            throw "no series download appeared in the browser (panel says: $st) (worker says: $lp)"
         }
         for ($j = 0; $j -lt 20; $j++) {
             if ($sd.filename -and [long]$sd.bytesReceived -gt 0) { break }
