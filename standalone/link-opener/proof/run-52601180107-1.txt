@@ -1,0 +1,41 @@
+run-id=52601180107 index=1 started=2026-12-29T19:57:25.1180659Z secs=27.3 exit=1 verdict=FAIL zip=downseed-link-opener-2.1.0.zip
+# Downseed Link Opener - on the site's own pages
+run 2026-12-29 19:57:25 on runnervm8z2it
+
+PROOF zip name=downseed-link-opener-2.1.0.zip bytes=45471 sha256=addaea7a5c8ffac6543bfc0a56ef873d931062cc452a9475779bd2dad59bcbde entries=15
+PROOF app installed=no processes=0
+PROOF browser=C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe pid=10064 downloads=D:\a\_temp\link-opener-site-dl-55cc2553b39547659816267b3260e122
+PROOF worker url=chrome-extension://fjhionkpgohjmjkbeoldmcjbkjgnkcnf/background.js name=Downseed Link Opener
+PROOF downloads set=D:\a\_temp\link-opener-site-dl-55cc2553b39547659816267b3260e122 by=browser
+PROOF site domain=https://myseed.sbs/
+PROOF site search=https://myseed.sbs/find/?word=%D9%81%D9%8A%D9%84%D9%85&type=movies cards=24
+PROOF site page=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-night-at-the-museum-2006-%d9%85%d8%aa%d8%b1%d8%ac%d9%85-%d8%a8%d8%a7%d9%84%d8%b9%d8%a7%d9%85%d9%8a%d8%a9-%d8%a7%d9%84%d9%85%d8%b5%d8%b1%d9%8a%d8%a9/ mark=1 cards-tried=1
+PROOF frame site-page path=D:\a\_temp\runs-52601180107\run-1\frame-site-page.png bytes=441322
+PROOF site qualities=[{"q":"تحميل 1080p","size":"4.30 GB · 3 سيرفرات"},{"q":"تحميل 720p","size":"1.49 GB · 3 سيرفرات"},{"q":"تحميل 480p","size":"718.96 MB · 3 سيرفرات"}]
+PROOF frame site-panel path=D:\a\_temp\runs-52601180107\run-1\frame-site-panel.png bytes=394568
+PROOF site press=pressed تحميل 480p
+PROOF site card-after-press=["","","بندوّر على اللينك…"] tab=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-night-at-the-museum-2006-%d9%85%d8%aa%d8%b1%d8%ac%d9%85-%d8%a8%d8%a7%d9%84%d8%b9%d8%a7%d9%85%d9%8a%d8%a9-%d8%a7%d9%84%d9%85%d8%b5%d8%b1%d9%8a%d8%a9/ rows=3
+PROOF site kept card=no tab=yes rows=yes expected-tab=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-night-at-the-museum-2006-%d9%85%d8%aa%d8%b1%d8%ac%d9%85-%d8%a8%d8%a7%d9%84%d8%b9%d8%a7%d9%85%d9%8a%d8%a9-%d8%a7%d9%84%d9%85%d8%b5%d8%b1%d9%8a%d8%a9/
+PROOF site page-kept=no
+PROOF site tabs before=1 after=1 restored-after=0s
+PROOF download error=Conversion from JSON failed with error: Unexpected character encountered while parsing value: e. Path '', line 0, position 0.
+PROOF series search=https://myseed.sbs/find/?word=%D9%85%D8%B3%D9%84%D8%B3%D9%84&type=series episodes=20
+PROOF series page=https://myseed.sbs/%d9%85%d8%b3%d9%84%d8%b3%d9%84-the-five-star-weekend-s1-eps2/ mark=1 title=مسلسل The Five Star Weekend الموسم الاول الحلقة 2 الثانية مترجمة
+PROOF frame series-page path=D:\a\_temp\runs-52601180107\run-1\frame-series-page.png bytes=440652
+PROOF series episode where=الحلقة 2 · التحميل المباشر qualities=[{"q":"تحميل 720p","size":"352.15 MB · 4 سيرفرات"},{"q":"تحميل 480p","size":"188.44 MB · 4 سيرفرات"}]
+PROOF frame series-panel path=D:\a\_temp\runs-52601180107\run-1\frame-series-panel.png bytes=385504
+PROOF series back=back
+PROOF series list count=2 rows=["الحلقة 1","الحلقة 2"]
+PROOF frame series-list path=D:\a\_temp\runs-52601180107\run-1\frame-series-list.png bytes=372241
+PROOF series pick=picked الحلقة 1
+PROOF series picked where=الحلقة 1 · التحميل المباشر qualities=[{"q":"تحميل 720p","size":"476.15 MB · 4 سيرفرات"},{"q":"تحميل 480p","size":"257.73 MB · 4 سيرفرات"}]
+PROOF frame series-picked path=D:\a\_temp\runs-52601180107\run-1\frame-series-picked.png bytes=385306
+PROOF series press=pressed تحميل 480p
+PROOF series card-after-press=["","اللينك اتسلم للمتصفح. التحميل في مدير التنزيلات."] tab=https://myseed.sbs/%d9%85%d8%b3%d9%84%d8%b3%d9%84-the-five-star-weekend-s1-eps2/ rows=2 picked-rows=2 expected-tab=https://myseed.sbs/%d9%85%d8%b3%d9%84%d8%b3%d9%84-the-five-star-weekend-s1-eps2/
+PROOF series kept card=yes tab=yes rows=yes
+PROOF series page-kept=yes
+PROOF series tabs before=2 after=2 restored-after=0s
+PROOF series error=Conversion from JSON failed with error: Unexpected character encountered while parsing value: e. Path '', line 0, position 0.
+PROOF result domain=yes mark=yes qualities=yes resolved=no download=no kept-after-close=no
+PROOF result series mark=yes episode-qualities=yes episode-list=yes picked=yes download=no kept-after-close=no two-at-once=no card=no page-kept=no tabs-restored=yes
+PROOF: FAIL - see the lines above for which fact did not hold
