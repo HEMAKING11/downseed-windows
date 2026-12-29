@@ -146,3 +146,9 @@ notice at startup; that is expected for any unpacked extension.
 branch, so a campaign that dies before it writes anything would otherwise leave the previous run's table looking like
 this run's result. The stamp makes a leftover table visible as one: a table without the run id of the run being read is
 not evidence about that run.
+
+## The campaign says where it stopped
+
+The site step writes `proof/repeat-start.txt` before the ten-run campaign and `proof/repeat-exit.txt` after it. A
+campaign that dies between those two files died inside the proof, and one that dies before both never started - which
+is the difference between a product failure and a harness one, and the reason both files exist.
