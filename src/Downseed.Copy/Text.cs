@@ -802,7 +802,7 @@ public sealed partial class Text
         "reason.save_path_blocked" => "تعذّرت الكتابة في {folder}. اختر مجلدًا آخر.",
         "reason.name_no_room" => "اسم الملف طويل على هذا المجلد.",
         "reason.no_space" => "لا مساحة في {folder}. أفرغ بعض المساحة.",
-        "reason.commit_failed" => "توقفنا: نزل الملف لكن تعذّر حفظه في مكانه؛ التحميل محفوظ",
+        "reason.commit_failed" => "توقفنا: نزل الملف لكن تعذّر حفظه في مكانه؛ التحميل محفوظ.",
         "reason.flush_failed" => "تعذّر التأكد أن الملف النهائي كُتب على القرص في {folder}؛ التحميل محفوظ",
         "reason.save_slow" => "يحفظ على القرص.",
         "reason.bad_file_stuck" => "توقفنا: هناك ملف بطول خطأ في {folder} وتعذّر حذفه.",
@@ -812,7 +812,9 @@ public sealed partial class Text
         "reason.site_silent" => "الموقع لم يرد. يحاول مرة أخرى {countdown}.",
         "reason.moved" => "انتقلت الصفحة إلى عنوان آخر. حاول من صفحة المسلسل.",
         "reason.not_found" => "هذه الصفحة غير موجودة على الموقع. تأكد من الرابط.",
-        "reason.changed" => "تغيّرت الصفحة وتعذّرت قراءتها. حاول مرة أخرى؛ وإن استمر فحدّث التطبيق.",
+        // Main, 2026-12-29: the old line ended «وإن استمر فحدّث التطبيق», which does not parse - it reads like a
+        // sentence that lost a word. His words replace the whole line.
+        "reason.changed" => "الصفحة اتغيرت ومقدرناش نقراها. جرّب تاني.",
         "reason.listing" => "هذا الرابط وصل إلى قائمة عناوين. افتح الفيلم الذي تريده وانسخ رابطه.",
         "reason.host_asked_wait" => "الموقع يطلب انتظار {wait}. حاول مرة أخرى بعد ذلك.",
         "reason.host_asked_long" => "الموقع يطلب انتظار {wait}. افتحه في المتصفح أو حاول بعد قليل.",
