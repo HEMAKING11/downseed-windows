@@ -495,7 +495,7 @@
           } else if (/^status:/.test(code)) {
             setState(state, "السيرفر رفض الطلب. جرّب تاني بعد شوية.");
           } else if (/^download$|^handoff$/.test(code)) {
-            setState(state, "المتصفح مش عارف يبدأ التحميل. جرّب تاني.");
+            setState(state, "التحميل مبدأش خالص. جرّب تاني.");
           } else {
             setState(state, "مش عارفين نجيب اللينك من الصفحة. افتح صفحة التحميل وجرّب من هناك.");
           }

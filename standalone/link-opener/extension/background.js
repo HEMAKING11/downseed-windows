@@ -313,8 +313,28 @@ async function run(id) {
       setTimeout(() => dropRule(ruleId), 30000);
       const decided = await Promise.race([
         verdict,
-        new Promise((resolve) => setTimeout(() => resolve({ ok: true, id: dlId }), 12000)),
+        new Promise((resolve) => setTimeout(() => resolve({ late: true }), 12000)),
       ]);
+      if (decided && decided.late) {
+        // The clock is not a verdict, and it used to be one: at twelve seconds this answered «delivered» whatever the
+        // browser actually had, which is how a page with zero bytes got a receipt. What the browser has is the
+        // verdict, so the browser is asked instead, and nothing is claimed that it cannot show.
+        let seen = null;
+        try { const got = await chrome.downloads.search({ id: dlId }); seen = got && got[0]; } catch { seen = null; }
+        const lateName = (seen && seen.filename) || "";
+        const lateBytes = Number((seen && seen.bytesReceived) || 0);
+        if (/\.html?$/i.test(lateName)) {
+          chrome.downloads.cancel(dlId).catch(() => {});
+          chrome.downloads.erase({ id: dlId }).catch(() => {});
+          finish(id, "refused", "السيرفر رد بصفحة مش ملف، فمفيش حاجة اتحفظت", "page", 0, "late saved-name=" + lateName);
+          return { ok: false, why: "page" };
+        }
+        if (!lateName || lateBytes <= 0) {
+          finish(id, "failed", "التحميل مبدأش خالص. جرّب تاني.", "download", 0, "late name=" + (lateName || "none") + " bytes=" + lateBytes);
+          return { ok: false, why: "download" };
+        }
+        return { ok: true, id: dlId };
+      }
       return decided;
     } catch (err) {
       finish(id, "failed", "مش عارفين نبدأ التحميل في المتصفح", "download", 0, "downloads.download: " + (err && err.message ? err.message : String(err)));
@@ -455,7 +475,7 @@ chrome.downloads.onCreated.addListener(async (item) => {
   // A download the browser opened and the server never fed: no name, or a name and no bytes. Nothing was saved, so
   // nothing is claimed; the card says the download did not start and he can press again.
   if (!itemName || itemBytes <= 0) {
-    finish(id, "failed", "the browser opened a download that produced nothing", "download", 0,
+    finish(id, "failed", "التحميل مبدأش خالص. جرّب تاني.", "download", 0,
       "name=" + (itemName || "none") + " bytes=" + itemBytes);
     const said = verdicts.get(id);
     verdicts.delete(id);
