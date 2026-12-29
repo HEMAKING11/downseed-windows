@@ -22,6 +22,12 @@ internal static class Motion
     public static readonly TimeSpan Press = TimeSpan.FromMilliseconds(90);
     public static readonly TimeSpan Hover = TimeSpan.FromMilliseconds(120);
     public static readonly TimeSpan Reveal = TimeSpan.FromMilliseconds(150);
+    /// <summary>
+    /// Direction A's change of light: the page's own tint when the poster behind it changes (its document, §4b). 168 is
+    /// the document's number, and it sits between Reveal and Surface because a colour arriving under the content is
+    /// neither a hover nor a surface appearing.
+    /// </summary>
+    public static readonly TimeSpan Tint = TimeSpan.FromMilliseconds(168);
     public static readonly TimeSpan Surface = TimeSpan.FromMilliseconds(200);
     public static readonly TimeSpan Exit = TimeSpan.FromMilliseconds(150);
     public static readonly TimeSpan RowEnter = TimeSpan.FromMilliseconds(250);

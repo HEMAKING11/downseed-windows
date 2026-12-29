@@ -9185,10 +9185,15 @@ public sealed partial class ShellView : UserControl
 
         var stop = brush.GradientStops[0];
         if (stop.Color == top) return;
+        if (!Motion.Enabled)
+        {
+            stop.Color = top;
+            return;
+        }
         var fade = new Microsoft.UI.Xaml.Media.Animation.ColorAnimation
         {
             To = top,
-            Duration = new Duration(TimeSpan.FromMilliseconds(168)),
+            Duration = new Duration(Motion.Tint),
             EnableDependentAnimation = true,
         };
         Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTarget(fade, stop);
