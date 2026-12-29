@@ -1,47 +1,48 @@
 # Downseed Link Opener - the site proof, repeated
-started 2026-12-29 08:16:20 on runnervm8z2it
+started 2026-12-29 08:57:28 on runnervm8z2it
 runs=10
 
 run 1 starting delay=0s downloads=two profile=cold
-run 1 result=pass exit=0 delay=0s downloads=two profile=cold
-run 1 facts PROOF result domain=yes mark=yes qualities=yes resolved=yes download=yes kept-after-close=yes | PROOF result series mark=yes episode-qualities=yes episode-list=yes picked=yes download=yes kept-after-close=yes two-at-once=yes card=yes page-kept=yes tabs-restored=yes
-run 1 cause PROOF series two-at-once first=[myseed].only.murders.in.the.building.s06e01.480p.web.mp4 second=[myseed].only.murders.in.the.building.s06e01.720p.web.mp4
+run 1 result=fail exit=1 delay=0s downloads=two profile=cold
+run 1 facts PROOF result domain=yes mark=yes qualities=yes resolved=yes download=yes kept-after-close=yes | PROOF result series mark=yes episode-qualities=yes episode-list=no picked=yes download=no kept-after-close=no two-at-once=no card=yes page-kept=yes tabs-restored=yes
+run 1 cause PROOF series error=no series download appeared in the browser (panel says: ["","","اللينك اتسلم للمتصفح. التحميل في مدير التنزيلات."])
 run 2 starting delay=4s downloads=one profile=cold
-run 2 result=pass exit=0 delay=4s downloads=one profile=cold
-run 2 facts PROOF result domain=yes mark=yes qualities=yes resolved=yes download=yes kept-after-close=yes | PROOF result series mark=yes episode-qualities=yes episode-list=yes picked=yes download=yes kept-after-close=yes two-at-once=yes card=yes page-kept=yes tabs-restored=yes
+run 2 result=fail exit=1 delay=4s downloads=one profile=cold
+run 2 facts PROOF result domain=yes mark=yes qualities=yes resolved=yes download=yes kept-after-close=yes | PROOF result series mark=yes episode-qualities=yes episode-list=no picked=yes download=no kept-after-close=no two-at-once=no card=yes page-kept=yes tabs-restored=yes
+run 2 cause PROOF series error=no series download appeared in the browser (panel says: ["","","اللينك اتسلم للمتصفح. التحميل في مدير التنزيلات."])
 run 3 starting delay=0s downloads=two profile=warm
-run 3 result=pass exit=0 delay=0s downloads=two profile=warm
-run 3 facts PROOF result domain=yes mark=yes qualities=yes resolved=yes download=yes kept-after-close=yes | PROOF result series mark=yes episode-qualities=yes episode-list=yes picked=yes download=yes kept-after-close=yes two-at-once=yes card=yes page-kept=yes tabs-restored=yes
-run 3 cause PROOF series two-at-once first=[myseed].only.murders.in.the.building.s06e01.480p.web.mp4 second=[myseed].only.murders.in.the.building.s06e01.720p.web.mp4
+run 3 result=fail exit=1 delay=0s downloads=two profile=warm
+run 3 facts PROOF result domain=yes mark=yes qualities=yes resolved=yes download=yes kept-after-close=yes | PROOF result series mark=yes episode-qualities=yes episode-list=no picked=yes download=no kept-after-close=no two-at-once=no card=yes page-kept=yes tabs-restored=yes
+run 3 cause PROOF series error=no series download appeared in the browser (panel says: ["","","اللينك اتسلم للمتصفح. التحميل في مدير التنزيلات."])
 run 4 starting delay=4s downloads=one profile=cold
 run 4 result=fail exit=1 delay=4s downloads=one profile=cold
-run 4 facts PROOF result domain=yes mark=yes qualities=yes resolved=yes download=yes kept-after-close=yes | PROOF result series mark=yes episode-qualities=yes episode-list=no picked=yes download=no kept-after-close=no two-at-once=no card=yes page-kept=no tabs-restored=yes
-run 4 cause PROOF series kept card=no tab=yes rows=yes
+run 4 facts PROOF result domain=yes mark=yes qualities=yes resolved=yes download=yes kept-after-close=yes | PROOF result series mark=yes episode-qualities=yes episode-list=no picked=yes download=no kept-after-close=no two-at-once=no card=yes page-kept=yes tabs-restored=yes
+run 4 cause PROOF series error=no series download appeared in the browser (panel says: ["","","اللينك اتسلم للمتصفح. التحميل في مدير التنزيلات."])
 run 5 starting delay=0s downloads=two profile=cold
 run 5 result=fail exit=1 delay=0s downloads=two profile=cold
-run 5 facts PROOF result domain=yes mark=yes qualities=yes resolved=yes download=yes kept-after-close=yes | PROOF result series mark=yes episode-qualities=yes episode-list=no picked=yes download=no kept-after-close=no two-at-once=no card=yes page-kept=no tabs-restored=yes
-run 5 cause PROOF series kept card=no tab=yes rows=yes
+run 5 facts PROOF result domain=yes mark=yes qualities=yes resolved=yes download=yes kept-after-close=yes | PROOF result series mark=yes episode-qualities=yes episode-list=no picked=yes download=no kept-after-close=no two-at-once=no card=yes page-kept=yes tabs-restored=yes
+run 5 cause PROOF series error=no series download appeared in the browser (panel says: ["","","اللينك اتسلم للمتصفح. التحميل في مدير التنزيلات."])
 run 6 starting delay=4s downloads=one profile=warm
 run 6 result=fail exit=1 delay=4s downloads=one profile=warm
-run 6 facts PROOF result domain=yes mark=yes qualities=yes resolved=yes download=yes kept-after-close=yes | PROOF result series mark=yes episode-qualities=yes episode-list=no picked=yes download=no kept-after-close=no two-at-once=no card=yes page-kept=no tabs-restored=yes
-run 6 cause PROOF series kept card=no tab=yes rows=yes
+run 6 facts PROOF result domain=yes mark=yes qualities=yes resolved=yes download=yes kept-after-close=yes | PROOF result series mark=yes episode-qualities=yes episode-list=no picked=yes download=no kept-after-close=no two-at-once=no card=yes page-kept=yes tabs-restored=yes
+run 6 cause PROOF series error=no series download appeared in the browser (panel says: ["","","اللينك اتسلم للمتصفح. التحميل في مدير التنزيلات."])
 run 7 starting delay=0s downloads=two profile=cold
 run 7 result=fail exit=1 delay=0s downloads=two profile=cold
-run 7 facts PROOF result domain=yes mark=yes qualities=yes resolved=yes download=yes kept-after-close=yes | PROOF result series mark=yes episode-qualities=yes episode-list=no picked=yes download=no kept-after-close=no two-at-once=no card=yes page-kept=no tabs-restored=yes
-run 7 cause PROOF series kept card=no tab=yes rows=yes
+run 7 facts PROOF result domain=yes mark=yes qualities=yes resolved=yes download=yes kept-after-close=yes | PROOF result series mark=yes episode-qualities=yes episode-list=no picked=yes download=no kept-after-close=no two-at-once=no card=yes page-kept=yes tabs-restored=yes
+run 7 cause PROOF series error=no series download appeared in the browser (panel says: ["","","اللينك اتسلم للمتصفح. التحميل في مدير التنزيلات."])
 run 8 starting delay=4s downloads=one profile=cold
 run 8 result=fail exit=1 delay=4s downloads=one profile=cold
-run 8 facts PROOF result domain=yes mark=yes qualities=yes resolved=yes download=yes kept-after-close=yes | PROOF result series mark=yes episode-qualities=yes episode-list=no picked=yes download=no kept-after-close=no two-at-once=no card=yes page-kept=no tabs-restored=yes
-run 8 cause PROOF series kept card=no tab=yes rows=yes
+run 8 facts PROOF result domain=yes mark=yes qualities=yes resolved=yes download=yes kept-after-close=yes | PROOF result series mark=yes episode-qualities=yes episode-list=no picked=yes download=no kept-after-close=no two-at-once=no card=yes page-kept=yes tabs-restored=yes
+run 8 cause PROOF series error=no series download appeared in the browser (panel says: ["","","اللينك اتسلم للمتصفح. التحميل في مدير التنزيلات."])
 run 9 starting delay=0s downloads=two profile=warm
 run 9 result=fail exit=1 delay=0s downloads=two profile=warm
-run 9 facts PROOF result domain=yes mark=yes qualities=yes resolved=yes download=yes kept-after-close=no | PROOF result series mark=no episode-qualities=no episode-list=no picked=no download=no kept-after-close=no two-at-once=no card=no page-kept=no tabs-restored=no
-run 9 cause PROOF site kept card=no tab=yes rows=yes expected-tab=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-focker-in-law-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/
+run 9 facts PROOF result domain=yes mark=yes qualities=yes resolved=yes download=yes kept-after-close=yes | PROOF result series mark=yes episode-qualities=yes episode-list=no picked=yes download=no kept-after-close=no two-at-once=no card=yes page-kept=yes tabs-restored=yes
+run 9 cause PROOF series error=no series download appeared in the browser (panel says: ["","","اللينك اتسلم للمتصفح. التحميل في مدير التنزيلات."])
 run 10 starting delay=4s downloads=one profile=cold
 run 10 result=fail exit=1 delay=4s downloads=one profile=cold
-run 10 facts PROOF result domain=yes mark=yes qualities=yes resolved=yes download=yes kept-after-close=no | PROOF result series mark=no episode-qualities=no episode-list=no picked=no download=no kept-after-close=no two-at-once=no card=no page-kept=no tabs-restored=no
-run 10 cause PROOF site kept card=no tab=yes rows=yes expected-tab=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-focker-in-law-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/
+run 10 facts PROOF result domain=yes mark=yes qualities=yes resolved=yes download=yes kept-after-close=yes | PROOF result series mark=yes episode-qualities=yes episode-list=no picked=yes download=no kept-after-close=no two-at-once=no card=yes page-kept=yes tabs-restored=yes
+run 10 cause PROOF series error=no series download appeared in the browser (panel says: ["","","اللينك اتسلم للمتصفح. التحميل في مدير التنزيلات."])
 frames kept from run 10
 
-PROOF repeat passed=3 failed=7 of 10
+PROOF repeat passed=0 failed=10 of 10
 PROOF: FAIL - see the run lines above for which run failed and why

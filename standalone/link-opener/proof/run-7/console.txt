@@ -1,42 +1,42 @@
-PROOF zip name=downseed-link-opener-2.1.0.zip bytes=44961 sha256=33f7a8d195f76082501ff6c22cf34de86cc37020cffbf65b206cfc1832a12571 entries=15
+PROOF zip name=downseed-link-opener-2.1.0.zip bytes=44961 sha256=7a371cb9db9526464292a93935a100669a5ced35d16f810c0e7430e797708dad entries=15
 PROOF app installed=no processes=0
-PROOF browser=C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe pid=6996 downloads=D:\a\_temp\link-opener-site-dl-ebe995d477ea48c48dbef7128e8a1c26
-PROOF worker url=chrome-extension://ijcngdhlncffhleaamgkampbhdlonckm/background.js name=Downseed Link Opener
-PROOF downloads set=D:\a\_temp\link-opener-site-dl-ebe995d477ea48c48dbef7128e8a1c26 by=browser
+PROOF browser=C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe pid=6752 downloads=D:\a\_temp\link-opener-site-dl-96d3ba7752a8454cb41adb0858ca6a93
+PROOF worker url=chrome-extension://kdllacpghmghhpcfmknneeommncmknmf/background.js name=Downseed Link Opener
+PROOF downloads set=D:\a\_temp\link-opener-site-dl-96d3ba7752a8454cb41adb0858ca6a93 by=browser
 PROOF site domain=https://myseed.sbs/
 PROOF site search=https://myseed.sbs/find/?word=%D9%81%D9%8A%D9%84%D9%85&type=movies cards=24
-PROOF site page=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-dust-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/ mark=1
-PROOF frame site-page path=D:\a\downseed-windows\downseed-windows\standalone\link-opener\proof\run-7\frame-site-page.png bytes=399008
-PROOF site qualities=[{"q":"تحميل 1080p","size":"1.76 GB · 4 سيرفرات"},{"q":"تحميل 720p","size":"593.46 MB · 4 سيرفرات"},{"q":"تحميل 480p","size":"337.27 MB · 4 سيرفرات"}]
-PROOF frame site-panel path=D:\a\downseed-windows\downseed-windows\standalone\link-opener\proof\run-7\frame-site-panel.png bytes=354843
+PROOF site page=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-focker-in-law-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/ mark=1 cards-tried=1
+PROOF frame site-page path=D:\a\downseed-windows\downseed-windows\standalone\link-opener\proof\run-7\frame-site-page.png bytes=410824
+PROOF site qualities=[{"q":"تحميل 1080p","size":"1.66 GB · 3 سيرفرات"},{"q":"تحميل 720p","size":"880.49 MB · 3 سيرفرات"},{"q":"تحميل 480p","size":"490.20 MB · 3 سيرفرات"}]
+PROOF frame site-panel path=D:\a\downseed-windows\downseed-windows\standalone\link-opener\proof\run-7\frame-site-panel.png bytes=340090
 PROOF site press=pressed تحميل 480p
-PROOF site card-after-press=["","","اللينك اتسلم للمتصفح. التحميل في مدير التنزيلات."] tab=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-dust-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/ rows=3
-PROOF site kept card=yes tab=yes rows=yes expected-tab=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-dust-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/
+PROOF site card-after-press=["","","اللينك اتسلم للمتصفح. التحميل في مدير التنزيلات."] tab=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-focker-in-law-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/ rows=3
+PROOF site kept card=yes tab=yes rows=yes expected-tab=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-focker-in-law-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/
 PROOF site page-kept=yes
 PROOF site tabs before=1 after=1 restored-after=0s
-PROOF site resolved host=cdnfdcp2505.myseed.cfd name=[myseed].Dust.2026.480p.WEB-DL (6).mp4
-PROOF download file=[myseed].Dust.2026.480p.WEB-DL (6).mp4 state=in_progress bytes=7168000 total=353652546 url=https://cdnfdcp2505.myseed.cfd/d/cqqtuantfsrnuwfuyj6ib47cvlw34ywycq7u7iczdfno2pkgi7uclhhp6yi3spy64imizet7/[myseed].Dust.2026.480p.WEB-DL.mp4
-PROOF frame site-download path=D:\a\downseed-windows\downseed-windows\standalone\link-opener\proof\run-7\frame-site-download.png bytes=356518
+PROOF site resolved host=cdnfdcp2505.myseed.cfd name=[myseed].Focker.In-Law.2026.480p.WEB-DL (12).mp4
+PROOF download file=[myseed].Focker.In-Law.2026.480p.WEB-DL (12).mp4 state=in_progress bytes=10100736 total=514013292 url=https://cdnfdcp2505.myseed.cfd/d/cqqxwantfsrnuwfuyj6nhzhaxwgd3t3yiqfvaveoacpqnps7rs67w2z7nyyqwcl62ztayt6t/[myseed].Focker.In-Law.2026.480p.WEB-DL.mp4
+PROOF frame site-download path=D:\a\downseed-windows\downseed-windows\standalone\link-opener\proof\run-7\frame-site-download.png bytes=343265
 PROOF download ui=closed
-PROOF download after-tab-closed state=in_progress bytes=250961920 before=7168000 grew=yes
+PROOF download after-tab-closed state=in_progress bytes=250085376 before=10100736 grew=yes
 PROOF series search=https://myseed.sbs/find/?word=%D9%85%D8%B3%D9%84%D8%B3%D9%84&type=series episodes=20
-PROOF series page=https://myseed.sbs/%d8%b9%d8%b1%d8%b6-%d8%a7%d9%84%d8%b1%d9%88-wwe-raw-29-12-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/ mark=1 title=عرض الرو WWE RAW 29.12.2026 مترجم
-PROOF frame series-page path=D:\a\downseed-windows\downseed-windows\standalone\link-opener\proof\run-7\frame-series-page.png bytes=445193
-PROOF series episode where=التحميل المباشر · Downseed qualities=[{"q":"تحميل 720p","size":"3.52 GB · 3 سيرفرات"},{"q":"تحميل 480p","size":"2.00 GB · 3 سيرفرات"},{"q":"تحميل 360p","size":"672.39 MB · 3 سيرفرات"}]
-PROOF frame series-panel path=D:\a\downseed-windows\downseed-windows\standalone\link-opener\proof\run-7\frame-series-panel.png bytes=386398
+PROOF series page=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-focker-in-law-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/ mark=1 title=فيلم Focker In-Law 2026 مترجم
+PROOF frame series-page path=D:\a\downseed-windows\downseed-windows\standalone\link-opener\proof\run-7\frame-series-page.png bytes=410824
+PROOF series episode where=التحميل المباشر · Downseed qualities=[{"q":"تحميل 1080p","size":"1.66 GB · 3 سيرفرات"},{"q":"تحميل 720p","size":"880.49 MB · 3 سيرفرات"},{"q":"تحميل 480p","size":"490.20 MB · 3 سيرفرات"}]
+PROOF frame series-panel path=D:\a\downseed-windows\downseed-windows\standalone\link-opener\proof\run-7\frame-series-panel.png bytes=340090
 PROOF series back=no-back
 PROOF series list count= rows=[]
-PROOF frame series-list path=D:\a\downseed-windows\downseed-windows\standalone\link-opener\proof\run-7\frame-series-list.png bytes=386398
+PROOF frame series-list path=D:\a\downseed-windows\downseed-windows\standalone\link-opener\proof\run-7\frame-series-list.png bytes=340090
 PROOF series pick=no-rows
-PROOF series picked where=التحميل المباشر · Downseed qualities=[{"q":"تحميل 720p","size":"3.52 GB · 3 سيرفرات"},{"q":"تحميل 480p","size":"2.00 GB · 3 سيرفرات"},{"q":"تحميل 360p","size":"672.39 MB · 3 سيرفرات"}]
-PROOF frame series-picked path=D:\a\downseed-windows\downseed-windows\standalone\link-opener\proof\run-7\frame-series-picked.png bytes=386398
-PROOF series press=pressed تحميل 360p
-PROOF series card-after-press=["","","بندوّر على اللينك…"] tab=https://myseed.sbs/%d8%b9%d8%b1%d8%b6-%d8%a7%d9%84%d8%b1%d9%88-wwe-raw-29-12-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/ rows=3 picked-rows=3 expected-tab=https://myseed.sbs/%d8%b9%d8%b1%d8%b6-%d8%a7%d9%84%d8%b1%d9%88-wwe-raw-29-12-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/
-PROOF series kept card=no tab=yes rows=yes
-PROOF series page-kept=no
+PROOF series picked where=التحميل المباشر · Downseed qualities=[{"q":"تحميل 1080p","size":"1.66 GB · 3 سيرفرات"},{"q":"تحميل 720p","size":"880.49 MB · 3 سيرفرات"},{"q":"تحميل 480p","size":"490.20 MB · 3 سيرفرات"}]
+PROOF frame series-picked path=D:\a\downseed-windows\downseed-windows\standalone\link-opener\proof\run-7\frame-series-picked.png bytes=340090
+PROOF series press=pressed تحميل 480p
+PROOF series card-after-press=["","","اللينك اتسلم للمتصفح. التحميل في مدير التنزيلات."] tab=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-focker-in-law-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/ rows=3 picked-rows=3 expected-tab=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-focker-in-law-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/
+PROOF series kept card=yes tab=yes rows=yes
+PROOF series page-kept=yes
 PROOF series tabs before=1 after=1 restored-after=0s
 PROOF series waiting states=["","","اللينك اتسلم للمتصفح. التحميل في مدير التنزيلات."]
 PROOF series error=no series download appeared in the browser (panel says: ["","","اللينك اتسلم للمتصفح. التحميل في مدير التنزيلات."])
 PROOF result domain=yes mark=yes qualities=yes resolved=yes download=yes kept-after-close=yes
-PROOF result series mark=yes episode-qualities=yes episode-list=no picked=yes download=no kept-after-close=no two-at-once=no card=yes page-kept=no tabs-restored=yes
+PROOF result series mark=yes episode-qualities=yes episode-list=no picked=yes download=no kept-after-close=no two-at-once=no card=yes page-kept=yes tabs-restored=yes
 PROOF: FAIL - see the lines above for which fact did not hold
