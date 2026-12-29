@@ -31,6 +31,10 @@ const nextRuleId = (() => {
 const handoffs = new Map(); // id -> state
 const byDownload = new Map(); // downloadId -> state
 const pendingByUrl = new Map(); // address -> handoff, for the download the tab is about to start
+// A press in the panel is answered only once the browser's own download list has the file: an answer before that
+// would be a card claiming a delivery that may still turn out to be a page. One entry per handoff, resolved by
+// chrome.downloads.onCreated.
+const verdicts = new Map();
 
 // The browser tears this worker down when it decides it has been idle, and everything in this map goes with it -
 // which is the normal case for a download that outlives half a minute, not an edge one. Every change is mirrored into
@@ -302,10 +306,16 @@ async function run(id) {
   // dropped once the download exists.
   if (st.ephemeral) {
     try {
+      // The verdict is decided by the download the browser actually created, not by the call that asked for it.
+      const verdict = new Promise((resolve) => verdicts.set(id, resolve));
       const dlId = await chrome.downloads.download({ url: head.url, conflictAction: "uniquify" });
       state(id, { downloadId: dlId, phase: "downloading" });
       setTimeout(() => dropRule(ruleId), 30000);
-      return { ok: true, id: dlId };
+      const decided = await Promise.race([
+        verdict,
+        new Promise((resolve) => setTimeout(() => resolve({ ok: true, id: dlId }), 12000)),
+      ]);
+      return decided;
     } catch (err) {
       finish(id, "failed", "مش عارفين نبدأ التحميل في المتصفح", "download", 0, "downloads.download: " + (err && err.message ? err.message : String(err)));
     }
@@ -421,9 +431,15 @@ chrome.downloads.onCreated.addListener((item) => {
     chrome.downloads.cancel(item.id).catch(() => {});
     chrome.downloads.erase({ id: item.id }).catch(() => {});
     finish(id, "refused", "السيرفر رد بصفحة مش ملف، فمفيش حاجة اتحفظت", "page", 0, "saved-name=" + (item.filename || ""));
+    const said = verdicts.get(id);
+    verdicts.delete(id);
+    if (said) said({ ok: false, why: "page" });
     return;
   }
   state(id, { downloadId: item.id, bytes: item.totalBytes || st.bytes, phase: "downloading" });
+  const told = verdicts.get(id);
+  verdicts.delete(id);
+  if (told) told({ ok: true, id: item.id });
   byDownload.set(item.id, id);
   if (st.ephemeral && st.tabId) {
     chrome.tabs.remove(st.tabId).catch(() => {});
