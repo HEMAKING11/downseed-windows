@@ -51,6 +51,7 @@ jobs:
         env:
           REPEAT: ${{ github.event.inputs.repeat || vars.LINK_OPENER_REPEAT || '1' }}
         run: |
+          "started $(Get-Date -Format o) run=$env:GITHUB_RUN_ID repeat=$env:REPEAT pwd=$PWD" | Out-File -Encoding utf8 proof/repeat-start.txt
           $zip = (Get-ChildItem dist -Filter 'downseed-link-opener-*.zip' | Select-Object -First 1).FullName
           if (-not $zip) { throw 'build.ps1 produced no zip' }
           $repeat = 1
@@ -83,7 +84,7 @@ jobs:
           git config user.name 'link-opener'
           git config user.email 'link-opener@downseed.local'
           # The per-run folders hold every frame of every run - useful on the run, too heavy for the branch.
-          git add "$dir/*.txt" "$dir/*.png"
+          git add -A "$dir"
           if (git diff --cached --quiet) { Write-Host 'proof unchanged'; exit 0 }
           git commit -m 'proof: the standalone zip loaded in a real browser, no app installed'
           $proof = git rev-parse HEAD
