@@ -103,7 +103,12 @@ function Wait-Tabs([int]$Expected, [int]$Seconds) {
         if ($now -eq $Expected) { return @{ count = $now; seconds = [math]::Round(((Get-Date) - $started).TotalSeconds, 1) } }
         Start-Sleep -Seconds 1
     }
-    return @{ count = @(Get-Targets | Where-Object { $_.type -eq 'page' }).Count; seconds = $Seconds }
+    $left = @(Get-Targets | Where-Object { $_.type -eq 'page' })
+    # What is still open, by address: a tab left by the hand-off and a tab the site opened for itself look the same
+    # in a count and nothing alike in this line.
+    $what = ($left | ForEach-Object { $u = [string]$_.url; if ($u.Length -gt 120) { $u = $u.Substring(0, 120) }; $u }) -join ' | '
+    Say ("PROOF tabs still-open={0} urls={1}" -f $left.Count, $what)
+    return @{ count = $left.Count; seconds = $Seconds }
 }
 
 function Save-Page([string]$ws, [string]$label) {
