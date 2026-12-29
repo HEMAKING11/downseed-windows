@@ -128,6 +128,8 @@ $seriesDownloadOk = $false
 $seriesKeptOk = $false
 $twoOk = $false
 $cardOk = $false
+$filmPageOk = $false
+$seriesPageOk = $false
 
 try {
     if (-not (Test-Path $Zip)) { throw "no zip at $Zip" }
@@ -247,8 +249,13 @@ try {
         Start-Sleep -Seconds 3
         $cardAfter = Invoke-CdpEval $ws "JSON.stringify([...document.querySelectorAll('.ds-state')].map(s => s.textContent))"
         $tabAfter = Invoke-CdpEval $ws "location.href"
-        Say "PROOF site card-after-press=$cardAfter tab=$tabAfter"
+        $rowsAfter = Invoke-CdpEval $ws "document.querySelectorAll('.ds-row').length"
+        Say "PROOF site card-after-press=$cardAfter tab=$tabAfter rows=$rowsAfter"
         if ($cardAfter -match 'اتسلم للمتصفح') { $script:cardOk = $true }
+        # The page he was working through has to still be the page he is on, card and all: losing it on every press
+        # would make an episode-by-episode session unusable even when every download succeeds.
+        if ($tabAfter -eq $pageUrl -and [int]$rowsAfter -gt 0) { $script:filmPageOk = $true }
+        Say ("PROOF site page-kept={0}" -f $(if ($filmPageOk) { 'yes' } else { 'no' }))
         $first = $null
         for ($i = 0; $i -lt 90; $i++) {
             Start-Sleep -Milliseconds 1000
@@ -366,6 +373,13 @@ try {
         if ($PressDelay -gt 0) { Start-Sleep -Seconds $PressDelay }
         $press2 = Invoke-CdpEval $sws "(() => { const rows = [...document.querySelectorAll('.ds-row:not(.ds-ep-row)')]; if (!rows.length) return 'no-rows'; const last = rows[rows.length - 1]; const b = last.querySelector('.ds-go'); if (!b) return 'no-button'; b.click(); return 'pressed ' + ((last.querySelector('.ds-q b') || {}).textContent || ''); })()"
         Say "PROOF series press=$press2"
+        Start-Sleep -Seconds 3
+        $sCard = Invoke-CdpEval $sws "JSON.stringify([...document.querySelectorAll('.ds-state')].map(s => s.textContent))"
+        $sTab = Invoke-CdpEval $sws "location.href"
+        $sRows = Invoke-CdpEval $sws "document.querySelectorAll('.ds-row:not(.ds-ep-row)').length"
+        Say "PROOF series card-after-press=$sCard tab=$sTab rows=$sRows"
+        if ($sCard -match 'اتسلم للمتصفح' -and $sTab -eq $epUrl -and [int]$sRows -gt 0) { $script:seriesPageOk = $true }
+        Say ("PROOF series page-kept={0}" -f $(if ($seriesPageOk) { 'yes' } else { 'no' }))
         $sd = $null
         for ($i = 0; $i -lt 90; $i++) {
             Start-Sleep -Milliseconds 1000
@@ -473,7 +487,7 @@ finally {
         $(if ($resolvedOk) { 'yes' } else { 'no' }), `
         $(if ($downloadOk) { 'yes' } else { 'no' }), `
         $(if ($keptOk) { 'yes' } else { 'no' }))
-    Say ("PROOF result series mark={0} episode-qualities={1} episode-list={2} picked={3} download={4} kept-after-close={5} two-at-once={6} card={7}" -f `
+    Say ("PROOF result series mark={0} episode-qualities={1} episode-list={2} picked={3} download={4} kept-after-close={5} two-at-once={6} card={7} page-kept={8}" -f `
         $(if ($seriesMarkOk) { 'yes' } else { 'no' }), `
         $(if ($episodeQualitiesOk) { 'yes' } else { 'no' }), `
         $(if ($episodeListOk) { 'yes' } else { 'no' }), `
@@ -481,12 +495,13 @@ finally {
         $(if ($seriesDownloadOk) { 'yes' } else { 'no' }), `
         $(if ($seriesKeptOk) { 'yes' } else { 'no' }), `
         $(if ($twoOk) { 'yes' } else { 'no' }), `
-        $(if ($cardOk) { 'yes' } else { 'no' }))
+        $(if ($cardOk) { 'yes' } else { 'no' }), `
+        $(if ($filmPageOk -and $seriesPageOk) { 'yes' } else { 'no' }))
     if ($browser -and -not $browser.HasExited) { try { $browser.Kill() } catch { } }
 }
 
 if ($domainOk -and $markOk -and $qualitiesOk -and $downloadOk -and $keptOk -and
-    $seriesMarkOk -and $episodeQualitiesOk -and $episodeListOk -and $episodePickedOk -and $seriesDownloadOk -and $seriesKeptOk -and $twoOk -and $cardOk) {
+    $seriesMarkOk -and $episodeQualitiesOk -and $episodeListOk -and $episodePickedOk -and $seriesDownloadOk -and $seriesKeptOk -and $twoOk -and $cardOk -and $filmPageOk -and $seriesPageOk) {
     Say "PROOF: PASS - on a real film page and on a real series episode, the extension listed every quality with its size, resolved the direct address, and the browser downloaded the file and kept downloading after the tab was closed; the episode's run came from the page itself, one episode out of it did the same, and a second quality pressed while the first was still arriving did not disturb it"
     exit 0
 }
