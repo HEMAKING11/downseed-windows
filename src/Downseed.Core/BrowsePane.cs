@@ -15,8 +15,14 @@ public sealed record BrowseRowView(string Title, string MoreUrl, IReadOnlyList<S
     /// <summary>The choices this row's own header offered, from the page itself. Empty when the row has none.</summary>
     FeedFilterList? Filter = null)
 {
+    /// <summary>
+    /// The name the page gave this row's widget ("movies__widget-2"), carried through from the site's own reading so a
+    /// screen can take a row by what the page calls it rather than by the words in its heading.
+    /// </summary>
+    public string Widget { get; init; } = "";
+
     public static BrowseRowView Of(BrowseRow row, FeedFilterList? filter = null) =>
-        new(row.Title, row.MoreUrl, row.Cards.Select(SearchHitRow.Of).ToList(), filter);
+        new(row.Title, row.MoreUrl, row.Cards.Select(SearchHitRow.Of).ToList(), filter) { Widget = row.Widget };
 
     /// <summary>The chips this row draws: the site's own words, in the site's own order.</summary>
     public IReadOnlyList<FeedFilterItem> Choices => Filter?.Items ?? Array.Empty<FeedFilterItem>();

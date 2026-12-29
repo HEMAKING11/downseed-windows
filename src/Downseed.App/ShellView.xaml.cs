@@ -2875,7 +2875,12 @@ public sealed partial class ShellView : UserControl
     {
         if (_filmView is null) return;
         if (!_browseScreens.TryGetValue("home", out var home) || home.Pane.Rows.Count == 0) return;
-        var first = home.Pane.Rows[0];
+        // The feed's rows are not all the same kind of thing, and a film's page that ends in «احدث الحلقات» is a film's
+        // page with series episodes under it (main, 2026-12-29: "the shelf takes a films row"). The site names its own
+        // rows, so the films row is the one the page calls "movies__widget" - not the one whose heading happens to read
+        // like films. No such row on the page, and the first row stands, as it did before.
+        var first = home.Pane.Rows.FirstOrDefault(r => r.Widget.StartsWith("movies", StringComparison.OrdinalIgnoreCase))
+                    ?? home.Pane.Rows[0];
         var items = first.Rows
             .Where(r => r.Url.Length > 0)
             .Select(r => (r.Title, r.Url, r.Poster))

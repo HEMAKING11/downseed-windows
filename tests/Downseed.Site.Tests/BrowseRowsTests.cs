@@ -403,4 +403,21 @@ public class CardGenreTests
         Assert.Equal(0, card.Year);
         Assert.DoesNotContain("2025", card.Category);
     }
+
+    [Fact]
+    public void Each_row_carries_the_name_the_page_gives_it()
+    {
+        // The feed's rows are not the same kind of thing: it carries an episodes row and a films row, and the page says
+        // which is which in its own markup. A film's page takes its shelf from the films row (main, 2026-12-29), and it
+        // does that by this name rather than by matching words in a heading - «احدث الحلقات» under a film was the frame
+        // that made the rule.
+        var page = BrowseReader.Parse(Fixture("feed-main-2026-12-14.html"), "https://myseed.tv/main/");
+        var widgets = page.Rows.Select(r => r.Widget).ToList();
+        Assert.Contains("movies__widget-2", widgets);
+        Assert.Contains("episodes__widget-2", widgets);
+        var films = page.Rows.First(r => r.Widget.StartsWith("movies", StringComparison.Ordinal));
+        Assert.True(films.Cards.Count > 0);
+        // And the row that carries episodes is not the films row, so a page taking the films row cannot land on it.
+        Assert.DoesNotContain("الحلقات", films.Widget);
+    }
 }

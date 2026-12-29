@@ -39,6 +39,14 @@ public enum PagingKind
 /// cards under it, in the page's own order.</summary>
 public sealed record BrowseRow(string Title, string MoreUrl, IReadOnlyList<SearchHit> Cards)
 {
+    /// <summary>
+    /// The site's own name for the row's widget, when the page states one (<c>data-widget-id</c>). The feed's rows are
+    /// not the same kind of thing - it carries an episodes row and a films row under their own headings - and the page
+    /// names each one: "movies__widget-2", "episodes__widget-2". Read so a screen can take the films row by the site's
+    /// own name instead of by matching words in a heading.
+    /// </summary>
+    public string Widget { get; init; } = "";
+
     public int Count => Cards.Count;
 }
 
@@ -124,6 +132,7 @@ public static class BrowseReader
         var loose = new List<SearchHit>();
         string rowTitle = "";
         string rowMore = "";
+        string rowWidget = "";
         List<SearchHit>? current = null;
         var seenInRow = new HashSet<string>(StringComparer.Ordinal);
 
@@ -140,7 +149,7 @@ public static class BrowseReader
             // A series card states no category of its own; the row it sits in is the answer, and the screen shows one
             // tag per card the same way on every page.
             var filled = cards.Select(c => c.Category.Length == 0 && title.Length > 0 ? c with { Category = title } : c).ToList();
-            rows.Add(new BrowseRow(title, rowMore, filled));
+            rows.Add(new BrowseRow(title, rowMore, filled) { Widget = rowWidget });
         }
 
         // The episodes row's card is the anchor itself (a.episode__item), not a box around one: without it in this
@@ -156,6 +165,9 @@ public static class BrowseReader
                 var moreUrl = more is null ? "" : UrlUtils.Resolve(pageUrl, more.GetAttribute("href") ?? "");
                 rowTitle = Html.Collapse(node.TextContent);
                 rowMore = UrlUtils.IsHttp(moreUrl) ? moreUrl : "";
+                // The heading sits inside the row's own widget section, and that section is where the page states what
+                // the row is. No attribute, no name: a row is never named from its heading's words.
+                rowWidget = node.Closest("[data-widget-id]")?.GetAttribute("data-widget-id") ?? "";
                 seenInRow = new HashSet<string>(StringComparer.Ordinal);
                 current = new List<SearchHit>();
                 continue;
