@@ -95,6 +95,14 @@ public static class PosterLoader
         lock (Tints) return Tints.TryGetValue(url, out var tint) ? tint : null;
     }
 
+    /// <summary>
+    /// Raised the first time a poster's colour is known, with the address it belongs to. A page that wants its own light
+    /// from a picture cannot ask for the colour before the picture has been decoded - the tint is read from the decode -
+    /// so it asks once and hears back. Raised on whatever thread finished the decode; a subscriber that draws must
+    /// marshal.
+    /// </summary>
+    public static event Action<string>? TintReady;
+
     private static void RememberTint(string url, Downseed.Core.PosterTint.Tint tint)
     {
         lock (Tints)
@@ -102,6 +110,7 @@ public static class PosterLoader
             if (Tints.Count >= MaxTints) Tints.Clear();
             Tints[url] = tint;
         }
+        try { TintReady?.Invoke(url); } catch { /* a subscriber's failure is not the loader's */ }
     }
     // Which addresses were asked for. A total that counts repeats cannot say whether the cache works or whether the
     // same card is being built again: one number beside the total answers that, and it was the first question the

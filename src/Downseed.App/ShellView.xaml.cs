@@ -187,6 +187,15 @@ public sealed partial class ShellView : UserControl
         Diag.SweepPrevious();
         InitializeComponent();
 
+        // A page's light comes from a picture that is decoded after the page is built, so the colour arrives later than
+        // the request. The loader says when it knows a poster's colour; if it is the poster this page is drawn from, the
+        // light is set then. The decode runs off the UI thread, so the draw is marshalled back to it.
+        PosterLoader.TintReady += url =>
+        {
+            if (url != _pagePoster) return;
+            DispatcherQueue.TryEnqueue(() => ApplyPageTint(url));
+        };
+
         // Which design direction this window draws (main, 2026-12-28). One build carries all of them, and the flag
         // outranks the saved setting because a capture run photographs five directions without writing five settings
         // files. The plan is read once here and logged with every value it decided, so a frame can be traced to the
@@ -9140,9 +9149,13 @@ public sealed partial class ShellView : UserControl
     /// and the ones with no art keep the flat page, because a colour from nowhere is worse than no colour. The stop
     /// animates over 168ms when the poster changes, so a slide is a change of light rather than a jump of colour.
     /// </summary>
+    /// <summary>The poster whose colour the page's light is currently drawn from, or null when the page has no art.</summary>
+    private string? _pagePoster;
+
     private void ApplyPageTint(string? poster)
     {
         if (_direction.Direction != DesignDirection.A) return;
+        _pagePoster = poster;
         var page = Windows.UI.Color.FromArgb(255, 0x06, 0x0A, 0x12);
         var top = page;
         if (poster is { Length: > 0 } && PosterLoader.TintFor(poster) is { } tint)
