@@ -706,13 +706,13 @@ jobs:
           # a trust the app cannot see is a harness the app cannot reach.
           Import-Certificate -FilePath site-cert.pem -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
           Import-Certificate -FilePath site-cert.pem -CertStoreLocation Cert:\CurrentUser\Root | Out-Null
-          $hosts = Join-Path $env:SystemRoot 'System32\drivers\etc\hosts'
-          Add-Content -Path $hosts -Value "127.0.0.1 myseed.tv`r`n127.0.0.1 m.myseed.tv`r`n127.0.0.1 myseed.sbs"
           # The film page's poster is the site's own art and it is not in this repository: a public repository is no
           # place for a film's artwork. It is fetched here, into the folder the harness serves images from, so a still
           # of the film page shows the film's art rather than a stand-in - and when this machine cannot reach the site
           # the fetch fails, the harness answers with its stand-in, and the still's notes say which one it got. Nothing
-          # in the run depends on this succeeding.
+          # in the run depends on this succeeding. It runs BEFORE the hosts file below: a fetch to a host this script
+          # has already pointed at 127.0.0.1 goes to a server that is not listening yet, which is how the run of
+          # 76272a9 answered "actively refused" and put a stand-in on the frame.
           $art = 'tests/Downseed.Site.Tests/Fixtures/media/uploads/2026/10/bjiS5ipwxb9JFy3XRRN4OAilSeX-scaled-367x550.webp'
           New-Item -ItemType Directory -Force -Path (Split-Path $art) | Out-Null
           try {
@@ -721,6 +721,8 @@ jobs:
           } catch {
             Write-Host ("art: no poster for this run, the harness answers with a stand-in - {0}" -f $_.Exception.Message)
           }
+          $hosts = Join-Path $env:SystemRoot 'System32\drivers\etc\hosts'
+          Add-Content -Path $hosts -Value "127.0.0.1 myseed.tv`r`n127.0.0.1 m.myseed.tv`r`n127.0.0.1 myseed.sbs"
           # -u because a redirected stdout is block-buffered: without it the harness log can end mid-file and a
           # request the app did make would look like one it never made. That mistake cost a whole night's theory.
           $server = Start-Process -FilePath python -PassThru -RedirectStandardOutput site-server.log -RedirectStandardError site-server.err `

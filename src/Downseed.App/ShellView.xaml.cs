@@ -2939,7 +2939,11 @@ public sealed partial class ShellView : UserControl
         Diag.Log("film: opened host=" + SafeHost(url) + " title=\"" + title + "\"");
         try
         {
-            var outcome = await _site.ScanAsync(url, default, _scanProgress);
+            // The page lists what the site offers; it does not resolve a link for every mirror before it can draw. On
+            // the stills run of 76272a9 the page answered with all three qualities and all nine servers and every one of
+            // them read "no gateway", so the page threw the lot away and said it could not read the page - when the page
+            // had been read. Resolving is the press's job, and the engine does it when the press happens.
+            var outcome = await _site.ScanAsync(url, default, _scanProgress, listOnly: true);
             if (!string.Equals(_filmUrl, url, StringComparison.Ordinal)) return;   // another film was pressed while this one read
             Diag.Log("film: scan ok=" + outcome.Ok + " kind=" + outcome.Kind + " links=" + (outcome.Result?.Links.Count ?? 0));
             if (!outcome.Ok || outcome.Result is null)
@@ -11170,7 +11174,7 @@ public sealed partial class ShellView : UserControl
         // poster from the page's own markup. The caption says which page the frame is.
         try
         {
-            const string savedFilmUrl = "https://m.myseed.tv/%d9%81%d9%8a%d9%84%d9%85-spider-man-brand-new-day-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/";
+            const string savedFilmUrl = "https://myseed.tv/%d9%81%d9%8a%d9%84%d9%85-spider-man-brand-new-day-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/";
             ShowPage("browse");
             // No name and no poster are handed in, on purpose: this page was not arrived at from a card, and the frame
             // is then the proof that a page nobody came to from a card still names itself and shows its own art.
