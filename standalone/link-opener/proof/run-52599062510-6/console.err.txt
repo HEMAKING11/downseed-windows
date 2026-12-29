@@ -1,0 +1,5 @@
+[31;1mParserError: [0mD:\a\downseed-windows\downseed-windows\standalone\link-opener\verify-site.ps1:130[0m
+[31;1m[0m[36;1mLine |[0m
+[31;1m[0m[36;1m[36;1m 130 | [0m         $w = Get-Worker([36;1m)[0m
+[31;1m[0m[36;1m[36;1m[0m[36;1m[0m[36;1m     | [31;1m                         ~[0m
+[31;1m[0m[36;1m[36;1m[0m[36;1m[0m[36;1m[31;1m[31;1m[36;1m     | [31;1mAn expression was expected after '('.[0m
