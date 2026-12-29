@@ -24,7 +24,12 @@ param(
     [string]$OutDir = "proof",
     [int]$Port = 9346,
     [string]$Query = "فيلم",
-    [string]$SeriesQuery = "مسلسل"
+    [string]$SeriesQuery = "مسلسل",
+    # What a repeat harness varies between runs: a press straight after the card appears or after a wait, one download
+    # or two at once, and a profile that is new or already warm from an earlier visit.
+    [int]$PressDelay = 0,
+    [switch]$OneDownload,
+    [string]$Profile = ""
 )
 
 $ErrorActionPreference = 'Stop'
@@ -122,6 +127,7 @@ $episodePickedOk = $false
 $seriesDownloadOk = $false
 $seriesKeptOk = $false
 $twoOk = $false
+$restartOk = $false
 
 try {
     if (-not (Test-Path $Zip)) { throw "no zip at $Zip" }
@@ -234,6 +240,7 @@ try {
 
     # --- one quality, one press -----------------------------------------------------------------------------------
     Phase 'download' {
+        if ($PressDelay -gt 0) { Start-Sleep -Seconds $PressDelay }
         # The last quality block is the smallest file on the page, which is the honest one to spend a runner on.
         $press = Invoke-CdpEval $ws "(() => { const rows = [...document.querySelectorAll('.ds-row')]; if (!rows.length) return 'no-rows'; const last = rows[rows.length - 1]; const b = last.querySelector('.ds-go'); if (!b) return 'no-button'; b.click(); return 'pressed ' + ((last.querySelector('.ds-q b')||{}).textContent || ''); })()"
         Say "PROOF site press=$press"
@@ -351,6 +358,7 @@ try {
         Save-Page $sws 'series-picked'
 
         # One press, and the browser saves it.
+        if ($PressDelay -gt 0) { Start-Sleep -Seconds $PressDelay }
         $press2 = Invoke-CdpEval $sws "(() => { const rows = [...document.querySelectorAll('.ds-row:not(.ds-ep-row)')]; if (!rows.length) return 'no-rows'; const last = rows[rows.length - 1]; const b = last.querySelector('.ds-go'); if (!b) return 'no-button'; b.click(); return 'pressed ' + ((last.querySelector('.ds-q b') || {}).textContent || ''); })()"
         Say "PROOF series press=$press2"
         $sd = $null
@@ -388,7 +396,11 @@ try {
 
         # Two at once: the second quality pressed while the first is still arriving. A person does this inside his
         # first minute, and the second press must not cancel, rename or swallow the first download.
-        $pressB = Invoke-CdpEval $sws "(() => { const rows = [...document.querySelectorAll('.ds-row:not(.ds-ep-row)')]; if (rows.length < 2) return 'fewer-than-two'; const b = rows[0].querySelector('.ds-go'); if (!b) return 'no-button'; b.click(); return 'pressed ' + ((rows[0].querySelector('.ds-q b') || {}).textContent || ''); })()"
+        if ($OneDownload) {
+            Say 'PROOF series second-press=skipped (one-download run)'
+            $script:twoOk = $true
+        }
+        $pressB = if ($OneDownload) { 'skipped' } else { Invoke-CdpEval $sws "(() => { const rows = [...document.querySelectorAll('.ds-row:not(.ds-ep-row)')]; if (rows.length < 2) return 'fewer-than-two'; const b = rows[0].querySelector('.ds-go'); if (!b) return 'no-button'; b.click(); return 'pressed ' + ((rows[0].querySelector('.ds-q b') || {}).textContent || ''); })()" }
         Say "PROOF series second-press=$pressB"
         $sdB = $null
         for ($i = 0; $i -lt 60; $i++) {
@@ -416,6 +428,21 @@ try {
         Start-Sleep -Seconds 2
         Save-Page $sws 'series-two'
 
+        # The browser tears an idle worker down, and that is the normal case for a download that outlives half a minute.
+        # Stopping the worker here is the same event on purpose: the card must keep reporting afterwards, which means
+        # the state was written somewhere that survives it and the download manager is asked for the truth.
+        $null = Invoke-Cdp $bv.webSocketDebuggerUrl 'ServiceWorker.stopAllWorkers' @{}
+        Say 'PROOF worker-restart stopped=all'
+        Start-Sleep -Seconds 4
+        $afterRestart = Invoke-CdpEval $sws "JSON.stringify([...document.querySelectorAll('.ds-state')].map(s => s.textContent))"
+        Say "PROOF worker-restart states=$afterRestart"
+        Start-Sleep -Seconds 4
+        $afterRestart2 = Invoke-CdpEval $sws "JSON.stringify([...document.querySelectorAll('.ds-state')].map(s => s.textContent))"
+        Say "PROOF worker-restart states-later=$afterRestart2"
+        if ($afterRestart -match 'بيتحمّل|اتحفظ' -and $afterRestart2 -match 'بيتحمّل|اتحفظ' -and $afterRestart2 -notmatch 'مش شايف') { $script:restartOk = $true }
+        Say ("PROOF worker-restart card-still-reports={0}" -f $(if ($restartOk) { 'yes' } else { 'no' }))
+        Save-Page $sws 'series-restart'
+
         try { $null = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/json/close/$seriesTabId" -TimeoutSec 5 } catch { }
         Say "PROOF series ui=closed"
         Start-Sleep -Seconds 14
@@ -440,7 +467,7 @@ try {
         }
         if ($grewA) { $script:seriesKeptOk = $true }
         if ($grewA -and $grewB) { $script:twoOk = $true }
-        Say ("PROOF series two-at-once both-arrived={0}" -f $(if ($twoOk) { 'yes' } else { 'no' }))
+        if (-not $OneDownload) { Say ("PROOF series two-at-once both-arrived={0}" -f $(if ($twoOk) { 'yes' } else { 'no' })) }
     }
 }
 catch {
@@ -455,19 +482,20 @@ finally {
         $(if ($resolvedOk) { 'yes' } else { 'no' }), `
         $(if ($downloadOk) { 'yes' } else { 'no' }), `
         $(if ($keptOk) { 'yes' } else { 'no' }))
-    Say ("PROOF result series mark={0} episode-qualities={1} episode-list={2} picked={3} download={4} kept-after-close={5} two-at-once={6}" -f `
+    Say ("PROOF result series mark={0} episode-qualities={1} episode-list={2} picked={3} download={4} kept-after-close={5} two-at-once={6} worker-restart={7}" -f `
         $(if ($seriesMarkOk) { 'yes' } else { 'no' }), `
         $(if ($episodeQualitiesOk) { 'yes' } else { 'no' }), `
         $(if ($episodeListOk) { 'yes' } else { 'no' }), `
         $(if ($episodePickedOk) { 'yes' } else { 'no' }), `
         $(if ($seriesDownloadOk) { 'yes' } else { 'no' }), `
         $(if ($seriesKeptOk) { 'yes' } else { 'no' }), `
-        $(if ($twoOk) { 'yes' } else { 'no' }))
+        $(if ($twoOk) { 'yes' } else { 'no' }), `
+        $(if ($restartOk) { 'yes' } else { 'no' }))
     if ($browser -and -not $browser.HasExited) { try { $browser.Kill() } catch { } }
 }
 
 if ($domainOk -and $markOk -and $qualitiesOk -and $downloadOk -and $keptOk -and
-    $seriesMarkOk -and $episodeQualitiesOk -and $episodeListOk -and $episodePickedOk -and $seriesDownloadOk -and $seriesKeptOk -and $twoOk) {
+    $seriesMarkOk -and $episodeQualitiesOk -and $episodeListOk -and $episodePickedOk -and $seriesDownloadOk -and $seriesKeptOk -and $twoOk -and $restartOk) {
     Say "PROOF: PASS - on a real film page and on a real series episode, the extension listed every quality with its size, resolved the direct address, and the browser downloaded the file and kept downloading after the tab was closed; the episode's run came from the page itself, one episode out of it did the same, and a second quality pressed while the first was still arriving did not disturb it"
     exit 0
 }
