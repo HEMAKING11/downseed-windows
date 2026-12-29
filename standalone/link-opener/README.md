@@ -139,3 +139,10 @@ They were written in the app repo and run there on Linux; they are copied here u
 
 The extension is not in a store, and the page says so. Chrome and Edge show their usual "developer mode extensions"
 notice at startup; that is expected for any unpacked extension.
+
+## The proof files say which run wrote them
+
+`proof/repeat.txt` starts with `run-id=<GitHub run id>` and a random nonce. The workflow keeps `proof/*.txt` in the
+branch, so a campaign that dies before it writes anything would otherwise leave the previous run's table looking like
+this run's result. The stamp makes a leftover table visible as one: a table without the run id of the run being read is
+not evidence about that run.
