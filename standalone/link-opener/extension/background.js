@@ -418,22 +418,48 @@ function finish(id, phase, message, reason, status, detail) {
   }
 }
 
-chrome.downloads.onCreated.addListener((item) => {
+chrome.downloads.onCreated.addListener(async (item) => {
   const id = pendingByUrl.get(item.url) || pendingByUrl.get(item.finalUrl || "");
   if (!id) return;
   const st = handoffs.get(id);
   if (!st) return;
   if (st.watch) { clearInterval(st.watch); clearTimeout(st.watch); delete st.watch; }
+  // A download exists before it has a name or a byte. The name is what says a page was handed over as a file, and the
+  // bytes are what say the server is actually sending one. Claiming «delivered» on the bare existence of a download
+  // claimed it about a page with nothing in it - the person was told the browser had his file when the browser had
+  // nothing, which is the one answer that costs him trust in the button. So both are waited for, for as long as a
+  // person would wait, and what cannot be proved is not claimed.
+  let itemName = item.filename || "";
+  let itemBytes = Number(item.bytesReceived || 0);
+  const deadline = Date.now() + 12000;
+  while ((!itemName || itemBytes <= 0) && Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 400));
+    try {
+      const got = await chrome.downloads.search({ id: item.id });
+      const d = got && got[0];
+      if (d) { itemName = d.filename || itemName; itemBytes = Number(d.bytesReceived || 0); }
+    } catch { break; }
+  }
   // A page saved under a film's name is worse than no download: it looks done and plays nothing. The file host
   // names such an answer `.htm`, so a download carrying that name is stopped and removed before he ever opens it, and
   // the card says what happened. Nothing else about a download is ever touched.
-  if (/\.html?$/i.test(item.filename || "")) {
+  if (/\.html?$/i.test(itemName)) {
     chrome.downloads.cancel(item.id).catch(() => {});
     chrome.downloads.erase({ id: item.id }).catch(() => {});
-    finish(id, "refused", "السيرفر رد بصفحة مش ملف، فمفيش حاجة اتحفظت", "page", 0, "saved-name=" + (item.filename || ""));
+    finish(id, "refused", "السيرفر رد بصفحة مش ملف، فمفيش حاجة اتحفظت", "page", 0, "saved-name=" + itemName);
     const said = verdicts.get(id);
     verdicts.delete(id);
     if (said) said({ ok: false, why: "page" });
+    return;
+  }
+  // A download the browser opened and the server never fed: no name, or a name and no bytes. Nothing was saved, so
+  // nothing is claimed; the card says the download did not start and he can press again.
+  if (!itemName || itemBytes <= 0) {
+    finish(id, "failed", "the browser opened a download that produced nothing", "download", 0,
+      "name=" + (itemName || "none") + " bytes=" + itemBytes);
+    const said = verdicts.get(id);
+    verdicts.delete(id);
+    if (said) said({ ok: false, why: "download" });
     return;
   }
   state(id, { downloadId: item.id, bytes: item.totalBytes || st.bytes, phase: "downloading" });
