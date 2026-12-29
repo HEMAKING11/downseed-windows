@@ -11190,7 +11190,7 @@ public sealed partial class ShellView : UserControl
             File.AppendAllText(Path.Combine(dir, "shots-notes.txt"),
                 "film page: page=" + _currentPage + " scan=" + (_filmScan is null ? "none" : "arrived")
                 + " presses=" + string.Join(" | ", names)
-                + " title=\"" + _filmTitle + "\" url=" + savedFilmUrl + Environment.NewLine);
+                + " title=\"" + _filmTitle + "\"" + Environment.NewLine);
         }
         catch (Exception ex)
         {

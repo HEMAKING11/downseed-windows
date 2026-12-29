@@ -112,6 +112,13 @@ class Handler(BaseHTTPRequestHandler):
             path += "/"
         name = table.get(path)
         if name is None:
+            # A request may arrive with its escapes in either case - .NET's Uri canonicalises them to upper case, the
+            # saved page's own canonical writes them in lower - and the saved answers are keyed by what the page said.
+            # Comparing the decoded path is what makes one saved answer answer both, instead of a 404 that reads as the
+            # site not having the page. Measured on the stills run of 7396803: the film page was answered 404 and the
+            # frame said «هذه الصفحة غير موجودة على الموقع» over a page the harness had on disk all along.
+            name = table.get(unquote(path))
+        if name is None:
             self._send(404, b"not in the saved answers", "text/plain; charset=utf-8")
             return
         body = read(name)
