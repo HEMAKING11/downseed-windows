@@ -894,7 +894,7 @@ public sealed partial class ShellView : UserControl
             _recents.Items,
             url => _ = OpenBrowseCardAsync(url),
             () => _ = ClearRecentsAsync(),
-            heroHeight: _direction.Direction == DesignDirection.A ? 280 : HomeHeader.HeroHeight,
+            heroHeight: _direction.HeroHeight,
             heroTitle: _direction.Direction == DesignDirection.A ? Sizes.Display : Sizes.Hero,
             heroTitleLine: _direction.Direction == DesignDirection.A ? 40 : 32,
             heroPress: _direction.Direction == DesignDirection.A ? 36 : 34,
@@ -2273,8 +2273,11 @@ public sealed partial class ShellView : UserControl
     {
         var busy = _rows.Any(r => r.Row.State is DownloadState.Running or DownloadState.Queued
                                      or DownloadState.Retrying or DownloadState.Verifying);
-        Diag.Log("start page: " + (busy ? "downloads" : "home") + " rows=" + _rows.Count);
-        if (busy) ShowPage("downloads");
+        // B's document makes the queue the home screen, so under B the answer is the queue whether or not anything is
+        // running: «اللي بيفتح التطبيق يتفرّج يلاقي نفسه في قايمة تحميلات».
+        var start = _direction.OpensOnQueue ? "downloads" : busy ? "downloads" : "home";
+        Diag.Log("start page: " + start + " rows=" + _rows.Count + " opensOnQueue=" + _direction.OpensOnQueue);
+        if (start == "downloads") ShowPage("downloads");
         else ShowBrowse("home");
     }
 
@@ -2842,7 +2845,7 @@ public sealed partial class ShellView : UserControl
             _recents.Items,
             url => _ = OpenBrowseCardAsync(url),
             () => _ = ClearRecentsAsync(),
-            heroHeight: _direction.Direction == DesignDirection.A ? 280 : HomeHeader.HeroHeight,
+            heroHeight: _direction.HeroHeight,
             heroTitle: _direction.Direction == DesignDirection.A ? Sizes.Display : Sizes.Hero,
             heroTitleLine: _direction.Direction == DesignDirection.A ? 40 : 32,
             heroPress: _direction.Direction == DesignDirection.A ? 36 : 34,
@@ -9306,7 +9309,9 @@ public sealed partial class ShellView : UserControl
         // Direction A proper (its document, §2): seven destinations become three doors, and the rail's geometry is the
         // document's own numbers - 12 from the window's top and side, radius 16, a 220 panel inside a 244 column. The
         // default keeps the values above, which are the ones the frames were taken from.
-        var doors = _direction.Direction == DesignDirection.A;
+        // A and B both draw the rail's three doors and the page frame; B's document says so by the letter, and what
+        // separates them is carried in the plan rather than in this flag.
+        var doors = _direction.Direction is DesignDirection.A or DesignDirection.B;
         NavDoors.Visibility = doors ? Visibility.Visible : Visibility.Collapsed;
         NavItems.Visibility = doors ? Visibility.Collapsed : Visibility.Visible;
         // A's page frame, §3: the page's name at 24, one status line under it, content from 64. The queue page gains a
@@ -11804,7 +11809,7 @@ public sealed partial class ShellView : UserControl
             _recents.Items,
             url => _ = OpenBrowseCardAsync(url),
             () => _ = ClearRecentsAsync(),
-            heroHeight: _direction.Direction == DesignDirection.A ? 280 : HomeHeader.HeroHeight,
+            heroHeight: _direction.HeroHeight,
             heroTitle: _direction.Direction == DesignDirection.A ? Sizes.Display : Sizes.Hero,
             heroTitleLine: _direction.Direction == DesignDirection.A ? 40 : 32,
             heroPress: _direction.Direction == DesignDirection.A ? 36 : 34,

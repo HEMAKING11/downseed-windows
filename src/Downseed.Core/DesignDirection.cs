@@ -35,14 +35,42 @@ public sealed record DirectionPlan(
     bool PosterTint,
     string Label)
 {
+    /// <summary>
+    /// True when the direction opens on the queue whatever the queue is doing. The default, and A, open on the feed
+    /// when nothing is running; B's document makes the queue the home screen - «التطبيق بيفتح على الطابور» - so its
+    /// rule is not the default's rule with a different answer, it is a different rule.
+    /// </summary>
+    public bool OpensOnQueue { get; init; }
+
+    /// <summary>The explore hero's height. The default and A draw 240/280; B draws 180 because explore is a tool there.</summary>
+    public double HeroHeight { get; init; } = 240;
+
+    /// <summary>A queue row's height. The default and A draw 58; B's table draws 64.</summary>
+    public double QueueRowHeight { get; init; } = 58;
+
+    /// <summary>True when the queue draws a column header above its rows (B's table).</summary>
+    public bool QueueHeader { get; init; }
+
+    /// <summary>A film's page width when it is a panel rather than a page. Zero means a page.</summary>
+    public double FilmPanelWidth { get; init; }
     /// <summary>The plan for a direction. Unknown values are the default, never a crash: a typo in a flag is not a reason for a window that will not open.</summary>
     public static DirectionPlan For(DesignDirection direction) => direction switch
     {
         // A's rail is the document's: a 220 panel inside a 244 column, 12 from the window's top and sides. The plan
         // carries it because the frame's log line has to trace to the direction that drew it - it said 236 while the
         // drawing code drew 244, which is the one thing a direction's own line must never do.
-        DesignDirection.A => new(direction, 244, true, true, "a rail=244 radius=16 inset=12"),
-        DesignDirection.B => new(direction, 236, true, true, "b (not written yet: a's values)"),
+        DesignDirection.A => new(direction, 244, true, true, "a rail=244 radius=16 inset=12") { HeroHeight = 280 },
+        // B's document (2026-12-28): the rail, the doors and the page frame are A's by the letter - «الباقي زي A
+        // بالحرف» - and what it changes is where the app opens, how tall the explore hero is, and that the queue is a
+        // table: a 64-high row under a 32-high column header, every row aligned to its own column by the pixel.
+        DesignDirection.B => new(direction, 244, true, true, "b rail=244 opens=queue rows=64 header hero=180 panel=320")
+        {
+            OpensOnQueue = true,
+            HeroHeight = 180,
+            QueueRowHeight = 64,
+            QueueHeader = true,
+            FilmPanelWidth = 320,
+        },
         DesignDirection.C => new(direction, 236, true, true, "c (not written yet: a's values)"),
         DesignDirection.D => new(direction, 236, true, true, "d (not written yet: a's values)"),
         DesignDirection.E => new(direction, 236, true, true, "e (not written yet: a's values)"),

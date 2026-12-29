@@ -63,8 +63,35 @@ public sealed class DesignDirectionTests
     [Fact]
     public void A_direction_that_has_no_document_yet_says_so_in_its_own_label()
     {
-        foreach (var d in new[] { DesignDirection.B, DesignDirection.C, DesignDirection.D, DesignDirection.E })
+        foreach (var d in new[] { DesignDirection.C, DesignDirection.D, DesignDirection.E })
             Assert.Contains("not written yet", DirectionPlan.For(d).Label);
+    }
+
+    [Fact]
+    public void Direction_b_carries_its_documents_decisions()
+    {
+        // B's document, 2026-12-28: the app opens on the queue whatever the queue is doing, the queue is a table with a
+        // 32-high column header and 64-high rows, the explore hero is 180 because explore is a tool there, and a film is
+        // a 320 panel rather than a page. The rail, the doors and the page frame are A's by the letter.
+        var b = DirectionPlan.For(DesignDirection.B);
+        Assert.True(b.OpensOnQueue);
+        Assert.True(b.QueueHeader);
+        Assert.Equal(64, b.QueueRowHeight);
+        Assert.Equal(180, b.HeroHeight);
+        Assert.Equal(320, b.FilmPanelWidth);
+        Assert.Equal(244, b.RailWidth);
+        Assert.DoesNotContain("not written yet", b.Label);
+
+        // And the default still behaves the way every frame before this round was taken: the feed, a 58 row, no header.
+        var current = DirectionPlan.For(DesignDirection.Current);
+        Assert.False(current.OpensOnQueue);
+        Assert.False(current.QueueHeader);
+        Assert.Equal(58, current.QueueRowHeight);
+        Assert.Equal(240, current.HeroHeight);
+        Assert.Equal(0, current.FilmPanelWidth);
+
+        // A keeps its 280 hero through the plan now that the shell reads the plan instead of naming A in the call.
+        Assert.Equal(280, DirectionPlan.For(DesignDirection.A).HeroHeight);
     }
 
     [Fact]
