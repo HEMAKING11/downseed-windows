@@ -6835,7 +6835,11 @@ public sealed partial class ShellView : UserControl
         // still one hover away.
         FolderLineText.Text = LeafOfPath(_settings.Folder);
         ToolTipService.SetToolTip(FolderLine, _settings.Folder);
-        FolderLine.Visibility = _settings.Folder.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        // Direction A's downloads page is a title, one line, the chips and the rows (§5), so the folder line is not drawn
+        // there at all - and it is this paint, not the direction switch, that decides whether it is visible. Run
+        // 52478990915 showed the line still on the page under A's title: the switch hid it and this paint put it back.
+        var shown = _settings.Folder.Length > 0 && _direction.Direction != DesignDirection.A;
+        FolderLine.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
         Diag.Log("folder line: " + FolderLine.Visibility + " " + _settings.Folder);
     }
 
