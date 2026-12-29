@@ -182,8 +182,13 @@
     if (res.status >= 400) return { file: false, why: "status:" + res.status };
     const type = String(res.type || "").toLowerCase();
     const opening = String(res.text || "").replace(/^\s+/, "").slice(0, 300).toLowerCase();
+    // The server's own name for the answer counts too: the file host marks a quality it will not serve as an
+    // attachment called `...1080p.htm`, with a video's address and a video's content type. That name is the only
+    // place the page admits what it is before it is saved under a film's name.
+    const named = String(res.disposition || "");
     const looksPage = /text\/html|application\/(json|xml)|text\/plain/.test(type) ||
-      opening.startsWith("<") || opening.includes("<!doctype html") || opening.includes("<html");
+      opening.startsWith("<") || opening.includes("<!doctype html") || opening.includes("<html") ||
+      /\.html?"/i.test(named) || /\.html?\s*$/i.test(named);
     if (looksPage) return { file: false, why: "page" };
     return { file: true };
   }
