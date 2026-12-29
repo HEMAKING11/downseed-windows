@@ -488,6 +488,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
         status: res.status,
         url: res.url || msg.url,
         type: (res.headers.get("content-type") || "").toLowerCase(),
+        disposition: (res.headers.get("content-disposition") || "").toLowerCase(),
         text: body,
       });
     } catch (err) {

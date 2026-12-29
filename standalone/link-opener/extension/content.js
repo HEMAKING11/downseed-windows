@@ -178,9 +178,13 @@
   async function probeFile(url) {
     const res = await fetchStep(url, { range: "bytes=0-1023" }, 2);
     const type = String((res && res.type) || "").toLowerCase();
+    const disposition = String((res && res.disposition) || "").toLowerCase();
     if (res && res.status >= 400) return { file: false, why: "status:" + res.status };
     if (/text\/html|application\/(json|xml)|text\/plain/.test(type)) return { file: false, why: "page" };
-    return { file: true };
+    // A file the server marks as an attachment cannot take his page away: the browser turns that navigation into a
+    // download and the page stays exactly where it was, with no tab opened at all. Only when the server does not say
+    // so does the press need a tab of its own.
+    return { file: true, attachment: /attachment/.test(disposition) };
   }
 
   // The site's own gate, or a bot check in front of it. Named so the card can say what it is instead of "not found".
@@ -406,17 +410,19 @@
         }
         button.disabled = true;
         setState(state, "بندوّر على اللينك…");
-        // The download gets its own tab, opened while the press is still the person's gesture so the browser does not
-        // treat it as a popup. The page he is working through never moves: he can take the next quality, or open the
-        // next episode, without the episode page being replaced by a bare file. If the browser refuses the tab anyway,
-        // the page navigates instead - a download either way.
+        // Nothing is opened yet: whether a tab is needed at all depends on the answer the address gives. When the
+        // server marks the file as an attachment the page navigates to it and stays - the browser downloads it and the
+        // page he is working through never moves. Only an address that does not say so gets a tab of its own, opened
+        // while the press is still his gesture so the browser does not treat it as a popup, and closed again once the
+        // download has started.
         let holder = null;
-        try { holder = window.open("about:blank", "_blank"); } catch { holder = null; }
-        const handOver = (file) => {
+        const handOver = (file, attachment) => {
+          if (attachment) { location.assign(file); return true; }
+          try { holder = window.open("about:blank", "_blank"); } catch { holder = null; }
           if (holder && !holder.closed) {
             try {
               holder.location.href = file;
-              setTimeout(() => { try { if (holder && !holder.closed) holder.close(); } catch { /* already gone */ } }, 20000);
+              setTimeout(() => { try { if (holder && !holder.closed) holder.close(); } catch { /* already gone */ } }, 8000);
               return true;
             } catch { /* fall through to the page itself */ }
           }
@@ -444,7 +450,7 @@
           // watches it, renames it, moves it or keeps a second progress bar for it.
           const probe = await probeFile(file);
           if (!probe.file) throw new Error(probe.why || "not-a-file");
-          handOver(file);
+          handOver(file, probe.attachment);
           setState(state, "اللينك اتسلم للمتصفح. التحميل في مدير التنزيلات.");
           button.textContent = "تم";
           button.disabled = true;
