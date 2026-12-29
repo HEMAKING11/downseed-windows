@@ -11,8 +11,19 @@ here is proven to load and run on its own.
 
 On the site's own pages. Open a film or an episode and the extension puts a card beside the page. The card lists every
 quality the page offers, with its size and how many servers carry it. One press on «نزّل» resolves that quality to the
-file's own address on the site's download server, and the browser downloads it into `Downloads/Downseed`; the tab can
-be closed once the download starts and it keeps going.
+file's own address on the site's download server and hands it to the browser; from that moment it is the browser's
+download, in the folder that person has set, under the name the server gives it. The extension keeps no progress line,
+no folder and no download of its own.
+
+The page stays where it is. The address is checked first with a ranged read: if it answers with a file the server marks
+as an attachment, the page navigates to it and the browser downloads it without the page being replaced - nothing is
+opened and nothing is left behind. Only an address that does not say attachment gets a tab of its own, opened at the
+moment of the press and closed again once the download starts.
+
+Nothing here may end in silence. Every give-up in the card has a sentence in Arabic saying which step failed, and a
+line behind «إيه اللي حصل؟» naming it (a timeout, a status, a challenge page) so a report of "it does not work" can be
+turned into a step. The worker's own state is written where it survives the browser tearing the worker down, and the
+download manager is asked for the truth rather than trusted from memory.
 
 The walk runs in the extension's service worker, not in the page. It starts at the server's own page, posts the form
 twice the way the site's buttons do, and reads the finished address out of the answer. A content script's own `fetch`
@@ -39,7 +50,8 @@ The extension takes that over:
 3. An answer that is HTML or text is refused. Nothing reaches the download manager, so a verification page can never
    be saved under a film's name.
 4. A real file answer is downloaded by pointing the tab at the clean address with the referer attached. The file
-   lands in `Downloads/Downseed/`.
+   lands where the browser puts downloads, under the name the server gives it - the extension names nothing and
+   moves nothing.
 
 Nothing is tied to a domain: the address and the referer both come out of the app's own link format, and the site's
 card is only injected where the site's own markup says so.
@@ -95,6 +107,12 @@ loads that folder unpacked in Edge on a fresh profile, and prints one line per f
 state, what the worker answers when asked (its own manifest version), a screenshot of the extension's own popup page,
 a loopback handoff that has to be saved, and an HTML answer that has to save nothing. The lines and the frames land in
 `proof/`.
+
+    pwsh -File verify-repeat.ps1 -Zip dist/downseed-link-opener-2.1.0.zip -Repeat 10
+
+One green run is not evidence. `verify-repeat.ps1` runs the whole site proof again and again - varying a press straight
+after the card appears and after a wait, one download and two at once, a cold browser profile and a warm one - and
+fails if any single run fails. The number that matters is how many of the ten passed.
 
 `.github/workflows/link-opener.yml` in the app repo runs exactly this on a Windows runner and commits the proof back to
 the branch. When this project becomes its own repo, that workflow moves to the new repo's `.github/workflows/` as is.
