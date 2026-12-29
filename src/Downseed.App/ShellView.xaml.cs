@@ -890,6 +890,8 @@ public sealed partial class ShellView : UserControl
             heroTitleLine: _direction.Direction == DesignDirection.A ? 40 : 32,
             heroPress: _direction.Direction == DesignDirection.A ? 36 : 34,
             showOwn: _direction.Direction != DesignDirection.A)?.Root);
+        ApplyPageTint(screen.Pane.Rows.Where(r => r.Rows.Count >= 3).SelectMany(r => r.Rows).FirstOrDefault()?.Poster);
+
     }
 
     /// <summary>
@@ -2832,6 +2834,8 @@ public sealed partial class ShellView : UserControl
             heroTitleLine: _direction.Direction == DesignDirection.A ? 40 : 32,
             heroPress: _direction.Direction == DesignDirection.A ? 36 : 34,
             showOwn: _direction.Direction != DesignDirection.A)?.Root);
+        ApplyPageTint(pane.Rows.Where(r => r.Rows.Count >= 3).SelectMany(r => r.Rows).FirstOrDefault()?.Poster);
+
         view.FocusFirst();
     }
 
@@ -9127,6 +9131,56 @@ public sealed partial class ShellView : UserControl
     /// drawn: the download path and the engine never read it. The default's values are the ones the XAML already
     /// carries, so the default rendering does not move by a pixel - the existing frames are the check on that.
     /// </summary>
+    /// <summary>
+    /// Direction A's shared light layer (its document, §4b): the colour the poster is mostly made of, at 16% over the
+    /// page colour, fading to the page colour across the top 200px. The artwork suggests the light; the page keeps the
+    /// contrast, because secondary text at 15px on a lit poster breaks the ratio the palette was measured for.
+    ///
+    /// Screens with real art take it - the home (the hero's poster), the film page, and the films and series pages -
+    /// and the ones with no art keep the flat page, because a colour from nowhere is worse than no colour. The stop
+    /// animates over 168ms when the poster changes, so a slide is a change of light rather than a jump of colour.
+    /// </summary>
+    private void ApplyPageTint(string? poster)
+    {
+        if (_direction.Direction != DesignDirection.A) return;
+        var page = Windows.UI.Color.FromArgb(255, 0x06, 0x0A, 0x12);
+        var top = page;
+        if (poster is { Length: > 0 } && PosterLoader.TintFor(poster) is { } tint)
+        {
+            top = Windows.UI.Color.FromArgb(255,
+                (byte)(0.16 * tint.R + 0.84 * 0x06),
+                (byte)(0.16 * tint.G + 0.84 * 0x0A),
+                (byte)(0.16 * tint.B + 0.84 * 0x12));
+        }
+
+        if (PageWash.Background is not LinearGradientBrush brush || brush.GradientStops.Count < 2)
+        {
+            brush = new LinearGradientBrush
+            {
+                StartPoint = new Windows.Foundation.Point(0, 0),
+                EndPoint = new Windows.Foundation.Point(0, 1),
+            };
+            brush.GradientStops.Add(new GradientStop { Color = top, Offset = 0 });
+            brush.GradientStops.Add(new GradientStop { Color = page, Offset = 1 });
+            PageWash.Background = brush;
+            return;
+        }
+
+        var stop = brush.GradientStops[0];
+        if (stop.Color == top) return;
+        var fade = new Microsoft.UI.Xaml.Media.Animation.ColorAnimation
+        {
+            To = top,
+            Duration = new Duration(TimeSpan.FromMilliseconds(168)),
+            EnableDependentAnimation = true,
+        };
+        Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTarget(fade, stop);
+        Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTargetProperty(fade, "Color");
+        var board = new Microsoft.UI.Xaml.Media.Animation.Storyboard();
+        board.Children.Add(fade);
+        board.Begin();
+    }
+
     private void ApplyDirection()
     {
         SidebarColumn.Width = new GridLength(_direction.RailWidth);
@@ -11645,6 +11699,8 @@ public sealed partial class ShellView : UserControl
             heroTitleLine: _direction.Direction == DesignDirection.A ? 40 : 32,
             heroPress: _direction.Direction == DesignDirection.A ? 36 : 34,
             showOwn: _direction.Direction != DesignDirection.A);
+        ApplyPageTint(pane.Rows.Where(r => r.Rows.Count >= 3).SelectMany(r => r.Rows).FirstOrDefault()?.Poster);
+
         view.SetHeader(top?.Root);
         await Task.Delay(1200);
         File.AppendAllText(notes, "window=1366x900 rows=" + pane.Rows.Count + " dots=" + (top?.Dots.Count ?? 0)
