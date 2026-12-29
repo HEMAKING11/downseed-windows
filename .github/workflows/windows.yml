@@ -3635,46 +3635,11 @@ jobs:
       # does the job cancels everything after it - which is how the extension went unrun on both dispatches so far.
       # The extension's four facts are the product question and the ladder's ending is the engine question; neither
       # should be able to silence the other.
-      # The browser half of «تحميل خارجي», loaded into a real browser and used, from the INSTALLED copy - the folder a
-      # person's browser actually loads, not the repo's. Four facts are reported on their own lines: the worker is
-      # running, a handoff is saved rather than played, an HTML answer is refused, and whether the file host accepts
-      # the address with the referer attached. The last one needs the real site; if the site does not answer the
-      # runner it is BLOCKED with the reason, and the other three stand on their own.
-      #
-      # Nothing here pretends to be the site: every request made to a local server is printed with the address it
-      # went to, the fixture is labelled FIXTURE-NOT-SITE on the line that starts it, and the site's own address is
-      # asked separately and reported separately.
-      - name: The extension, loaded into a real browser and used
-        id: extension
-        continue-on-error: true
-        shell: pwsh
-        timeout-minutes: 25
-        run: |
-          # The installed copy is what a browser loads, so the installer is built and run silently first.
-          .\installer\build-installer.ps1
-          $setup = (Get-ChildItem -Path dist-installer -Filter 'DownseedSetup-*.exe' | Select-Object -First 1).FullName
-          .\tools\extension-live.ps1 -Setup $setup
+      # The extension step is gone from this workflow on main's decision of 2026-12-29 10:10: the extension is its own
+      # project with its own agent, branch and proof runner now, and this job was debugging a copy that has moved on -
+      # through a debugging socket that refuses this client. When the standalone build is settled, how the app ships it
+      # comes back here as a decision, not as a test.
 
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: downseed-extension-live
-          path: shots/extension
-          if-no-files-found: warn
-
-      # The retry ladder, run to the end. The waits are 30 s, then 120 s, then 600 s, so the ending needs about
-      # thirteen uninterrupted minutes of one process - more than a tool call can hold and more than a detached
-      # process survives, which is why it lives here. Nothing is injected: the harness is pointed at a port nothing
-      # listens on, so every attempt is refused at the socket, a real failure produced by the operating system.
-      #
-      # What a pass looks like (the script prints these three lines itself):
-      #   LADDER attempts=3 waits=28,131,600 elapsed=760 exit=2
-      #   LADDER final state=failed reason=<reason code> sentence=<Arabic sentence, non-empty>
-      #   LADDER: PASS - the row ended by itself, with a reason, inside the ceiling
-      # and the waits are within jitter of 30 / 120 / 600 seconds.
-      # What a fail looks like: exit=4 (the harness timed out - the row never settled, which is the hang this step
-      # exists to catch), or state=done, or an empty reason, or elapsed > 1000 s. If the row lands somewhere this
-      # comment did not predict, the log is the deliverable: report the state, do not loosen the check.
       - name: The retry ladder, run to the end
         id: ladder
         continue-on-error: true
@@ -3687,14 +3652,13 @@ jobs:
 
       # Both proofs run on every dispatch and neither can silence the other: a step that fails is marked and the
       # verdict is taken here, once, from the two outcomes. Twice now one step's failure cancelled the other's run.
-      - name: Both runner proofs must have passed
+      - name: The runner proof must have passed
         if: always()
         shell: pwsh
         run: |
-          $extension = '${{ steps.extension.outcome }}'
           $ladder = '${{ steps.ladder.outcome }}'
-          Write-Host "extension=$extension ladder=$ladder"
-          if ($extension -ne 'success' -or $ladder -ne 'success') { exit 1 }
+          Write-Host "ladder=$ladder"
+          if ($ladder -ne 'success') { exit 1 }
 
       - name: A download on a local server, killed mid-transfer, then resumed
         shell: pwsh

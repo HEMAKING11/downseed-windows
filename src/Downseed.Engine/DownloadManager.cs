@@ -1960,6 +1960,22 @@ public sealed class DownloadManager : IDownloadEngine
                 job.RetryAt = default;
                 Notify(job);
             }
+            // A paused row with a clock on it is the one state that promises the person something: «يحاول مرة أخرى وحده
+            // بعد ١٤٠ ثانية». Two runner runs ended with a row in exactly that state and no sign of it coming back, and
+            // neither could say why - the tick either did not run, did not see the row, or saw it and chose not to move
+            // it. So every tick that meets a paused row with a clock says what it saw, whether the clock is due, and
+            // what it did about it. One line per tick per row, and only while a clock is set: a paused row with no clock
+            // is a row waiting for a press and there is nothing to explain.
+            if (job.State == DownloadState.Paused && job.AutoAt != default)
+            {
+                var due = job.AutoAt <= now ? "due" : "waiting";
+                Diag(job, "clock", "state=paused due=" + due
+                    + " in=" + (int)Math.Max(0, (job.AutoAt - now).TotalSeconds) + "s"
+                    + " userPaused=" + (job.UserPaused ? "yes" : "no")
+                    + " code=" + (job.NoteCode ?? "")
+                    + " canResume=" + (job.CanResume ? "yes" : "no")
+                    + " restoreFailed=" + (job.RestoreFailed ? "yes" : "no"));
+            }
             if (job.State == DownloadState.Paused && job.AutoAt != default && job.AutoAt <= now && !job.UserPaused)
             {
                 if (job.NoteCode == "host_busy_parked")
