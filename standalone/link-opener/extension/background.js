@@ -413,6 +413,15 @@ chrome.downloads.onCreated.addListener((item) => {
   const st = handoffs.get(id);
   if (!st) return;
   if (st.watch) { clearInterval(st.watch); clearTimeout(st.watch); delete st.watch; }
+  // A page saved under a film's name is worse than no download: it looks done and plays nothing. The file host
+  // names such an answer `.htm`, so a download carrying that name is stopped and removed before he ever opens it, and
+  // the card says what happened. Nothing else about a download is ever touched.
+  if (/\.html?$/i.test(item.filename || "")) {
+    chrome.downloads.cancel(item.id).catch(() => {});
+    chrome.downloads.erase({ id: item.id }).catch(() => {});
+    finish(id, "refused", "السيرفر رد بصفحة مش ملف، فمفيش حاجة اتحفظت", "page", 0, "saved-name=" + (item.filename || ""));
+    return;
+  }
   state(id, { downloadId: item.id, bytes: item.totalBytes || st.bytes, phase: "downloading" });
   byDownload.set(item.id, id);
   if (st.ephemeral && st.tabId) {
