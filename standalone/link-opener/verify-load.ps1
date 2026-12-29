@@ -241,8 +241,14 @@ try {
         Add-Content -Path $log -Value "FIXTURE-NOT-SITE listening 127.0.0.1:$port"
         while ($true) {
             $client = $listener.AcceptTcpClient()
+            # A browser opens sockets it does not always use (a preconnect is a connection with no request on it). This
+            # server answers one client at a time, so a silent socket with no read timeout blocked every request behind
+            # it - including the download the proof was waiting for, which is a failure of this instrument and not of
+            # the extension. Four seconds and the socket is dropped, with a line in the log saying so.
+            $client.ReceiveTimeout = 4000
             try {
                 $stream = $client.GetStream()
+                $stream.ReadTimeout = 4000
                 $buf = New-Object byte[] 8192
                 $sb = New-Object System.Text.StringBuilder
                 while ($true) {
@@ -291,7 +297,9 @@ try {
                 $client.Close()
             }
             catch {
-                Add-Content -Path $log -Value "FIXTURE error $($_.Exception.Message)"
+                $why = $_.Exception.Message
+                if ($why -match 'timed out|timeout|Timeout') { Add-Content -Path $log -Value "FIXTURE idle-connection dropped (no request on it)" }
+                else { Add-Content -Path $log -Value "FIXTURE error $why" }
                 try { $client.Close() } catch { }
             }
         }
@@ -316,39 +324,52 @@ try {
         return [Convert]::ToBase64String($bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_')
     }
 
-    function Wait-ForFile([string[]]$dirs, [int]$seconds) {
-        for ($i = 0; $i -lt $seconds * 4; $i++) {
-            foreach ($dir in $dirs) {
-                if (-not (Test-Path $dir)) { continue }
-                $f = Get-ChildItem -Path $dir -File -Recurse -ErrorAction SilentlyContinue |
-                    Where-Object { $_.Name -notlike '*.crdownload' -and $_.Name -notlike '*.tmp' -and $_.Length -gt 0 } |
-                    Sort-Object LastWriteTime -Descending | Select-Object -First 1
-                if ($f) { return $f }
+    function Get-SavedFiles() {
+        $all = @()
+        foreach ($dir in @($dl, $defaultDownloads)) {
+            if (Test-Path $dir) {
+                $all += @(Get-ChildItem -Path $dir -File -Recurse -ErrorAction SilentlyContinue |
+                    Where-Object { $_.Name -notlike '*.crdownload' -and $_.Name -notlike '*.tmp' -and $_.Length -gt 0 })
             }
-            Start-Sleep -Milliseconds 250
         }
-        return $null
+        return $all
     }
 
     # --- the handoff that has to be saved ------------------------------------------------------------------------
+    # Three times, not once. A single save on a machine this busy cannot tell a working handoff from one that saves
+    # nine times in ten, and a flake in the instrument then reads as a defect in the extension - which is exactly the
+    # wrong lesson to learn from a red run.
     Phase 'save' {
-        $payload = B64Url '{"v":1,"r":"https://myseed.tv/","n":"fixture-file.mp4"}'
-        $link = "http://127.0.0.1:$FixturePort/file.mp4?__downseed=$payload"
-        Say "PROOF save link=$link"
-        try { $null = Invoke-RestMethod -Method Put -Uri "http://127.0.0.1:$Port/json/new?$([uri]::EscapeDataString($link))" -TimeoutSec 5 } catch { Say "new-tab failed: $($_.Exception.Message)" }
-        $saved = Wait-ForFile @($dl, $defaultDownloads) 40
-        if (-not $saved) {
-            $after = $null
-            try { $after = Invoke-CdpEval $worker.webSocketDebuggerUrl 'chrome.storage.local.get(null).then(v => JSON.stringify(v))' } catch { }
-            Say "PROOF save file=none storage=$after"
-            if (Test-Path $edgeLog) { Get-Content $edgeLog -Encoding UTF8 -Tail 25 | ForEach-Object { Say "browser-log $_" } }
+        $script:saveResults = @()
+        for ($n = 1; $n -le 3; $n++) {
+            $payload = B64Url '{"v":1,"r":"https://myseed.tv/","n":"fixture-file.mp4"}'
+            $link = "http://127.0.0.1:$FixturePort/file.mp4?__downseed=$payload"
+            $before = (Get-SavedFiles).Count
+            Say "PROOF save attempt=$n link=$link"
+            try { $null = Invoke-RestMethod -Method Put -Uri "http://127.0.0.1:$Port/json/new?$([uri]::EscapeDataString($link))" -TimeoutSec 5 } catch { Say "new-tab failed: $($_.Exception.Message)" }
+            $saved = $null
+            for ($i = 0; $i -lt 160 -and -not $saved; $i++) {
+                $now = @(Get-SavedFiles)
+                if ($now.Count -gt $before) { $saved = $now | Sort-Object LastWriteTime -Descending | Select-Object -First 1 }
+                if (-not $saved) { Start-Sleep -Milliseconds 250 }
+            }
+            if ($saved) {
+                $played = $false
+                try { $played = [bool](Get-Targets | Where-Object { $_.type -eq 'page' -and $_.url -like '*file.mp4*' }) } catch { }
+                $script:saveResults += 'saved'
+                Say ("PROOF save attempt={0} result=saved file={1} bytes={2} played={3} dir={4}" -f $n, $saved.Name, $saved.Length, $(if ($played) { 'yes' } else { 'no' }), $saved.DirectoryName)
+            }
+            else {
+                $after = $null
+                try { $after = Invoke-CdpEval $worker.webSocketDebuggerUrl 'chrome.storage.local.get(null).then(v => JSON.stringify(v))' } catch { }
+                $script:saveResults += 'none'
+                Say "PROOF save attempt=$n result=none storage=$after"
+                if (Test-Path $edgeLog) { Get-Content $edgeLog -Encoding UTF8 -Tail 15 | ForEach-Object { Say "browser-log $_" } }
+            }
         }
-        else {
-            $played = $false
-            try { $played = [bool](Get-Targets | Where-Object { $_.type -eq 'page' -and $_.url -like '*file.mp4*' }) } catch { }
-            $script:savedOk = $true
-            Say ("PROOF save file={0} bytes={1} played={2} dir={3}" -f $saved.Name, $saved.Length, $(if ($played) { 'yes' } else { 'no' }), $saved.DirectoryName)
-        }
+        $savedCount = @($script:saveResults | Where-Object { $_ -eq 'saved' }).Count
+        Say ("PROOF save attempts={0} of 3" -f $savedCount)
+        if ($savedCount -eq 3) { $script:savedOk = $true }
         Get-Content $fixtureLog -Encoding UTF8 | ForEach-Object { Say "PROOF fixture $_" }
         # The page is captured once the worker has heard the download finish, so the frame shows the state a person
         # actually ends on (saved, with the file's size) rather than a bar a moment before the end.
@@ -376,10 +397,10 @@ catch {
     Say "PROOF: at $($_.ScriptStackTrace -replace '[\r\n]+', ' | ')"
 }
 finally {
-    Say ("PROOF result loaded={0} frame={1} saved={2} html-refused={3}" -f `
+    Say ("PROOF result loaded={0} frame={1} saved={2}/3 html-refused={3}" -f `
         $(if ($loadOk) { 'yes' } else { 'no' }), `
         $(if ($frameOk) { 'yes' } else { 'no' }), `
-        $(if ($savedOk) { 'yes' } else { 'no' }), `
+        $(if ($savedOk) { '3' } else { (@($script:saveResults | Where-Object { $_ -eq 'saved' }).Count) }), `
         $(if ($htmlOk) { 'yes' } else { 'no' }))
     if ($fixture) { try { Stop-Job $fixture -ErrorAction SilentlyContinue; Remove-Job $fixture -Force -ErrorAction SilentlyContinue } catch { } }
     if ($browser -and -not $browser.HasExited) { try { $browser.Kill() } catch { } }
