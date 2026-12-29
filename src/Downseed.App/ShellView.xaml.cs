@@ -9163,14 +9163,14 @@ public sealed partial class ShellView : UserControl
     {
         if (_direction.Direction != DesignDirection.A) return;
         _pagePoster = poster;
-        var page = Windows.UI.Color.FromArgb(255, 0x06, 0x0A, 0x12);
+        // The page's own colour, read from the palette rather than written here: the light is the page's, tinted, and a
+        // second copy of the page colour in this file would drift from the one the surfaces use.
+        var page = ((SolidColorBrush)Application.Current.Resources["AppBackground"]).Color;
         var top = page;
         if (poster is { Length: > 0 } && PosterLoader.TintFor(poster) is { } tint)
         {
-            top = Windows.UI.Color.FromArgb(255,
-                (byte)(0.16 * tint.R + 0.84 * 0x06),
-                (byte)(0.16 * tint.G + 0.84 * 0x0A),
-                (byte)(0.16 * tint.B + 0.84 * 0x12));
+            // 16% of the poster over the page: a blend of two colours, not a colour written down.
+            top = Ink.Over(0.16, tint, page);
         }
 
         if (PageWash.Background is not LinearGradientBrush brush || brush.GradientStops.Count < 2)

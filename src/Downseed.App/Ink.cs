@@ -30,6 +30,17 @@ internal static class Ink
         ["Downseed.Color.ShineMid"] = (0x12, 0xFF, 0xFF, 0xFF),
     };
 
+    /// <summary>
+    /// A colour the app did not choose, laid over one it did: a poster's own colour at <paramref name="amount"/> over a
+    /// palette colour. This lives here because this is the one file allowed to build a colour from numbers - the palette
+    /// table itself - and a blend is arithmetic on colours rather than a new palette entry.
+    /// </summary>
+    public static Windows.UI.Color Over(double amount, Downseed.Core.PosterTint.Tint art, Windows.UI.Color under)
+    {
+        byte Mix(byte a, byte b) => (byte)Math.Round(amount * a + (1 - amount) * b);
+        return Windows.UI.Color.FromArgb(under.A, Mix(art.R, under.R), Mix(art.G, under.G), Mix(art.B, under.B));
+    }
+
     public static Windows.UI.Color Color(string key)
     {
         if (Microsoft.UI.Xaml.Application.Current is { } app
