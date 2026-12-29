@@ -257,7 +257,11 @@ try {
         if ($cardAfter -match 'اتسلم للمتصفح') { $script:cardOk = $true }
         # The page he was working through has to still be the page he is on, card and all: losing it on every press
         # would make an episode-by-episode session unusable even when every download succeeds.
-        if ($tabAfter -eq $pageUrl -and [int]$rowsAfter -gt 0) { $script:filmPageOk = $true }
+        $filmCardOk = [bool]$script:cardOk
+        $filmTabOk = ($tabAfter -eq $pageUrl)
+        $filmRowsOk = ([int]$rowsAfter -gt 0)
+        Say ("PROOF site kept card={0} tab={1} rows={2} expected-tab={3}" -f $(if ($filmCardOk) { 'yes' } else { 'no' }), $(if ($filmTabOk) { 'yes' } else { 'no' }), $(if ($filmRowsOk) { 'yes' } else { 'no' }), $pageUrl)
+        if ($filmCardOk -and $filmTabOk -and $filmRowsOk) { $script:filmPageOk = $true }
         Say ("PROOF site page-kept={0}" -f $(if ($filmPageOk) { 'yes' } else { 'no' }))
         # No tab may be left behind: ten presses in an evening must not leave ten blank tabs.
         $tabsAfter = @(Get-Targets | Where-Object { $_.type -eq 'page' }).Count
@@ -384,9 +388,15 @@ try {
         Start-Sleep -Seconds 3
         $sCard = Invoke-CdpEval $sws "JSON.stringify([...document.querySelectorAll('.ds-state')].map(s => s.textContent))"
         $sTab = Invoke-CdpEval $sws "location.href"
-        $sRows = Invoke-CdpEval $sws "document.querySelectorAll('.ds-row:not(.ds-ep-row)').length"
-        Say "PROOF series card-after-press=$sCard tab=$sTab rows=$sRows"
-        if ($sCard -match 'اتسلم للمتصفح' -and $sTab -eq $epUrl -and [int]$sRows -gt 0) { $script:seriesPageOk = $true }
+        $sRows = Invoke-CdpEval $sws "document.querySelectorAll('.ds-row').length"
+        $sRowsPicked = Invoke-CdpEval $sws "document.querySelectorAll('.ds-row:not(.ds-ep-row)').length"
+        $sCardOk = ($sCard -match 'اتسلم للمتصفح')
+        $sTabOk = ($sTab -eq $epUrl)
+        $sRowsOk = ([int]$sRows -gt 0)
+        Say "PROOF series card-after-press=$sCard tab=$sTab rows=$sRows picked-rows=$sRowsPicked expected-tab=$epUrl"
+        # Which of the three failed, by name: a bare page-kept=no sent us looking for a cause we could not read back.
+        Say ("PROOF series kept card={0} tab={1} rows={2}" -f $(if ($sCardOk) { 'yes' } else { 'no' }), $(if ($sTabOk) { 'yes' } else { 'no' }), $(if ($sRowsOk) { 'yes' } else { 'no' }))
+        if ($sCardOk -and $sTabOk -and $sRowsOk) { $script:seriesPageOk = $true }
         Say ("PROOF series page-kept={0}" -f $(if ($seriesPageOk) { 'yes' } else { 'no' }))
         $sTabsAfter = @(Get-Targets | Where-Object { $_.type -eq 'page' }).Count
         Say "PROOF series tabs before=$sTabsBefore after=$sTabsAfter"
