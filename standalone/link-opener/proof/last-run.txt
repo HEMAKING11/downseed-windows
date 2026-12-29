@@ -1,15 +1,15 @@
 # Downseed Link Opener - standalone load proof
-run 2026-12-29 00:39:24 on runnervm8z2it
+run 2026-12-29 00:51:20 on runnervm8z2it
 
-PROOF zip name=downseed-link-opener-2.1.0.zip bytes=40555 sha256=94fe93759ff8a6aff16847d999ec6e58bc49423463526889c55bd6d813c568ff entries=15
-PROOF zip extracted=D:\a\_temp\link-opener-from-zip-93ffd8ececc443b49b6b3df4a63e781e files=15 source=zip
+PROOF zip name=downseed-link-opener-2.1.0.zip bytes=41033 sha256=ea9dc1c64bc9af382b8512078749021607d02464e5db13656eaaaadca8b70cd4 entries=15
+PROOF zip extracted=D:\a\_temp\link-opener-from-zip-9733048bd47a461fae8588e574411726 files=15 source=zip
 PROOF app installed=no checked=C:\Users\runneradmin\AppData\Local\Programs\Downseed;C:\Program Files\Downseed;C:\Program Files (x86)\Downseed processes=0
-PROOF browser=C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe pid=2312 profile=D:\a\_temp\link-opener-profile-c00be4c4e94b46079148c14505df21ce downloads=D:\a\_temp\link-opener-dl-a7821385201b426c90db0ccd8b6cf92f
-PROOF worker url=chrome-extension://hmhbccofgiabkpjnbnjclcdnoeoahoii/background.js state=running name=Downseed Link Opener
-PROOF worker-eval id=hmhbccofgiabkpjnbnjclcdnoeoahoii manifest-name=Downseed Link Opener manifest-version=2.1.0 loaded-manifest=1483 bytes, version 2.1.0 storage={}
-PROOF frame opened popup tab=2038472385 by=the extension itself
-PROOF frame load path=D:\a\downseed-windows\downseed-windows\standalone\link-opener\proof\frame-load.png bytes=133813 tab=chrome-extension://hmhbccofgiabkpjnbnjclcdnoeoahoii/popup.html
-PROOF downloads set=D:\a\_temp\link-opener-dl-a7821385201b426c90db0ccd8b6cf92f by=browser
+PROOF browser=C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe pid=6912 profile=D:\a\_temp\link-opener-profile-cf01a84a3a98423e9b7154162bb90200 downloads=D:\a\_temp\link-opener-dl-78049739586048bbac59ca885503c4b0
+PROOF worker url=chrome-extension://bgjfhpiegndggfjknpjmfigckkdfhebk/background.js state=running name=Downseed Link Opener
+PROOF worker-eval id=bgjfhpiegndggfjknpjmfigckkdfhebk manifest-name=Downseed Link Opener manifest-version=2.1.0 loaded-manifest=1483 bytes, version 2.1.0 storage={}
+PROOF frame opened popup tab=1728098249 by=the extension itself
+PROOF frame load path=D:\a\downseed-windows\downseed-windows\standalone\link-opener\proof\frame-load.png bytes=133813 tab=chrome-extension://bgjfhpiegndggfjknpjmfigckkdfhebk/popup.html
+PROOF downloads set=D:\a\_temp\link-opener-dl-78049739586048bbac59ca885503c4b0 by=browser
 PROOF fixture listening=127.0.0.1:8099 serves=file.mp4 1048576 bytes and verify.html as text/html
 PROOF save link=http://127.0.0.1:8099/file.mp4?__downseed=eyJ2IjoxLCJyIjoiaHR0cHM6Ly9teXNlZWQudHYvIiwibiI6ImZpeHR1cmUtZmlsZS5tcDQifQ
 PROOF save file=fixture-file.mp4 bytes=1048576 played=no dir=C:\Users\runneradmin\Downloads\Downseed
@@ -18,8 +18,6 @@ PROOF fixture FIXTURE-NOT-SITE listening 127.0.0.1:8099
 PROOF fixture GET /file.mp4 range=bytes=0-9 referer=none -> 206 Partial Content video/mp4 10 bytes
 PROOF fixture GET /file.mp4 range=bytes=0-1023 referer=https://myseed.tv/ -> 206 Partial Content video/mp4 1024 bytes
 PROOF fixture GET /file.mp4 range=none referer=https://myseed.tv/ -> 200 OK video/mp4 1048576 bytes
-PROOF frame handoff path=D:\a\downseed-windows\downseed-windows\standalone\link-opener\proof\frame-handoff.png bytes=124625 tab=chrome-extension://hmhbccofgiabkpjnbnjclcdnoeoahoii/handoff.html#1
+PROOF frame handoff path=D:\a\downseed-windows\downseed-windows\standalone\link-opener\proof\frame-handoff.png bytes=124701 tab=chrome-extension://bgjfhpiegndggfjknpjmfigckkdfhebk/handoff.html#1
 PROOF html link=http://127.0.0.1:8099/verify.html?__downseed=eyJ2IjoxLCJyIjoiaHR0cHM6Ly9teXNlZWQudHYvIiwibiI6InZlcmlmeS5tcDQifQ answer=text/html
-PROOF html saved=no files-before=0 files-after=0 storage={}
-PROOF result loaded=yes frame=yes saved=yes html-refused=yes
-PROOF: PASS - the zip loaded in a real browser with no Downseed app on the machine, its worker ran, a handoff saved, and an HTML answer saved nothing
+PROOF result loaded=yes frame=yes saved=yes html-refused=no
