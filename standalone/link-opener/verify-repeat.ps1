@@ -19,6 +19,13 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 if (-not [IO.Path]::IsPathRooted($OutDir)) { $OutDir = Join-Path $root $OutDir }
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
+# A marker written before anything else: if this file is missing after a run, the campaign never got this far and the
+# reason is not in the table. It travels with the proof like every other .txt in this folder.
+$started = Join-Path $OutDir 'campaign-started.txt'
+Set-Content -Path $started -Encoding utf8 -Value @(
+    "run-id=$env:GITHUB_RUN_ID started $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') on $env:COMPUTERNAME",
+    "pwsh=$($PSVersionTable.PSVersion) repeat=$Repeat zip=$Zip out=$OutDir"
+)
 $summary = Join-Path $OutDir 'repeat.txt'
 # The run id and a nonce go in the first lines, so a file left over from an earlier run can never be read as this
 # one's: the same table, the same shape, and no way to tell them apart otherwise.
@@ -39,6 +46,7 @@ function Say([string]$line) {
 $warmProfile = Join-Path $env:RUNNER_TEMP 'link-opener-warm-profile'
 $passed = 0
 $failed = 0
+try {
 for ($i = 1; $i -le $Repeat; $i++) {
     $runDir = Join-Path $OutDir ("run-" + $i)
     New-Item -ItemType Directory -Force -Path $runDir | Out-Null
@@ -92,6 +100,19 @@ if (Test-Path $lastDir) {
         Say ("kept capture {0} ({1} bytes)" -f $_.Name, $_.Length)
     }
     Say ("frames kept from run {0}" -f $Repeat)
+}
+
+}
+catch {
+    # The campaign died. Whatever killed it goes into a file this run wrote, because the job log is not readable from
+    # outside the repository and a step that dies without a word is a cause nobody can act on.
+    $why = ($_ | Out-String)
+    Set-Content -Path (Join-Path $OutDir 'campaign-error.txt') -Encoding utf8 -Value @(
+        "run-id=$env:GITHUB_RUN_ID campaign failed after $($i - 1) runs",
+        $why
+    )
+    Say ("PROOF campaign-error " + ($_.Exception.Message))
+    throw
 }
 
 Say ""
