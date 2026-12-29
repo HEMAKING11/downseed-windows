@@ -403,6 +403,9 @@ try {
         Say "PROOF site card-final=$cardFinal"
 
         # Close the tab the panel lived in: the file must keep arriving with nothing of the extension on screen.
+        # Edge exits when its last tab closes, and with it every way of reading the browser: the series half then had
+        # no tab, no debugger and no downloads to read. A spare tab is opened first so the browser outlives the close.
+        try { $null = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/json/new?about:blank" -Method Put -TimeoutSec 8 } catch { Say ("PROOF spare tab error=" + $_.Exception.Message) }
         try { $null = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/json/close/$($tab.id)" -TimeoutSec 5 } catch { }
         Say "PROOF download ui=closed"
         Start-Sleep -Seconds 14
