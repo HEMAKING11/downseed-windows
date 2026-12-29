@@ -46,7 +46,7 @@ Write-Host "ladder: harness=$harness url=$url ceiling=${CeilingSeconds}s"
 
 $clock = [System.Diagnostics.Stopwatch]::StartNew()
 $p = Start-Process -FilePath $harness -PassThru -RedirectStandardOutput $log -RedirectStandardError "$log.err" `
-    -ArgumentList @('run', $url, '--out', $dir, '--queue', $queue, '--title', 'ladder.bin', '--timeout', "$CeilingSeconds")
+    -ArgumentList @('run', $url, '--out', $dir, '--queue', $queue, '--title', 'ladder.bin', '--timeout', "$CeilingSeconds", '--trace', 'true')
 
 # The readings come from the queue file, not from the harness's console output. Two dispatches proved why: the engine
 # writes its console in the Windows code page when stdout is redirected, so every Arabic word arrived as question marks
