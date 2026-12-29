@@ -9246,6 +9246,16 @@ public sealed partial class ShellView : UserControl
             // The document's own number. The scale gained 16 for panels on main's decision (28/12 17:32), so the rail
             // and every direction's panels share one radius language; rows and buttons keep the smaller steps.
             SidebarPanel.CornerRadius = new CornerRadius(16);
+            // A's material layer (§4c): the floating rail is acrylic at 0.72 over the window's backdrop, with the rail's
+            // own colour as both tint and fallback - so a machine with transparency off gets the same rail in a flat
+            // colour rather than a hole. The default keeps the solid rail it has always had.
+            var railInk = ((SolidColorBrush)Application.Current.Resources["SidebarBackground"]).Color;
+            SidebarPanel.Background = new AcrylicBrush
+            {
+                TintColor = railInk,
+                TintOpacity = 0.72,
+                FallbackColor = railInk,
+            };
             SidebarPanel.BorderThickness = new Thickness(1);
         }
     }
