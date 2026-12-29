@@ -111,6 +111,24 @@ function Wait-Tabs([int]$Expected, [int]$Seconds) {
     return @{ count = $left.Count; seconds = $Seconds }
 }
 
+# A page the panel does not mount on is the worst failure this tool has: nothing happens, and the person cannot tell
+# whether the extension is installed. The site answers a plain request with 400, but the browser in this run has the
+# page already, so the page itself is captured - its address, its own title, and the markup around where the site keeps
+# its qualities and its download link - and kept beside the proof.
+$script:noPanelCount = 0
+function Save-NoPanel([string]$ws, [string]$label) {
+    $script:noPanelCount += 1
+    $n = $script:noPanelCount
+    try {
+        $cap = Invoke-CdpEval $ws "(() => { const sels = ['.as-download', '.tab__inner', '[data-quality]', '.download__item', '.as-download-quality-meta', '.movie__info', '.movie__block', 'main', '#content', '.container']; const parts = []; for (const sel of sels) { const els = [...document.querySelectorAll(sel)].slice(0, 3); for (const e of els) parts.push(sel + ' :: ' + (e.outerHTML || '').slice(0, 1500)); } return JSON.stringify({ url: location.href, title: (document.title || ''), h1: ((document.querySelector('h1') || {}).textContent || ''), links: [...document.querySelectorAll('a[href]')].map(a => a.getAttribute('href')).filter(h => h && h.toLowerCase().includes('download')).slice(0, 10), parts: parts }); })()"
+        $file = Join-Path $OutDir ("no-panel-" + $label + "-" + $n + ".txt")
+        Set-Content -Path $file -Value $cap -Encoding utf8
+        Say "PROOF no-panel capture=$file"
+    } catch {
+        Say ("PROOF no-panel capture-failed {0}" -f $_.Exception.Message)
+    }
+}
+
 function Save-Page([string]$ws, [string]$label) {
     try {
         $shot = Invoke-Cdp $ws 'Page.captureScreenshot' @{ format = 'png' }
@@ -254,6 +272,7 @@ try {
         $tried++
         if ($mark) { break }
         Say ("PROOF site no-panel url={0}" -f (Invoke-CdpEval $ws "location.href"))
+        Save-NoPanel $ws 'film'
     }
     $pageUrl = Invoke-CdpEval $ws "location.href"
     Say "PROOF site page=$pageUrl mark=$mark cards-tried=$tried"
@@ -389,6 +408,7 @@ try {
             $stried++
             if ($smark) { break }
             Say ("PROOF series no-panel url={0}" -f (Invoke-CdpEval $sws "location.href"))
+            Save-NoPanel $sws 'series'
         }
         $epUrl = Invoke-CdpEval $sws "location.href"
         $epTitle = Invoke-CdpEval $sws "((document.querySelector('h1') || {}).textContent || document.title)"
