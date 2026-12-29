@@ -1,5 +1,5 @@
 # Downseed Link Opener - the site proof, repeated
-started 2026-12-29 05:46:51 on runnervm8z2it
+started 2026-12-29 05:54:11 on runnervm8z2it
 runs=10
 
 run 1 starting delay=0s downloads=two profile=cold
@@ -11,3 +11,31 @@ run 2 result=fail exit=1 delay=4s downloads=one profile=cold
 run 2 facts PROOF result domain=yes mark=yes qualities=yes resolved=yes download=yes kept-after-close=yes | PROOF result series mark=yes episode-qualities=yes episode-list=yes picked=yes download=yes kept-after-close=yes two-at-once=yes card=yes page-kept=yes tabs-restored=no
 run 2 cause PROOF result series mark=yes episode-qualities=yes episode-list=yes picked=yes download=yes kept-after-close=yes two-at-once=yes card=yes page-kept=yes tabs-restored=no
 run 3 starting delay=0s downloads=two profile=warm
+run 3 result=fail exit=1 delay=0s downloads=two profile=warm
+run 3 facts PROOF result domain=yes mark=yes qualities=yes resolved=yes download=yes kept-after-close=yes | PROOF result series mark=yes episode-qualities=yes episode-list=yes picked=yes download=yes kept-after-close=yes two-at-once=yes card=yes page-kept=yes tabs-restored=no
+run 3 cause PROOF result series mark=yes episode-qualities=yes episode-list=yes picked=yes download=yes kept-after-close=yes two-at-once=yes card=yes page-kept=yes tabs-restored=no
+run 4 starting delay=4s downloads=one profile=cold
+run 4 result=fail exit=1 delay=4s downloads=one profile=cold
+run 4 facts PROOF result domain=yes mark=yes qualities=yes resolved=yes download=yes kept-after-close=yes | PROOF result series mark=yes episode-qualities=yes episode-list=yes picked=yes download=yes kept-after-close=yes two-at-once=yes card=yes page-kept=yes tabs-restored=no
+run 4 cause PROOF result series mark=yes episode-qualities=yes episode-list=yes picked=yes download=yes kept-after-close=yes two-at-once=yes card=yes page-kept=yes tabs-restored=no
+run 5 starting delay=0s downloads=two profile=cold
+run 5 result=fail exit=1 delay=0s downloads=two profile=cold
+run 5 facts PROOF result domain=yes mark=yes qualities=yes resolved=yes download=yes kept-after-close=yes | PROOF result series mark=yes episode-qualities=yes episode-list=yes picked=yes download=yes kept-after-close=yes two-at-once=yes card=yes page-kept=yes tabs-restored=no
+run 5 cause PROOF result series mark=yes episode-qualities=yes episode-list=yes picked=yes download=yes kept-after-close=yes two-at-once=yes card=yes page-kept=yes tabs-restored=no
+run 6 starting delay=4s downloads=one profile=warm
+run 6 result=fail exit=1 delay=4s downloads=one profile=warm
+run 6 facts PROOF result domain=yes mark=yes qualities=yes resolved=yes download=yes kept-after-close=yes | PROOF result series mark=yes episode-qualities=yes episode-list=yes picked=yes download=yes kept-after-close=yes two-at-once=yes card=yes page-kept=yes tabs-restored=no
+run 6 cause PROOF result series mark=yes episode-qualities=yes episode-list=yes picked=yes download=yes kept-after-close=yes two-at-once=yes card=yes page-kept=yes tabs-restored=no
+run 7 starting delay=0s downloads=two profile=cold
+run 7 result=fail exit=1 delay=0s downloads=two profile=cold
+run 7 facts PROOF result domain=yes mark=yes qualities=yes resolved=yes download=yes kept-after-close=yes | PROOF result series mark=yes episode-qualities=yes episode-list=yes picked=yes download=yes kept-after-close=yes two-at-once=yes card=yes page-kept=yes tabs-restored=no
+run 7 cause PROOF result series mark=yes episode-qualities=yes episode-list=yes picked=yes download=yes kept-after-close=yes two-at-once=yes card=yes page-kept=yes tabs-restored=no
+run 8 starting delay=4s downloads=one profile=cold
+run 8 result=fail exit=1 delay=4s downloads=one profile=cold
+run 8 facts PROOF result domain=yes mark=yes qualities=yes resolved=yes download=yes kept-after-close=yes | PROOF result series mark=yes episode-qualities=yes episode-list=yes picked=yes download=yes kept-after-close=yes two-at-once=yes card=yes page-kept=yes tabs-restored=no
+run 8 cause PROOF result series mark=yes episode-qualities=yes episode-list=yes picked=yes download=yes kept-after-close=yes two-at-once=yes card=yes page-kept=yes tabs-restored=no
+run 9 starting delay=0s downloads=two profile=warm
+run 9 result=fail exit=1 delay=0s downloads=two profile=warm
+run 9 facts PROOF result domain=yes mark=yes qualities=yes resolved=yes download=yes kept-after-close=yes | PROOF result series mark=yes episode-qualities=yes episode-list=yes picked=yes download=yes kept-after-close=yes two-at-once=yes card=yes page-kept=yes tabs-restored=no
+run 9 cause PROOF result series mark=yes episode-qualities=yes episode-list=yes picked=yes download=yes kept-after-close=yes two-at-once=yes card=yes page-kept=yes tabs-restored=no
+run 10 starting delay=4s downloads=one profile=cold
