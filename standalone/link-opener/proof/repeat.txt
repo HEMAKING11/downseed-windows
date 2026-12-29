@@ -1,46 +1,46 @@
 # Downseed Link Opener - the site proof, repeated
-run-id=52583724914 nonce=ff4a4527
-started 2026-12-29 18:19:25 on runnervm8z2it
+run-id=52590834013 nonce=3dfbe5cc
+started 2026-12-29 18:58:34 on runnervm8z2it
 runs=10
 
 run 1 starting delay=0s downloads=two profile=cold
-run 1 result=fail exit=1 delay=0s downloads=two profile=cold
+run 1 result=fail exit=1 secs=1.1 nonce=3dfbe5cc child=2026-12-29 10:21:57 on runnervm8z2it delay=0s downloads=two profile=cold
 run 1 facts PROOF result domain=yes mark=yes qualities=yes resolved=yes download=yes kept-after-close=yes | PROOF result series mark=yes episode-qualities=yes episode-list=no picked=yes download=no kept-after-close=no two-at-once=no card=yes page-kept=yes tabs-restored=yes
 run 1 cause PROOF series error=no series download appeared in the browser (panel says: ["","","اللينك اتسلم للمتصفح. التحميل في مدير التنزيلات."]) (worker says: )
 run 2 starting delay=4s downloads=one profile=cold
-run 2 result=fail exit=1 delay=4s downloads=one profile=cold
+run 2 result=fail exit=1 secs=0.5 nonce=3dfbe5cc child=2026-12-29 10:25:15 on runnervm8z2it delay=4s downloads=one profile=cold
 run 2 facts PROOF result domain=yes mark=yes qualities=yes resolved=yes download=yes kept-after-close=yes | PROOF result series mark=yes episode-qualities=yes episode-list=no picked=yes download=no kept-after-close=no two-at-once=no card=yes page-kept=yes tabs-restored=yes
 run 2 cause PROOF series error=no series download appeared in the browser (panel says: ["","","اللينك اتسلم للمتصفح. التحميل في مدير التنزيلات."]) (worker says: )
 run 3 starting delay=0s downloads=two profile=warm
-run 3 result=fail exit=1 delay=0s downloads=two profile=warm
+run 3 result=fail exit=1 secs=0.5 nonce=3dfbe5cc child=2026-12-29 10:28:41 on runnervm8z2it delay=0s downloads=two profile=warm
 run 3 facts PROOF result domain=yes mark=yes qualities=yes resolved=yes download=yes kept-after-close=yes | PROOF result series mark=yes episode-qualities=yes episode-list=no picked=yes download=no kept-after-close=no two-at-once=no card=yes page-kept=yes tabs-restored=yes
 run 3 cause PROOF series error=no series download appeared in the browser (panel says: ["","","اللينك اتسلم للمتصفح. التحميل في مدير التنزيلات."]) (worker says: )
 run 4 starting delay=4s downloads=one profile=cold
-run 4 result=fail exit=1 delay=4s downloads=one profile=cold
+run 4 result=fail exit=1 secs=0.4 nonce=3dfbe5cc child=2026-12-29 10:31:59 on runnervm8z2it delay=4s downloads=one profile=cold
 run 4 facts PROOF result domain=yes mark=yes qualities=yes resolved=yes download=yes kept-after-close=yes | PROOF result series mark=yes episode-qualities=yes episode-list=no picked=yes download=no kept-after-close=no two-at-once=no card=yes page-kept=yes tabs-restored=yes
 run 4 cause PROOF series error=no series download appeared in the browser (panel says: ["","","اللينك اتسلم للمتصفح. التحميل في مدير التنزيلات."]) (worker says: )
 run 5 starting delay=0s downloads=two profile=cold
-run 5 result=fail exit=1 delay=0s downloads=two profile=cold
+run 5 result=fail exit=1 secs=0.4 nonce=3dfbe5cc child=2026-12-29 10:35:26 on runnervm8z2it delay=0s downloads=two profile=cold
 run 5 facts PROOF result domain=yes mark=yes qualities=yes resolved=yes download=yes kept-after-close=yes | PROOF result series mark=yes episode-qualities=yes episode-list=no picked=yes download=no kept-after-close=no two-at-once=no card=yes page-kept=yes tabs-restored=yes
 run 5 cause PROOF series error=no series download appeared in the browser (panel says: ["","","اللينك اتسلم للمتصفح. التحميل في مدير التنزيلات."]) (worker says: )
 run 6 starting delay=4s downloads=one profile=warm
-run 6 result=fail exit=1 delay=4s downloads=one profile=warm
+run 6 result=fail exit=1 secs=0.4 nonce=3dfbe5cc child=2026-12-29 10:38:43 on runnervm8z2it delay=4s downloads=one profile=warm
 run 6 facts PROOF result domain=yes mark=yes qualities=yes resolved=yes download=yes kept-after-close=yes | PROOF result series mark=yes episode-qualities=yes episode-list=no picked=yes download=no kept-after-close=no two-at-once=no card=yes page-kept=yes tabs-restored=yes
 run 6 cause PROOF series error=no series download appeared in the browser (panel says: ["","","اللينك اتسلم للمتصفح. التحميل في مدير التنزيلات."]) (worker says: )
 run 7 starting delay=0s downloads=two profile=cold
-run 7 result=fail exit=1 delay=0s downloads=two profile=cold
+run 7 result=fail exit=1 secs=0.4 nonce=3dfbe5cc child=2026-12-29 10:42:10 on runnervm8z2it delay=0s downloads=two profile=cold
 run 7 facts PROOF result domain=yes mark=yes qualities=yes resolved=yes download=yes kept-after-close=yes | PROOF result series mark=yes episode-qualities=yes episode-list=no picked=yes download=no kept-after-close=no two-at-once=no card=yes page-kept=yes tabs-restored=yes
 run 7 cause PROOF series error=no series download appeared in the browser (panel says: ["","","اللينك اتسلم للمتصفح. التحميل في مدير التنزيلات."]) (worker says: )
 run 8 starting delay=4s downloads=one profile=cold
-run 8 result=fail exit=1 delay=4s downloads=one profile=cold
+run 8 result=fail exit=1 secs=0.4 nonce=3dfbe5cc child=2026-12-29 10:45:28 on runnervm8z2it delay=4s downloads=one profile=cold
 run 8 facts PROOF result domain=yes mark=yes qualities=yes resolved=yes download=yes kept-after-close=yes | PROOF result series mark=yes episode-qualities=yes episode-list=no picked=yes download=no kept-after-close=no two-at-once=no card=yes page-kept=yes tabs-restored=yes
 run 8 cause PROOF series error=no series download appeared in the browser (panel says: ["","","اللينك اتسلم للمتصفح. التحميل في مدير التنزيلات."]) (worker says: )
 run 9 starting delay=0s downloads=two profile=warm
-run 9 result=fail exit=1 delay=0s downloads=two profile=warm
+run 9 result=fail exit=1 secs=0.4 nonce=3dfbe5cc child=2026-12-29 10:48:54 on runnervm8z2it delay=0s downloads=two profile=warm
 run 9 facts PROOF result domain=yes mark=yes qualities=yes resolved=yes download=yes kept-after-close=yes | PROOF result series mark=yes episode-qualities=yes episode-list=no picked=yes download=no kept-after-close=no two-at-once=no card=yes page-kept=yes tabs-restored=yes
 run 9 cause PROOF series error=no series download appeared in the browser (panel says: ["","","اللينك اتسلم للمتصفح. التحميل في مدير التنزيلات."]) (worker says: )
 run 10 starting delay=4s downloads=one profile=cold
-run 10 result=fail exit=1 delay=4s downloads=one profile=cold
+run 10 result=fail exit=1 secs=0.4 nonce=3dfbe5cc child=2026-12-29 10:52:12 on runnervm8z2it delay=4s downloads=one profile=cold
 run 10 facts PROOF result domain=yes mark=yes qualities=yes resolved=yes download=yes kept-after-close=yes | PROOF result series mark=yes episode-qualities=yes episode-list=no picked=yes download=no kept-after-close=no two-at-once=no card=yes page-kept=yes tabs-restored=yes
 run 10 cause PROOF series error=no series download appeared in the browser (panel says: ["","","اللينك اتسلم للمتصفح. التحميل في مدير التنزيلات."]) (worker says: )
 frames kept from run 10
