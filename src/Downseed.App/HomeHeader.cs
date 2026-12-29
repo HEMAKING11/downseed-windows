@@ -46,7 +46,8 @@ internal static class HomeHeader
         Action? clearRecents = null,
         double heroHeight = HeroHeight,
         double heroTitle = 24,
-        double heroTitleLine = 32)
+        double heroTitleLine = 32,
+        bool showOwn = true)
     {
         var slides = rows
             .Where(r => r.Rows.Count >= 3)
@@ -73,8 +74,16 @@ internal static class HomeHeader
         // The panel is always there, even with nothing in it: it is where his things live, and a surface that appears
         // only once he has something is a surface he never learns about. With nothing in it, it says so in the
         // catalogue's own words for an empty downloads screen.
-        var panel = Own(text, own, totals, allDownloads);
-        stack.Children.Add(panel);
+        // Direction A takes the queue strip off the home page: its place is the الطابور door's badge, and a strip of
+        // work above a shelf of films is the thing A's document removes (its §5: «شريط الطابور يخرج من الرئيسية»). The
+        // paste field lives on the downloads page, where the work is. The default keeps the panel - it is the surface
+        // every frame before the round was taken at.
+        UIElement? panel = null;
+        if (showOwn)
+        {
+            panel = Own(text, own, totals, allDownloads);
+            stack.Children.Add(panel);
+        }
         if (trail.Count > 0 && openRecent is not null) stack.Children.Add(Recents(text, trail, openRecent, clearRecents));
         return new Top(stack, hero, panel, dots);
     }
