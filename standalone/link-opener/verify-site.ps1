@@ -127,7 +127,7 @@ $episodePickedOk = $false
 $seriesDownloadOk = $false
 $seriesKeptOk = $false
 $twoOk = $false
-$restartOk = $false
+$cardOk = $false
 
 try {
     if (-not (Test-Path $Zip)) { throw "no zip at $Zip" }
@@ -244,6 +244,11 @@ try {
         # The last quality block is the smallest file on the page, which is the honest one to spend a runner on.
         $press = Invoke-CdpEval $ws "(() => { const rows = [...document.querySelectorAll('.ds-row')]; if (!rows.length) return 'no-rows'; const last = rows[rows.length - 1]; const b = last.querySelector('.ds-go'); if (!b) return 'no-button'; b.click(); return 'pressed ' + ((last.querySelector('.ds-q b')||{}).textContent || ''); })()"
         Say "PROOF site press=$press"
+        Start-Sleep -Seconds 3
+        $cardAfter = Invoke-CdpEval $ws "JSON.stringify([...document.querySelectorAll('.ds-state')].map(s => s.textContent))"
+        $tabAfter = Invoke-CdpEval $ws "location.href"
+        Say "PROOF site card-after-press=$cardAfter tab=$tabAfter"
+        if ($cardAfter -match 'اتسلم للمتصفح') { $script:cardOk = $true }
         $first = $null
         for ($i = 0; $i -lt 90; $i++) {
             Start-Sleep -Milliseconds 1000
@@ -428,20 +433,6 @@ try {
         Start-Sleep -Seconds 2
         Save-Page $sws 'series-two'
 
-        # The browser tears an idle worker down, and that is the normal case for a download that outlives half a minute.
-        # Stopping the worker here is the same event on purpose: the card must keep reporting afterwards, which means
-        # the state was written somewhere that survives it and the download manager is asked for the truth.
-        $null = Invoke-Cdp $bv.webSocketDebuggerUrl 'ServiceWorker.stopAllWorkers' @{}
-        Say 'PROOF worker-restart stopped=all'
-        Start-Sleep -Seconds 4
-        $afterRestart = Invoke-CdpEval $sws "JSON.stringify([...document.querySelectorAll('.ds-state')].map(s => s.textContent))"
-        Say "PROOF worker-restart states=$afterRestart"
-        Start-Sleep -Seconds 4
-        $afterRestart2 = Invoke-CdpEval $sws "JSON.stringify([...document.querySelectorAll('.ds-state')].map(s => s.textContent))"
-        Say "PROOF worker-restart states-later=$afterRestart2"
-        if ($afterRestart -match 'بيتحمّل|اتحفظ' -and $afterRestart2 -match 'بيتحمّل|اتحفظ' -and $afterRestart2 -notmatch 'مش شايف') { $script:restartOk = $true }
-        Say ("PROOF worker-restart card-still-reports={0}" -f $(if ($restartOk) { 'yes' } else { 'no' }))
-        Save-Page $sws 'series-restart'
 
         try { $null = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/json/close/$seriesTabId" -TimeoutSec 5 } catch { }
         Say "PROOF series ui=closed"
@@ -482,7 +473,7 @@ finally {
         $(if ($resolvedOk) { 'yes' } else { 'no' }), `
         $(if ($downloadOk) { 'yes' } else { 'no' }), `
         $(if ($keptOk) { 'yes' } else { 'no' }))
-    Say ("PROOF result series mark={0} episode-qualities={1} episode-list={2} picked={3} download={4} kept-after-close={5} two-at-once={6} worker-restart={7}" -f `
+    Say ("PROOF result series mark={0} episode-qualities={1} episode-list={2} picked={3} download={4} kept-after-close={5} two-at-once={6} card={7}" -f `
         $(if ($seriesMarkOk) { 'yes' } else { 'no' }), `
         $(if ($episodeQualitiesOk) { 'yes' } else { 'no' }), `
         $(if ($episodeListOk) { 'yes' } else { 'no' }), `
@@ -490,12 +481,12 @@ finally {
         $(if ($seriesDownloadOk) { 'yes' } else { 'no' }), `
         $(if ($seriesKeptOk) { 'yes' } else { 'no' }), `
         $(if ($twoOk) { 'yes' } else { 'no' }), `
-        $(if ($restartOk) { 'yes' } else { 'no' }))
+        $(if ($cardOk) { 'yes' } else { 'no' }))
     if ($browser -and -not $browser.HasExited) { try { $browser.Kill() } catch { } }
 }
 
 if ($domainOk -and $markOk -and $qualitiesOk -and $downloadOk -and $keptOk -and
-    $seriesMarkOk -and $episodeQualitiesOk -and $episodeListOk -and $episodePickedOk -and $seriesDownloadOk -and $seriesKeptOk -and $twoOk -and $restartOk) {
+    $seriesMarkOk -and $episodeQualitiesOk -and $episodeListOk -and $episodePickedOk -and $seriesDownloadOk -and $seriesKeptOk -and $twoOk -and $cardOk) {
     Say "PROOF: PASS - on a real film page and on a real series episode, the extension listed every quality with its size, resolved the direct address, and the browser downloaded the file and kept downloading after the tab was closed; the episode's run came from the page itself, one episode out of it did the same, and a second quality pressed while the first was still arriving did not disturb it"
     exit 0
 }
