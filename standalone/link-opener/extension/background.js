@@ -378,6 +378,9 @@ function finish(id, phase, message, reason, status, detail) {
     if (st.finalUrl) pendingByUrl.delete(st.finalUrl);
   }
   if (st.ruleId) dropRule(st.ruleId);
+  // A tab opened only to carry the address is closed whatever the outcome: a hand-off that is refused, or that waits
+  // out its budget, must not leave a blank tab in the strip for the person to close himself.
+  if (st.ephemeral && st.tabId) { chrome.tabs.remove(st.tabId).catch(() => {}); }
   if (phase === "refused" || phase === "failed") {
     chrome.action.setBadgeText({ text: "!" }).catch(() => {});
     chrome.action.setBadgeBackgroundColor({ color: "#C62828" }).catch(() => {});
