@@ -888,6 +888,7 @@ public sealed partial class ShellView : UserControl
             heroHeight: _direction.Direction == DesignDirection.A ? 280 : HomeHeader.HeroHeight,
             heroTitle: _direction.Direction == DesignDirection.A ? Sizes.Display : Sizes.Hero,
             heroTitleLine: _direction.Direction == DesignDirection.A ? 40 : 32,
+            heroPress: _direction.Direction == DesignDirection.A ? 36 : 34,
             showOwn: _direction.Direction != DesignDirection.A)?.Root);
     }
 
@@ -2829,6 +2830,7 @@ public sealed partial class ShellView : UserControl
             heroHeight: _direction.Direction == DesignDirection.A ? 280 : HomeHeader.HeroHeight,
             heroTitle: _direction.Direction == DesignDirection.A ? Sizes.Display : Sizes.Hero,
             heroTitleLine: _direction.Direction == DesignDirection.A ? 40 : 32,
+            heroPress: _direction.Direction == DesignDirection.A ? 36 : 34,
             showOwn: _direction.Direction != DesignDirection.A)?.Root);
         view.FocusFirst();
     }
@@ -11641,6 +11643,7 @@ public sealed partial class ShellView : UserControl
             heroHeight: _direction.Direction == DesignDirection.A ? 280 : HomeHeader.HeroHeight,
             heroTitle: _direction.Direction == DesignDirection.A ? Sizes.Display : Sizes.Hero,
             heroTitleLine: _direction.Direction == DesignDirection.A ? 40 : 32,
+            heroPress: _direction.Direction == DesignDirection.A ? 36 : 34,
             showOwn: _direction.Direction != DesignDirection.A);
         view.SetHeader(top?.Root);
         await Task.Delay(1200);

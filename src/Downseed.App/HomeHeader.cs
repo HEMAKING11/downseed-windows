@@ -47,6 +47,7 @@ internal static class HomeHeader
         double heroHeight = HeroHeight,
         double heroTitle = 24,
         double heroTitleLine = 32,
+        double heroPress = 34,
         bool showOwn = true)
     {
         var slides = rows
@@ -70,7 +71,7 @@ internal static class HomeHeader
         var stack = new StackPanel { Spacing = 32 };
         UIElement? hero = null;
         var dots = new List<Button>();
-        if (slides.Count > 0) stack.Children.Add(hero = Hero(text, slides, open, loadPoster, dots, heroHeight, heroTitle, heroTitleLine));
+        if (slides.Count > 0) stack.Children.Add(hero = Hero(text, slides, open, loadPoster, dots, heroHeight, heroTitle, heroTitleLine, heroPress));
         // The panel is always there, even with nothing in it: it is where his things live, and a surface that appears
         // only once he has something is a surface he never learns about. With nothing in it, it says so in the
         // catalogue's own words for an empty downloads screen.
@@ -166,7 +167,7 @@ internal static class HomeHeader
     /// keyboard is inside it - an auto-advancing thing on a desktop is a thing people resent - and it carries two
     /// buttons that move it by hand, so nothing here moves that the person cannot also move.
     /// </summary>
-    private static UIElement Hero(Text text, IReadOnlyList<SearchHitRow> slides, Action<string> open, Action<Border, string> loadPoster, List<Button> dotsOut, double heroHeight, double titleSize, double titleLine)
+    private static UIElement Hero(Text text, IReadOnlyList<SearchHitRow> slides, Action<string> open, Action<Border, string> loadPoster, List<Button> dotsOut, double heroHeight, double titleSize, double titleLine, double heroPressHeight)
     {
         // The hero plate is poster-shaped, which is the one place 12 is allowed: UX-STANDARD 23.3.
         var backdrop = new Border { CornerRadius = new CornerRadius(12) };
@@ -203,7 +204,8 @@ internal static class HomeHeader
         var press = new Button
         {
             Content = text["series.downloadNeutral"],
-            Height = 34,
+            // A's hero carries one press at 36 (its §5); the default is the 34 this button has always been.
+            Height = heroPressHeight,
             Padding = new Thickness(16, 0, 16, 0),
             CornerRadius = new CornerRadius(8),
             Style = (Style)Application.Current.Resources["PrimaryButton"],
