@@ -39,6 +39,11 @@ PAGES = {
     "/category/foreign-movies/": "category-foreign-movies-2026-12-14.html",
     "/category/foreign-movies/page/2/": "category-foreign-movies-page2-2026-12-14.html",
     "/find/": "search-movies-2026-12-12.html",
+    # One saved film page, so a shot of the film page is a film page and not a card's address the harness has no
+    # answer for. The address is the one the saved page's own canonical names, so the frame is the page at the address
+    # the site published. Both spellings, because a request may arrive encoded or not.
+    "/%d9%81%d9%8a%d9%84%d9%85-clayface-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/": "clayface.film-download-2026-12-14.html",
+    "/فيلم-clayface-2026-مترجم/": "clayface.film-download-2026-12-14.html",
 }
 
 # The search page's tabs, by the type each one asks for. The site answers each tab with a page that marks that tab

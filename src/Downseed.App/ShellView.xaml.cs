@@ -2939,10 +2939,31 @@ public sealed partial class ShellView : UserControl
             Diag.Log("film: scan ok=" + outcome.Ok + " kind=" + outcome.Kind + " links=" + (outcome.Result?.Links.Count ?? 0));
             if (!outcome.Ok || outcome.Result is null)
             {
-                _filmView.ShowFailure(outcome.Message.Length > 0 ? outcome.Message : ReasonText(SiteReason.For(outcome.Kind)));
+                // The site's own words are a developer's error string, in English, on a page a person is looking at:
+                // the frame of dde7e4a carried «page not found (404)» under the film's name. Every reason has a
+                // sentence in the catalogue, so the reason decides the words and the raw message goes to the log.
+                Diag.Log("film: scan failed kind=" + outcome.Kind + " message=\"" + outcome.Message + "\"");
+                var why = SiteReason.For(outcome.Kind);
+                _filmView.ShowFailure(ReasonText(why.Length > 0 ? why : SiteReason.Network));
                 return;
             }
             _filmScan = outcome.Result;
+            // A shelf card knows the film's address and not the film: it opens the page with an empty name and an empty
+            // plate, and the page stood blank. The page's own markup carries both, so the page fills them in - and the
+            // film's own poster lights the page the way a card's poster does.
+            if (_filmTitle.Length == 0 || _filmPoster.Length == 0)
+            {
+                var name = _filmTitle.Length > 0 ? _filmTitle : outcome.Result.Title;
+                var art = _filmPoster.Length > 0 ? _filmPoster : outcome.Result.Poster;
+                if (name.Length > 0 || art.Length > 0)
+                {
+                    _filmTitle = name;
+                    _filmPoster = art;
+                    _filmView.Show(name, art);
+                    ApplyPageTint(art);
+                    Diag.Log("film: the page named itself name=\"" + name + "\" poster=" + (art.Length > 0 ? "yes" : "no"));
+                }
+            }
             // The saved default decides which tile is ticked, the same rule the picker followed: manual means the site's
             // own order, which is the best answer there is then.
             var preferred = AutoQuality.Pick(outcome.Result.Links.Select(l => l.Quality), SavedQualityMode).Chosen;
@@ -11134,44 +11155,42 @@ public sealed partial class ShellView : UserControl
         }
 
         // The film page (main, 2026-12-24, the redesign round): the harness had stills of the downloads list, the home
-        // feed, a row, the search results and the chips, and the one page the round works on had none. The card comes
-        // from the home feed that was just captured, so the address is the site's own and nothing here is a fixture.
-        // Only the page is opened: no press on the download, so the engine and the download path are not touched.
+        // feed, a row, the search results and the chips, and the one page the round works on had none. Only the page is
+        // opened: no press on the download, so the engine and the download path are not touched.
+        //
+        // A card's address on the home feed is not a page the harness has an answer for, and the frame of dde7e4a is
+        // what that produced: a page reading "page not found (404)", with no qualities and a stand-in in the poster's
+        // plate - a picture of the error state, not of the page. So the shot opens the one film page the saved answers
+        // carry, at the address that page's own canonical names, with the film's name from the page's own title and its
+        // poster from the page's own markup. The caption says which page the frame is.
         try
         {
-            var (homePane, _) = ScreenFor("home");
-            var card = homePane.Rows.SelectMany(r => r.Rows).FirstOrDefault(c => c.Url.Length > 0);
-            if (card is null)
+            const string savedFilmUrl = "https://m.myseed.tv/%d9%81%d9%8a%d9%84%d9%85-clayface-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/";
+            const string savedFilmTitle = "فيلم Clayface 2026 مترجم";
+            const string savedFilmPoster = "https://m.myseed.tv/wp-content/uploads/2026/11/9l1NuFjel2j89hiuiJbsxfblqjy-scaled-367x550.webp";
+            ShowPage("browse");
+            await OpenFilmAsync(savedFilmUrl, savedFilmTitle, "", savedFilmPoster);
+            var downloadName = _text["quality.download"];
+            var backName = _text["quality.cancel"];
+            for (var waitedSeconds = 0; waitedSeconds < 60; waitedSeconds++)
             {
-                Diag.Log("shots: the film page shot was skipped, the home feed carried no card");
-                File.AppendAllText(Path.Combine(dir, "shots-notes.txt"), "film page: no card on the home feed" + Environment.NewLine);
+                if (_filmScan is not null
+                    && WalkTree(FilmPage).OfType<Button>().Any(b =>
+                    {
+                        var n = AutomationProperties.GetName(b);
+                        return !string.IsNullOrEmpty(n) && n != downloadName && n != backName;
+                    })) break;
+                await Task.Delay(500);
             }
-            else
-            {
-                ShowPage("browse");
-                await OpenFilmAsync(card.Url, card.Title, "", card.Poster);
-                var downloadName = _text["quality.download"];
-                var backName = _text["quality.cancel"];
-                for (var waitedSeconds = 0; waitedSeconds < 60; waitedSeconds++)
-                {
-                    if (_filmScan is not null
-                        && WalkTree(FilmPage).OfType<Button>().Any(b =>
-                        {
-                            var n = AutomationProperties.GetName(b);
-                            return !string.IsNullOrEmpty(n) && n != downloadName && n != backName;
-                        })) break;
-                    await Task.Delay(500);
-                }
-                // The poster is a read of its own on this machine, so the frame waits for it the way the walk does.
-                await Task.Delay(1500);
-                await CaptureAsync(Path.Combine(dir, "15-film-page.png"));
-                var names = WalkTree(FilmPage).OfType<Button>()
-                    .Select(b => AutomationProperties.GetName(b)).Where(n => !string.IsNullOrEmpty(n)).ToList();
-                File.AppendAllText(Path.Combine(dir, "shots-notes.txt"),
-                    "film page: page=" + _currentPage + " scan=" + (_filmScan is null ? "none" : "arrived")
-                    + " presses=" + string.Join(" | ", names)
-                    + " title=\"" + _filmTitle + "\"" + Environment.NewLine);
-            }
+            // The poster is a read of its own on this machine, so the frame waits for it the way the walk does.
+            await Task.Delay(1500);
+            await CaptureAsync(Path.Combine(dir, "15-film-page.png"));
+            var names = WalkTree(FilmPage).OfType<Button>()
+                .Select(b => AutomationProperties.GetName(b)).Where(n => !string.IsNullOrEmpty(n)).ToList();
+            File.AppendAllText(Path.Combine(dir, "shots-notes.txt"),
+                "film page: page=" + _currentPage + " scan=" + (_filmScan is null ? "none" : "arrived")
+                + " presses=" + string.Join(" | ", names)
+                + " title=\"" + _filmTitle + "\" url=" + savedFilmUrl + Environment.NewLine);
         }
         catch (Exception ex)
         {
