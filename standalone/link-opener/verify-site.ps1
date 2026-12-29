@@ -131,7 +131,10 @@ $script:noPanelCount = 0
 # address answers nothing - which looks exactly like a download that never happened. So the worker is looked up again
 # for every read, and a read that fails says so instead of returning silence.
 function Get-Worker() {
-    foreach ($c in @(Get-Targets | Where-Object { $_.type -eq 'service_worker' -and $_.url -like '*background.js*' })) { return $c }
+    # Only the extension's own worker. A site can register a worker at /background.js too, and a page worker has a
+    # `chrome` object without the downloads API: evaluating there answers `Cannot read properties of undefined
+    # (reading 'search')`, which reads like a broken download and is really the wrong context.
+    foreach ($c in @(Get-Targets | Where-Object { $_.type -eq 'service_worker' -and $_.url -like 'chrome-extension://*/background.js*' })) { return $c }
     return $null
 }
 
@@ -394,6 +397,10 @@ try {
         Say ("PROOF download file={0} state={1} bytes={2} total={3} url={4}" -f [IO.Path]::GetFileName($first.filename), $first.state, $bytesA, $first.totalBytes, $url)
         Start-Sleep -Seconds 2
         Save-Page $ws 'site-download'
+        # What the card says once the browser has answered: a refusal that never reaches the card is a spinner, and a
+        # spinner is the one outcome a person cannot act on. Read before the tab is closed, because the card lives there.
+        $cardFinal = Invoke-CdpEval $ws "JSON.stringify([...document.querySelectorAll('.ds-state')].map(s => s.textContent))"
+        Say "PROOF site card-final=$cardFinal"
 
         # Close the tab the panel lived in: the file must keep arriving with nothing of the extension on screen.
         try { $null = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/json/close/$($tab.id)" -TimeoutSec 5 } catch { }
@@ -419,14 +426,32 @@ try {
         # The film's tab was closed above; a fresh one is opened here. If the browser will not make one, any page
         # target it still has will do - what matters is a tab with none of the previous run's state in it.
         $fresh = $null
-        try { $fresh = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/json/new?about:blank" -Method Put -TimeoutSec 8 } catch { $fresh = $null }
+        $freshErr = ''
+        try { $fresh = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/json/new?about:blank" -Method Put -TimeoutSec 8 } catch { $freshErr = $_.Exception.Message }
         $sws = $null
         $seriesTabId = $null
         if ($fresh -and $fresh.webSocketDebuggerUrl) { $sws = $fresh.webSocketDebuggerUrl; $seriesTabId = $fresh.id }
+        elseif ($fresh -and $fresh.id) { $sws = "ws://127.0.0.1:$Port/devtools/page/$($fresh.id)"; $seriesTabId = $fresh.id }
         else {
             foreach ($t in (Get-Targets)) { if ($t.type -eq 'page') { $sws = $t.webSocketDebuggerUrl; $seriesTabId = $t.id; break } }
         }
-        if (-not $sws) { throw 'the browser has no tab to open the series in' }
+        if (-not $sws) {
+            # The film's tab is closed on purpose, so this half has to make its own. When the browser will not make one,
+            # ask the browser endpoint for a target instead of reporting a proof failure that is really a missing tab.
+            try {
+                $ver = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/json/version" -TimeoutSec 8
+                if ($ver.webSocketDebuggerUrl) {
+                    $null = Invoke-Cdp $ver.webSocketDebuggerUrl 'Target.createTarget' @{ url = 'about:blank' }
+                    Start-Sleep -Milliseconds 800
+                    foreach ($t in (Get-Targets)) { if ($t.type -eq 'page') { $sws = $t.webSocketDebuggerUrl; $seriesTabId = $t.id; break } }
+                }
+            } catch { $freshErr = $freshErr + ' create-target: ' + $_.Exception.Message }
+        }
+        if (-not $sws) {
+            $seen = (@(Get-Targets) | ForEach-Object { "$($_.type)=$($_.url)" }) -join ' '
+            Say ("PROOF series no-tab new-tab-error={0} targets=[{1}]" -f $freshErr, $seen)
+            throw 'the browser has no tab to open the series in'
+        }
 
         $seriesSearch = "https://$siteHost/find/?word=$([uri]::EscapeDataString($SeriesQuery))&type=series"
         $null = Invoke-Cdp $sws 'Page.navigate' @{ url = $seriesSearch }
