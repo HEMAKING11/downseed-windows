@@ -44,29 +44,35 @@
       .filter((q) => q.servers.length > 0);
   }
 
-  // An episode page is one of a numbered run: the page's own path ends in a bare number segment (/.../12/), and its
-  // siblings are links whose path is the same but for that number. Anything else - a film page, a page ending in a
-  // year, a title that is just words - gets no list. Two false positives taught this. Masking every digit run made a
-  // film page claim 85 episodes. Then reading the raw pathname matched again, because an Arabic title is
-  // percent-encoded and the encoding's own hex digits end in "85".
+  // An episode page is one of a numbered run: its path carries a number that its siblings carry in the same place.
+  // The site writes them as slugs like /مسلسل-...-s1-eps12/, so the number is not a segment of its own - what makes a
+  // run is the path with its last number masked being the same for several pages. Three things were measured on the
+  // live site to get here: masking every digit run made a film page claim 85 episodes, reading the raw pathname made
+  // the same page match again (an Arabic title is percent-encoded and the encoding's hex digits end in "85"), and a
+  // bare-number-segment rule missed the site's actual episode slugs entirely.
   function episodeLinks() {
     const decode = (p) => { try { return decodeURIComponent(p); } catch { return p; } };
+    const lastNumber = (p) => p.match(/(\d+)(?=[^\d]*\/?$)/);
+    const masked = (p, m) => p.slice(0, m.index) + "#" + p.slice(m.index + m[0].length);
     const here = decode(location.pathname);
-    const own = here.match(/\/(\d+)\/?$/);
+    const own = lastNumber(here);
     if (!own) return [];
-    const prefix = here.slice(0, own.index + 1);
+    const key = masked(here, own);
     const found = new Map();
+    const add = (href, path, n) => { if (!found.has(path)) found.set(path, { href, n }); };
+    add(location.href, here, Number(own[1]));
     for (const a of document.querySelectorAll("a[href]")) {
       let u;
       try { u = new URL(a.href); } catch { continue; }
       if (u.host !== location.host) continue;
       const p = decode(u.pathname);
-      if (/\/(download|watch)\/?$/.test(p)) continue;
-      if (!p.startsWith(prefix)) continue;
-      const m = p.slice(prefix.length).match(/^(\d+)\/?$/);
+      const m = lastNumber(p);
       if (!m) continue;
-      if (!found.has(u.pathname)) found.set(u.pathname, { href: u.href, n: Number(m[1]) });
+      if (masked(p, m) !== key) continue;
+      add(u.href, p, Number(m[1]));
     }
+    // One page is not a run: the list exists only when another episode of the same run is linked from this page.
+    if (found.size < 2) return [];
     return [...found.values()].sort((a, b) => a.n - b.n);
   }
 
@@ -308,8 +314,10 @@
     current = episodeHref || "";
     const ep = episodeHref ? episodeOf(episodeHref) : episodeOf(location.href);
     panel.querySelector(".ds-back").hidden = !(episodes.length > 1);
+    // The number is the episode's own, not its place in the list: a run the page only half links (the site lists 10
+    // of 12 episodes on an episode page) would otherwise read «الحلقة 12 من 10».
     panel.querySelector(".ds-where").textContent = ep
-      ? "الحلقة " + ep.n + " من " + episodes.length + " · التحميل المباشر"
+      ? "الحلقة " + ep.n + " · التحميل المباشر"
       : "التحميل المباشر · Downseed";
     const body = panel.querySelector(".ds-body");
     body.innerHTML = `<p class="ds-note">بنجيب الجودات من الصفحة…</p>`;
@@ -317,6 +325,8 @@
     let qualities = [];
     try { qualities = episodeHref ? await qualitiesFor(episodeHref) : await loadQualities(); } catch { qualities = []; }
     if (qualities.length === 0) {
+      // A page in a run that carries no download of its own is a way in, not a dead end: show its episodes.
+      if (episodes.length > 1) return renderEpisodes();
       body.innerHTML = `<p class="ds-note">مش لاقيين جودات على الصفحة دي.</p>`;
       placePanel();
       return;
@@ -371,8 +381,8 @@
     panel.querySelector(".ds-film").textContent = filmName();
     if (episodes.length === 0) episodes = episodeLinks();
     const here = episodeOf(location.href);
-    // On an episode page the person wants that episode's qualities; on a series page they want the list first.
-    if (episodes.length > 1 && !here) return renderEpisodes();
+    // The page the person is on comes first, always: an episode page shows that episode's qualities, and the run it
+    // belongs to stays one press away behind the back arrow. A page with nothing to download falls back to the run.
     return renderQualities(here ? here.href : "");
   }
 
