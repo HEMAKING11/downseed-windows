@@ -15,10 +15,10 @@ file's own address on the site's download server and hands it to the browser; fr
 download, in the folder that person has set, under the name the server gives it. The extension keeps no progress line,
 no folder and no download of its own.
 
-The page stays where it is. The address is checked first with a ranged read: if it answers with a file the server marks
-as an attachment, the page navigates to it and the browser downloads it without the page being replaced - nothing is
-opened and nothing is left behind. Only an address that does not say attachment gets a tab of its own, opened at the
-moment of the press and closed again once the download starts.
+The page stays where it is, and no tab is opened. The address is checked first with a ranged read, and only a real
+file answer goes on: the browser's own downloader is then handed the address and starts it, with the referer the file
+host demands attached by a one-address rule that is dropped as soon as the download exists. Nothing of the extension
+stays in the middle of it, and nothing appears in the tab strip.
 
 Nothing here may end in silence. Every give-up in the card has a sentence in Arabic saying which step failed, and a
 line behind «إيه اللي حصل؟» naming it (a timeout, a status, a challenge page) so a report of "it does not work" can be
