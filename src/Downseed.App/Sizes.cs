@@ -13,6 +13,8 @@ internal static class Sizes
     public static readonly double Label = Read("Downseed.Size.Label", 17);
     public static readonly double Title = Read("Downseed.Size.Title", 20);
     public static readonly double Hero = Read("Downseed.Size.Hero", 24);
+    /// <summary>A hero's own name. Direction A is the only thing that asks for it.</summary>
+    public static readonly double Display = Read("Downseed.Size.Display", 32);
 
     private static double Read(string key, double fallback)
         => Microsoft.UI.Xaml.Application.Current is { } app

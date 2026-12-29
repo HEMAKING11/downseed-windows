@@ -885,7 +885,9 @@ public sealed partial class ShellView : UserControl
             _recents.Items,
             url => _ = OpenBrowseCardAsync(url),
             () => _ = ClearRecentsAsync(),
-            heroHeight: _direction.Direction == DesignDirection.A ? 280 : HomeHeader.HeroHeight)?.Root);
+            heroHeight: _direction.Direction == DesignDirection.A ? 280 : HomeHeader.HeroHeight,
+            heroTitle: _direction.Direction == DesignDirection.A ? Sizes.Display : Sizes.Hero,
+            heroTitleLine: _direction.Direction == DesignDirection.A ? 40 : 32)?.Root);
     }
 
     /// <summary>
@@ -2823,7 +2825,9 @@ public sealed partial class ShellView : UserControl
             _recents.Items,
             url => _ = OpenBrowseCardAsync(url),
             () => _ = ClearRecentsAsync(),
-            heroHeight: _direction.Direction == DesignDirection.A ? 280 : HomeHeader.HeroHeight)?.Root);
+            heroHeight: _direction.Direction == DesignDirection.A ? 280 : HomeHeader.HeroHeight,
+            heroTitle: _direction.Direction == DesignDirection.A ? Sizes.Display : Sizes.Hero,
+            heroTitleLine: _direction.Direction == DesignDirection.A ? 40 : 32)?.Root);
         view.FocusFirst();
     }
 
@@ -11626,7 +11630,9 @@ public sealed partial class ShellView : UserControl
             _recents.Items,
             url => _ = OpenBrowseCardAsync(url),
             () => _ = ClearRecentsAsync(),
-            heroHeight: _direction.Direction == DesignDirection.A ? 280 : HomeHeader.HeroHeight);
+            heroHeight: _direction.Direction == DesignDirection.A ? 280 : HomeHeader.HeroHeight,
+            heroTitle: _direction.Direction == DesignDirection.A ? Sizes.Display : Sizes.Hero,
+            heroTitleLine: _direction.Direction == DesignDirection.A ? 40 : 32);
         view.SetHeader(top?.Root);
         await Task.Delay(1200);
         File.AppendAllText(notes, "window=1366x900 rows=" + pane.Rows.Count + " dots=" + (top?.Dots.Count ?? 0)

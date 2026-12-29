@@ -77,6 +77,11 @@
            aliases of these, so nothing else in the app has to change.
            ============================================================================================ -->
 
+      <!-- The one size above the page title: a hero's own name. Direction A asks for 32/40 on the home hero (its
+           document, §4 and §5) and nothing else uses it, so the scale still has five sizes in use and this is the
+           top of it rather than a sixth. -->
+      <x:Double x:Key="Downseed.Size.Display">32</x:Double>
+      <x:Double x:Key="Downseed.Size.Display.Line">40</x:Double>
       <x:Double x:Key="Downseed.Size.Hero">24</x:Double>
       <x:Double x:Key="Downseed.Size.Hero.Line">32</x:Double>
       <x:Double x:Key="Downseed.Size.Title">20</x:Double>

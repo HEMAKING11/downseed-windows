@@ -44,7 +44,9 @@ internal static class HomeHeader
         IReadOnlyList<RecentEntry>? recents = null,
         Action<string>? openRecent = null,
         Action? clearRecents = null,
-        double heroHeight = HeroHeight)
+        double heroHeight = HeroHeight,
+        double heroTitle = 24,
+        double heroTitleLine = 32)
     {
         var slides = rows
             .Where(r => r.Rows.Count >= 3)
@@ -67,7 +69,7 @@ internal static class HomeHeader
         var stack = new StackPanel { Spacing = 32 };
         UIElement? hero = null;
         var dots = new List<Button>();
-        if (slides.Count > 0) stack.Children.Add(hero = Hero(text, slides, open, loadPoster, dots, heroHeight));
+        if (slides.Count > 0) stack.Children.Add(hero = Hero(text, slides, open, loadPoster, dots, heroHeight, heroTitle, heroTitleLine));
         // The panel is always there, even with nothing in it: it is where his things live, and a surface that appears
         // only once he has something is a surface he never learns about. With nothing in it, it says so in the
         // catalogue's own words for an empty downloads screen.
@@ -155,7 +157,7 @@ internal static class HomeHeader
     /// keyboard is inside it - an auto-advancing thing on a desktop is a thing people resent - and it carries two
     /// buttons that move it by hand, so nothing here moves that the person cannot also move.
     /// </summary>
-    private static UIElement Hero(Text text, IReadOnlyList<SearchHitRow> slides, Action<string> open, Action<Border, string> loadPoster, List<Button> dotsOut, double heroHeight)
+    private static UIElement Hero(Text text, IReadOnlyList<SearchHitRow> slides, Action<string> open, Action<Border, string> loadPoster, List<Button> dotsOut, double heroHeight, double titleSize, double titleLine)
     {
         // The hero plate is poster-shaped, which is the one place 12 is allowed: UX-STANDARD 23.3.
         var backdrop = new Border { CornerRadius = new CornerRadius(12) };
@@ -168,8 +170,8 @@ internal static class HomeHeader
         };
         var title = new TextBlock
         {
-            FontSize = Sizes.Hero,
-            LineHeight = 32,
+            FontSize = titleSize,
+            LineHeight = titleLine,
             FontWeight = Microsoft.UI.Text.FontWeights.Bold,
             MaxLines = 2,
             TextWrapping = TextWrapping.Wrap,
