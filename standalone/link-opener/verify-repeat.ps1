@@ -49,7 +49,9 @@ for ($i = 1; $i -le $Repeat; $i++) {
     Say ("run {0} starting {1}" -f $i, $varied)
 
     $log = Join-Path $runDir 'console.txt'
-    & pwsh @argList *>&1 | Tee-Object -FilePath $log | Out-Null
+    # Every line the run prints is echoed into this job's log as well: a cause that only exists in a per-run file is
+    # a cause nobody can read afterwards.
+    & pwsh @argList *>&1 | Tee-Object -FilePath $log | ForEach-Object { Write-Host $_ }
     $code = $LASTEXITCODE
 
     $report = Join-Path $runDir 'last-site-run.txt'
@@ -59,7 +61,7 @@ for ($i = 1; $i -le $Repeat; $i++) {
         $lines = Get-Content $report -Encoding UTF8
         if ($lines -match 'PROOF: PASS') { $result = 'pass' }
         elseif ($lines -match 'PROOF: FAIL') { $result = 'fail' }
-        $causeLine = $lines | Where-Object { $_ -match 'error=|PROOF: FAIL|second-press=none|both-arrived=no|worker-restart card-still-reports=no|two-at-once=no|foreign=no|saved=0|saved=1|saved=2' } | Select-Object -First 1
+        $causeLine = $lines | Where-Object { $_ -match 'error=|PROOF: FAIL|second-press=none|both-arrived=no|worker-restart card-still-reports=no|two-at-once=no|foreign=no|saved=0|saved=1|saved=2|page-kept=no|tabs-restored=no|card=no|worker-restart card-still-reports=no' } | Select-Object -First 1
         if ($causeLine) { $cause = ($causeLine -replace '\s+', ' ').Trim() }
         $facts = ($lines | Where-Object { $_ -match '^PROOF result' }) -join ' | '
         Say ("run {0} result={1} exit={2} {3}" -f $i, $result, $code, $varied)
