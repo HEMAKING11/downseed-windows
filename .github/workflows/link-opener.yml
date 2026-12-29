@@ -57,46 +57,36 @@ jobs:
           if (-not $zip) { throw 'build.ps1 produced no zip' }
           git config user.name 'link-opener'
           git config user.email 'link-opener@downseed.local'
-          $made = @()
+          $branch = '${{ github.ref_name }}'
+          $work = Join-Path $env:RUNNER_TEMP "runs-$($env:RUN_ID)"
+          New-Item -ItemType Directory -Force -Path $work | Out-Null
           for ($i = 1; $i -le 10; $i++) {
             $started = (Get-Date).ToUniversalTime()
             $clock = [Diagnostics.Stopwatch]::StartNew()
-            $out = "proof/run-$($env:RUN_ID)-$i"
+            $out = Join-Path $work "run-$i"
             New-Item -ItemType Directory -Force -Path $out | Out-Null
             $childArgs = @('-NoProfile','-ExecutionPolicy','Bypass','-File','verify-site.ps1','-Zip',$zip,'-OutDir',$out,'-Port',(9346 + $i))
-            if ($i % 2 -eq 0) { $childArgs += @('-PressDelay','4') }
-            if ($i % 2 -eq 0) { $childArgs += '-OneDownload' }
+            if ($i % 2 -eq 0) { $childArgs += @('-PressDelay','4','-OneDownload') }
             $proc = Start-Process -FilePath 'pwsh' -ArgumentList $childArgs -Wait -PassThru -NoNewWindow -RedirectStandardOutput (Join-Path $out 'console.txt') -RedirectStandardError (Join-Path $out 'console.err.txt')
             $clock.Stop()
             $code = $proc.ExitCode
             $report = Join-Path $out 'last-site-run.txt'
             $verdict = 'NO-REPORT'
-            if (Test-Path $report) {
-              if (Select-String -Path $report -Pattern 'PROOF: PASS' -Quiet) { $verdict = 'PASS' } else { $verdict = 'FAIL' }
+            if (Test-Path $report) { if (Select-String -Path $report -Pattern 'PROOF: PASS' -Quiet) { $verdict = 'PASS' } else { $verdict = 'FAIL' } }
+            $name = "run-$($env:RUN_ID)-$i.txt"
+            Set-Content -Path (Join-Path $work $name) -Encoding utf8 -Value ("run-id=$($env:RUN_ID) index=$i started=$($started.ToString('o')) secs=$([math]::Round($clock.Elapsed.TotalSeconds,1)) exit=$code verdict=$verdict zip=$(Split-Path -Leaf $zip)")
+            if (Test-Path $report) { Get-Content $report -Encoding utf8 | Add-Content -Path (Join-Path $work $name) -Encoding utf8 }
+            for ($try = 1; $try -le 3; $try++) {
+              git fetch origin "refs/heads/$($branch):refs/remotes/origin/$($branch)" --depth=50
+              git checkout -B proof-push "origin/$($branch)" 2>$null
+              Copy-Item (Join-Path $work $name) -Destination (Join-Path 'proof' $name) -Force
+              Get-ChildItem -Path $out -Filter 'frame-*.png' -ErrorAction SilentlyContinue | ForEach-Object { Copy-Item $_.FullName -Destination (Join-Path 'proof' "run-$($env:RUN_ID)-$i-$($_.Name)") -Force }
+              git add -A proof
+              if (git diff --cached --quiet) { break }
+              git commit -m "proof: run $i of $($env:RUN_ID) - $verdict" --quiet
+              git push origin "HEAD:refs/heads/$($branch)" && break
+              Start-Sleep -Seconds 3
             }
-            $file = "proof/run-$($env:RUN_ID)-$i.txt"
-            Set-Content -Path $file -Encoding utf8 -Value (
-              "run-id=$($env:RUN_ID) index=$i started=$($started.ToString('o')) secs=$([math]::Round($clock.Elapsed.TotalSeconds,1)) exit=$code verdict=$verdict zip=$(Split-Path -Leaf $zip)")
-            if (Test-Path $report) { Get-Content $report -Encoding utf8 | Add-Content -Path $file -Encoding utf8 }
-            Get-ChildItem -Path $out -Filter 'frame-*.png' -ErrorAction SilentlyContinue | ForEach-Object {
-              Copy-Item $_.FullName -Destination ("proof/run-$($env:RUN_ID)-$i-" + $_.Name) -Force
-            }
-            $made += $file
-          }
-          foreach ($f in $made) {
-            if (-not (Test-Path $f)) { continue }
-            git add -- $f
-            git add -- (Get-ChildItem -Path 'proof' -Filter ((Split-Path -Leaf $f).Replace('.txt','-frame-*.png')) -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
-            if (-not (git diff --cached --quiet)) {
-              git commit -m "proof: $(Split-Path -Leaf $f)" --quiet
-            }
-          }
-          for ($try = 1; $try -le 3; $try++) {
-            git fetch origin "refs/heads/${{ github.ref_name }}:refs/remotes/origin/${{ github.ref_name }}" --depth=50
-            git rebase --autostash "origin/${{ github.ref_name }}" 2>$null
-            if ($LASTEXITCODE -ne 0) { git rebase --abort 2>$null }
-            git push origin "HEAD:refs/heads/${{ github.ref_name }}" && break
-            Start-Sleep -Seconds 3
           }
 
       - name: Put the proof on this run's summary
