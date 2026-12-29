@@ -9144,6 +9144,12 @@ public sealed partial class ShellView : UserControl
         // title it did not have; the library's title was 20 and takes the frame's 24. Both go back to what they were
         // when the direction is not A.
         QueuePageTitle.Visibility = doors ? Visibility.Visible : Visibility.Collapsed;
+        // A's downloads page is a title, one line, the three view chips and then the rows (§5). The folder line is the
+        // second line of facts and it belongs in Settings, where the folder can be changed; the tabs' words take the
+        // 17 the document gives them.
+        FolderLine.Visibility = doors ? Visibility.Collapsed : Visibility.Visible;
+        TabQueueText.FontSize = doors ? Sizes.Label : Sizes.Body;
+        TabDoneText.FontSize = doors ? Sizes.Label : Sizes.Body;
         FilesTitle.FontSize = doors ? Sizes.Hero : Sizes.Title;
         FilesTitle.LineHeight = (double)Application.Current.Resources[doors ? "Downseed.Size.Hero.Line" : "Downseed.Size.Title.Line"];
         RailSearch.Visibility = doors ? Visibility.Collapsed : Visibility.Visible;
