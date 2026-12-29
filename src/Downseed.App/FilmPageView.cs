@@ -28,6 +28,7 @@ public sealed class FilmPageView : UserControl
     private readonly Image _poster = new() { Stretch = Stretch.UniformToFill };
     private readonly TextBlock _title = new()
     {
+        // A film's own name is the biggest thing on its page: A gives it 32 (§5), the default keeps 20.
         FontSize = Sizes.Title,
         FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
         TextWrapping = TextWrapping.Wrap,
@@ -62,6 +63,23 @@ public sealed class FilmPageView : UserControl
     private readonly FontIcon _starGlyph = new() { FontSize = Sizes.Card, Glyph = "\uE734" };
     private readonly Button _back;
     private readonly StackPanel _column = new() { Spacing = 10, VerticalAlignment = VerticalAlignment.Top };
+
+    /// <summary>
+    /// True when the window is drawing direction A, whose quality chips are two lines at 44 (§5: the quality at 17/600
+    /// over the size at 15, three to a line). The default keeps the one-line 40 tile this page has always drawn.
+    /// </summary>
+    public bool DirectionA
+    {
+        get => _directionA;
+        set
+        {
+            _directionA = value;
+            _title.FontSize = value ? Sizes.Display : Sizes.Title;
+            _title.LineHeight = value ? 40 : 28;
+        }
+    }
+
+    private bool _directionA;
 
     private IReadOnlyList<QualityLink> _links = Array.Empty<QualityLink>();
     private QualityLink? _chosen;
@@ -229,11 +247,42 @@ public sealed class FilmPageView : UserControl
             // The Latin run is isolated on the leading side, which is what the pieces do everywhere else: a Latin value
             // inside an Arabic line needs the isolate or the number and the unit swap places on the screen.
             var line = string.Join(" · ", pieces.Select(p => Downseed.Copy.Text.IsolateLatinRuns(p.Text)));
-            var content = new TextBlock { Text = line, FontSize = Sizes.Body, VerticalAlignment = VerticalAlignment.Center };
+            FrameworkElement content;
+            if (DirectionA)
+            {
+                // Two lines, the quality over the size: the choice is the quality and the reason is the size, and one
+                // line of both welded together makes the person read a sentence to compare two chips.
+                var stack = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
+                stack.Children.Add(new TextBlock
+                {
+                    Text = link.Quality,
+                    FontSize = Sizes.Label,
+                    LineHeight = 20,
+                    FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                    VerticalAlignment = VerticalAlignment.Center,
+                });
+                var sizeText = size.Length > 0 && !size.Equals("Unknown", StringComparison.OrdinalIgnoreCase) ? size : "";
+                if (sizeText.Length > 0)
+                {
+                    stack.Children.Add(new TextBlock
+                    {
+                        Text = sizeText,
+                        FontSize = Sizes.Body,
+                        LineHeight = 18,
+                        FlowDirection = FlowDirection.LeftToRight,
+                        VerticalAlignment = VerticalAlignment.Center,
+                    });
+                }
+                content = stack;
+            }
+            else
+            {
+                content = new TextBlock { Text = line, FontSize = Sizes.Body, VerticalAlignment = VerticalAlignment.Center };
+            }
             var tile = new Button
             {
                 Content = content,
-                Height = 40,
+                Height = DirectionA ? 44 : 40,
                 MinWidth = 120,
                 CornerRadius = new CornerRadius(8),
                 Padding = new Thickness(14, 0, 14, 0),

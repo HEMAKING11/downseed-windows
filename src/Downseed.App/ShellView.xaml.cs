@@ -2865,7 +2865,10 @@ public sealed partial class ShellView : UserControl
         _filmPoster = posterUrl;
         _filmScan = null;
         _filmView ??= BuildFilmPage();
+        _filmView.DirectionA = _direction.Direction == DesignDirection.A;
         _filmView.Show(title, posterUrl);
+        // A's third screen with real art: the film's own poster lights its page.
+        ApplyPageTint(posterUrl);
         // The page opens showing the truth about the mark, not a hollow star that turns out to be filled on the next
         // screen: the state comes from the store, and the store is the file.
         _filmView.SetFavourite(_favorites.Has(url));
