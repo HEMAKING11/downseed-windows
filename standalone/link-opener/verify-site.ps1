@@ -301,10 +301,18 @@ try {
         if ($PressDelay -gt 0) { Start-Sleep -Seconds $PressDelay }
         # The last quality block is the smallest file on the page, which is the honest one to spend a runner on.
         $tabsBefore = @(Get-Targets | Where-Object { $_.type -eq 'page' }).Count
-        $press = Invoke-CdpEval $ws "(() => { const rows = [...document.querySelectorAll('.ds-row')]; if (!rows.length) return 'no-rows'; const last = rows[rows.length - 1]; const b = last.querySelector('.ds-go'); if (!b) return 'no-button'; b.click(); return 'pressed ' + ((last.querySelector('.ds-q b')||{}).textContent || ''); })()"
-        Say "PROOF site press=$press"
-        Start-Sleep -Seconds 3
-        $cardAfter = Invoke-CdpEval $ws "JSON.stringify([...document.querySelectorAll('.ds-state')].map(s => s.textContent))"
+        # A quality the site will not serve is answered with a page, and the card says so. A person then presses the
+        # next quality; the proof does the same, up to three, and every refusal is printed.
+        $press = ''
+        $cardAfter = ''
+        for ($try = 0; $try -lt 3; $try++) {
+            $press = Invoke-CdpEval $ws "(() => { const rows = [...document.querySelectorAll('.ds-row')]; if (!rows.length) return 'no-rows'; const r = rows[rows.length - 1 - $try]; if (!r) return 'no-row'; const b = r.querySelector('.ds-go'); if (!b) return 'no-button'; b.click(); return 'pressed ' + ((r.querySelector('.ds-q b')||{}).textContent || ''); })()"
+            Say "PROOF site press=$press"
+            Start-Sleep -Seconds 3
+            $cardAfter = Invoke-CdpEval $ws "JSON.stringify([...document.querySelectorAll('.ds-state')].map(s => s.textContent))"
+            if ($cardAfter -match 'صفحة مش ملف') { Say "PROOF site press-refused-page quality=$press"; continue }
+            break
+        }
         $tabAfter = Invoke-CdpEval $ws "location.href"
         $rowsAfter = Invoke-CdpEval $ws "document.querySelectorAll('.ds-row').length"
         Say "PROOF site card-after-press=$cardAfter tab=$tabAfter rows=$rowsAfter"
@@ -453,8 +461,15 @@ try {
         # One press, and the browser saves it.
         if ($PressDelay -gt 0) { Start-Sleep -Seconds $PressDelay }
         $sTabsBefore = @(Get-Targets | Where-Object { $_.type -eq 'page' }).Count
-        $press2 = Invoke-CdpEval $sws "(() => { const rows = [...document.querySelectorAll('.ds-row:not(.ds-ep-row)')]; if (!rows.length) return 'no-rows'; const last = rows[rows.length - 1]; const b = last.querySelector('.ds-go'); if (!b) return 'no-button'; b.click(); return 'pressed ' + ((last.querySelector('.ds-q b') || {}).textContent || ''); })()"
-        Say "PROOF series press=$press2"
+        $press2 = ''
+        for ($stry = 0; $stry -lt 3; $stry++) {
+            $press2 = Invoke-CdpEval $sws "(() => { const rows = [...document.querySelectorAll('.ds-row:not(.ds-ep-row)')]; if (!rows.length) return 'no-rows'; const r = rows[rows.length - 1 - $stry]; if (!r) return 'no-row'; const b = r.querySelector('.ds-go'); if (!b) return 'no-button'; b.click(); return 'pressed ' + ((r.querySelector('.ds-q b') || {}).textContent || ''); })()"
+            Say "PROOF series press=$press2"
+            Start-Sleep -Seconds 3
+            $maybe = Invoke-CdpEval $sws "JSON.stringify([...document.querySelectorAll('.ds-state')].map(s => s.textContent))"
+            if ($maybe -match 'صفحة مش ملف') { Say "PROOF series press-refused-page quality=$press2"; continue }
+            break
+        }
         Start-Sleep -Seconds 3
         $sCard = Invoke-CdpEval $sws "JSON.stringify([...document.querySelectorAll('.ds-state')].map(s => s.textContent))"
         $sTab = Invoke-CdpEval $sws "location.href"
