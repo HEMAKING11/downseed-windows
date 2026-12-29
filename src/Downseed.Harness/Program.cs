@@ -611,13 +611,29 @@ public static class Program
                     Interlocked.Exchange(ref pressed, 0); // below the threshold: the next change looks again
                 }
             }
+            // A settled verdict is taken twice, two seconds apart. A row waiting out a retry clock is not settled -
+            // IsSettled says so - but the moment its clock runs out the engine clears the clock before it resumes, and
+            // for that instant the row reads "paused, not waiting on anything", which is the shape of a row waiting for
+            // a person. Run 52370450728 ended there: the queue file at +187s still said paused, attempt=2, and the wait
+            // it promised was due at +179s. The run ended one moment before the third attempt, so the ladder's ending
+            // was never observed. Asking again after two seconds costs a finished row two seconds and lets a row that
+            // is coming back say so.
             if (IsSettled(row))
-                done.TrySetResult(row.State switch
+            {
+                var settledId = row.Id;
+                var verdict = row.State switch
                 {
                     DownloadState.Done => 0,
                     DownloadState.Canceled => 3,
                     _ => 2,
+                };
+                _ = Task.Run(async () =>
+                {
+                    await Task.Delay(2000).ConfigureAwait(false);
+                    var again = manager.Get(settledId);
+                    if (again is null || IsSettled(again)) done.TrySetResult(verdict);
                 });
+            }
         };
 
         await manager.StartAsync().ConfigureAwait(false);
