@@ -296,6 +296,22 @@ async function run(id) {
   pendingByUrl.set(st.url, id);
   pendingByUrl.set(head.url, id);
 
+  // A press in the panel hands the address to the browser's own downloader. That is the browser downloading - his
+  // folder, his name for the file, his download manager - with nothing of the extension in the middle and no tab in
+  // his strip. The referer the file host demands rides on the same one-address rule the probe just used; the rule is
+  // dropped once the download exists.
+  if (st.ephemeral) {
+    try {
+      const dlId = await chrome.downloads.download({ url: head.url, conflictAction: "uniquify" });
+      state(id, { downloadId: dlId, phase: "downloading" });
+      setTimeout(() => dropRule(ruleId), 30000);
+    } catch (err) {
+      finish(id, "failed", "مش عارفين نبدأ التحميل في المتصفح", "download", 0, "downloads.download: " + (err && err.message ? err.message : String(err)));
+    }
+    return;
+  }
+
+  // The app's own hand-off arrives on a tab the person already navigated, so that tab carries the address itself.
   // The download is the tab's own request, not chrome.downloads.download: a download started by the API cannot carry
   // a Referer (the header is refused as unsafe, and a header rule does not reach it), while a navigation does carry
   // one. So the tab is pointed at the clean address with the referer attached, the browser's download manager takes
@@ -443,11 +459,9 @@ chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
   const id = nextId++;
   state(id, { url: msg.url, referer: msg.referer, name: typeof msg.name === "string" ? msg.name : "", phase: "starting", ephemeral: true, at: Date.now() });
   reply({ ok: true, id });
-  (async () => {
-    const tab = await chrome.tabs.create({ url: "about:blank", active: false });
-    state(id, { tabId: tab.id });
-    await run(id);
-  })().catch((err) => finish(id, "failed", String(err), "unexpected"));
+  // No tab is opened for a press in the panel: the address goes straight to the browser's own downloader below, so
+  // nothing appears in his strip and nothing of his is navigated.
+  run(id).catch((err) => finish(id, "failed", String(err), "unexpected"));
   return false;
 });
 
