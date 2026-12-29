@@ -88,6 +88,72 @@ public sealed class FilmPageView : UserControl
     /// </summary>
     private readonly StackPanel _episodes = new() { Spacing = 8, Visibility = Visibility.Collapsed };
 
+    /// <summary>
+    /// A film's page ends with a shelf of real films rather than with white space. The shelf is the browse feed's own
+    /// first row, drawn under that row's own title - so it says «أحدث الأفلام» and means it, and nothing on the page
+    /// claims these films are like this one, which the site does not say and I would have had to invent.
+    /// </summary>
+    private readonly StackPanel _shelf = new() { Spacing = 12, Visibility = Visibility.Collapsed };
+
+    public void ShowShelf(string title, IReadOnlyList<(string Title, string Url, string Poster)> items,
+        Action<string> open, Action<Border, string> loadPoster)
+    {
+        _shelf.Children.Clear();
+        if (items.Count == 0 || title.Length == 0)
+        {
+            _shelf.Visibility = Visibility.Collapsed;
+            return;
+        }
+        _shelf.Children.Add(new TextBlock
+        {
+            Text = title,
+            FontSize = Sizes.Title,
+            LineHeight = 28,
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+        });
+        var strip = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
+        foreach (var item in items.Take(6))
+        {
+            var plate = new Border
+            {
+                Width = 174,
+                Height = 261,
+                CornerRadius = new CornerRadius(12),
+                Background = (Brush)Application.Current.Resources["Surface"],
+            };
+            var press = new Button
+            {
+                Content = plate,
+                Padding = new Thickness(0),
+                BorderThickness = new Thickness(0),
+                Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+                CornerRadius = new CornerRadius(12),
+                Width = 174,
+                Height = 261,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                VerticalContentAlignment = VerticalAlignment.Stretch,
+            };
+            AutomationProperties.SetName(press, item.Title);
+            if (item.Poster.Length > 0) loadPoster(plate, item.Poster);
+            var target = item.Url;
+            press.Click += (_, _) => open(target);
+            var card = new StackPanel { Spacing = 6, Width = 174 };
+            card.Children.Add(press);
+            card.Children.Add(new TextBlock
+            {
+                Text = item.Title,
+                FontSize = Sizes.Body,
+                LineHeight = 20,
+                MaxLines = 2,
+                TextWrapping = TextWrapping.Wrap,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+            });
+            strip.Children.Add(card);
+        }
+        _shelf.Children.Add(strip);
+        _shelf.Visibility = Visibility.Visible;
+    }
+
     public void ShowEpisodes(IReadOnlyList<(string Label, string Url)> rows, string countLine, Action<string> open)
     {
         _episodes.Children.Clear();
@@ -240,6 +306,7 @@ public sealed class FilmPageView : UserControl
         var root = new StackPanel { Spacing = 12, VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Stretch };
         root.Children.Add(grid);
         root.Children.Add(_episodes);
+        root.Children.Add(_shelf);
         Content = root;
     }
 
@@ -475,6 +542,29 @@ public sealed class FilmPageView : UserControl
             using var stream = new MemoryStream(png);
             await bitmap.SetSourceAsync(stream.AsRandomAccessStream());
             _poster.Source = bitmap;
+        }
+        catch
+        {
+            // A poster that will not load leaves the plate: the film's name is the fact, not the picture.
+        }
+    }
+
+    /// <summary>
+    /// A picture into any plate on this page: the film's own poster, and the ones on the shelf under it. One loader, so a
+    /// shelf card and the film's poster cannot end up at two different sizes or two different caches.
+    /// </summary>
+    public void LoadPosterInto(Border plate, string url) => _ = LoadIntoAsync(plate, url);
+
+    private static async Task LoadIntoAsync(Border plate, string url)
+    {
+        try
+        {
+            var png = await PosterLoader.LoadPngAsync(url);
+            if (png is null) return;
+            var bitmap = new BitmapImage { DecodePixelWidth = 440 };
+            using var stream = new MemoryStream(png);
+            await bitmap.SetSourceAsync(stream.AsRandomAccessStream());
+            plate.Child = new Image { Source = bitmap, Stretch = Microsoft.UI.Xaml.Media.Stretch.UniformToFill };
         }
         catch
         {

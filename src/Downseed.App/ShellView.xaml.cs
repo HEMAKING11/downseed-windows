@@ -2866,6 +2866,23 @@ public sealed partial class ShellView : UserControl
     /// The episodes of the film page's own series, drawn inside the page. The count is the catalogue's own words for a
     /// count; the heading is not drawn at all, because a heading is copy and copy is not mine to write.
     /// </summary>
+    /// <summary>
+    /// The shelf under a film: the browse feed's own first row, under that row's own title (main, 2026-12-29). It is not
+    /// a claim that these films are like this one - the site makes no such claim on a film page and inventing one would be
+    /// a placeholder dressed as a feature. It is the shop's own shelf, and it says what it is.
+    /// </summary>
+    private void ShowFilmShelf()
+    {
+        if (_filmView is null) return;
+        if (!_browseScreens.TryGetValue("home", out var home) || home.Pane.Rows.Count == 0) return;
+        var first = home.Pane.Rows[0];
+        var items = first.Rows
+            .Where(r => r.Url.Length > 0)
+            .Select(r => (r.Title, r.Url, r.Poster))
+            .ToList();
+        _filmView.ShowShelf(first.Title, items, target => _ = OpenFilmAsync(target, "", ""), _filmView.LoadPosterInto);
+    }
+
     private async Task LoadFilmEpisodesAsync(string url)
     {
         if (_filmView is null) return;
@@ -2905,7 +2922,11 @@ public sealed partial class ShellView : UserControl
         // A series' episodes belong inside the page (§5), not in a window over it. The page asks in the background and
         // draws them when they arrive; a film answers "not a series" and nothing is drawn, which is why this cannot be
         // decided from the link alone.
-        if (_direction.Direction == DesignDirection.A) _ = LoadFilmEpisodesAsync(url);
+        if (_direction.Direction == DesignDirection.A)
+        {
+            _ = LoadFilmEpisodesAsync(url);
+            ShowFilmShelf();
+        }
         // The page opens showing the truth about the mark, not a hollow star that turns out to be filled on the next
         // screen: the state comes from the store, and the store is the file.
         _filmView.SetFavourite(_favorites.Has(url));
