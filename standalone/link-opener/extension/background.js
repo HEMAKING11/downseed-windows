@@ -284,18 +284,33 @@ async function run(id) {
   }
 
   // If the browser commits a page instead, no download exists to watch: the address answered with a page after all.
-  const watch = setTimeout(async () => {
+  // Otherwise the wait is a budget, not a verdict. A fixed twenty seconds used to decide, and on a slow answer or a
+  // busy machine the download can still be in flight when the clock runs out - telling a person «التحميل ما حصلش»
+  // about a download that starts a moment later is worse than waiting. When the budget is spent the message carries
+  // what the browser itself knew, so a failure is attributable instead of a mystery.
+  const startedAt = Date.now();
+  const budget = 120000;
+  const watch = setInterval(async () => {
     const cur = handoffs.get(id);
-    if (!cur || cur.downloadId) return;
+    if (!cur || cur.downloadId) { clearInterval(watch); return; }
     let committed = "";
     try { const tab = await chrome.tabs.get(cur.tabId); committed = tab.url || ""; } catch { committed = ""; }
     if (committed && committed !== "about:blank" && !committed.startsWith("chrome-extension://")) {
+      clearInterval(watch);
       finish(id, "refused", "السيرفر رد بصفحة مش ملف، فمفيش حاجة اتحفظت", "page", 200);
       chrome.tabs.update(cur.tabId, { url: chrome.runtime.getURL("handoff.html#" + id) }).catch(() => {});
-    } else {
-      finish(id, "failed", "the download never started", "download");
+      return;
     }
-  }, 20000);
+    if (Date.now() - startedAt < budget) return;
+    clearInterval(watch);
+    let seen = "none";
+    try {
+      const items = await chrome.downloads.search({ url: cur.url });
+      seen = items.length ? items.map((d) => d.state + "/" + d.bytesReceived + "b").join(",") : "none";
+    } catch { seen = "unreadable"; }
+    finish(id, "failed", "the download never started", "download", 0,
+      "tab=" + (committed || "?") + " waited=" + Math.round((Date.now() - startedAt) / 1000) + "s browser-downloads=" + seen);
+  }, 3000);
   handoffs.get(id).watch = watch;
 }
 
@@ -328,7 +343,7 @@ function sanitise(name) {
   return n;
 }
 
-function finish(id, phase, message, reason, status) {
+function finish(id, phase, message, reason, status, detail) {
   const st = handoffs.get(id);
   if (!st) return;
   state(id, { phase, message, reason: reason || "", status: status || 0 });
@@ -343,7 +358,8 @@ function finish(id, phase, message, reason, status) {
     chrome.action.setBadgeText({ text: "!" }).catch(() => {});
     chrome.action.setBadgeBackgroundColor({ color: "#C62828" }).catch(() => {});
     chrome.action.setTitle({ title: "Downseed Link Opener - " + message }).catch(() => {});
-    chrome.storage.local.set({ lastProblem: { message, at: Date.now(), url: st.url } }).catch(() => {});
+    // message is what a person reads, in Arabic; detail is the diagnostic the proof prints and the popup never shows.
+    chrome.storage.local.set({ lastProblem: { message, detail: detail || "", at: Date.now(), url: st.url } }).catch(() => {});
     setTimeout(() => { chrome.action.setBadgeText({ text: "" }).catch(() => {}); }, 30000);
   }
 }
@@ -353,7 +369,7 @@ chrome.downloads.onCreated.addListener((item) => {
   if (!id) return;
   const st = handoffs.get(id);
   if (!st) return;
-  if (st.watch) { clearTimeout(st.watch); delete st.watch; }
+  if (st.watch) { clearInterval(st.watch); clearTimeout(st.watch); delete st.watch; }
   state(id, { downloadId: item.id, bytes: item.totalBytes || st.bytes, phase: "downloading" });
   byDownload.set(item.id, id);
   if (st.ephemeral && st.tabId) {
