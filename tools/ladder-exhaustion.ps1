@@ -55,6 +55,7 @@ $p = Start-Process -FilePath $harness -PassThru -RedirectStandardOutput $log -Re
 # and the values behind it. The console output is still printed for a human reading the log; nothing is parsed from it.
 $queue = Join-Path $dir "queue.json"
 $seen = @{}
+$said = @{}
 $waits = New-Object System.Collections.Generic.List[int]
 $maxAttempt = 0
 $lastStatus = ""
@@ -64,6 +65,16 @@ $lastValues = ""
 
 while (-not $p.HasExited -and $clock.Elapsed.TotalSeconds -lt ($CeilingSeconds + 60)) {
     Start-Sleep -Seconds 2
+    # The harness writes its own account to the file its stdout is redirected into, so the diag lines that say why the
+    # row moved or did not move never reached the job log. They are printed here, once each, as they appear.
+    if (Test-Path $log) {
+        foreach ($line in @(Get-Content $log -Encoding UTF8 -ErrorAction SilentlyContinue)) {
+            if ($line -match '^(diag|wire|save): ' -and -not $said.ContainsKey($line)) {
+                $said[$line] = $true
+                Write-Host ("engine: " + $line)
+            }
+        }
+    }
     if (-not (Test-Path $queue)) { continue }
     $q = $null
     try { $q = Get-Content $queue -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json } catch { continue }

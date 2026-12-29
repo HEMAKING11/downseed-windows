@@ -98,6 +98,13 @@ public sealed class FilmPageView : UserControl
         }
         _episodes.Children.Add(new TextBlock
         {
+            Text = _text["film.episodes"],
+            FontSize = Sizes.Title,
+            LineHeight = 28,
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+        });
+        _episodes.Children.Add(new TextBlock
+        {
             Text = countLine,
             FontSize = Sizes.Body,
             LineHeight = 20,
