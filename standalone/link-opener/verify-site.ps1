@@ -346,7 +346,7 @@ try {
             # twelve. Reading it early read «بندوّر على اللينك…» on every press, so the fall-through to the next
             # quality never happened and one refused quality ended the whole half. The card is waited for instead.
             $cardAfter = ''
-            for ($w = 0; $w -lt 20; $w++) {
+            for ($w = 0; $w -lt 35; $w++) {
                 Start-Sleep -Seconds 1
                 $cardAfter = Invoke-CdpEval $ws "JSON.stringify([...document.querySelectorAll('.ds-state')].map(s => s.textContent))"
                 if ($cardAfter -and $cardAfter -notmatch 'بندوّر على اللينك') { break }

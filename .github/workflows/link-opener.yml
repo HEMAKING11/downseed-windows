@@ -67,6 +67,7 @@ jobs:
             New-Item -ItemType Directory -Force -Path $out | Out-Null
             $childArgs = @('-NoProfile','-ExecutionPolicy','Bypass','-File','verify-site.ps1','-Zip',$zip,'-OutDir',$out,'-Port',(9346 + $i))
             if ($i % 2 -eq 0) { $childArgs += @('-PressDelay','4','-OneDownload') }
+            if ($i % 3 -eq 0) { $childArgs += @('-FilmPick','1') }
             $proc = Start-Process -FilePath 'pwsh' -ArgumentList $childArgs -Wait -PassThru -NoNewWindow -RedirectStandardOutput (Join-Path $out 'console.txt') -RedirectStandardError (Join-Path $out 'console.err.txt')
             $clock.Stop()
             $code = $proc.ExitCode
@@ -90,6 +91,10 @@ jobs:
               Start-Sleep -Seconds 3
             }
           }
+          $rows = @(Get-ChildItem -Path $work -Filter "run-$($env:RUN_ID)-*.txt" -File)
+          $passed = @($rows | Where-Object { (Get-Content $_.FullName -Encoding utf8 -TotalCount 1) -match 'verdict=PASS' }).Count
+          Write-Host "passed $passed of $($rows.Count)"
+          if ($passed -lt 10) { throw "$passed of 10 passed" }
 
       - name: Put the proof on this run's summary
         if: always()
