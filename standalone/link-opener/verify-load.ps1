@@ -321,7 +321,7 @@ try {
             }
             catch {
                 $why = $_.Exception.Message
-                if ($why -match 'timed out|timeout|Timeout') { Add-Content -Path $log -Value "FIXTURE idle-connection dropped (no request on it)" }
+                if ($why -match 'timed out|timeout|Timeout|did not properly respond') { Add-Content -Path $log -Value "FIXTURE idle-connection dropped (no request on it)" }
                 else { Add-Content -Path $log -Value "FIXTURE error $why" }
                 try { $client.Close() } catch { }
             }
@@ -420,11 +420,19 @@ try {
         $fixtureUrl = "http://127.0.0.1:$FixturePort/dl-fixture.html"
         $ftab = Invoke-RestMethod -Method Put -Uri "http://127.0.0.1:$Port/json/new?$([uri]::EscapeDataString($fixtureUrl))" -TimeoutSec 5
         $fws = $ftab.webSocketDebuggerUrl
-        $fmark = Wait-Page $fws "document.querySelectorAll('.ds-mark').length" 40
+        $fmark = $null
+        for ($i = 0; $i -lt 80 -and -not $fmark; $i++) {
+            try { $v = Invoke-CdpEval $fws "document.querySelectorAll('.ds-mark').length"; if ($v -and "$v" -ne '0') { $fmark = $v } } catch { }
+            if (-not $fmark) { Start-Sleep -Milliseconds 500 }
+        }
         Say "PROOF foreign page=$fixtureUrl mark=$fmark"
         if ($fmark) {
             $null = Invoke-CdpEval $fws "document.querySelector('.ds-mark').click(); 'opened'"
-            $frows = Wait-Page $fws "document.querySelectorAll('.ds-row').length" 40
+            $frows = $null
+            for ($i = 0; $i -lt 80 -and -not $frows; $i++) {
+                try { $v = Invoke-CdpEval $fws "document.querySelectorAll('.ds-row').length"; if ($v -and "$v" -ne '0') { $frows = $v } } catch { }
+                if (-not $frows) { Start-Sleep -Milliseconds 500 }
+            }
             $fwhere = Invoke-CdpEval $fws "((document.querySelector('.ds-where') || {}).textContent || '')"
             $flist = Invoke-CdpEval $fws "JSON.stringify([...document.querySelectorAll('.ds-row')].map(r => ({q: (r.querySelector('.ds-q b') || {}).textContent, size: (r.querySelector('.ds-q span') || {}).textContent})))"
             Say "PROOF foreign where=$fwhere qualities=$flist"
