@@ -130,6 +130,8 @@ $twoOk = $false
 $cardOk = $false
 $filmPageOk = $false
 $seriesPageOk = $false
+$filmTabsOk = $false
+$seriesTabsOk = $false
 
 try {
     if (-not (Test-Path $Zip)) { throw "no zip at $Zip" }
@@ -244,6 +246,7 @@ try {
     Phase 'download' {
         if ($PressDelay -gt 0) { Start-Sleep -Seconds $PressDelay }
         # The last quality block is the smallest file on the page, which is the honest one to spend a runner on.
+        $tabsBefore = @(Get-Targets | Where-Object { $_.type -eq 'page' }).Count
         $press = Invoke-CdpEval $ws "(() => { const rows = [...document.querySelectorAll('.ds-row')]; if (!rows.length) return 'no-rows'; const last = rows[rows.length - 1]; const b = last.querySelector('.ds-go'); if (!b) return 'no-button'; b.click(); return 'pressed ' + ((last.querySelector('.ds-q b')||{}).textContent || ''); })()"
         Say "PROOF site press=$press"
         Start-Sleep -Seconds 3
@@ -256,6 +259,10 @@ try {
         # would make an episode-by-episode session unusable even when every download succeeds.
         if ($tabAfter -eq $pageUrl -and [int]$rowsAfter -gt 0) { $script:filmPageOk = $true }
         Say ("PROOF site page-kept={0}" -f $(if ($filmPageOk) { 'yes' } else { 'no' }))
+        # No tab may be left behind: ten presses in an evening must not leave ten blank tabs.
+        $tabsAfter = @(Get-Targets | Where-Object { $_.type -eq 'page' }).Count
+        Say "PROOF site tabs before=$tabsBefore after=$tabsAfter"
+        if ($tabsAfter -eq $tabsBefore) { $script:filmTabsOk = $true }
         $first = $null
         for ($i = 0; $i -lt 90; $i++) {
             Start-Sleep -Milliseconds 1000
@@ -371,6 +378,7 @@ try {
 
         # One press, and the browser saves it.
         if ($PressDelay -gt 0) { Start-Sleep -Seconds $PressDelay }
+        $sTabsBefore = @(Get-Targets | Where-Object { $_.type -eq 'page' }).Count
         $press2 = Invoke-CdpEval $sws "(() => { const rows = [...document.querySelectorAll('.ds-row:not(.ds-ep-row)')]; if (!rows.length) return 'no-rows'; const last = rows[rows.length - 1]; const b = last.querySelector('.ds-go'); if (!b) return 'no-button'; b.click(); return 'pressed ' + ((last.querySelector('.ds-q b') || {}).textContent || ''); })()"
         Say "PROOF series press=$press2"
         Start-Sleep -Seconds 3
@@ -380,6 +388,9 @@ try {
         Say "PROOF series card-after-press=$sCard tab=$sTab rows=$sRows"
         if ($sCard -match 'اتسلم للمتصفح' -and $sTab -eq $epUrl -and [int]$sRows -gt 0) { $script:seriesPageOk = $true }
         Say ("PROOF series page-kept={0}" -f $(if ($seriesPageOk) { 'yes' } else { 'no' }))
+        $sTabsAfter = @(Get-Targets | Where-Object { $_.type -eq 'page' }).Count
+        Say "PROOF series tabs before=$sTabsBefore after=$sTabsAfter"
+        if ($sTabsAfter -eq $sTabsBefore) { $script:seriesTabsOk = $true }
         $sd = $null
         for ($i = 0; $i -lt 90; $i++) {
             Start-Sleep -Milliseconds 1000
@@ -487,7 +498,7 @@ finally {
         $(if ($resolvedOk) { 'yes' } else { 'no' }), `
         $(if ($downloadOk) { 'yes' } else { 'no' }), `
         $(if ($keptOk) { 'yes' } else { 'no' }))
-    Say ("PROOF result series mark={0} episode-qualities={1} episode-list={2} picked={3} download={4} kept-after-close={5} two-at-once={6} card={7} page-kept={8}" -f `
+    Say ("PROOF result series mark={0} episode-qualities={1} episode-list={2} picked={3} download={4} kept-after-close={5} two-at-once={6} card={7} page-kept={8} tabs-restored={9}" -f `
         $(if ($seriesMarkOk) { 'yes' } else { 'no' }), `
         $(if ($episodeQualitiesOk) { 'yes' } else { 'no' }), `
         $(if ($episodeListOk) { 'yes' } else { 'no' }), `
@@ -496,12 +507,13 @@ finally {
         $(if ($seriesKeptOk) { 'yes' } else { 'no' }), `
         $(if ($twoOk) { 'yes' } else { 'no' }), `
         $(if ($cardOk) { 'yes' } else { 'no' }), `
-        $(if ($filmPageOk -and $seriesPageOk) { 'yes' } else { 'no' }))
+        $(if ($filmPageOk -and $seriesPageOk) { 'yes' } else { 'no' }), `
+        $(if ($filmTabsOk -and $seriesTabsOk) { 'yes' } else { 'no' }))
     if ($browser -and -not $browser.HasExited) { try { $browser.Kill() } catch { } }
 }
 
 if ($domainOk -and $markOk -and $qualitiesOk -and $downloadOk -and $keptOk -and
-    $seriesMarkOk -and $episodeQualitiesOk -and $episodeListOk -and $episodePickedOk -and $seriesDownloadOk -and $seriesKeptOk -and $twoOk -and $cardOk -and $filmPageOk -and $seriesPageOk) {
+    $seriesMarkOk -and $episodeQualitiesOk -and $episodeListOk -and $episodePickedOk -and $seriesDownloadOk -and $seriesKeptOk -and $twoOk -and $cardOk -and $filmPageOk -and $seriesPageOk -and $filmTabsOk -and $seriesTabsOk) {
     Say "PROOF: PASS - on a real film page and on a real series episode, the extension listed every quality with its size, resolved the direct address, and the browser downloaded the file and kept downloading after the tab was closed; the episode's run came from the page itself, one episode out of it did the same, and a second quality pressed while the first was still arriving did not disturb it"
     exit 0
 }
