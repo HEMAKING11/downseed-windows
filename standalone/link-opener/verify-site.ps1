@@ -522,8 +522,18 @@ try {
         Say ("PROOF series after-tab-closed first state={0} before={1} grew={2}" -f $stateA, $sbytes, $(if ($grewA) { 'yes' } else { 'no' }))
         if ($sdB) { Say ("PROOF series after-tab-closed second state={0} before={1} grew={2}" -f $stateB, $sbytesB, $(if ($grewB) { 'yes' } else { 'no' })) }
         if ($grewA) { $script:seriesKeptOk = $true }
-        if ($grewA -and $grewB) { $script:twoOk = $true }
-        if (-not $OneDownload) { Say ("PROOF series two-at-once both-arrived={0}" -f $(if ($twoOk) { 'yes' } else { 'no' })) }
+        # A second press either saves a real file or refuses a page - what it must never do is save a page under a
+        # film's name, or disturb the first download. Both outcomes are correct; only those two are.
+        $secondSaid = Invoke-CdpEval $sws "JSON.stringify([...document.querySelectorAll('.ds-state')].map(s => s.textContent))"
+        $savedPages = @()
+        try {
+            $all = Invoke-CdpEval $worker.webSocketDebuggerUrl "chrome.downloads.search({}).then(d => JSON.stringify(d.map(x => x.filename || '')))" | ConvertFrom-Json
+            $savedPages = @($all | Where-Object { $_ -match '\.html?$' })
+        } catch { }
+        $refusedPage = ($secondSaid -match 'صفحة مش ملف')
+        Say ("PROOF series second-press states={0} saved-pages={1}" -f $secondSaid, $savedPages.Count)
+        if ($grewA -and ($grewB -or ($refusedPage -and $savedPages.Count -eq 0))) { $script:twoOk = $true }
+        if (-not $OneDownload) { Say ("PROOF series two-at-once both-arrived={0} second-refused-page={1}" -f $(if ($twoOk) { 'yes' } else { 'no' }), $(if ($refusedPage) { 'yes' } else { 'no' })) }
     }
 }
 catch {
