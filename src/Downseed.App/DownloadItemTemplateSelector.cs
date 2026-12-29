@@ -14,7 +14,14 @@ internal sealed class DownloadItemTemplateSelector : DataTemplateSelector
     public DataTemplate? Header { get; set; }
     public DataTemplate? Row { get; set; }
 
-    protected override DataTemplate? SelectTemplateCore(object item) => item is GroupHeaderVm ? Header : Row;
+    /// <summary>Direction B's row: the table line. Chosen instead of <see cref="Row"/> when <see cref="Table"/> is set.</summary>
+    public DataTemplate? RowB { get; set; }
+
+    /// <summary>True when the queue is drawn as a table with a column header above it (direction B).</summary>
+    public bool Table { get; set; }
+
+    protected override DataTemplate? SelectTemplateCore(object item)
+        => item is GroupHeaderVm ? Header : Table ? RowB ?? Row : Row;
 
     protected override DataTemplate? SelectTemplateCore(object item, DependencyObject container) => SelectTemplateCore(item);
 }

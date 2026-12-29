@@ -811,6 +811,15 @@ public sealed partial class Text
         "reason.all_mirrors_tried" => "توقفنا: جُرّب كل شيء ولا شيء عنده الملف.",
         "reason.site_silent" => "الموقع لم يرد. يحاول مرة أخرى {countdown}.",
         "reason.moved" => "انتقلت الصفحة إلى عنوان آخر. حاول من صفحة المسلسل.",
+        // Direction B's table header. Main's words, 2026-12-29: «الاسم · الجودة · الحجم · النسبة · السرعة · الوقت
+        // الباقي · الحالة». The sixth column is the time left, not the bytes left, so it is الوقت الباقي.
+        "queue.col.name" => "الاسم",
+        "queue.col.quality" => "الجودة",
+        "queue.col.size" => "الحجم",
+        "queue.col.percent" => "النسبة",
+        "queue.col.speed" => "السرعة",
+        "queue.col.eta" => "الوقت الباقي",
+        "queue.col.state" => "الحالة",
         "reason.not_found" => "هذه الصفحة غير موجودة على الموقع. تأكد من الرابط.",
         // Main, 2026-12-29: the old line ended «وإن استمر فحدّث التطبيق», which does not parse - it reads like a
         // sentence that lost a word. His words replace the whole line.
@@ -1427,6 +1436,13 @@ public sealed partial class Text
         "reason.page_unreadable" => "The page will not open. It tries again {countdown}.",
         "reason.site_silent" => "The site did not answer. It tries again {countdown}.",
         "reason.moved" => "The page has moved to another address, and the old link no longer reaches it.",
+        "queue.col.name" => "Name",
+        "queue.col.quality" => "Quality",
+        "queue.col.size" => "Size",
+        "queue.col.percent" => "Done",
+        "queue.col.speed" => "Speed",
+        "queue.col.eta" => "Time left",
+        "queue.col.state" => "State",
         "reason.not_found" => "This page is not on the site.",
         "reason.changed" => "The page has changed shape, and this build cannot read it.",
         "reason.listing" => "That link landed on a list of titles rather than on one film's page. Open the one you want from the list and copy its link.",

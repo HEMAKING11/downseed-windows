@@ -9318,6 +9318,17 @@ public sealed partial class ShellView : UserControl
         // title it did not have; the library's title was 20 and takes the frame's 24. Both go back to what they were
         // when the direction is not A.
         QueuePageTitle.Visibility = doors ? Visibility.Visible : Visibility.Collapsed;
+        // B's queue is a table: the column header appears and every row is drawn by the table template, whose seven
+        // columns are the header's own widths. The default and A keep the two-line row and no header.
+        QueueHeader.Visibility = _direction.QueueHeader ? Visibility.Visible : Visibility.Collapsed;
+        RowsSelector.Table = _direction.QueueHeader;
+        QueueColName.Text = _text["queue.col.name"];
+        QueueColQuality.Text = _text["queue.col.quality"];
+        QueueColSize.Text = _text["queue.col.size"];
+        QueueColPercent.Text = _text["queue.col.percent"];
+        QueueColSpeed.Text = _text["queue.col.speed"];
+        QueueColEta.Text = _text["queue.col.eta"];
+        QueueColState.Text = _text["queue.col.state"];
         // A's downloads page is a title, one line, the three view chips and then the rows (§5). The folder line is the
         // second line of facts and it belongs in Settings, where the folder can be changed; the tabs' words take the
         // 17 the document gives them.

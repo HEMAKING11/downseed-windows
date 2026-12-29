@@ -99,6 +99,10 @@
            The numbers keep their 15px: Arabic at 12 merges the dots of ن and ي and closes the hook of ح, so the rank
            they lose is colour and position, not size. -->
       <x:Double x:Key="Downseed.Size.Row">58</x:Double>
+      <!-- Direction B's table: a row is 64 and its column header is 32 (B's document, 2026-12-28). The default and A
+           keep 58 and draw no header. -->
+      <x:Double x:Key="Downseed.Size.Row.B">64</x:Double>
+      <x:Double x:Key="Downseed.Size.QueueHeader">32</x:Double>
       <x:Double x:Key="Downseed.Size.Row.Line">20</x:Double>
       <!-- The bar's own band. A RowDefinition takes a GridLength, not a double, so the XAML keeps the literal six and
            this token is what the floor is composed from - and what style-check reads instead of trusting the literal. -->
