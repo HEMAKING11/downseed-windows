@@ -2653,7 +2653,7 @@ public sealed partial class ShellView : UserControl
             workflow = new SavedAnswerWorkflow(workflow, savedDir);
 #endif
         var pane = new BrowsePane(workflow);
-        var view = new BrowseScreenView(pane, _text);
+        var view = new BrowseScreenView(pane, _text, _direction.Direction == DesignDirection.A ? Sizes.Hero : 0, _direction.Direction == DesignDirection.A ? Sizes.Body : 0);
         // The heading this screen falls back to is the destination's own name, so a failed page keeps the heading it
         // had when it worked instead of collapsing to another word.
         view.FallbackTitle = dest switch
@@ -11218,7 +11218,7 @@ public sealed partial class ShellView : UserControl
             {
                 var real = new Downseed.Site.SiteWorkflow(_site, _series, new Downseed.Site.SearchClient());
                 var savedPane = new BrowsePane(new SavedAnswerWorkflow(real, savedDir));
-                var savedView = new BrowseScreenView(savedPane, _text);
+                var savedView = new BrowseScreenView(savedPane, _text, _direction.Direction == DesignDirection.A ? Sizes.Hero : 0, _direction.Direction == DesignDirection.A ? Sizes.Body : 0);
                 var banner = new TextBlock
                 {
                     Text = SavedAnswerWorkflow.Label,
@@ -11619,7 +11619,7 @@ public sealed partial class ShellView : UserControl
         }
         var pane = new BrowsePane(new SavedAnswerWorkflow(
             new Downseed.Site.SiteWorkflow(_site, _series, new Downseed.Site.SearchClient()), savedDir));
-        var view = new BrowseScreenView(pane, _text);
+        var view = new BrowseScreenView(pane, _text, _direction.Direction == DesignDirection.A ? Sizes.Hero : 0, _direction.Direction == DesignDirection.A ? Sizes.Body : 0);
         // The film builds its own view instead of going through the shell's home path, so the shell's own chrome rule
         // has to be applied here too: without it the still showed «رجوع للتحميلات» on the home and proved the opposite
         // of what the change did.
@@ -11720,7 +11720,7 @@ public sealed partial class ShellView : UserControl
         }
         var pane = new BrowsePane(new SavedAnswerWorkflow(
             new Downseed.Site.SiteWorkflow(_site, _series, new Downseed.Site.SearchClient()), savedDir));
-        var view = new BrowseScreenView(pane, _text);
+        var view = new BrowseScreenView(pane, _text, _direction.Direction == DesignDirection.A ? Sizes.Hero : 0, _direction.Direction == DesignDirection.A ? Sizes.Body : 0);
         BrowseHost.Children.Clear();
         BrowseHost.Children.Add(view);
         ShowPage("browse");
@@ -11732,7 +11732,7 @@ public sealed partial class ShellView : UserControl
         // different films. A probe pane is pressed and thrown away, then a fresh pane is filmed from its own start.
         var probe = new BrowsePane(new SavedAnswerWorkflow(
             new Downseed.Site.SiteWorkflow(_site, _series, new Downseed.Site.SearchClient()), savedDir));
-        var probeView = new BrowseScreenView(probe, _text);
+        var probeView = new BrowseScreenView(probe, _text, _direction.Direction == DesignDirection.A ? Sizes.Hero : 0, _direction.Direction == DesignDirection.A ? Sizes.Body : 0);
         BrowseHost.Children.Clear();
         BrowseHost.Children.Add(probeView);
         await probe.LoadAsync(UrlOf("home"));
@@ -11763,7 +11763,7 @@ public sealed partial class ShellView : UserControl
         // A fresh pane for the film, so the before frames are the row as it first arrived and not a row a probe left.
         pane = new BrowsePane(new SavedAnswerWorkflow(
             new Downseed.Site.SiteWorkflow(_site, _series, new Downseed.Site.SearchClient()), savedDir));
-        view = new BrowseScreenView(pane, _text);
+        view = new BrowseScreenView(pane, _text, _direction.Direction == DesignDirection.A ? Sizes.Hero : 0, _direction.Direction == DesignDirection.A ? Sizes.Body : 0);
         BrowseHost.Children.Clear();
         BrowseHost.Children.Add(view);
         await pane.LoadAsync(UrlOf("home"));
@@ -11899,7 +11899,7 @@ public sealed partial class ShellView : UserControl
         {
             pane = new BrowsePane(new SavedAnswerWorkflow(
                 new Downseed.Site.SiteWorkflow(_site, _series, new Downseed.Site.SearchClient()), savedDir));
-            view = new BrowseScreenView(pane, _text);
+            view = new BrowseScreenView(pane, _text, _direction.Direction == DesignDirection.A ? Sizes.Hero : 0, _direction.Direction == DesignDirection.A ? Sizes.Body : 0);
             var banner = new TextBlock
             {
                 Text = SavedAnswerWorkflow.Label,

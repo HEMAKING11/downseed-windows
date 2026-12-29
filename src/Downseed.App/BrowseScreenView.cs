@@ -25,12 +25,12 @@ namespace Downseed.App;
 public sealed class BrowseScreenView : UserControl
 {
     private readonly BrowsePane _pane;
-    private readonly TextBlock _title = new() { FontSize = Sizes.Title, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold };
+    private readonly TextBlock _title = new() { FontWeight = Microsoft.UI.Text.FontWeights.SemiBold };
 
     /// <summary>The heading this screen has when the page cannot give one - the destination's own name, from the
     /// catalogue. A heading that collapses to a different word on a failure reads as a second fault.</summary>
     public string FallbackTitle { get; set; } = "";
-    private readonly TextBlock _line = new() { FontSize = Sizes.Card, TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
+    private readonly TextBlock _line = new() { TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
     private readonly StackPanel _rows = new() { Spacing = 24 };
     // The home's hero and his own panel live above the first row. The view owns where they sit, the shell owns what
     // they say, so the feed's own rendering stays one function.
@@ -103,10 +103,15 @@ public sealed class BrowseScreenView : UserControl
     /// <summary>Raised by the press in a failed state: the person asking the same address again.</summary>
     public event EventHandler? RetryAsked;
 
-    public BrowseScreenView(BrowsePane pane, Text text)
+    public BrowseScreenView(BrowsePane pane, Text text, double titleSize = 0, double lineSize = 0)
     {
         _pane = pane;
         _text = text;
+        // A page's name and its one status line: direction A asks for 24 and 15 (its document, §3), the default keeps
+        // the 20 and 16 this screen has always drawn. Passed in rather than read from a static, so the two directions
+        // can be on screen in the same run without one of them changing the other.
+        _title.FontSize = titleSize > 0 ? titleSize : Sizes.Title;
+        _line.FontSize = lineSize > 0 ? lineSize : Sizes.Card;
         _pane.PropertyChanged += (_, _) => Render();
 
         Background = (Brush)Application.Current.Resources["AppBackground"];
