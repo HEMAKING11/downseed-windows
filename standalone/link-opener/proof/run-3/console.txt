@@ -1,5 +1,0 @@
-ParserError: D:\a\downseed-windows\downseed-windows\standalone\link-opener\verify-site.ps1:130
-Line |
- 130 |          $w = Get-Worker()
-     |                          ~
-     | An expression was expected after '('.
