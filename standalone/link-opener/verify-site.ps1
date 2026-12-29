@@ -127,7 +127,7 @@ function Get-Worker() {
 
 function Worker-Eval([string]$expr) {
     for ($i = 0; $i -lt 4; $i++) {
-        $w = Get-Worker()
+        $w = Get-Worker
         if (-not $w) { Start-Sleep -Milliseconds 500; continue }
         try { return (Invoke-CdpEval $w.webSocketDebuggerUrl $expr) } catch { Start-Sleep -Milliseconds 500 }
     }
@@ -363,7 +363,7 @@ try {
             $st = Invoke-CdpEval $ws "JSON.stringify([...document.querySelectorAll('.ds-state')].map(s => s.textContent))"
             $lp = ''
             try { $lp = Worker-Eval "chrome.storage.local.get('lastProblem').then(v => JSON.stringify(v.lastProblem || null))" } catch { }
-            $wseen = if (Get-Worker()) { 'yes' } else { 'no-worker-target' }
+            $wseen = if (Get-Worker) { 'yes' } else { 'no-worker-target' }
             throw "no download appeared in the browser (panel says: $st) (worker says: $lp) (worker-target: $wseen)"
         }
         # A download item shows up before the browser knows its name or has pulled any bytes: wait for both, so the
@@ -524,7 +524,7 @@ try {
             $st = Invoke-CdpEval $sws "JSON.stringify([...document.querySelectorAll('.ds-state')].map(s => s.textContent))"
             $lp = ''
             try { $lp = Worker-Eval "chrome.storage.local.get('lastProblem').then(v => JSON.stringify(v.lastProblem || null))" } catch { }
-            $wseen = if (Get-Worker()) { 'yes' } else { 'no-worker-target' }
+            $wseen = if (Get-Worker) { 'yes' } else { 'no-worker-target' }
             throw "no series download appeared in the browser (panel says: $st) (worker says: $lp) (worker-target: $wseen)"
         }
         for ($j = 0; $j -lt 20; $j++) {
