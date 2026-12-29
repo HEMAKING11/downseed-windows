@@ -20,8 +20,12 @@ $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 if (-not [IO.Path]::IsPathRooted($OutDir)) { $OutDir = Join-Path $root $OutDir }
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 $summary = Join-Path $OutDir 'repeat.txt'
+# The run id and a nonce go in the first lines, so a file left over from an earlier run can never be read as this
+# one's: the same table, the same shape, and no way to tell them apart otherwise.
+$nonce = [guid]::NewGuid().ToString('N').Substring(0, 8)
 Set-Content -Path $summary -Encoding utf8 -Value @(
     "# Downseed Link Opener - the site proof, repeated",
+    "run-id=$env:GITHUB_RUN_ID nonce=$nonce",
     "started $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') on $env:COMPUTERNAME",
     "runs=$Repeat",
     ""
