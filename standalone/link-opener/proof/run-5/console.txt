@@ -1,35 +1,35 @@
-PROOF zip name=downseed-link-opener-2.1.0.zip bytes=45162 sha256=b6252e23d95f2e55dc8d1a55964625b3c7d6d971947e55679e0e6119dc69c6a3 entries=15
+PROOF zip name=downseed-link-opener-2.1.0.zip bytes=45413 sha256=54bd4a4a7abd65a343712d593f8317a4342edd2e9daefa752d0240904ea45987 entries=15
 PROOF app installed=no processes=0
-PROOF browser=C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe pid=1196 downloads=D:\a\_temp\link-opener-site-dl-1b2de6c9f82544938fa7a634a389d452
-PROOF worker url=chrome-extension://hmdpiolkpdhnghmjiihmmfkkgfhjckne/background.js name=Downseed Link Opener
-PROOF downloads set=D:\a\_temp\link-opener-site-dl-1b2de6c9f82544938fa7a634a389d452 by=browser
+PROOF browser=C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe pid=9648 downloads=D:\a\_temp\link-opener-site-dl-1a3a19bf3263417ca39f53bbf7555433
+PROOF worker url=chrome-extension://mkjkofcblikmmjpdcklhjadelogodmlb/background.js name=Downseed Link Opener
+PROOF downloads set=D:\a\_temp\link-opener-site-dl-1a3a19bf3263417ca39f53bbf7555433 by=browser
 PROOF site domain=https://myseed.sbs/
 PROOF site search=https://myseed.sbs/find/?word=%D9%81%D9%8A%D9%84%D9%85&type=movies cards=24
 PROOF site page=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-focker-in-law-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/ mark=1 cards-tried=1
-PROOF frame site-page path=D:\a\downseed-windows\downseed-windows\standalone\link-opener\proof\run-5\frame-site-page.png bytes=411259
+PROOF frame site-page path=D:\a\downseed-windows\downseed-windows\standalone\link-opener\proof\run-5\frame-site-page.png bytes=411145
 PROOF site qualities=[{"q":"تحميل 1080p","size":"1.66 GB · 3 سيرفرات"},{"q":"تحميل 720p","size":"880.49 MB · 3 سيرفرات"},{"q":"تحميل 480p","size":"490.20 MB · 3 سيرفرات"}]
-PROOF frame site-panel path=D:\a\downseed-windows\downseed-windows\standalone\link-opener\proof\run-5\frame-site-panel.png bytes=340492
+PROOF frame site-panel path=D:\a\downseed-windows\downseed-windows\standalone\link-opener\proof\run-5\frame-site-panel.png bytes=340388
 PROOF site press=pressed تحميل 480p
 PROOF site card-after-press=["","","اللينك اتسلم للمتصفح. التحميل في مدير التنزيلات."] tab=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-focker-in-law-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/ rows=3
 PROOF site kept card=yes tab=yes rows=yes expected-tab=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-focker-in-law-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/
 PROOF site page-kept=yes
 PROOF site tabs before=1 after=1 restored-after=0s
 PROOF site resolved host=cdnfdcp2505.myseed.cfd name=[myseed].Focker.In-Law.2026.480p.WEB-DL (8).mp4
-PROOF download file=[myseed].Focker.In-Law.2026.480p.WEB-DL (8).mp4 state=in_progress bytes=2940928 total=514013292 url=https://cdnfdcp2505.myseed.cfd/d/cqqxwantfsrnuwfuyj6nhzhaxwgd3t3yiqfvaveoacpr3qturdkoaox3ff7rq5y5uip7h6p7/[myseed].Focker.In-Law.2026.480p.WEB-DL.mp4
-PROOF frame site-download path=D:\a\downseed-windows\downseed-windows\standalone\link-opener\proof\run-5\frame-site-download.png bytes=343668
+PROOF download file=[myseed].Focker.In-Law.2026.480p.WEB-DL (8).mp4 state=in_progress bytes=13426688 total=514013292 url=https://cdnfdcp2505.myseed.cfd/d/cqqxwantfsrnuwfuyj6nhzhaxwgd3t3yiqfvaveoacptvcs3bbsbjfdwusd2qezje43evjly/[myseed].Focker.In-Law.2026.480p.WEB-DL.mp4
+PROOF frame site-download path=D:\a\downseed-windows\downseed-windows\standalone\link-opener\proof\run-5\frame-site-download.png bytes=343555
 PROOF download ui=closed
-PROOF download after-tab-closed state=in_progress bytes=237502464 before=2940928 grew=yes
+PROOF download after-tab-closed state=in_progress bytes=272105472 before=13426688 grew=yes
 PROOF series search=https://myseed.sbs/find/?word=%D9%85%D8%B3%D9%84%D8%B3%D9%84&type=series episodes=20
 PROOF series page=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-focker-in-law-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/ mark=1 title=فيلم Focker In-Law 2026 مترجم
-PROOF frame series-page path=D:\a\downseed-windows\downseed-windows\standalone\link-opener\proof\run-5\frame-series-page.png bytes=411323
+PROOF frame series-page path=D:\a\downseed-windows\downseed-windows\standalone\link-opener\proof\run-5\frame-series-page.png bytes=411145
 PROOF series episode where=التحميل المباشر · Downseed qualities=[{"q":"تحميل 1080p","size":"1.66 GB · 3 سيرفرات"},{"q":"تحميل 720p","size":"880.49 MB · 3 سيرفرات"},{"q":"تحميل 480p","size":"490.20 MB · 3 سيرفرات"}]
-PROOF frame series-panel path=D:\a\downseed-windows\downseed-windows\standalone\link-opener\proof\run-5\frame-series-panel.png bytes=340556
+PROOF frame series-panel path=D:\a\downseed-windows\downseed-windows\standalone\link-opener\proof\run-5\frame-series-panel.png bytes=340388
 PROOF series back=no-back
 PROOF series list count= rows=[]
-PROOF frame series-list path=D:\a\downseed-windows\downseed-windows\standalone\link-opener\proof\run-5\frame-series-list.png bytes=340556
+PROOF frame series-list path=D:\a\downseed-windows\downseed-windows\standalone\link-opener\proof\run-5\frame-series-list.png bytes=340388
 PROOF series pick=no-rows
 PROOF series picked where=التحميل المباشر · Downseed qualities=[{"q":"تحميل 1080p","size":"1.66 GB · 3 سيرفرات"},{"q":"تحميل 720p","size":"880.49 MB · 3 سيرفرات"},{"q":"تحميل 480p","size":"490.20 MB · 3 سيرفرات"}]
-PROOF frame series-picked path=D:\a\downseed-windows\downseed-windows\standalone\link-opener\proof\run-5\frame-series-picked.png bytes=340556
+PROOF frame series-picked path=D:\a\downseed-windows\downseed-windows\standalone\link-opener\proof\run-5\frame-series-picked.png bytes=340388
 PROOF series press=pressed تحميل 480p
 PROOF series card-after-press=["","","اللينك اتسلم للمتصفح. التحميل في مدير التنزيلات."] tab=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-focker-in-law-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/ rows=3 picked-rows=3 expected-tab=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-focker-in-law-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/
 PROOF series kept card=yes tab=yes rows=yes
