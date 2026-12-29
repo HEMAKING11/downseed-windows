@@ -830,6 +830,29 @@
           </Grid>
 
           <Grid Grid.Row="2" Margin="0,16,0,0">
+            <!-- Direction B's column header: a plain grid, seven columns at the row template's own widths, seven words
+                 from the catalogue. It sits over the list as a sibling and the list takes a 32 top margin under B, so
+                 there is no row definition to add and nothing is inserted into a live tree. -->
+            <Grid x:Name="QueueHeader" Height="{StaticResource Downseed.Size.QueueHeader}" VerticalAlignment="Top" Padding="{StaticResource Downseed.Size.Row.Pad}" ColumnSpacing="12" Visibility="Collapsed">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" MinWidth="240" />
+                <ColumnDefinition Width="48" />
+                <ColumnDefinition Width="96" />
+                <ColumnDefinition Width="72" />
+                <ColumnDefinition Width="96" />
+                <ColumnDefinition Width="96" />
+                <ColumnDefinition Width="40" />
+              </Grid.ColumnDefinitions>
+              <TextBlock Grid.Column="0" x:Name="QueueColName" FontSize="{StaticResource Downseed.Size.Number}" LineHeight="{StaticResource Downseed.Size.Number.Line}" VerticalAlignment="Center" Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis" />
+              <TextBlock Grid.Column="1" x:Name="QueueColQuality" FontSize="{StaticResource Downseed.Size.Number}" LineHeight="{StaticResource Downseed.Size.Number.Line}" VerticalAlignment="Center" Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis" />
+              <TextBlock Grid.Column="2" x:Name="QueueColSize" FontSize="{StaticResource Downseed.Size.Number}" LineHeight="{StaticResource Downseed.Size.Number.Line}" VerticalAlignment="Center" Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis" />
+              <TextBlock Grid.Column="3" x:Name="QueueColPercent" FontSize="{StaticResource Downseed.Size.Number}" LineHeight="{StaticResource Downseed.Size.Number.Line}" VerticalAlignment="Center" Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis" />
+              <TextBlock Grid.Column="4" x:Name="QueueColSpeed" FontSize="{StaticResource Downseed.Size.Number}" LineHeight="{StaticResource Downseed.Size.Number.Line}" VerticalAlignment="Center" Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis" />
+              <TextBlock Grid.Column="5" x:Name="QueueColEta" FontSize="{StaticResource Downseed.Size.Number}" LineHeight="{StaticResource Downseed.Size.Number.Line}" VerticalAlignment="Center" Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis" />
+              <TextBlock Grid.Column="6" x:Name="QueueColState" FontSize="{StaticResource Downseed.Size.Number}" LineHeight="{StaticResource Downseed.Size.Number.Line}" VerticalAlignment="Center" Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis" />
+              <Border Grid.Column="0" Grid.ColumnSpan="7" Height="1" VerticalAlignment="Bottom" Background="{StaticResource RowLine}" />
+            </Grid>
+
             <ListView x:Name="RowsList" AutomationProperties.Name="قائمة التحميلات" SelectionMode="Single" IsItemClickEnabled="True" ItemClick="RowsList_ItemClick" KeyDown="RowsList_KeyDown" SelectionChanged="RowsList_SelectionChanged" SizeChanged="RowsList_SizeChanged" Padding="0"
                       Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollMode="Disabled">
               <!-- The list's own bottom padding is not extent: the ScrollViewer applies it inside the viewport, so a
