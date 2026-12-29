@@ -462,11 +462,13 @@
           // download the file, and closes the tab again. His page is never navigated - measured the hard way: pointing
           // his page at the address lost him the episode page once in ten runs, when the answer came back without the
           // attachment header.
-          const reply = await chrome.runtime.sendMessage({
+          // A press must never hang: if the worker does not answer, the card says so instead of leaving the button
+          // disabled forever with «بندوّر على اللينك…» on it.
+          const reply = await withTimeout(chrome.runtime.sendMessage({
             type: "downseed-handoff",
             url: file,
             referer: location.origin + "/",
-          });
+          }), 30000, "handoff");
           // The worker answers with what actually happened: a refusal is a refusal, not a delivered link.
           if (!reply || !reply.ok) {
             const why = String((reply && reply.why) || "handoff");
