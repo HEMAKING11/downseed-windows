@@ -172,21 +172,6 @@
   // A server's link to the file's own address: the server's page, then whatever form it puts up, until a page names
   // the file. The file host refuses the address without the site's referer, which the worker sets for the one address
   // being walked. Bounded, and every stop is a reason the panel can say out loud.
-  // The address is only handed over once it has answered with a file. A ranged read of the first kilobyte is enough
-  // and costs nothing: an HTML answer here is the difference between a download and the site's page being replaced by
-  // an error page in his tab.
-  async function probeFile(url) {
-    const res = await fetchStep(url, { range: "bytes=0-1023" }, 2);
-    const type = String((res && res.type) || "").toLowerCase();
-    const disposition = String((res && res.disposition) || "").toLowerCase();
-    if (res && res.status >= 400) return { file: false, why: "status:" + res.status };
-    if (/text\/html|application\/(json|xml)|text\/plain/.test(type)) return { file: false, why: "page" };
-    // A file the server marks as an attachment cannot take his page away: the browser turns that navigation into a
-    // download and the page stays exactly where it was, with no tab opened at all. Only when the server does not say
-    // so does the press need a tab of its own.
-    return { file: true, attachment: /attachment/.test(disposition) };
-  }
-
   // The site's own gate, or a bot check in front of it. Named so the card can say what it is instead of "not found".
   const CHALLENGE = /just a moment|checking your browser|attention required|cf-browser-verification|cf_chl|verify you are (a )?human|ddos protection|access denied/i;
 
@@ -410,25 +395,6 @@
         }
         button.disabled = true;
         setState(state, "بندوّر على اللينك…");
-        // Nothing is opened yet: whether a tab is needed at all depends on the answer the address gives. When the
-        // server marks the file as an attachment the page navigates to it and stays - the browser downloads it and the
-        // page he is working through never moves. Only an address that does not say so gets a tab of its own, opened
-        // while the press is still his gesture so the browser does not treat it as a popup, and closed again once the
-        // download has started.
-        let holder = null;
-        const handOver = (file, attachment) => {
-          if (attachment) { location.assign(file); return true; }
-          try { holder = window.open("about:blank", "_blank"); } catch { holder = null; }
-          if (holder && !holder.closed) {
-            try {
-              holder.location.href = file;
-              setTimeout(() => { try { if (holder && !holder.closed) holder.close(); } catch { /* already gone */ } }, 8000);
-              return true;
-            } catch { /* fall through to the page itself */ }
-          }
-          location.assign(file);
-          return false;
-        };
         try {
           if (typeof chrome === "undefined" || !chrome.runtime || !chrome.runtime.id) throw new Error("no-extension-context");
           // The site marks its own server on the page, so that marking decides first. The old rule matched the host
@@ -448,9 +414,17 @@
           // One check that the address answers with a file and not a page, and then the tab is pointed at it: the
           // download is the browser's from that moment - its folder, its name, its own download manager. Nothing here
           // watches it, renames it, moves it or keeps a second progress bar for it.
-          const probe = await probeFile(file);
-          if (!probe.file) throw new Error(probe.why || "not-a-file");
-          handOver(file, probe.attachment);
+          // The address is handed to the opener's own path in the background worker: it opens a tab that is never
+          // brought to the front, adds the referer the file server demands for that one address, lets the browser
+          // download the file, and closes the tab again. His page is never navigated - measured the hard way: pointing
+          // his page at the address lost him the episode page once in ten runs, when the answer came back without the
+          // attachment header.
+          const reply = await chrome.runtime.sendMessage({
+            type: "downseed-handoff",
+            url: file,
+            referer: location.origin + "/",
+          });
+          if (!reply || !reply.ok) throw new Error("handoff");
           setState(state, "اللينك اتسلم للمتصفح. التحميل في مدير التنزيلات.");
           button.textContent = "تم";
           button.disabled = true;
@@ -473,7 +447,6 @@
           // The step that failed, in one line he can read back to us. Arabic says what happened; this says where.
           showProblem(row, code);
           button.disabled = false;
-          try { if (holder && !holder.closed) holder.close(); } catch { /* already gone */ }
         }
       });
       body.appendChild(row);
