@@ -85,7 +85,8 @@ jobs:
               git add -A proof
               if (git diff --cached --quiet) { break }
               git commit -m "proof: run $i of $($env:RUN_ID) - $verdict" --quiet
-              git push origin "HEAD:refs/heads/$($branch)" && break
+              git push origin "HEAD:refs/heads/$($branch)"
+              if ($LASTEXITCODE -eq 0) { break }
               Start-Sleep -Seconds 3
             }
           }
