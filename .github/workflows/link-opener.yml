@@ -57,7 +57,9 @@ jobs:
           if ($env:REPEAT) { $repeat = [int]$env:REPEAT }
           if ($repeat -gt 1) {
             Write-Host "running the site proof $repeat times"
+            "started $((Get-Date).ToUniversalTime().ToString('o')) run=$env:GITHUB_RUN_ID" | Out-File -Encoding utf8 proof/repeat-start.txt
             pwsh -NoProfile -ExecutionPolicy Bypass -File verify-repeat.ps1 -Zip $zip -OutDir proof -Repeat $repeat
+            "exit=$LASTEXITCODE" | Out-File -Encoding utf8 proof/repeat-exit.txt
           }
           else {
             pwsh -NoProfile -ExecutionPolicy Bypass -File verify-site.ps1 -Zip $zip -OutDir proof
