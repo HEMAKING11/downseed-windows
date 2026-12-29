@@ -73,6 +73,16 @@ for ($i = 1; $i -le $Repeat; $i++) {
     if ($i -lt $Repeat) { Start-Sleep -Seconds 5 }
 }
 
+# The frames of the last run are the ones kept beside the summary: a table of ten results is worth little without the
+# pixels of one of them.
+$lastDir = Join-Path $OutDir ("run-" + $Repeat)
+if (Test-Path $lastDir) {
+    Get-ChildItem -Path $lastDir -Filter 'frame-*.png' -ErrorAction SilentlyContinue | ForEach-Object {
+        Copy-Item -Path $_.FullName -Destination (Join-Path $OutDir $_.Name) -Force
+    }
+    Say ("frames kept from run {0}" -f $Repeat)
+}
+
 Say ""
 Say ("PROOF repeat passed={0} failed={1} of {2}" -f $passed, $failed, $Repeat)
 if ($failed -eq 0 -and $passed -eq $Repeat) {
