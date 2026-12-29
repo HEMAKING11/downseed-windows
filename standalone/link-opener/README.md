@@ -9,8 +9,22 @@ here is proven to load and run on its own.
 
 ## What it does
 
-The site's file server refuses a direct link unless the site's referer comes with it. A browser cannot send one; the
-app can. So the app opens the file's own address with one extra query parameter:
+On the site's own pages. Open a film or an episode and the extension puts a card beside the page. The card lists every
+quality the page offers, with its size and how many servers carry it. One press on «نزّل» resolves that quality to the
+file's own address on the site's download server, and the browser downloads it into `Downloads/Downseed`; the tab can
+be closed once the download starts and it keeps going.
+
+The walk runs in the extension's service worker, not in the page. It starts at the server's own page, posts the form
+twice the way the site's buttons do, and reads the finished address out of the answer. A content script's own `fetch`
+would be bound by CORS as soon as the walk leaves the site's origin; the worker has the host permissions, so it
+follows the chain and hands the address back.
+
+Only the site's own server is automated. frdl.io, usersdrive and nitroflare are other hosts with their own gates; the
+card names them and leaves them to the person rather than pretending to resolve them.
+
+From the app's links. The app's own «تحميل خارجي» links still work, for the case where the app is the one that has the
+file's address. The site's file server refuses a direct link unless the site's referer comes with it. A browser cannot
+send one; the app can. So the app opens the file's own address with one extra query parameter:
 
     <file's own URL> + ?__downseed=<base64url of {"v":1,"r":"<referer>","n":"<file name>"}>
 
@@ -27,7 +41,8 @@ The extension takes that over:
 4. A real file answer is downloaded by pointing the tab at the clean address with the referer attached. The file
    lands in `Downloads/Downseed/`.
 
-Nothing is tied to a domain: the address and the referer both come out of the app's own link format.
+Nothing is tied to a domain: the address and the referer both come out of the app's own link format, and the site's
+card is only injected where the site's own markup says so.
 
 ## What it refuses to do
 
@@ -73,7 +88,7 @@ it moves on its own from here.
 
 ## Verify
 
-    pwsh -File verify-load.ps1 -Zip dist/downseed-link-opener-2.0.0.zip
+    pwsh -File verify-load.ps1 -Zip dist/downseed-link-opener-2.1.0.zip
 
 Needs Windows with Edge. It checks that no Downseed app is installed on the machine, extracts the zip to a temp folder,
 loads that folder unpacked in Edge on a fresh profile, and prints one line per fact: the service worker's target and
