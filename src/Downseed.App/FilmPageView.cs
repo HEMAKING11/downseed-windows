@@ -280,9 +280,17 @@ public sealed class FilmPageView : UserControl
 
         // The name and the star in one row: the star sits beside the film's name, which is where a person looks for it,
         // and the row takes the window's own flow direction so it lands on the reading side in Arabic and in English.
-        var titleRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        // A name inside a horizontal StackPanel never wraps: the panel hands its children infinite width, so Wrap is
+        // set and does nothing. The frame of 28f1ddb shows what that costs - «der-Man: Brand New Day 2026 فيلم», the
+        // beginning of the name off the window's edge, with the wrap property set the whole time. A grid gives the star
+        // its width and the name what is left, which is the width the wrap needs.
+        var titleRow = new Grid { ColumnSpacing = 8 };
+        titleRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        titleRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         titleRow.Children.Add(_star);
+        Grid.SetColumn(_star, 0);
         titleRow.Children.Add(_title);
+        Grid.SetColumn(_title, 1);
         _column.Children.Add(titleRow);
         _column.Children.Add(_state);
         _column.Children.Add(_autoRow);
