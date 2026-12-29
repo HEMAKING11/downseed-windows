@@ -406,6 +406,23 @@
         }
         button.disabled = true;
         setState(state, "بندوّر على اللينك…");
+        // The download gets its own tab, opened while the press is still the person's gesture so the browser does not
+        // treat it as a popup. The page he is working through never moves: he can take the next quality, or open the
+        // next episode, without the episode page being replaced by a bare file. If the browser refuses the tab anyway,
+        // the page navigates instead - a download either way.
+        let holder = null;
+        try { holder = window.open("about:blank", "_blank"); } catch { holder = null; }
+        const handOver = (file) => {
+          if (holder && !holder.closed) {
+            try {
+              holder.location.href = file;
+              setTimeout(() => { try { if (holder && !holder.closed) holder.close(); } catch { /* already gone */ } }, 20000);
+              return true;
+            } catch { /* fall through to the page itself */ }
+          }
+          location.assign(file);
+          return false;
+        };
         try {
           if (typeof chrome === "undefined" || !chrome.runtime || !chrome.runtime.id) throw new Error("no-extension-context");
           // The site marks its own server on the page, so that marking decides first. The old rule matched the host
@@ -427,7 +444,7 @@
           // watches it, renames it, moves it or keeps a second progress bar for it.
           const probe = await probeFile(file);
           if (!probe.file) throw new Error(probe.why || "not-a-file");
-          location.assign(file);
+          handOver(file);
           setState(state, "اللينك اتسلم للمتصفح. التحميل في مدير التنزيلات.");
           button.textContent = "تم";
           button.disabled = true;
@@ -450,6 +467,7 @@
           // The step that failed, in one line he can read back to us. Arabic says what happened; this says where.
           showProblem(row, code);
           button.disabled = false;
+          try { if (holder && !holder.closed) holder.close(); } catch { /* already gone */ }
         }
       });
       body.appendChild(row);
