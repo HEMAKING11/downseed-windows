@@ -11170,23 +11170,12 @@ public sealed partial class ShellView : UserControl
         // poster from the page's own markup. The caption says which page the frame is.
         try
         {
-            const string savedFilmUrl = "https://m.myseed.tv/%d9%81%d9%8a%d9%84%d9%85-clayface-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/";
-            const string savedFilmTitle = "فيلم Clayface 2026 مترجم";
-            const string savedFilmPoster = "https://m.myseed.tv/wp-content/uploads/2026/11/9l1NuFjel2j89hiuiJbsxfblqjy-scaled-367x550.webp";
+            const string savedFilmUrl = "https://m.myseed.tv/%d9%81%d9%8a%d9%84%d9%85-spider-man-brand-new-day-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/";
             ShowPage("browse");
-            await OpenFilmAsync(savedFilmUrl, savedFilmTitle, "", savedFilmPoster);
-            var downloadName = _text["quality.download"];
-            var backName = _text["quality.cancel"];
-            for (var waitedSeconds = 0; waitedSeconds < 60; waitedSeconds++)
-            {
-                if (_filmScan is not null
-                    && WalkTree(FilmPage).OfType<Button>().Any(b =>
-                    {
-                        var n = AutomationProperties.GetName(b);
-                        return !string.IsNullOrEmpty(n) && n != downloadName && n != backName;
-                    })) break;
-                await Task.Delay(500);
-            }
+            // No name and no poster are handed in, on purpose: this page was not arrived at from a card, and the frame
+            // is then the proof that a page nobody came to from a card still names itself and shows its own art.
+            await OpenFilmAsync(savedFilmUrl, "", "");
+            for (var waitedSeconds = 0; waitedSeconds < 90 && _filmScan is null; waitedSeconds++) await Task.Delay(500);
             // The poster is a read of its own on this machine, so the frame waits for it the way the walk does.
             await Task.Delay(1500);
             await CaptureAsync(Path.Combine(dir, "15-film-page.png"));

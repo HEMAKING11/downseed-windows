@@ -42,8 +42,13 @@ PAGES = {
     # One saved film page, so a shot of the film page is a film page and not a card's address the harness has no
     # answer for. The address is the one the saved page's own canonical names, so the frame is the page at the address
     # the site published. Both spellings, because a request may arrive encoded or not.
-    "/%d9%81%d9%8a%d9%84%d9%85-clayface-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/": "clayface.film-download-2026-12-14.html",
-    "/فيلم-clayface-2026-مترجم/": "clayface.film-download-2026-12-14.html",
+    # A film page and the download page it links to, both the site's own saved markup: a film's page is two pages, and
+    # serving only the second one at the first one's address is what made a still of the film page read "the page
+    # changed and could not be read" - the walk looks for the download page's link and there was none on the page it got.
+    "/%d9%81%d9%8a%d9%84%d9%85-spider-man-brand-new-day-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/": "real/film-page-2026-12-18.html",
+    "/فيلم-spider-man-brand-new-day-2026-مترجم/": "real/film-page-2026-12-18.html",
+    "/%d9%81%d9%8a%d9%84%d9%85-spider-man-brand-new-day-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/download/": "real/film-download-page-2026-12-18.html",
+    "/فيلم-spider-man-brand-new-day-2026-مترجم/download/": "real/film-download-page-2026-12-18.html",
 }
 
 # The search page's tabs, by the type each one asks for. The site answers each tab with a page that marks that tab
