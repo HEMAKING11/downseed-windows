@@ -1,24 +1,24 @@
-PROOF zip name=downseed-link-opener-2.1.0.zip bytes=43457 sha256=ddc2b10f7ef93caf654accd3b0cb4c36941cd8656d950ae12992b1de5adf4650 entries=15
+PROOF zip name=downseed-link-opener-2.1.0.zip bytes=43457 sha256=08cbbcc462e7faa56cdbe3bd945b58df3bc54ee8ff23241f14db882de16450aa entries=15
 PROOF app installed=no processes=0
-PROOF browser=C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe pid=9024 downloads=D:\a\_temp\link-opener-site-dl-679b890afa47408480ad008eeb4db15b
-PROOF worker url=chrome-extension://nhofglneiaeaocdmhbifeonidochggab/background.js name=Downseed Link Opener
-PROOF downloads set=D:\a\_temp\link-opener-site-dl-679b890afa47408480ad008eeb4db15b by=browser
+PROOF browser=C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe pid=1232 downloads=D:\a\_temp\link-opener-site-dl-fae5c0236f3841d89072900a0044ae55
+PROOF worker url=chrome-extension://igikcdikdpnmncddhcipeaiddbppiafb/background.js name=Downseed Link Opener
+PROOF downloads set=D:\a\_temp\link-opener-site-dl-fae5c0236f3841d89072900a0044ae55 by=browser
 PROOF site domain=https://myseed.sbs/
 PROOF site search=https://myseed.sbs/find/?word=%D9%81%D9%8A%D9%84%D9%85&type=movies cards=24
 PROOF site page=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-dust-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/ mark=1
-PROOF frame site-page path=D:\a\downseed-windows\downseed-windows\standalone\link-opener\proof\run-7\frame-site-page.png bytes=398960
+PROOF frame site-page path=D:\a\downseed-windows\downseed-windows\standalone\link-opener\proof\run-7\frame-site-page.png bytes=398984
 PROOF site qualities=[{"q":"تحميل 1080p","size":"1.76 GB · 4 سيرفرات"},{"q":"تحميل 720p","size":"593.46 MB · 4 سيرفرات"},{"q":"تحميل 480p","size":"337.27 MB · 4 سيرفرات"}]
-PROOF frame site-panel path=D:\a\downseed-windows\downseed-windows\standalone\link-opener\proof\run-7\frame-site-panel.png bytes=354787
+PROOF frame site-panel path=D:\a\downseed-windows\downseed-windows\standalone\link-opener\proof\run-7\frame-site-panel.png bytes=354816
 PROOF site press=pressed تحميل 480p
 PROOF site card-after-press=["","","اللينك اتسلم للمتصفح. التحميل في مدير التنزيلات."] tab=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-dust-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/ rows=3
 PROOF site kept card=yes tab=yes rows=yes expected-tab=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-dust-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/
 PROOF site page-kept=yes
-PROOF site tabs before=1 after=1
+PROOF site tabs before=1 after=1 restored-after=0s
 PROOF site resolved host=cdnfdcp2505.myseed.cfd name=[myseed].Dust.2026.480p.WEB-DL (6).mp4
-PROOF download file=[myseed].Dust.2026.480p.WEB-DL (6).mp4 state=in_progress bytes=27262976 total=353652546 url=https://cdnfdcp2505.myseed.cfd/d/cqqtuantfsrnuwfuyj6ib47cvlw34ywycq7u7iczdfnfl7wh6z2dqmjzp3gcia5ncl3gkqel/[myseed].Dust.2026.480p.WEB-DL.mp4
-PROOF frame site-download path=D:\a\downseed-windows\downseed-windows\standalone\link-opener\proof\run-7\frame-site-download.png bytes=356470
+PROOF download file=[myseed].Dust.2026.480p.WEB-DL (6).mp4 state=in_progress bytes=5120000 total=353652546 url=https://cdnfdcp2505.myseed.cfd/d/cqqtuantfsrnuwfuyj6ib47cvlw34ywycq7u7iczdfnmtgs3szc4gobmbayveqr54nd4fsqg/[myseed].Dust.2026.480p.WEB-DL.mp4
+PROOF frame site-download path=D:\a\downseed-windows\downseed-windows\standalone\link-opener\proof\run-7\frame-site-download.png bytes=356497
 PROOF download ui=closed
-PROOF download after-tab-closed state=in_progress bytes=284672000 before=27262976 grew=yes
+PROOF download after-tab-closed state=in_progress bytes=226729984 before=5120000 grew=yes
 PROOF series search=https://myseed.sbs/find/?word=%D9%85%D8%B3%D9%84%D8%B3%D9%84&type=series episodes=20
 PROOF series page=https://myseed.sbs/%d9%85%d8%b3%d9%84%d8%b3%d9%84-%d8%a7%d8%b4%d8%b1%d9%81-%d8%aa%d9%83-s1-eps3/ mark=1 title=مسلسل اشرف تك الموسم الاول الحلقة 3 الثالثة مترجمة
 PROOF frame series-page path=D:\a\downseed-windows\downseed-windows\standalone\link-opener\proof\run-7\frame-series-page.png bytes=394065
@@ -34,16 +34,16 @@ PROOF series press=pressed تحميل 480p
 PROOF series card-after-press=["","","اللينك اتسلم للمتصفح. التحميل في مدير التنزيلات."] tab=https://myseed.sbs/%d9%85%d8%b3%d9%84%d8%b3%d9%84-%d8%a7%d8%b4%d8%b1%d9%81-%d8%aa%d9%83-s1-eps3/ rows=3 picked-rows=3 expected-tab=https://myseed.sbs/%d9%85%d8%b3%d9%84%d8%b3%d9%84-%d8%a7%d8%b4%d8%b1%d9%81-%d8%aa%d9%83-s1-eps3/
 PROOF series kept card=yes tab=yes rows=yes
 PROOF series page-kept=yes
-PROOF series tabs before=1 after=2
-PROOF series resolved host=cdnfdcp2504.myseed.cfd name=[myseed].Esref.Tek.S01E01.480p (3).mp4
-PROOF series download file=[myseed].Esref.Tek.S01E01.480p (3).mp4 state=in_progress bytes=36102144 total=516238057 url=https://cdnfdcp2504.myseed.cfd/d/cuqyebftfsrnuwfuyj6il3fu7gb326nyos5gq3qw6muk4h43exenk6ie4pnemc2hmoedvf7e/[myseed].Esref.Tek.S01E01.480p.mp4
+PROOF series tabs before=1 after=2 restored-after=25s
+PROOF series resolved host=cdnfdcp2504.myseed.cfd name=[myseed].Esref.Tek.S01E01.480p (6).mp4
+PROOF series download file=[myseed].Esref.Tek.S01E01.480p (6).mp4 state=in_progress bytes=410443776 total=516238057 url=https://cdnfdcp2504.myseed.cfd/d/cuqyebftfsrnuwfuyj6il3fu7gb326nyos5gq3qw6mude6yhiu5tfiejvhygr22d5yo6rdes/[myseed].Esref.Tek.S01E01.480p.mp4
 PROOF frame series-download path=D:\a\downseed-windows\downseed-windows\standalone\link-opener\proof\run-7\frame-series-download.png bytes=355379
 PROOF series second-press=pressed تحميل 1080p
-PROOF series two-at-once first=[myseed].Esref.Tek.S01E01.480p (3).mp4 second=[myseed].Esref.Tek.S01E01.1080p.mp4
+PROOF series two-at-once first=[myseed].Esref.Tek.S01E01.480p (6).mp4 second=[myseed].Esref.Tek.S01E01.1080p.mp4
 PROOF frame series-two path=D:\a\downseed-windows\downseed-windows\standalone\link-opener\proof\run-7\frame-series-two.png bytes=358460
 PROOF series ui=closed
-PROOF series after-tab-closed first state=in_progress bytes=359743488 before=36102144 grew=yes
-PROOF series after-tab-closed second state=in_progress bytes=87556096 before=3670016 grew=yes
+PROOF series after-tab-closed first state=complete bytes=516238057 before=410443776 grew=yes
+PROOF series after-tab-closed second state=in_progress bytes=89186304 before=1499136 grew=yes
 PROOF series two-at-once both-arrived=yes
 PROOF result domain=yes mark=yes qualities=yes resolved=yes download=yes kept-after-close=yes
 PROOF result series mark=yes episode-qualities=yes episode-list=yes picked=yes download=yes kept-after-close=yes two-at-once=yes card=yes page-kept=yes tabs-restored=no

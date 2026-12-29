@@ -1,5 +1,5 @@
 # Downseed Link Opener - the site proof, repeated
-started 2026-12-29 05:54:11 on runnervm8z2it
+started 2026-12-29 06:12:01 on runnervm8z2it
 runs=10
 
 run 1 starting delay=0s downloads=two profile=cold
@@ -39,3 +39,10 @@ run 9 result=fail exit=1 delay=0s downloads=two profile=warm
 run 9 facts PROOF result domain=yes mark=yes qualities=yes resolved=yes download=yes kept-after-close=yes | PROOF result series mark=yes episode-qualities=yes episode-list=yes picked=yes download=yes kept-after-close=yes two-at-once=yes card=yes page-kept=yes tabs-restored=no
 run 9 cause PROOF result series mark=yes episode-qualities=yes episode-list=yes picked=yes download=yes kept-after-close=yes two-at-once=yes card=yes page-kept=yes tabs-restored=no
 run 10 starting delay=4s downloads=one profile=cold
+run 10 result=fail exit=1 delay=4s downloads=one profile=cold
+run 10 facts PROOF result domain=yes mark=yes qualities=yes resolved=yes download=yes kept-after-close=yes | PROOF result series mark=yes episode-qualities=yes episode-list=yes picked=yes download=yes kept-after-close=yes two-at-once=yes card=yes page-kept=yes tabs-restored=no
+run 10 cause PROOF result series mark=yes episode-qualities=yes episode-list=yes picked=yes download=yes kept-after-close=yes two-at-once=yes card=yes page-kept=yes tabs-restored=no
+frames kept from run 10
+
+PROOF repeat passed=0 failed=10 of 10
+PROOF: FAIL - see the run lines above for which run failed and why
