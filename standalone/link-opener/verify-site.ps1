@@ -116,6 +116,24 @@ function Wait-Tabs([int]$Expected, [int]$Seconds) {
 # page already, so the page itself is captured - its address, its own title, and the markup around where the site keeps
 # its qualities and its download link - and kept beside the proof.
 $script:noPanelCount = 0
+# The extension's service worker is torn down by the browser when it has been idle, and every read of the download
+# list goes through it. A worker address taken once at the start of a run is dead by the middle of it, and a dead
+# address answers nothing - which looks exactly like a download that never happened. So the worker is looked up again
+# for every read, and a read that fails says so instead of returning silence.
+function Get-Worker() {
+    foreach ($c in @(Get-Targets | Where-Object { $_.type -eq 'service_worker' -and $_.url -like '*background.js*' })) { return $c }
+    return $null
+}
+
+function Worker-Eval([string]$expr) {
+    for ($i = 0; $i -lt 4; $i++) {
+        $w = Get-Worker()
+        if (-not $w) { Start-Sleep -Milliseconds 500; continue }
+        try { return (Invoke-CdpEval $w.webSocketDebuggerUrl $expr) } catch { Start-Sleep -Milliseconds 500 }
+    }
+    return $null
+}
+
 function Save-NoPanel([string]$ws, [string]$label) {
     $script:noPanelCount += 1
     $n = $script:noPanelCount
@@ -334,7 +352,7 @@ try {
         for ($i = 0; $i -lt 90; $i++) {
             Start-Sleep -Milliseconds 1000
             $raw = $null
-            try { $raw = Invoke-CdpEval $worker.webSocketDebuggerUrl "chrome.downloads.search({limit: 1, orderBy: ['-startTime']}).then(d => JSON.stringify(d[0] || null))" } catch { }
+            try { $raw = Worker-Eval "chrome.downloads.search({limit: 1, orderBy: ['-startTime']}).then(d => JSON.stringify(d[0] || null))" } catch { }
             if ($raw -and $raw -ne 'null') { $first = $raw | ConvertFrom-Json; if ($first) { break } }
             if ($i -eq 20) {
                 $st = Invoke-CdpEval $ws "JSON.stringify([...document.querySelectorAll('.ds-state')].map(s => s.textContent))"
@@ -344,8 +362,9 @@ try {
         if (-not $first) {
             $st = Invoke-CdpEval $ws "JSON.stringify([...document.querySelectorAll('.ds-state')].map(s => s.textContent))"
             $lp = ''
-            try { $lp = Invoke-CdpEval $worker.webSocketDebuggerUrl "chrome.storage.local.get('lastProblem').then(v => JSON.stringify(v.lastProblem || null))" } catch { }
-            throw "no download appeared in the browser (panel says: $st) (worker says: $lp)"
+            try { $lp = Worker-Eval "chrome.storage.local.get('lastProblem').then(v => JSON.stringify(v.lastProblem || null))" } catch { }
+            $wseen = if (Get-Worker()) { 'yes' } else { 'no-worker-target' }
+            throw "no download appeared in the browser (panel says: $st) (worker says: $lp) (worker-target: $wseen)"
         }
         # A download item shows up before the browser knows its name or has pulled any bytes: wait for both, so the
         # proof line names the file that was saved instead of an empty name and zero bytes.
@@ -353,7 +372,7 @@ try {
             if ($first.filename -and [long]$first.bytesReceived -gt 0) { break }
             Start-Sleep -Milliseconds 500
             $again = $null
-            try { $again = Invoke-CdpEval $worker.webSocketDebuggerUrl "chrome.downloads.search({limit: 1, orderBy: ['-startTime']}).then(d => JSON.stringify(d[0] || null))" } catch { }
+            try { $again = Worker-Eval "chrome.downloads.search({limit: 1, orderBy: ['-startTime']}).then(d => JSON.stringify(d[0] || null))" } catch { }
             if ($again -and $again -ne 'null') { $again = $again | ConvertFrom-Json; if ($again) { $first = $again } }
         }
         $script:downloadOk = $true
@@ -372,7 +391,7 @@ try {
         Start-Sleep -Seconds 14
         $grown = $false
         $later = $null
-        try { $later = Invoke-CdpEval $worker.webSocketDebuggerUrl "chrome.downloads.search({limit: 1, orderBy: ['-startTime']}).then(d => JSON.stringify(d[0] || null))" } catch { }
+        try { $later = Worker-Eval "chrome.downloads.search({limit: 1, orderBy: ['-startTime']}).then(d => JSON.stringify(d[0] || null))" } catch { }
         if ($later -and $later -ne 'null') {
             $second = $later | ConvertFrom-Json
             $grown = ([long]$second.bytesReceived -gt $bytesA) -or ($second.state -eq 'complete')
@@ -491,7 +510,7 @@ try {
         for ($i = 0; $i -lt 90; $i++) {
             Start-Sleep -Milliseconds 1000
             $raw = $null
-            try { $raw = Invoke-CdpEval $worker.webSocketDebuggerUrl "chrome.downloads.search({limit: 1, orderBy: ['-startTime']}).then(d => JSON.stringify(d[0] || null))" } catch { }
+            try { $raw = Worker-Eval "chrome.downloads.search({limit: 1, orderBy: ['-startTime']}).then(d => JSON.stringify(d[0] || null))" } catch { }
             if ($raw -and $raw -ne 'null') {
                 $cand = $raw | ConvertFrom-Json
                 if ($cand -and $cand.id -ne $filmId) { $sd = $cand; break }
@@ -504,14 +523,15 @@ try {
         if (-not $sd) {
             $st = Invoke-CdpEval $sws "JSON.stringify([...document.querySelectorAll('.ds-state')].map(s => s.textContent))"
             $lp = ''
-            try { $lp = Invoke-CdpEval $worker.webSocketDebuggerUrl "chrome.storage.local.get('lastProblem').then(v => JSON.stringify(v.lastProblem || null))" } catch { }
-            throw "no series download appeared in the browser (panel says: $st) (worker says: $lp)"
+            try { $lp = Worker-Eval "chrome.storage.local.get('lastProblem').then(v => JSON.stringify(v.lastProblem || null))" } catch { }
+            $wseen = if (Get-Worker()) { 'yes' } else { 'no-worker-target' }
+            throw "no series download appeared in the browser (panel says: $st) (worker says: $lp) (worker-target: $wseen)"
         }
         for ($j = 0; $j -lt 20; $j++) {
             if ($sd.filename -and [long]$sd.bytesReceived -gt 0) { break }
             Start-Sleep -Milliseconds 500
             $again = $null
-            try { $again = Invoke-CdpEval $worker.webSocketDebuggerUrl "chrome.downloads.search({limit: 1, orderBy: ['-startTime']}).then(d => JSON.stringify(d[0] || null))" } catch { }
+            try { $again = Worker-Eval "chrome.downloads.search({limit: 1, orderBy: ['-startTime']}).then(d => JSON.stringify(d[0] || null))" } catch { }
             if ($again -and $again -ne 'null') { $again = $again | ConvertFrom-Json; if ($again -and $again.id -eq $sd.id) { $sd = $again } }
         }
         $script:seriesDownloadOk = $true
@@ -534,7 +554,7 @@ try {
         for ($i = 0; $i -lt 60; $i++) {
             Start-Sleep -Milliseconds 1000
             $raw = $null
-            try { $raw = Invoke-CdpEval $worker.webSocketDebuggerUrl "chrome.downloads.search({limit: 1, orderBy: ['-startTime']}).then(d => JSON.stringify(d[0] || null))" } catch { }
+            try { $raw = Worker-Eval "chrome.downloads.search({limit: 1, orderBy: ['-startTime']}).then(d => JSON.stringify(d[0] || null))" } catch { }
             if ($raw -and $raw -ne 'null') {
                 $cand = $raw | ConvertFrom-Json
                 if ($cand -and $cand.id -ne $filmId -and $cand.id -ne $sd.id) { $sdB = $cand; break }
@@ -546,7 +566,7 @@ try {
                 if ($sdB.filename -and [long]$sdB.bytesReceived -gt 0) { break }
                 Start-Sleep -Milliseconds 500
                 $again = $null
-                try { $again = Invoke-CdpEval $worker.webSocketDebuggerUrl "chrome.downloads.search({limit: 1, orderBy: ['-startTime']}).then(d => JSON.stringify(d[0] || null))" } catch { }
+                try { $again = Worker-Eval "chrome.downloads.search({limit: 1, orderBy: ['-startTime']}).then(d => JSON.stringify(d[0] || null))" } catch { }
                 if ($again -and $again -ne 'null') { $again = $again | ConvertFrom-Json; if ($again -and $again.id -eq $sdB.id) { $sdB = $again } }
             }
             $sbytesB = [long]$sdB.bytesReceived
@@ -569,7 +589,7 @@ try {
         for ($k = 0; $k -lt 30; $k++) {
             Start-Sleep -Milliseconds 1500
             $snap = $null
-            try { $snap = Invoke-CdpEval $worker.webSocketDebuggerUrl "chrome.downloads.search({}).then(d => JSON.stringify(d.map(x => ({id: x.id, state: x.state, bytes: x.bytesReceived, name: x.filename, err: (x.error || '')}))))" } catch { }
+            try { $snap = Worker-Eval "chrome.downloads.search({}).then(d => JSON.stringify(d.map(x => ({id: x.id, state: x.state, bytes: x.bytesReceived, name: x.filename, err: (x.error || '')}))))" } catch { }
             if (-not $snap) { continue }
             $items = @($snap | ConvertFrom-Json)
             $a = $items | Where-Object { $_.id -eq $sd.id } | Select-Object -First 1
@@ -594,7 +614,7 @@ try {
         $secondSaid = Invoke-CdpEval $sws "JSON.stringify([...document.querySelectorAll('.ds-state')].map(s => s.textContent))"
         $savedPages = @()
         try {
-            $all = Invoke-CdpEval $worker.webSocketDebuggerUrl "chrome.downloads.search({}).then(d => JSON.stringify(d.map(x => x.filename || '')))" | ConvertFrom-Json
+            $all = Worker-Eval "chrome.downloads.search({}).then(d => JSON.stringify(d.map(x => x.filename || '')))" | ConvertFrom-Json
             $savedPages = @($all | Where-Object { $_ -match '\.html?$' })
         } catch { }
         $refusedPage = ($secondSaid -match 'صفحة مش ملف')
