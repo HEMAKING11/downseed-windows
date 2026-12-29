@@ -33,10 +33,35 @@ const handoffs = new Map(); // id -> state
 const byDownload = new Map(); // downloadId -> state
 const pendingByUrl = new Map(); // address -> handoff, for the download the tab is about to start
 
+// The browser tears this worker down when it decides it has been idle, and everything in this map goes with it -
+// which is the normal case for a download that outlives half a minute, not an edge one. Every change is mirrored into
+// session storage so the card can still be answered after a restart. The mirror is batched: progress arrives many
+// times a second, and one storage write per byte count would cost more than it is worth.
+const dirty = new Set();
+let mirrorTimer = null;
+function mirror() {
+  if (mirrorTimer) return;
+  mirrorTimer = setTimeout(async () => {
+    mirrorTimer = null;
+    const patch = {};
+    for (const id of dirty) {
+      const st = handoffs.get(id);
+      if (!st) continue;
+      const copy = { ...st };
+      delete copy.watch;
+      patch["handoff:" + id] = copy;
+    }
+    dirty.clear();
+    if (Object.keys(patch).length) { try { await chrome.storage.session.set(patch); } catch { /* memory still holds it */ } }
+  }, 1000);
+}
+
 function state(id, fields) {
   const current = handoffs.get(id) || {};
   const next = { ...current, ...fields, id };
   handoffs.set(id, next);
+  dirty.add(id);
+  mirror();
   return next;
 }
 
@@ -401,7 +426,7 @@ chrome.downloads.onChanged.addListener((delta) => {
       pendingByUrl.delete(st.url);
     } else if (delta.state.current === "interrupted") {
       const reason = delta.error ? delta.error.current : "interrupted";
-      finish(id, "failed", "the browser stopped the download: " + reason, "interrupted");
+      finish(id, "failed", "التحميل وقف قبل ما يخلص", "interrupted", 0, "download " + reason);
     }
   }
   if (delta.bytesReceived && delta.bytesReceived.current) {
@@ -498,26 +523,45 @@ function snapshot(st) {
     url: st.url,
     referer: st.referer,
     downloadId: st.downloadId || 0,
+    detail: st.detail || "",
   };
 }
 
 chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
   if (!msg || msg.type !== "downseed-state") return false;
-  const st = handoffs.get(Number(msg.id));
-  if (!st) { reply({ missing: true }); return false; }
-  // Progress is read from the download itself rather than from the change events: a throttled event stream left the
-  // panel saying "0 of 85 MB" for a transfer that was half done.
-  if (st.downloadId) {
-    chrome.downloads.search({ id: st.downloadId })
-      .then(([item]) => {
-        if (item) state(st.id, { received: item.bytesReceived || 0, bytes: item.totalBytes || st.bytes });
-        reply(snapshot(handoffs.get(st.id) || st));
-      })
-      .catch(() => reply(snapshot(st)));
-    return true;
-  }
-  reply(snapshot(st));
-  return false;
+  const want = Number(msg.id);
+  (async () => {
+    let st = handoffs.get(want);
+    if (!st) {
+      // A restarted worker knows nothing; the entry it wrote before it went away is still in session storage.
+      const key = "handoff:" + want;
+      const got = await chrome.storage.session.get(key).catch(() => null);
+      st = got && got[key];
+      if (st) handoffs.set(want, st);
+    }
+    if (!st) { reply({ missing: true }); return; }
+    // The download manager is the truth about a download, not this worker's memory: after a restart the entry is only
+    // the last thing we knew, so ask the browser and correct it - including a download that stopped without us
+    // hearing the event.
+    if (st.downloadId) {
+      try {
+        const items = await chrome.downloads.search({ id: st.downloadId });
+        const d = items && items[0];
+        if (d) {
+          const phase = d.state === "complete" ? "saved" : d.state === "interrupted" ? "failed" : "downloading";
+          st = state(want, {
+            phase,
+            received: d.bytesReceived || 0,
+            bytes: d.totalBytes || st.bytes,
+            reason: d.state === "interrupted" ? "interrupted" : st.reason,
+            detail: d.state === "interrupted" ? ("download " + (d.error || "interrupted")) : st.detail,
+          });
+        }
+      } catch { /* the answer is still the last thing we knew */ }
+    }
+    reply(snapshot(st));
+  })();
+  return true;
 });
 
 chrome.runtime.onMessage.addListener((msg, _sender, reply) => {

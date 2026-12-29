@@ -117,14 +117,43 @@
     try { return new URL(url).host.toLowerCase(); } catch { return ""; }
   }
 
+  // Nothing here may wait forever. A worker fetch to a server that never answers used to leave the row saying
+  // «بندوّر على اللينك…» with the button dead, which is the worst kind of failure: no result and no reason.
+  function withTimeout(promise, ms, what) {
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("timeout:" + what)), ms);
+      Promise.resolve(promise).then(
+        (value) => { clearTimeout(timer); resolve(value); },
+        (err) => { clearTimeout(timer); reject(err); },
+      );
+    });
+  }
+
+  // A slow answer or a dropped connection is not a verdict: bounded retries with a wait between them are the
+  // difference between one bad second and a download that never happens.
+  async function fetchStep(url, opts, tries) {
+    let last = null;
+    for (let i = 0; i < (tries || 1); i++) {
+      try {
+        return await workerFetch(url, opts);
+      } catch (err) {
+        last = err;
+        const why = String((err && err.message) || err);
+        if (!/timeout|Failed to fetch|NetworkError|no-reply|Network connection|network error/i.test(why)) throw err;
+        await new Promise((r) => setTimeout(r, 1200 * (i + 1)));
+      }
+    }
+    throw last;
+  }
+
   // A fetch the page cannot make: the walk leaves the site's origin, and the worker is not bound by the page's CORS.
   async function workerFetch(url, opts) {
     if (typeof chrome === "undefined" || !chrome.runtime || !chrome.runtime.id) throw new Error("no-extension-context");
-    const reply = await chrome.runtime.sendMessage(Object.assign({
+    const reply = await withTimeout(chrome.runtime.sendMessage(Object.assign({
       type: "downseed-fetch",
       url,
       referer: location.origin + "/",
-    }, opts || {}));
+    }, opts || {})), 25000, "fetch");
     if (!reply) throw new Error("no-reply");
     if (reply.error) throw new Error(reply.error);
     return reply;
@@ -143,24 +172,36 @@
   // A server's link to the file's own address: the server's page, then whatever form it puts up, until a page names
   // the file. The file host refuses the address without the site's referer, which the worker sets for the one address
   // being walked. Bounded, and every stop is a reason the panel can say out loud.
+  // The site's own gate, or a bot check in front of it. Named so the card can say what it is instead of "not found".
+  const CHALLENGE = /just a moment|checking your browser|attention required|cf-browser-verification|cf_chl|verify you are (a )?human|ddos protection|access denied/i;
+
+  function pageText(doc) {
+    const title = doc && doc.title ? doc.title : "";
+    const body = doc && doc.body ? doc.body.textContent || "" : "";
+    return (title + " " + body.slice(0, 3000)).toLowerCase();
+  }
+
   async function resolveFile(serverHref) {
     const target = decodeWrapper(serverHref);
     const host = hostOf(target);
     if (!host) throw new Error("bad-link");
+    // A server that is not the site's own has its own gates, and this walk posts forms: it must never post them to a
+    // stranger's host. The pick above prefers the site's own server, so this only fires when there is none.
     if (!/(^|\.)arabseed\./i.test(host)) throw new Error("other-host");
 
-    let page = await workerFetch(target);
+    let page = await fetchStep(target, null, 3);
     let doc = new DOMParser().parseFromString(page.text || "", "text/html");
     for (let step = 0; step < 5; step++) {
       const file = fileIn(doc, page.url || target);
       if (file) return file;
+      if (CHALLENGE.test(pageText(doc))) throw new Error("challenge");
       const form = doc.querySelector("form");
-      if (!form) throw new Error("no-form");
+      if (!form) throw new Error("no-form:step" + step);
       const body = new URLSearchParams();
       form.querySelectorAll("input[name]").forEach((i) => body.append(i.name, i.value));
       let action = page.url || target;
       try { action = new URL(form.getAttribute("action") || "", action).href; } catch { /* the page itself */ }
-      page = await workerFetch(action, { method: "POST", body: body.toString() });
+      page = await fetchStep(action, { method: "POST", body: body.toString() }, 3);
       doc = new DOMParser().parseFromString(page.text || "", "text/html");
     }
     throw new Error("too-many-steps");
@@ -379,15 +420,22 @@
           if (!reply || !reply.ok) throw new Error("handoff");
           watch(reply.id, row, state, button);
         } catch (err) {
-          if (err && /no-extension-context|Extension context/.test(err.message || "")) {
+          const code = String((err && err.message) || err);
+          if (/no-extension-context|Extension context/.test(code)) {
             setState(state, "الصفحة دي اتفتحت قبل ما الإضافة تتركب. اعمل ريفريش وجرّب تاني.");
-          } else if (err && err.message === "other-host") {
-            setState(state, "السيرفر ده مش بتاع الموقع، فمش بنقدر نجيب منه لينك مباشر. جرّب «سيرفر ماي سيد المباشر».");
-          } else if (err && err.message === "no-form") {
+          } else if (code === "other-host") {
+            setState(state, "السيرفر ده مش بتاع الموقع، فمش بنقدر نجيب منه لينك مباشر.");
+          } else if (/^challenge/.test(code)) {
+            setState(state, "الموقع بيطلب تأكيد إنك مش بوت. افتح الصفحة في تاب، خلّي التأكيد يخلص، وجرّب تاني.");
+          } else if (/^timeout/.test(code)) {
+            setState(state, "السيرفر مش بيرد. جرّب تاني بعد شوية.");
+          } else if (/^no-form/.test(code)) {
             setState(state, "صفحة السيرفر مش زي ما توقعنا - مفيش فورم نكمل بيه.");
           } else {
             setState(state, "مش عارفين نجيب اللينك من الصفحة. افتح صفحة التحميل وجرّب من هناك.");
           }
+          // The step that failed, in one line he can read back to us. Arabic says what happened; this says where.
+          showProblem(row, code);
           button.disabled = false;
         }
       });
@@ -413,10 +461,22 @@
   }
 
   async function watch(id, row, state, button) {
-    for (let i = 0; i < 240; i++) {
+    // A download outlives the worker that started it: the browser tears an idle worker down, and this card used to
+    // stop updating the moment that happened - a bar frozen mid-way with no word about it. It keeps asking now, and
+    // says plainly when the state really is gone instead of going quiet.
+    let misses = 0;
+    for (let i = 0; i < 1800; i++) {
       await new Promise((r) => setTimeout(r, 400));
       const st = await chrome.runtime.sendMessage({ type: "downseed-state", id }).catch(() => null);
-      if (!st || st.missing) return;
+      if (!st || st.missing) {
+        misses += 1;
+        if (misses > 5) {
+          setState(state, "الكارت مش شايف التقدم، بس التحميل بيكمل في المتصفح.");
+          return;
+        }
+        continue;
+      }
+      misses = 0;
       if (st.phase === "downloading") {
         const got = st.received ? (st.received / (1024 * 1024)).toFixed(1) : "0";
         const total = st.bytes ? (st.bytes / (1024 * 1024)).toFixed(0) : "";
@@ -438,24 +498,64 @@
       } else if (st.phase === "refused" || st.phase === "failed") {
         if (st.reason === "page") setState(state, "السيرفر رد بصفحة مش ملف، فمفيش حاجة اتحفظت.");
         else if (st.reason === "status") setState(state, "السيرفر رفض اللينك (" + st.status + ").");
+        else if (st.reason === "interrupted") setState(state, "التحميل وقف قبل ما يخلص. جرّب تاني.");
         else setState(state, "التحميل ما حصلش.");
         state.classList.add("ds-bad");
         button.disabled = false;
+        showProblem(row, st.detail || st.reason || st.phase || "");
         return;
       }
     }
+    setState(state, "التحميل لسه شغال في المتصفح.");
   }
 
-  function boot() {
-    // Nothing at all on a page that is not the site's: the mark appears only where the page carries the site's own
-    // download block or a download page behind it. Every other site on the web gets an untouched document.
-    if (!onDownloadPage() && !downloadHref()) return;
+  // One line, behind a press, naming the step that failed. He reads Arabic; this is the part he can send back to us
+  // verbatim instead of «مش بتنجح كل مرة».
+  function showProblem(row, code) {
+    let more = row.querySelector(".ds-more");
+    if (!more) {
+      more = document.createElement("button");
+      more.type = "button";
+      more.className = "ds-more";
+      more.textContent = "إيه اللي حصل؟";
+      const tech = document.createElement("small");
+      tech.className = "ds-tech";
+      tech.dir = "ltr";
+      tech.hidden = true;
+      more.addEventListener("click", () => { tech.hidden = !tech.hidden; placePanel(); });
+      row.appendChild(more);
+      row.appendChild(tech);
+      more.dsTech = tech;
+    }
+    more.hidden = false;
+    more.dsTech.textContent = String(code || "");
+  }
+
+  function mount() {
+    if (mark.isConnected) return;
     place();
     if (!mark.isConnected) return;
     document.body.appendChild(panel);
     new MutationObserver(() => {
       if (!mark.isConnected) place();
     }).observe(document.body, { childList: true, subtree: true });
+  }
+
+  function boot() {
+    // Nothing at all on a page that is not the site's: the mark appears only where the page carries the site's own
+    // download block or a download page behind it. Every other site on the web gets an untouched document.
+    //
+    // The block is not always there at the moment this runs - the site fills some of its sections in late, and a slow
+    // machine makes that window longer - so the page is looked at again for as long as a person would wait, instead of
+    // once at load and never again. That is the difference between a card that is sometimes missing and one that is not.
+    const ready = () => onDownloadPage() || downloadHref();
+    if (ready()) { mount(); return; }
+    let tries = 0;
+    const timer = setInterval(() => {
+      tries += 1;
+      if (ready()) { clearInterval(timer); mount(); }
+      else if (tries > 90) clearInterval(timer);
+    }, 500);
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
