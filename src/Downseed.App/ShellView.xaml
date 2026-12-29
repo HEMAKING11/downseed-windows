@@ -830,38 +830,7 @@
           </Grid>
 
           <Grid Grid.Row="2" Margin="0,16,0,0">
-            <Grid.RowDefinitions>
-              <RowDefinition Height="Auto" />
-              <RowDefinition Height="*" />
-            </Grid.RowDefinitions>
-
-            <!-- Direction B's column header: the same seven columns, at the same widths and the same 12 gap as the row
-                 template, so every number under it sits in its own column. Hidden unless the direction draws a table;
-                 the words are the catalogue's (queue.col.*). -->
-            <Grid x:Name="QueueHeader" Grid.Row="0" Height="{StaticResource Downseed.Size.QueueHeader}" Padding="{StaticResource Downseed.Size.Row.Pad}" ColumnSpacing="12" Visibility="Collapsed">
-              <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" MinWidth="240" />
-                <ColumnDefinition Width="48" />
-                <ColumnDefinition Width="96" />
-                <ColumnDefinition Width="72" />
-                <ColumnDefinition Width="96" />
-                <ColumnDefinition Width="96" />
-                <ColumnDefinition Width="40" />
-              </Grid.ColumnDefinitions>
-              <TextBlock Grid.Column="0" x:Name="QueueColName" FontSize="{StaticResource Downseed.Size.Number}" LineHeight="{StaticResource Downseed.Size.Number.Line}" VerticalAlignment="Center" Foreground="{StaticResource TextSecondary}" />
-              <TextBlock Grid.Column="1" x:Name="QueueColQuality" FontSize="{StaticResource Downseed.Size.Number}" LineHeight="{StaticResource Downseed.Size.Number.Line}" VerticalAlignment="Center" Foreground="{StaticResource TextSecondary}" />
-              <TextBlock Grid.Column="2" x:Name="QueueColSize" FontSize="{StaticResource Downseed.Size.Number}" LineHeight="{StaticResource Downseed.Size.Number.Line}" VerticalAlignment="Center" Foreground="{StaticResource TextSecondary}" />
-              <TextBlock Grid.Column="3" x:Name="QueueColPercent" FontSize="{StaticResource Downseed.Size.Number}" LineHeight="{StaticResource Downseed.Size.Number.Line}" VerticalAlignment="Center" Foreground="{StaticResource TextSecondary}" />
-              <TextBlock Grid.Column="4" x:Name="QueueColSpeed" FontSize="{StaticResource Downseed.Size.Number}" LineHeight="{StaticResource Downseed.Size.Number.Line}" VerticalAlignment="Center" Foreground="{StaticResource TextSecondary}" />
-              <TextBlock Grid.Column="5" x:Name="QueueColEta" FontSize="{StaticResource Downseed.Size.Number}" LineHeight="{StaticResource Downseed.Size.Number.Line}" VerticalAlignment="Center" Foreground="{StaticResource TextSecondary}" />
-              <TextBlock Grid.Column="6" x:Name="QueueColState" FontSize="{StaticResource Downseed.Size.Number}" LineHeight="{StaticResource Downseed.Size.Number.Line}" VerticalAlignment="Center" Foreground="{StaticResource TextSecondary}" />
-              <Border Grid.Column="0" Grid.ColumnSpan="7" Height="1" VerticalAlignment="Bottom" Background="{StaticResource RowLine}" />
-            </Grid>
-
-            <!-- One list of two kinds of item: a group's header and then its rows, in the list's own order. The header is
-                 a real item at its own height, so it scrolls out of view with its group and there is no sticky layer for
-                 anything to paint over or into. -->
-            <ListView Grid.Row="1" x:Name="RowsList" AutomationProperties.Name="قائمة التحميلات" SelectionMode="Single" IsItemClickEnabled="True" ItemClick="RowsList_ItemClick" KeyDown="RowsList_KeyDown" SelectionChanged="RowsList_SelectionChanged" SizeChanged="RowsList_SizeChanged" Padding="0"
+            <ListView x:Name="RowsList" AutomationProperties.Name="قائمة التحميلات" SelectionMode="Single" IsItemClickEnabled="True" ItemClick="RowsList_ItemClick" KeyDown="RowsList_KeyDown" SelectionChanged="RowsList_SelectionChanged" SizeChanged="RowsList_SizeChanged" Padding="0"
                       Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollMode="Disabled">
               <!-- The list's own bottom padding is not extent: the ScrollViewer applies it inside the viewport, so a
                    list scrolled to its end put the last row's numbers against the window edge with nothing under them.
@@ -900,7 +869,7 @@
 
             </ListView>
 
-            <StackPanel x:Name="EmptyState" Grid.RowSpan="2" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="0" MaxWidth="360">
+            <StackPanel x:Name="EmptyState" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="0" MaxWidth="360">
               <!-- His own mark, at a size where it is the thing you see first on a screen with nothing on it. -->
               <Image x:Name="EmptyMark" Source="ms-appx:///Assets/mark-96.png" Width="72" Height="72" Stretch="Uniform" HorizontalAlignment="Center" Margin="0,0,0,8" AutomationProperties.AccessibilityView="Raw" />
               <!-- The anatomy of section 18.3: title 17/24 at 600, sentence 15/20 at 400 in 320, press 36 tall 16 under
