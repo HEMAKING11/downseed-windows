@@ -14,13 +14,17 @@
 #   PROOF download kept    the file grew after the tab was closed
 #   PROOF frames           the pixels of each step, taken by the browser itself
 #
+# Then the same thing again the way a series is reached: the site's own series search, an episode page, the run of
+# episodes that page belongs to, one episode picked out of that run, its qualities, one press, and the file saved.
+#
 # Usage:  ./verify-site.ps1 -Zip dist/downseed-link-opener-<version>.zip [-OutDir proof] [-Query "فيلم"]
 
 param(
     [Parameter(Mandatory = $true)][string]$Zip,
     [string]$OutDir = "proof",
     [int]$Port = 9346,
-    [string]$Query = "فيلم"
+    [string]$Query = "فيلم",
+    [string]$SeriesQuery = "مسلسل"
 )
 
 $ErrorActionPreference = 'Stop'
@@ -111,6 +115,12 @@ $qualitiesOk = $false
 $resolvedOk = $false
 $downloadOk = $false
 $keptOk = $false
+$seriesMarkOk = $false
+$episodeQualitiesOk = $false
+$episodeListOk = $false
+$episodePickedOk = $false
+$seriesDownloadOk = $false
+$seriesKeptOk = $false
 
 try {
     if (-not (Test-Path $Zip)) { throw "no zip at $Zip" }
@@ -251,6 +261,7 @@ try {
             if ($again -and $again -ne 'null') { $again = $again | ConvertFrom-Json; if ($again) { $first = $again } }
         }
         $script:downloadOk = $true
+        $script:filmDownloadId = $first.id
         $bytesA = [long]$first.bytesReceived
         $url = ($first.url -replace '\?.*$', '')
         $script:resolvedOk = $true
@@ -276,6 +287,117 @@ try {
         if ($files.Count -gt 0 -and $files[0].Length -gt $bytesA) { $grown = $true }
         if ($grown) { $script:keptOk = $true }
     }
+
+    # --- a series episode, the way a person reaches one ----------------------------------------------------------
+    Phase 'series' {
+        $filmId = $filmDownloadId
+        # The film's tab was closed above; a fresh one is opened here. If the browser will not make one, any page
+        # target it still has will do - what matters is a tab with none of the previous run's state in it.
+        $fresh = $null
+        try { $fresh = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/json/new?about:blank" -Method Put -TimeoutSec 8 } catch { $fresh = $null }
+        $sws = $null
+        $seriesTabId = $null
+        if ($fresh -and $fresh.webSocketDebuggerUrl) { $sws = $fresh.webSocketDebuggerUrl; $seriesTabId = $fresh.id }
+        else {
+            foreach ($t in (Get-Targets)) { if ($t.type -eq 'page') { $sws = $t.webSocketDebuggerUrl; $seriesTabId = $t.id; break } }
+        }
+        if (-not $sws) { throw 'the browser has no tab to open the series in' }
+
+        $seriesSearch = "https://$siteHost/find/?word=$([uri]::EscapeDataString($SeriesQuery))&type=series"
+        $null = Invoke-Cdp $sws 'Page.navigate' @{ url = $seriesSearch }
+        $items = Wait-Page $sws "document.querySelectorAll('ul.top__search li a').length" 60
+        Say "PROOF series search=$seriesSearch episodes=$items"
+        if (-not $items) { throw 'the site series search returned no episodes' }
+
+        $null = Invoke-CdpEval $sws "document.querySelector('ul.top__search li a').click(); 'clicked'"
+        $smark = Wait-Page $sws "document.querySelectorAll('.ds-mark').length" 60
+        $epUrl = Invoke-CdpEval $sws "location.href"
+        $epTitle = Invoke-CdpEval $sws "((document.querySelector('h1') || {}).textContent || document.title)"
+        Say "PROOF series page=$epUrl mark=$smark title=$epTitle"
+        if (-not $smark) { Save-Page $sws 'series-page'; throw "the mark did not appear on the episode page $epUrl" }
+        $script:seriesMarkOk = $true
+        Start-Sleep -Seconds 1
+        Save-Page $sws 'series-page'
+
+        # The page he is on comes first: that episode's own qualities.
+        $null = Invoke-CdpEval $sws "document.querySelector('.ds-mark').click(); 'opened'"
+        $epRowCount = Wait-Page $sws "document.querySelectorAll('.ds-row').length" 60
+        $epQualities = Invoke-CdpEval $sws "JSON.stringify([...document.querySelectorAll('.ds-row')].map(r => ({q: (r.querySelector('.ds-q b') || {}).textContent, size: (r.querySelector('.ds-q span') || {}).textContent})))"
+        $epWhere = Invoke-CdpEval $sws "((document.querySelector('.ds-where') || {}).textContent || '')"
+        Say "PROOF series episode where=$epWhere qualities=$epQualities"
+        if ($epRowCount -and $epQualities -and $epQualities -ne '[]') { $script:episodeQualitiesOk = $true }
+        Start-Sleep -Seconds 1
+        Save-Page $sws 'series-panel'
+
+        # The run the episode belongs to, one press away on the back arrow.
+        $back = Invoke-CdpEval $sws "(() => { const b = document.querySelector('.ds-back'); if (!b || b.hidden) return 'no-back'; b.click(); return 'back'; })()"
+        Say "PROOF series back=$back"
+        $epCount = Wait-Page $sws "document.querySelectorAll('.ds-ep-row').length" 60
+        $epList = Invoke-CdpEval $sws "JSON.stringify([...document.querySelectorAll('.ds-ep-row')].map(r => (r.querySelector('.ds-q b') || {}).textContent))"
+        Say "PROOF series list count=$epCount rows=$epList"
+        if ($epCount -and [int]$epCount -gt 1) { $script:episodeListOk = $true }
+        Save-Page $sws 'series-list'
+
+        # One episode out of that list, and its own qualities.
+        $pick = Invoke-CdpEval $sws "(() => { const rows = [...document.querySelectorAll('.ds-ep-row')]; if (!rows.length) return 'no-rows'; const b = rows[0].querySelector('.ds-go'); if (!b) return 'no-button'; b.click(); return 'picked ' + ((rows[0].querySelector('.ds-q b') || {}).textContent || ''); })()"
+        Say "PROOF series pick=$pick"
+        $pickedCount = Wait-Page $sws "document.querySelectorAll('.ds-row:not(.ds-ep-row)').length" 90
+        $pickedQ = Invoke-CdpEval $sws "JSON.stringify([...document.querySelectorAll('.ds-row:not(.ds-ep-row)')].map(r => ({q: (r.querySelector('.ds-q b') || {}).textContent, size: (r.querySelector('.ds-q span') || {}).textContent})))"
+        $pickedWhere = Invoke-CdpEval $sws "((document.querySelector('.ds-where') || {}).textContent || '')"
+        Say "PROOF series picked where=$pickedWhere qualities=$pickedQ"
+        if ($pickedCount -and $pickedQ -and $pickedQ -ne '[]') { $script:episodePickedOk = $true }
+        Start-Sleep -Seconds 1
+        Save-Page $sws 'series-picked'
+
+        # One press, and the browser saves it.
+        $press2 = Invoke-CdpEval $sws "(() => { const rows = [...document.querySelectorAll('.ds-row:not(.ds-ep-row)')]; if (!rows.length) return 'no-rows'; const last = rows[rows.length - 1]; const b = last.querySelector('.ds-go'); if (!b) return 'no-button'; b.click(); return 'pressed ' + ((last.querySelector('.ds-q b') || {}).textContent || ''); })()"
+        Say "PROOF series press=$press2"
+        $sd = $null
+        for ($i = 0; $i -lt 90; $i++) {
+            Start-Sleep -Milliseconds 1000
+            $raw = $null
+            try { $raw = Invoke-CdpEval $worker.webSocketDebuggerUrl "chrome.downloads.search({limit: 1, orderBy: ['-startTime']}).then(d => JSON.stringify(d[0] || null))" } catch { }
+            if ($raw -and $raw -ne 'null') {
+                $cand = $raw | ConvertFrom-Json
+                if ($cand -and $cand.id -ne $filmId) { $sd = $cand; break }
+            }
+            if ($i -eq 25) {
+                $st = Invoke-CdpEval $sws "JSON.stringify([...document.querySelectorAll('.ds-state')].map(s => s.textContent))"
+                Say "PROOF series waiting states=$st"
+            }
+        }
+        if (-not $sd) {
+            $st = Invoke-CdpEval $sws "JSON.stringify([...document.querySelectorAll('.ds-state')].map(s => s.textContent))"
+            throw "no series download appeared in the browser (panel says: $st)"
+        }
+        for ($j = 0; $j -lt 20; $j++) {
+            if ($sd.filename -and [long]$sd.bytesReceived -gt 0) { break }
+            Start-Sleep -Milliseconds 500
+            $again = $null
+            try { $again = Invoke-CdpEval $worker.webSocketDebuggerUrl "chrome.downloads.search({limit: 1, orderBy: ['-startTime']}).then(d => JSON.stringify(d[0] || null))" } catch { }
+            if ($again -and $again -ne 'null') { $again = $again | ConvertFrom-Json; if ($again -and $again.id -eq $sd.id) { $sd = $again } }
+        }
+        $script:seriesDownloadOk = $true
+        $sbytes = [long]$sd.bytesReceived
+        $surl = ($sd.url -replace '\?.*$', '')
+        Say ("PROOF series resolved host={0} name={1}" -f ([Uri]$surl).Host, [IO.Path]::GetFileName($sd.filename))
+        Say ("PROOF series download file={0} state={1} bytes={2} total={3} url={4}" -f [IO.Path]::GetFileName($sd.filename), $sd.state, $sbytes, $sd.totalBytes, $surl)
+        Start-Sleep -Seconds 2
+        Save-Page $sws 'series-download'
+
+        try { $null = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/json/close/$seriesTabId" -TimeoutSec 5 } catch { }
+        Say "PROOF series ui=closed"
+        Start-Sleep -Seconds 14
+        $sgrown = $false
+        $slater = $null
+        try { $slater = Invoke-CdpEval $worker.webSocketDebuggerUrl "chrome.downloads.search({limit: 1, orderBy: ['-startTime']}).then(d => JSON.stringify(d[0] || null))" } catch { }
+        if ($slater -and $slater -ne 'null') {
+            $sd2 = $slater | ConvertFrom-Json
+            $sgrown = ([long]$sd2.bytesReceived -gt $sbytes) -or ($sd2.state -eq 'complete')
+            Say ("PROOF series after-tab-closed state={0} bytes={1} before={2} grew={3}" -f $sd2.state, $sd2.bytesReceived, $sbytes, $(if ($sgrown) { 'yes' } else { 'no' }))
+        }
+        if ($sgrown) { $script:seriesKeptOk = $true }
+    }
 }
 catch {
     Say "PROOF: FAIL error=$($_.Exception.Message -replace '[\r\n]+', ' ')"
@@ -289,11 +411,19 @@ finally {
         $(if ($resolvedOk) { 'yes' } else { 'no' }), `
         $(if ($downloadOk) { 'yes' } else { 'no' }), `
         $(if ($keptOk) { 'yes' } else { 'no' }))
+    Say ("PROOF result series mark={0} episode-qualities={1} episode-list={2} picked={3} download={4} kept-after-close={5}" -f `
+        $(if ($seriesMarkOk) { 'yes' } else { 'no' }), `
+        $(if ($episodeQualitiesOk) { 'yes' } else { 'no' }), `
+        $(if ($episodeListOk) { 'yes' } else { 'no' }), `
+        $(if ($episodePickedOk) { 'yes' } else { 'no' }), `
+        $(if ($seriesDownloadOk) { 'yes' } else { 'no' }), `
+        $(if ($seriesKeptOk) { 'yes' } else { 'no' }))
     if ($browser -and -not $browser.HasExited) { try { $browser.Kill() } catch { } }
 }
 
-if ($domainOk -and $markOk -and $qualitiesOk -and $downloadOk -and $keptOk) {
-    Say "PROOF: PASS - on a real page of the site, the extension listed every quality with its size, resolved the direct address, and the browser downloaded the file and kept downloading after the tab was closed"
+if ($domainOk -and $markOk -and $qualitiesOk -and $downloadOk -and $keptOk -and
+    $seriesMarkOk -and $episodeQualitiesOk -and $episodeListOk -and $episodePickedOk -and $seriesDownloadOk -and $seriesKeptOk) {
+    Say "PROOF: PASS - on a real film page and on a real series episode, the extension listed every quality with its size, resolved the direct address, and the browser downloaded the file and kept downloading after the tab was closed; the episode's run came from the page itself and one episode out of it did the same"
     exit 0
 }
 Say "PROOF: FAIL - see the lines above for which fact did not hold"
