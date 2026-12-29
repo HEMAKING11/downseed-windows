@@ -1,0 +1,43 @@
+run-id=52604542610 index=2 started=2026-12-29T20:15:48.5801550Z secs=82.1 exit=1 verdict=FAIL zip=downseed-link-opener-2.1.0.zip
+# Downseed Link Opener - on the site's own pages
+run 2026-12-29 20:15:48 on runnervm8z2it
+
+PROOF zip name=downseed-link-opener-2.1.0.zip bytes=45471 sha256=b9bf5a8dcf633fee0466372ab01f7ae27e9cc8a32367d8370b9bb843efc5970e entries=15
+PROOF app installed=no processes=0
+PROOF browser=C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe pid=7132 downloads=D:\a\_temp\link-opener-site-dl-8fc1eac49e0e42c68f4304c80351fac1
+PROOF worker url=chrome-extension://fnknkjgjadepojabcbakbcbkaopkangn/background.js name=Downseed Link Opener
+PROOF downloads set=D:\a\_temp\link-opener-site-dl-8fc1eac49e0e42c68f4304c80351fac1 by=browser
+PROOF site domain=https://myseed.sbs/
+PROOF site search=https://myseed.sbs/find/?word=%D9%81%D9%8A%D9%84%D9%85&type=movies cards=24
+PROOF site page=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-night-at-the-museum-2006-%d9%85%d8%aa%d8%b1%d8%ac%d9%85-%d8%a8%d8%a7%d9%84%d8%b9%d8%a7%d9%85%d9%8a%d8%a9-%d8%a7%d9%84%d9%85%d8%b5%d8%b1%d9%8a%d8%a9/ mark=1 cards-tried=1
+PROOF frame site-page path=D:\a\_temp\runs-52604542610\run-2\frame-site-page.png bytes=371084
+PROOF site qualities=[{"q":"تحميل 1080p","size":"4.30 GB · 3 سيرفرات"},{"q":"تحميل 720p","size":"1.49 GB · 3 سيرفرات"},{"q":"تحميل 480p","size":"718.96 MB · 3 سيرفرات"}]
+PROOF frame site-panel path=D:\a\_temp\runs-52604542610\run-2\frame-site-panel.png bytes=330672
+PROOF site press=pressed تحميل 480p
+PROOF site card-after-press=["","","بندوّر على اللينك…"] tab=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-night-at-the-museum-2006-%d9%85%d8%aa%d8%b1%d8%ac%d9%85-%d8%a8%d8%a7%d9%84%d8%b9%d8%a7%d9%85%d9%8a%d8%a9-%d8%a7%d9%84%d9%85%d8%b5%d8%b1%d9%8a%d8%a9/ rows=3
+PROOF site kept card=no tab=yes rows=yes expected-tab=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-night-at-the-museum-2006-%d9%85%d8%aa%d8%b1%d8%ac%d9%85-%d8%a8%d8%a7%d9%84%d8%b9%d8%a7%d9%85%d9%8a%d8%a9-%d8%a7%d9%84%d9%85%d8%b5%d8%b1%d9%8a%d8%a9/
+PROOF site page-kept=no
+PROOF site tabs before=1 after=1 restored-after=0s
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF site waiting states=["","","بندوّر على اللينك…"]
+PROOF site resolved host=cdnfdcp2505.myseed.cfd name=[myseed].Night.At.The.Museum.2006.480p.BluRay.htm
+PROOF download file=[myseed].Night.At.The.Museum.2006.480p.BluRay.htm state=interrupted bytes=0 total=0 url=https://cdnfdcp2505.myseed.cfd/d/cqqvuantfsrnuwfuyj6izyfsufufnwqtkq3sy233v6f52vsioed3qkxiiqllbf3eyfs5a7mq/[myseed].Night.At.The.Museum.2006.480p.BluRay.mp4
+PROOF frame site-download path=D:\a\_temp\runs-52604542610\run-2\frame-site-download.png bytes=329621
+PROOF download ui=closed
+PROOF series error=the browser has no tab to open the series in
+PROOF result domain=yes mark=yes qualities=yes resolved=yes download=yes kept-after-close=no
+PROOF result series mark=no episode-qualities=no episode-list=no picked=no download=no kept-after-close=no two-at-once=no card=no page-kept=no tabs-restored=no
+PROOF: FAIL - see the lines above for which fact did not hold
