@@ -118,6 +118,7 @@ $loadOk = $false
 $frameOk = $false
 $savedOk = $false
 $htmlOk = $false
+$foreignOk = $false
 
 try {
     # --- the zip is the only input -------------------------------------------------------------------------------
@@ -236,6 +237,21 @@ try {
         $body = New-Object byte[] $total
         for ($i = 0; $i -lt $total; $i++) { $body[$i] = [byte](65 + ($i % 26)) }
         $html = [Text.Encoding]::UTF8.GetBytes('<!doctype html><html><head><meta charset="utf-8"><title>verify</title></head><body><h1>Please verify you are a human</h1></body></html>')
+        # A page shaped like the site's own download block, where every server of the quality belongs to somebody else
+        # (no as-recommended-server, no host of the site's). The site does not produce such a quality tonight - ten
+        # films checked, every quality had the site's own server - so the only honest way to exercise that path is a
+        # page shaped like the real one.
+        $foreign = @"
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>fixture</title></head><body>
+<h1>fixture</h1>
+<div class="download__box"><div class="tab__inner" data-quality="1080">
+<div class="as-download-quality-head"><h3>تحميل 1080p</h3><div class="as-download-quality-meta"><span>1.20 GB</span><span>2 سيرفرات</span></div></div>
+<a class="download__item" href="http://127.0.0.1:$port/foreign-one"><h4>frdl</h4></a>
+<a class="download__item" href="http://127.0.0.1:$port/foreign-two"><h4>usersdrive</h4></a>
+</div></div>
+</body></html>
+"@
+        $foreignHtml = [Text.Encoding]::UTF8.GetBytes($foreign)
         $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, $port)
         $listener.Start()
         Add-Content -Path $log -Value "FIXTURE-NOT-SITE listening 127.0.0.1:$port"
@@ -267,7 +283,14 @@ try {
                     if ($l -imatch '^range:\s*(.+)$') { $range = $Matches[1].Trim() }
                     if ($l -imatch '^referer:\s*(.+)$') { $referer = $Matches[1].Trim() }
                 }
-                if ($clean -eq '/verify.html') {
+                if ($clean -eq '/dl-fixture.html') {
+                    $head = "HTTP/1.1 200 OK`r`nContent-Type: text/html; charset=utf-8`r`nContent-Length: $($foreignHtml.Length)`r`nConnection: close`r`n`r`n"
+                    $hb = [Text.Encoding]::ASCII.GetBytes($head)
+                    $stream.Write($hb, 0, $hb.Length)
+                    $stream.Write($foreignHtml, 0, $foreignHtml.Length)
+                    Add-Content -Path $log -Value "GET $clean range=$range referer=$referer -> 200 text/html $($foreignHtml.Length) bytes"
+                }
+                elseif ($clean -eq '/verify.html') {
                     $head = "HTTP/1.1 200 OK`r`nContent-Type: text/html; charset=utf-8`r`nContent-Length: $($html.Length)`r`nConnection: close`r`n`r`n"
                     $hb = [Text.Encoding]::ASCII.GetBytes($head)
                     $stream.Write($hb, 0, $hb.Length)
@@ -391,23 +414,47 @@ try {
         try { $state = Invoke-CdpEval $worker.webSocketDebuggerUrl 'chrome.storage.local.get(null).then(v => JSON.stringify(v))' } catch { }
         Say ("PROOF html saved={0} files-before={1} files-after={2} storage={3}" -f $(if ($htmlOk) { 'no' } else { 'yes' }), $beforeCount, $afterCount, $state)
     }
+
+    # --- a quality with no server of the site's own -----------------------------------------------------------------
+    Phase 'foreign' {
+        $fixtureUrl = "http://127.0.0.1:$FixturePort/dl-fixture.html"
+        $ftab = Invoke-RestMethod -Method Put -Uri "http://127.0.0.1:$Port/json/new?$([uri]::EscapeDataString($fixtureUrl))" -TimeoutSec 5
+        $fws = $ftab.webSocketDebuggerUrl
+        $fmark = Wait-Page $fws "document.querySelectorAll('.ds-mark').length" 40
+        Say "PROOF foreign page=$fixtureUrl mark=$fmark"
+        if ($fmark) {
+            $null = Invoke-CdpEval $fws "document.querySelector('.ds-mark').click(); 'opened'"
+            $frows = Wait-Page $fws "document.querySelectorAll('.ds-row').length" 40
+            $fwhere = Invoke-CdpEval $fws "((document.querySelector('.ds-where') || {}).textContent || '')"
+            $flist = Invoke-CdpEval $fws "JSON.stringify([...document.querySelectorAll('.ds-row')].map(r => ({q: (r.querySelector('.ds-q b') || {}).textContent, size: (r.querySelector('.ds-q span') || {}).textContent})))"
+            Say "PROOF foreign where=$fwhere qualities=$flist"
+            $fpress = Invoke-CdpEval $fws "(() => { const b = document.querySelector('.ds-row .ds-go'); if (!b) return 'no-button'; b.click(); return 'pressed'; })()"
+            Start-Sleep -Seconds 2
+            $fmsg = Invoke-CdpEval $fws "((document.querySelector('.ds-state') || {}).textContent || '')"
+            $flabel = Invoke-CdpEval $fws "((document.querySelector('.ds-row .ds-go') || {}).textContent || '')"
+            Say "PROOF foreign press=$fpress label=$flabel message=$fmsg"
+            if ($fmsg -match 'مفيش سيرفر مباشر' -and $flabel -match 'افتح') { $script:foreignOk = $true }
+            $null = Save-Frame 'dl-fixture.html' 'foreign'
+        }
+    }
 }
 catch {
     Say "PROOF: FAIL error=$($_.Exception.Message -replace '[\r\n]+', ' ')"
     Say "PROOF: at $($_.ScriptStackTrace -replace '[\r\n]+', ' | ')"
 }
 finally {
-    Say ("PROOF result loaded={0} frame={1} saved={2}/3 html-refused={3}" -f `
+    Say ("PROOF result loaded={0} frame={1} saved={2}/3 html-refused={3} foreign={4}" -f `
         $(if ($loadOk) { 'yes' } else { 'no' }), `
         $(if ($frameOk) { 'yes' } else { 'no' }), `
         $(if ($savedOk) { '3' } else { (@($script:saveResults | Where-Object { $_ -eq 'saved' }).Count) }), `
-        $(if ($htmlOk) { 'yes' } else { 'no' }))
+        $(if ($htmlOk) { 'yes' } else { 'no' }), `
+        $(if ($foreignOk) { 'yes' } else { 'no' }))
     if ($fixture) { try { Stop-Job $fixture -ErrorAction SilentlyContinue; Remove-Job $fixture -Force -ErrorAction SilentlyContinue } catch { } }
     if ($browser -and -not $browser.HasExited) { try { $browser.Kill() } catch { } }
 }
 
-if ($loadOk -and $frameOk -and $savedOk -and $htmlOk) {
-    Say "PROOF: PASS - the zip loaded in a real browser with no Downseed app on the machine, its worker ran, a handoff saved, and an HTML answer saved nothing"
+if ($loadOk -and $frameOk -and $savedOk -and $htmlOk -and $foreignOk) {
+    Say "PROOF: PASS - the zip loaded in a real browser with no Downseed app on the machine, its worker ran, a handoff saved three times, an HTML answer saved nothing, and a quality with no server of the site's own offered the server instead of a dead end"
     exit 0
 }
 Say "PROOF: FAIL - see the lines above for which fact did not hold"

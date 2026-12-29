@@ -121,6 +121,7 @@ $episodeListOk = $false
 $episodePickedOk = $false
 $seriesDownloadOk = $false
 $seriesKeptOk = $false
+$twoOk = $false
 
 try {
     if (-not (Test-Path $Zip)) { throw "no zip at $Zip" }
@@ -385,18 +386,61 @@ try {
         Start-Sleep -Seconds 2
         Save-Page $sws 'series-download'
 
+        # Two at once: the second quality pressed while the first is still arriving. A person does this inside his
+        # first minute, and the second press must not cancel, rename or swallow the first download.
+        $pressB = Invoke-CdpEval $sws "(() => { const rows = [...document.querySelectorAll('.ds-row:not(.ds-ep-row)')]; if (rows.length -lt 2) return 'fewer-than-two'; const b = rows[0].querySelector('.ds-go'); if (!b) return 'no-button'; b.click(); return 'pressed ' + ((rows[0].querySelector('.ds-q b') || {}).textContent || ''); })()"
+        Say "PROOF series second-press=$pressB"
+        $sdB = $null
+        for ($i = 0; $i -lt 60; $i++) {
+            Start-Sleep -Milliseconds 1000
+            $raw = $null
+            try { $raw = Invoke-CdpEval $worker.webSocketDebuggerUrl "chrome.downloads.search({limit: 1, orderBy: ['-startTime']}).then(d => JSON.stringify(d[0] || null))" } catch { }
+            if ($raw -and $raw -ne 'null') {
+                $cand = $raw | ConvertFrom-Json
+                if ($cand -and $cand.id -ne $filmId -and $cand.id -ne $sd.id) { $sdB = $cand; break }
+            }
+        }
+        $sbytesB = 0
+        if ($sdB) {
+            for ($j = 0; $j -lt 20; $j++) {
+                if ($sdB.filename -and [long]$sdB.bytesReceived -gt 0) { break }
+                Start-Sleep -Milliseconds 500
+                $again = $null
+                try { $again = Invoke-CdpEval $worker.webSocketDebuggerUrl "chrome.downloads.search({limit: 1, orderBy: ['-startTime']}).then(d => JSON.stringify(d[0] || null))" } catch { }
+                if ($again -and $again -ne 'null') { $again = $again | ConvertFrom-Json; if ($again -and $again.id -eq $sdB.id) { $sdB = $again } }
+            }
+            $sbytesB = [long]$sdB.bytesReceived
+            Say ("PROOF series two-at-once first={0} second={1}" -f [IO.Path]::GetFileName($sd.filename), [IO.Path]::GetFileName($sdB.filename))
+        }
+        else { Say 'PROOF series two-at-once second=none' }
+        Start-Sleep -Seconds 2
+        Save-Page $sws 'series-two'
+
         try { $null = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/json/close/$seriesTabId" -TimeoutSec 5 } catch { }
         Say "PROOF series ui=closed"
         Start-Sleep -Seconds 14
-        $sgrown = $false
-        $slater = $null
-        try { $slater = Invoke-CdpEval $worker.webSocketDebuggerUrl "chrome.downloads.search({limit: 1, orderBy: ['-startTime']}).then(d => JSON.stringify(d[0] || null))" } catch { }
-        if ($slater -and $slater -ne 'null') {
-            $sd2 = $slater | ConvertFrom-Json
-            $sgrown = ([long]$sd2.bytesReceived -gt $sbytes) -or ($sd2.state -eq 'complete')
-            Say ("PROOF series after-tab-closed state={0} bytes={1} before={2} grew={3}" -f $sd2.state, $sd2.bytesReceived, $sbytes, $(if ($sgrown) { 'yes' } else { 'no' }))
+        $snap = $null
+        try { $snap = Invoke-CdpEval $worker.webSocketDebuggerUrl "chrome.downloads.search({}).then(d => JSON.stringify(d.map(x => ({id: x.id, state: x.state, bytes: x.bytesReceived, name: x.filename}))))" } catch { }
+        $grewA = $false
+        $grewB = $false
+        if ($snap) {
+            $items = @($snap | ConvertFrom-Json)
+            $a = $items | Where-Object { $_.id -eq $sd.id } | Select-Object -First 1
+            if ($a) {
+                $grewA = ([long]$a.bytes -gt $sbytes) -or ($a.state -eq 'complete')
+                Say ("PROOF series after-tab-closed first state={0} bytes={1} before={2} grew={3}" -f $a.state, $a.bytes, $sbytes, $(if ($grewA) { 'yes' } else { 'no' }))
+            }
+            if ($sdB) {
+                $b = $items | Where-Object { $_.id -eq $sdB.id } | Select-Object -First 1
+                if ($b) {
+                    $grewB = ([long]$b.bytes -gt $sbytesB) -or ($b.state -eq 'complete')
+                    Say ("PROOF series after-tab-closed second state={0} bytes={1} before={2} grew={3}" -f $b.state, $b.bytes, $sbytesB, $(if ($grewB) { 'yes' } else { 'no' }))
+                }
+            }
         }
-        if ($sgrown) { $script:seriesKeptOk = $true }
+        if ($grewA) { $script:seriesKeptOk = $true }
+        if ($grewA -and $grewB) { $script:twoOk = $true }
+        Say ("PROOF series two-at-once both-arrived={0}" -f $(if ($twoOk) { 'yes' } else { 'no' }))
     }
 }
 catch {
@@ -411,19 +455,20 @@ finally {
         $(if ($resolvedOk) { 'yes' } else { 'no' }), `
         $(if ($downloadOk) { 'yes' } else { 'no' }), `
         $(if ($keptOk) { 'yes' } else { 'no' }))
-    Say ("PROOF result series mark={0} episode-qualities={1} episode-list={2} picked={3} download={4} kept-after-close={5}" -f `
+    Say ("PROOF result series mark={0} episode-qualities={1} episode-list={2} picked={3} download={4} kept-after-close={5} two-at-once={6}" -f `
         $(if ($seriesMarkOk) { 'yes' } else { 'no' }), `
         $(if ($episodeQualitiesOk) { 'yes' } else { 'no' }), `
         $(if ($episodeListOk) { 'yes' } else { 'no' }), `
         $(if ($episodePickedOk) { 'yes' } else { 'no' }), `
         $(if ($seriesDownloadOk) { 'yes' } else { 'no' }), `
-        $(if ($seriesKeptOk) { 'yes' } else { 'no' }))
+        $(if ($seriesKeptOk) { 'yes' } else { 'no' }), `
+        $(if ($twoOk) { 'yes' } else { 'no' }))
     if ($browser -and -not $browser.HasExited) { try { $browser.Kill() } catch { } }
 }
 
 if ($domainOk -and $markOk -and $qualitiesOk -and $downloadOk -and $keptOk -and
-    $seriesMarkOk -and $episodeQualitiesOk -and $episodeListOk -and $episodePickedOk -and $seriesDownloadOk -and $seriesKeptOk) {
-    Say "PROOF: PASS - on a real film page and on a real series episode, the extension listed every quality with its size, resolved the direct address, and the browser downloaded the file and kept downloading after the tab was closed; the episode's run came from the page itself and one episode out of it did the same"
+    $seriesMarkOk -and $episodeQualitiesOk -and $episodeListOk -and $episodePickedOk -and $seriesDownloadOk -and $seriesKeptOk -and $twoOk) {
+    Say "PROOF: PASS - on a real film page and on a real series episode, the extension listed every quality with its size, resolved the direct address, and the browser downloaded the file and kept downloading after the tab was closed; the episode's run came from the page itself, one episode out of it did the same, and a second quality pressed while the first was still arriving did not disturb it"
     exit 0
 }
 Say "PROOF: FAIL - see the lines above for which fact did not hold"
