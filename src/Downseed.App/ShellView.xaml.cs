@@ -185,7 +185,21 @@ public sealed partial class ShellView : UserControl
     public ShellView()
     {
         Diag.SweepPrevious();
-        InitializeComponent();
+        // LoadComponent is where the window's markup is built, and a throw inside it is what the framework reports as
+        // «Cannot create instance of type ShellView» with no line and no inner exception - four dispatches went on that
+        // message alone. The reason is logged here before it is rethrown.
+        try
+        {
+            InitializeComponent();
+        }
+        catch (Exception ex)
+        {
+            Diag.Log("SHELLVIEW XAML FAILED: " + ex.GetType().FullName + ": " + ex.Message);
+            Diag.Log("SHELLVIEW XAML STACK: " + ex.StackTrace);
+            for (var inner = ex.InnerException; inner is not null; inner = inner.InnerException)
+                Diag.Log("SHELLVIEW XAML INNER: " + inner.GetType().FullName + ": " + inner.Message + " | " + inner.StackTrace);
+            throw;
+        }
 
         // A page's light comes from a picture that is decoded after the page is built, so the colour arrives later than
         // the request. The loader says when it knows a poster's colour; if it is the poster this page is drawn from, the
