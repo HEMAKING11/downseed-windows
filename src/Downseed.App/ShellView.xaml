@@ -50,12 +50,31 @@
           <TextBlock Grid.Column="4" Text="{x:Bind SpeedText, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" VerticalAlignment="Center" Foreground="{StaticResource TextSecondary}" />
           <TextBlock Grid.Column="5" Text="{x:Bind EtaText, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" VerticalAlignment="Center" Foreground="{StaticResource TextSecondary}" />
           <TextBlock Grid.Column="6" Text="{x:Bind StatusText, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" VerticalAlignment="Center" Foreground="{StaticResource TextSecondary}" />
-          <TextBlock x:Name="SentenceTextBlockB" Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" Text="{x:Bind SentenceText, Mode=OneWay}"
-                     FontSize="{StaticResource Downseed.Size.Number}" LineHeight="{StaticResource Downseed.Size.Number.Line}"
-                     MaxLines="2" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
-                     Foreground="{StaticResource TextSecondary}"
-                     AutomationProperties.Name="{x:Bind SentenceText, Mode=OneWay}"
-                     Visibility="{x:Bind HasSentence, Mode=OneWay, Converter={StaticResource BoolToVis}}" />
+          <!-- The reason line as the runs it is made of, not one string: an Arabic sentence that carries a size put the
+               unit before the number when the value travelled inside it («الملف ناقص (MB 4.5)», frame of 71fe29b), because
+               the isolate the catalogue wraps the value in does not survive this renderer. The value is pinned in the
+               middle column, laid out left to right, so the order stops depending on the paragraph. One line, so the
+               row stays the two lines it promised: name, then reason. -->
+          <Grid x:Name="SentenceTextBlockB" Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" VerticalAlignment="Center"
+                AutomationProperties.Name="{x:Bind SentenceText, Mode=OneWay}"
+                Visibility="{x:Bind HasSentenceB, Mode=OneWay, Converter={StaticResource BoolToVis}}">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <TextBlock x:Name="SentenceBeforeB" Grid.Column="0" Text="{x:Bind SentenceBefore, Mode=OneWay}"
+                       FontSize="{StaticResource Downseed.Size.Number}" LineHeight="{StaticResource Downseed.Size.Number.Line}"
+                       MaxLines="1" TextWrapping="NoWrap" VerticalAlignment="Center" Foreground="{StaticResource TextSecondary}" />
+            <TextBlock x:Name="SentenceValueB" Grid.Column="1" Text="{x:Bind SentenceValue, Mode=OneWay}"
+                       FontSize="{StaticResource Downseed.Size.Number}" LineHeight="{StaticResource Downseed.Size.Number.Line}"
+                       MaxLines="1" TextWrapping="NoWrap" VerticalAlignment="Center" Foreground="{StaticResource TextSecondary}"
+                       FlowDirection="LeftToRight" />
+            <TextBlock x:Name="SentenceAfterB" Grid.Column="2" Text="{x:Bind SentenceAfter, Mode=OneWay}"
+                       FontSize="{StaticResource Downseed.Size.Number}" LineHeight="{StaticResource Downseed.Size.Number.Line}"
+                       MaxLines="1" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                       Foreground="{StaticResource TextSecondary}" />
+          </Grid>
           <Border Grid.Column="0" Grid.ColumnSpan="7" Grid.RowSpan="2" Height="1" VerticalAlignment="Bottom" Background="{StaticResource RowLine}" />
         </Grid>
       </Border>
@@ -850,14 +869,19 @@
             <!-- Direction B: the control that used to sit inside a group's header, floating over the list, belongs to
                  the whole queue and lives in the page header beside the field (main, 2026-12-30 03:26, decision 3). It
                  says what it will do: «إيقاف الكل» while anything is moving, «متابعة الكل» when the queue is parked. -->
+            <!-- The weight of a page action, not a chip beside a chip (main, 2026-12-30 05:31, item 4): it is filled
+                 while «هات الجودات» is outlined, and it carries the heavier word, because one acts on the whole queue and
+                 the other only filters what the queue shows. -->
             <Button x:Name="QueueControlButton" Grid.Column="1" Height="36" MinWidth="96" CornerRadius="8"
-                    VerticalAlignment="Center" Visibility="Collapsed" Click="QueueControl_Click">
+                    VerticalAlignment="Center" Visibility="Collapsed" Click="QueueControl_Click"
+                    Background="{StaticResource SurfaceHover}" BorderThickness="0" Foreground="{StaticResource TextPrimary}">
               <Button.Resources>
                 <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="{StaticResource SurfaceHover}" />
+                <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="{StaticResource Surface}" />
                 <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="{StaticResource TextPrimary}" />
                 <SolidColorBrush x:Key="ButtonForegroundPressed" Color="{StaticResource TextPrimary}" />
               </Button.Resources>
-              <TextBlock x:Name="QueueControlText" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" />
+              <TextBlock x:Name="QueueControlText" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" FontWeight="SemiBold" />
             </Button>
             <!-- A routine action is quiet: 36 tall with radius 8, a hairline at rest and a fill on hover. The accent
                  fill is for the one control that carries state (the open switch), never for the button a person

@@ -98,7 +98,7 @@ public sealed class SentenceTextTests
     // بينزل...» now, so a running row with nothing on disk says «بيبدأ». What the case asserts has not changed.
     [InlineData(DownloadState.Running, 0L, "يبدأ")]
     [InlineData(DownloadState.Running, 4096L, "يُحمّل")]
-    [InlineData(DownloadState.Verifying, 4096L, "يُحمّل، ويتأكد أن الملف سليم.")]
+    [InlineData(DownloadState.Verifying, 4096L, "يتأكد إن الملف سليم.")]
     [InlineData(DownloadState.Paused, 4096L, "أوقفته. سيكمل من مكانه.")]
     public void Each_state_says_its_own_sentence(DownloadState state, long bytes, string expected)
     {

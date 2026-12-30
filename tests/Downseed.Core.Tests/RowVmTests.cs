@@ -553,7 +553,7 @@ public class RowThreeStatesTests
         }, new Text(UiLanguage.Arabic));
         Assert.True(stalled.IsStalled);
         // The state nobody could see: the row used to say «بيتحمّل.» with an empty speed beside it.
-        Assert.Equal("الاتصال متوقف، ويحاول مرة أخرى", stalled.SentenceText);
+        Assert.Equal("الاتصال متوقف، ويحاول مرة أخرى.", stalled.SentenceText);
     }
 
     [Fact]

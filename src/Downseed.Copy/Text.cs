@@ -520,7 +520,7 @@ public sealed partial class Text
         "scan.unknown.title" => "تعذّرت قراءة الصفحة",
         "scan.unknown.body" => "حدثت مشكلة أثناء قراءة الصفحة. حاول مرة أخرى بعد قليل.",
         "row.pause" => "إيقاف",
-        "row.stalled" => "الاتصال متوقف، ويحاول مرة أخرى",
+        "row.stalled" => "الاتصال متوقف، ويحاول مرة أخرى.",
         "row.comingBack" => "سيعود وحده",
         "row.verifying" => "جارٍ التحقق",
         "row.redownload" => "حمّله مرة أخرى",
@@ -664,7 +664,7 @@ public sealed partial class Text
         // A status label is not a sentence: a row that is running says what it is doing and stops there. The full stop
         // made every running row read like a paragraph of one clause.
         "sentence.downloading" => "يُحمّل",
-        "sentence.verifying" => "يُحمّل، ويتأكد أن الملف سليم.",
+        "sentence.verifying" => "يتأكد إن الملف سليم.",
         "sentence.paused" => "أوقفته. سيكمل من مكانه.",
         // The row the app stopped - a shutdown, a queue restored after the process died - is not a pause the person
         // made. Saying «وقّفته» there tells them they did something they did not do.
@@ -753,9 +753,9 @@ public sealed partial class Text
         "a11y.lang.ar" => "العربية",
         "a11y.lang.en" => "English",
         "reason.user_pause" => "أوقفته. سيكمل من مكانه.",
-        "reason.not_a_file" => "توقفنا: الرابط يعيد صفحة، لا ملفًا.",
+        "reason.not_a_file" => "الرابط رد بصفحة مش ملف.",
         "reason.wrong_file" => "أرسل الموقع ملفًا آخر، فحذفنا ما نزل وبدأنا من الأول.",
-        "reason.empty_file" => "وصل ملف فارغ، فلا شيء يُحمّل",
+        "reason.empty_file" => "وصل ملف فارغ، فلا شيء يُحمّل.",
         "reason.file_gone" => "الملف الذي نزل غير موجود على الجهاز.",
         "reason.file_gone_404" => "الملف غير موجود بهذه الجودة، حتى بعد رابط جديد. اختر جودة أخرى.",
         "reason.file_gone_all" => "الملف غير موجود بأي جودة على الموقع.",

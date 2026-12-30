@@ -10489,14 +10489,28 @@ public sealed partial class ShellView : UserControl
                 if (RowsList.ContainerFromItem(vm) is not ListViewItem failed || failed.ContentTemplateRoot is not Border box || box.Child is not Grid grid) continue;
                 // B's table row names its reason line differently - the two templates cannot share a name - and the
                 // instrument reads whichever the row actually drew rather than assuming A's.
-                var sentence = (FindInGrid(grid, "SentenceTextBlock") ?? FindInGrid(grid, "SentenceTextBlockB")) as TextBlock;
+                // B draws the reason as the runs it is made of, so the piece widths are the measurement that matters: a
+                // value that is wider than its column, or a first piece that eats the whole span, is a clipped reason
+                // that a picture would show as a sentence ending early with no explanation.
+                var sentenceElement = (FindInGrid(grid, "SentenceTextBlock") ?? FindInGrid(grid, "SentenceTextBlockB")) as FrameworkElement;
+                var sentence = sentenceElement as TextBlock;
                 var lines = sentence is null || sentence.LineHeight <= 0 ? 0 : Math.Round(sentence.ActualHeight / sentence.LineHeight);
+                var pieceSaid = "";
+                if (sentenceElement is Grid pieces)
+                {
+                    var parts = pieces.Children.OfType<TextBlock>().ToList();
+                    pieceSaid = " pieces=" + parts.Count
+                                + " spanW=" + Math.Round(pieces.ActualWidth)
+                                + " widths=[" + string.Join(",", parts.Select(t => Math.Round(t.ActualWidth))) + "]"
+                                + " texts=[" + string.Join("|", parts.Select(t => "\"" + t.Text + "\"")) + "]";
+                }
                 var measured = "failed row: rowH=" + Math.Round(grid.ActualHeight)
-                               + " sentenceH=" + Math.Round(sentence?.ActualHeight ?? 0)
-                               + " sentenceW=" + Math.Round(sentence?.ActualWidth ?? 0)
-                               + " sentenceWant=" + Math.Round(sentence?.DesiredSize.Width ?? 0)
+                               + " sentenceH=" + Math.Round(sentenceElement?.ActualHeight ?? 0)
+                               + " sentenceW=" + Math.Round(sentenceElement?.ActualWidth ?? 0)
+                               + " sentenceWant=" + Math.Round(sentenceElement?.DesiredSize.Width ?? 0)
                                + " sentenceLines=" + lines
-                               + " floor=45 code=" + vm.Row.ReasonCode;
+                               + " floor=45 code=" + vm.Row.ReasonCode
+                               + pieceSaid;
                 Diag.Log(measured);
                 File.AppendAllText(notesPath, measured + Environment.NewLine);
                 // The retry press, read off the drawn element (main, 2026-12-26, item 3). A failed row's one press is a

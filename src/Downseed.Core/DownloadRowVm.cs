@@ -100,6 +100,10 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         Raise(nameof(ResolvingText));
         Raise(nameof(IsResolving));
         Raise(nameof(SentenceText));
+        Raise(nameof(HasSentenceB));
+        Raise(nameof(SentenceBefore));
+        Raise(nameof(SentenceValue));
+        Raise(nameof(SentenceAfter));
         Raise(nameof(HasSentence));
         Raise(nameof(PrimaryAction));
         Raise(nameof(HasPrimaryAction));
@@ -118,6 +122,10 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         Raise(nameof(SizeText));
         Raise(nameof(ShowSize));
         Raise(nameof(SentenceText));
+        Raise(nameof(HasSentenceB));
+        Raise(nameof(SentenceBefore));
+        Raise(nameof(SentenceValue));
+        Raise(nameof(SentenceAfter));
         Raise(nameof(HasSentence));
         Raise(nameof(RowAccessibleName));
     }
@@ -375,6 +383,83 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     /// <summary>Whether the row has a sentence to draw. A row with nothing true to say says nothing.</summary>
     public bool HasSentence => SentenceText.Length > 0;
 
+    /// <summary>
+    /// Whether direction B's table gives this row a second line. B's rule is that a row is one line unless it has
+    /// something the columns cannot carry (main, 2026-12-30 03:26), and four of the catalogue's sentences are the state
+    /// column's own word in a sentence's clothes: «يُحمّل» under a row whose state column already reads «ينزل» is a row
+    /// repeating itself, and it was the stray word under the first row on the frame of 71fe29b (main, 2026-12-30 05:31,
+    /// item 3). A row that is fine says nothing about itself; a row that has a reason still says it.
+    /// </summary>
+    public bool HasSentenceB
+    {
+        get
+        {
+            var sentence = SentenceText;
+            if (sentence.Length == 0) return false;
+            return sentence != _text["sentence.downloading"]
+                   && sentence != _text["sentence.queued"]
+                   && sentence != _text["sentence.failed"]
+                   && sentence != _text["sentence.done.plain"];
+        }
+    }
+
+    /// <summary>
+    /// The row's sentence as the three runs B draws it from, in order: the words before the value, the value itself, and
+    /// the words after it. An Arabic sentence that carries a size put the unit before the number when the value travelled
+    /// inside it - «الملف ناقص (MB 4.5)» on the frame of 71fe29b - because the isolate the catalogue wraps it in does not
+    /// survive this renderer, which the group header had already run into. So the value is its own element, laid out
+    /// left-to-right between the two halves, and the order stops depending on the paragraph.
+    /// </summary>
+    public string SentenceBefore => SplitSentence().Before;
+    public string SentenceValue => SplitSentence().Value;
+    public string SentenceAfter => SplitSentence().After;
+
+    private string _splitFor = "";
+    private (string Before, string Value, string After) _split;
+
+    private (string Before, string Value, string After) SplitSentence()
+    {
+        var whole = SentenceText;
+        if (whole == _splitFor) return _split;
+        _splitFor = whole;
+        _split = SplitAroundValue(whole);
+        return _split;
+    }
+
+    /// <summary>
+    /// Splits a sentence around its first Latin value. The isolates the catalogue wraps a value in are dropped: the value
+    /// is pinned as its own element now, so the marks have nothing left to do. A value inside brackets keeps them, because
+    /// a bracket that belongs to neither side is mirrored by the Arabic piece beside it and reads as the wrong one.
+    /// </summary>
+    public static (string Before, string Value, string After) SplitAroundValue(string sentence)
+    {
+        var clean = sentence.Replace("\u2066", "").Replace("\u2069", "");
+        var start = -1;
+        for (var i = 0; i < clean.Length; i++)
+        {
+            var c = clean[i];
+            if ((c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')) { start = i; break; }
+        }
+        if (start < 0) return (clean, "", "");
+        var end = start;
+        while (end < clean.Length)
+        {
+            var c = clean[end];
+            var inside = (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')
+                         || c == ' ' || c == ':' || c == '.' || c == '/' || c == '\\' || c == '-' || c == '%' || c == ','
+                         || c == '_' || c == '(' || c == ')' || c == '[' || c == ']';
+            if (!inside) break;
+            end++;
+        }
+        // A full stop or a trailing space belongs to the sentence, not to the value.
+        while (end > start && (clean[end - 1] == '.' || clean[end - 1] == ' ')) end--;
+        var open = start > 0 && "([{\u00AB".IndexOf(clean[start - 1]) >= 0;
+        var close = end < clean.Length && ")]}\u00BB".IndexOf(clean[end]) >= 0;
+        if (open) start--;
+        if (close) end++;
+        return (clean.Substring(0, start), clean.Substring(start, end - start), clean.Substring(end));
+    }
+
     public string StatusText => FileGone
         ? _text["status.fileGone"]
         : DoneWithReason && !DoneNote
@@ -431,6 +516,10 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         Raise(nameof(RetryText));
         Raise(nameof(StatusText));
         Raise(nameof(SentenceText));
+        Raise(nameof(HasSentenceB));
+        Raise(nameof(SentenceBefore));
+        Raise(nameof(SentenceValue));
+        Raise(nameof(SentenceAfter));
         Raise(nameof(HasSentence));
         Raise(nameof(RowAccessibleName));
     }
@@ -503,6 +592,10 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         // did not raise these kept «مستني» on the screen until something else moved it, which is the same defect the
         // state words had.
         Raise(nameof(SentenceText));
+        Raise(nameof(HasSentenceB));
+        Raise(nameof(SentenceBefore));
+        Raise(nameof(SentenceValue));
+        Raise(nameof(SentenceAfter));
         Raise(nameof(HasSentence));
         Raise(nameof(RowAccessibleName));
     }
@@ -1031,7 +1124,8 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         // The row's sentence had the same fault as its count: computed from the same snapshot, never raised with it, so
         // a frame showed 37% and 82.6 MB/s above «مستني دوره في القائمة» - the sentence from the moment the row was
         // made. One update, one paint: everything the row draws is raised together or it disagrees with itself.
-        nameof(SentenceText), nameof(HasSentence),
+        nameof(SentenceText), nameof(HasSentence), nameof(HasSentenceB),
+        nameof(SentenceBefore), nameof(SentenceValue), nameof(SentenceAfter),
     };
 
     private void Raise([CallerMemberName] string? name = null)
