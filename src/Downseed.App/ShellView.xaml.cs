@@ -2741,6 +2741,17 @@ public sealed partial class ShellView : UserControl
     /// The screen for one destination, built the first time it is visited. Every destination goes through this one
     /// function: a second copy of "make a pane, make a view, wire its three events" is how four screens drift apart.
     /// </summary>
+
+    /// <summary>
+    /// The search client this window uses. A shot run reads the site's own saved answers, and those answers are pages of
+    /// myseed.tv; the search client's own default site is arabseed.com, so every search a shot run made went to a host
+    /// the harness does not serve and the screen said «هذه الصفحة غير موجودة على الموقع» over a search that worked. When a
+    /// saved-answer folder is configured the search reads the same site the answers are for; a build without the harness
+    /// is unchanged.
+    /// </summary>
+    private static Downseed.Site.SearchClient ShotSearch()
+        => new Downseed.Site.SearchClient(App.SavedAnswers is { Length: > 0 } ? "https://myseed.tv" : null);
+
     private (BrowsePane Pane, BrowseScreenView View) ScreenFor(string dest)
     {
         if (_browseScreens.TryGetValue(dest, out var made)) return made;
@@ -2749,7 +2760,7 @@ public sealed partial class ShellView : UserControl
         // A shot run reads the site's own saved page from disk: a Windows runner has no route to the site, so every feed
         // frame it could otherwise take is a skeleton or a failure sentence, and the screen the app opens on would never
         // be photographed at all. A build without the shots harness does not compile that reader in.
-        Downseed.Site.ISiteWorkflow workflow = new Downseed.Site.SiteWorkflow(_site, _series, new Downseed.Site.SearchClient());
+        Downseed.Site.ISiteWorkflow workflow = new Downseed.Site.SiteWorkflow(_site, _series, ShotSearch());
 #if DOWNSEED_SHOTS
         if (App.SavedAnswers is { Length: > 0 } savedDir && System.IO.Directory.Exists(savedDir))
             workflow = new SavedAnswerWorkflow(workflow, savedDir);
@@ -3640,7 +3651,7 @@ public sealed partial class ShellView : UserControl
             // run has no route to the site, and one word - "no-such-title" - has to reach the empty state or that state
             // is never photographed. The search pane built its own workflow and so bypassed the wrapper entirely, which
             // is why the first attempt at this still searched the fixture server and came back with five hits.
-            Downseed.Site.ISiteWorkflow searchFlow = new Downseed.Site.SiteWorkflow(_site, _series, new Downseed.Site.SearchClient());
+            Downseed.Site.ISiteWorkflow searchFlow = new Downseed.Site.SiteWorkflow(_site, _series, ShotSearch());
 #if DOWNSEED_SHOTS
             if (App.SavedAnswers is { Length: > 0 } savedDir && System.IO.Directory.Exists(savedDir))
                 searchFlow = new SavedAnswerWorkflow(searchFlow, savedDir);
@@ -11736,7 +11747,7 @@ public sealed partial class ShellView : UserControl
             var savedDir = App.SavedAnswers ?? "";
             if (netPane.Rows.Count == 0 && savedDir.Length > 0 && Directory.Exists(savedDir))
             {
-                var real = new Downseed.Site.SiteWorkflow(_site, _series, new Downseed.Site.SearchClient());
+                var real = new Downseed.Site.SiteWorkflow(_site, _series, ShotSearch());
                 var savedPane = new BrowsePane(new SavedAnswerWorkflow(real, savedDir));
                 var savedView = new BrowseScreenView(savedPane, _text, _direction.Direction == DesignDirection.A ? Sizes.Hero : 0, _direction.Direction == DesignDirection.A ? Sizes.Body : 0);
                 var banner = new TextBlock
@@ -12141,7 +12152,7 @@ public sealed partial class ShellView : UserControl
             return;
         }
         var pane = new BrowsePane(new SavedAnswerWorkflow(
-            new Downseed.Site.SiteWorkflow(_site, _series, new Downseed.Site.SearchClient()), savedDir));
+            new Downseed.Site.SiteWorkflow(_site, _series, ShotSearch()), savedDir));
         var view = new BrowseScreenView(pane, _text,
             _direction.Direction is DesignDirection.A or DesignDirection.E ? Sizes.Hero : 0,
             _direction.Direction is DesignDirection.A or DesignDirection.E ? Sizes.Body : 0,
@@ -12249,7 +12260,7 @@ public sealed partial class ShellView : UserControl
             return;
         }
         var pane = new BrowsePane(new SavedAnswerWorkflow(
-            new Downseed.Site.SiteWorkflow(_site, _series, new Downseed.Site.SearchClient()), savedDir));
+            new Downseed.Site.SiteWorkflow(_site, _series, ShotSearch()), savedDir));
         var view = new BrowseScreenView(pane, _text,
             _direction.Direction is DesignDirection.A or DesignDirection.E ? Sizes.Hero : 0,
             _direction.Direction is DesignDirection.A or DesignDirection.E ? Sizes.Body : 0,
@@ -12265,7 +12276,7 @@ public sealed partial class ShellView : UserControl
         // episodes row, whose press changes eight of twenty-four titles, while the films row's press brings forty
         // different films. A probe pane is pressed and thrown away, then a fresh pane is filmed from its own start.
         var probe = new BrowsePane(new SavedAnswerWorkflow(
-            new Downseed.Site.SiteWorkflow(_site, _series, new Downseed.Site.SearchClient()), savedDir));
+            new Downseed.Site.SiteWorkflow(_site, _series, ShotSearch()), savedDir));
         var probeView = new BrowseScreenView(probe, _text, _direction.Direction == DesignDirection.A ? Sizes.Hero : 0, _direction.Direction == DesignDirection.A ? Sizes.Body : 0);
         BrowseHost.Children.Clear();
         BrowseHost.Children.Add(probeView);
@@ -12296,7 +12307,7 @@ public sealed partial class ShellView : UserControl
 
         // A fresh pane for the film, so the before frames are the row as it first arrived and not a row a probe left.
         pane = new BrowsePane(new SavedAnswerWorkflow(
-            new Downseed.Site.SiteWorkflow(_site, _series, new Downseed.Site.SearchClient()), savedDir));
+            new Downseed.Site.SiteWorkflow(_site, _series, ShotSearch()), savedDir));
         view = new BrowseScreenView(pane, _text, _direction.Direction == DesignDirection.A ? Sizes.Hero : 0, _direction.Direction == DesignDirection.A ? Sizes.Body : 0);
         BrowseHost.Children.Clear();
         BrowseHost.Children.Add(view);
@@ -12426,13 +12437,13 @@ public sealed partial class ShellView : UserControl
         await Shot("home feed after the real request");
 
         var savedDir = App.SavedAnswers ?? "";
-        var pane = new BrowsePane(new Downseed.Site.SiteWorkflow(_site, _series, new Downseed.Site.SearchClient()));
+        var pane = new BrowsePane(new Downseed.Site.SiteWorkflow(_site, _series, ShotSearch()));
         BrowseScreenView view;
         var (netPane, netView) = ScreenFor("home");
         if (savedDir.Length > 0 && Directory.Exists(savedDir) && netPane.Rows.Count == 0)
         {
             pane = new BrowsePane(new SavedAnswerWorkflow(
-                new Downseed.Site.SiteWorkflow(_site, _series, new Downseed.Site.SearchClient()), savedDir));
+                new Downseed.Site.SiteWorkflow(_site, _series, ShotSearch()), savedDir));
             view = new BrowseScreenView(pane, _text, _direction.Direction == DesignDirection.A ? Sizes.Hero : 0, _direction.Direction == DesignDirection.A ? Sizes.Body : 0);
             var banner = new TextBlock
             {
