@@ -36,12 +36,6 @@ PAGES = {
     "/movies": "movies-2026-12-14.html",
     "/series/": "series-2026-12-14.html",
     "/series": "series-2026-12-14.html",
-    # The site's search page, captured 2026-12-30 for the word «مسلسل»: the harness had no saved answer for /find/, so
-    # every search a shot run made was answered 404 and the frame said «هذه الصفحة غير موجودة على الموقع» over a search
-    # box that had worked. The word and the date are here because a search page is a snapshot of a site that changes.
-    # The page's grid is filled through the row endpoints, which this server already answers with the saved ajax files.
-    "/find/": "find-2026-12-30.html",
-    "/find": "find-2026-12-30.html",
     "/category/foreign-movies/": "category-foreign-movies-2026-12-14.html",
     "/category/foreign-movies/page/2/": "category-foreign-movies-page2-2026-12-14.html",
     "/find/": "search-movies-2026-12-12.html",
@@ -206,8 +200,11 @@ class Handler(BaseHTTPRequestHandler):
             for pair in query.split("&"):
                 if pair.startswith("type="):
                     kind = unquote(pair[5:])
-            self._answer({"/": SEARCH_BY_TYPE.get(kind, "search-movies-2026-12-12.html")},
-                         "text/html; charset=utf-8")
+            # Keyed by the path that was actually asked for. The table used to hold "/" while the request is "/find", so
+            # every search this server ever answered was a 404 - the saved pages were on disk the whole time, and the
+            # still said «هذه الصفحة غير موجودة على الموقع» over a search box that had worked.
+            name = SEARCH_BY_TYPE.get(kind, "search-movies-2026-12-12.html")
+            self._answer({"/find": name, "/find/": name, "/": name}, "text/html; charset=utf-8")
             return
         self._answer(PAGES, "text/html; charset=utf-8")
 
