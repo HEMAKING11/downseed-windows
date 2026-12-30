@@ -9441,14 +9441,19 @@ public sealed partial class ShellView : UserControl
                 VerticalAlignment = VerticalAlignment.Center,
                 Foreground = (Brush)Application.Current.Resources[dest == here ? "TextPrimary" : "TextMuted"],
             };
+            // Lighter than the doors, not heavier: the first frame of E drew the second level as filled boxes, so the
+            // entries read as three more doors sitting under the real ones. A transparent press, indented by the width of
+            // a door's own glyph column, says "inside this door" without a fill of its own.
             var button = new Button
             {
                 Content = label,
-                Height = 36,
-                Padding = new Thickness(12, 0, 12, 0),
+                Height = 32,
+                Padding = new Thickness(28, 0, 12, 0),
                 CornerRadius = new CornerRadius(6),
                 HorizontalAlignment = HorizontalAlignment.Stretch,
                 HorizontalContentAlignment = HorizontalAlignment.Right,
+                Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+                BorderThickness = new Thickness(0),
                 Style = (Style)Application.Current.Resources["QuietButton"],
             };
             AutomationProperties.SetName(button, _text[key]);
