@@ -2269,6 +2269,63 @@ public sealed partial class ShellView : UserControl
     /// A window that always opens on the queue makes a person who came to browse close it every time, and a window
     /// that always opens on the feed hides a download that is running.
     /// </summary>
+    /// <summary>
+    /// Direction B's column header, built on the list's own Loaded. The markup version of this - a plain grid with seven
+    /// columns and seven labels above the list - stopped the window opening with «Cannot create instance of type
+    /// ShellView», with no line and no inner exception, and it did it for the default direction too, so it was the
+    /// markup and not B. This is the same seven columns as code, which is the one shape of it that has opened.
+    /// </summary>
+    private void BuildQueueHeader()
+    {
+        if (_queueHeader is not null) return;
+        if (RowsList.Parent is not Grid host) return;
+        var header = new Grid
+        {
+            Height = 32,
+            Padding = (Thickness)Application.Current.Resources["Downseed.Size.Row.Pad"],
+            ColumnSpacing = 12,
+            VerticalAlignment = VerticalAlignment.Top,
+            Visibility = _direction.QueueHeader ? Visibility.Visible : Visibility.Collapsed,
+        };
+        foreach (var width in new[] { 0.0, 48, 96, 72, 96, 96, 40 })
+            header.ColumnDefinitions.Add(width == 0
+                ? new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = 240 }
+                : new ColumnDefinition { Width = new GridLength(width) });
+        var words = new[]
+        {
+            _text["queue.col.name"], _text["queue.col.quality"], _text["queue.col.size"],
+            _text["queue.col.percent"], _text["queue.col.speed"], _text["queue.col.eta"], _text["queue.col.state"],
+        };
+        var ink = (Brush)Application.Current.Resources["TextSecondary"];
+        var line = (double)Application.Current.Resources["Downseed.Size.Number.Line"];
+        for (var column = 0; column < words.Length; column++)
+        {
+            var label = new TextBlock
+            {
+                Text = words[column],
+                FontSize = Sizes.Number,
+                LineHeight = line,
+                Foreground = ink,
+                VerticalAlignment = VerticalAlignment.Center,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+            };
+            Grid.SetColumn(label, column);
+            header.Children.Add(label);
+        }
+        var rule = new Border
+        {
+            Height = 1,
+            VerticalAlignment = VerticalAlignment.Bottom,
+            Background = (Brush)Application.Current.Resources["RowLine"],
+        };
+        Grid.SetColumn(rule, 0);
+        Grid.SetColumnSpan(rule, 7);
+        header.Children.Add(rule);
+        host.Children.Insert(0, header);
+        _queueHeader = header;
+        Diag.Log("queue header: built on the list's load for " + _direction.Label);
+    }
+
     private void ShowStartPage()
     {
         var busy = _rows.Any(r => r.Row.State is DownloadState.Running or DownloadState.Queued
@@ -9297,6 +9354,12 @@ public sealed partial class ShellView : UserControl
         board.Begin();
     }
 
+    /// <summary>Direction B's column header, once built (see <see cref="BuildQueueHeader"/>).</summary>
+    private Grid? _queueHeader;
+
+    /// <summary>True once the list has been asked to build the header when it loads.</summary>
+    private bool _queueHeaderHooked;
+
     private void ApplyDirection()
     {
         SidebarColumn.Width = new GridLength(_direction.RailWidth);
@@ -9324,17 +9387,16 @@ public sealed partial class ShellView : UserControl
         // property element is the kind of thing that compiles and then fails to load, and this file has paid for that
         // once tonight (the window of 7db44ae would not open).
         if (RowsList.ItemTemplateSelector is DownloadItemTemplateSelector selector) selector.Table = _direction.QueueHeader;
-        QueueHeader.Visibility = _direction.QueueHeader ? Visibility.Visible : Visibility.Collapsed;
-        // The list starts under the header rather than behind it. 32 is the header's own height; the margin is the only
-        // thing that keeps a row from being drawn over the column names.
+        // The header is built when the list has a parent, not when the direction is applied: at ApplyDirection time the
+        // list is not in the tree yet, which is why the first attempt drew an empty band. It is built once, on the list's
+        // own Loaded, and never inserted into a tree that is being laid out.
+        if (_direction.QueueHeader && _queueHeader is null && !_queueHeaderHooked)
+        {
+            _queueHeaderHooked = true;
+            RowsList.Loaded += (_, _) => BuildQueueHeader();
+        }
+        if (_queueHeader is not null) _queueHeader.Visibility = _direction.QueueHeader ? Visibility.Visible : Visibility.Collapsed;
         RowsList.Margin = _direction.QueueHeader ? new Thickness(0, 32, 0, 0) : new Thickness(0);
-        QueueColName.Text = _text["queue.col.name"];
-        QueueColQuality.Text = _text["queue.col.quality"];
-        QueueColSize.Text = _text["queue.col.size"];
-        QueueColPercent.Text = _text["queue.col.percent"];
-        QueueColSpeed.Text = _text["queue.col.speed"];
-        QueueColEta.Text = _text["queue.col.eta"];
-        QueueColState.Text = _text["queue.col.state"];
         // A's downloads page is a title, one line, the three view chips and then the rows (§5). The folder line is the
         // second line of facts and it belongs in Settings, where the folder can be changed; the tabs' words take the
         // 17 the document gives them.
