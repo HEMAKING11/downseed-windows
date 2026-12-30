@@ -639,6 +639,10 @@
             </Button>
           </StackPanel>
 
+          <!-- Direction E's second level: the open door's own list, built in code because it changes with the door and
+               the app has to be able to say which entry is the one on screen. Hidden for every other direction. -->
+          <StackPanel x:Name="NavSubE" Grid.Row="1" Spacing="2" Margin="0,6,0,0" Visibility="Collapsed" />
+
           <StackPanel x:Name="NavItems" Grid.Row="1" Spacing="2">
             <Button x:Name="NavHome" Style="{StaticResource NavButton}" Click="NavHome_Click" AutomationProperties.Name="الرئيسية" Height="{StaticResource Downseed.Size.Nav}">
               <StackPanel Orientation="Horizontal" Spacing="8">

@@ -25,6 +25,8 @@ namespace Downseed.App;
 public sealed class BrowseScreenView : UserControl
 {
     private readonly BrowsePane _pane;
+    private readonly double _sectionTitle;
+    private readonly double _sectionGap;
     private readonly TextBlock _title = new() { FontWeight = Microsoft.UI.Text.FontWeights.SemiBold };
 
     /// <summary>The heading this screen has when the page cannot give one - the destination's own name, from the
@@ -103,10 +105,16 @@ public sealed class BrowseScreenView : UserControl
     /// <summary>Raised by the press in a failed state: the person asking the same address again.</summary>
     public event EventHandler? RetryAsked;
 
-    public BrowseScreenView(BrowsePane pane, Text text, double titleSize = 0, double lineSize = 0)
+    public BrowseScreenView(BrowsePane pane, Text text, double titleSize = 0, double lineSize = 0,
+        double sectionTitle = 0, double sectionGap = 0)
     {
         _pane = pane;
         _text = text;
+        // Direction E's editorial feed: its sections are named at 32/40 with a line under each, and the gap between two
+        // sections is 32 (E's document). Passed in like the page's own sizes, so the default, A and B keep the shelf
+        // heading and the 14 gap they were photographed with.
+        _sectionTitle = sectionTitle;
+        _sectionGap = sectionGap > 0 ? sectionGap : 14;
         // A page's name and its one status line: direction A asks for 24 and 15 (its document, §3), the default keeps
         // the 20 and 16 this screen has always drawn. Passed in rather than read from a static, so the two directions
         // can be on screen in the same run without one of them changing the other.
@@ -412,13 +420,15 @@ public sealed class BrowseScreenView : UserControl
     /// </summary>
     private UIElement Row(Downseed.Core.BrowseRowView row)
     {
-        var block = new StackPanel { Spacing = 12 };
+        // E's sections are separated by the gap between them, not by a rule: 32 between one section's cards and the next
+        // section's name. Every other direction keeps the 12 it had inside a block.
+        var block = new StackPanel { Spacing = _sectionTitle > 0 ? _sectionGap : 12 };
 
         var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
         head.Children.Add(new TextBlock
         {
             Text = row.Title,
-            FontSize = Sizes.Label,
+            FontSize = _sectionTitle > 0 ? _sectionTitle : Sizes.Label,
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             Foreground = (Brush)Application.Current.Resources["TextPrimary"],
         });
@@ -443,6 +453,19 @@ public sealed class BrowseScreenView : UserControl
             head.Children.Add(more);
         }
         block.Children.Add(head);
+        // The line under a section's name, in E only. E's document is blunt about why it has to be true: «كل قسم محتاج
+        // سطر حقيقي يقول حاجة — سطر فاضي بيبان كذب». So it counts what the section actually holds, from the cards that
+        // arrived, and says nothing when there are none (a row with no cards is not drawn at all).
+        if (_sectionTitle > 0 && row.Rows.Count > 0)
+        {
+            block.Children.Add(new TextBlock
+            {
+                Text = string.Format(_text["feed.section.count"], row.Rows.Count),
+                FontSize = Sizes.Body,
+                Foreground = (Brush)Application.Current.Resources["TextSecondary"],
+                Margin = new Thickness(0, -6, 0, 0),
+            });
+        }
 
         // THE CHIPS ARE OFF THE SCREEN (main's decision, 2026-12-20). Twelve of the thirteen choices on the first row
         // kept zero cards when they filtered what was already loaded: a card carries a title, a kind, a category, a

@@ -63,8 +63,25 @@ public sealed class DesignDirectionTests
     [Fact]
     public void A_direction_that_has_no_document_yet_says_so_in_its_own_label()
     {
-        foreach (var d in new[] { DesignDirection.C, DesignDirection.D, DesignDirection.E })
+        // E stopped being one of them on 2026-12-30, when its document's rail and section scale were built.
+        foreach (var d in new[] { DesignDirection.C, DesignDirection.D })
             Assert.Contains("not written yet", DirectionPlan.For(d).Label);
+    }
+
+    [Fact]
+    public void Direction_e_carries_its_documents_decisions()
+    {
+        // E's document, 2026-12-28: a 220 rail with two levels, a 32/40 section title with 32 between sections, and a 72
+        // work card at the head of the feed. The queue is A's by the letter, so nothing about the table changes here.
+        var e = DirectionPlan.For(DesignDirection.E);
+        Assert.True(e.TwoLevelRail);
+        Assert.Equal(220, e.RailWidth);
+        Assert.Equal(32, e.SectionTitleSize);
+        Assert.Equal(32, e.SectionGap);
+        Assert.Equal(72, e.WorkCardHeight);
+        Assert.False(e.QueueHeader);
+        Assert.Equal(58, e.QueueRowHeight);
+        Assert.DoesNotContain("not written yet", e.Label);
     }
 
     [Fact]

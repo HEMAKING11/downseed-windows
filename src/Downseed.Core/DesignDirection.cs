@@ -53,6 +53,24 @@ public sealed record DirectionPlan(
 
     /// <summary>A film's page width when it is a panel rather than a page. Zero means a page.</summary>
     public double FilmPanelWidth { get; init; }
+
+    /// <summary>
+    /// True when the rail is two levels: the doors, and under the open door its own list. E's document is the only one
+    /// that asks for it - «الرِيل مستويين (٤ أبواب ٢٢٠ + subnav بيتغيّر مع الباب)».
+    /// </summary>
+    public bool TwoLevelRail { get; init; }
+
+    /// <summary>
+    /// A feed section's title size. Zero keeps the shelf heading every other direction draws. E asks for 32/40, and its
+    /// document is explicit that the number is the hierarchy rather than decoration: «العنوان ٣٢ بيقول للعين فين تبدأ».
+    /// </summary>
+    public double SectionTitleSize { get; init; }
+
+    /// <summary>The gap between two feed sections. Zero keeps the shelf gap. E draws 32.</summary>
+    public double SectionGap { get; init; }
+
+    /// <summary>A work card's height at the head of the feed. Zero means no work card. E draws 72.</summary>
+    public double WorkCardHeight { get; init; }
     /// <summary>The plan for a direction. Unknown values are the default, never a crash: a typo in a flag is not a reason for a window that will not open.</summary>
     public static DirectionPlan For(DesignDirection direction) => direction switch
     {
@@ -73,7 +91,18 @@ public sealed record DirectionPlan(
         },
         DesignDirection.C => new(direction, 236, true, true, "c (not written yet: a's values)"),
         DesignDirection.D => new(direction, 236, true, true, "d (not written yet: a's values)"),
-        DesignDirection.E => new(direction, 236, true, true, "e (not written yet: a's values)"),
+        // E's document (2026-12-28): «المجلة», after Spotify's home. The rail is 220 and two levels - the doors, then the
+        // open door's own list - and the feed is editorial: a 32/40 section title with a line under it and 32 between
+        // sections. The queue is A's by the letter («E مش بيلمس الطابور»), so the table, the rows and the page frame do
+        // not change here: this direction is about how the feed reads.
+        DesignDirection.E => new(direction, 220, true, true, "e rail=220 two-level section=32 gap=32 work=72")
+        {
+            TwoLevelRail = true,
+            SectionTitleSize = 32,
+            SectionGap = 32,
+            WorkCardHeight = 72,
+            HeroHeight = 240,
+        },
         _ => new(direction, 236, true, true, "current"),
     };
 

@@ -2169,6 +2169,7 @@ public sealed partial class ShellView : UserControl
             _pageHistory.Add(_currentPage);
         }
         _currentPage = page;
+        if (_direction.TwoLevelRail) PaintSubNavE();
         var downloads = page == "downloads";
         var files = page == "files";
         var browse = page == "browse";
@@ -2754,7 +2755,11 @@ public sealed partial class ShellView : UserControl
             workflow = new SavedAnswerWorkflow(workflow, savedDir);
 #endif
         var pane = new BrowsePane(workflow);
-        var view = new BrowseScreenView(pane, _text, _direction.Direction == DesignDirection.A ? Sizes.Hero : 0, _direction.Direction == DesignDirection.A ? Sizes.Body : 0);
+        var view = new BrowseScreenView(pane, _text,
+            _direction.Direction is DesignDirection.A or DesignDirection.E ? Sizes.Hero : 0,
+            _direction.Direction is DesignDirection.A or DesignDirection.E ? Sizes.Body : 0,
+            _direction.SectionTitleSize,
+            _direction.SectionGap);
         // The heading this screen falls back to is the destination's own name, so a failed page keeps the heading it
         // had when it worked instead of collapsing to another word.
         view.FallbackTitle = dest switch
@@ -9396,6 +9401,59 @@ public sealed partial class ShellView : UserControl
     /// <summary>True once the list has been asked to build the header when it loads.</summary>
     private bool _queueHeaderHooked;
 
+    /// <summary>
+    /// Direction E's second level: the entries of the door the person is in, and the one on screen marked. E's document
+    /// is the only one that asks for it: «الرِيل مستويين (٤ أبواب ٢٢٠ + subnav بيتغيّر مع الباب)».
+    ///
+    /// Which door a page belongs to is read from the page, not from a second setting: استكشاف owns the three feeds and
+    /// المكتبة owns the downloads and the files. The queue door has nothing under it - it is one page.
+    /// </summary>
+    private void PaintSubNavE()
+    {
+        NavSubE.Children.Clear();
+        var entries = _currentPage switch
+        {
+            "home" or "trend" or "recently" or "films" or "series" or "categories" =>
+                new (string Key, string Dest, RoutedEventHandler Press)[]
+                {
+                    ("nav.films", "films", (s2, e2) => NavFilms_Click(s2, e2)),
+                    ("nav.series", "series", (s2, e2) => NavSeries_Click(s2, e2)),
+                    ("nav.categories", "categories", (s2, e2) => NavCategories_Click(s2, e2)),
+                },
+            "downloads" or "files" =>
+                new (string Key, string Dest, RoutedEventHandler Press)[]
+                {
+                    ("nav.downloads", "downloads", (s2, e2) => NavDownloads_Click(s2, e2)),
+                    ("nav.files", "files", (s2, e2) => NavFiles_Click(s2, e2)),
+                },
+            _ => System.Array.Empty<(string Key, string Dest, RoutedEventHandler Press)>(),
+        };
+        foreach (var (key, dest, press) in entries)
+        {
+            var label = new TextBlock
+            {
+                Text = _text[key],
+                FontSize = Sizes.Label,
+                VerticalAlignment = VerticalAlignment.Center,
+                Foreground = (Brush)Application.Current.Resources[dest == _currentPage ? "TextPrimary" : "TextMuted"],
+            };
+            var button = new Button
+            {
+                Content = label,
+                Height = 36,
+                Padding = new Thickness(12, 0, 12, 0),
+                CornerRadius = new CornerRadius(6),
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Right,
+                Style = (Style)Application.Current.Resources["QuietButton"],
+            };
+            AutomationProperties.SetName(button, _text[key]);
+            button.Click += press;
+            NavSubE.Children.Add(button);
+        }
+        Diag.Log("rail subnav: door=" + (_currentPage.Length == 0 ? "none" : _currentPage) + " entries=" + entries.Length);
+    }
+
     private void ApplyDirection()
     {
         SidebarColumn.Width = new GridLength(_direction.RailWidth);
@@ -9410,9 +9468,12 @@ public sealed partial class ShellView : UserControl
         // default keeps the values above, which are the ones the frames were taken from.
         // A and B both draw the rail's three doors and the page frame; B's document says so by the letter, and what
         // separates them is carried in the plan rather than in this flag.
-        var doors = _direction.Direction is DesignDirection.A or DesignDirection.B;
+        var doors = _direction.Direction is DesignDirection.A or DesignDirection.B or DesignDirection.E;
         NavDoors.Visibility = doors ? Visibility.Visible : Visibility.Collapsed;
         NavItems.Visibility = doors ? Visibility.Collapsed : Visibility.Visible;
+        // E's second level. The doors are the same three, and what E adds is the open door's own list under them.
+        NavSubE.Visibility = _direction.TwoLevelRail ? Visibility.Visible : Visibility.Collapsed;
+        if (_direction.TwoLevelRail) PaintSubNavE();
         // A's page frame, §3: the page's name at 24, one status line under it, content from 64. The queue page gains a
         // title it did not have; the library's title was 20 and takes the frame's 24. Both go back to what they were
         // when the direction is not A.
@@ -12066,7 +12127,11 @@ public sealed partial class ShellView : UserControl
         }
         var pane = new BrowsePane(new SavedAnswerWorkflow(
             new Downseed.Site.SiteWorkflow(_site, _series, new Downseed.Site.SearchClient()), savedDir));
-        var view = new BrowseScreenView(pane, _text, _direction.Direction == DesignDirection.A ? Sizes.Hero : 0, _direction.Direction == DesignDirection.A ? Sizes.Body : 0);
+        var view = new BrowseScreenView(pane, _text,
+            _direction.Direction is DesignDirection.A or DesignDirection.E ? Sizes.Hero : 0,
+            _direction.Direction is DesignDirection.A or DesignDirection.E ? Sizes.Body : 0,
+            _direction.SectionTitleSize,
+            _direction.SectionGap);
         // The film builds its own view instead of going through the shell's home path, so the shell's own chrome rule
         // has to be applied here too: without it the still showed «رجوع للتحميلات» on the home and proved the opposite
         // of what the change did.
@@ -12170,7 +12235,11 @@ public sealed partial class ShellView : UserControl
         }
         var pane = new BrowsePane(new SavedAnswerWorkflow(
             new Downseed.Site.SiteWorkflow(_site, _series, new Downseed.Site.SearchClient()), savedDir));
-        var view = new BrowseScreenView(pane, _text, _direction.Direction == DesignDirection.A ? Sizes.Hero : 0, _direction.Direction == DesignDirection.A ? Sizes.Body : 0);
+        var view = new BrowseScreenView(pane, _text,
+            _direction.Direction is DesignDirection.A or DesignDirection.E ? Sizes.Hero : 0,
+            _direction.Direction is DesignDirection.A or DesignDirection.E ? Sizes.Body : 0,
+            _direction.SectionTitleSize,
+            _direction.SectionGap);
         BrowseHost.Children.Clear();
         BrowseHost.Children.Add(view);
         ShowPage("browse");
