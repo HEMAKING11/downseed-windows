@@ -13814,6 +13814,17 @@ public sealed partial class ShellView : UserControl
     /// general answer the one-control fix for the paste field was not: a ring is drawn by whichever control has focus,
     /// and there is no list of them to keep up to date.
     /// </summary>
+    private Control? _focusDropped;
+    private bool _focusDroppedWasEnabled;
+
+    /// <summary>Puts the control the capture took focus from back the way it was, after the pixels are taken.</summary>
+    private void RestoreFocusAfterCapture()
+    {
+        if (_focusDropped is null) return;
+        try { _focusDropped.IsEnabled = _focusDroppedWasEnabled; } catch { }
+        _focusDropped = null;
+    }
+
     private void DropFocusForCapture()
     {
         try
@@ -13822,9 +13833,12 @@ public sealed partial class ShellView : UserControl
             if (held is null) return;
             // A disabled control cannot hold focus, so this drops it without changing anything the frame draws; the
             // control is re-enabled immediately and does not take focus back.
-            var wasEnabled = held.IsEnabled;
+            // Disabled for the length of the capture and re-enabled after it, not before: re-enabling a control that
+            // was holding focus gives the focus back, and the ring with it - which is why the first version of this
+            // dropped focus on 70 captures and the frames still carried rings.
+            _focusDropped = held;
+            _focusDroppedWasEnabled = held.IsEnabled;
             held.IsEnabled = false;
-            held.IsEnabled = wasEnabled;
             Diag.Log("capture: focus dropped from " + held.GetType().Name + " (" + AutomationProperties.GetName(held) + ")");
         }
         catch (Exception ex)
@@ -13843,6 +13857,7 @@ public sealed partial class ShellView : UserControl
         if (settleMs > 0) await Task.Delay(settleMs);
 
         var (pixels, width, height) = await RenderAsync(Root);
+        RestoreFocusAfterCapture();
 
         // A ContentDialog or a flyout lives in the window's popup layer, which is not a child of the page,
         // so rendering the page alone loses it. Render each open popup on top at its own offset: without
