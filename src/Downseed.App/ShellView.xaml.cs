@@ -10007,6 +10007,21 @@ public sealed partial class ShellView : UserControl
                      "ControlElevationBorderFocusedBrush", "SystemControlHighlightAccentBrush",
                  })
             if (LinkBox.Resources.ContainsKey(key)) LinkBox.Resources[key] = (Brush)Application.Current.Resources["Line"];
+        // And the ring is still there after that swap, measured on the frame of 71fe29b: (239,44,44) at the field's own
+        // edge, with the swap in place. An AutoSuggestBox is a wrapper - the focus sits in the TextBox inside it, so
+        // `LinkBox.FocusState` reads Unfocused while the inner box draws the focused border, and replacing the brush
+        // resources after the template has been applied does not repaint it. Disabling the field drops the inner box's
+        // focus and re-enabling it does not take it back, so the still is the page at rest rather than a page with a
+        // ring on it. Both focus states are written down, so the next frame can be judged against a number.
+        var innerBox = WalkTree(LinkBox).OfType<TextBox>().FirstOrDefault();
+        var wasEnabled = LinkBox.IsEnabled;
+        LinkBox.IsEnabled = false;
+        LinkBox.IsEnabled = wasEnabled;
+        var ringSaid = "still: field focus after the drop: wrapper=" + LinkBox.FocusState
+                        + " inner=" + (innerBox is null ? "none" : innerBox.FocusState.ToString())
+                        + " innerBorder=" + (innerBox?.BorderBrush?.ToString() ?? "-");
+        Diag.Log(ringSaid);
+        File.AppendAllText(Path.Combine(dir, "shots-notes.txt"), ringSaid + Environment.NewLine);
         // The chip on the field's centre line (decision 5), measured rather than judged from the picture.
         {
             var fieldTop = LinkBox.TransformToVisual(Root).TransformPoint(new Windows.Foundation.Point(0, 0)).Y;
@@ -10370,7 +10385,13 @@ public sealed partial class ShellView : UserControl
             // a header that misses them by four pixels is exactly what a picture will not show.
             if (RowsList.ItemsPanelRoot is not null)
             {
-                foreach (var child in RowsList.ItemsPanelRoot.Children.OfType<ListViewHeaderItem>().Take(3))
+                // The group header's container is an ordinary ListViewItem at 40 tall, not a ListViewHeaderItem - the
+                // anatomy line of 71fe29b read `kind=ListViewItem h=40` beside the rows' 64, so this walks the panel's
+                // items and picks the ones that are shorter than a row rather than trusting the container's type.
+                foreach (var child in RowsList.ItemsPanelRoot.Children
+                             .OfType<FrameworkElement>()
+                             .Where(x => x.ActualHeight > 8 && x.ActualHeight < 56)
+                             .Take(3))
                 {
                     var g = WalkTree(child).OfType<Grid>()
                         .FirstOrDefault(x => x.ColumnDefinitions.Count == 7 && x.Visibility == Visibility.Visible);
