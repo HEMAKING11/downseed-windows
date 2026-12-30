@@ -17,7 +17,7 @@ public class SentencePiecesTests
         var (before, value, between, value2, after) = DownloadRowVm.SplitAroundValue("أُلغي. الملف ناقص (4.5 MB) ولن يكمل وحده.");
         Assert.Equal("أُلغي. الملف ناقص", before);
         Assert.Equal("(4.5 MB)", value);
-        Assert.Equal("ولن يكمل وحده.", after);
+        Assert.Equal(" ولن يكمل وحده.", after);
         Assert.Equal("", between);
         Assert.Equal("", value2);
     }
@@ -28,7 +28,7 @@ public class SentencePiecesTests
         var (before, value, between, value2, after) = DownloadRowVm.SplitAroundValue("أُلغي. الملف ناقص (\u20664.5 MB\u2069) ولن يكمل وحده.");
         Assert.Equal("أُلغي. الملف ناقص", before);
         Assert.Equal("(4.5 MB)", value);
-        Assert.Equal("ولن يكمل وحده.", after);
+        Assert.Equal(" ولن يكمل وحده.", after);
         Assert.Equal("", between);
         Assert.Equal("", value2);
     }
@@ -59,7 +59,7 @@ public class SentencePiecesTests
         var (before, value, between, value2, after) = DownloadRowVm.SplitAroundValue("17 محاولة فشلت.");
         Assert.Equal("", before);
         Assert.Equal("17", value);
-        Assert.Equal("محاولة فشلت.", after);
+        Assert.Equal(" محاولة فشلت.", after);
     }
 
     [Fact]
@@ -80,4 +80,5 @@ public class SentencePiecesTests
         Assert.Equal("3.0 GB", value2);
         Assert.Equal(". التحميل مستمر، وقد يتوقف في المنتصف.", after);
     }
+
 }

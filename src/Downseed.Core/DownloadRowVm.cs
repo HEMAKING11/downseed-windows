@@ -447,12 +447,15 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         if (!TryFindRun(clean, 0, out var start1, out var end1)) return (clean, "", "", "", "");
         if (!TryFindRun(clean, end1, out var start2, out var end2))
             return (clean.Substring(0, start1).TrimEnd(), clean.Substring(start1, end1 - start1), "", "",
-                    clean.Substring(end1).TrimStart());
+                    clean.Substring(end1));
+        // The words after a value keep the space they start with. A space at the END of a run is not drawn - which is how
+        // «ناقص(4.5 MB)» lost its gap - but a space at the START of one is, and a full stop left there hugs the value
+        // instead of floating in a gap of its own («3.0 GB. التحميل», not «3.0 GB . التحميل»).
         return (clean.Substring(0, start1).TrimEnd(),
                 clean.Substring(start1, end1 - start1),
                 clean.Substring(end1, start2 - end1).Trim(),
                 clean.Substring(start2, end2 - start2),
-                clean.Substring(end2).TrimStart());
+                clean.Substring(end2));
     }
 
     /// <summary>

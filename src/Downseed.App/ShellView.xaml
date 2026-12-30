@@ -82,7 +82,7 @@
                        FontSize="{StaticResource Downseed.Size.Number}" LineHeight="{StaticResource Downseed.Size.Number.Line}"
                        MaxLines="1" TextWrapping="NoWrap" VerticalAlignment="Top" Foreground="{StaticResource TextSecondary}"
                        FlowDirection="LeftToRight" />
-            <TextBlock x:Name="SentenceAfterB" Grid.Column="4" Text="{x:Bind SentenceAfter, Mode=OneWay}" Margin="4,0,0,0"
+            <TextBlock x:Name="SentenceAfterB" Grid.Column="4" Text="{x:Bind SentenceAfter, Mode=OneWay}"
                        FontSize="{StaticResource Downseed.Size.Number}" LineHeight="{StaticResource Downseed.Size.Number.Line}"
                        MaxLines="2" TextWrapping="Wrap" VerticalAlignment="Top"
                        Foreground="{StaticResource TextSecondary}" />
