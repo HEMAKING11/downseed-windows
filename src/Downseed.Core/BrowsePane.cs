@@ -54,12 +54,20 @@ public sealed record BrowseRowView(string Title, string MoreUrl, IReadOnlyList<S
     /// </summary>
     public string CountedLine(Text text)
     {
-        if (Rows.Count == 0) return "";
-        var key = Rows.All(c => c.IsEpisode || c.Kind == "episode") ? "feed.episode"
-            : Rows.All(c => c.Kind == "series") ? "feed.series"
-            : Rows.All(c => c.Kind == "movie") ? "feed.film"
-            : "feed.work";
-        return string.Format(text[key], Rows.Count);
+        var count = Rows.Count;
+        // No cards, no line: an empty section with a count of nothing is worse than no line at all (main, 2026-12-30).
+        if (count == 0) return "";
+        var noun = Rows.All(c => c.IsEpisode || c.Kind == "episode") ? "episode"
+            : Rows.All(c => c.Kind == "series") ? "series"
+            : Rows.All(c => c.Kind == "movie") ? "film"
+            : "work";
+        // Arabic counts agree with the noun in four forms: one is the singular with no number written, two is the dual
+        // with no number written, three to ten is the plural with the number, and eleven up is the bare singular with the
+        // number. The dual is the form a person notices, so it is its own key rather than a rule over the plural.
+        var form = count == 1 ? "one" : count == 2 ? "two" : count <= 10 ? "few" : "many";
+        var template = text["feed." + noun + "." + form];
+        // The singular and the dual carry no number: «فيلمان», not «2 فيلمان».
+        return template.Contains("{0}", StringComparison.Ordinal) ? string.Format(template, count) : template;
     }
 
     /// <summary>True when the row's heading links to its own category page, which is how the films page goes further in.</summary>

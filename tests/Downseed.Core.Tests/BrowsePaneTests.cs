@@ -361,22 +361,27 @@ public class BrowseRowFilterTests
     }
 
     /// <summary>
-    /// Direction E's line under a section's name: the count with the noun the section's own cards carry. Main's rule
-    /// (2026-12-30 08:08): a section of films reads «12 فيلم», episodes «8 حلقات», series «10 مسلسلات», and a section
-    /// holding more than one kind falls back to «12 عمل». Latin digits, because every other count the app draws is.
+    /// Direction E's line under a section's name: Arabic counts agree with the noun in four forms (main's rule,
+    /// 2026-12-30 08:13) - the singular for one with no number, the dual for two with no number, the plural with the
+    /// number from three to ten, and the bare singular with the number from eleven up. A section with no cards prints no
+    /// line at all.
     /// </summary>
     [Fact]
-    public void ASectionsLineCountsItsOwnNoun()
+    public void ASectionsLineCountsItsOwnNounInFourForms()
     {
         var text = new Text(UiLanguage.Arabic);
+        Assert.Equal("فيلم", Row(SearchKind.Movie, 1).CountedLine(text));
+        Assert.Equal("فيلمان", Row(SearchKind.Movie, 2).CountedLine(text));
+        Assert.Equal("5 أفلام", Row(SearchKind.Movie, 5).CountedLine(text));
         Assert.Equal("12 فيلم", Row(SearchKind.Movie, 12).CountedLine(text));
+        Assert.Equal("حلقة", Row(SearchKind.Episode, 1).CountedLine(text));
+        Assert.Equal("حلقتان", Row(SearchKind.Episode, 2).CountedLine(text));
         Assert.Equal("8 حلقات", Row(SearchKind.Episode, 8).CountedLine(text));
+        Assert.Equal("12 حلقة", Row(SearchKind.Episode, 12).CountedLine(text));
         Assert.Equal("10 مسلسلات", Row(SearchKind.Series, 10).CountedLine(text));
-        var mixed = new BrowseRowView("مختلط", "", new[]
-        {
-            Card(SearchKind.Movie, 0), Card(SearchKind.Series, 1),
-        }, null);
-        Assert.Equal("2 عمل", mixed.CountedLine(text));
+        Assert.Equal("مسلسلان", Row(SearchKind.Series, 2).CountedLine(text));
+        var mixed = new BrowseRowView("مختلط", "", new[] { Card(SearchKind.Movie, 0), Card(SearchKind.Series, 1) }, null);
+        Assert.Equal("عملان", mixed.CountedLine(text));
         Assert.Equal("", new BrowseRowView("فاضي", "", System.Array.Empty<SearchHitRow>(), null).CountedLine(text));
     }
 

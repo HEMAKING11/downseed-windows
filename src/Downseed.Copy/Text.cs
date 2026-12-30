@@ -351,12 +351,29 @@ public sealed partial class Text
         "scan.unreadable.body" => "الصفحة التي خلفه ليست من نوع الصفحات التي يقرأها التطبيق، وهذا لن يتغير بإعادة المحاولة.",
         "browse.back" => "رجوع إلى التحميلات",
         "browse.more" => "المزيد",
-        // The line under a section title in direction E's feed, counted with the noun the section's own cards carry
-        // (main's rule and main's words, 2026-12-30 08:08). «عمل» is the fallback for a section holding more than one kind.
-        "feed.film" => "{0} فيلم",
-        "feed.episode" => "{0} حلقات",
-        "feed.series" => "{0} مسلسلات",
-        "feed.work" => "{0} عمل",
+        // The line under a section title in direction E's feed. Arabic counts agree with the noun in four forms, and every
+        // counted noun here carries all four (main's rule, 2026-12-30 08:13): the singular for one and no number written,
+        // the dual for two and no number written, the plural with the number from three to ten, and the bare singular
+        // with the number from eleven up. At eleven and above the strict grammar is the accusative with tanween -
+        // «12 فيلمًا» - and it is written without it on purpose: a bare numeral beside a bare noun is what every Arabic
+        // interface does at that size, and tanween in a line under a shelf reads like a textbook rather than an app.
+        // «عمل» is the fallback for a section that holds more than one kind.
+        "feed.film.one" => "فيلم",
+        "feed.film.two" => "فيلمان",
+        "feed.film.few" => "{0} أفلام",
+        "feed.film.many" => "{0} فيلم",
+        "feed.episode.one" => "حلقة",
+        "feed.episode.two" => "حلقتان",
+        "feed.episode.few" => "{0} حلقات",
+        "feed.episode.many" => "{0} حلقة",
+        "feed.series.one" => "مسلسل",
+        "feed.series.two" => "مسلسلان",
+        "feed.series.few" => "{0} مسلسلات",
+        "feed.series.many" => "{0} مسلسل",
+        "feed.work.one" => "عمل",
+        "feed.work.two" => "عملان",
+        "feed.work.few" => "{0} أعمال",
+        "feed.work.many" => "{0} عمل",
         "browse.morePages" => "أظهر صفحات أكثر",
         // The reviewer's words, 17 Dec: the number, a space, the word. No colon and no label in front of it - the line
         // sits beside the speed, so it reads as "8 connections" without a heading, and "now:" read as a heading for a
@@ -1096,12 +1113,25 @@ public sealed partial class Text
         "scan.unreadable.body" => "The page behind it is not one of the kinds this app knows how to read, and trying again will not change that.",
         "browse.back" => "Back to downloads",
         "browse.more" => "More",
-        "feed.film" => "{0} films",
-        "feed.episode" => "{0} episodes",
+        // English has no dual: the four forms collapse to one and many, and the number is always written.
         // «TV shows», not «series»: the copy gate reads "{0} s" as a template appending a unit to a value that already
         // carries one (the "5ss" fault), and a noun that opens with s cannot be told from that by the check.
-        "feed.series" => "{0} TV shows",
-        "feed.work" => "{0} titles",
+        "feed.film.one" => "{0} film",
+        "feed.film.two" => "{0} films",
+        "feed.film.few" => "{0} films",
+        "feed.film.many" => "{0} films",
+        "feed.episode.one" => "{0} episode",
+        "feed.episode.two" => "{0} episodes",
+        "feed.episode.few" => "{0} episodes",
+        "feed.episode.many" => "{0} episodes",
+        "feed.series.one" => "{0} TV show",
+        "feed.series.two" => "{0} TV shows",
+        "feed.series.few" => "{0} TV shows",
+        "feed.series.many" => "{0} TV shows",
+        "feed.work.one" => "{0} title",
+        "feed.work.two" => "{0} titles",
+        "feed.work.few" => "{0} titles",
+        "feed.work.many" => "{0} titles",
         "browse.morePages" => "Load more pages",
         "row.connectionsNow" => "{0} connections",
         "row.connectionsName" => "Downloading with {0} connections at once",
