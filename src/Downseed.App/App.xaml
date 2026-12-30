@@ -334,6 +334,14 @@
 
       <!-- The one primary action on a screen: the gradient fills it and the light accent rims its top edge. White on the
            fill is 6.07:1; the rim is a rim because white on the rim's own colour is 4.14 and fails. -->
+      <!-- No spellcheck and no text prediction anywhere: this app's words are Arabic titles, and a red squiggle under
+           «رئيسية» in the top nav reads as a typo in the app (main, 2026-12-30 21:43). The two settings are the same for
+           every field in the window, so they are one implicit style rather than a line repeated on each control. -->
+      <Style TargetType="TextBox">
+        <Setter Property="IsSpellCheckEnabled" Value="False" />
+        <Setter Property="IsTextPredictionEnabled" Value="False" />
+      </Style>
+
       <Style x:Key="PrimaryButton" TargetType="Button">
         <Setter Property="FontFamily" Value="{StaticResource AppText}" />
         <Setter Property="Background" Value="{StaticResource RedPill}" />

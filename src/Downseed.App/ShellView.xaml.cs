@@ -13836,6 +13836,11 @@ public sealed partial class ShellView : UserControl
             // Disabled for the length of the capture and re-enabled after it, not before: re-enabling a control that
             // was holding focus gives the focus back, and the ring with it - which is why the first version of this
             // dropped focus on 70 captures and the frames still carried rings.
+            // And every control in the rail goes back to its Normal visual state: the ring that survived two focus
+            // fixes moves with the walk's own presses, so what is on the frame is the pointer's and the keyboard's
+            // transient state, not focus. A rail drawn with nothing pressed is what a still is meant to show.
+            foreach (var control in WalkTree(SidebarInner).OfType<Control>().ToList())
+                try { VisualStateManager.GoToState(control, "Normal", false); } catch { }
             _focusDropped = held;
             _focusDroppedWasEnabled = held.IsEnabled;
             held.IsEnabled = false;
