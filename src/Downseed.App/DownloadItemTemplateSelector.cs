@@ -17,11 +17,19 @@ internal sealed class DownloadItemTemplateSelector : DataTemplateSelector
     /// <summary>Direction B's row: the table line. Chosen instead of <see cref="Row"/> when <see cref="Table"/> is set.</summary>
     public DataTemplate? RowB { get; set; }
 
+    /// <summary>
+    /// Direction B's group header: the same columns as its rows. Chosen instead of <see cref="Header"/> when
+    /// <see cref="Table"/> is set, so A keeps the header it was photographed with and B gets the table's own.
+    /// </summary>
+    public DataTemplate? HeaderB { get; set; }
+
     /// <summary>True when the queue is drawn as a table with a column header above it (direction B).</summary>
     public bool Table { get; set; }
 
     protected override DataTemplate? SelectTemplateCore(object item)
-        => item is GroupHeaderVm ? Header : Table ? RowB ?? Row : Row;
+        => item is GroupHeaderVm
+            ? Table ? HeaderB ?? Header : Header
+            : Table ? RowB ?? Row : Row;
 
     protected override DataTemplate? SelectTemplateCore(object item, DependencyObject container) => SelectTemplateCore(item);
 }

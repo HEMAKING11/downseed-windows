@@ -997,6 +997,17 @@ public sealed partial class ShellView : UserControl
         => "x" + Math.Round(r.X) + ".." + Math.Round(r.X + r.Width) + " y" + Math.Round(r.Y) + ".." + Math.Round(r.Y + r.Height);
 
     /// <summary>Folds a group's rows away, or brings them back. The header keeps its numbers either way.</summary>
+    /// <summary>Whether the queue's one control stops it or starts it: read when it was painted, so the press and the
+    /// word on it cannot disagree.</summary>
+    private bool _queueControlPauses;
+
+    /// <summary>The queue's control in the page header: one press, and which of the two it is was decided by the paint.</summary>
+    private void QueueControl_Click(object sender, RoutedEventArgs e)
+    {
+        if (_queueControlPauses) BulkPauseAll_Click(sender, e);
+        else BulkResumeAll_Click(sender, e);
+    }
+
     private void GroupCollapse_Click(object sender, RoutedEventArgs e)
     {
         if (sender is FrameworkElement element && element.DataContext is GroupHeaderVm header) header.ToggleCollapse();
@@ -8302,6 +8313,17 @@ public sealed partial class ShellView : UserControl
         BulkResumeItem.IsEnabled = parked;
         BulkClearItem.IsEnabled = finished;
         BulkMore.Visibility = (running || parked || finished) ? Visibility.Visible : Visibility.Collapsed;
+        // Direction B: the queue's own control, beside the paste field (main, 2026-12-30 03:26, decision 3). It says
+        // what it will do for the whole queue rather than for one group: «إيقاف الكل» while anything is moving,
+        // «متابعة الكل» when the queue is parked, and it is not drawn when there is nothing to stop or start.
+        _queueControlPauses = running;
+        var controlWord = _text[_queueControlPauses ? "bulk.pauseAll" : "bulk.resumeAll"];
+        QueueControlText.Text = controlWord;
+        AutomationProperties.SetName(QueueControlButton, controlWord);
+        QueueControlButton.IsEnabled = running || parked;
+        QueueControlButton.Visibility = _direction.QueueHeader && (running || parked)
+            ? Visibility.Visible
+            : Visibility.Collapsed;
     }
 
     /// <summary>
@@ -9974,6 +9996,31 @@ public sealed partial class ShellView : UserControl
         SeedStates();
         ShowPage("downloads");
         await Task.Delay(3500);
+        // Decision 4 (main, 2026-12-30 03:26): «The red outline on the paste field is a focus ring. Do not put focus
+        // rings in direction stills.» The field takes focus when the queue opens, so the frame drew its focused border
+        // as if it were the page's resting look. This is the harness, not the app: the ring's brushes point at the
+        // resting hairline for the captures, and the app's own focus drawing is untouched. The focus state is written
+        // beside it, so a frame that still shows a ring can be told apart from one whose field really was unfocused.
+        foreach (var key in new[]
+                 {
+                     "TextControlElevationBorderFocusedBrush", "TextControlBorderBrushFocused", "TextControlFocusBorderBrush",
+                     "ControlElevationBorderFocusedBrush", "SystemControlHighlightAccentBrush",
+                 })
+            if (LinkBox.Resources.ContainsKey(key)) LinkBox.Resources[key] = (Brush)Application.Current.Resources["Line"];
+        // The chip on the field's centre line (decision 5), measured rather than judged from the picture.
+        {
+            var fieldTop = LinkBox.TransformToVisual(Root).TransformPoint(new Windows.Foundation.Point(0, 0)).Y;
+            var chipTop = ScanButton.TransformToVisual(Root).TransformPoint(new Windows.Foundation.Point(0, 0)).Y;
+            var fieldCentre = fieldTop + LinkBox.ActualHeight / 2;
+            var chipCentre = chipTop + ScanButton.ActualHeight / 2;
+            var centreLine = "paste row: fieldH=" + Math.Round(LinkBox.ActualHeight) + " fieldCentre=" + Math.Round(fieldCentre)
+                             + " chipH=" + Math.Round(ScanButton.ActualHeight) + " chipCentre=" + Math.Round(chipCentre)
+                             + " offBy=" + Math.Round(chipCentre - fieldCentre)
+                             + " focus=" + LinkBox.FocusState
+                             + " queueControl=" + QueueControlButton.Visibility + "/" + QueueControlText.Text;
+            Diag.Log(centreLine);
+            File.AppendAllText(Path.Combine(dir, "shots-notes.txt"), centreLine + Environment.NewLine);
+        }
         await CaptureAsync(Path.Combine(dir, "01-downloads-states.png"));
 
         // The foot of a real list. Every frame so far was scrolled to the top, so the footer that holds the last row's
@@ -10254,6 +10301,99 @@ public sealed partial class ShellView : UserControl
             }
         }
 
+        // B's table, measured against its own header (main, 2026-12-30 03:26, decision 6): «check the walk's own
+        // measurements against the header's x positions, because if the columns drift by four pixels nobody will notice
+        // in a picture and he will.» So the header is not measured against itself - each label's left edge is measured
+        // against the left edge of the cell under it, column by column, and the difference is written down. A row that
+        // grows to two lines keeps its columns, so the same line proves that too.
+        if (_direction.QueueHeader && _queueHeader is not null)
+        {
+            var notesPath = Path.Combine(dir, "shots-notes.txt");
+            var root = (UIElement)Content;
+            string At(FrameworkElement fe)
+            {
+                try
+                {
+                    var t = fe.TransformToVisual(root).TransformPoint(new Windows.Foundation.Point(0, 0));
+                    return Math.Round(t.X) + "," + Math.Round(t.Y);
+                }
+                catch { return "-,-"; }
+            }
+            double X(FrameworkElement fe)
+            {
+                try { return fe.TransformToVisual(root).TransformPoint(new Windows.Foundation.Point(0, 0)).X; }
+                catch { return double.NaN; }
+            }
+            var headerLabels = _queueHeader.Children.OfType<TextBlock>()
+                .Select(t => (Column: Grid.GetColumn(t), Label: t)).OrderBy(x => x.Column).ToList();
+            // The first row that has all seven cells drawn, because a failed row and a running row have to line up
+            // with the same header and the failed one is the harder case.
+            var rows = new System.Collections.Generic.List<(double[] X, double H, string Code)>();
+            foreach (var vm in _rows.Take(10))
+            {
+                if (RowsList.ContainerFromItem(vm) is not ListViewItem c || c.ContentTemplateRoot is not Border b || b.Child is not Grid g) continue;
+                var cells = new double[7];
+                for (var i = 0; i < 7; i++) cells[i] = double.NaN;
+                foreach (var t in g.Children.OfType<TextBlock>().Where(t => Grid.GetRow(t) == 0 && Grid.GetColumn(t) is >= 0 and < 7))
+                    cells[Grid.GetColumn(t)] = X(t);
+                rows.Add((cells, g.ActualHeight, vm.Row.ReasonCode));
+            }
+            var gridLine = "queue grid: window=" + Math.Round(ActualWidth) + " list=" + Math.Round(RowsList.ActualWidth)
+                           + " headerW=" + Math.Round(_queueHeader.ActualWidth)
+                           + " header=" + At(_queueHeader)
+                           + " rowW=" + (rows.Count == 0 ? "-" : Math.Round(RowsList.ActualWidth))
+                           + " rows=" + rows.Count;
+            Diag.Log(gridLine);
+            File.AppendAllText(notesPath, gridLine + Environment.NewLine);
+            for (var column = 0; column < headerLabels.Count; column++)
+            {
+                var label = headerLabels[column].Label;
+                var hx = X(label);
+                foreach (var (cells, h, code) in rows)
+                {
+                    if (double.IsNaN(cells[column]))
+                    {
+                        var missing = "queue column " + column + ": header=" + Math.Round(hx) + " cell=missing code=" + code;
+                        Diag.Log(missing);
+                        File.AppendAllText(notesPath, missing + Environment.NewLine);
+                        continue;
+                    }
+                    var drift = Math.Round(cells[column] - hx);
+                    var colLine = "queue column " + column + ": header=" + Math.Round(hx) + " cell=" + Math.Round(cells[column])
+                                  + " drift=" + drift + " headerW=" + Math.Round(label.ActualWidth)
+                                  + " cellW=" + Math.Round(cells[column]) + " rowH=" + Math.Round(h) + " code=" + code;
+                    Diag.Log(colLine);
+                    File.AppendAllText(notesPath, colLine + Environment.NewLine);
+                }
+            }
+            // The group header's own cells, against the same labels: main's decision 2 put it in the rows' columns, and
+            // a header that misses them by four pixels is exactly what a picture will not show.
+            if (RowsList.ItemsPanelRoot is not null)
+            {
+                foreach (var child in RowsList.ItemsPanelRoot.Children.OfType<ListViewHeaderItem>().Take(3))
+                {
+                    var g = WalkTree(child).OfType<Grid>()
+                        .FirstOrDefault(x => x.ColumnDefinitions.Count == 7 && x.Visibility == Visibility.Visible);
+                    if (g is null) continue;
+                    var name = g.Children.OfType<TextBlock>().FirstOrDefault();
+                    foreach (var t in g.Children.OfType<TextBlock>().Where(t => Grid.GetColumn(t) is >= 2 and <= 5))
+                    {
+                        var column = Grid.GetColumn(t);
+                        var label = headerLabels.FirstOrDefault(x => x.Column == column).Label;
+                        if (label is null) continue;
+                        var line = "group header column " + column + ": header=" + Math.Round(X(label)) + " cell=" + Math.Round(X(t))
+                                   + " drift=" + Math.Round(X(t) - X(label)) + " text=\"" + t.Text + "\""
+                                   + " title=\"" + (name?.Text ?? "") + "\" h=" + Math.Round(g.ActualHeight);
+                        Diag.Log(line);
+                        File.AppendAllText(notesPath, line + Environment.NewLine);
+                    }
+                }
+            }
+            var heights = "queue row heights: [" + string.Join(",", rows.Select(r => Math.Round(r.H))) + "]";
+            Diag.Log(heights);
+            File.AppendAllText(notesPath, heights + Environment.NewLine);
+        }
+
         // The row's real geometry, in numbers. Two stills said the row lost its speed and its countdown at 1024 and kept
         // them at 1200, which is 28 pixels apart and cannot be a 200-pixel change: the frame cannot say which column gave
         // way or where the text went, so this line does. Written once per width, not once per row.
@@ -10368,9 +10508,13 @@ public sealed partial class ShellView : UserControl
                     {
                         Text = vm.PrimaryActionName,
                         FontSize = word?.FontSize ?? 14,
-                        FontFamily = word?.FontFamily,
                         TextWrapping = TextWrapping.NoWrap,
                     };
+                    // The family is only copied when there is a word to copy it from: a table row has no press word, and
+                    // `word?.FontFamily` on nothing is default(FontFamily), which is "Unknown" - and setting that throws
+                    // «'Unknown' is not a valid value for property 'FontFamily'». That is the COMException three runs
+                    // were red on, and it was the instrument, not the page.
+                    if (word is not null) measure.FontFamily = word.FontFamily;
                     measure.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
                     var needW = Math.Round(measure.DesiredSize.Width);
                     var retry = "retry press: code=" + vm.Row.ReasonCode + " name=\"" + vm.PrimaryActionName + "\""

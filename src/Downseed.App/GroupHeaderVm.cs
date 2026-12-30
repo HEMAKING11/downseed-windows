@@ -153,6 +153,37 @@ internal sealed class GroupHeaderVm : INotifyPropertyChanged
 
     public string ControlAction => Receipt ? "open" : Group.Active > 0 ? "pause" : "resume";
 
+    // Direction B's group header sits in the row's own columns instead of across them (main, 2026-12-30 03:26,
+    // decision 2: «not a band. Same columns» - the name and its count, and the group's numbers each in the column the
+    // rows use for that number). So the group's figures are read here one column at a time, with the same formatters
+    // the rows use, rather than as one sentence: a sentence cannot sit in a column, and joining one out of pieces is
+    // how the size read «GB 1.3» on an Arabic frame.
+    public string AggCount => Group.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>The group's size, or nothing when one member has not been sized: see <see cref="DownloadGroup.BytesTotal"/>.</summary>
+    public string AggSize => Group.BytesTotal > 0 ? Fmt.Size(Group.BytesTotal, _text.Language) : "";
+
+    public string AggPercent => double.IsNaN(Group.Progress) ? "" : Fmt.Percent(Group.Progress);
+
+    public string AggSpeed => Group.SpeedBytesPerSecond >= 1
+        ? string.Format(_text["speed.perSecond"], Fmt.Speed(Group.SpeedBytesPerSecond, _text.Language))
+        : "";
+
+    /// <summary>
+    /// What is left over the group's own rate. Nothing when nothing is moving: the same rule the rows follow, because a
+    /// countdown under a paused group is a claim about a transfer that is not happening.
+    /// </summary>
+    public string AggEta
+    {
+        get
+        {
+            var rate = Group.SpeedBytesPerSecond;
+            var left = Group.BytesExpected - Group.BytesDone;
+            if (rate < 1 || left <= 0) return "";
+            return Fmt.Eta(TimeSpan.FromSeconds(left / (double)rate), _text.Language);
+        }
+    }
+
     /// <summary>Re-reads the numbers from the rows. Called from the paint the list already does, not on a timer.</summary>
     /// <summary>The group the numbers on screen were computed from. A different group forces a repaint even when the
     /// new numbers happen to equal the cached ones, which is how a header kept a rebuilt group's predecessor.</summary>
@@ -207,6 +238,11 @@ internal sealed class GroupHeaderVm : INotifyPropertyChanged
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(BarFraction)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(BarVisibility)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ControlAction)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(AggCount)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(AggSize)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(AggPercent)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(AggSpeed)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(AggEta)));
         return true;
     }
 }
