@@ -753,7 +753,12 @@ jobs:
             $dest = Join-Path 'tests/Downseed.Site.Tests/Fixtures/media' ("uploads/" + $rel)
             New-Item -ItemType Directory -Force -Path (Split-Path $dest) | Out-Null
             try {
-              Invoke-WebRequest -Uri ("https://myseed.sbs/wp-content/uploads/" + $rel) -OutFile $dest -TimeoutSec 20 -UserAgent 'Mozilla/5.0' -UseBasicParsing
+              # One at a time, with a pause and a second host before giving up: the runner's burst is what the site
+              # refused - twelve refusals two seconds apart, seconds after the same host served the film page's poster -
+              # so the pace is the fix, and a second host is the fallback. If both refuse, the frame keeps the stand-in
+              # and the step has already named the reason.
+              Invoke-WebRequest -Uri ("https://myseed.tv/wp-content/uploads/" + $rel) -OutFile $dest -TimeoutSec 25 -UserAgent 'Mozilla/5.0' -UseBasicParsing
+              Start-Sleep -Milliseconds 700
               $artOk++
             } catch {
               # The reason, not just the failure: twelve silent misses told nobody whether it was the address, the

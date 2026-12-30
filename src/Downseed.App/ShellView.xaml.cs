@@ -11829,7 +11829,7 @@ public sealed partial class ShellView : UserControl
             ShowPage(destBefore);
             await Task.Delay(350);
             File.AppendAllText(Path.Combine(dir, "shots-notes.txt"),
-                "search box keeps its text across navigation=" + (SearchBox.Text == "clayface")
+                "search box keeps its text across navigation=" + (SearchBox.Text == "مسلسل")
                 + " typedBefore='" + typedBefore + "' after='" + SearchBox.Text + "'" + Environment.NewLine);
             SearchBox.Text = typedBefore;
         }
@@ -11847,7 +11847,7 @@ public sealed partial class ShellView : UserControl
             await Task.Delay(700);
             await CaptureAsync(Path.Combine(dir, "16-search-before-typing.png"));
 
-            await RunSearchAsync("clayface");
+            await RunSearchAsync("مسلسل");
             await Task.Delay(1500);
             await CaptureAsync(Path.Combine(dir, "17-search-after-a-word.png"));
             // The card's own note, read off the card that is drawn: the bidi step checks it like the header's value.
@@ -11923,7 +11923,7 @@ public sealed partial class ShellView : UserControl
 
                 // The empty state is reached the way a person reaches it: a year stays chosen and the next search's
                 // cards are all from other years. Not by asking for a year nobody printed, which no chip can offer.
-                await RunSearchAsync("clayface");
+                await RunSearchAsync("مسلسل");
                 await Task.Delay(1800);
                 File.AppendAllText(Path.Combine(dir, "shots-notes.txt"),
                     "year filter after a new search: chosen=" + _search.YearFilter

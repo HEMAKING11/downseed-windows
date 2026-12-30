@@ -516,7 +516,10 @@ public sealed partial class ShellView
             ShowBrowse("home");
             await Task.Delay(400);
             SearchBox.Focus(FocusState.Programmatic);
-            SearchBox.Text = "clayface";
+            // The word the saved search answer is for: the fixture holds the site's own /find/?word=مسلسل page of
+            // 2026-12-30. A harness that typed a different word would photograph one page while asking for another, and
+            // «clayface» has no saved page at all.
+            SearchBox.Text = "مسلسل";
             await Task.Delay(300);
             Native.SendEnter();
             // The search pane is built the first time a search runs, so it is null until the Enter above has done its
