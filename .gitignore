@@ -20,3 +20,7 @@ __pycache__/
 # public and the licence for the font does not allow publishing it.
 src/Downseed.App/Assets/Fonts/cima_now_*.ttf
 src/Downseed.App/ApiCheckStubs.g.cs
+
+# The feed's and the film page's artwork: fetched by the shots workflow at run time and never committed, for the same
+# reason the typeface above is not. The fixture server answers /wp-content/ from this folder when the file is there.
+tests/Downseed.Site.Tests/Fixtures/media/

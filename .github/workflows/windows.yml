@@ -726,6 +726,40 @@ jobs:
           }
           $hosts = Join-Path $env:SystemRoot 'System32\drivers\etc\hosts'
           Add-Content -Path $hosts -Value "127.0.0.1 myseed.tv`r`n127.0.0.1 m.myseed.tv`r`n127.0.0.1 myseed.sbs"
+
+          # The feed's own artwork, for the same reason as the film page's single poster above: a card with no picture
+          # draws the harness's stand-in, and a direction frame whose cards are stand-ins cannot be judged - main's words
+          # on 2026-12-30: «He will not read noise blobs as placeholder». These are the posters the saved feed page
+          # itself names, fetched at run time into the folder the fixture server answers /wp-content/ from (it maps that
+          # prefix onto media/ when the file is there) and never committed: the tree is public and this is the site's own
+          # art. .gitignore excludes the folder for the same reason it excludes the typeface. A fetch that fails is not a
+          # failure of the run - the frame falls back to the stand-in, and the stills notes say which one it got.
+          $posters = @(
+            '2025/10/teski.jpg'
+            '2025/11/برنامج-دولة-التلاوة-2025-350x197.webp'
+            '2026/06/bRwnj8WEKBCvmfeUNOukJPwB43K-scaled-467x700.webp'
+            '2026/06/erd75Gon5bXL38kngnH6DCrOUj2-306x450.webp'
+            '2026/06/wide-1780265604-350x190.webp'
+            '2026/09/888-302x450.webp'
+            '2026/09/Baskalarin-hayati-uzun-302x450.webp'
+            '2026/09/Omur-Usta-uzun-302x450.webp'
+            '2026/09/e2hpVdY2WVJDz3y0nEHszhtR24q-350x197.webp'
+            '2026/09/ivCkWwtsmxkt78CwtdVlqMgzE1i-350x197.webp'
+            '2026/09/rpsQqEvDbQ3aYNqurHVK31u3uoz-302x450.webp'
+            '2026/09/wUy7GGDiKAHvBBIJHyRw3SyzveQ-350x197.webp'
+          )
+          $artOk = 0
+          foreach ($rel in $posters) {
+            $dest = Join-Path 'tests/Downseed.Site.Tests/Fixtures/media' ("uploads/" + $rel)
+            New-Item -ItemType Directory -Force -Path (Split-Path $dest) | Out-Null
+            try {
+              Invoke-WebRequest -Uri ("https://myseed.sbs/wp-content/uploads/" + $rel) -OutFile $dest -TimeoutSec 20 -UserAgent 'Mozilla/5.0' -UseBasicParsing
+              $artOk++
+            } catch {
+              Write-Host ("art: no {0} this run - the cards will draw the stand-in" -f $rel)
+            }
+          }
+          Write-Host ("art: {0} of {1} feed posters fetched for this run" -f $artOk, $posters.Count)
           # -u because a redirected stdout is block-buffered: without it the harness log can end mid-file and a
           # request the app did make would look like one it never made. That mistake cost a whole night's theory.
           $server = Start-Process -FilePath python -PassThru -RedirectStandardOutput site-server.log -RedirectStandardError site-server.err `

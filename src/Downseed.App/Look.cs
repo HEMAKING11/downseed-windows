@@ -310,7 +310,10 @@ internal static class Look
                 FontWeight = Microsoft.UI.Text.FontWeights.Bold,
                 MaxLines = 2,
                 TextWrapping = TextWrapping.Wrap,
-                TextTrimming = TextTrimming.CharacterEllipsis,
+                // A word boundary, not a character: «مسلسل بيت بايا - الموسم الثاني الحل...» reads as a bug in a way a
+                // title cut after a whole word does not (main, 2026-12-30). Two lines kept, because a title that carries a
+                // season and an episode needs the second one to say which episode it is.
+                TextTrimming = TextTrimming.WordEllipsis,
                 Foreground = new SolidColorBrush(Microsoft.UI.Colors.White),
             };
             ToolTipService.SetToolTip(title, hit.Title);
