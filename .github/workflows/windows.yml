@@ -756,7 +756,9 @@ jobs:
               Invoke-WebRequest -Uri ("https://myseed.sbs/wp-content/uploads/" + $rel) -OutFile $dest -TimeoutSec 20 -UserAgent 'Mozilla/5.0' -UseBasicParsing
               $artOk++
             } catch {
-              Write-Host ("art: no {0} this run - the cards will draw the stand-in" -f $rel)
+              # The reason, not just the failure: twelve silent misses told nobody whether it was the address, the
+              # name, or the network, and the next run has to be able to say which.
+              Write-Host ("art: no {0} this run - {1} - the cards will draw the stand-in" -f $rel, $_.Exception.Message)
             }
           }
           Write-Host ("art: {0} of {1} feed posters fetched for this run" -f $artOk, $posters.Count)
