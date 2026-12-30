@@ -338,17 +338,24 @@ internal static class Look
                         VerticalAlignment = VerticalAlignment.Center,
                     });
                 var (pieceText, pieceDirection) = notePieces[i];
-                noteLine.Children.Add(new TextBlock
+                // A piece that carries a Latin value inside Arabic words is split at that value and each half is its own
+                // element: «مسلسلات رمضان 2026» laid out as one Arabic paragraph read «مسلسلات رمضان ٠٢٦» on the search
+                // frame of 6c5fe48 - the year lost a digit and moved. The value is pinned left to right, the same answer
+                // the row's sentences and the group header's numbers got.
+                foreach (var (runText, runLatin) in LatinRuns(pieceText))
                 {
-                    Text = pieceText,
-                    FontSize = Sizes.Card,
-                    LineHeight = 20,
-                    MaxLines = 1,
-                    FlowDirection = pieceDirection,
-                    TextWrapping = TextWrapping.NoWrap,
-                    VerticalAlignment = VerticalAlignment.Center,
-                    Foreground = new SolidColorBrush(Ink.Color("Downseed.Color.NoteText")),
-                });
+                    noteLine.Children.Add(new TextBlock
+                    {
+                        Text = runText,
+                        FontSize = Sizes.Card,
+                        LineHeight = 20,
+                        MaxLines = 1,
+                        FlowDirection = runLatin ? FlowDirection.LeftToRight : pieceDirection,
+                        TextWrapping = TextWrapping.NoWrap,
+                        VerticalAlignment = VerticalAlignment.Center,
+                        Foreground = new SolidColorBrush(Ink.Color("Downseed.Color.NoteText")),
+                    });
+                }
             }
             words.Children.Add(noteLine);
         }
@@ -438,4 +445,31 @@ internal static class Look
         button.Click += (_, _) => open(hit);
         return button;
     }
+    /// <summary>
+    /// One string as the runs it is made of: a Latin run (digits, letters and the separators a year or a size is made
+    /// of) is one element and the Arabic around it is another, so a value inside Arabic words keeps its digits and its
+    /// order. Pure-Arabic text comes back as one run, so nothing that already read correctly changes.
+    /// </summary>
+    internal static System.Collections.Generic.List<(string Text, bool Latin)> LatinRuns(string value)
+    {
+        var runs = new System.Collections.Generic.List<(string, bool)>();
+        if (string.IsNullOrEmpty(value)) return runs;
+        var start = 0;
+        var latin = IsLatin(value[0]);
+        for (var i = 1; i < value.Length; i++)
+        {
+            var here = IsLatin(value[i]);
+            if (here == latin) continue;
+            runs.Add((value.Substring(start, i - start), latin));
+            start = i;
+            latin = here;
+        }
+        runs.Add((value.Substring(start), latin));
+        return runs;
+    }
+
+    private static bool IsLatin(char c)
+        => (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')
+           || c == ':' || c == '.' || c == '/' || c == '-' || c == '%';
+
 }

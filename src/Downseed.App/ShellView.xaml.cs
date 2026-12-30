@@ -13808,8 +13808,37 @@ public sealed partial class ShellView : UserControl
         }
     }
 
+
+    /// <summary>
+    /// Takes focus off whatever holds it, so no still carries a focus ring. The walk through the visual tree is the
+    /// general answer the one-control fix for the paste field was not: a ring is drawn by whichever control has focus,
+    /// and there is no list of them to keep up to date.
+    /// </summary>
+    private void DropFocusForCapture()
+    {
+        try
+        {
+            var held = FocusManager.GetFocusedElement(Root.XamlRoot) as Control;
+            if (held is null) return;
+            // A disabled control cannot hold focus, so this drops it without changing anything the frame draws; the
+            // control is re-enabled immediately and does not take focus back.
+            var wasEnabled = held.IsEnabled;
+            held.IsEnabled = false;
+            held.IsEnabled = wasEnabled;
+            Diag.Log("capture: focus dropped from " + held.GetType().Name + " (" + AutomationProperties.GetName(held) + ")");
+        }
+        catch (Exception ex)
+        {
+            Diag.Log("capture: could not drop focus - " + ex.GetType().Name);
+        }
+    }
+
     private async Task CaptureAsync(string path, int settleMs = 250, bool popups = true)
     {
+        // No focus rings in a still, and not one control at a time (main, 2026-12-30 16:21, third frame in a row with a
+        // ring on it): whatever holds focus loses it before the picture is taken. A direction still with a ring on it
+        // reads as a screen someone has been tabbing around, which is not what a direction is.
+        DropFocusForCapture();
         Root.UpdateLayout();
         if (settleMs > 0) await Task.Delay(settleMs);
 
