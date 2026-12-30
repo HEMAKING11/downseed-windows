@@ -641,7 +641,10 @@
 
           <!-- Direction E's second level: the open door's own list, built in code because it changes with the door and
                the app has to be able to say which entry is the one on screen. Hidden for every other direction. -->
-          <StackPanel x:Name="NavSubE" Grid.Row="1" Spacing="2" Margin="0,6,0,0" Visibility="Collapsed" />
+          <!-- Row 2 is the rail's flexible row: the second level sits under the doors and above the tail, and it is top
+               aligned so it stays next to the door it belongs to. It was in row 1 with the doors on the first frame, and
+               the two panels drew over each other - the doors were simply gone. -->
+          <StackPanel x:Name="NavSubE" Grid.Row="2" VerticalAlignment="Top" Spacing="2" Margin="0,6,0,0" Visibility="Collapsed" />
 
           <StackPanel x:Name="NavItems" Grid.Row="1" Spacing="2">
             <Button x:Name="NavHome" Style="{StaticResource NavButton}" Click="NavHome_Click" AutomationProperties.Name="الرئيسية" Height="{StaticResource Downseed.Size.Nav}">

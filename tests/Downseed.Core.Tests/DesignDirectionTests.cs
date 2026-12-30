@@ -79,6 +79,8 @@ public sealed class DesignDirectionTests
         Assert.Equal(32, e.SectionTitleSize);
         Assert.Equal(32, e.SectionGap);
         Assert.Equal(72, e.WorkCardHeight);
+        // No promo hero: E's first section is the hero (its document, «مفيش هيرو إعلاني»).
+        Assert.Equal(0, e.HeroHeight);
         Assert.False(e.QueueHeader);
         Assert.Equal(58, e.QueueRowHeight);
         Assert.DoesNotContain("not written yet", e.Label);

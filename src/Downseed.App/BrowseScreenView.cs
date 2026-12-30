@@ -452,19 +452,24 @@ public sealed class BrowseScreenView : UserControl
             more.Click += (_, _) => AddressOpened?.Invoke(this, target);
             head.Children.Add(more);
         }
-        block.Children.Add(head);
-        // The line under a section's name, in E only. E's document is blunt about why it has to be true: «كل قسم محتاج
-        // سطر حقيقي يقول حاجة — سطر فاضي بيبان كذب». So it counts what the section actually holds, from the cards that
-        // arrived, and says nothing when there are none (a row with no cards is not drawn at all).
+        // The name and its line are one object, so the line hugs the name and the 32 gap falls between the pair and the
+        // shelf. With both in the block at the block's own spacing, the line sat 32 under its own name on the first E
+        // frame - a section that reads as two unrelated things.
         if (_sectionTitle > 0 && row.Rows.Count > 0)
         {
-            block.Children.Add(new TextBlock
+            var named = new StackPanel { Spacing = 2 };
+            named.Children.Add(head);
+            named.Children.Add(new TextBlock
             {
                 Text = row.CountedLine(_text),
                 FontSize = Sizes.Body,
                 Foreground = (Brush)Application.Current.Resources["TextSecondary"],
-                Margin = new Thickness(0, -6, 0, 0),
             });
+            block.Children.Add(named);
+        }
+        else
+        {
+            block.Children.Add(head);
         }
 
         // THE CHIPS ARE OFF THE SCREEN (main's decision, 2026-12-20). Twelve of the thirteen choices on the first row

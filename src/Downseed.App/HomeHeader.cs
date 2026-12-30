@@ -71,7 +71,9 @@ internal static class HomeHeader
         var stack = new StackPanel { Spacing = 32 };
         UIElement? hero = null;
         var dots = new List<Button>();
-        if (slides.Count > 0) stack.Children.Add(hero = Hero(text, slides, open, loadPoster, dots, heroHeight, heroTitle, heroTitleLine, heroPress));
+        // A direction that draws no hero says so with a zero: E's document has no promo hero at all - «مفيش هيرو إعلاني:
+        // أول قسم هو الهيرو» - and the first section is what the eye lands on instead.
+        if (slides.Count > 0 && heroHeight > 0) stack.Children.Add(hero = Hero(text, slides, open, loadPoster, dots, heroHeight, heroTitle, heroTitleLine, heroPress));
         // The panel is always there, even with nothing in it: it is where his things live, and a surface that appears
         // only once he has something is a surface he never learns about. With nothing in it, it says so in the
         // catalogue's own words for an empty downloads screen.

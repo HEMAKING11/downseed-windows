@@ -101,7 +101,9 @@ public sealed record DirectionPlan(
             SectionTitleSize = 32,
             SectionGap = 32,
             WorkCardHeight = 72,
-            HeroHeight = 240,
+            // No promo hero: E's first section is the hero, and a hero over a shelf of films is the thing its document
+            // takes out.
+            HeroHeight = 0,
         },
         _ => new(direction, 236, true, true, "current"),
     };
