@@ -2791,6 +2791,7 @@ public sealed partial class ShellView : UserControl
     private void ShowBrowse(string dest)
     {
         _dest = dest;
+        if (_direction.TwoLevelRail) PaintSubNavE();
         var (pane, view) = ScreenFor(dest);
         BrowseHost.Children.Clear();
         BrowseHost.Children.Add(view);
@@ -9411,7 +9412,10 @@ public sealed partial class ShellView : UserControl
     private void PaintSubNavE()
     {
         NavSubE.Children.Clear();
-        var entries = _currentPage switch
+        // The page on screen: the browse destinations keep their own name in `_dest`, and the two local pages keep theirs
+        // in `_currentPage`. Reading only one of the two would leave the second level showing the previous door's list.
+        var here = _currentPage is "downloads" or "files" ? _currentPage : _dest;
+        var entries = here switch
         {
             "home" or "trend" or "recently" or "films" or "series" or "categories" =>
                 new (string Key, string Dest, RoutedEventHandler Press)[]
@@ -9435,7 +9439,7 @@ public sealed partial class ShellView : UserControl
                 Text = _text[key],
                 FontSize = Sizes.Label,
                 VerticalAlignment = VerticalAlignment.Center,
-                Foreground = (Brush)Application.Current.Resources[dest == _currentPage ? "TextPrimary" : "TextMuted"],
+                Foreground = (Brush)Application.Current.Resources[dest == here ? "TextPrimary" : "TextMuted"],
             };
             var button = new Button
             {
@@ -9451,7 +9455,7 @@ public sealed partial class ShellView : UserControl
             button.Click += press;
             NavSubE.Children.Add(button);
         }
-        Diag.Log("rail subnav: door=" + (_currentPage.Length == 0 ? "none" : _currentPage) + " entries=" + entries.Length);
+        Diag.Log("rail subnav: door=" + here + " entries=" + entries.Length);
     }
 
     private void ApplyDirection()
@@ -9471,9 +9475,12 @@ public sealed partial class ShellView : UserControl
         var doors = _direction.Direction is DesignDirection.A or DesignDirection.B or DesignDirection.E;
         NavDoors.Visibility = doors ? Visibility.Visible : Visibility.Collapsed;
         NavItems.Visibility = doors ? Visibility.Collapsed : Visibility.Visible;
-        // E's second level. The doors are the same three, and what E adds is the open door's own list under them.
+        // E's second level. The doors are the same three, and what E adds is the open door's own list under them. The
+        // list itself is not built here: ApplyDirection runs in the constructor before the catalogue exists, so a subnav
+        // that read `_text` here would throw and take the window with it - the «Cannot create instance of type
+        // ShellView» wrapper with no inner exception, which is the failure of run 52692792790. The first ShowPage builds
+        // it, and that runs after the catalogue.
         NavSubE.Visibility = _direction.TwoLevelRail ? Visibility.Visible : Visibility.Collapsed;
-        if (_direction.TwoLevelRail) PaintSubNavE();
         // A's page frame, §3: the page's name at 24, one status line under it, content from 64. The queue page gains a
         // title it did not have; the library's title was 20 and takes the frame's 24. Both go back to what they were
         // when the direction is not A.
