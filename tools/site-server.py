@@ -36,6 +36,12 @@ PAGES = {
     "/movies": "movies-2026-12-14.html",
     "/series/": "series-2026-12-14.html",
     "/series": "series-2026-12-14.html",
+    # The site's search page, captured 2026-12-30 for the word «مسلسل»: the harness had no saved answer for /find/, so
+    # every search a shot run made was answered 404 and the frame said «هذه الصفحة غير موجودة على الموقع» over a search
+    # box that had worked. The word and the date are here because a search page is a snapshot of a site that changes.
+    # The page's grid is filled through the row endpoints, which this server already answers with the saved ajax files.
+    "/find/": "find-2026-12-30.html",
+    "/find": "find-2026-12-30.html",
     "/category/foreign-movies/": "category-foreign-movies-2026-12-14.html",
     "/category/foreign-movies/page/2/": "category-foreign-movies-page2-2026-12-14.html",
     "/find/": "search-movies-2026-12-12.html",

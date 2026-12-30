@@ -11809,7 +11809,10 @@ public sealed partial class ShellView : UserControl
             // The box keeps its text across navigation, proven by walking away and coming back with words in it.
             var destBefore = _dest;
             var typedBefore = SearchBox.Text;
-            SearchBox.Text = "clayface";
+            // The word the saved search answer is for: the fixture holds the site's own /find/?word=مسلسل page of
+            // 2026-12-30, and a harness that typed a different word would be photographing one page while asking for
+            // another. «clayface» answered with a single film on the live site and no page at all in the fixtures.
+            SearchBox.Text = "مسلسل";
             ShowPage("downloads");
             await Task.Delay(350);
             ShowPage(destBefore);
