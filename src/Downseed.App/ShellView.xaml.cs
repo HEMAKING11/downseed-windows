@@ -10326,7 +10326,9 @@ public sealed partial class ShellView : UserControl
             {
                 if (vm.Row.State != DownloadState.Failed || vm.Row.ReasonCode.Length == 0) continue;
                 if (RowsList.ContainerFromItem(vm) is not ListViewItem failed || failed.ContentTemplateRoot is not Border box || box.Child is not Grid grid) continue;
-                var sentence = FindInGrid(grid, "SentenceTextBlock") as TextBlock;
+                // B's table row names its reason line differently - the two templates cannot share a name - and the
+                // instrument reads whichever the row actually drew rather than assuming A's.
+                var sentence = (FindInGrid(grid, "SentenceTextBlock") ?? FindInGrid(grid, "SentenceTextBlockB")) as TextBlock;
                 var lines = sentence is null || sentence.LineHeight <= 0 ? 0 : Math.Round(sentence.ActualHeight / sentence.LineHeight);
                 var measured = "failed row: rowH=" + Math.Round(grid.ActualHeight)
                                + " sentenceH=" + Math.Round(sentence?.ActualHeight ?? 0)

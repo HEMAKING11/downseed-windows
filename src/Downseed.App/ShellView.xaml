@@ -25,7 +25,15 @@
               PointerEntered="Card_PointerEntered" PointerExited="Card_PointerExited"
               DoubleTapped="Card_DoubleTapped" RightTapped="Card_RightTapped"
               AutomationProperties.Name="{x:Bind RowAccessibleName, Mode=OneWay}">
-        <Grid Height="{StaticResource Downseed.Size.Row.B}" Padding="{StaticResource Downseed.Size.Row.Pad}" ColumnSpacing="12">
+        <!-- One line, 64, unless the row has something to say that the columns cannot carry: a failure or a refusal
+             grows to a second line with the reason under the name, in a dimmer weight (main, 2026-12-30). Every other
+             row stays 64, so the table's promise holds everywhere except where a sentence is worth more than a straight
+             edge. MinHeight rather than Height: a fixed height would clip the reason to nothing. -->
+        <Grid MinHeight="{StaticResource Downseed.Size.Row.B}" Padding="{StaticResource Downseed.Size.Row.Pad}" ColumnSpacing="12">
+          <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+          </Grid.RowDefinitions>
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*" MinWidth="240" />
             <ColumnDefinition Width="48" />
@@ -42,7 +50,13 @@
           <TextBlock Grid.Column="4" Text="{x:Bind SpeedText, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" VerticalAlignment="Center" Foreground="{StaticResource TextSecondary}" />
           <TextBlock Grid.Column="5" Text="{x:Bind EtaText, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" VerticalAlignment="Center" Foreground="{StaticResource TextSecondary}" />
           <TextBlock Grid.Column="6" Text="{x:Bind StatusText, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Body.Line}" VerticalAlignment="Center" Foreground="{StaticResource TextSecondary}" />
-          <Border Grid.Column="0" Grid.ColumnSpan="7" Height="1" VerticalAlignment="Bottom" Background="{StaticResource RowLine}" />
+          <TextBlock x:Name="SentenceTextBlockB" Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" Text="{x:Bind SentenceText, Mode=OneWay}"
+                     FontSize="{StaticResource Downseed.Size.Number}" LineHeight="{StaticResource Downseed.Size.Number.Line}"
+                     MaxLines="2" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                     Foreground="{StaticResource TextSecondary}"
+                     AutomationProperties.Name="{x:Bind SentenceText, Mode=OneWay}"
+                     Visibility="{x:Bind HasSentence, Mode=OneWay, Converter={StaticResource BoolToVis}}" />
+          <Border Grid.Column="0" Grid.ColumnSpan="7" Grid.RowSpan="2" Height="1" VerticalAlignment="Bottom" Background="{StaticResource RowLine}" />
         </Grid>
       </Border>
     </DataTemplate>
