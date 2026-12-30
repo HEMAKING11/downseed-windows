@@ -351,9 +351,12 @@ public sealed partial class Text
         "scan.unreadable.body" => "الصفحة التي خلفه ليست من نوع الصفحات التي يقرأها التطبيق، وهذا لن يتغير بإعادة المحاولة.",
         "browse.back" => "رجوع إلى التحميلات",
         "browse.more" => "المزيد",
-        // The line under a section title in direction E's feed. E's document asks for a real line per section and says an
-        // empty one reads as a lie; this one counts what the section actually holds. The words are mine, not Hema's.
-        "feed.section.count" => "{0} للتحميل",
+        // The line under a section title in direction E's feed, counted with the noun the section's own cards carry
+        // (main's rule and main's words, 2026-12-30 08:08). «عمل» is the fallback for a section holding more than one kind.
+        "feed.film" => "{0} فيلم",
+        "feed.episode" => "{0} حلقات",
+        "feed.series" => "{0} مسلسلات",
+        "feed.work" => "{0} عمل",
         "browse.morePages" => "أظهر صفحات أكثر",
         // The reviewer's words, 17 Dec: the number, a space, the word. No colon and no label in front of it - the line
         // sits beside the speed, so it reads as "8 connections" without a heading, and "now:" read as a heading for a
@@ -1093,7 +1096,12 @@ public sealed partial class Text
         "scan.unreadable.body" => "The page behind it is not one of the kinds this app knows how to read, and trying again will not change that.",
         "browse.back" => "Back to downloads",
         "browse.more" => "More",
-        "feed.section.count" => "{0} to download",
+        "feed.film" => "{0} films",
+        "feed.episode" => "{0} episodes",
+        // «TV shows», not «series»: the copy gate reads "{0} s" as a template appending a unit to a value that already
+        // carries one (the "5ss" fault), and a noun that opens with s cannot be told from that by the check.
+        "feed.series" => "{0} TV shows",
+        "feed.work" => "{0} titles",
         "browse.morePages" => "Load more pages",
         "row.connectionsNow" => "{0} connections",
         "row.connectionsName" => "Downloading with {0} connections at once",

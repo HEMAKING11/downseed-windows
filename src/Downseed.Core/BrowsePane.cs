@@ -1,4 +1,5 @@
 ﻿using System.ComponentModel;
+using Downseed.Copy;
 using Downseed.Site;
 
 namespace Downseed.Core;
@@ -42,6 +43,24 @@ public sealed record BrowseRowView(string Title, string MoreUrl, IReadOnlyList<S
 
     /// <summary>How many cards the row holds.</summary>
     public int Count => Rows.Count;
+
+    /// <summary>
+    /// The line under this section's name in direction E's feed: the count with the noun the section's own cards carry
+    /// (main, 2026-12-30 08:08). «٥ للتحميل» was a label on a button, not a line about what is under it - the noun has to
+    /// come from what the section holds, and «عمل» is the fallback for a section holding more than one kind.
+    ///
+    /// The digits are Latin, because every other count the app draws is: the queue's «3 شغالين», its «12.0 MB/s», its
+    /// «62%», the row's «باقي 1:08». A mixed set of digits would be worse than either.
+    /// </summary>
+    public string CountedLine(Text text)
+    {
+        if (Rows.Count == 0) return "";
+        var key = Rows.All(c => c.IsEpisode || c.Kind == "episode") ? "feed.episode"
+            : Rows.All(c => c.Kind == "series") ? "feed.series"
+            : Rows.All(c => c.Kind == "movie") ? "feed.film"
+            : "feed.work";
+        return string.Format(text[key], Rows.Count);
+    }
 
     /// <summary>True when the row's heading links to its own category page, which is how the films page goes further in.</summary>
     public bool HasMoreUrl => MoreUrl.Length > 0;

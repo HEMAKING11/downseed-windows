@@ -1,4 +1,5 @@
-﻿using Downseed.Site;
+﻿using Downseed.Copy;
+using Downseed.Site;
 using Xunit;
 
 namespace Downseed.Core.Tests;
@@ -358,4 +359,31 @@ public class BrowseRowFilterTests
         // A chip with no word of its own is «الكل»: nothing is hidden.
         Assert.True(BrowsePane.MatchesLocally(card, "الكل"));
     }
+
+    /// <summary>
+    /// Direction E's line under a section's name: the count with the noun the section's own cards carry. Main's rule
+    /// (2026-12-30 08:08): a section of films reads «12 فيلم», episodes «8 حلقات», series «10 مسلسلات», and a section
+    /// holding more than one kind falls back to «12 عمل». Latin digits, because every other count the app draws is.
+    /// </summary>
+    [Fact]
+    public void ASectionsLineCountsItsOwnNoun()
+    {
+        var text = new Text(UiLanguage.Arabic);
+        Assert.Equal("12 فيلم", Row(SearchKind.Movie, 12).CountedLine(text));
+        Assert.Equal("8 حلقات", Row(SearchKind.Episode, 8).CountedLine(text));
+        Assert.Equal("10 مسلسلات", Row(SearchKind.Series, 10).CountedLine(text));
+        var mixed = new BrowseRowView("مختلط", "", new[]
+        {
+            Card(SearchKind.Movie, 0), Card(SearchKind.Series, 1),
+        }, null);
+        Assert.Equal("2 عمل", mixed.CountedLine(text));
+        Assert.Equal("", new BrowseRowView("فاضي", "", System.Array.Empty<SearchHitRow>(), null).CountedLine(text));
+    }
+
+    private static BrowseRowView Row(SearchKind kind, int count) =>
+        new("قسم", "", System.Linq.Enumerable.Range(0, count).Select(i => Card(kind, i)).ToList(), null);
+
+    private static SearchHitRow Card(SearchKind kind, int index) =>
+        new("t" + index, "https://example.test/x" + index, "", kind.ToString().ToLowerInvariant(), "", "", "",
+            kind == SearchKind.Episode, 0);
 }

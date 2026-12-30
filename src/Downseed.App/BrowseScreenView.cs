@@ -460,7 +460,7 @@ public sealed class BrowseScreenView : UserControl
         {
             block.Children.Add(new TextBlock
             {
-                Text = string.Format(_text["feed.section.count"], row.Rows.Count),
+                Text = row.CountedLine(_text),
                 FontSize = Sizes.Body,
                 Foreground = (Brush)Application.Current.Resources["TextSecondary"],
                 Margin = new Thickness(0, -6, 0, 0),
