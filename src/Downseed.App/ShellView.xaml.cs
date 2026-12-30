@@ -10485,7 +10485,9 @@ public sealed partial class ShellView : UserControl
             // the catalogue beside a short one, and the question is which of them needs a second line.
             foreach (var vm in _rows)
             {
-                if (vm.Row.State != DownloadState.Failed || vm.Row.ReasonCode.Length == 0) continue;
+                // Every row that carries a reason, not only a failed one: the size lives in the cancelled rows' reasons,
+                // and those are the lines the pieces were built for.
+                if (!vm.HasReasonRegion || vm.Row.ReasonCode.Length == 0) continue;
                 if (RowsList.ContainerFromItem(vm) is not ListViewItem failed || failed.ContentTemplateRoot is not Border box || box.Child is not Grid grid) continue;
                 // B's table row names its reason line differently - the two templates cannot share a name - and the
                 // instrument reads whichever the row actually drew rather than assuming A's.

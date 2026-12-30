@@ -61,18 +61,30 @@
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="Auto" />
               <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="Auto" />
               <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
+            <!-- The gap between runs is the layout's, not a space inside a run: a space at the end of a run is not drawn,
+                 which is how «ناقص(4.5 MB)» came out of the first frame that used this. The last run wraps to two lines
+                 rather than being trimmed - a reason that stops mid-sentence is worse than a row one line taller. -->
             <TextBlock x:Name="SentenceBeforeB" Grid.Column="0" Text="{x:Bind SentenceBefore, Mode=OneWay}"
                        FontSize="{StaticResource Downseed.Size.Number}" LineHeight="{StaticResource Downseed.Size.Number.Line}"
-                       MaxLines="1" TextWrapping="NoWrap" VerticalAlignment="Center" Foreground="{StaticResource TextSecondary}" />
-            <TextBlock x:Name="SentenceValueB" Grid.Column="1" Text="{x:Bind SentenceValue, Mode=OneWay}"
+                       MaxLines="1" TextWrapping="NoWrap" VerticalAlignment="Top" Foreground="{StaticResource TextSecondary}" />
+            <TextBlock x:Name="SentenceValueB" Grid.Column="1" Text="{x:Bind SentenceValue, Mode=OneWay}" Margin="4,0,0,0"
                        FontSize="{StaticResource Downseed.Size.Number}" LineHeight="{StaticResource Downseed.Size.Number.Line}"
-                       MaxLines="1" TextWrapping="NoWrap" VerticalAlignment="Center" Foreground="{StaticResource TextSecondary}"
+                       MaxLines="1" TextWrapping="NoWrap" VerticalAlignment="Top" Foreground="{StaticResource TextSecondary}"
                        FlowDirection="LeftToRight" />
-            <TextBlock x:Name="SentenceAfterB" Grid.Column="2" Text="{x:Bind SentenceAfter, Mode=OneWay}"
+            <TextBlock x:Name="SentenceBetweenB" Grid.Column="2" Text="{x:Bind SentenceBetween, Mode=OneWay}" Margin="4,0,0,0"
                        FontSize="{StaticResource Downseed.Size.Number}" LineHeight="{StaticResource Downseed.Size.Number.Line}"
-                       MaxLines="1" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                       MaxLines="1" TextWrapping="NoWrap" VerticalAlignment="Top" Foreground="{StaticResource TextSecondary}" />
+            <TextBlock x:Name="SentenceValue2B" Grid.Column="3" Text="{x:Bind SentenceValue2, Mode=OneWay}" Margin="4,0,0,0"
+                       FontSize="{StaticResource Downseed.Size.Number}" LineHeight="{StaticResource Downseed.Size.Number.Line}"
+                       MaxLines="1" TextWrapping="NoWrap" VerticalAlignment="Top" Foreground="{StaticResource TextSecondary}"
+                       FlowDirection="LeftToRight" />
+            <TextBlock x:Name="SentenceAfterB" Grid.Column="4" Text="{x:Bind SentenceAfter, Mode=OneWay}" Margin="4,0,0,0"
+                       FontSize="{StaticResource Downseed.Size.Number}" LineHeight="{StaticResource Downseed.Size.Number.Line}"
+                       MaxLines="2" TextWrapping="Wrap" VerticalAlignment="Top"
                        Foreground="{StaticResource TextSecondary}" />
           </Grid>
           <Border Grid.Column="0" Grid.ColumnSpan="7" Grid.RowSpan="2" Height="1" VerticalAlignment="Bottom" Background="{StaticResource RowLine}" />

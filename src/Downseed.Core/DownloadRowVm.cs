@@ -103,6 +103,8 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         Raise(nameof(HasSentenceB));
         Raise(nameof(SentenceBefore));
         Raise(nameof(SentenceValue));
+        Raise(nameof(SentenceBetween));
+        Raise(nameof(SentenceValue2));
         Raise(nameof(SentenceAfter));
         Raise(nameof(HasSentence));
         Raise(nameof(PrimaryAction));
@@ -125,6 +127,8 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         Raise(nameof(HasSentenceB));
         Raise(nameof(SentenceBefore));
         Raise(nameof(SentenceValue));
+        Raise(nameof(SentenceBetween));
+        Raise(nameof(SentenceValue2));
         Raise(nameof(SentenceAfter));
         Raise(nameof(HasSentence));
         Raise(nameof(RowAccessibleName));
@@ -404,20 +408,24 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     }
 
     /// <summary>
-    /// The row's sentence as the three runs B draws it from, in order: the words before the value, the value itself, and
-    /// the words after it. An Arabic sentence that carries a size put the unit before the number when the value travelled
-    /// inside it - «الملف ناقص (MB 4.5)» on the frame of 71fe29b - because the isolate the catalogue wraps it in does not
-    /// survive this renderer, which the group header had already run into. So the value is its own element, laid out
-    /// left-to-right between the two halves, and the order stops depending on the paragraph.
+    /// The row's sentence as the runs B draws it from, in order: the words before the first value, the value itself, the
+    /// words between the two values, the second value, and the words after it. An Arabic sentence that carries a size put
+    /// the unit before the number when the value travelled inside it - «الملف ناقص (MB 4.5)» on the frame of 71fe29b -
+    /// because the isolate the catalogue wraps a value in does not survive this renderer, which the group header had
+    /// already run into. So each value is its own element, laid out left to right between the Arabic runs, and the order
+    /// stops depending on the paragraph. Two values, because the longest sentence in the catalogue carries two: the
+    /// space-low reason names what is available and what is needed.
     /// </summary>
     public string SentenceBefore => SplitSentence().Before;
     public string SentenceValue => SplitSentence().Value;
+    public string SentenceBetween => SplitSentence().Between;
+    public string SentenceValue2 => SplitSentence().Value2;
     public string SentenceAfter => SplitSentence().After;
 
     private string _splitFor = "";
-    private (string Before, string Value, string After) _split;
+    private (string Before, string Value, string Between, string Value2, string After) _split;
 
-    private (string Before, string Value, string After) SplitSentence()
+    private (string Before, string Value, string Between, string Value2, string After) SplitSentence()
     {
         var whole = SentenceText;
         if (whole == _splitFor) return _split;
@@ -427,21 +435,42 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
     }
 
     /// <summary>
-    /// Splits a sentence around its first Latin value. The isolates the catalogue wraps a value in are dropped: the value
-    /// is pinned as its own element now, so the marks have nothing left to do. A value inside brackets keeps them, because
-    /// a bracket that belongs to neither side is mirrored by the Arabic piece beside it and reads as the wrong one.
+    /// Splits a sentence around its first two Latin values. The isolates the catalogue wraps a value in are dropped: the
+    /// value is pinned as its own element now, so the marks have nothing left to do. A value inside brackets keeps them,
+    /// because a bracket that belongs to neither side is mirrored by the Arabic piece beside it and reads as the wrong
+    /// one. The spaces at the edges of the runs are dropped too - the runs are laid out with a gap between them, and a
+    /// space at the end of a run is not drawn anyway, which is how «ناقص(4.5 MB)» lost its gap on the frame of 5f7939c.
     /// </summary>
-    public static (string Before, string Value, string After) SplitAroundValue(string sentence)
+    public static (string Before, string Value, string Between, string Value2, string After) SplitAroundValue(string sentence)
     {
         var clean = sentence.Replace("\u2066", "").Replace("\u2069", "");
-        var start = -1;
-        for (var i = 0; i < clean.Length; i++)
+        if (!TryFindRun(clean, 0, out var start1, out var end1)) return (clean, "", "", "", "");
+        if (!TryFindRun(clean, end1, out var start2, out var end2))
+            return (clean.Substring(0, start1).TrimEnd(), clean.Substring(start1, end1 - start1), "", "",
+                    clean.Substring(end1).TrimStart());
+        return (clean.Substring(0, start1).TrimEnd(),
+                clean.Substring(start1, end1 - start1),
+                clean.Substring(end1, start2 - end1).Trim(),
+                clean.Substring(start2, end2 - start2),
+                clean.Substring(end2).TrimStart());
+    }
+
+    /// <summary>
+    /// One Latin value at or after <paramref name="from"/>, with the brackets around it when it has them. A value starts
+    /// at a letter or a digit and runs through the letters, digits and separators a size, a clock or a path is made of; a
+    /// full stop or a space at its end belongs to the sentence.
+    /// </summary>
+    private static bool TryFindRun(string clean, int from, out int start, out int end)
+    {
+        start = -1;
+        end = -1;
+        for (var i = from; i < clean.Length; i++)
         {
             var c = clean[i];
             if ((c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')) { start = i; break; }
         }
-        if (start < 0) return (clean, "", "");
-        var end = start;
+        if (start < 0) return false;
+        end = start;
         while (end < clean.Length)
         {
             var c = clean[end];
@@ -451,13 +480,10 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
             if (!inside) break;
             end++;
         }
-        // A full stop or a trailing space belongs to the sentence, not to the value.
         while (end > start && (clean[end - 1] == '.' || clean[end - 1] == ' ')) end--;
-        var open = start > 0 && "([{\u00AB".IndexOf(clean[start - 1]) >= 0;
-        var close = end < clean.Length && ")]}\u00BB".IndexOf(clean[end]) >= 0;
-        if (open) start--;
-        if (close) end++;
-        return (clean.Substring(0, start), clean.Substring(start, end - start), clean.Substring(end));
+        if (start > 0 && "([{\u00AB".IndexOf(clean[start - 1]) >= 0) start--;
+        if (end < clean.Length && ")]}\u00BB".IndexOf(clean[end]) >= 0) end++;
+        return end > start;
     }
 
     public string StatusText => FileGone
@@ -519,6 +545,8 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         Raise(nameof(HasSentenceB));
         Raise(nameof(SentenceBefore));
         Raise(nameof(SentenceValue));
+        Raise(nameof(SentenceBetween));
+        Raise(nameof(SentenceValue2));
         Raise(nameof(SentenceAfter));
         Raise(nameof(HasSentence));
         Raise(nameof(RowAccessibleName));
@@ -595,6 +623,8 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         Raise(nameof(HasSentenceB));
         Raise(nameof(SentenceBefore));
         Raise(nameof(SentenceValue));
+        Raise(nameof(SentenceBetween));
+        Raise(nameof(SentenceValue2));
         Raise(nameof(SentenceAfter));
         Raise(nameof(HasSentence));
         Raise(nameof(RowAccessibleName));
@@ -1125,7 +1155,7 @@ public sealed class DownloadRowVm : INotifyPropertyChanged
         // a frame showed 37% and 82.6 MB/s above «مستني دوره في القائمة» - the sentence from the moment the row was
         // made. One update, one paint: everything the row draws is raised together or it disagrees with itself.
         nameof(SentenceText), nameof(HasSentence), nameof(HasSentenceB),
-        nameof(SentenceBefore), nameof(SentenceValue), nameof(SentenceAfter),
+        nameof(SentenceBefore), nameof(SentenceValue), nameof(SentenceBetween), nameof(SentenceValue2), nameof(SentenceAfter),
     };
 
     private void Raise([CallerMemberName] string? name = null)

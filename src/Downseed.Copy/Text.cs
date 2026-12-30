@@ -520,7 +520,7 @@ public sealed partial class Text
         "scan.unknown.title" => "تعذّرت قراءة الصفحة",
         "scan.unknown.body" => "حدثت مشكلة أثناء قراءة الصفحة. حاول مرة أخرى بعد قليل.",
         "row.pause" => "إيقاف",
-        "row.stalled" => "الاتصال متوقف، ويحاول مرة أخرى.",
+        "row.stalled" => "الاتصال متوقف، ويحاول مرة أخرى",
         "row.comingBack" => "سيعود وحده",
         "row.verifying" => "جارٍ التحقق",
         "row.redownload" => "حمّله مرة أخرى",
