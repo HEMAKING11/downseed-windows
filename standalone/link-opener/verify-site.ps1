@@ -168,6 +168,23 @@ function Get-Targets() {
     foreach ($t in @($r)) { $t }
 }
 
+# A page that has just navigated can answer an evaluate with nothing at all, and the address it is really on is in the
+# browser's own target list. The same question, asked the other way, so a lost page never reads as a lost address.
+function Get-TargetUrl([string]$wsUrl) {
+    try {
+        foreach ($t in (Get-Targets)) {
+            if ($t.webSocketDebuggerUrl -eq $wsUrl -and $t.url) { return [string]$t.url }
+        }
+    } catch { }
+    return ""
+}
+function Get-PageUrl([string]$wsUrl) {
+    $u = ""
+    try { $u = [string](Invoke-CdpEval $wsUrl "location.href") } catch { $u = "" }
+    if (-not $u) { $u = Get-TargetUrl $wsUrl }
+    return $u
+}
+
 # The tab count coming back is not instant: the hand-off opens a tab that is never brought to the front, lets the
 # browser start the download, and closes it the moment the download exists. How long that takes depends on the site's
 # servers, so the count is waited for instead of read once - a tab that is still open after the wait is a tab left
@@ -403,7 +420,7 @@ try {
         Say ("PROOF site no-panel url={0}" -f (Invoke-CdpEval $ws "location.href"))
         Save-NoPanel $ws 'film'
     }
-    $pageUrl = Invoke-CdpEval $ws "location.href"
+    $pageUrl = Get-PageUrl $ws
     Say "PROOF site page=$pageUrl mark=$mark cards-tried=$tried"
     if ($mark) { $script:markOk = $true } else {
         Save-Page $ws 'site-page'
@@ -449,7 +466,7 @@ try {
             if ($cardAfter -match 'صفحة مش ملف') { Say "PROOF site press-refused-page quality=$press"; continue }
             break
         }
-        $tabAfter = Invoke-CdpEval $ws "location.href"
+        $tabAfter = Get-PageUrl $ws
         $rowsAfter = Invoke-CdpEval $ws "document.querySelectorAll('.ds-row').length"
         Say "PROOF site card-after-press=$cardAfter tab=$tabAfter rows=$rowsAfter"
         if ($cardAfter -match 'اتسلم للمتصفح') { $script:cardOk = $true }
@@ -591,7 +608,7 @@ try {
             Say ("PROOF series no-panel url={0}" -f (Invoke-CdpEval $sws "location.href"))
             Save-NoPanel $sws 'series'
         }
-        $epUrl = Invoke-CdpEval $sws "location.href"
+        $epUrl = Get-PageUrl $sws
         $epTitle = Invoke-CdpEval $sws "((document.querySelector('h1') || {}).textContent || document.title)"
         Say "PROOF series page=$epUrl mark=$smark title=$epTitle"
         if (-not $smark) { Save-Page $sws 'series-page'; throw "the mark did not appear on the episode page $epUrl" }
@@ -643,7 +660,7 @@ try {
         }
         Start-Sleep -Seconds 3
         $sCard = Invoke-CdpEval $sws "JSON.stringify([...document.querySelectorAll('.ds-state')].map(s => s.textContent))"
-        $sTab = Invoke-CdpEval $sws "location.href"
+        $sTab = Get-PageUrl $sws
         $sRows = Invoke-CdpEval $sws "document.querySelectorAll('.ds-row').length"
         $sRowsPicked = Invoke-CdpEval $sws "document.querySelectorAll('.ds-row:not(.ds-ep-row)').length"
         $sCardOk = ($sCard -match 'اتسلم للمتصفح')

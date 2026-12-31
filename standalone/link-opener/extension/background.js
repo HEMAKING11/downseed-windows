@@ -24,10 +24,21 @@ const FILE_EXT = /\.(mp4|mkv|avi|webm|mov|m4v|ts|zip|rar|7z|mp3|m4a|flac|wav)(?:
 // State, one entry per handoff, so the page can render what the worker is doing and survive the page being closed.
 
 let nextId = 1;
+// A rule id is never reused, not even after the worker is torn down and started again. The counter it used to keep
+// began at the same number in every new worker, so a drop aimed at one handoff's rule could land on a later handoff's
+// rule and take the referer off a download the browser had not started yet. The clock is the one counter that
+// survives a restart, so the id comes from it, and anything a previous worker left behind is cleared on startup.
 const nextRuleId = (() => {
-  let id = 5000;
-  return () => id++;
+  let seq = 0;
+  return () => 1000000 + (Date.now() % 100000000) * 10 + (seq++ % 10);
 })();
+chrome.declarativeNetRequest.getSessionRules()
+  .then((rules) => {
+    const ids = rules.map((r) => r.id);
+    if (ids.length) return chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: ids });
+    return null;
+  })
+  .catch(() => { /* nothing left to clean */ });
 const handoffs = new Map(); // id -> state
 const byDownload = new Map(); // downloadId -> state
 const pendingByUrl = new Map(); // address -> handoff, for the download the tab is about to start
@@ -226,6 +237,20 @@ async function dropRule(ruleId) {
   try { await chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: [ruleId] }); } catch { /* gone already */ }
 }
 
+// A rule lives exactly as long as the download it was set for. The timer is a net for a download that never settles,
+// not the rule's owner: a timer that outlives its rule is what took the referer off a download the browser had not
+// started yet, and the file host answered 403 to it.
+const ruleTimers = new Map();
+function armRule(ruleId) {
+  const t = setTimeout(() => { ruleTimers.delete(ruleId); dropRule(ruleId); }, 600000);
+  ruleTimers.set(ruleId, t);
+}
+function settleRule(ruleId) {
+  const t = ruleTimers.get(ruleId);
+  if (t) { clearTimeout(t); ruleTimers.delete(ruleId); }
+  return dropRule(ruleId);
+}
+
 async function run(id) {
   const st = handoffs.get(id);
   if (!st) return;
@@ -308,9 +333,12 @@ async function run(id) {
     try {
       // The verdict is decided by the download the browser actually created, not by the call that asked for it.
       const verdict = new Promise((resolve) => verdicts.set(id, resolve));
+      // The rule is put back on the exact address a moment before the browser is asked for it, so nothing that ran
+      // between the probe and the press can have left this request without its referer.
+      await setRefererRule(ruleId, head.url, st.referer).catch(() => {});
+      armRule(ruleId);
       const dlId = await chrome.downloads.download({ url: head.url, conflictAction: "uniquify" });
       state(id, { downloadId: dlId, phase: "downloading" });
-      setTimeout(() => dropRule(ruleId), 30000);
       const decided = await Promise.race([
         verdict,
         new Promise((resolve) => setTimeout(() => resolve({ late: true }), 12000)),
@@ -424,7 +452,7 @@ function finish(id, phase, message, reason, status, detail) {
     pendingByUrl.delete(st.url);
     if (st.finalUrl) pendingByUrl.delete(st.finalUrl);
   }
-  if (st.ruleId) dropRule(st.ruleId);
+  if (st.ruleId) settleRule(st.ruleId);
   // A tab opened only to carry the address is closed whatever the outcome: a hand-off that is refused, or that waits
   // out its budget, must not leave a blank tab in the strip for the person to close himself.
   if (st.ephemeral && st.tabId) { chrome.tabs.remove(st.tabId).catch(() => {}); }
@@ -504,10 +532,21 @@ chrome.downloads.onChanged.addListener((delta) => {
   if (delta.state) {
     if (delta.state.current === "complete") {
       state(id, { phase: "saved", message: "saved" });
-      if (st.ruleId) dropRule(st.ruleId);
+      if (st.ruleId) settleRule(st.ruleId);
       pendingByUrl.delete(st.url);
     } else if (delta.state.current === "interrupted") {
       const reason = delta.error ? delta.error.current : "interrupted";
+      // A server that refuses a request that should have carried the referer gets one more try with the rule put back
+      // on the address it refused. One retry, the same address, nothing invented: if it refuses twice, the card says so.
+      if (/SERVER_FORBIDDEN|SERVER_UNAUTHORIZED/i.test(reason) && !st.retriedReferer) {
+        const again = st.finalUrl || st.url;
+        state(id, { retriedReferer: true, downloadId: null });
+        setRefererRule(st.ruleId, again, st.referer)
+          .then(() => { armRule(st.ruleId); return chrome.downloads.download({ url: again, conflictAction: "uniquify" }); })
+          .then((dl2) => { byDownload.set(dl2, id); state(id, { downloadId: dl2, phase: "downloading" }); })
+          .catch((err) => finish(id, "failed", "التحميل وقف قبل ما يخلص", "interrupted", 0, "retry: " + (err && err.message ? err.message : String(err))));
+        return;
+      }
       finish(id, "failed", "التحميل وقف قبل ما يخلص", "interrupted", 0, "download " + reason);
     }
   }
