@@ -178,6 +178,14 @@ function Get-TargetUrl([string]$wsUrl) {
     } catch { }
     return ""
 }
+# What the extension itself knew at the moment it asked the browser for the file: which referer rules existed, for
+# which address, and which handoff they belonged to. A 403 with its rule present and a 403 with its rule gone are two
+# different bugs, and the row cannot tell them apart without this line.
+function Say-Diag([string]$label) {
+    $d = ""
+    try { $d = Worker-Eval "chrome.storage.session.get(null).then(o => JSON.stringify(Object.keys(o).filter(k => k.indexOf('diag:') === 0 || k.indexOf('diagfail:') === 0).sort().map(k => [k, o[k]])))" } catch { $d = "unreadable: " + (($_.Exception.Message) -replace '[\r\n]+', ' ') }
+    Say ("PROOF diag {0} {1}" -f $label, $d)
+}
 function Get-PageUrl([string]$wsUrl) {
     $u = ""
     try { $u = [string](Invoke-CdpEval $wsUrl "location.href") } catch { $u = "" }
@@ -526,6 +534,7 @@ try {
         $script:resolvedOk = $true
         Say ("PROOF site resolved host={0} name={1}" -f ([Uri]$url).Host, [IO.Path]::GetFileName($first.filename))
         Say ("PROOF download file={0} state={1} bytes={2} total={3} url={4}" -f [IO.Path]::GetFileName($first.filename), $first.state, $bytesA, $first.totalBytes, $url)
+        Say-Diag 'site'
         Start-Sleep -Seconds 2
         Save-Page $ws 'site-download'
         # What the card says once the browser has answered: a refusal that never reaches the card is a spinner, and a
@@ -786,6 +795,7 @@ try {
         }
         Say ("PROOF series after-tab-closed first state={0} before={1} grew={2}" -f $stateA, $sbytes, $(if ($grewA) { 'yes' } else { 'no' }))
         if ($sdB) { Say ("PROOF series after-tab-closed second state={0} before={1} grew={2}" -f $stateB, $sbytesB, $(if ($grewB) { 'yes' } else { 'no' })) }
+        Say-Diag 'series'
         if ($grewA) { $script:seriesKeptOk = $true }
         # A second press either saves a real file or refuses a page - what it must never do is save a page under a
         # film's name, or disturb the first download. Both outcomes are correct; only those two are.

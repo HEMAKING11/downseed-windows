@@ -23,7 +23,14 @@ const FILE_EXT = /\.(mp4|mkv|avi|webm|mov|m4v|ts|zip|rar|7z|mp3|m4a|flac|wav)(?:
 // ---------------------------------------------------------------------------------------------------------------
 // State, one entry per handoff, so the page can render what the worker is doing and survive the page being closed.
 
-let nextId = 1;
+// A handoff id is never reused either, and for the same reason as a rule id: `handoffs` is keyed by it and the entry
+// is mirrored to session storage under "handoff:<id>". A restarted worker began counting at 1 again, so a handoff from
+// one worker life and a handoff from the next shared one entry - and the older download settling under the newer
+// entry settled the newer handoff's referer rule, which is a 403 on a download that was set up correctly.
+const nextId = (() => {
+  let seq = 0;
+  return () => 1000000 + (Date.now() % 100000000) * 10 + (seq++ % 10);
+})();
 // A rule id is never reused, not even after the worker is torn down and started again. The counter it used to keep
 // began at the same number in every new worker, so a drop aimed at one handoff's rule could land on a later handoff's
 // rule and take the referer off a download the browser had not started yet. The clock is the one counter that
@@ -192,7 +199,7 @@ chrome.webNavigation.onBeforeNavigate.addListener((details) => {
   if (details.frameId !== 0) return;
   const parsed = parseHandoff(details.url);
   if (!parsed) return;
-  const id = nextId++;
+  const id = nextId();
   if (parsed.problem) {
     state(id, { ...parsed, phase: "refused", reason: parsed.problem, tabId: details.tabId, at: Date.now(),
       message: "اللينك وصل من غير علامة صفحة الموقع" });
@@ -337,6 +344,17 @@ async function run(id) {
       // between the probe and the press can have left this request without its referer.
       await setRefererRule(ruleId, head.url, st.referer).catch(() => {});
       armRule(ruleId);
+      // What the extension itself knew at the instant it asked the browser for the file. Kept in session storage
+      // because the worker that writes it can be gone before anyone reads it, and printed by the harness beside the
+      // download it belongs to: a 403 with the rule present and a 403 with the rule gone are two different bugs.
+      chrome.declarativeNetRequest.getSessionRules()
+        .then((rs) => chrome.storage.session.set({
+          ["diag:" + id]: {
+            at: Date.now(), id, ruleId, url: head.url, referer: st.referer,
+            rules: rs.map((r) => ({ id: r.id, filter: r.condition.urlFilter, types: r.condition.resourceTypes })),
+          },
+        }))
+        .catch(() => {});
       const dlId = await chrome.downloads.download({ url: head.url, conflictAction: "uniquify" });
       state(id, { downloadId: dlId, phase: "downloading" });
       const decided = await Promise.race([
@@ -536,6 +554,11 @@ chrome.downloads.onChanged.addListener((delta) => {
       pendingByUrl.delete(st.url);
     } else if (delta.state.current === "interrupted") {
       const reason = delta.error ? delta.error.current : "interrupted";
+      chrome.declarativeNetRequest.getSessionRules()
+        .then((rs) => chrome.storage.session.set({
+          ["diagfail:" + id]: { at: Date.now(), id, ruleId: st.ruleId, reason, rules: rs.map((r) => ({ id: r.id, filter: r.condition.urlFilter })) },
+        }))
+        .catch(() => {});
       // A server that refuses a request that should have carried the referer gets one more try with the rule put back
       // on the address it refused. One retry, the same address, nothing invented: if it refuses twice, the card says so.
       if (/SERVER_FORBIDDEN|SERVER_UNAUTHORIZED/i.test(reason) && !st.retriedReferer) {
@@ -567,7 +590,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
   try { ref = new URL(msg.referer); } catch { reply({ ok: false, why: "bad-referer" }); return false; }
   if (ref.protocol !== "http:" && ref.protocol !== "https:") { reply({ ok: false, why: "bad-referer" }); return false; }
 
-  const id = nextId++;
+  const id = nextId();
   state(id, { url: msg.url, referer: msg.referer, name: typeof msg.name === "string" ? msg.name : "", phase: "starting", ephemeral: true, at: Date.now() });
   // The card must not say the link was delivered before the browser has it. The reply carries the outcome of the
   // probe and of the download itself, so a refusal reaches the card as a refusal.
