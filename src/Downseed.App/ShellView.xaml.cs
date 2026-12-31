@@ -13826,6 +13826,8 @@ public sealed partial class ShellView : UserControl
     private bool _focusDroppedWasEnabled;
 
     /// <summary>Puts the control the capture took focus from back the way it was, after the pixels are taken.</summary>
+    private Button? _focusSink;
+
     private void RestoreFocusAfterCapture()
     {
         if (_focusDropped is null) return;
@@ -13838,7 +13840,6 @@ public sealed partial class ShellView : UserControl
         try
         {
             var held = FocusManager.GetFocusedElement(Root.XamlRoot) as Control;
-            if (held is null) return;
             // A disabled control cannot hold focus, so this drops it without changing anything the frame draws; the
             // control is re-enabled immediately and does not take focus back.
             // Disabled for the length of the capture and re-enabled after it, not before: re-enabling a control that
@@ -13849,15 +13850,51 @@ public sealed partial class ShellView : UserControl
             // transient state, not focus. A rail drawn with nothing pressed is what a still is meant to show.
             foreach (var control in WalkTree(SidebarInner).OfType<Control>().ToList())
                 try { VisualStateManager.GoToState(control, "Normal", false); } catch { }
+            // The focus goes to a control that draws nothing, rather than being dropped by disabling the one that holds
+            // it. A disabled control hands the focus to its neighbour, and the neighbour draws its ring: that is how a
+            // still came back with a ring on a control nobody had pressed - the search still of 268c106 carries a red
+            // ring on «كل السنوات» and a white one on «المكتبة», and the rail's normal states above cannot touch a
+            // focus visual, which the framework draws from FocusState and not from a visual state group.
+            _focusSink ??= Sink();
             _focusDropped = held;
-            _focusDroppedWasEnabled = held.IsEnabled;
-            held.IsEnabled = false;
-            Diag.Log("capture: focus dropped from " + held.GetType().Name + " (" + AutomationProperties.GetName(held) + ")");
+            if (held is not null)
+            {
+                _focusDroppedWasEnabled = held.IsEnabled;
+                held.IsEnabled = false;
+            }
+            _focusSink.Focus(FocusState.Programmatic);
+            Diag.Log("capture: focus moved to the sink from " + (held is null ? "nothing" : held.GetType().Name + " (" + AutomationProperties.GetName(held) + ")")
+                     + " sinkFocused=" + _focusSink.FocusState);
         }
         catch (Exception ex)
         {
             Diag.Log("capture: could not drop focus - " + ex.GetType().Name);
         }
+    }
+
+    /// <summary>
+    /// One pixel of focusable nothing, added to the root the first time a still is taken. Focus goes here for the length
+    /// of a capture and leaves with the picture, so no control in the frame wears a ring it did not earn.
+    /// </summary>
+    private Button Sink()
+    {
+        var sink = new Button
+        {
+            Width = 1,
+            Height = 1,
+            MinWidth = 0,
+            MinHeight = 0,
+            Padding = new Thickness(0),
+            BorderThickness = new Thickness(0),
+            Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+            Opacity = 0,
+            IsTabStop = true,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Top,
+        };
+        AutomationProperties.SetAccessibilityView(sink, AccessibilityView.Raw);
+        Root.Children.Add(sink);
+        return sink;
     }
 
     private async Task CaptureAsync(string path, int settleMs = 250, bool popups = true)
