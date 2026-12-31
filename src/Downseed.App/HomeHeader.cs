@@ -92,7 +92,7 @@ internal static class HomeHeader
         UIElement? panel = null;
         if (showOwn)
         {
-            panel = workCard ? WorkCard(text, totals, allDownloads) : Own(text, own, totals, allDownloads);
+            panel = workCard ? WorkCard(text, allDownloads) : Own(text, own, totals, allDownloads);
             stack.Children.Add(panel);
         }
         if (trail.Count > 0 && openRecent is not null) stack.Children.Add(Recents(text, trail, openRecent, clearRecents));
@@ -494,9 +494,8 @@ internal static class HomeHeader
     /// arrived. The queue line keeps the pieces construction of the panel beside it: one string mixing Arabic words with
     /// «2.1 GB» is a paragraph the renderer reorders, and it did.
     /// </summary>
-    private static UIElement WorkCard(Text text, QueueTotals totals, Action allDownloads)
+    private static UIElement WorkCard(Text text, Action allDownloads)
     {
-        var pieces = text.QueuePieces(totals);
         var words = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
         words.Children.Add(new TextBlock
         {
@@ -508,48 +507,18 @@ internal static class HomeHeader
             MaxLines = 1,
             TextTrimming = TextTrimming.CharacterEllipsis,
         });
-        if (pieces.Count == 0)
+        // The second line is main's cue and nothing else (2026-12-31): «شوف كل التحميلات». The queue's numbers came off
+        // the card with it - they are on the page this press opens, and the card's own job is to say what pressing it
+        // does. The panel's sentence about pasting stays on the panel, where the field really is above it.
+        words.Children.Add(new TextBlock
         {
-            // With nothing in the queue the card still says what it is for, in the catalogue's own words for an empty
-            // downloads screen - the sentence that was standing in the panel's tile slot, said once, where it belongs.
-            words.Children.Add(new TextBlock
-            {
-                Text = text["downloads.empty.title"],
-                FontSize = Sizes.Card,
-                LineHeight = 20,
-                Foreground = (Brush)Application.Current.Resources["TextMuted"],
-                MaxLines = 1,
-                TextTrimming = TextTrimming.CharacterEllipsis,
-            });
-        }
-        else
-        {
-            var line = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            for (var i = 0; i < pieces.Count; i++)
-            {
-                var piece = pieces[i];
-                if (i > 0 && !piece.Glue) line.Children.Add(new TextBlock
-                {
-                    Text = "·",
-                    FontSize = Sizes.Card,
-                    Foreground = (Brush)Application.Current.Resources["TextMuted"],
-                    Margin = new Thickness(6, 0, 6, 0),
-                    VerticalAlignment = VerticalAlignment.Center,
-                });
-                line.Children.Add(new TextBlock
-                {
-                    Text = piece.Text,
-                    FontSize = Sizes.Card,
-                    LineHeight = 20,
-                    Foreground = (Brush)Application.Current.Resources["TextSecondary"],
-                    VerticalAlignment = VerticalAlignment.Center,
-                    FlowDirection = piece.Pinned ? FlowDirection.LeftToRight : FlowDirection.RightToLeft,
-                    Margin = piece.Glue ? new Thickness(4, 0, 0, 0) : new Thickness(0),
-                });
-            }
-            AutomationProperties.SetName(line, text.QueueLine(totals));
-            words.Children.Add(line);
-        }
+            Text = text["downloads.cue"],
+            FontSize = Sizes.Card,
+            LineHeight = 20,
+            Foreground = (Brush)Application.Current.Resources["TextMuted"],
+            MaxLines = 1,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+        });
 
         // The way on: a chevron at the line's end, in the direction the line runs. It is drawn, not a second press -
         // the card is one target, and a target inside a target is the mistake this card exists to undo.
@@ -583,8 +552,8 @@ internal static class HomeHeader
             Content = grid,
         };
         // The name is what the press says, not a word invented for the press: a screen reader reads the title and the
-        // numbers, which is exactly what the picture carries.
-        AutomationProperties.SetName(card, text["downloads.title"] + " · " + (pieces.Count == 0 ? text["downloads.empty.title"] : text.QueueLine(totals)));
+        // cue, which is exactly what the picture carries.
+        AutomationProperties.SetName(card, text["downloads.title"] + " · " + text["downloads.cue"]);
         card.Click += (_, _) => allDownloads();
         return card;
     }

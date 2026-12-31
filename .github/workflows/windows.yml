@@ -1251,6 +1251,10 @@ jobs:
             shots/homefilm/film-notes.txt
             shots/homefilm/home-1366.png
             shots/homefilm/row-1366.png
+            shots/homefilm/e-1-old-panel.png
+            shots/homefilm/e-2-work-card.png
+            shots/homefilm/e-3-after-press.png
+            shots/homefilm/e-4-narrow-1024.png
 
       - uses: actions/upload-artifact@v4
         if: always()

@@ -411,6 +411,10 @@ public sealed partial class Text
         "nav.files" => "المكتبة",
         "nav.settings" => "الإعدادات",
         "downloads.title" => "التحميلات",
+        // Main's words, 2026-12-31, for E's 72-high work card only: the line under the title is a cue for what the
+        // press does. The panel's own sentence - «الصق رابط الحلقة أو الفيلم فوق» - stays on the 96-high panel, where
+        // the field really is above it; on the card it pointed at nothing.
+        "downloads.cue" => "شوف كل التحميلات",
         // The downloads page's two views (main, 2026-12-21). Mine, not Hema's, and flagged to him: the phone's two
         // tabs, worded as the queue a person waits in and the rows that already landed.
         // Main's word, 2026-12-21: shorter than the queue's full name and the same weight as «مكتمل» beside it.
@@ -1164,6 +1168,9 @@ public sealed partial class Text
         "nav.files" => "Library",
         "nav.settings" => "Settings",
         "downloads.title" => "Downloads",
+        // The English of main's cue is mine, not his: the app ships both languages and a code with one of them is a
+        // code that draws nothing in the other.
+        "downloads.cue" => "See all downloads",
         "queue.tabQueue" => "Queue",
         "queue.none" => "Nothing downloading",
         "queue.tabDone" => "Completed",

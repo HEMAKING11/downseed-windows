@@ -12235,6 +12235,69 @@ public sealed partial class ShellView : UserControl
             await Frame("held");
             await Frame("held");
         }
+        // E's before and after, in one process (main, 2026-12-31): the 96-high panel with its press, then the 72-high
+        // work card, then the card's press landing on the downloads page, then the same home at 1024. Hema reads a
+        // change on video, so these four frames are the film.
+        if (_direction.Direction == DesignDirection.E)
+        {
+            async Task<HomeHeader.Top?> ETop(bool workCard, string what)
+            {
+                var built = HomeHeader.Build(
+                    _text, pane.Rows, _rows.ToList(), QueueMath.Of(_rows.Select(r => r.Row)),
+                    target => _ = OpenBrowseCardAsync(target),
+                    () => ShowPage("downloads"),
+                    view.LoadPosterInto,
+                    _recents.Items,
+                    url => _ = OpenBrowseCardAsync(url),
+                    () => _ = ClearRecentsAsync(),
+                    heroHeight: _direction.HeroHeight,
+                    showOwn: true,
+                    workCard: workCard);
+                view.SetHeader(built?.Root);
+                Root.UpdateLayout();
+                await Task.Delay(700);
+                await CaptureAsync(Path.Combine(dir, "e-" + what + ".png"), 300);
+                File.AppendAllText(notes, "e " + what + " panel=" + (built?.Own is Button ? "card" : "panel") + Environment.NewLine);
+                return built;
+            }
+
+            await ETop(false, "1-old-panel");
+            var card = await ETop(true, "2-work-card");
+            // The press itself, through the button's own automation peer: what the film shows is the control working,
+            // not the page being opened behind its back.
+            if (card?.Own is Button press
+                && FrameworkElementAutomationPeer.CreatePeerForElement(press) is Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider invoke)
+            {
+                invoke.Invoke();
+                await Task.Delay(900);
+                await CaptureAsync(Path.Combine(dir, "e-3-after-press.png"), 300);
+                File.AppendAllText(notes, "e 3-after-press page=" + _currentPage + Environment.NewLine);
+            }
+            else
+            {
+                File.AppendAllText(notes, "e 3-after-press: no press to invoke" + Environment.NewLine);
+            }
+            // Back to the home at the narrow window, where the rail drops its words and the card has 1024 to live in.
+            ShowBrowse("home");
+            for (var waitedSeconds = 0; waitedSeconds < 20; waitedSeconds++)
+            {
+                var (homePane, _) = ScreenFor("home");
+                if (!homePane.Busy) break;
+                await Task.Delay(500);
+            }
+            Host?.AppWindow.ResizeClient(new Windows.Graphics.SizeInt32(1024, 768));
+            Root.Width = 1024;
+            Root.Height = 768;
+            Root.UpdateLayout();
+            await Task.Delay(900);
+            await CaptureAsync(Path.Combine(dir, "e-4-narrow-1024.png"), 300);
+            File.AppendAllText(notes, "e 4-narrow-1024 root=" + Root.Width + Environment.NewLine);
+            Host?.AppWindow.ResizeClient(new Windows.Graphics.SizeInt32(1366, 900));
+            Root.Width = 1366;
+            Root.Height = 900;
+            Root.UpdateLayout();
+            await Task.Delay(500);
+        }
         File.AppendAllText(notes, "no poster bytes on this host: the hero's artwork and every card's poster are the mark glyph" + Environment.NewLine);
         // The picture work, said out loud at the end of every home film: this mode is the one a step opens twice to ask
         // whether the disk cache did anything, and a mode that never prints the line cannot answer it. The line carries
@@ -13850,6 +13913,11 @@ public sealed partial class ShellView : UserControl
             // transient state, not focus. A rail drawn with nothing pressed is what a still is meant to show.
             foreach (var control in WalkTree(SidebarInner).OfType<Control>().ToList())
                 try { VisualStateManager.GoToState(control, "Normal", false); } catch { }
+            // And the focus visual is switched off for every control in the tree, not only where the focus happens to
+            // be: a still is not an interaction, and the framework draws a ring from FocusState wherever it lands - on
+            // the logo in the rail's header and on a card's star, which nobody had pressed (main, 2026-12-31).
+            foreach (var control in WalkTree(Root).OfType<Control>())
+                try { control.UseSystemFocusVisuals = false; } catch { }
             // The focus goes to a control that draws nothing, rather than being dropped by disabling the one that holds
             // it. A disabled control hands the focus to its neighbour, and the neighbour draws its ring: that is how a
             // still came back with a ring on a control nobody had pressed - the search still of 268c106 carries a red
