@@ -281,6 +281,22 @@ try {
     $profile = Join-Path $env:RUNNER_TEMP ("link-opener-site-profile-" + [guid]::NewGuid().ToString('N'))
     $dl = Join-Path $env:RUNNER_TEMP ("link-opener-site-dl-" + [guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Force -Path $dl | Out-Null
+    # The browser is asked to write into $dl, but with a fresh profile the saves have been landing in the user's own
+    # Downloads folder instead - the load proof saw three of them arrive there while the harness watched $dl and saw
+    # nothing, which reads as "the card lied" when the card was telling the truth. Both folders are watched now, and
+    # only files that were not there when the row started count, so nothing already on the machine can pass for a save.
+    $dlWatch = @($dl, (Join-Path $env:USERPROFILE 'Downloads')) | Select-Object -Unique
+    $dlBefore = @(foreach ($p in $dlWatch) { if (Test-Path $p) { Get-ChildItem -Path $p -File -Recurse -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName } } })
+    function WatchedFiles([switch]$Recurse) {
+        $found = @()
+        foreach ($p in $dlWatch) {
+            if (-not (Test-Path $p)) { continue }
+            foreach ($f in @(Get-ChildItem -Path $p -File -Recurse:$Recurse -ErrorAction SilentlyContinue)) {
+                if ($dlBefore -notcontains $f.FullName) { $found += $f }
+            }
+        }
+        return $found
+    }
     $edgeArgs = @(
         "--load-extension=$ext",
         "--disable-extensions-except=$ext",
@@ -437,6 +453,15 @@ try {
             $lp = ''
             try { $lp = Worker-Eval "chrome.storage.local.get('lastProblem').then(v => JSON.stringify(v.lastProblem || null))" } catch { }
             $wseen = if (Get-Worker) { 'yes' } else { 'no-worker-target' }
+            # The extension cannot print «اتسلم للمتصفح» without reading a name and bytes from chrome.downloads, so
+            # when this list is empty while the card says delivered, the two are looking at different things. The whole
+            # list and the folder on disk say which: a file on disk that is not in the list is a blind harness, and
+            # nothing on disk is a card that claimed a download it never had.
+            $all = ''
+            try { $all = Worker-Eval "chrome.downloads.search({}).then(d => JSON.stringify(d.map(x => ({id: x.id, state: x.state, bytes: x.bytesReceived, name: x.filename, url: (x.url || '').slice(0, 90)}))))" } catch { }
+            $disk = @(WatchedFiles | ForEach-Object { "$($_.DirectoryName)\$($_.Name):$($_.Length)" })
+            Say ("PROOF downloads-all={0}" -f $(if ($all) { $all } else { 'unreadable' }))
+            Say ("PROOF on-disk={0}" -f $(if ($disk.Count) { $disk -join ', ' } else { 'nothing' }))
             throw "no download appeared in the browser (panel says: $st) (worker says: $lp) (worker-target: $wseen)"
         }
         # A download item shows up before the browser knows its name or has pulled any bytes: wait for both, so the
@@ -477,7 +502,7 @@ try {
             $grown = ([long]$second.bytesReceived -gt $bytesA) -or ($second.state -eq 'complete')
             Say ("PROOF download after-tab-closed state={0} bytes={1} before={2} grew={3}" -f $second.state, $second.bytesReceived, $bytesA, $(if ($grown) { 'yes' } else { 'no' }))
         }
-        $files = @(Get-ChildItem -Path $dl -Recurse -File -ErrorAction SilentlyContinue)
+        $files = @(WatchedFiles -Recurse)
         foreach ($f in $files) { Say ("PROOF disk file={0} bytes={1}" -f $f.Name, $f.Length) }
         if ($files.Count -gt 0 -and $files[0].Length -gt $bytesA) { $grown = $true }
         if ($grown) { $script:keptOk = $true }
@@ -623,6 +648,15 @@ try {
             $lp = ''
             try { $lp = Worker-Eval "chrome.storage.local.get('lastProblem').then(v => JSON.stringify(v.lastProblem || null))" } catch { }
             $wseen = if (Get-Worker) { 'yes' } else { 'no-worker-target' }
+            # The extension cannot print «اتسلم للمتصفح» without reading a name and bytes from chrome.downloads, so
+            # when this list is empty while the card says delivered, the two are looking at different things. The whole
+            # list and the folder on disk say which: a file on disk that is not in the list is a blind harness, and
+            # nothing on disk is a card that claimed a download it never had.
+            $all = ''
+            try { $all = Worker-Eval "chrome.downloads.search({}).then(d => JSON.stringify(d.map(x => ({id: x.id, state: x.state, bytes: x.bytesReceived, name: x.filename, url: (x.url || '').slice(0, 90)}))))" } catch { }
+            $disk = @(WatchedFiles | ForEach-Object { "$($_.DirectoryName)\$($_.Name):$($_.Length)" })
+            Say ("PROOF downloads-all={0}" -f $(if ($all) { $all } else { 'unreadable' }))
+            Say ("PROOF on-disk={0}" -f $(if ($disk.Count) { $disk -join ', ' } else { 'nothing' }))
             throw "no series download appeared in the browser (panel says: $st) (worker says: $lp) (worker-target: $wseen)"
         }
         for ($j = 0; $j -lt 20; $j++) {
