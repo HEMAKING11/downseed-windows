@@ -53,6 +53,10 @@ function Say([string]$line) {
     Add-Content -Path $report -Value $line -Encoding utf8
 }
 
+# Which runtime the row ran on. A harness that changes behaviour under a runner image update must say which image it
+# was, or the next "the product broke" is really "the runner moved".
+Say ("PROOF runtime ps={0} clr={1} os={2}" -f $PSVersionTable.PSVersion, [System.Environment]::Version, [System.Environment]::OSVersion.VersionString)
+
 function Phase([string]$name, [scriptblock]$body) {
     try { & $body }
     catch { Say "PROOF $name error=$($_.Exception.Message -replace '[\r\n]+', ' ')" }
@@ -68,36 +72,47 @@ $script:CdpNext = 100
 function Get-CdpSocket([string]$wsUrl) {
     if ($script:CdpSockets.ContainsKey($wsUrl)) {
         $kept = $script:CdpSockets[$wsUrl]
-        if ($kept.State -eq [System.Net.WebSockets.WebSocketState]::Open) { return $kept }
+        if ($kept -is [System.Net.WebSockets.ClientWebSocket] -and $kept.State -eq [System.Net.WebSockets.WebSocketState]::Open) { return $kept }
         try { $kept.Dispose() } catch { }
         $script:CdpSockets.Remove($wsUrl)
     }
     $ct = [System.Threading.CancellationToken]::None
-    $ws = [System.Net.WebSockets.ClientWebSocket]::new()
-    try {
-        $ws.ConnectAsync([Uri]$wsUrl, $ct).GetAwaiter().GetResult()
-    }
-    catch {
-        # A browser that has just refused one connection usually takes the next: one retry, and it is said out loud so
-        # a retry can never look like a first-time success.
-        Say ("PROOF cdp retry after {0}" -f (($_.Exception.Message) -replace '[\r\n]+', ' '))
-        try { $ws.Dispose() } catch { }
-        Start-Sleep -Milliseconds 500
+    for ($try = 1; $try -le 3; $try++) {
         $ws = [System.Net.WebSockets.ClientWebSocket]::new()
-        $ws.ConnectAsync([Uri]$wsUrl, $ct).GetAwaiter().GetResult()
+        try {
+            # `$null = ` is load-bearing. On this runner's .NET, ConnectAsync's awaitable hands back a
+            # Task<VoidTaskResult>, and PowerShell writes that struct to the pipeline: this function then returned
+            # [VoidTaskResult, socket] instead of a socket, and the first SendAsync after it died with "does not
+            # contain a method named 'SendAsync'" on every row - ten rows, nothing measured, a campaign lost.
+            $null = $ws.ConnectAsync([Uri]$wsUrl, $ct).GetAwaiter().GetResult()
+            if ($ws -isnot [System.Net.WebSockets.ClientWebSocket]) {
+                throw ("connect handed back a {0}, not a socket" -f $ws.GetType().FullName)
+            }
+            $script:CdpSockets[$wsUrl] = $ws
+            return $ws
+        }
+        catch {
+            # Said out loud, with the attempt number and the error, so a refused connection can never look like a
+            # first-time success, and a runner image that moved can never look like the product failing.
+            Say ("PROOF cdp connect attempt={0} url={1} error={2}" -f $try, $wsUrl, (($_.Exception.Message) -replace '[\r\n]+', ' '))
+            try { $ws.Dispose() } catch { }
+            Start-Sleep -Milliseconds 500
+        }
     }
-    $script:CdpSockets[$wsUrl] = $ws
-    return $ws
+    throw "could not open a devtools socket to $wsUrl after 3 attempts"
 }
 
 function Invoke-Cdp([string]$wsUrl, [string]$method, [hashtable]$params) {
     $ws = Get-CdpSocket $wsUrl
+    if ($ws -isnot [System.Net.WebSockets.ClientWebSocket]) {
+        throw ("devtools socket for {0} is {1}, not a ClientWebSocket" -f $wsUrl, ($ws.GetType().FullName))
+    }
     $ct = [System.Threading.CancellationToken]::None
     $script:CdpNext++
     $id = $script:CdpNext
     $ask = @{ id = $id; method = $method; params = $params } | ConvertTo-Json -Depth 10 -Compress
     $bytes = [Text.Encoding]::UTF8.GetBytes($ask)
-    $ws.SendAsync([ArraySegment[byte]]::new($bytes), [System.Net.WebSockets.WebSocketMessageType]::Text, $true, $ct).GetAwaiter().GetResult()
+    $null = $ws.SendAsync([ArraySegment[byte]]::new($bytes), [System.Net.WebSockets.WebSocketMessageType]::Text, $true, $ct).GetAwaiter().GetResult()
     $buf = New-Object byte[] 262144
     for ($i = 0; $i -lt 400; $i++) {
         $sb = [Text.StringBuilder]::new()

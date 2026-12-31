@@ -61,11 +61,13 @@ function Phase([string]$name, [scriptblock]$body) {
 function Invoke-Cdp([string]$wsUrl, [string]$method, [hashtable]$params) {
     $ws = [System.Net.WebSockets.ClientWebSocket]::new()
     $ct = [System.Threading.CancellationToken]::None
-    $ws.ConnectAsync([Uri]$wsUrl, $ct).GetAwaiter().GetResult()
+    # `$null = ` because this runner's .NET hands back a Task<VoidTaskResult> whose result PowerShell would write to
+    # the pipeline, making this function return [VoidTaskResult, socket] instead of a socket.
+    $null = $ws.ConnectAsync([Uri]$wsUrl, $ct).GetAwaiter().GetResult()
     $id = 7
     $ask = @{ id = $id; method = $method; params = $params } | ConvertTo-Json -Depth 8 -Compress
     $bytes = [Text.Encoding]::UTF8.GetBytes($ask)
-    $ws.SendAsync([ArraySegment[byte]]::new($bytes), [System.Net.WebSockets.WebSocketMessageType]::Text, $true, $ct).GetAwaiter().GetResult()
+    $null = $ws.SendAsync([ArraySegment[byte]]::new($bytes), [System.Net.WebSockets.WebSocketMessageType]::Text, $true, $ct).GetAwaiter().GetResult()
     $buf = New-Object byte[] 262144
     for ($i = 0; $i -lt 400; $i++) {
         $sb = [Text.StringBuilder]::new()
@@ -190,14 +192,43 @@ try {
         'about:blank'
     )
     if ($BrowserName -eq 'chrome') {
-        # Chrome 137 stopped honouring --load-extension unless this switch is disabled. If a later Chrome ignores it
-        # too, the worker assertion below is what says so, by name, instead of a green step over no extension.
-        $edgeArgs += @('--disable-features=DisableLoadExtensionCommandLineSwitch')
+        # Chrome refuses both switches now, in its own words: "--disable-extensions-except is not allowed in Google
+        # Chrome, ignoring". A switch a browser ignores is a log line that reads like the zip failed, so neither is
+        # passed and the extension is loaded through the browser's protocol instead, just below. What Chrome needs
+        # for that call is the debugging switch, not a load switch.
+        $edgeArgs = @($edgeArgs | Where-Object { $_ -notlike '--load-extension=*' -and $_ -notlike '--disable-extensions-except=*' })
+        $edgeArgs += @('--enable-unsafe-extension-debugging')
     }
     $edgeLog = Join-Path $env:RUNNER_TEMP 'link-opener-edge.log'
     $browser = Start-Process -FilePath $edge -ArgumentList $edgeArgs -PassThru `
         -RedirectStandardError $edgeLog -RedirectStandardOutput ($edgeLog + '.out')
     Say "PROOF browser=$edge pid=$($browser.Id) profile=$profile downloads=$dl"
+
+    if ($BrowserName -eq 'chrome') {
+        # The one route left: the browser target's own Extensions.loadUnpacked. Every answer is printed as it comes,
+        # because an error here is a fact about the load and never about the zip - the worker assertion below is what
+        # decides whether the extension actually runs.
+        $loaded = $false
+        for ($try = 1; $try -le 10 -and -not $loaded; $try++) {
+            Start-Sleep -Milliseconds 500
+            $bv = $null
+            try { $bv = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/json/version" -TimeoutSec 3 } catch { continue }
+            if (-not $bv) { continue }
+            try {
+                $answer = Invoke-Cdp $bv.webSocketDebuggerUrl 'Extensions.loadUnpacked' @{ path = $ext }
+                if ($answer.error) {
+                    Say ("PROOF chrome loadUnpacked attempt={0} error={1}" -f $try, (($answer.error | ConvertTo-Json -Compress -Depth 6)))
+                    continue
+                }
+                Say ("PROOF chrome loadUnpacked answer={0}" -f (($answer.result | ConvertTo-Json -Compress -Depth 6)))
+                $loaded = $true
+            }
+            catch {
+                Say ("PROOF chrome loadUnpacked attempt={0} threw={1}" -f $try, (($_.Exception.Message) -replace '[\r\n]+', ' '))
+            }
+        }
+        if (-not $loaded) { Say 'PROOF chrome loadUnpacked=no-answer (the worker assertion below decides)' }
+    }
 
     # --- the worker ----------------------------------------------------------------------------------------------
     # A browser carries extensions of its own, so "a background.js worker is running" is not a fact about this zip.
