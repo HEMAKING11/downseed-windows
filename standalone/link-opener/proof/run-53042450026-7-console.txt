@@ -1,0 +1,10 @@
+PROOF zip name=downseed-link-opener-2.1.0.zip bytes=46828 sha256=7fd75f7c08450ccd815d9174571bd5bb2315786e5b50728c603931ab7cbc52a1 entries=15
+PROOF app installed=no processes=0
+PROOF browser=C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe pid=5556 downloads=D:\a\_temp\link-opener-site-dl-ff8a31eef4604934bba0f6cb87c656ac
+PROOF worker url=chrome-extension://pdcflnkdbbnjgdfkpcdkaompecllbobk/background.js name=Downseed Link Opener
+PROOF downloads set=failed Method invocation failed because [System.Threading.Tasks.VoidTaskResult] does not contain a method named 'SendAsync'.
+PROOF: FAIL error=Method invocation failed because [System.Threading.Tasks.VoidTaskResult] does not contain a method named 'SendAsync'.
+PROOF: at at Invoke-Cdp, D:\a\downseed-windows\downseed-windows\standalone\link-opener\verify-site.ps1: line 100 | at <ScriptBlock>, D:\a\downseed-windows\downseed-windows\standalone\link-opener\verify-site.ps1: line 311
+PROOF result domain=no mark=no qualities=no resolved=no download=no kept-after-close=no
+PROOF result series mark=no episode-qualities=no episode-list=no picked=no download=no kept-after-close=no two-at-once=no card=no page-kept=no tabs-restored=no
+PROOF: FAIL - see the lines above for which fact did not hold
