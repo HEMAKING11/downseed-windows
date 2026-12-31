@@ -184,10 +184,24 @@ $script:noPanelCount = 0
 # address answers nothing - which looks exactly like a download that never happened. So the worker is looked up again
 # for every read, and a read that fails says so instead of returning silence.
 function Get-Worker() {
-    # Only the extension's own worker. A site can register a worker at /background.js too, and a page worker has a
-    # `chrome` object without the downloads API: evaluating there answers `Cannot read properties of undefined
-    # (reading 'search')`, which reads like a broken download and is really the wrong context.
-    foreach ($c in @(Get-Targets | Where-Object { $_.type -eq 'service_worker' -and $_.url -like 'chrome-extension://*/background.js*' })) { return $c }
+    # Only the extension's own worker, and only after it has said so. A URL that ends in background.js is not enough:
+    # a browser carries extensions of its own, and a worker that is not ours answers `Cannot read properties of
+    # undefined (reading 'search')` to every download question. That message reads exactly like a download that never
+    # happened, and tonight it may be the whole of why ten rows printed red. verify-load.ps1 has asked this question
+    # by name since it was written; this is the same question, asked here.
+    $want = $script:WorkerName
+    $cands = @(Get-Targets | Where-Object { $_.type -eq 'service_worker' -and $_.url -like 'chrome-extension://*/background.js*' })
+    if ($cands.Count -eq 0) { return $null }
+    if ($want) {
+        foreach ($c in $cands) {
+            try { if ((Invoke-CdpEval $c.webSocketDebuggerUrl 'chrome.runtime.getManifest().name') -eq $want) { return $c } } catch { }
+        }
+    }
+    # Nothing answered with our name. One candidate is the extension whose worker is asleep or mid-restart, and the old
+    # behaviour of taking it is kept; more than one is the case this check exists for, and guessing there is what
+    # printed "no download" over a download.
+    if ($cands.Count -eq 1) { return $cands[0] }
+    Say ("PROOF worker ambiguous candidates={0} wanted={1}" -f (($cands | ForEach-Object { $_.url }) -join ', '), $want)
     return $null
 }
 
@@ -265,7 +279,9 @@ try {
     New-Item -ItemType Directory -Force -Path $extract | Out-Null
     Expand-Archive -Path $Zip -DestinationPath $extract -Force
     $ext = $extract
-    Say ("PROOF zip name={0} bytes={1} sha256={2} entries={3}" -f $zipItem.Name, $zipItem.Length, $zipSha, $zipEntries.Count)
+    # The name this zip's own manifest gives the extension. Every worker read is checked against it.
+    $script:WorkerName = (Get-Content -Path (Join-Path $ext 'manifest.json') -Raw -Encoding UTF8 | ConvertFrom-Json).name
+    Say ("PROOF zip name={0} bytes={1} sha256={2} entries={3} extension-name={4}" -f $zipItem.Name, $zipItem.Length, $zipSha, $zipEntries.Count, $script:WorkerName)
 
     $appLocal = Join-Path $env:LOCALAPPDATA 'Programs\Downseed'
     if (Test-Path $appLocal) { throw "a Downseed app is installed at $appLocal - this proof is about the extension alone" }
