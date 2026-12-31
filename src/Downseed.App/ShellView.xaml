@@ -321,7 +321,10 @@
                                  Visibility="{x:Bind HasDoneClock, Mode=OneWay, Converter={StaticResource BoolToVis}}"
                                  AutomationProperties.Name="{x:Bind DoneClock, Mode=OneWay}"
                                  Foreground="{StaticResource TextMuted}" />
-                      <TextBlock x:Name="SizeTextBlock" Width="68" TextAlignment="Right" Text="{x:Bind SizeText, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Row.Line}"
+                      <!-- 92, not 68: «غير معروف» is a word and not a number, and at 68 it clipped to «غير معرو...» on
+                           every row of the downloads page (main, 2026-12-31, the film's third shot). The clock beside it
+                           keeps its 68 - a clock is a number. -->
+                      <TextBlock x:Name="SizeTextBlock" Width="92" TextAlignment="Right" Text="{x:Bind SizeText, Mode=OneWay}" FontSize="{StaticResource Downseed.Size.Body}" LineHeight="{StaticResource Downseed.Size.Row.Line}"
                                  TextWrapping="NoWrap" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                  Visibility="{x:Bind ShowSize, Mode=OneWay, Converter={StaticResource BoolToVis}}"
                                  Foreground="{StaticResource TextMuted}" />
