@@ -912,7 +912,11 @@ public sealed partial class ShellView : UserControl
             heroTitle: _direction.Direction == DesignDirection.A ? Sizes.Display : Sizes.Hero,
             heroTitleLine: _direction.Direction == DesignDirection.A ? 40 : 32,
             heroPress: _direction.Direction == DesignDirection.A ? 36 : 34,
-            showOwn: _direction.Direction != DesignDirection.A)?.Root);
+            showOwn: _direction.Direction != DesignDirection.A,
+            // E's work is one 72-high card that is itself the press (main, 2026-12-30). The other directions keep the
+            // 96-high panel: it is the surface every frame before the round was taken at, and E is the only one that
+            // asks for a single line about the work.
+            workCard: _direction.Direction == DesignDirection.E)?.Root);
         ApplyPageTint(screen.Pane.Rows.Where(r => r.Rows.Count >= 3).SelectMany(r => r.Rows).FirstOrDefault()?.Poster);
 
     }
@@ -2948,7 +2952,11 @@ public sealed partial class ShellView : UserControl
             heroTitle: _direction.Direction == DesignDirection.A ? Sizes.Display : Sizes.Hero,
             heroTitleLine: _direction.Direction == DesignDirection.A ? 40 : 32,
             heroPress: _direction.Direction == DesignDirection.A ? 36 : 34,
-            showOwn: _direction.Direction != DesignDirection.A)?.Root);
+            showOwn: _direction.Direction != DesignDirection.A,
+            // E's work is one 72-high card that is itself the press (main, 2026-12-30). The other directions keep the
+            // 96-high panel: it is the surface every frame before the round was taken at, and E is the only one that
+            // asks for a single line about the work.
+            workCard: _direction.Direction == DesignDirection.E)?.Root);
         ApplyPageTint(pane.Rows.Where(r => r.Rows.Count >= 3).SelectMany(r => r.Rows).FirstOrDefault()?.Poster);
 
         view.FocusFirst();

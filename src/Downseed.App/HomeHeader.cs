@@ -21,6 +21,13 @@ internal static class HomeHeader
     /// keeps 240, which is the height every frame before the design round was taken at.</summary>
     internal const double HeroHeight = 240;
     private const double OwnHeight = 96;
+    /// <summary>
+    /// E's work card, 72 high (main, 2026-12-30: "Build the work card first"). The 96-high panel is three rows of
+    /// things stacked on one surface; E asks for one line about the work, and a press that sat inside a strip of text
+    /// read as a button glued to a sentence rather than as a thing to press. The card is the press: the whole 72 is the
+    /// target, its title and its numbers are what it says, and there is no second press inside it.
+    /// </summary>
+    internal const double WorkCardHeight = 72;
     private const int HeroItems = 5;
 
     /// <summary>
@@ -48,7 +55,8 @@ internal static class HomeHeader
         double heroTitle = 24,
         double heroTitleLine = 32,
         double heroPress = 34,
-        bool showOwn = true)
+        bool showOwn = true,
+        bool workCard = false)
     {
         var slides = rows
             .Where(r => r.Rows.Count >= 3)
@@ -84,7 +92,7 @@ internal static class HomeHeader
         UIElement? panel = null;
         if (showOwn)
         {
-            panel = Own(text, own, totals, allDownloads);
+            panel = workCard ? WorkCard(text, totals, allDownloads) : Own(text, own, totals, allDownloads);
             stack.Children.Add(panel);
         }
         if (trail.Count > 0 && openRecent is not null) stack.Children.Add(Recents(text, trail, openRecent, clearRecents));
@@ -478,6 +486,107 @@ internal static class HomeHeader
             BorderBrush = (Brush)Application.Current.Resources["Line"],
             Child = grid,
         };
+    }
+
+    /// <summary>
+    /// E's work card: one 72-high surface that is itself the press to the downloads page. It says the work's name and
+    /// its numbers, and nothing else - no press floating over a sentence, no plate drawn from a picture that has not
+    /// arrived. The queue line keeps the pieces construction of the panel beside it: one string mixing Arabic words with
+    /// «2.1 GB» is a paragraph the renderer reorders, and it did.
+    /// </summary>
+    private static UIElement WorkCard(Text text, QueueTotals totals, Action allDownloads)
+    {
+        var pieces = text.QueuePieces(totals);
+        var words = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
+        words.Children.Add(new TextBlock
+        {
+            Text = text["downloads.title"],
+            FontSize = Sizes.Card,
+            LineHeight = 20,
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            Foreground = (Brush)Application.Current.Resources["TextPrimary"],
+            MaxLines = 1,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+        });
+        if (pieces.Count == 0)
+        {
+            // With nothing in the queue the card still says what it is for, in the catalogue's own words for an empty
+            // downloads screen - the sentence that was standing in the panel's tile slot, said once, where it belongs.
+            words.Children.Add(new TextBlock
+            {
+                Text = text["downloads.empty.title"],
+                FontSize = Sizes.Card,
+                LineHeight = 20,
+                Foreground = (Brush)Application.Current.Resources["TextMuted"],
+                MaxLines = 1,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+            });
+        }
+        else
+        {
+            var line = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            for (var i = 0; i < pieces.Count; i++)
+            {
+                var piece = pieces[i];
+                if (i > 0 && !piece.Glue) line.Children.Add(new TextBlock
+                {
+                    Text = "·",
+                    FontSize = Sizes.Card,
+                    Foreground = (Brush)Application.Current.Resources["TextMuted"],
+                    Margin = new Thickness(6, 0, 6, 0),
+                    VerticalAlignment = VerticalAlignment.Center,
+                });
+                line.Children.Add(new TextBlock
+                {
+                    Text = piece.Text,
+                    FontSize = Sizes.Card,
+                    LineHeight = 20,
+                    Foreground = (Brush)Application.Current.Resources["TextSecondary"],
+                    VerticalAlignment = VerticalAlignment.Center,
+                    FlowDirection = piece.Pinned ? FlowDirection.LeftToRight : FlowDirection.RightToLeft,
+                    Margin = piece.Glue ? new Thickness(4, 0, 0, 0) : new Thickness(0),
+                });
+            }
+            AutomationProperties.SetName(line, text.QueueLine(totals));
+            words.Children.Add(line);
+        }
+
+        // The way on: a chevron at the line's end, in the direction the line runs. It is drawn, not a second press -
+        // the card is one target, and a target inside a target is the mistake this card exists to undo.
+        var chevron = new TextBlock
+        {
+            Text = "\uE76B",
+            FontFamily = new FontFamily("Segoe Fluent Icons"),
+            FontSize = Sizes.Card,
+            Foreground = (Brush)Application.Current.Resources["TextMuted"],
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(12, 0, 0, 0),
+        };
+
+        var grid = new Grid { Padding = new Thickness(16, 0, 16, 0) };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.Children.Add(words);
+        Grid.SetColumn(chevron, 1);
+        grid.Children.Add(chevron);
+
+        var card = new Button
+        {
+            Height = WorkCardHeight,
+            Padding = new Thickness(0),
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            CornerRadius = new CornerRadius(12),
+            Background = new SolidColorBrush(Ink.Color("Downseed.Color.Plate")),
+            BorderThickness = new Thickness(1),
+            BorderBrush = (Brush)Application.Current.Resources["Line"],
+            Content = grid,
+        };
+        // The name is what the press says, not a word invented for the press: a screen reader reads the title and the
+        // numbers, which is exactly what the picture carries.
+        AutomationProperties.SetName(card, text["downloads.title"] + " · " + (pieces.Count == 0 ? text["downloads.empty.title"] : text.QueueLine(totals)));
+        card.Click += (_, _) => allDownloads();
+        return card;
     }
 
     /// <summary>

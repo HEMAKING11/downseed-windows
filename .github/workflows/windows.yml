@@ -767,6 +767,11 @@ jobs:
             }
           }
           Write-Host ("art: {0} of {1} feed posters fetched for this run" -f $artOk, $posters.Count)
+          # The count is written where the caption step can read it, because a number in a log is read by whoever
+          # opens the log and a picture is read by everyone. The caption step stamps the frame with it: a card wearing a
+          # drawn plate must say on the picture that the plate is drawn (main, 2026-12-30: he will not read a blob as
+          # "placeholder").
+          Set-Content -Path (Join-Path $env:GITHUB_WORKSPACE 'artwork.txt') -Value ("{0} of {1}" -f $artOk, $posters.Count)
           # -u because a redirected stdout is block-buffered: without it the harness log can end mid-file and a
           # request the app did make would look like one it never made. That mistake cost a whole night's theory.
           $server = Start-Process -FilePath python -PassThru -RedirectStandardOutput site-server.log -RedirectStandardError site-server.err `
@@ -910,6 +915,21 @@ jobs:
           Add-Type -AssemblyName System.Drawing
           $dir = Join-Path $env:GITHUB_WORKSPACE 'shots\design'
           $caption = "Saved answer: the site's own page of 2026-12-14, served locally by the harness - not a live site"
+          # The artwork's own line, under the first: the posters in the frames are the site's only when the fetch in
+          # this run got them. When it did not, the cards draw plates and the picture has to say so - a still that shows
+          # drawn plates and says nothing invites the reader to take them for the site's own pictures.
+          $art = Join-Path $env:GITHUB_WORKSPACE 'artwork.txt'
+          $artLine = ''
+          if (Test-Path $art) {
+            $artText = (Get-Content $art -Raw).Trim()
+            if ($artText -match '^(\d+) of (\d+)$') {
+              $got = [int]$Matches[1]; $want = [int]$Matches[2]
+              if ($got -lt $want) {
+                $artLine = ("Artwork: stand-in plates, not the site's posters - the fetch got {0} of {1} on this run" -f $got, $want)
+                Write-Host ("artwork caption: {0}" -f $artLine)
+              } else { Write-Host 'artwork caption: every poster was fetched this run, so none is stamped' }
+            } else { Write-Host ("artwork file was not a count: {0}" -f $artText) }
+          } else { Write-Host 'no artwork file: no line is stamped, and the run said nothing about its pictures' }
           # Only when a page actually arrived. The first version of this step stamped the caption on a frame that was
           # showing the connection error, which is a caption telling the reader the opposite of what the picture says.
           $arrived = Join-Path $dir 'page-arrived.txt'
@@ -925,14 +945,18 @@ jobs:
             $path = Join-Path $dir $name
             if (-not (Test-Path $path)) { Write-Host ("no {0} to caption" -f $name); continue }
             $image = [System.Drawing.Image]::FromFile($path)
-            $height = 26
+            $lines = @($caption)
+            if ($artLine.Length -gt 0) { $lines += $artLine }
+            $height = 26 * $lines.Count
             $bitmap = New-Object System.Drawing.Bitmap $image.Width, ($image.Height + $height)
             $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
             $graphics.Clear([System.Drawing.Color]::FromArgb(11,12,15))
             $graphics.DrawImage($image, 0, 0, $image.Width, $image.Height)
             $font = New-Object System.Drawing.Font 'Segoe UI', 10
             $brush = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(200,200,205))
-            $graphics.DrawString($caption, $font, $brush, 12, ($image.Height + 6))
+            for ($i = 0; $i -lt $lines.Count; $i++) {
+              $graphics.DrawString($lines[$i], $font, $brush, 12, ($image.Height + 6 + (26 * $i)))
+            }
             $graphics.Dispose(); $image.Dispose()
             $bitmap.Save($path, [System.Drawing.Imaging.ImageFormat]::Png)
             $bitmap.Dispose()
