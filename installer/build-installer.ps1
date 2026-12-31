@@ -22,7 +22,15 @@ $setup = Get-Item "dist-installer\DownseedSetup-$version.exe"
 $sha = (Get-FileHash -Algorithm SHA256 -Path $setup.FullName).Hash.ToLower()
 Write-Host ("installer: {0}, {1:N1} MB, sha256 {2}" -f $setup.Name, ($setup.Length / 1MB), $sha)
 
+# How many files the extension folder we are shipping actually holds, counted here from the source rather than asserted
+# from memory in the verify step: when the standalone Link Opener replaces extension/, this number changes with it, and
+# verify-install compares the installed folder against it instead of against a count somebody typed once (main,
+# 2026-12-31: "do not lower the check to whatever the folder happens to contain").
+$extCount = @(Get-ChildItem 'extension' -Recurse -File).Count
+Write-Host ("extension: {0} files in the source folder" -f $extCount)
+
 # Read by installer\verify-install.ps1, which runs in the next step of the same job.
 "APPVERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+"EXPFILES=$extCount" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 "SETUP=$($setup.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 "SETUPSHA256=$sha" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8

@@ -62,12 +62,49 @@ $report.Add("| installed into | ``$appDir`` |")
 $extDir = Join-Path $appDir 'extension'
 if (-not (Test-Path $extDir)) { throw "no extension folder at $extDir after the install" }
 $extFiles = Get-ChildItem $extDir -Recurse -File
-$extNeeded = @('manifest.json', 'background.js', 'content.js', 'rules.json', 'popup.html', 'help.html', 'handoff.html', 'handoff.js')
-$extMissing = @($extNeeded | Where-Object { -not (Test-Path (Join-Path $extDir $_)) })
+# What has to be there is read from the shipped manifest, not from a list typed here: the folder is the standalone Link
+# Opener now (main, 2026-12-31) and its manifest names its own worker, its scripts, its popup, its rules and its icons.
+# A list in this file would be a second copy of that answer, and the copy is the one that goes stale.
+$extManifestPath = Join-Path $extDir 'manifest.json'
+if (-not (Test-Path $extManifestPath)) { throw "the installed extension has no manifest.json at $extManifestPath" }
+$extManifest = Get-Content $extManifestPath -Raw | ConvertFrom-Json
+$extNeeded = @()
+if ($extManifest.background.service_worker) { $extNeeded += $extManifest.background.service_worker }
+foreach ($script in $extManifest.content_scripts) {
+  $extNeeded += @($script.js)
+  $extNeeded += @($script.css)
+}
+if ($extManifest.action.default_popup) { $extNeeded += $extManifest.action.default_popup }
+if ($extManifest.declarative_net_request) {
+  foreach ($rule in $extManifest.declarative_net_request.rule_resources) { $extNeeded += $rule.path }
+}
+if ($extManifest.icons) {
+  foreach ($icon in $extManifest.icons.PSObject.Properties) { $extNeeded += $icon.Value }
+}
+if ($extManifest.action.default_icon) {
+  foreach ($icon in $extManifest.action.default_icon.PSObject.Properties) { $extNeeded += $icon.Value }
+}
+if ($extManifest.web_accessible_resources) {
+  foreach ($resource in $extManifest.web_accessible_resources) { $extNeeded += @($resource.resources) }
+}
+$extNeeded = @($extNeeded | Where-Object { $_ } | Sort-Object -Unique)
 Write-Host ("extension folder: {0} files under {1}" -f $extFiles.Count, $extDir)
 Write-Host ("extension files: {0}" -f (($extFiles | Select-Object -ExpandProperty Name) -join ', '))
+Write-Host ("extension manifest names {0} file(s): {1}" -f $extNeeded.Count, ($extNeeded -join ', '))
 $report.Add("| extension folder after install | $($extFiles.Count) files, ``$extDir`` |")
-if ($extMissing.Count -gt 0) { throw "the installed extension folder is missing: $($extMissing -join ', ')" }
+$report.Add("| extension manifest | v$($extManifest.version), names $($extNeeded.Count) files, all present |")
+$extMissing = @($extNeeded | Where-Object { -not (Test-Path (Join-Path $extDir $_)) })
+if ($extMissing.Count -gt 0) { throw "the installed extension is missing files its manifest names: $($extMissing -join ', ')" }
+# And the count is the shipped count, not a number typed once: build-installer counts the source folder and passes it
+# here, so a folder that arrives half-copied fails even when every file the manifest names happens to be present.
+if ($env:EXPFILES) {
+  if ($extFiles.Count -ne [int]$env:EXPFILES) {
+    throw ("the installed extension has {0} files and the one we shipped has {1}" -f $extFiles.Count, $env:EXPFILES)
+  }
+  Write-Host ("extension: installed count matches the shipped folder ({0} files)" -f $env:EXPFILES)
+} else {
+  throw 'no EXPFILES in the environment: the installed count cannot be compared with what we shipped'
+}
 
 $shortcut = Join-Path $menuDir 'Downseed.lnk'
 if (-not (Test-Path $shortcut)) { throw "no Start Menu shortcut at $shortcut" }
