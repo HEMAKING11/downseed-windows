@@ -1192,7 +1192,10 @@ jobs:
           New-Item -ItemType Directory -Force -Path $dir | Out-Null
           $exe = (Resolve-Path publish\Downseed.exe).Path
           $saved = Join-Path $env:GITHUB_WORKSPACE 'tests/Downseed.Site.Tests/Fixtures'
-          $p = Start-Process -FilePath $exe -ArgumentList @('--film-home', $dir, '--lang', 'ar', '--saved-answers', $saved) -PassThru
+          # --direction e: the film is the only place E's 72-high work card is photographed, and without the flag the
+          # app films whatever direction is the default and the four E frames are never written at all (run 52921414891
+          # wrote none of them).
+          $p = Start-Process -FilePath $exe -ArgumentList @('--film-home', $dir, '--lang', 'ar', '--direction', 'e', '--saved-answers', $saved) -PassThru
           if (-not $p.WaitForExit(180000)) { $p.Kill(); Write-Host 'the home film was killed at 180s' }
           $frames = (Get-ChildItem $dir -Filter 'f*.png').Count
           Write-Host ("home film frames: {0}" -f $frames)

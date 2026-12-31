@@ -13886,17 +13886,16 @@ public sealed partial class ShellView : UserControl
     /// and there is no list of them to keep up to date.
     /// </summary>
     private Control? _focusDropped;
-    private bool _focusDroppedWasEnabled;
 
-    /// <summary>Puts the control the capture took focus from back the way it was, after the pixels are taken.</summary>
+    /// <summary>The pixel of nothing the focus waits on while a still is taken.</summary>
     private Button? _focusSink;
 
-    private void RestoreFocusAfterCapture()
-    {
-        if (_focusDropped is null) return;
-        try { _focusDropped.IsEnabled = _focusDroppedWasEnabled; } catch { }
-        _focusDropped = null;
-    }
+    /// <summary>
+    /// Nothing is put back. Handing the focus back to the control that held it draws its ring again, and the next
+    /// capture would take it away a moment later - and a walk presses its controls through their own handlers, so
+    /// nothing downstream needs the focus where it was.
+    /// </summary>
+    private void RestoreFocusAfterCapture() => _focusDropped = null;
 
     private void DropFocusForCapture()
     {
@@ -13911,25 +13910,24 @@ public sealed partial class ShellView : UserControl
             // And every control in the rail goes back to its Normal visual state: the ring that survived two focus
             // fixes moves with the walk's own presses, so what is on the frame is the pointer's and the keyboard's
             // transient state, not focus. A rail drawn with nothing pressed is what a still is meant to show.
-            foreach (var control in WalkTree(SidebarInner).OfType<Control>().ToList())
-                try { VisualStateManager.GoToState(control, "Normal", false); } catch { }
-            // And the focus visual is switched off for every control in the tree, not only where the focus happens to
-            // be: a still is not an interaction, and the framework draws a ring from FocusState wherever it lands - on
-            // the logo in the rail's header and on a card's star, which nobody had pressed (main, 2026-12-31).
+            // Every control in the tree goes back to its Normal state and loses the system focus visual, not only the
+            // rail: a still is not an interaction, and the framework draws a ring from FocusState wherever it lands - on
+            // the logo in the rail's header, on a card's star, on a chip nobody had pressed (main, 2026-12-31).
             foreach (var control in WalkTree(Root).OfType<Control>())
+            {
+                try { VisualStateManager.GoToState(control, "Normal", false); } catch { }
                 try { control.UseSystemFocusVisuals = false; } catch { }
+            }
             // The focus goes to a control that draws nothing, rather than being dropped by disabling the one that holds
             // it. A disabled control hands the focus to its neighbour, and the neighbour draws its ring: that is how a
             // still came back with a ring on a control nobody had pressed - the search still of 268c106 carries a red
             // ring on «كل السنوات» and a white one on «المكتبة», and the rail's normal states above cannot touch a
             // focus visual, which the framework draws from FocusState and not from a visual state group.
+            // The focus is MOVED, not dropped by disabling the control that holds it: disabling hands focus to the
+            // neighbour, the neighbour draws its ring, and the ring in the search still of 403b4ca sits on a chip in a
+            // row the walk had already left. Nothing is disabled here - the sink simply takes the focus.
             _focusSink ??= Sink();
             _focusDropped = held;
-            if (held is not null)
-            {
-                _focusDroppedWasEnabled = held.IsEnabled;
-                held.IsEnabled = false;
-            }
             _focusSink.Focus(FocusState.Programmatic);
             Diag.Log("capture: focus moved to the sink from " + (held is null ? "nothing" : held.GetType().Name + " (" + AutomationProperties.GetName(held) + ")")
                      + " sinkFocused=" + _focusSink.FocusState);
