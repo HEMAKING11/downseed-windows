@@ -103,31 +103,44 @@ function Get-CdpSocket([string]$wsUrl) {
 }
 
 function Invoke-Cdp([string]$wsUrl, [string]$method, [hashtable]$params) {
-    $ws = Get-CdpSocket $wsUrl
-    if ($ws -isnot [System.Net.WebSockets.ClientWebSocket]) {
-        throw ("devtools socket for {0} is {1}, not a ClientWebSocket" -f $wsUrl, ($ws.GetType().FullName))
-    }
-    $ct = [System.Threading.CancellationToken]::None
-    $script:CdpNext++
-    $id = $script:CdpNext
-    $ask = @{ id = $id; method = $method; params = $params } | ConvertTo-Json -Depth 10 -Compress
-    $bytes = [Text.Encoding]::UTF8.GetBytes($ask)
-    $null = $ws.SendAsync([ArraySegment[byte]]::new($bytes), [System.Net.WebSockets.WebSocketMessageType]::Text, $true, $ct).GetAwaiter().GetResult()
-    $buf = New-Object byte[] 262144
-    for ($i = 0; $i -lt 400; $i++) {
-        $sb = [Text.StringBuilder]::new()
-        while ($true) {
-            $res = $ws.ReceiveAsync([ArraySegment[byte]]::new($buf), $ct).GetAwaiter().GetResult()
-            [void]$sb.Append([Text.Encoding]::UTF8.GetString($buf, 0, $res.Count))
-            if ($res.EndOfMessage) { break }
+    # Two attempts on two sockets. The browser closes a target's socket when that tab goes away - the film's tab is
+    # closed on purpose between the film half and the series half - and the next call then dies inside GetResult with
+    # "the remote party closed the WebSocket connection". That is the socket being gone, not the question being
+    # unanswerable, so the call drops it and asks once more on a fresh one.
+    for ($attempt = 1; $attempt -le 2; $attempt++) {
+        $ws = Get-CdpSocket $wsUrl
+        $ct = [System.Threading.CancellationToken]::None
+        $script:CdpNext++
+        $id = $script:CdpNext
+        try {
+            $ask = @{ id = $id; method = $method; params = $params } | ConvertTo-Json -Depth 10 -Compress
+            $bytes = [Text.Encoding]::UTF8.GetBytes($ask)
+            $null = $ws.SendAsync([ArraySegment[byte]]::new($bytes), [System.Net.WebSockets.WebSocketMessageType]::Text, $true, $ct).GetAwaiter().GetResult()
+            $buf = New-Object byte[] 262144
+            for ($i = 0; $i -lt 400; $i++) {
+                $sb = [Text.StringBuilder]::new()
+                while ($true) {
+                    $res = $ws.ReceiveAsync([ArraySegment[byte]]::new($buf), $ct).GetAwaiter().GetResult()
+                    [void]$sb.Append([Text.Encoding]::UTF8.GetString($buf, 0, $res.Count))
+                    if ($res.EndOfMessage) { break }
+                }
+                $msg = $sb.ToString() | ConvertFrom-Json
+                if ($msg.id -eq $id) { return $msg }
+            }
         }
-        $msg = $sb.ToString() | ConvertFrom-Json
-        if ($msg.id -eq $id) { return $msg }
+        catch {
+            Say ("PROOF cdp socket lost during {0} attempt={1} {2}" -f $method, $attempt, (($_.Exception.Message) -replace '[\r\n]+', ' '))
+            try { $ws.Dispose() } catch { }
+            $script:CdpSockets.Remove($wsUrl)
+            if ($attempt -eq 2) { throw }
+            Start-Sleep -Milliseconds 300
+            continue
+        }
+        # A socket that was already open and then goes quiet is dead: drop it so the second attempt reconnects.
+        try { $ws.Dispose() } catch { }
+        $script:CdpSockets.Remove($wsUrl)
+        if ($attempt -eq 2) { throw "no answer to $method" }
     }
-    # No answer on a socket that was already open is a dead socket: drop it so the next call reconnects instead of
-    # waiting out the same silence again.
-    try { $ws.Dispose() } catch { }
-    $script:CdpSockets.Remove($wsUrl)
     throw "no answer to $method"
 }
 
