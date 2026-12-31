@@ -3195,7 +3195,14 @@ public sealed partial class ShellView : UserControl
         });
         // The folder line is theirs, split at its colon: the path is a Latin run inside an Arabic sentence and this
         // renderer puts a mixed paragraph's Latin part at the wrong end. Two runs, same words, same order.
-        var folderLine = _text["extension.folderLine"];
+        // One value, read once: the sentence prints it and the press opens it. Before this the sentence printed
+        // %LOCALAPPDATA%\Programs\Downseed\extension while the press opened AppContext.BaseDirectory\extension, so a
+        // person who installed anywhere else read a path that was not theirs (main, 2026-12-31).
+        var folder = ExtensionFolder;
+        var folderLine = string.Format(_text["extension.folderLine"], folder);
+        // Said in the log, so the package run can show the sentence and the press naming the same folder instead of
+        // asking anyone to believe it: two lines, one value, printed once here and once when the press runs.
+        Diag.Log("extension: panel prints " + folder);
         var colon = folderLine.IndexOf(':');
         if (colon > 0)
         {
@@ -3217,7 +3224,7 @@ public sealed partial class ShellView : UserControl
             Height = 32, Padding = new Thickness(14, 0, 14, 0), CornerRadius = new CornerRadius(8),
         };
         AutomationProperties.SetName(folderPress, _text["extension.openFolder"]);
-        folderPress.Click += (_, _) => OpenExtensionFolder();
+        folderPress.Click += (_, _) => OpenExtensionFolder(folder);
         var pagePress = new Button
         {
             Content = _text["extension.openPage"], Style = (Style)Application.Current.Resources["QuietButton"],
@@ -3283,11 +3290,10 @@ public sealed partial class ShellView : UserControl
     private static string ExtensionFolder => Path.Combine(AppContext.BaseDirectory, "extension");
 
     /// <summary>Explorer at the installed extension folder - the first of the panel's two presses.</summary>
-    private void OpenExtensionFolder()
+    private void OpenExtensionFolder(string folder)
     {
         try
         {
-            var folder = ExtensionFolder;
             if (!Directory.Exists(folder))
             {
                 // Cannot happen after the installer carries the folder, and if it ever does the log is the only place
@@ -3296,7 +3302,7 @@ public sealed partial class ShellView : UserControl
                 return;
             }
             System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", "\"" + folder + "\"") { UseShellExecute = true });
-            Diag.Log("extension: opened the folder");
+            Diag.Log("extension: opened " + folder);
         }
         catch (Exception ex) { Diag.Log("extension: the folder could not be opened " + ex.GetType().Name); }
     }

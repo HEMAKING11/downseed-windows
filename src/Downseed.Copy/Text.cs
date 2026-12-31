@@ -764,7 +764,9 @@ public sealed partial class Text
         "extension.heading" => "الإضافة مش متثبتة في المتصفح ده.",
         // Rendered as two runs, split at the colon, because the path is Latin inside an Arabic sentence and this
         // renderer reorders a mixed paragraph. The words are theirs, unchanged; the split is only where the line breaks.
-        "extension.folderLine" => "هتلاقيها في فولدر التطبيق: %LOCALAPPDATA%\\Programs\\Downseed\\extension",
+        // The path is a hole, not a fixed string: the line and the press have to read the same value, and the folder a
+        // person installed to is the only thing that knows where it is (main, 2026-12-31).
+        "extension.folderLine" => "هتلاقيها في فولدر التطبيق: {0}",
         "extension.openFolder" => "افتح فولدر الإضافة",
         "extension.openPage" => "افتح صفحة الإضافات",
         "extension.steps" => "بعدها: وضع المطوّر ← تحميل غير مضغوط ← اختار الفولدر ده.",
@@ -1438,7 +1440,7 @@ public sealed partial class Text
         "common.close" => "Close",
         // The extension team's guidance, translated; the Arabic above is the copy of record.
         "extension.heading" => "The extension is not installed in this browser.",
-        "extension.folderLine" => "It is in the app's folder: %LOCALAPPDATA%\\Programs\\Downseed\\extension",
+        "extension.folderLine" => "It is in the app's folder: {0}",
         "extension.openFolder" => "Open the extension folder",
         "extension.openPage" => "Open the extensions page",
         "extension.steps" => "Then: Developer mode, Load unpacked, and choose this folder.",
