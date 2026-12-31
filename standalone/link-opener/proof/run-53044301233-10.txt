@@ -1,0 +1,226 @@
+run-id=53044301233 index=10 started=2026-12-31T22:31:42.1103290Z secs=216.4 exit=1 verdict=FAIL zip=downseed-link-opener-2.1.0.zip
+# Downseed Link Opener - on the site's own pages
+run 2026-12-31 22:31:42 on runnervm8z2it
+
+PROOF runtime ps=7.6.11 clr=10.0.16 os=Microsoft Windows NT 10.0.26100.0
+PROOF zip name=downseed-link-opener-2.1.0.zip bytes=46828 sha256=af8137f7a9a2967ed6f4e2e9d683c0825b8f5fcc4b809a5f50d341724bfac6f9 entries=15
+PROOF app installed=no processes=0
+PROOF browser=C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe pid=6844 downloads=D:\a\_temp\link-opener-site-dl-570578dcd0214cc4ab92c7711d5636da
+PROOF worker url=chrome-extension://kgeeoknokdlfacpaolkoebmbengnhgmg/background.js name=Downseed Link Opener
+PROOF downloads set=D:\a\_temp\link-opener-site-dl-570578dcd0214cc4ab92c7711d5636da by=browser
+PROOF site domain=https://myseed.sbs/
+PROOF site search=https://myseed.sbs/find/?word=%D9%81%D9%8A%D9%84%D9%85&type=movies cards=24
+PROOF site page=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-the-rope-curse-4-kuntilanak-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/ mark=1 cards-tried=1
+PROOF frame site-page path=D:\a\_temp\runs-53044301233\run-10\frame-site-page.png bytes=462254
+PROOF site qualities=[{"q":"تحميل 1080p","size":"1.64 GB · 4 سيرفرات"},{"q":"تحميل 720p","size":"802.61 MB · 4 سيرفرات"},{"q":"تحميل 480p","size":"436.49 MB · 4 سيرفرات"}]
+PROOF frame site-panel path=D:\a\_temp\runs-53044301233\run-10\frame-site-panel.png bytes=401607
+PROOF site press=pressed تحميل 480p
+PROOF site card-after-press=["","","اللينك اتسلم للمتصفح. التحميل في مدير التنزيلات."] tab=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-the-rope-curse-4-kuntilanak-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/ rows=3
+PROOF site kept card=yes tab=yes rows=yes expected-tab=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-the-rope-curse-4-kuntilanak-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/
+PROOF site page-kept=yes
+PROOF site tabs before=1 after=1 restored-after=0s
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF site waiting states=["","","اللينك اتسلم للمتصفح. التحميل في مدير التنزيلات."]
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'local')     at <anonymous>:1:16
+PROOF download error=no download appeared in the browser (panel says: ["","","اللينك اتسلم للمتصفح. التحميل في مدير التنزيلات."]) (worker says: ) (worker-target: yes)
+PROOF series search=https://myseed.sbs/find/?word=%D9%85%D8%B3%D9%84%D8%B3%D9%84&type=series episodes=20
+PROOF series page=https://myseed.sbs/%d9%85%d8%b3%d9%84%d8%b3%d9%84-%d8%b9%d8%a7%d9%84%d9%85-%d8%a7%d9%81%d8%aa%d8%b1%d8%a7%d8%b6%d9%8a-s1-eps11/ mark=1 title=مسلسل عالم افتراضي الحلقة 11 الحادية عشر
+PROOF frame series-page path=D:\a\_temp\runs-53044301233\run-10\frame-series-page.png bytes=443687
+PROOF series episode where=الحلقة 11 · التحميل المباشر qualities=[{"q":"تحميل 1080p","size":"517.33 MB · 3 سيرفرات"},{"q":"تحميل 720p","size":"264.18 MB · 3 سيرفرات"},{"q":"تحميل 480p","size":"143.51 MB · 3 سيرفرات"},{"q":"تحميل 360p","size":"88.11 MB · 3 سيرفرات"}]
+PROOF frame series-panel path=D:\a\_temp\runs-53044301233\run-10\frame-series-panel.png bytes=382507
+PROOF series back=back
+PROOF series list count=5 rows=["الحلقة 6","الحلقة 8","الحلقة 9","الحلقة 10","الحلقة 11"]
+PROOF frame series-list path=D:\a\_temp\runs-53044301233\run-10\frame-series-list.png bytes=359401
+PROOF series pick=picked الحلقة 6
+PROOF series picked where=الحلقة 6 · التحميل المباشر qualities=[{"q":"تحميل 1080p","size":"447.72 MB · 3 سيرفرات"},{"q":"تحميل 720p","size":"234.37 MB · 3 سيرفرات"},{"q":"تحميل 480p","size":"140.66 MB · 3 سيرفرات"},{"q":"تحميل 360p","size":"78.13 MB · 3 سيرفرات"}]
+PROOF frame series-picked path=D:\a\_temp\runs-53044301233\run-10\frame-series-picked.png bytes=382985
+PROOF series press=pressed تحميل 360p
+PROOF series card-after-press=["","","","اللينك اتسلم للمتصفح. التحميل في مدير التنزيلات."] tab=https://myseed.sbs/%d9%85%d8%b3%d9%84%d8%b3%d9%84-%d8%b9%d8%a7%d9%84%d9%85-%d8%a7%d9%81%d8%aa%d8%b1%d8%a7%d8%b6%d9%8a-s1-eps11/ rows=4 picked-rows=4 expected-tab=https://myseed.sbs/%d9%85%d8%b3%d9%84%d8%b3%d9%84-%d8%b9%d8%a7%d9%84%d9%85-%d8%a7%d9%81%d8%aa%d8%b1%d8%a7%d8%b6%d9%8a-s1-eps11/
+PROOF series kept card=yes tab=yes rows=yes
+PROOF series page-kept=yes
+PROOF series tabs before=2 after=2 restored-after=0s
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF series waiting states=["","","","اللينك اتسلم للمتصفح. التحميل في مدير التنزيلات."]
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'search')     at <anonymous>:1:18
+PROOF worker exception TypeError: Cannot read properties of undefined (reading 'local')     at <anonymous>:1:16
+PROOF series error=no series download appeared in the browser (panel says: ["","","","اللينك اتسلم للمتصفح. التحميل في مدير التنزيلات."]) (worker says: ) (worker-target: yes)
+PROOF result domain=yes mark=yes qualities=yes resolved=no download=no kept-after-close=no
+PROOF result series mark=yes episode-qualities=yes episode-list=yes picked=yes download=no kept-after-close=no two-at-once=no card=yes page-kept=yes tabs-restored=yes
+PROOF: FAIL - see the lines above for which fact did not hold
