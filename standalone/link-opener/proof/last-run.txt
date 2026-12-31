@@ -1,40 +1,53 @@
 # Downseed Link Opener - standalone load proof
-run 2026-12-31 21:54:05 on runnervm8z2it
+run 2026-12-31 22:43:31 on runnervm8z2it
 
-PROOF zip name=downseed-link-opener-2.1.0.zip bytes=46828 sha256=af8137f7a9a2967ed6f4e2e9d683c0825b8f5fcc4b809a5f50d341724bfac6f9 entries=15
-PROOF zip extracted=D:\a\_temp\link-opener-from-zip-ff768f4481f04da59496d3b68178cdbe files=15 source=zip
+PROOF zip name=downseed-link-opener-2.1.0.zip bytes=46828 sha256=f1e5a052caa8606efe02e8fa724b6ae30c9a8152ffdf5e9b25852403a772316c entries=15
+PROOF zip extracted=D:\a\_temp\link-opener-from-zip-b6b508d602a24277a2d71fbfe9ee7cf6 files=15 source=zip
 PROOF app installed=no checked=C:\Users\runneradmin\AppData\Local\Programs\Downseed;C:\Program Files\Downseed;C:\Program Files (x86)\Downseed processes=0
-PROOF browser=C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe pid=9316 profile=D:\a\_temp\link-opener-profile-abd2ede8d6d6410db877aaeadc97f513 downloads=D:\a\_temp\link-opener-dl-21ec674aec1f4f2bac1c2a965c1b64a3
-PROOF worker url=chrome-extension://eimnialhbmphaoeehpakgfnmiblmlbef/background.js state=running name=Downseed Link Opener
-PROOF worker-eval id=eimnialhbmphaoeehpakgfnmiblmlbef manifest-name=Downseed Link Opener manifest-version=2.1.0 loaded-manifest=1483 bytes, version 2.1.0 storage={}
-PROOF frame opened popup tab=1264151044 by=the extension itself
-PROOF frame load path=D:\a\downseed-windows\downseed-windows\standalone\link-opener\proof\frame-load.png bytes=133673 tab=chrome-extension://eimnialhbmphaoeehpakgfnmiblmlbef/popup.html
-PROOF downloads set=D:\a\_temp\link-opener-dl-21ec674aec1f4f2bac1c2a965c1b64a3 by=browser
+PROOF browser=C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe pid=532 profile=D:\a\_temp\link-opener-profile-7c24e75dc454451aa0a398c4860a2f1b downloads=D:\a\_temp\link-opener-dl-03f251ff047645309763600d2cac58ba
+PROOF worker url=chrome-extension://iofedflhffgoajhlggmmbilmnkpiompk/background.js state=running name=Downseed Link Opener
+PROOF worker-eval id=iofedflhffgoajhlggmmbilmnkpiompk manifest-name=Downseed Link Opener manifest-version=2.1.0 loaded-manifest=1483 bytes, version 2.1.0 storage={}
+PROOF frame opened popup tab=932291509 by=the extension itself
+PROOF frame load path=D:\a\downseed-windows\downseed-windows\standalone\link-opener\proof\frame-load.png bytes=133673 tab=chrome-extension://iofedflhffgoajhlggmmbilmnkpiompk/popup.html
+PROOF downloads set=D:\a\_temp\link-opener-dl-03f251ff047645309763600d2cac58ba by=browser
 PROOF fixture listening=127.0.0.1:8099 serves=file.mp4 1048576 bytes and verify.html as text/html
 PROOF save attempt=1 link=http://127.0.0.1:8099/file.mp4?__downseed=eyJ2IjoxLCJyIjoiaHR0cHM6Ly9teXNlZWQudHYvIiwibiI6ImZpeHR1cmUtZmlsZS5tcDQifQ
 PROOF save attempt=1 result=saved file=fixture-file.mp4 bytes=1048576 played=no dir=C:\Users\runneradmin\Downloads
 PROOF save attempt=2 link=http://127.0.0.1:8099/file.mp4?__downseed=eyJ2IjoxLCJyIjoiaHR0cHM6Ly9teXNlZWQudHYvIiwibiI6ImZpeHR1cmUtZmlsZS5tcDQifQ
 PROOF save attempt=2 result=saved file=fixture-file (1).mp4 bytes=1048576 played=no dir=C:\Users\runneradmin\Downloads
 PROOF save attempt=3 link=http://127.0.0.1:8099/file.mp4?__downseed=eyJ2IjoxLCJyIjoiaHR0cHM6Ly9teXNlZWQudHYvIiwibiI6ImZpeHR1cmUtZmlsZS5tcDQifQ
-PROOF save attempt=3 result=saved file=fixture-file (2).mp4 bytes=1048576 played=no dir=C:\Users\runneradmin\Downloads
-PROOF save attempts=3 of 3
+PROOF save attempt=3 result=none storage={"lastProblem":{"at":1798757026929,"detail":"","message":"السيرفر رد بصفحة مش ملف، فمفيش حاجة اتحفظت","url":"http://127.0.0.1:8099/file.mp4"}}
+browser-log 
+browser-log DevTools listening on ws://127.0.0.1:9344/devtools/browser/6366ca70-e5b5-4c2d-976f-1bb9a0153ca4
+browser-log [532:5484:1231/224332.650:INFO:CONSOLE:7330] "[ProtocolLaunch] handler constructed; wiring port events.", source: chrome-extension://ndcpkimcihhghdcddljkfmmjccdmcmof/background.rollup.js (7330)
+browser-log [532:5484:1231/224335.909:ERROR:chrome\browser\task_manager\providers\fallback_task_provider.cc:126] Every renderer should have at least one task provided by a primary task provider. If a "Renderer" fallback task is shown, it is a bug. If you have repro steps, please file a new bug and tag it as a dependency of crbug.com/40528867.
+browser-log [532:5484:1231/224337.228:WARNING:chrome\browser\extensions\edge_dialogs\delegates\dev_mode_bubble_delegate.cc:170] Dev mode bubble shown. This may cause test failures. To fix such failures, disable this dialog for the test.: The operation completed successfully. (0x0)
+browser-log [532:5484:1231/224340.222:ERROR:chrome\browser\task_manager\providers\fallback_task_provider.cc:126] Every renderer should have at least one task provided by a primary task provider. If a "Renderer" fallback task is shown, it is a bug. If you have repro steps, please file a new bug and tag it as a dependency of crbug.com/40528867.
+browser-log [532:5484:1231/224344.595:ERROR:chrome\browser\task_manager\providers\fallback_task_provider.cc:126] Every renderer should have at least one task provided by a primary task provider. If a "Renderer" fallback task is shown, it is a bug. If you have repro steps, please file a new bug and tag it as a dependency of crbug.com/40528867.
+browser-log [532:5484:1231/224346.857:WARNING:CONSOLE:0] "The resource edge://downloads-hub/mai-message-bar.css was preloaded using link preload but not used within a few seconds from the window's load event. Please make sure it has an appropriate `as` value and it is preloaded intentionally.", source: edge://downloads-hub/ (0)
+browser-log [532:5484:1231/224346.858:WARNING:CONSOLE:0] "The resource edge://downloads-hub/mai-menu-item.css was preloaded using link preload but not used within a few seconds from the window's load event. Please make sure it has an appropriate `as` value and it is preloaded intentionally.", source: edge://downloads-hub/ (0)
+browser-log [532:5484:1231/224346.858:WARNING:CONSOLE:0] "The resource edge://downloads-hub/mai-menu-list.css was preloaded using link preload but not used within a few seconds from the window's load event. Please make sure it has an appropriate `as` value and it is preloaded intentionally.", source: edge://downloads-hub/ (0)
+browser-log [532:5484:1231/224348.510:WARNING:chrome\browser\ui\edge_window_tab_manager\api\wtm_image_web_contents_helper.cc:925] Favicon request has been preempted. Skipping.  old request_start_time=2026-12-31 22:43:35.527317 UTC, pending_favicon_request_start_time_=2026-12-31 22:43:39.206159 UTC
+browser-log [532:5484:1231/224348.511:WARNING:chrome\browser\ui\edge_window_tab_manager\api\wtm_image_web_contents_helper.cc:925] Favicon request has been preempted. Skipping.  old request_start_time=2026-12-31 22:43:39.923742 UTC, pending_favicon_request_start_time_=2026-12-31 22:43:43.571442 UTC
+browser-log [532:5484:1231/224348.512:WARNING:chrome\browser\ui\edge_window_tab_manager\api\wtm_image_web_contents_helper.cc:925] Favicon request has been preempted. Skipping.  old request_start_time=2026-12-31 22:43:44.307434 UTC, pending_favicon_request_start_time_=2026-12-31 22:43:46.980650 UTC
+browser-log [532:5484:1231/224348.512:WARNING:chrome\browser\ui\edge_window_tab_manager\api\wtm_image_web_contents_helper.cc:925] Favicon request has been preempted. Skipping.  old request_start_time=2026-12-31 22:43:46.935996 UTC, pending_favicon_request_start_time_=2026-12-31 22:43:46.980650 UTC
+browser-log [532:5484:1231/224348.512:WARNING:chrome\browser\ui\edge_window_tab_manager\api\wtm_image_web_contents_helper.cc:925] Favicon request has been preempted. Skipping.  old request_start_time=2026-12-31 22:43:46.966070 UTC, pending_favicon_request_start_time_=2026-12-31 22:43:46.980650 UTC
+PROOF save attempts=2 of 3
 PROOF fixture 
 PROOF fixture FIXTURE-NOT-SITE listening 127.0.0.1:8099
 PROOF fixture GET /file.mp4 range=bytes=0-9 referer=none -> 206 Partial Content video/mp4 10 bytes
 PROOF fixture GET /file.mp4 range=bytes=0-1023 referer=https://myseed.tv/ -> 206 Partial Content video/mp4 1024 bytes
-PROOF fixture GET /file.mp4 range=none referer=https://myseed.tv/ -> 200 OK video/mp4 1048576 bytes
 PROOF fixture FIXTURE idle-connection dropped (no request on it)
-PROOF fixture GET /file.mp4 range=bytes=0-1023 referer=https://myseed.tv/ -> 206 Partial Content video/mp4 1024 bytes
 PROOF fixture GET /file.mp4 range=none referer=https://myseed.tv/ -> 200 OK video/mp4 1048576 bytes
+PROOF fixture GET /file.mp4 range=bytes=0-1023 referer=https://myseed.tv/ -> 206 Partial Content video/mp4 1024 bytes
 PROOF fixture FIXTURE idle-connection dropped (no request on it)
-PROOF fixture GET /file.mp4 range=bytes=0-1023 referer=https://myseed.tv/ -> 206 Partial Content video/mp4 1024 bytes
 PROOF fixture GET /file.mp4 range=none referer=https://myseed.tv/ -> 200 OK video/mp4 1048576 bytes
-PROOF frame handoff path=D:\a\downseed-windows\downseed-windows\standalone\link-opener\proof\frame-handoff.png bytes=124701 tab=chrome-extension://eimnialhbmphaoeehpakgfnmiblmlbef/handoff.html#3
+PROOF fixture GET /file.mp4 range=bytes=0-1023 referer=https://myseed.tv/ -> 206 Partial Content video/mp4 1024 bytes
+PROOF fixture FIXTURE idle-connection dropped (no request on it)
+PROOF fixture FIXTURE error Exception calling "Write" with "3" argument(s): "Unable to write data to the transport connection: An established connection was aborted by the software in your host machine.."
+PROOF frame handoff path=D:\a\downseed-windows\downseed-windows\standalone\link-opener\proof\frame-handoff.png bytes=126449 tab=chrome-extension://iofedflhffgoajhlggmmbilmnkpiompk/handoff.html#3
 PROOF html link=http://127.0.0.1:8099/verify.html?__downseed=eyJ2IjoxLCJyIjoiaHR0cHM6Ly9teXNlZWQudHYvIiwibiI6InZlcmlmeS5tcDQifQ answer=text/html
-PROOF html saved=no files-before=0 files-after=0 storage={"lastProblem":{"at":1798754061596,"detail":"","message":"السيرفر رد بصفحة مش ملف، فمفيش حاجة اتحفظت","url":"http://127.0.0.1:8099/verify.html"}}
+PROOF html saved=no files-before=0 files-after=0 storage={"lastProblem":{"at":1798757067790,"detail":"","message":"السيرفر رد بصفحة مش ملف، فمفيش حاجة اتحفظت","url":"http://127.0.0.1:8099/verify.html"}}
 PROOF foreign page=http://127.0.0.1:8099/dl-fixture.html mark=1
 PROOF foreign where=التحميل المباشر · Downseed qualities=[{"q":"تحميل 1080p","size":"1.20 GB · 2 سيرفرات"}]
-PROOF foreign press=pressed label=افتح message=مفيش سيرفر مباشر للجودة دي. الزرار بيفتح السيرفر اللي شايلها.
-PROOF frame foreign path=D:\a\downseed-windows\downseed-windows\standalone\link-opener\proof\frame-foreign.png bytes=35585 tab=http://127.0.0.1:8099/dl-fixture.html
-PROOF result loaded=yes frame=yes saved=3/3 html-refused=yes foreign=yes
-PROOF: PASS - the zip loaded in a real browser with no Downseed app on the machine, its worker ran, a handoff saved three times, an HTML answer saved nothing, and a quality with no server of the site's own offered the server instead of a dead end
+PROOF result loaded=yes frame=yes saved=2/3 html-refused=yes foreign=no
