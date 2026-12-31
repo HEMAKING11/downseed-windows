@@ -605,7 +605,10 @@ public sealed partial class Text
         // Main's own sentence for this state, 2026-12-21: «بيتحمّل ملفين في نفس الوقت». The count goes through the
         // dual the catalogue already knows, because «2 ملفات» is not Arabic and the number is the person's setting.
         "row.held" => "يُحمّل {0} في الوقت نفسه",
-        "row.unknownSize" => "الحجم غير معروف بعد",
+        // Main's words, 2026-12-31: the size cell is 68 wide and «الحجم غير معروف بعد» clipped to «الحجم غير...» on
+        // every row of the downloads page - the film's third shot carried it on all six rows. The cell keeps its width;
+        // the label is the shorter one main named.
+        "row.unknownSize" => "غير معروف",
         "settings.folder" => "مجلد التحميل",
         "settings.folder.change" => "تغيير",
         "settings.language" => "اللغة",
@@ -1331,7 +1334,8 @@ public sealed partial class Text
         "row.completed" => "Completed",
         "row.open" => "Open",
         "row.held" => "{0} download at a time",
-        "row.unknownSize" => "Size not known yet",
+        // The English of main's shorter label is mine: the same 68-pixel cell clips "Size not known yet" the same way.
+        "row.unknownSize" => "Unknown",
         "settings.folder" => "Download folder",
         "settings.folder.change" => "Change",
         "settings.language" => "Language",
