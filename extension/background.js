@@ -556,6 +556,33 @@ chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
   return false;
 });
 
+// The most this worker will ever read from one answer. A page it has to walk is tens of kilobytes; a file it only
+// has to sniff is asked for a kilobyte. Anything past the cap is dropped with the connection rather than buffered,
+// so a host that ignores Range costs one chunk instead of the whole film.
+const READ_LIMIT = 262144;
+
+async function readAtMost(res, limit) {
+  const cap = Math.max(1024, Math.min(Number(limit) || READ_LIMIT, 1048576));
+  if (!res.body || typeof res.body.getReader !== "function") {
+    const text = await res.text();
+    return text.slice(0, cap);
+  }
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let out = "";
+  try {
+    while (out.length < cap) {
+      const step = await reader.read();
+      if (step.done) break;
+      out += decoder.decode(step.value, { stream: true });
+    }
+    out += decoder.decode();
+  } finally {
+    try { await reader.cancel(); } catch { /* the body is gone either way */ }
+  }
+  return out.slice(0, cap);
+}
+
 chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
   if (!msg || msg.type !== "downseed-fetch") return false;
   (async () => {
@@ -570,7 +597,11 @@ chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
         init.headers = { ...(init.headers || {}), "Content-Type": "application/x-www-form-urlencoded" };
       }
       const res = await fetch(msg.url, init);
-      const body = await res.text();
+      // A file server is free to ignore Range and answer with the whole file. This call is asked a question about
+      // the first kilobyte - is this a file or a page - so it reads the first kilobyte and drops the connection.
+      // Reading to the end is how a press on a good address turned into fifty seconds of «بندوّر على اللينك…»
+      // and then «السيرفر مش بيرد»: 753 MB read to look at its opening bytes, twice, past the caller's deadline.
+      const body = await readAtMost(res, Number(msg.limit) > 0 ? Number(msg.limit) : READ_LIMIT);
       reply({
         ok: res.ok,
         status: res.status,

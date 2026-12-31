@@ -175,7 +175,7 @@
   // for its first kilobyte first, and an HTML answer, by type or by its own opening bytes, is not a file.
   async function probeFile(url) {
     let res;
-    try { res = await fetchStep(url, { range: "bytes=0-1023" }, 2); } catch (err) {
+    try { res = await fetchStep(url, { range: "bytes=0-1023", limit: 4096 }, 2); } catch (err) {
       return { file: false, why: String((err && err.message) || err) };
     }
     if (!res) return { file: false, why: "no-answer" };
