@@ -1,17 +1,46 @@
 # Downseed Link Opener - standalone load proof
-run 2026-12-31 21:47:35 on runnervm8z2it
+run 2026-12-31 21:56:34 on runnervm8z2it
 
-PROOF zip name=downseed-link-opener-2.1.0.zip bytes=46828 sha256=0cbbc64f3322aa89d133b6523ca6037a0ea3640521da44b2400ad75922e19713 entries=15
-PROOF zip extracted=D:\a\_temp\link-opener-from-zip-fd022478f414438a9f9a545429cd2ef9 files=15 source=zip
+PROOF zip name=downseed-link-opener-2.1.0.zip bytes=46828 sha256=af8137f7a9a2967ed6f4e2e9d683c0825b8f5fcc4b809a5f50d341724bfac6f9 entries=15
+PROOF zip extracted=D:\a\_temp\link-opener-from-zip-f9b4a77788cd46a5acfac4b9ec7f6c2c files=15 source=zip
 PROOF app installed=no checked=C:\Users\runneradmin\AppData\Local\Programs\Downseed;C:\Program Files\Downseed;C:\Program Files (x86)\Downseed processes=0
-PROOF browser=C:\Program Files\Google\Chrome\Application\chrome.exe pid=1556 profile=D:\a\_temp\link-opener-profile-7fc2c9b3c26a4af48d8f245fd260a3b3 downloads=D:\a\_temp\link-opener-dl-a8c3f932279546d0b74f9bd2f93e049e
-PROOF worker candidates=chrome-extension://admccjkmockfdflocgggjfgdacdodkdf/background.js wanted=Downseed Link Opener
-browser-log [1556:7996:1231/214739.211:INFO:components\enterprise\browser\controller\chrome_browser_cloud_management_controller.cc:247] No machine level policy manager exists.
-browser-log [1556:7996:1231/214739.353:WARNING:chrome\browser\extensions\extension_service.cc:450] --disable-extensions-except is not allowed in Google Chrome, ignoring.
-browser-log 
-browser-log DevTools listening on ws://127.0.0.1:9345/devtools/browser/b4e8d37a-f715-4c25-a73f-9b83a220fdd2
-browser-log Created TensorFlow Lite XNNPACK delegate for CPU.
-PROOF: FAIL error=no service worker in the browser answered as 'Downseed Link Opener' on port 9345 - the zip's extension did not load
-PROOF: at at <ScriptBlock>, D:\a\downseed-windows\downseed-windows\standalone\link-opener\verify-load.ps1: line 221
-PROOF result loaded=no frame=no saved=0/3 html-refused=no foreign=no
-PROOF: FAIL - see the lines above for which fact did not hold
+PROOF browser=C:\Program Files\Google\Chrome\Application\chrome.exe pid=1572 profile=D:\a\_temp\link-opener-profile-df7e0c5b4dcb4feea48441eb4612e84a downloads=D:\a\_temp\link-opener-dl-b74bb1c4d1544db0bfcb10f68751a1ae
+PROOF chrome loadUnpacked answer={"id":"jammpgaphijldglpimikkoicgnnjigbm"}
+PROOF worker url=chrome-extension://jammpgaphijldglpimikkoicgnnjigbm/background.js state=running name=Downseed Link Opener
+PROOF worker-eval id=jammpgaphijldglpimikkoicgnnjigbm manifest-name=Downseed Link Opener manifest-version=2.1.0 loaded-manifest=1483 bytes, version 2.1.0 storage={}
+PROOF frame opened popup tab=1954969692 by=the extension itself
+PROOF frame load path=D:\a\downseed-windows\downseed-windows\standalone\link-opener\proof\chrome\frame-load.png bytes=135843 tab=chrome-extension://jammpgaphijldglpimikkoicgnnjigbm/popup.html
+PROOF downloads set=D:\a\_temp\link-opener-dl-b74bb1c4d1544db0bfcb10f68751a1ae by=browser
+PROOF fixture listening=127.0.0.1:8099 serves=file.mp4 1048576 bytes and verify.html as text/html
+PROOF save attempt=1 link=http://127.0.0.1:8099/file.mp4?__downseed=eyJ2IjoxLCJyIjoiaHR0cHM6Ly9teXNlZWQudHYvIiwibiI6ImZpeHR1cmUtZmlsZS5tcDQifQ
+PROOF save attempt=1 result=saved file=fixture-file (3).mp4 bytes=1048576 played=no dir=C:\Users\runneradmin\Downloads
+PROOF save attempt=2 link=http://127.0.0.1:8099/file.mp4?__downseed=eyJ2IjoxLCJyIjoiaHR0cHM6Ly9teXNlZWQudHYvIiwibiI6ImZpeHR1cmUtZmlsZS5tcDQifQ
+PROOF save attempt=2 result=saved file=fixture-file (4).mp4 bytes=1048576 played=no dir=C:\Users\runneradmin\Downloads
+PROOF save attempt=3 link=http://127.0.0.1:8099/file.mp4?__downseed=eyJ2IjoxLCJyIjoiaHR0cHM6Ly9teXNlZWQudHYvIiwibiI6ImZpeHR1cmUtZmlsZS5tcDQifQ
+PROOF save attempt=3 result=saved file=fixture-file (5).mp4 bytes=1048576 played=no dir=C:\Users\runneradmin\Downloads
+PROOF save attempts=3 of 3
+PROOF fixture 
+PROOF fixture FIXTURE-NOT-SITE listening 127.0.0.1:8099
+PROOF fixture GET /file.mp4 range=bytes=0-9 referer=none -> 206 Partial Content video/mp4 10 bytes
+PROOF fixture FIXTURE error Exception calling "Write" with "3" argument(s): "Unable to write data to the transport connection: An established connection was aborted by the software in your host machine.."
+PROOF fixture FIXTURE error Exception calling "Write" with "3" argument(s): "Unable to write data to the transport connection: An established connection was aborted by the software in your host machine.."
+PROOF fixture GET /file.mp4 range=bytes=0-1023 referer=https://myseed.tv/ -> 206 Partial Content video/mp4 1024 bytes
+PROOF fixture FIXTURE idle-connection dropped (no request on it)
+PROOF fixture GET /file.mp4 range=none referer=https://myseed.tv/ -> 200 OK video/mp4 1048576 bytes
+PROOF fixture FIXTURE idle-connection dropped (no request on it)
+PROOF fixture FIXTURE idle-connection dropped (no request on it)
+PROOF fixture GET /file.mp4 range=bytes=0-1023 referer=https://myseed.tv/ -> 206 Partial Content video/mp4 1024 bytes
+PROOF fixture GET /file.mp4 range=none referer=https://myseed.tv/ -> 200 OK video/mp4 1048576 bytes
+PROOF fixture FIXTURE idle-connection dropped (no request on it)
+PROOF fixture FIXTURE idle-connection dropped (no request on it)
+PROOF fixture GET /file.mp4 range=bytes=0-1023 referer=https://myseed.tv/ -> 206 Partial Content video/mp4 1024 bytes
+PROOF fixture GET /file.mp4 range=none referer=https://myseed.tv/ -> 200 OK video/mp4 1048576 bytes
+PROOF frame handoff path=D:\a\downseed-windows\downseed-windows\standalone\link-opener\proof\chrome\frame-handoff.png bytes=125844 tab=chrome-extension://jammpgaphijldglpimikkoicgnnjigbm/handoff.html#3
+PROOF html link=http://127.0.0.1:8099/verify.html?__downseed=eyJ2IjoxLCJyIjoiaHR0cHM6Ly9teXNlZWQudHYvIiwibiI6InZlcmlmeS5tcDQifQ answer=text/html
+PROOF html saved=no files-before=0 files-after=0 storage={"lastProblem":{"at":1798754232912,"detail":"","message":"السيرفر رد بصفحة مش ملف، فمفيش حاجة اتحفظت","url":"http://127.0.0.1:8099/verify.html"}}
+PROOF foreign page=http://127.0.0.1:8099/dl-fixture.html mark=1
+PROOF foreign where=التحميل المباشر · Downseed qualities=[{"q":"تحميل 1080p","size":"1.20 GB · 2 سيرفرات"}]
+PROOF foreign press=pressed label=افتح message=مفيش سيرفر مباشر للجودة دي. الزرار بيفتح السيرفر اللي شايلها.
+PROOF frame foreign path=D:\a\downseed-windows\downseed-windows\standalone\link-opener\proof\chrome\frame-foreign.png bytes=35608 tab=http://127.0.0.1:8099/dl-fixture.html
+PROOF result loaded=yes frame=yes saved=3/3 html-refused=yes foreign=yes
+PROOF: PASS - the zip loaded in a real browser with no Downseed app on the machine, its worker ran, a handoff saved three times, an HTML answer saved nothing, and a quality with no server of the site's own offered the server instead of a dead end
