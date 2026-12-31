@@ -45,6 +45,16 @@ jobs:
           if (-not $zip) { throw 'build.ps1 produced no zip' }
           pwsh -NoProfile -ExecutionPolicy Bypass -File verify-load.ps1 -Zip $zip -OutDir proof
 
+      - name: Load the same zip in Chrome, with no Downseed app on the machine
+        shell: pwsh
+        working-directory: standalone/link-opener
+        run: |
+          $zip = (Get-ChildItem dist -Filter 'downseed-link-opener-*.zip' | Select-Object -First 1).FullName
+          if (-not $zip) { throw 'build.ps1 produced no zip' }
+          # The same zip, the same assertions, a different browser and its own port. Chrome is where the person who
+          # could not get it to load was, and until this step exists that claim is an inference.
+          pwsh -NoProfile -ExecutionPolicy Bypass -File verify-load.ps1 -Zip $zip -OutDir proof/chrome -Browser chrome -Port 9345
+
       - name: On the site's own pages, ten times, one committed file per run
         if: always()
         shell: pwsh
@@ -100,7 +110,7 @@ jobs:
         if: always()
         shell: pwsh
         run: |
-          foreach ($f in @('standalone/link-opener/proof/last-run.txt', 'standalone/link-opener/proof/last-site-run.txt', 'standalone/link-opener/proof/repeat.txt')) {
+          foreach ($f in @('standalone/link-opener/proof/last-run.txt', 'standalone/link-opener/proof/chrome/last-run.txt', 'standalone/link-opener/proof/last-site-run.txt', 'standalone/link-opener/proof/repeat.txt')) {
             if (Test-Path $f) { Get-Content $f -Encoding utf8 | Out-File -Append -Encoding utf8 -FilePath $env:GITHUB_STEP_SUMMARY }
           }
 
