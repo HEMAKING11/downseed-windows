@@ -58,11 +58,43 @@ function Phase([string]$name, [scriptblock]$body) {
     catch { Say "PROOF $name error=$($_.Exception.Message -replace '[\r\n]+', ' ')" }
 }
 
-function Invoke-Cdp([string]$wsUrl, [string]$method, [hashtable]$params) {
-    $ws = [System.Net.WebSockets.ClientWebSocket]::new()
+# One socket per devtools address, kept for the life of the run. A fresh WebSocket per call is what killed a row at
+# 500 after every measured fact had already passed: the browser stops taking new connections after a few hundred, and
+# the teardown that follows reads as the row failing. Calls here are sequential, so one socket is enough, and the read
+# loop drops whatever is not the answer it asked for.
+$script:CdpSockets = @{}
+$script:CdpNext = 100
+
+function Get-CdpSocket([string]$wsUrl) {
+    if ($script:CdpSockets.ContainsKey($wsUrl)) {
+        $kept = $script:CdpSockets[$wsUrl]
+        if ($kept.State -eq [System.Net.WebSockets.WebSocketState]::Open) { return $kept }
+        try { $kept.Dispose() } catch { }
+        $script:CdpSockets.Remove($wsUrl)
+    }
     $ct = [System.Threading.CancellationToken]::None
-    $ws.ConnectAsync([Uri]$wsUrl, $ct).GetAwaiter().GetResult()
-    $id = 13
+    $ws = [System.Net.WebSockets.ClientWebSocket]::new()
+    try {
+        $ws.ConnectAsync([Uri]$wsUrl, $ct).GetAwaiter().GetResult()
+    }
+    catch {
+        # A browser that has just refused one connection usually takes the next: one retry, and it is said out loud so
+        # a retry can never look like a first-time success.
+        Say ("PROOF cdp retry after {0}" -f (($_.Exception.Message) -replace '[\r\n]+', ' '))
+        try { $ws.Dispose() } catch { }
+        Start-Sleep -Milliseconds 500
+        $ws = [System.Net.WebSockets.ClientWebSocket]::new()
+        $ws.ConnectAsync([Uri]$wsUrl, $ct).GetAwaiter().GetResult()
+    }
+    $script:CdpSockets[$wsUrl] = $ws
+    return $ws
+}
+
+function Invoke-Cdp([string]$wsUrl, [string]$method, [hashtable]$params) {
+    $ws = Get-CdpSocket $wsUrl
+    $ct = [System.Threading.CancellationToken]::None
+    $script:CdpNext++
+    $id = $script:CdpNext
     $ask = @{ id = $id; method = $method; params = $params } | ConvertTo-Json -Depth 10 -Compress
     $bytes = [Text.Encoding]::UTF8.GetBytes($ask)
     $ws.SendAsync([ArraySegment[byte]]::new($bytes), [System.Net.WebSockets.WebSocketMessageType]::Text, $true, $ct).GetAwaiter().GetResult()
@@ -75,9 +107,12 @@ function Invoke-Cdp([string]$wsUrl, [string]$method, [hashtable]$params) {
             if ($res.EndOfMessage) { break }
         }
         $msg = $sb.ToString() | ConvertFrom-Json
-        if ($msg.id -eq $id) { $ws.Dispose(); return $msg }
+        if ($msg.id -eq $id) { return $msg }
     }
-    $ws.Dispose()
+    # No answer on a socket that was already open is a dead socket: drop it so the next call reconnects instead of
+    # waiting out the same silence again.
+    try { $ws.Dispose() } catch { }
+    $script:CdpSockets.Remove($wsUrl)
     throw "no answer to $method"
 }
 

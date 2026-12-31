@@ -53,7 +53,7 @@ jobs:
           if (-not $zip) { throw 'build.ps1 produced no zip' }
           # The same zip, the same assertions, a different browser and its own port. Chrome is where the person who
           # could not get it to load was, and until this step exists that claim is an inference.
-          pwsh -NoProfile -ExecutionPolicy Bypass -File verify-load.ps1 -Zip $zip -OutDir proof/chrome -Browser chrome -Port 9345
+          pwsh -NoProfile -ExecutionPolicy Bypass -File verify-load.ps1 -Zip $zip -OutDir proof/chrome -BrowserName chrome -Port 9345
 
       - name: On the site's own pages, ten times, one committed file per run
         if: always()

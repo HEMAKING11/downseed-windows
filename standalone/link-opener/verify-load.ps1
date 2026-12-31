@@ -26,7 +26,10 @@ param(
     [int]$FixturePort = 8099,
     # Which browser loads the zip. Same MV3 folder either way; Edge was the only one ever proven, and the person who
     # could not get it to load is on Chrome, so the proof has to be able to say which browser it ran in.
-    [ValidateSet('edge', 'chrome')][string]$Browser = 'edge'
+    # Not named $Browser: PowerShell is case-insensitive and this script already keeps the browser process in
+    # $browser, so a parameter of that name makes `$browser = $null` fail its own ValidateSet before the try block -
+    # which is exactly how the first version of this change failed in two seconds with only the report header written.
+    [ValidateSet('edge', 'chrome')][string]$BrowserName = 'edge'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -154,7 +157,7 @@ try {
     Say ("PROOF app installed=no checked={0};{1};{2} processes=0" -f $appLocal, $appProgram, $appProgramX86)
 
     # --- the browser ---------------------------------------------------------------------------------------------
-    $exePaths = if ($Browser -eq 'chrome') {
+    $exePaths = if ($BrowserName -eq 'chrome') {
         @(
             (Join-Path $env:ProgramFiles 'Google\Chrome\Application\chrome.exe'),
             (Join-Path ${env:ProgramFiles(x86)} 'Google\Chrome\Application\chrome.exe'),
@@ -167,7 +170,7 @@ try {
         )
     }
     $edge = $exePaths | Where-Object { Test-Path $_ } | Select-Object -First 1
-    if (-not $edge) { throw "no $Browser on this machine" }
+    if (-not $edge) { throw "no $BrowserName on this machine" }
 
     $profile = Join-Path $env:RUNNER_TEMP ("link-opener-profile-" + [guid]::NewGuid().ToString('N'))
     $dl = Join-Path $env:RUNNER_TEMP ("link-opener-dl-" + [guid]::NewGuid().ToString('N'))
@@ -186,7 +189,7 @@ try {
         '--enable-logging=stderr',
         'about:blank'
     )
-    if ($Browser -eq 'chrome') {
+    if ($BrowserName -eq 'chrome') {
         # Chrome 137 stopped honouring --load-extension unless this switch is disabled. If a later Chrome ignores it
         # too, the worker assertion below is what says so, by name, instead of a green step over no extension.
         $edgeArgs += @('--disable-features=DisableLoadExtensionCommandLineSwitch')
