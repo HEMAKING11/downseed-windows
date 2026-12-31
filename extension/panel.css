@@ -206,3 +206,9 @@
 .ds-state.ds-bad { color: #ff7b74; }
 .ds-state.ds-bad small { color: #ff7b74; }
 .ds-state:empty { display: none; }
+
+/* The detail behind the failure: a small link under the row, and the step it names in a monospace line that reads
+   left to right because it is code, not Arabic. */
+.ds-more { grid-column: 1 / -1; justify-self: start; margin: 4px 0 0; padding: 0; border: 0; background: none; color: var(--ds-text-2); font-family: inherit; font-size: 13px; text-decoration: underline; cursor: pointer; }
+.ds-more:hover { color: var(--ds-text); }
+.ds-tech { grid-column: 1 / -1; margin: 4px 0 0; font-size: 12px; font-family: ui-monospace, Consolas, monospace; color: var(--ds-text-2); word-break: break-all; }

@@ -19,7 +19,6 @@ const MARK = "__downseed";
 // the app named a file that does - the same shape test the app's own site layer uses.
 const FILE_EXT = /\.(mp4|mkv|avi|webm|mov|m4v|ts|zip|rar|7z|mp3|m4a|flac|wav)(?:$|[?#])/i;
 
-const DOWNLOAD_FOLDER = "Downseed/";
 
 // ---------------------------------------------------------------------------------------------------------------
 // State, one entry per handoff, so the page can render what the worker is doing and survive the page being closed.
@@ -32,11 +31,40 @@ const nextRuleId = (() => {
 const handoffs = new Map(); // id -> state
 const byDownload = new Map(); // downloadId -> state
 const pendingByUrl = new Map(); // address -> handoff, for the download the tab is about to start
+// A press in the panel is answered only once the browser's own download list has the file: an answer before that
+// would be a card claiming a delivery that may still turn out to be a page. One entry per handoff, resolved by
+// chrome.downloads.onCreated.
+const verdicts = new Map();
+
+// The browser tears this worker down when it decides it has been idle, and everything in this map goes with it -
+// which is the normal case for a download that outlives half a minute, not an edge one. Every change is mirrored into
+// session storage so the card can still be answered after a restart. The mirror is batched: progress arrives many
+// times a second, and one storage write per byte count would cost more than it is worth.
+const dirty = new Set();
+let mirrorTimer = null;
+function mirror() {
+  if (mirrorTimer) return;
+  mirrorTimer = setTimeout(async () => {
+    mirrorTimer = null;
+    const patch = {};
+    for (const id of dirty) {
+      const st = handoffs.get(id);
+      if (!st) continue;
+      const copy = { ...st };
+      delete copy.watch;
+      patch["handoff:" + id] = copy;
+    }
+    dirty.clear();
+    if (Object.keys(patch).length) { try { await chrome.storage.session.set(patch); } catch { /* memory still holds it */ } }
+  }, 1000);
+}
 
 function state(id, fields) {
   const current = handoffs.get(id) || {};
   const next = { ...current, ...fields, id };
   handoffs.set(id, next);
+  dirty.add(id);
+  mirror();
   return next;
 }
 
@@ -156,7 +184,7 @@ chrome.webNavigation.onBeforeNavigate.addListener((details) => {
   const id = nextId++;
   if (parsed.problem) {
     state(id, { ...parsed, phase: "refused", reason: parsed.problem, tabId: details.tabId, at: Date.now(),
-      message: "the handoff carried no referer" });
+      message: "اللينك وصل من غير علامة صفحة الموقع" });
   } else {
     state(id, { ...parsed, phase: "starting", tabId: details.tabId, at: Date.now() });
   }
@@ -210,7 +238,7 @@ async function run(id) {
     await setRefererRule(ruleId, st.url, st.referer);
   } catch (err) {
     finish(id, "failed", "could not attach the referer: " + (err && err.message ? err.message : String(err)), "rule");
-    return;
+    return { ok: false, why: "rule" };
   }
 
   // The probe: ask for the first kilobyte and stop at the headers. The body is never read - a host that ignores the
@@ -237,7 +265,7 @@ async function run(id) {
     };
   } catch (err) {
     finish(id, "failed", "the host did not answer: " + (err && err.message ? err.message : String(err)), "no-answer");
-    return;
+    return { ok: false, why: "no-answer" };
   } finally {
     try { ctrl.abort(); } catch { /* already done */ }
   }
@@ -254,10 +282,10 @@ async function run(id) {
     // The exact old defect, refused here and nowhere near the download manager: an answer that is a page is never
     // saved, whatever it is called and whatever the address ends in.
     const why = !answered
-      ? "the host answered " + head.status + (head.status === 403 ? " - it did not accept the referer" : "") + ", so nothing was saved"
-      : "the host answered with a page instead of the file, so nothing was saved";
+      ? "السيرفر رد بـ " + head.status + (head.status === 403 ? " - مش قابل إن الطلب جاي من صفحة الموقع" : "") + "، فمفيش حاجة اتحفظت"
+      : "السيرفر رد بصفحة مش ملف، فمفيش حاجة اتحفظت";
     finish(id, "refused", why, answered ? "page" : "status", head.status);
-    return;
+    return { ok: false, why: answered ? "page" : "status", status: head.status };
   }
 
   // A redirect that landed elsewhere needs its own rule: the referer is attached per address.
@@ -272,6 +300,49 @@ async function run(id) {
   pendingByUrl.set(st.url, id);
   pendingByUrl.set(head.url, id);
 
+  // A press in the panel hands the address to the browser's own downloader. That is the browser downloading - his
+  // folder, his name for the file, his download manager - with nothing of the extension in the middle and no tab in
+  // his strip. The referer the file host demands rides on the same one-address rule the probe just used; the rule is
+  // dropped once the download exists.
+  if (st.ephemeral) {
+    try {
+      // The verdict is decided by the download the browser actually created, not by the call that asked for it.
+      const verdict = new Promise((resolve) => verdicts.set(id, resolve));
+      const dlId = await chrome.downloads.download({ url: head.url, conflictAction: "uniquify" });
+      state(id, { downloadId: dlId, phase: "downloading" });
+      setTimeout(() => dropRule(ruleId), 30000);
+      const decided = await Promise.race([
+        verdict,
+        new Promise((resolve) => setTimeout(() => resolve({ late: true }), 12000)),
+      ]);
+      if (decided && decided.late) {
+        // The clock is not a verdict, and it used to be one: at twelve seconds this answered «delivered» whatever the
+        // browser actually had, which is how a page with zero bytes got a receipt. What the browser has is the
+        // verdict, so the browser is asked instead, and nothing is claimed that it cannot show.
+        let seen = null;
+        try { const got = await chrome.downloads.search({ id: dlId }); seen = got && got[0]; } catch { seen = null; }
+        const lateName = (seen && seen.filename) || "";
+        const lateBytes = Number((seen && seen.bytesReceived) || 0);
+        if (/\.html?$/i.test(lateName)) {
+          chrome.downloads.cancel(dlId).catch(() => {});
+          chrome.downloads.erase({ id: dlId }).catch(() => {});
+          finish(id, "refused", "السيرفر رد بصفحة مش ملف، فمفيش حاجة اتحفظت", "page", 0, "late saved-name=" + lateName);
+          return { ok: false, why: "page" };
+        }
+        if (!lateName || lateBytes <= 0) {
+          finish(id, "failed", "التحميل مبدأش خالص. جرّب تاني.", "download", 0, "late name=" + (lateName || "none") + " bytes=" + lateBytes);
+          return { ok: false, why: "download" };
+        }
+        return { ok: true, id: dlId };
+      }
+      return decided;
+    } catch (err) {
+      finish(id, "failed", "مش عارفين نبدأ التحميل في المتصفح", "download", 0, "downloads.download: " + (err && err.message ? err.message : String(err)));
+    }
+    return { ok: false, why: "download" };
+  }
+
+  // The app's own hand-off arrives on a tab the person already navigated, so that tab carries the address itself.
   // The download is the tab's own request, not chrome.downloads.download: a download started by the API cannot carry
   // a Referer (the header is refused as unsafe, and a header rule does not reach it), while a navigation does carry
   // one. So the tab is pointed at the clean address with the referer attached, the browser's download manager takes
@@ -280,22 +351,37 @@ async function run(id) {
     await chrome.tabs.update(st.tabId, { url: head.url });
   } catch (err) {
     finish(id, "failed", "could not hand the address to the browser: " + (err && err.message ? err.message : String(err)), "download");
-    return;
+    return { ok: false, why: "download" };
   }
 
   // If the browser commits a page instead, no download exists to watch: the address answered with a page after all.
-  const watch = setTimeout(async () => {
+  // Otherwise the wait is a budget, not a verdict. A fixed twenty seconds used to decide, and on a slow answer or a
+  // busy machine the download can still be in flight when the clock runs out - telling a person «التحميل ما حصلش»
+  // about a download that starts a moment later is worse than waiting. When the budget is spent the message carries
+  // what the browser itself knew, so a failure is attributable instead of a mystery.
+  const startedAt = Date.now();
+  const budget = 120000;
+  const watch = setInterval(async () => {
     const cur = handoffs.get(id);
-    if (!cur || cur.downloadId) return;
+    if (!cur || cur.downloadId) { clearInterval(watch); return; }
     let committed = "";
     try { const tab = await chrome.tabs.get(cur.tabId); committed = tab.url || ""; } catch { committed = ""; }
     if (committed && committed !== "about:blank" && !committed.startsWith("chrome-extension://")) {
-      finish(id, "refused", "the host answered with a page instead of the file, so nothing was saved", "page", 200);
+      clearInterval(watch);
+      finish(id, "refused", "السيرفر رد بصفحة مش ملف، فمفيش حاجة اتحفظت", "page", 200);
       chrome.tabs.update(cur.tabId, { url: chrome.runtime.getURL("handoff.html#" + id) }).catch(() => {});
-    } else {
-      finish(id, "failed", "the download never started", "download");
+      return;
     }
-  }, 20000);
+    if (Date.now() - startedAt < budget) return;
+    clearInterval(watch);
+    let seen = "none";
+    try {
+      const items = await chrome.downloads.search({ url: cur.url });
+      seen = items.length ? items.map((d) => d.state + "/" + d.bytesReceived + "b").join(",") : "none";
+    } catch { seen = "unreadable"; }
+    finish(id, "failed", "the download never started", "download", 0,
+      "tab=" + (committed || "?") + " waited=" + Math.round((Date.now() - startedAt) / 1000) + "s browser-downloads=" + seen);
+  }, 3000);
   handoffs.get(id).watch = watch;
 }
 
@@ -328,7 +414,7 @@ function sanitise(name) {
   return n;
 }
 
-function finish(id, phase, message, reason, status) {
+function finish(id, phase, message, reason, status, detail) {
   const st = handoffs.get(id);
   if (!st) return;
   state(id, { phase, message, reason: reason || "", status: status || 0 });
@@ -339,22 +425,67 @@ function finish(id, phase, message, reason, status) {
     if (st.finalUrl) pendingByUrl.delete(st.finalUrl);
   }
   if (st.ruleId) dropRule(st.ruleId);
+  // A tab opened only to carry the address is closed whatever the outcome: a hand-off that is refused, or that waits
+  // out its budget, must not leave a blank tab in the strip for the person to close himself.
+  if (st.ephemeral && st.tabId) { chrome.tabs.remove(st.tabId).catch(() => {}); }
   if (phase === "refused" || phase === "failed") {
     chrome.action.setBadgeText({ text: "!" }).catch(() => {});
     chrome.action.setBadgeBackgroundColor({ color: "#C62828" }).catch(() => {});
     chrome.action.setTitle({ title: "Downseed Link Opener - " + message }).catch(() => {});
-    chrome.storage.local.set({ lastProblem: { message, at: Date.now(), url: st.url } }).catch(() => {});
+    // message is what a person reads, in Arabic; detail is the diagnostic the proof prints and the popup never shows.
+    chrome.storage.local.set({ lastProblem: { message, detail: detail || "", at: Date.now(), url: st.url } }).catch(() => {});
     setTimeout(() => { chrome.action.setBadgeText({ text: "" }).catch(() => {}); }, 30000);
   }
 }
 
-chrome.downloads.onCreated.addListener((item) => {
+chrome.downloads.onCreated.addListener(async (item) => {
   const id = pendingByUrl.get(item.url) || pendingByUrl.get(item.finalUrl || "");
   if (!id) return;
   const st = handoffs.get(id);
   if (!st) return;
-  if (st.watch) { clearTimeout(st.watch); delete st.watch; }
+  if (st.watch) { clearInterval(st.watch); clearTimeout(st.watch); delete st.watch; }
+  // A download exists before it has a name or a byte. The name is what says a page was handed over as a file, and the
+  // bytes are what say the server is actually sending one. Claiming «delivered» on the bare existence of a download
+  // claimed it about a page with nothing in it - the person was told the browser had his file when the browser had
+  // nothing, which is the one answer that costs him trust in the button. So both are waited for, for as long as a
+  // person would wait, and what cannot be proved is not claimed.
+  let itemName = item.filename || "";
+  let itemBytes = Number(item.bytesReceived || 0);
+  const deadline = Date.now() + 12000;
+  while ((!itemName || itemBytes <= 0) && Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 400));
+    try {
+      const got = await chrome.downloads.search({ id: item.id });
+      const d = got && got[0];
+      if (d) { itemName = d.filename || itemName; itemBytes = Number(d.bytesReceived || 0); }
+    } catch { break; }
+  }
+  // A page saved under a film's name is worse than no download: it looks done and plays nothing. The file host
+  // names such an answer `.htm`, so a download carrying that name is stopped and removed before he ever opens it, and
+  // the card says what happened. Nothing else about a download is ever touched.
+  if (/\.html?$/i.test(itemName)) {
+    chrome.downloads.cancel(item.id).catch(() => {});
+    chrome.downloads.erase({ id: item.id }).catch(() => {});
+    finish(id, "refused", "السيرفر رد بصفحة مش ملف، فمفيش حاجة اتحفظت", "page", 0, "saved-name=" + itemName);
+    const said = verdicts.get(id);
+    verdicts.delete(id);
+    if (said) said({ ok: false, why: "page" });
+    return;
+  }
+  // A download the browser opened and the server never fed: no name, or a name and no bytes. Nothing was saved, so
+  // nothing is claimed; the card says the download did not start and he can press again.
+  if (!itemName || itemBytes <= 0) {
+    finish(id, "failed", "التحميل مبدأش خالص. جرّب تاني.", "download", 0,
+      "name=" + (itemName || "none") + " bytes=" + itemBytes);
+    const said = verdicts.get(id);
+    verdicts.delete(id);
+    if (said) said({ ok: false, why: "download" });
+    return;
+  }
   state(id, { downloadId: item.id, bytes: item.totalBytes || st.bytes, phase: "downloading" });
+  const told = verdicts.get(id);
+  verdicts.delete(id);
+  if (told) told({ ok: true, id: item.id });
   byDownload.set(item.id, id);
   if (st.ephemeral && st.tabId) {
     chrome.tabs.remove(st.tabId).catch(() => {});
@@ -362,16 +493,8 @@ chrome.downloads.onCreated.addListener((item) => {
   }
 });
 
-// The name the app asked for, and the folder that keeps external downloads apart from everything else.
-chrome.downloads.onDeterminingFilename.addListener((item, suggest) => {
-  const id = pendingByUrl.get(item.url) || pendingByUrl.get(item.finalUrl || "");
-  if (!id) return false;
-  const st = handoffs.get(id);
-  if (!st) return false;
-  const name = st.name || "";
-  suggest(name ? { filename: DOWNLOAD_FOLDER + name, conflictAction: "uniquify" } : { conflictAction: "uniquify" });
-  return false;
-});
+// Nothing here names a download or moves it: it lands where the browser puts downloads, under the name the server
+// gives it, exactly like any other download from any other site.
 
 chrome.downloads.onChanged.addListener((delta) => {
   const id = byDownload.get(delta.id);
@@ -385,7 +508,7 @@ chrome.downloads.onChanged.addListener((delta) => {
       pendingByUrl.delete(st.url);
     } else if (delta.state.current === "interrupted") {
       const reason = delta.error ? delta.error.current : "interrupted";
-      finish(id, "failed", "the browser stopped the download: " + reason, "interrupted");
+      finish(id, "failed", "التحميل وقف قبل ما يخلص", "interrupted", 0, "download " + reason);
     }
   }
   if (delta.bytesReceived && delta.bytesReceived.current) {
@@ -407,13 +530,62 @@ chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
 
   const id = nextId++;
   state(id, { url: msg.url, referer: msg.referer, name: typeof msg.name === "string" ? msg.name : "", phase: "starting", ephemeral: true, at: Date.now() });
-  reply({ ok: true, id });
-  (async () => {
-    const tab = await chrome.tabs.create({ url: "about:blank", active: false });
-    state(id, { tabId: tab.id });
-    await run(id);
-  })().catch((err) => finish(id, "failed", String(err), "unexpected"));
+  // The card must not say the link was delivered before the browser has it. The reply carries the outcome of the
+  // probe and of the download itself, so a refusal reaches the card as a refusal.
+  run(id).then((r) => reply(r || { ok: true })).catch((err) => reply({ ok: false, why: "unexpected", detail: String((err && err.message) || err) }));
+  return true;
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// A fetch the page cannot make itself.
+//
+// The walk from a server's link to the file's own address leaves the site's origin (the wrapper hands off to the file
+// host's own page), and a content script's fetch is bound by that page's CORS rules. The worker is not: with the
+// extension's host permissions it reads the host's answer, and the referer the host demands is set for exactly the
+// address being walked and dropped the moment the step is done.
+
+// A quality with no server of the site's own has no direct address to resolve: the card asks for the server itself
+// to be opened, and only http(s) is ever opened.
+chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
+  if (!msg || msg.type !== "downseed-open") return false;
+  let url;
+  try { url = new URL(msg.url); } catch { reply({ error: "bad-url" }); return false; }
+  if (url.protocol !== "http:" && url.protocol !== "https:") { reply({ error: "bad-url" }); return false; }
+  chrome.tabs.create({ url: url.href }).catch(() => {});
+  reply({ opened: true });
   return false;
+});
+
+chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
+  if (!msg || msg.type !== "downseed-fetch") return false;
+  (async () => {
+    const ruleId = nextRuleId();
+    try {
+      if (msg.referer) await setRefererRule(ruleId, msg.url, msg.referer);
+      const init = { credentials: "include", redirect: "follow", cache: "no-store" };
+      if (msg.range) init.headers = { Range: String(msg.range) };
+      if (msg.method === "POST") {
+        init.method = "POST";
+        init.body = msg.body || "";
+        init.headers = { ...(init.headers || {}), "Content-Type": "application/x-www-form-urlencoded" };
+      }
+      const res = await fetch(msg.url, init);
+      const body = await res.text();
+      reply({
+        ok: res.ok,
+        status: res.status,
+        url: res.url || msg.url,
+        type: (res.headers.get("content-type") || "").toLowerCase(),
+        disposition: (res.headers.get("content-disposition") || "").toLowerCase(),
+        text: body,
+      });
+    } catch (err) {
+      reply({ error: String((err && err.message) || err) });
+    } finally {
+      await dropRule(ruleId);
+    }
+  })();
+  return true;
 });
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -432,26 +604,45 @@ function snapshot(st) {
     url: st.url,
     referer: st.referer,
     downloadId: st.downloadId || 0,
+    detail: st.detail || "",
   };
 }
 
 chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
   if (!msg || msg.type !== "downseed-state") return false;
-  const st = handoffs.get(Number(msg.id));
-  if (!st) { reply({ missing: true }); return false; }
-  // Progress is read from the download itself rather than from the change events: a throttled event stream left the
-  // panel saying "0 of 85 MB" for a transfer that was half done.
-  if (st.downloadId) {
-    chrome.downloads.search({ id: st.downloadId })
-      .then(([item]) => {
-        if (item) state(st.id, { received: item.bytesReceived || 0, bytes: item.totalBytes || st.bytes });
-        reply(snapshot(handoffs.get(st.id) || st));
-      })
-      .catch(() => reply(snapshot(st)));
-    return true;
-  }
-  reply(snapshot(st));
-  return false;
+  const want = Number(msg.id);
+  (async () => {
+    let st = handoffs.get(want);
+    if (!st) {
+      // A restarted worker knows nothing; the entry it wrote before it went away is still in session storage.
+      const key = "handoff:" + want;
+      const got = await chrome.storage.session.get(key).catch(() => null);
+      st = got && got[key];
+      if (st) handoffs.set(want, st);
+    }
+    if (!st) { reply({ missing: true }); return; }
+    // The download manager is the truth about a download, not this worker's memory: after a restart the entry is only
+    // the last thing we knew, so ask the browser and correct it - including a download that stopped without us
+    // hearing the event.
+    if (st.downloadId) {
+      try {
+        const items = await chrome.downloads.search({ id: st.downloadId });
+        const d = items && items[0];
+        if (d) {
+          const phase = d.state === "complete" ? "saved" : d.state === "interrupted" ? "failed" : "downloading";
+          st = state(want, {
+            phase,
+            received: d.bytesReceived || 0,
+            bytes: d.totalBytes || st.bytes,
+            reason: d.state === "interrupted" ? "interrupted" : st.reason,
+            detail: d.state === "interrupted" ? ("download " + (d.error || "interrupted")) : st.detail,
+          });
+        }
+      } catch { /* the answer is still the last thing we knew */ }
+    }
+    reply(snapshot(st));
+  })();
+  return true;
 });
 
 chrome.runtime.onMessage.addListener((msg, _sender, reply) => {

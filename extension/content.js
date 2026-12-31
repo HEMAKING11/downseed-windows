@@ -44,22 +44,35 @@
       .filter((q) => q.servers.length > 0);
   }
 
-  // A series page lists its own episodes; the links are siblings whose path differs only in a number, so the series
-  // is recognised by its shape rather than by a title, a slug or a domain.
+  // An episode page is one of a numbered run: its path carries a number that its siblings carry in the same place.
+  // The site writes them as slugs like /مسلسل-...-s1-eps12/, so the number is not a segment of its own - what makes a
+  // run is the path with its last number masked being the same for several pages. Three things were measured on the
+  // live site to get here: masking every digit run made a film page claim 85 episodes, reading the raw pathname made
+  // the same page match again (an Arabic title is percent-encoded and the encoding's hex digits end in "85"), and a
+  // bare-number-segment rule missed the site's actual episode slugs entirely.
   function episodeLinks() {
-    const key = (p) => p.replace(/\d+/g, "#");
-    const here = key(location.pathname);
+    const decode = (p) => { try { return decodeURIComponent(p); } catch { return p; } };
+    const lastNumber = (p) => p.match(/(\d+)(?=[^\d]*\/?$)/);
+    const masked = (p, m) => p.slice(0, m.index) + "#" + p.slice(m.index + m[0].length);
+    const here = decode(location.pathname);
+    const own = lastNumber(here);
+    if (!own) return [];
+    const key = masked(here, own);
     const found = new Map();
+    const add = (href, path, n) => { if (!found.has(path)) found.set(path, { href, n }); };
+    add(location.href, here, Number(own[1]));
     for (const a of document.querySelectorAll("a[href]")) {
       let u;
       try { u = new URL(a.href); } catch { continue; }
       if (u.host !== location.host) continue;
-      if (/\/(download|watch)\/?$/.test(u.pathname)) continue;
-      if (key(u.pathname) !== here) continue;
-      const m = u.pathname.match(/(\d+)\/?$/);
+      const p = decode(u.pathname);
+      const m = lastNumber(p);
       if (!m) continue;
-      if (!found.has(u.pathname)) found.set(u.pathname, { href: u.href, n: Number(m[1]) });
+      if (masked(p, m) !== key) continue;
+      add(u.href, p, Number(m[1]));
     }
+    // One page is not a run: the list exists only when another episode of the same run is linked from this page.
+    if (found.size < 2) return [];
     return [...found.values()].sort((a, b) => a.n - b.n);
   }
 
@@ -84,26 +97,138 @@
     return readQualities(doc);
   }
 
-  // The walk from a server's link to the file's own address, all of it on the site's own origin: the wrapper
-  // redirects to an intermediate page, that page's own «تحميل» link is the second hop, and the third hop names the
-  // file on the file host. Same-origin throughout, so the cookies the site set are already there.
-  async function resolveFile(serverHref) {
-    let res = await fetch(serverHref, { credentials: "same-origin", redirect: "follow" });
-    let doc = new DOMParser().parseFromString(await res.text(), "text/html");
+  // The wrapper the site puts in front of a server: /l/<base64url of the server's own address>. Decoding it here means
+  // the first request already goes to the address that answers, instead of a redirect the page cannot follow.
+  function decodeWrapper(href) {
+    try {
+      const u = new URL(href);
+      const m = /^\/l\/(.+)$/.exec(u.pathname);
+      if (!m) return href;
+      let s = m[1].replace(/-/g, "+").replace(/_/g, "/");
+      while (s.length % 4) s += "=";
+      const bin = atob(s);
+      return new TextDecoder("utf-8").decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)));
+    } catch {
+      return href;
+    }
+  }
 
-    const second = [...doc.querySelectorAll("a[href]")].map((a) => a.href).find((h) => h.includes("/category/dl/"));
-    if (!second) throw new Error("no-second-hop");
-    res = await fetch(second, { credentials: "same-origin", redirect: "follow" });
-    doc = new DOMParser().parseFromString(await res.text(), "text/html");
+  function hostOf(url) {
+    try { return new URL(url).host.toLowerCase(); } catch { return ""; }
+  }
 
-    const file = [...doc.querySelectorAll("a[href]")].map((a) => a.href).find((h) => {
-      try {
-        const u = new URL(h);
-        return u.host !== location.host && MEDIA.test(u.pathname);
-      } catch { return false; }
+  // Nothing here may wait forever. A worker fetch to a server that never answers used to leave the row saying
+  // «بندوّر على اللينك…» with the button dead, which is the worst kind of failure: no result and no reason.
+  function withTimeout(promise, ms, what) {
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("timeout:" + what)), ms);
+      Promise.resolve(promise).then(
+        (value) => { clearTimeout(timer); resolve(value); },
+        (err) => { clearTimeout(timer); reject(err); },
+      );
     });
-    if (!file) throw new Error("no-file-link");
-    return file;
+  }
+
+  // A slow answer or a dropped connection is not a verdict: bounded retries with a wait between them are the
+  // difference between one bad second and a download that never happens.
+  async function fetchStep(url, opts, tries) {
+    let last = null;
+    for (let i = 0; i < (tries || 1); i++) {
+      try {
+        return await workerFetch(url, opts);
+      } catch (err) {
+        last = err;
+        const why = String((err && err.message) || err);
+        if (!/timeout|Failed to fetch|NetworkError|no-reply|Network connection|network error/i.test(why)) throw err;
+        await new Promise((r) => setTimeout(r, 1200 * (i + 1)));
+      }
+    }
+    throw last;
+  }
+
+  // A fetch the page cannot make: the walk leaves the site's origin, and the worker is not bound by the page's CORS.
+  async function workerFetch(url, opts) {
+    if (typeof chrome === "undefined" || !chrome.runtime || !chrome.runtime.id) throw new Error("no-extension-context");
+    const reply = await withTimeout(chrome.runtime.sendMessage(Object.assign({
+      type: "downseed-fetch",
+      url,
+      referer: location.origin + "/",
+    }, opts || {})), 25000, "fetch");
+    if (!reply) throw new Error("no-reply");
+    if (reply.error) throw new Error(reply.error);
+    return reply;
+  }
+
+  function fileIn(doc, base) {
+    for (const a of doc.querySelectorAll("a[href]")) {
+      let u;
+      try { u = new URL(a.getAttribute("href"), base); } catch { continue; }
+      if (u.protocol !== "http:" && u.protocol !== "https:") continue;
+      if (MEDIA.test(u.pathname) && !/\/(view|file)\//i.test(u.pathname)) return u.href;
+    }
+    return "";
+  }
+
+  // A walk can end on an address that is a page wearing a file's name: the site answers a quality it will not serve
+  // with an HTML page, and the file host hands that page over as an attachment called `...1080p.htm`. Saving it is
+  // worse than refusing it - the person gets a file that looks downloaded and plays nothing. So the address is asked
+  // for its first kilobyte first, and an HTML answer, by type or by its own opening bytes, is not a file.
+  async function probeFile(url) {
+    let res;
+    try { res = await fetchStep(url, { range: "bytes=0-1023" }, 2); } catch (err) {
+      return { file: false, why: String((err && err.message) || err) };
+    }
+    if (!res) return { file: false, why: "no-answer" };
+    if (res.status >= 400) return { file: false, why: "status:" + res.status };
+    const type = String(res.type || "").toLowerCase();
+    const opening = String(res.text || "").replace(/^\s+/, "").slice(0, 300).toLowerCase();
+    // The server's own name for the answer counts too: the file host marks a quality it will not serve as an
+    // attachment called `...1080p.htm`, with a video's address and a video's content type. That name is the only
+    // place the page admits what it is before it is saved under a film's name.
+    const named = String(res.disposition || "");
+    const looksPage = /text\/html|application\/(json|xml)|text\/plain/.test(type) ||
+      opening.startsWith("<") || opening.includes("<!doctype html") || opening.includes("<html") ||
+      /\.html?"/i.test(named) || /\.html?\s*$/i.test(named);
+    if (looksPage) return { file: false, why: "page" };
+    return { file: true };
+  }
+
+  // A server's link to the file's own address: the server's page, then whatever form it puts up, until a page names
+  // the file. The file host refuses the address without the site's referer, which the worker sets for the one address
+  // being walked. Bounded, and every stop is a reason the panel can say out loud.
+  // The site's own gate, or a bot check in front of it. Named so the card can say what it is instead of "not found".
+  const CHALLENGE = /just a moment|checking your browser|attention required|cf-browser-verification|cf_chl|verify you are (a )?human|ddos protection|access denied/i;
+
+  function pageText(doc) {
+    const title = doc && doc.title ? doc.title : "";
+    const body = doc && doc.body ? doc.body.textContent || "" : "";
+    return (title + " " + body.slice(0, 3000)).toLowerCase();
+  }
+
+  async function resolveFile(serverHref) {
+    const target = decodeWrapper(serverHref);
+    const host = hostOf(target);
+    if (!host) throw new Error("bad-link");
+    // A server that is not the site's own has its own gates, and this walk posts forms: it must never post them to a
+    // stranger's host. The pick above prefers the site's own server, so this only fires when there is none.
+    if (!/(^|\.)arabseed\./i.test(host)) throw new Error("other-host");
+
+    let page = await fetchStep(target, null, 3);
+    let doc = new DOMParser().parseFromString(page.text || "", "text/html");
+    for (let step = 0; step < 5; step++) {
+      const file = fileIn(doc, page.url || target);
+      if (file) return file;
+      if (CHALLENGE.test(pageText(doc))) throw new Error("challenge");
+      const form = doc.querySelector("form");
+      if (!form) throw new Error("no-form:step" + step);
+      const body = new URLSearchParams();
+      form.querySelectorAll("input[name]").forEach((i) => body.append(i.name, i.value));
+      let action = page.url || target;
+      try { action = new URL(form.getAttribute("action") || "", action).href; } catch { /* the page itself */ }
+      page = await fetchStep(action, { method: "POST", body: body.toString() }, 3);
+      doc = new DOMParser().parseFromString(page.text || "", "text/html");
+    }
+    throw new Error("too-many-steps");
   }
 
   function nameOf(url) {
@@ -194,9 +319,9 @@
     body.innerHTML = `
       <div class="ds-help">
         <p><b>الجودات والأحجام</b> بنقراها من صفحة التحميل بتاعة الموقع نفسها، مش من التخمين.</p>
-        <p><b>التحميل</b> بيبدأ في المتصفح بالـ referer اللي سيرفر الموقع بيطلبه، وبيتحفظ في <span dir="ltr">Downloads/Downseed</span>.</p>
+        <p><b>التحميل</b> بيبدأ في المتصفح وهو بيقول للسيرفر إنه جاي من صفحة الموقع، وبيتحفظ في مكان التنزيلات اللي إنت ظابطه في المتصفح، زي أي تحميل تاني.</p>
         <p><b>مش محتاجة التطبيق</b> - الإضافة شغالة لوحدها على صفحات الموقع. التطبيق بيفتح نفس الإضافة لما تضغط «تحميل خارجي».</p>
-        <p><b>لو الإضافة اختفت</b> من المتصفح، رجّعها من <span dir="ltr">chrome://extensions</span> ← وضع المطوّر ← تحميل غير مضغوط ← فولدر <span dir="ltr">extension</span> جوه فولدر تثبيت Downseed.</p>
+        <p><b>لو الإضافة اختفت</b> من المتصفح، رجّعها من <span dir="ltr">chrome://extensions</span> ← وضع المطوّر ← تحميل غير مضغوط ← الفولدر اللي فككت الضغط فيه.</p>
         <p class="ds-help-foot">مفيش حاجة بتتحفظ قبل ما نتأكد إن الرد ملف، ومفيش تاب بيتفتح على اللينك.</p>
       </div>`;
     placePanel();
@@ -254,8 +379,10 @@
     current = episodeHref || "";
     const ep = episodeHref ? episodeOf(episodeHref) : episodeOf(location.href);
     panel.querySelector(".ds-back").hidden = !(episodes.length > 1);
+    // The number is the episode's own, not its place in the list: a run the page only half links (the site lists 10
+    // of 12 episodes on an episode page) would otherwise read «الحلقة 12 من 10».
     panel.querySelector(".ds-where").textContent = ep
-      ? "الحلقة " + ep.n + " من " + episodes.length + " · التحليل المباشر"
+      ? "الحلقة " + ep.n + " · التحميل المباشر"
       : "التحميل المباشر · Downseed";
     const body = panel.querySelector(".ds-body");
     body.innerHTML = `<p class="ds-note">بنجيب الجودات من الصفحة…</p>`;
@@ -263,7 +390,9 @@
     let qualities = [];
     try { qualities = episodeHref ? await qualitiesFor(episodeHref) : await loadQualities(); } catch { qualities = []; }
     if (qualities.length === 0) {
-      body.innerHTML = `<p class="ds-note">مش لاقيين جودات على الصفحة دي.<small>No qualities found on this page.</small></p>`;
+      // A page in a run that carries no download of its own is a way in, not a dead end: show its episodes.
+      if (episodes.length > 1) return renderEpisodes();
+      body.innerHTML = `<p class="ds-note">مش لاقيين جودات على الصفحة دي.</p>`;
       placePanel();
       return;
     }
@@ -280,28 +409,98 @@
       const button = row.querySelector(".ds-go");
       const state = row.querySelector(".ds-state");
       button.addEventListener("click", async () => {
+        // A quality whose servers are all somebody else's has nothing to resolve: the same press opens that server in
+        // a tab, and the card says so before it happens.
+        if (button.dataset.open) {
+          if (typeof chrome !== "undefined" && chrome.runtime && chrome.runtime.id) {
+            chrome.runtime.sendMessage({ type: "downseed-open", url: button.dataset.open }).catch(() => {});
+          }
+          return;
+        }
         button.disabled = true;
-        setState(state, "بندوّر على اللينك…", "Resolving the link…");
+        setState(state, "بندوّر على اللينك…");
         try {
           if (typeof chrome === "undefined" || !chrome.runtime || !chrome.runtime.id) throw new Error("no-extension-context");
-          const server = q.servers.find((s) => s.recommended) || q.servers[0];
-          const file = await resolveFile(server.href);
-          const reply = await chrome.runtime.sendMessage({
+          // The site marks its own server on the page, so that marking decides first. The old rule matched the host
+          // against "arabseed." and nothing else, which is a domain pinned into a product that must not know one: the
+          // day the files move to another host the card would have pressed a stranger's server instead.
+          const site = q.servers.find((s) => s.recommended) ||
+            q.servers.find((s) => /(^|\.)arabseed\./i.test(hostOf(decodeWrapper(s.href))));
+          if (!site) {
+            button.dataset.open = decodeWrapper(q.servers[0].href);
+            button.innerHTML = "افتح";
+            button.disabled = false;
+            setState(state, "مفيش سيرفر مباشر للجودة دي. الزرار بيفتح السيرفر اللي شايلها.");
+            return;
+          }
+          // A quality can be carried by more than one of the site's own servers, and one of them can answer with a
+          // page instead of the file. The press tries them in turn - the site's marked one first - and only an
+          // address that answers as a file is handed to the browser.
+          const own = (s) => /(^|\.)arabseed\./i.test(hostOf(decodeWrapper(s.href)));
+          const ranked = [site, ...q.servers.filter((s) => s !== site && own(s))];
+          let file = "";
+          let lastWhy = "";
+          for (const cand of ranked) {
+            try {
+              const addr = await resolveFile(cand.href);
+              // The walk ended on a page address: the site's own "this quality is not served here" answer.
+              if (/\.(html?|php)(?:$|\?)/i.test(addr)) { lastWhy = "page"; continue; }
+              const probe = await probeFile(addr);
+              if (!probe.file) { lastWhy = probe.why || "not-a-file"; continue; }
+              file = addr;
+              break;
+            } catch (err) {
+              lastWhy = String((err && err.message) || err);
+            }
+          }
+          if (!file) throw new Error(lastWhy || "not-a-file");
+          // One check that the address answers with a file and not a page, and then the tab is pointed at it: the
+          // download is the browser's from that moment - its folder, its name, its own download manager. Nothing here
+          // watches it, renames it, moves it or keeps a second progress bar for it.
+          // The address is handed to the opener's own path in the background worker: it opens a tab that is never
+          // brought to the front, adds the referer the file server demands for that one address, lets the browser
+          // download the file, and closes the tab again. His page is never navigated - measured the hard way: pointing
+          // his page at the address lost him the episode page once in ten runs, when the answer came back without the
+          // attachment header.
+          // A press must never hang: if the worker does not answer, the card says so instead of leaving the button
+          // disabled forever with «بندوّر على اللينك…» on it.
+          const reply = await withTimeout(chrome.runtime.sendMessage({
             type: "downseed-handoff",
             url: file,
             referer: location.origin + "/",
-            name: nameOf(file),
-          });
-          if (!reply || !reply.ok) throw new Error("handoff");
-          watch(reply.id, row, state, button);
-        } catch (err) {
-          if (err && /no-extension-context|Extension context/.test(err.message || "")) {
-            setState(state, "الصفحة دي اتفتحت قبل ما الإضافة تتركب. اعمل ريفريش وجرّب تاني.", "Reload the page: the extension was not there when it opened.");
-          } else if (err && err.message === "no-file-link") {
-            setState(state, "اللينك ده مش بيوصّل لملف - جرّب سيرفر تاني من صفحة التحميل.", "That server did not lead to a file.");
-          } else {
-            setState(state, "مش عارفين نجيب اللينك من الصفحة. افتح صفحة التحميل وجرّب من هناك.", "Could not resolve the link from this page.");
+          }), 30000, "handoff");
+          // The worker answers with what actually happened: a refusal is a refusal, not a delivered link.
+          if (!reply || !reply.ok) {
+            const why = String((reply && reply.why) || "handoff");
+            throw new Error(why === "status" ? "status:" + ((reply && reply.status) || "") : why);
           }
+          setState(state, "اللينك اتسلم للمتصفح. التحميل في مدير التنزيلات.");
+          button.textContent = "تم";
+          button.disabled = true;
+          return;
+        } catch (err) {
+          const code = String((err && err.message) || err);
+          if (/no-extension-context|Extension context/.test(code)) {
+            setState(state, "الصفحة دي اتفتحت قبل ما الإضافة تتركب. اعمل ريفريش وجرّب تاني.");
+          } else if (code === "other-host") {
+            setState(state, "السيرفر ده مش بتاع الموقع، فمش بنقدر نجيب منه لينك مباشر.");
+          } else if (/^challenge/.test(code)) {
+            setState(state, "الموقع بيطلب تأكيد إنك مش بوت. افتح الصفحة في تاب، خلّي التأكيد يخلص، وجرّب تاني.");
+          } else if (/^timeout/.test(code)) {
+            setState(state, "السيرفر مش بيرد. جرّب تاني بعد شوية.");
+          } else if (/^no-form/.test(code)) {
+            setState(state, "صفحة السيرفر مش زي ما توقعنا - مفيش فورم نكمل بيه.");
+          } else if (/^page$|^not-a-file$/.test(code)) {
+            setState(state, "السيرفر رد بصفحة مش ملف، فمفيش حاجة اتحفظت. جرّب جودة تانية.");
+          } else if (/^status:/.test(code)) {
+            setState(state, "السيرفر رفض الطلب. جرّب تاني بعد شوية.");
+          } else if (/^download$|^handoff$/.test(code)) {
+            setState(state, "التحميل مبدأش خالص. جرّب تاني.");
+          } else {
+            setState(state, "مش عارفين نجيب اللينك من الصفحة. افتح صفحة التحميل وجرّب من هناك.");
+          }
+          // The step that failed, in one line he can read back to us. Arabic says what happened; this says where.
+          showProblem(row, code);
           button.disabled = false;
         }
       });
@@ -314,61 +513,65 @@
     panel.querySelector(".ds-film").textContent = filmName();
     if (episodes.length === 0) episodes = episodeLinks();
     const here = episodeOf(location.href);
-    // On an episode page the person wants that episode's qualities; on a series page they want the list first.
-    if (episodes.length > 1 && !here) return renderEpisodes();
+    // The page the person is on comes first, always: an episode page shows that episode's qualities, and the run it
+    // belongs to stays one press away behind the back arrow. A page with nothing to download falls back to the run.
     return renderQualities(here ? here.href : "");
   }
 
-  function setState(el, ar, en) {
-    el.innerHTML = `${ar}<small>${en}</small>`;
+  // One line, in the language the card is written in. It used to carry an English translation under every
+  // message, which left a Latin sentence sitting in the middle of an Arabic card.
+  function setState(el, ar) {
+    el.textContent = ar;
     placePanel();
   }
 
-  async function watch(id, row, state, button) {
-    for (let i = 0; i < 240; i++) {
-      await new Promise((r) => setTimeout(r, 400));
-      const st = await chrome.runtime.sendMessage({ type: "downseed-state", id }).catch(() => null);
-      if (!st || st.missing) return;
-      if (st.phase === "downloading") {
-        const got = st.received ? (st.received / (1024 * 1024)).toFixed(1) : "0";
-        const total = st.bytes ? (st.bytes / (1024 * 1024)).toFixed(0) : "";
-        setState(state, "بيتحمّل… " + got + (total ? " من " + total : "") + " ميجا", "Downloading in the browser.");
-        if (st.bytes && st.received) {
-          const pct = Math.min(100, (st.received / st.bytes) * 100);
-          row.querySelector(".ds-bar").style.display = "block";
-          row.querySelector(".ds-bar i").style.width = pct.toFixed(1) + "%";
-          const meta = row.querySelector(".ds-q span");
-          if (meta) meta.dataset.base = meta.dataset.base || meta.textContent;
-          if (meta) meta.textContent = meta.dataset.base + " · " + pct.toFixed(0) + "٪";
-        }
-      } else if (st.phase === "saved") {
-        setState(state, "اتحفظ في Downloads/Downseed", "Saved to Downloads/Downseed.");
-        state.classList.add("ds-ok");
-        row.classList.add("ds-done");
-        const bar = row.querySelector(".ds-bar");
-        if (bar) { bar.style.display = "block"; bar.querySelector("i").style.width = "100%"; }
-        return;
-      } else if (st.phase === "refused" || st.phase === "failed") {
-        if (st.reason === "page") setState(state, "السيرفر رد بصفحة مش ملف، فمفيش حاجة اتحفظت.", "The host answered with a page, so nothing was saved.");
-        else if (st.reason === "status") setState(state, "السيرفر رفض اللينك (" + st.status + ").", "The host refused the link.");
-        else setState(state, "التحميل ما حصلش.", "The download did not start.");
-        state.classList.add("ds-bad");
-        button.disabled = false;
-        return;
-      }
+  // One line, behind a press, naming the step that failed. He reads Arabic; this is the part he can send back to us
+  // verbatim instead of «مش بتنجح كل مرة».
+  function showProblem(row, code) {
+    let more = row.querySelector(".ds-more");
+    if (!more) {
+      more = document.createElement("button");
+      more.type = "button";
+      more.className = "ds-more";
+      more.textContent = "إيه اللي حصل؟";
+      const tech = document.createElement("small");
+      tech.className = "ds-tech";
+      tech.dir = "ltr";
+      tech.hidden = true;
+      more.addEventListener("click", () => { tech.hidden = !tech.hidden; placePanel(); });
+      row.appendChild(more);
+      row.appendChild(tech);
+      more.dsTech = tech;
     }
+    more.hidden = false;
+    more.dsTech.textContent = String(code || "");
   }
 
-  function boot() {
-    // Nothing at all on a page that is not the site's: the mark appears only where the page carries the site's own
-    // download block or a download page behind it. Every other site on the web gets an untouched document.
-    if (!onDownloadPage() && !downloadHref()) return;
+  function mount() {
+    if (mark.isConnected) return;
     place();
     if (!mark.isConnected) return;
     document.body.appendChild(panel);
     new MutationObserver(() => {
       if (!mark.isConnected) place();
     }).observe(document.body, { childList: true, subtree: true });
+  }
+
+  function boot() {
+    // Nothing at all on a page that is not the site's: the mark appears only where the page carries the site's own
+    // download block or a download page behind it. Every other site on the web gets an untouched document.
+    //
+    // The block is not always there at the moment this runs - the site fills some of its sections in late, and a slow
+    // machine makes that window longer - so the page is looked at again for as long as a person would wait, instead of
+    // once at load and never again. That is the difference between a card that is sometimes missing and one that is not.
+    const ready = () => onDownloadPage() || downloadHref();
+    if (ready()) { mount(); return; }
+    let tries = 0;
+    const timer = setInterval(() => {
+      tries += 1;
+      if (ready()) { clearInterval(timer); mount(); }
+      else if (tries > 90) clearInterval(timer);
+    }, 500);
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
