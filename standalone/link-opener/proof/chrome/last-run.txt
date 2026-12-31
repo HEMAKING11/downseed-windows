@@ -1,0 +1,17 @@
+# Downseed Link Opener - standalone load proof
+run 2026-12-31 21:47:35 on runnervm8z2it
+
+PROOF zip name=downseed-link-opener-2.1.0.zip bytes=46828 sha256=0cbbc64f3322aa89d133b6523ca6037a0ea3640521da44b2400ad75922e19713 entries=15
+PROOF zip extracted=D:\a\_temp\link-opener-from-zip-fd022478f414438a9f9a545429cd2ef9 files=15 source=zip
+PROOF app installed=no checked=C:\Users\runneradmin\AppData\Local\Programs\Downseed;C:\Program Files\Downseed;C:\Program Files (x86)\Downseed processes=0
+PROOF browser=C:\Program Files\Google\Chrome\Application\chrome.exe pid=1556 profile=D:\a\_temp\link-opener-profile-7fc2c9b3c26a4af48d8f245fd260a3b3 downloads=D:\a\_temp\link-opener-dl-a8c3f932279546d0b74f9bd2f93e049e
+PROOF worker candidates=chrome-extension://admccjkmockfdflocgggjfgdacdodkdf/background.js wanted=Downseed Link Opener
+browser-log [1556:7996:1231/214739.211:INFO:components\enterprise\browser\controller\chrome_browser_cloud_management_controller.cc:247] No machine level policy manager exists.
+browser-log [1556:7996:1231/214739.353:WARNING:chrome\browser\extensions\extension_service.cc:450] --disable-extensions-except is not allowed in Google Chrome, ignoring.
+browser-log 
+browser-log DevTools listening on ws://127.0.0.1:9345/devtools/browser/b4e8d37a-f715-4c25-a73f-9b83a220fdd2
+browser-log Created TensorFlow Lite XNNPACK delegate for CPU.
+PROOF: FAIL error=no service worker in the browser answered as 'Downseed Link Opener' on port 9345 - the zip's extension did not load
+PROOF: at at <ScriptBlock>, D:\a\downseed-windows\downseed-windows\standalone\link-opener\verify-load.ps1: line 221
+PROOF result loaded=no frame=no saved=0/3 html-refused=no foreign=no
+PROOF: FAIL - see the lines above for which fact did not hold
