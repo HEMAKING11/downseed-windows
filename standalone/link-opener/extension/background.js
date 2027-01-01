@@ -378,13 +378,17 @@ async function run(id) {
           },
         }))
         .catch(() => {});
-      // Which route this address needs, decided by the host's own answer and not by which half of the site it came
-      // from. A file the edge already holds comes back with no referer at all (`cf-cache-status: HIT`) and the
-      // browser's own download is enough. A file the edge does not hold reaches the origin, the origin refuses
-      // anything without the site's referer, and a download the browser makes cannot carry one - measured on both
-      // halves, same host, same call: the extension's own fetch answers 200 under the rule and the download answers
-      // 403 under the same rule. For those the address is opened as a normal navigation, where the rule applies the
-      // way it applies to a fetch, and that is also the route the app's own hand-off already uses.
+      // One route. Every press arms the rule and hands the address to a background tab: the tab closes the moment a
+      // download appears, and it closes with a page refusal if the tab commits a document. That is the route that
+      // downloaded a real file on his machine, and the only one a row has ever seen deliver from an address that
+      // wants a referer.
+      // The API route below stays, behind this flag, for a host we know serves without one. On this host it is never
+      // chosen: the check that used to choose it answered "safe" for an address that then came back as a page, and a
+      // route decision that can be wrong in that direction is worse than no decision at all.
+      const NAVIGATE_EVERY_DOWNLOAD = true;
+      await setRefererRule(ruleId, head.url, st.referer).catch(() => {});
+      armRule(ruleId);
+      if (NAVIGATE_EVERY_DOWNLOAD) return await handOverByNavigation(id, head.url);
       let bareIsFile = false;
       try {
         await dropRule(ruleId);

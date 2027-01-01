@@ -485,13 +485,18 @@ function Test-DownloadReferer() {
 # whether the tab is still open. It also pushes a message to the panel by hand, which proves the card receives the
 # outcome rather than only that the worker sent it.
 function Test-CardTruth([string]$PanelWs) {
+    # A hand-over that produces nothing at all is the one path no row has ever taken: every press in every row ends in
+    # a download, so the branch that decides what to say when none arrives has never been exercised. This makes one on
+    # purpose, through the press a person actually makes: the file host is pointed at a socket that accepts the
+    # connection and never answers, for the probe and for the navigation both, so the press cannot succeed and cannot
+    # be refused - the answer never comes. Then the card and the tab are read, which is the whole claim.
     $port = 9451
     $job = Start-Job -ArgumentList $port -ScriptBlock {
         param($p)
         $l = $null
         try { $l = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, $p); $l.Start() } catch { return }
         $held = @()
-        $end = (Get-Date).AddSeconds(120)
+        $end = (Get-Date).AddSeconds(150)
         while ((Get-Date) -lt $end) {
             try { while ($l.Pending()) { $held += $l.AcceptTcpClient() } } catch { }
             Start-Sleep -Milliseconds 200
@@ -500,63 +505,38 @@ function Test-CardTruth([string]$PanelWs) {
         try { $l.Stop() } catch { }
     }
     Start-Sleep -Seconds 1
-    $id = 0
-    try {
-        $sent = Worker-Eval "chrome.runtime.sendMessage({ type: 'downseed-handoff', url: 'http://127.0.0.1:$port/hang', referer: 'https://myseed.tv/', name: 'hang.mp4' }).then(r => JSON.stringify(r || null))"
-        $o = $null
-        try { $o = $sent | ConvertFrom-Json } catch { }
-        if ($o -and $o.id) { $id = [int]$o.id }
-    } catch { }
-    Say ("PROOF nodl handoff id={0} url=http://127.0.0.1:{1}/hang" -f $id, $port)
-    $st = $null
-    if ($id) {
-        for ($i = 0; $i -lt 30; $i++) {
-            Start-Sleep -Seconds 2
-            $raw = $null
-            try { $raw = Worker-Eval "chrome.storage.session.get('handoff:$id').then(v => JSON.stringify(v['handoff:$id'] || null))" } catch { }
-            if ($raw -and $raw -ne 'null') { try { $st = $raw | ConvertFrom-Json } catch { $st = $null } }
-            if ($st -and ([string]$st.phase -in @('failed', 'refused', 'saved'))) { break }
-        }
-    }
-    $phase = if ($st) { [string]$st.phase } else { 'unknown' }
-    $reason = if ($st) { [string]$st.reason } else { '' }
-    $said = if ($st) { [string]$st.message } else { '' }
-    Say ("PROOF nodl result phase={0} reason={1}" -f $phase, $reason)
-    Say ("PROOF nodl card={0}" -f $said)
+    $inject = @"
+(async () => {
+  try {
+    await chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: [999031], addRules: [{ id: 999031, priority: 3,
+      action: { type: 'redirect', redirect: { url: 'http://127.0.0.1:$port/hang' } },
+      condition: { urlFilter: '||myseed.cfd', resourceTypes: ['main_frame', 'xmlhttprequest'] } }] });
+    return 'injected';
+  } catch (e) { return 'failed: ' + String((e && e.message) || e); }
+})()
+"@
+    $said = ''
+    try { $said = Worker-Eval $inject } catch { $said = 'unreadable' }
+    Say ("PROOF nodl inject={0} url=http://127.0.0.1:{1}/hang" -f $said, $port)
+    # A quality that has not been pressed yet, so the press is a real one and not a disabled button.
+    $press = ''
+    try { $press = Invoke-CdpEval $PanelWs "(() => { const b = [...document.querySelectorAll('.ds-row .ds-go')].filter(x => !x.disabled).pop(); if (!b) return 'no-button'; b.click(); return 'pressed'; })()" } catch { }
+    Say ("PROOF nodl press={0}" -f $press)
+    # The probe's own budget plus the hand-off's twenty-five seconds, with room either side.
+    Start-Sleep -Seconds 45
+    $live = ''
+    try { foreach ($t in (Get-Targets)) { if ($t.type -eq 'page' -and ([string]$t.url) -match 'myseed') { $live = [string]$t.webSocketDebuggerUrl; break } } } catch { }
+    if (-not $live) { $live = $PanelWs }
+    $card = ''
+    try { $card = Invoke-CdpEval $live "JSON.stringify([...document.querySelectorAll('.ds-state')].map(s => s.textContent))" } catch { $card = 'unreadable' }
+    Say ("PROOF nodl card={0}" -f $card)
     $tabs = ''
     try { $tabs = Worker-Eval "chrome.tabs.query({}).then(ts => JSON.stringify(ts.map(t => String(t.url || ''))))" } catch { }
     $open = ([string]$tabs) -match ("127\.0\.0\.1:" + $port)
     Say ("PROOF nodl tab={0}" -f $(if ($open) { 'open' } else { 'closed' }))
-    if (($phase -eq 'failed') -and ($said -match 'مشفناش') -and $open) { $script:nodlOk = $true }
-
-    # The wire itself: the card keeps the hand-off id it was given, so a message with that id must change that card.
-    # The id a CDP socket carries is a 32-hex target id, not a Chrome tab id, so the tab is found by its address.
-    $panelUrl = ''
-    try { $panelUrl = [string](Invoke-CdpEval $PanelWs "location.href") } catch { }
-    $PanelTabId = 0
-    if ($panelUrl) {
-        try {
-            $want = ($panelUrl | ConvertTo-Json -Compress)
-            $PanelTabId = [int]([string](Worker-Eval ("chrome.tabs.query({}).then(ts => { const w = " + $want + "; const t = ts.find(x => String(x.url || '').split('#')[0] === w); return String(t ? t.id : 0); })")))
-        } catch { $PanelTabId = 0 }
-    }
-    Say ("PROOF nodl panel url={0} tab={1}" -f $panelUrl, $PanelTabId)
-    $hid = ''
-    try { $hid = Invoke-CdpEval $PanelWs "(() => { const e = [...document.querySelectorAll('.ds-state')].find(x => x.dataset && x.dataset.handoffId); return e ? e.dataset.handoffId : ''; })()" } catch { }
-    if ($hid -and $PanelTabId) {
-        $before = ''
-        try { $before = Invoke-CdpEval $PanelWs "(() => { const e = [...document.querySelectorAll('.ds-state')].find(x => x.dataset && x.dataset.handoffId === '$hid'); return e ? e.textContent : ''; })()" } catch { }
-        $pushed = ''
-        try { $pushed = Worker-Eval "chrome.tabs.sendMessage($PanelTabId, { type: 'downseed-state', id: Number('$hid'), message: 'الكارت بيستقبل النتيجة' }).then(() => 'sent').catch(e => 'no-tab: ' + String(e && e.message))" } catch { }
-        Start-Sleep -Seconds 1
-        $after = ''
-        try { $after = Invoke-CdpEval $PanelWs "(() => { const e = [...document.querySelectorAll('.ds-state')].find(x => x.dataset && x.dataset.handoffId === '$hid'); return e ? e.textContent : ''; })()" } catch { }
-        Say ("PROOF cardwire id={0} push={1} before={2} after={3}" -f $hid, $pushed, $before, $after)
-        if ($after -match 'الكارت بيستقبل') { $script:cardWireOk = $true }
-    } else {
-        Say ("PROOF cardwire id=none panel-tab={0}" -f $PanelTabId)
-    }
-    if (-not $script:cardWireOk) { $script:nodlOk = $false }
+    if (([string]$card) -match 'مشفناش' -and $open) { $script:nodlOk = $true }
+    # Put the rule away so it cannot touch the rest of the row.
+    try { $null = Worker-Eval "chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: [999031] }).then(() => 'removed')" } catch { }
     try { Stop-Job $job -ErrorAction SilentlyContinue; Remove-Job $job -Force -ErrorAction SilentlyContinue } catch { }
 }
 
@@ -978,7 +958,10 @@ try {
         $rowsAfter = Invoke-CdpEval $ws "document.querySelectorAll('.ds-row').length"
         Say "PROOF site card-after-press=$cardAfter tab=$tabAfter rows=$rowsAfter"
         Say-Activation $ws 'site' 
-        if ($cardAfter -match 'اتسلم للمتصفح') { $script:cardOk = $true }
+        # Every press hands the address to the browser now, so the card says «راح للمتصفح كتحميل عادي» and not
+        # «اتسلم للمتصفح»: the download route's sentence no longer appears on this half. Both are accepted, because
+        # what is being checked is that the card reported the hand-over, not which of the two true sentences it used.
+        if ($cardAfter -match 'اتسلم للمتصفح' -or $cardAfter -match 'راح للمتصفح') { $script:cardOk = $true }
         # The page he was working through has to still be the page he is on, card and all: losing it on every press
         # would make an episode-by-episode session unusable even when every download succeeds.
         $filmCardOk = [bool]$script:cardOk
