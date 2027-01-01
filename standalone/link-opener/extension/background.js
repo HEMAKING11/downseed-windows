@@ -806,6 +806,31 @@ chrome.downloads.onChanged.addListener(async (delta) => {
 // A handoff from the site's own page (phase two): the file address was resolved in the page, and the download still
 // needs a navigation to carry the referer - so it gets a tab of its own that nobody sees, closed the moment the
 // download exists.
+// A primed press: the page has already resolved the address and is about to navigate itself to it, so the worker must
+// not open anything. It arms the referer rule for that one address and registers the hand-off so the download the
+// browser is about to start is recognised as ours - the guard, the card and the completion re-check all hang off that.
+chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
+  if (!msg || msg.type !== "downseed-prime") return false;
+  let url;
+  try { url = new URL(msg.url); } catch { reply({ ok: false, why: "bad-url" }); return false; }
+  if (url.protocol !== "http:" && url.protocol !== "https:") { reply({ ok: false, why: "bad-url" }); return false; }
+  (async () => {
+    const id = nextId();
+    const ruleId = 900000 + (id % 90000);
+    state(id, { url: msg.url, referer: msg.referer, name: typeof msg.name === "string" ? msg.name : "", phase: "starting", ephemeral: false, at: Date.now(), ruleId, primed: true });
+    try { await setRefererRule(ruleId, msg.url, msg.referer); armRule(ruleId); } catch { /* the download will say so */ }
+    pendingByUrl.set(msg.url, id);
+    reply({ ok: true, id, ruleId });
+  })().catch(() => reply({ ok: false, why: "prime" }));
+  return true;
+});
+
+chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
+  if (!msg || msg.type !== "downseed-primed") return false;
+  reply({ ok: true });
+  return false;
+});
+
 chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
   if (!msg || msg.type !== "downseed-handoff") return false;
   let url;
