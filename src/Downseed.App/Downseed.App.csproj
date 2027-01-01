@@ -5,13 +5,17 @@
     <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
     <RootNamespace>Downseed.App</RootNamespace>
     <AssemblyName>Downseed</AssemblyName>
+    <!-- 0.4.2 (main, 2026-01-01): the same move, to the extension that is now proven. 0.4.1 carried the 2.1.0 folder
+         while the standalone Link Opener reached 2.1.12: the primed press, the tab that stays open while Chrome says the
+         download is in progress, and the press that no longer dies on a quality with no server of the site's own. No app
+         code changed; extension\ is the 2.1.12 folder and installer\verify-install.ps1 now asserts that version. -->
     <!-- 0.4.1 (main, 2026-01-01): a patch, and only the extension moved. 0.4.0 shipped an `extension` folder that was
          one commit behind the standalone Link Opener: it had no navigation route and the old card sentence, so the
          folder the app points a person at handed them the version that cannot download an episode. No app code
          changed. This one line is the only place the version is written: the installer takes it as AppVersion, the
          uninstall entry takes it from the installer, the zip names itself from it, and verify-install fails the run if
          the entry and the build disagree. -->
-    <Version>0.4.1</Version>
+    <Version>0.4.2</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <Platforms>x64;ARM64</Platforms>
     <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>

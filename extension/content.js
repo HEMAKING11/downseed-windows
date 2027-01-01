@@ -190,7 +190,10 @@
       opening.startsWith("<") || opening.includes("<!doctype html") || opening.includes("<html") ||
       /\.html?"/i.test(named) || /\.html?\s*$/i.test(named);
     if (looksPage) return { file: false, why: "page" };
-    return { file: true };
+    // The evidence travels with the verdict: the primed press is only allowed to take the page he is reading when the
+    // address answered as a file and said so with a status that only a file gets.
+    const size = Math.max(Number(res.total) || 0, Number(res.length) || 0);
+    return { file: true, status: Number(res.status) || 0, type: type, size: size };
   }
 
   // A server's link to the file's own address: the server's page, then whatever form it puts up, until a page names
@@ -397,6 +400,55 @@
       return;
     }
     body.innerHTML = "";
+  // Resolving a quality's address, in one place: the press uses it, and so does the priming that runs before the press.
+  // Priming exists for one reason: the referer rule has to be in place before the click, and the click has to navigate
+  // the page it was made on, synchronously, so the browser sends it as a gesture of his rather than as an extension's.
+  async function resolveForQuality(q, button, state, quiet) {
+    // The site marks its own server on the page, so that marking decides first. The old rule matched the host
+    // against "arabseed." and nothing else, which is a domain pinned into a product that must not know one: the
+    // day the files move to another host the card would have pressed a stranger's server instead.
+    const site = q.servers.find((s) => s.recommended) ||
+      q.servers.find((s) => /(^|\.)arabseed\./i.test(hostOf(decodeWrapper(s.href))));
+    if (!site) {
+      // Priming runs on a hover and must leave the card exactly as it found it: the button becomes «افتح» on a press,
+      // never under a moving mouse.
+      if (quiet) return;
+      button.dataset.open = decodeWrapper(q.servers[0].href);
+      button.innerHTML = "افتح";
+      button.disabled = false;
+      setState(state, "مفيش سيرفر مباشر للجودة دي. الزرار بيفتح السيرفر اللي شايلها.");
+      return;
+    }
+    // A quality can be carried by more than one of the site's own servers, and one of them can answer with a
+    // page instead of the file. The press tries them in turn - the site's marked one first - and only an
+    // address that answers as a file is handed to the browser.
+    const own = (s) => /(^|\.)arabseed\./i.test(hostOf(decodeWrapper(s.href)));
+    const ranked = [site, ...q.servers.filter((s) => s !== site && own(s))];
+    let file = "";
+    let fileStatus = 0;
+    let fileType = "";
+    let fileSize = 0;
+    let lastWhy = "";
+    for (const cand of ranked) {
+      try {
+        const addr = await resolveFile(cand.href);
+        // The walk ended on a page address: the site's own "this quality is not served here" answer.
+        if (/\.(html?|php)(?:$|\?)/i.test(addr)) { lastWhy = "page"; continue; }
+        const probe = await probeFile(addr);
+        if (!probe.file) { lastWhy = probe.why || "not-a-file"; continue; }
+        file = addr;
+        fileStatus = probe.status || 0;
+        fileType = String(probe.type || "");
+        fileSize = Number(probe.size) || 0;
+        break;
+      } catch (err) {
+        lastWhy = String((err && err.message) || err);
+      }
+    }
+    if (!file) throw new Error(lastWhy || "not-a-file");
+    return { addr: file, status: fileStatus, type: fileType, size: fileSize };
+  }
+
     for (const q of qualities) {
       const first = body.children.length === 0;
       const row = document.createElement("div");
@@ -408,6 +460,40 @@
         <p class="ds-state"></p>`;
       const button = row.querySelector(".ds-go");
       const state = row.querySelector(".ds-state");
+      // Priming. It runs while he is still moving the mouse, so the click that follows has everything it needs and can
+      // navigate synchronously. Nothing is shown, nothing is downloaded, and a failure here is silent: the press falls
+      // back to the route it has always used.
+      let priming = false;
+      const prime = async () => {
+        if (priming || button.dataset.primed || button.dataset.open || button.disabled) return;
+        if (typeof chrome === "undefined" || !chrome.runtime || !chrome.runtime.id) return;
+        priming = true;
+        try {
+          const r = await resolveForQuality(q, button, state, true);
+          if (!r || !r.addr) return;
+          // Not optional: the page he is reading is only given up for a file that proved it is one. A page, an unclear
+          // answer, or anything that is not 200/206 leaves the button unprimed, and the press falls back to the route it
+          // has always used - a background tab - where a wrong answer costs nothing of his.
+          // 206 means the server honoured the range we asked for, which only a file does. 200 means it ignored it and
+          // sent everything: then the size it admits to has to be much larger than the kilobyte we asked for, or we
+          // cannot tell a film from a small page wearing a film's content type. No size, no trust - and the press goes
+          // back to the route that costs him nothing.
+          const trusted = r.status === 206 ||
+            (r.status === 200 && Number(r.size) > 65536);
+          if (!trusted || /^text\/html/i.test(r.type)) {
+            button.dataset.probe = r.status + ":" + (r.type || "?") + ":" + (Number(r.size) || 0) + ":no";
+            return;
+          }
+          // What the gate saw, on the button, so a row can print the evidence instead of the verdict.
+          button.dataset.probe = r.status + ":" + (r.type || "?") + ":" + (Number(r.size) || 0) + ":ok";
+          button.dataset.primed = r.addr;
+          button.dataset.primeAt = String(Date.now());
+          chrome.runtime.sendMessage({ type: "downseed-prime", url: r.addr, referer: location.href, name: q.title || "" }).catch(() => {});
+        } catch { /* the press will try again and say what went wrong */ }
+        finally { priming = false; }
+      };
+      button.addEventListener("pointerdown", prime);
+      button.addEventListener("pointerenter", prime);
       button.addEventListener("click", async () => {
         // A quality whose servers are all somebody else's has nothing to resolve: the same press opens that server in
         // a tab, and the card says so before it happens.
@@ -417,43 +503,41 @@
           }
           return;
         }
+        // Primed: the address is already resolved and the referer rule is already armed, so this click can do what the
+        // site's own button does - navigate the page it was made on, inside the gesture, with no await in between. That
+        // is the only way the request carries Sec-Fetch-User and looks like a download he started himself.
+        const primedAt = Number(button.dataset.primeAt || 0);
+        if (button.dataset.primed && Date.now() - primedAt < 120000) {
+          const primed = button.dataset.primed;
+          // The referer is the page's own address, exactly as the site's own press sends it - not the origin with a
+          // slash. A server that looks at the referer sees the same string from us as from the button next to it.
+          button.disabled = true;
+          setState(state, "بنحمّل الملف…");
+          try {
+            chrome.runtime.sendMessage({ type: "downseed-primed", url: primed, referer: location.href, name: q.title || "" }).catch(() => {});
+          } catch { /* the worker will see the download anyway */ }
+          location.href = primed;
+          return;
+        }
         button.disabled = true;
         setState(state, "بندوّر على اللينك…");
+        // A press must never end in silence. The resolve can take minutes on a slow day, the worker can be asleep, and
+        // a reply can fail to arrive at all; if nothing has replaced this sentence by now, the card says it does not
+        // know instead of searching forever with the button dead.
+        const watchdog = setTimeout(() => {
+          if (state.textContent === "بندوّر على اللينك…") {
+            setState(state, "مش عارفين إيه اللي حصل في التحميل. جرّب تاني، أو افتح صفحة التحميل وجرّب من هناك.");
+            button.disabled = false;
+          }
+        }, 45000);
         try {
           if (typeof chrome === "undefined" || !chrome.runtime || !chrome.runtime.id) throw new Error("no-extension-context");
-          // The site marks its own server on the page, so that marking decides first. The old rule matched the host
-          // against "arabseed." and nothing else, which is a domain pinned into a product that must not know one: the
-          // day the files move to another host the card would have pressed a stranger's server instead.
-          const site = q.servers.find((s) => s.recommended) ||
-            q.servers.find((s) => /(^|\.)arabseed\./i.test(hostOf(decodeWrapper(s.href))));
-          if (!site) {
-            button.dataset.open = decodeWrapper(q.servers[0].href);
-            button.innerHTML = "افتح";
-            button.disabled = false;
-            setState(state, "مفيش سيرفر مباشر للجودة دي. الزرار بيفتح السيرفر اللي شايلها.");
-            return;
-          }
-          // A quality can be carried by more than one of the site's own servers, and one of them can answer with a
-          // page instead of the file. The press tries them in turn - the site's marked one first - and only an
-          // address that answers as a file is handed to the browser.
-          const own = (s) => /(^|\.)arabseed\./i.test(hostOf(decodeWrapper(s.href)));
-          const ranked = [site, ...q.servers.filter((s) => s !== site && own(s))];
-          let file = "";
-          let lastWhy = "";
-          for (const cand of ranked) {
-            try {
-              const addr = await resolveFile(cand.href);
-              // The walk ended on a page address: the site's own "this quality is not served here" answer.
-              if (/\.(html?|php)(?:$|\?)/i.test(addr)) { lastWhy = "page"; continue; }
-              const probe = await probeFile(addr);
-              if (!probe.file) { lastWhy = probe.why || "not-a-file"; continue; }
-              file = addr;
-              break;
-            } catch (err) {
-              lastWhy = String((err && err.message) || err);
-            }
-          }
-          if (!file) throw new Error(lastWhy || "not-a-file");
+          // This function answers with an address and the evidence for it - or with nothing at all, when the quality
+          // has no server of the site's own: that branch has already turned the button into «افتح» and finished the
+          // press. Reading .addr off that nothing is what turned a foreign page's one-quality card into «مش عارفين».
+          const resolved = await resolveForQuality(q, button, state);
+          if (!resolved) return;
+          const file = resolved.addr;
           // One check that the address answers with a file and not a page, and then the tab is pointed at it: the
           // download is the browser's from that moment - its folder, its name, its own download manager. Nothing here
           // watches it, renames it, moves it or keeps a second progress bar for it.
@@ -467,8 +551,12 @@
           const reply = await withTimeout(chrome.runtime.sendMessage({
             type: "downseed-handoff",
             url: file,
-            referer: location.origin + "/",
+            referer: location.href,
           }), 30000, "handoff");
+          clearTimeout(watchdog);
+          // The card is remembered against this hand-off before anything else, so the outcome can still reach it
+          // after the press has returned.
+          if (reply && reply.id) { cardForHandoff.set(String(reply.id), state); state.dataset.handoffId = String(reply.id); }
           // The worker answers with what actually happened: a refusal is a refusal, not a delivered link.
           if (!reply || !reply.ok) {
             const why = String((reply && reply.why) || "handoff");
@@ -481,6 +569,7 @@
           button.disabled = true;
           return;
         } catch (err) {
+          clearTimeout(watchdog);
           const code = String((err && err.message) || err);
           if (/no-extension-context|Extension context/.test(code)) {
             setState(state, "الصفحة دي اتفتحت قبل ما الإضافة تتركب. اعمل ريفريش وجرّب تاني.");
@@ -525,6 +614,18 @@
   function setState(el, ar) {
     el.textContent = ar;
     placePanel();
+  }
+
+  // A press gets its answer at the moment the address is handed over, which is not the end of the story: the browser
+  // may refuse it, or never start a download at all. The worker pushes the last words here, keyed by the hand-off it
+  // answered with, so the card ends up saying what actually happened instead of what it hoped at the start.
+  const cardForHandoff = new Map();
+  if (typeof chrome !== "undefined" && chrome.runtime && chrome.runtime.onMessage) {
+    chrome.runtime.onMessage.addListener((m) => {
+      if (!m || m.type !== "downseed-state" || !m.message) return;
+      const el = cardForHandoff.get(String(m.id));
+      if (el) setState(el, m.message);
+    });
   }
 
   // One line, behind a press, naming the step that failed. He reads Arabic; this is the part he can send back to us

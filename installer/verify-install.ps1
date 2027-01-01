@@ -124,7 +124,7 @@ $report.Add("| extension card sentence | new x$cardHits |")
 $report.Add("| extension manifest version | $($extManifest.version) |")
 if ($navRouteHits -lt 1) { throw 'the installed extension has no handOverByNavigation: the folder cannot hand an episode link over by navigation' }
 if ($cardHits -lt 1) { throw 'the installed extension does not carry the card sentence main wrote' }
-if ($extManifest.version -ne '2.1.0') { throw ("the installed extension manifest says {0}, not 2.1.0" -f $extManifest.version) }
+if ($extManifest.version -ne '2.1.12') { throw ("the installed extension manifest says {0}, not 2.1.12" -f $extManifest.version) }
 
 $shortcut = Join-Path $menuDir 'Downseed.lnk'
 if (-not (Test-Path $shortcut)) { throw "no Start Menu shortcut at $shortcut" }
