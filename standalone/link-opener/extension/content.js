@@ -469,6 +469,9 @@
             url: file,
             referer: location.origin + "/",
           }), 30000, "handoff");
+          // The card is remembered against this hand-off before anything else, so the outcome can still reach it
+          // after the press has returned.
+          if (reply && reply.id) cardForHandoff.set(String(reply.id), state);
           // The worker answers with what actually happened: a refusal is a refusal, not a delivered link.
           if (!reply || !reply.ok) {
             const why = String((reply && reply.why) || "handoff");
@@ -525,6 +528,18 @@
   function setState(el, ar) {
     el.textContent = ar;
     placePanel();
+  }
+
+  // A press gets its answer at the moment the address is handed over, which is not the end of the story: the browser
+  // may refuse it, or never start a download at all. The worker pushes the last words here, keyed by the hand-off it
+  // answered with, so the card ends up saying what actually happened instead of what it hoped at the start.
+  const cardForHandoff = new Map();
+  if (typeof chrome !== "undefined" && chrome.runtime && chrome.runtime.onMessage) {
+    chrome.runtime.onMessage.addListener((m) => {
+      if (!m || m.type !== "downseed-state" || !m.message) return;
+      const el = cardForHandoff.get(String(m.id));
+      if (el) setState(el, m.message);
+    });
   }
 
   // One line, behind a press, naming the step that failed. He reads Arabic; this is the part he can send back to us

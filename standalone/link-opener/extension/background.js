@@ -520,10 +520,12 @@ function handOverByNavigation(id, url, note) {
         return;
       }
       if (Date.now() - started > 25000) {
-        // No download the browser will admit to and no page: the tab is closed and the card says what actually
-        // happened rather than claiming a delivery it cannot see.
+        // No download the browser will admit to and no page. That is not a delivery, and the clock is not a witness:
+        // the card says what was actually seen. The tab is left open on purpose - it is the only place the server's
+        // own answer can be read - so tabId is cleared first and finish() does not close it.
         stop();
-        finish(id, "saved", HANDED_MESSAGE, "handed", 0);
+        state(id, { tabId: 0 });
+        finish(id, "failed", "اللينك راح للمتصفح كتحميل عادي، ومشفناش أي تحميل بيبدأ. التاب سايبه مفتوح عشان تشوف السيرفر رد بإيه.", "handed-nostart", 0, "no download and no page 25s after hand-over; tab left open at " + url);
       }
     }, 400);
     function stop() {
@@ -567,6 +569,12 @@ function finish(id, phase, message, reason, status, detail) {
   const st = handoffs.get(id);
   if (!st) return;
   state(id, { phase, message, reason: reason || "", status: status || 0 });
+  // The page has no way to know what happened after the press: the reply it got was the hand-over, not the outcome.
+  // The last words are pushed back to the tab that pressed, so a card that said «راح للمتصفح» a moment ago ends up
+  // saying it was refused, or that no download was ever seen, instead of keeping the sentence it hoped with.
+  if (st.panelTabId) {
+    try { chrome.tabs.sendMessage(st.panelTabId, { type: "downseed-state", id, phase, message }).catch(() => {}); } catch { /* the tab is gone */ }
+  }
   // A handoff that ends without a download must stop owning its address, or a later ordinary download of the same
   // address would be renamed into the app's folder by a handoff that never happened.
   if (!st.downloadId) {
@@ -752,10 +760,10 @@ chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
   if (ref.protocol !== "http:" && ref.protocol !== "https:") { reply({ ok: false, why: "bad-referer" }); return false; }
 
   const id = nextId();
-  state(id, { url: msg.url, referer: msg.referer, name: typeof msg.name === "string" ? msg.name : "", phase: "starting", ephemeral: true, at: Date.now() });
+  state(id, { url: msg.url, referer: msg.referer, name: typeof msg.name === "string" ? msg.name : "", phase: "starting", ephemeral: true, at: Date.now(), panelTabId: (_sender && _sender.tab && _sender.tab.id) || 0 });
   // The card must not say the link was delivered before the browser has it. The reply carries the outcome of the
   // probe and of the download itself, so a refusal reaches the card as a refusal.
-  run(id).then((r) => reply(r || { ok: true })).catch((err) => reply({ ok: false, why: "unexpected", detail: String((err && err.message) || err) }));
+  run(id).then((r) => reply({ ...(r || { ok: true }), id })).catch((err) => reply({ ok: false, why: "unexpected", id, detail: String((err && err.message) || err) }));
   return true;
 });
 
