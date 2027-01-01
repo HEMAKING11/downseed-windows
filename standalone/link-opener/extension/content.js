@@ -105,17 +105,22 @@
 
   // On the download page, follow the press that brought us here: press the quality's own direct server link, once.
   function followPending() {
+    // What this script decided on this page, on the document itself, so a proof can read it instead of guessing from
+    // the address the tab ended on. No behaviour depends on it.
+    const said = (v) => { try { document.documentElement.dataset.downseed = v; } catch { } };
     const p = readMark(PENDING);
     if (!p) return false;
-    if (!fresh(p, 180000)) { dropMark(PENDING); return false; }
-    if (!onDownloadPage()) return false;
+    if (!fresh(p, 180000)) { said("pending-stale"); dropMark(PENDING); return false; }
+    if (!onDownloadPage()) { said("not-a-download-page"); return false; }
     dropMark(PENDING);
     const box = qualityBox(p.q);
     const link = serverLink(box);
     if (!link) {
+      said("no-link-for:" + String(p.q || ""));
       note("الجودة اللي اخترتها مش على صفحة التحميل. مفيش حاجة اتعملت.", location.href);
       return true;
     }
+    said("pressed:" + String(p.q || ""));
     writeHop({ at: Date.now(), q: p.q, from: location.href });
     note("رايحين سيرفر الموقع…", link.href);
     link.click();

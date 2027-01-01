@@ -1654,6 +1654,10 @@ try {
             $u = ''
             try { $u = Invoke-CdpEval $ws "location.href" } catch { $u = '' }
             Say ("PROOF chain landed={0}" -f $u)
+            # What the extension itself did on that page, read from the page - not inferred from where the tab ended.
+            Say ("PROOF chain action={0}" -f (Invoke-CdpEval $ws "(() => { try { return document.documentElement.dataset.downseed || 'none'; } catch (e) { return 'unreadable'; } })()"))
+            Say ("PROOF chain pending={0}" -f (Invoke-CdpEval $ws "(() => { try { return sessionStorage.getItem('downseed:pending') || 'none'; } catch (e) { return 'unreadable'; } })()"))
+            Say ("PROOF chain server-links={0}" -f (Invoke-CdpEval $ws "(() => { try { return String(document.querySelectorAll('a[href*=\"/l/\"]').length); } catch (e) { return '0'; } })()"))
             $html = ''
             try { $html = Invoke-CdpEval $ws "(() => { try { return document.documentElement.outerHTML.slice(0, 20000); } catch (e) { return ''; } })()" } catch { $html = '' }
             if ($html) {
