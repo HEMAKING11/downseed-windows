@@ -1663,7 +1663,12 @@ try {
             # No backslash before the quote: PowerShell does not treat \" as an escape inside a double-quoted string,
             # it passes the backslash through, the selector becomes invalid, the evaluate throws and the line reads
             # empty - which is indistinguishable from "the page has no links".
-            Say ("PROOF chain server-links={0} tab={1}" -f (Invoke-CdpEval $ws "(() => { try { return String(document.querySelectorAll('a[href*=l/]').length); } catch (e) { return 'error:' + e.message; } })()"), $tabId)
+            # A single-quoted here-string: no interpolation, no escaping rules, and the selector is exactly what is
+            # written here. Every version of this line that used a double-quoted PowerShell string broke the selector.
+            $linksJs = @'
+(() => { try { return String(document.querySelectorAll('a[href*="/l/"]').length); } catch (e) { return 'error:' + e.message; } })()
+'@
+            Say ("PROOF chain server-links={0} tab={1}" -f (Invoke-CdpEval $ws $linksJs), $tabId)
             $html = ''
             try { $html = Invoke-CdpEval $ws "(() => { try { return document.documentElement.outerHTML.slice(0, 20000); } catch (e) { return ''; } })()" } catch { $html = '' }
             if ($html) {
@@ -1693,17 +1698,23 @@ try {
     }
     return bits.join(' > ');
   };
+  // The gate is not a section. It sits over the page, its words can look like the page's, and reading it as the
+  // download section would describe the door instead of the room.
+  const gate = document.querySelector('#arabseed-anti-adblock');
+  const inGate = (e) => { let n = e; while (n) { if (n.id === 'arabseed-anti-adblock') return true; n = n.parentElement; } return false; };
   let head = null;
   for (const e of document.querySelectorAll('body *')) {
     if (e.children.length) continue;
+    if (inGate(e)) continue;
     if (norm(e.textContent).includes('سيرفرات التحميل')) { head = e; break; }
   }
   if (!head) {
     for (const e of document.querySelectorAll('body *')) {
+      if (inGate(e)) continue;
       if (norm(e.textContent).includes('سيرفرات التحميل')) { head = e; break; }
     }
   }
-  if (!head) return 'section=not-found';
+  if (!head) return gate ? 'section=blocked-by-anti-adblock' : 'section=not-found';
   const root = head.parentElement || head;
   const out = ['section=' + path(root)];
   const here = location.host;
@@ -1721,6 +1732,26 @@ try {
             $shapes = ''
             try { $shapes = Invoke-CdpEval $ws $shapeJs } catch { $shapes = '' }
             if ($shapes) { foreach ($ln in ($shapes -split ' ;; ')) { Say ("PROOF host-shape {0}" -f $ln) } } else { Say 'PROOF host-shape none' }
+            # The gate, described and not pressed: what is in it, and whether the page says why it is there.
+            $gateJs = @'
+(() => {
+  const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim();
+  const g = document.querySelector('#arabseed-anti-adblock');
+  if (!g) return 'anti-adblock=absent';
+  const path = (e) => { const b = []; let n = e; for (let d = 0; n && n.nodeType === 1 && d < 4; d++) { let s = n.tagName.toLowerCase(); if (n.id) s += '#' + n.id; else if (typeof n.className === 'string' && n.className.trim()) s += '.' + n.className.trim().split(/\s+/).slice(0, 2).join('.'); b.unshift(s); n = n.parentElement; } return b.join(' > '); };
+  const parts = ['anti-adblock=present', 'rect=' + Math.round(g.getBoundingClientRect().width) + 'x' + Math.round(g.getBoundingClientRect().height)];
+  for (const e of g.querySelectorAll('a[href], button, [onclick]')) {
+    parts.push('PRESS | ' + path(e) + ' | ' + norm(e.textContent).slice(0, 40) + ' | href=' + (e.getAttribute('href') || '').slice(0, 60));
+    if (parts.length > 14) break;
+  }
+  const words = norm(g.textContent).slice(0, 400);
+  parts.push('why=' + (words || 'no-text'));
+  return parts.join(' ;; ');
+})()
+'@
+            $gate = ''
+            try { $gate = Invoke-CdpEval $ws $gateJs } catch { $gate = '' }
+            if ($gate) { foreach ($ln in ($gate -split ' ;; ')) { Say ("PROOF gate {0} tab={1}" -f $ln, $tabId) } } else { Say ("PROOF gate anti-adblock=unreadable tab={0}" -f $tabId) }
         }
         Phase 'echo' {
             try { Test-PrimedPress $ws ($Port + 100) (Join-Path $OutDir 'echo') $pageUrl }
