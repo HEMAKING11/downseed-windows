@@ -15,6 +15,9 @@ on:
       repeat:
         description: 'how many times to run the site proof (10 is the bar)'
         default: '1'
+      rows:
+        description: 'how many rows of the site proof to run: 1 for a quick look at one row, 10 for the bar'
+        default: '10'
 
 permissions:
   contents: write
@@ -64,6 +67,7 @@ jobs:
         working-directory: standalone/link-opener
         env:
           RUN_ID: ${{ github.run_id }}
+          ROWS: ${{ github.event.inputs.rows || '10' }}
         run: |
           New-Item -ItemType Directory -Force -Path proof | Out-Null
           $zip = (Get-ChildItem dist -Filter 'downseed-link-opener-*.zip' | Select-Object -First 1).FullName
@@ -73,7 +77,11 @@ jobs:
           $branch = '${{ github.ref_name }}'
           $work = Join-Path $env:RUNNER_TEMP "runs-$($env:RUN_ID)"
           New-Item -ItemType Directory -Force -Path $work | Out-Null
-          for ($i = 1; $i -le 10; $i++) {
+          # Ten rows is the bar, but it is also two and a half hours of runner time. A row is the unit that answers a
+          # question, so how many of them to run is an input and not a constant.
+          $rowCount = 10
+          if ($env:ROWS -and [int]$env:ROWS -gt 0) { $rowCount = [int]$env:ROWS }
+          for ($i = 1; $i -le $rowCount; $i++) {
             $started = (Get-Date).ToUniversalTime()
             $clock = [Diagnostics.Stopwatch]::StartNew()
             $out = Join-Path $work "run-$i"
