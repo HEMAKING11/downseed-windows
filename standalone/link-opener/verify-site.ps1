@@ -399,10 +399,17 @@ function Test-PageIsNotADelivery([string]$PageWs, [string]$PageUrl) {
         try { $fresh = Invoke-RestMethod -Uri ("http://127.0.0.1:$Port/json/new?" + [uri]::EscapeUriString($PageUrl)) -Method Put -TimeoutSec 10 } catch { $fresh = $null }
         if ($fresh -and $fresh.webSocketDebuggerUrl) {
             $fws = [string]$fresh.webSocketDebuggerUrl
+            # A fresh tab is a fresh page: the panel is behind the page's own mark, and on an episode page the qualities
+            # come after picking the episode. The same three steps a person takes, so the press is the product's press.
+            $marks = Wait-Page $fws "document.querySelectorAll('.ds-mark').length" 20
+            if ($marks -gt 0) { $null = Invoke-CdpEval $fws "document.querySelector('.ds-mark').click(); 'opened'" }
+            $null = Wait-Page $fws "document.querySelectorAll('.ds-ep-row').length" 20
+            $epRows = Invoke-CdpEval $fws "document.querySelectorAll('.ds-ep-row').length"
+            if ([int]$epRows -gt 0) { $null = Invoke-CdpEval $fws "(() => { const b = document.querySelector('.ds-ep-row .ds-go'); if (b) b.click(); return 'picked'; })()" }
             for ($k = 0; $k -lt 20; $k++) {
                 Start-Sleep -Milliseconds 700
                 try {
-                    $pressed = Invoke-CdpEval $fws "(() => { const rows = [...document.querySelectorAll('.ds-row')]; for (let i = rows.length - 1; i >= 0; i--) { const b = rows[i].querySelector('.ds-go'); if (b && !b.disabled) { b.click(); return 'pressed ' + (((rows[i].querySelector('.ds-q b') || {}).textContent) || ''); } } return 'no-button'; })()"
+                    $pressed = Invoke-CdpEval $fws "(() => { const rows = [...document.querySelectorAll('.ds-row:not(.ds-ep-row)')]; for (let i = rows.length - 1; i >= 0; i--) { const b = rows[i].querySelector('.ds-go'); if (b && !b.disabled) { b.click(); return 'pressed ' + (((rows[i].querySelector('.ds-q b') || {}).textContent) || ''); } } return 'no-button'; })()"
                 } catch { $pressed = "unreadable: " + (($_.Exception.Message) -replace '[\r\n]+', ' ') }
                 if ($pressed -like 'pressed*') { break }
             }
