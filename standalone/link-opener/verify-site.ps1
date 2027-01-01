@@ -484,7 +484,7 @@ function Test-DownloadReferer() {
 # starts - and then reads the three things that claim is made of: what the hand-off ended as, what the card says, and
 # whether the tab is still open. It also pushes a message to the panel by hand, which proves the card receives the
 # outcome rather than only that the worker sent it.
-function Test-CardTruth([string]$PanelWs, [int]$PanelTabId) {
+function Test-CardTruth([string]$PanelWs) {
     $port = 9451
     $job = Start-Job -ArgumentList $port -ScriptBlock {
         param($p)
@@ -530,6 +530,17 @@ function Test-CardTruth([string]$PanelWs, [int]$PanelTabId) {
     if (($phase -eq 'failed') -and ($said -match 'مشفناش') -and $open) { $script:nodlOk = $true }
 
     # The wire itself: the card keeps the hand-off id it was given, so a message with that id must change that card.
+    # The id a CDP socket carries is a 32-hex target id, not a Chrome tab id, so the tab is found by its address.
+    $panelUrl = ''
+    try { $panelUrl = [string](Invoke-CdpEval $PanelWs "location.href") } catch { }
+    $PanelTabId = 0
+    if ($panelUrl) {
+        try {
+            $want = ($panelUrl | ConvertTo-Json -Compress)
+            $PanelTabId = [int]([string](Worker-Eval ("chrome.tabs.query({}).then(ts => { const w = " + $want + "; const t = ts.find(x => String(x.url || '').split('#')[0] === w); return String(t ? t.id : 0); })")))
+        } catch { $PanelTabId = 0 }
+    }
+    Say ("PROOF nodl panel url={0} tab={1}" -f $panelUrl, $PanelTabId)
     $hid = ''
     try { $hid = Invoke-CdpEval $PanelWs "(() => { const e = [...document.querySelectorAll('.ds-state')].find(x => x.dataset && x.dataset.handoffId); return e ? e.dataset.handoffId : ''; })()" } catch { }
     if ($hid -and $PanelTabId) {
@@ -967,7 +978,10 @@ try {
         $rowsAfter = Invoke-CdpEval $ws "document.querySelectorAll('.ds-row').length"
         Say "PROOF site card-after-press=$cardAfter tab=$tabAfter rows=$rowsAfter"
         Say-Activation $ws 'site' 
-        if ($cardAfter -match 'اتسلم للمتصفح') { $script:cardOk = $true }
+        # Two honest sentences, not one: the download route says «اتسلم للمتصفح», the navigation hand-over says
+        # «راح للمتصفح كتحميل عادي» because it cannot see the download. The series half has accepted both since the
+        # hand-over existed; the film half was still matching only the first, so a correct card read as card=no.
+        if ($cardAfter -match 'اتسلم للمتصفح' -or $cardAfter -match 'راح للمتصفح') { $script:cardOk = $true }
         # The page he was working through has to still be the page he is on, card and all: losing it on every press
         # would make an episode-by-episode session unusable even when every download succeeds.
         $filmCardOk = [bool]$script:cardOk
@@ -1364,7 +1378,7 @@ try {
         # The page-saved-as-a-file proof, provoked on purpose after the ordinary checks so it cannot disturb them.
         try { Test-PageIsNotADelivery -PageWs $sws -PageUrl $epUrl } catch { Say ("PROOF pageproof error={0}" -f (($_.Exception.Message) -replace '[\r\n]+', ' ')) }
         # The path no row has taken: a hand-over that produces no download at all, and what the card says afterwards.
-        try { Test-CardTruth -PanelWs $sws -PanelTabId ([int]$seriesTabId) } catch { Say ("PROOF nodl error={0}" -f (($_.Exception.Message) -replace '[\r\n]+', ' ')) }
+        try { Test-CardTruth -PanelWs $sws } catch { Say ("PROOF nodl error={0}" -f (($_.Exception.Message) -replace '[\r\n]+', ' ')) }
         # A second press either saves a real file or refuses a page - what it must never do is save a page under a
         # film's name, or disturb the first download. Both outcomes are correct; only those two are.
         # The page proof above opens and closes its own tab, and the socket this row was opened with is not always the
