@@ -470,7 +470,7 @@ function Start-EchoServer([int]$EchoPort, [string]$LogDir) {
                 $rec = [pscustomobject]@{ n = $n; path = $path; headers = $lines; at = (Get-Date).ToString('o') }
                 $rec | ConvertTo-Json -Depth 5 -Compress | Add-Content -Path (Join-Path $dir ("echo-{0}.json" -f $n)) -Encoding utf8
                 if ($path -like '/page*') {
-                    $body = '<!doctype html><html><body><p>a page, not a file</p></body></html>'
+                    $body = '<!doctype html><html><body><p>a page, not a file</p><a id="x" href="/site" style="display:inline-block;padding:60px;background:#eee">site</a></body></html>'
                     $head = "HTTP/1.1 200 OK`r`nContent-Type: text/html; charset=utf-8`r`n"
                 } else {
                     $body = ($lines -join "`n")
@@ -519,9 +519,14 @@ function Echo-Headers($rec) {
 # only place a real probe runs; the press itself is measured in a copy of that page, because a press that navigates
 # takes the page it was made on with it, and the rest of the row still needs the original.
 function Test-PrimedPress([string]$wsUrl, [int]$EchoPort, [string]$LogDir, [string]$SiteUrl) {
-    $base = "http://files.downseed.test:$EchoPort"
-    $siteOrigin = "https://files.downseed.test"
-    Say ("PROOF echo resolver={0}" -f (($edgeArgs | Where-Object { $_ -like '--host-resolver-rules*' }) -join ';'))
+    # The echo answers on the loopback address, and both presses start from the page it serves. A name that only
+    # resolves if a launch flag survives Start-Process quoting is one more thing that can be wrong without the row
+    # saying so; an address cannot be wrong. The rule is armed for the exact address, which is the same shape the
+    # product uses for a real file host.
+    $base = "http://127.0.0.1:$EchoPort"
+    $siteOrigin = "http://127.0.0.1:$EchoPort"
+    Say ("PROOF echo base={0} referer={1}/page" -f $base, $siteOrigin)
+    try { Say ("PROOF echo browser-cmdline=" + ((Get-CimInstance Win32_Process -Filter ("ProcessId=" + $browser.Id) -ErrorAction SilentlyContinue).CommandLine)) } catch { }
     $job = Start-EchoServer $EchoPort $LogDir
     $ready = $false
     for ($k = 0; $k -lt 25; $k++) {
@@ -558,18 +563,28 @@ function Test-PrimedPress([string]$wsUrl, [int]$EchoPort, [string]$LogDir, [stri
     Say ("PROOF primed gate={0}" -f $gate)
     try { $null = Invoke-CdpEval $wsUrl $clearJs } catch { }
 
-    # (2) the site's own path: a plain link in a tab of its own, pressed by a real mouse click.
+    # (2) the site's own path: the echo's own page, its own link, a real mouse click - the same page our press comes
+    # from, so the referer and the host are the same and only the press differs.
     $fresh = $null
-    try { $fresh = Invoke-RestMethod -Uri ("http://127.0.0.1:$Port/json/new?" + [uri]::EscapeUriString('about:blank')) -Method Put -TimeoutSec 10 } catch { $fresh = $null }
+    try { $fresh = Invoke-RestMethod -Uri ("http://127.0.0.1:$Port/json/new?" + [uri]::EscapeUriString("$base/page")) -Method Put -TimeoutSec 10 } catch { $fresh = $null }
     if ($fresh -and $fresh.webSocketDebuggerUrl) {
         $fws = [string]$fresh.webSocketDebuggerUrl
-        Start-Sleep -Milliseconds 500
-        $null = Invoke-CdpEval $fws ("document.body.innerHTML = '<a id=`"x`" href=`"" + $base + "/site`" style=`"display:inline-block;padding:60px;background:#eee`">site</a>'; 'ok'")
-        Start-Sleep -Milliseconds 300
+        $have = 0
+        for ($k = 0; $k -lt 40; $k++) {
+            Start-Sleep -Milliseconds 500
+            try { $have = [int](Invoke-CdpEval $fws "document.getElementById('x') ? 1 : 0") } catch { $have = 0 }
+            if ($have -gt 0) { break }
+        }
         $lb = $null
-        try { $lj = Invoke-CdpEval $fws "(() => { const r = document.getElementById('x').getBoundingClientRect(); return JSON.stringify({ x: r.x + r.width / 2, y: r.y + r.height / 2 }); })()"; $lb = $lj | ConvertFrom-Json } catch { $lb = $null }
-        if ($lb) { Click-At $fws ([double]$lb.x) ([double]$lb.y) } else { Say 'PROOF echo site-path box=unreadable' }
+        if ($have -gt 0) {
+            try { $lj = Invoke-CdpEval $fws "(() => { const r = document.getElementById('x').getBoundingClientRect(); return JSON.stringify({ x: r.x + r.width / 2, y: r.y + r.height / 2 }); })()"; $lb = $lj | ConvertFrom-Json } catch { $lb = $null }
+        }
+        Say ("PROOF echo site-path page={0} link={1}" -f $have, $(if ($lb) { 'box-ok' } else { 'box-unreadable' }))
+        if ($lb) { Click-At $fws ([double]$lb.x) ([double]$lb.y) }
         for ($k = 0; $k -lt 20; $k++) { Start-Sleep -Milliseconds 500; if ((Read-EchoLog $LogDir).ContainsKey('/site')) { break } }
+        $fa = ""
+        try { $fa = Invoke-CdpEval $fws "location.href" } catch { $fa = "" }
+        Say ("PROOF echo site-path after={0}" -f $fa)
         try { $null = Invoke-RestMethod -Uri ("http://127.0.0.1:$Port/json/close/" + [string]$fresh.id) -TimeoutSec 5 } catch { }
     } else { Say 'PROOF echo site-path tab=unavailable' }
 
@@ -601,10 +616,16 @@ function Test-PrimedPress([string]$wsUrl, [int]$EchoPort, [string]$LogDir, [stri
                     $arm = Worker-Eval ("chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: [900777], addRules: [{ id: 900777, priority: 1, action: { type: 'modifyHeaders', requestHeaders: [{ header: 'Referer', operation: 'set', value: '" + $siteOrigin + "/' }] }, condition: { urlFilter: '|" + $base + "/ours|', resourceTypes: ['main_frame'] } }] }).then(() => 'armed').catch(e => 'err:' + e.message)")
                 } catch { $arm = "unreadable" }
                 Say ("PROOF echo rule=" + $arm)
+                $state = ""
+                try { $state = Invoke-CdpEval $dws "(() => { const rows = [...document.querySelectorAll('.ds-row')]; const b = rows[rows.length - 1].querySelector('.ds-go'); const r = b.getBoundingClientRect(); return JSON.stringify({ primed: !!b.dataset.primed, probe: b.dataset.probe || 'none', label: (b.textContent || '').trim().slice(0, 20), x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height), vh: window.innerHeight }); })()" } catch { $state = "" }
+                Say ("PROOF echo our-path button=" + $state)
                 $cb = $null
                 try { $cj = Invoke-CdpEval $dws "(() => { const rows = [...document.querySelectorAll('.ds-row')]; const b = rows[rows.length - 1].querySelector('.ds-go'); const r = b.getBoundingClientRect(); return JSON.stringify({ x: r.x + r.width / 2, y: r.y + r.height / 2 }); })()"; $cb = $cj | ConvertFrom-Json } catch { $cb = $null }
                 if ($cb) { Click-At $dws ([double]$cb.x) ([double]$cb.y) } else { Say 'PROOF echo our-path box=unreadable' }
                 for ($k = 0; $k -lt 20; $k++) { Start-Sleep -Milliseconds 500; if ((Read-EchoLog $LogDir).ContainsKey('/ours')) { break } }
+                $da = ""
+                try { $da = Invoke-CdpEval $dws "location.href" } catch { $da = "" }
+                Say ("PROOF echo our-path after={0}" -f $da)
             } else { Say ("PROOF echo our-path rows=0") }
         } else { Say ("PROOF echo our-path mark=0") }
         try { $null = Invoke-RestMethod -Uri ("http://127.0.0.1:$Port/json/close/" + [string]$dup.id) -TimeoutSec 5 } catch { }
@@ -1277,10 +1298,6 @@ try {
         '--no-default-browser-check',
         '--disable-component-update',
         '--remote-allow-origins=*',
-        # The echo server below answers on a name, not on 127.0.0.1, so the referer rule that the product arms for that
-        # address is the same rule, on the same host, in the same browser. A second address with a second rule would
-        # prove nothing about the first.
-        '--host-resolver-rules=MAP files.downseed.test 127.0.0.1',
         '--enable-logging=stderr',
         'about:blank'
     )
