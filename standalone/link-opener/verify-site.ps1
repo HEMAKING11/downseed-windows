@@ -375,8 +375,21 @@ function Test-PageIsNotADelivery([string]$PageWs) {
     try { $said = Worker-Eval $inject } catch { $said = "unreadable: " + (($_.Exception.Message) -replace '[\r\n]+', ' ') }
     Say ("PROOF pageproof inject={0}" -f $said)
     if ($said -ne 'injected') { return }
+    # The socket this row was opened with is not always the socket that is still alive by the time the proof runs: the
+    # browser drops a page's devtools connection when the extension restores the tab, and every reconnect to the dead
+    # address answers 500. The press is therefore made on whichever myseed tab the browser is listing right now, tried
+    # one at a time until one of them takes it - a press that never happened must not read as a product refusal.
     $pressed = ""
-    try { $pressed = Invoke-CdpEval $PageWs "(() => { const rows = [...document.querySelectorAll('.ds-row')]; for (let i = rows.length - 1; i >= 0; i--) { const b = rows[i].querySelector('.ds-go'); if (b && !b.disabled) { b.click(); return 'pressed ' + (((rows[i].querySelector('.ds-q b') || {}).textContent) || ''); } } return 'no-button'; })()" } catch { $pressed = "unreadable" }
+    $pressTargets = @()
+    try { foreach ($t in (Get-Targets)) { if ($t.webSocketDebuggerUrl -and ([string]$t.url) -match 'myseed') { $pressTargets += [string]$t.webSocketDebuggerUrl } } } catch { }
+    if ($PageWs -and ($pressTargets -notcontains $PageWs)) { $pressTargets = @($PageWs) + $pressTargets }
+    foreach ($pw in $pressTargets) {
+        if ($pressed -like 'pressed*') { break }
+        try {
+            $pressed = Invoke-CdpEval $pw "(() => { const rows = [...document.querySelectorAll('.ds-row')]; for (let i = rows.length - 1; i >= 0; i--) { const b = rows[i].querySelector('.ds-go'); if (b && !b.disabled) { b.click(); return 'pressed ' + (((rows[i].querySelector('.ds-q b') || {}).textContent) || ''); } } return 'no-button'; })()"
+        } catch { $pressed = "unreadable: " + (($_.Exception.Message) -replace '[\r\n]+', ' ') }
+    }
+    if (-not $pressTargets.Count) { $pressed = "no-live-tab" }
     Say ("PROOF pageproof press={0}" -f $pressed)
     Start-Sleep -Seconds 14
     $read = @"
@@ -801,6 +814,58 @@ try {
         if ($grown) { $script:keptOk = $true }
     }
 
+    # -----------------------------------------------------------------------------------------------------------
+    # The referer, on the request the browser itself makes.
+    #
+    # Every referer proof so far was taken from a fetch inside the extension, which is not the request a tab makes. A
+    # rule that is right and a browser that drops it on a main_frame request look the same from inside the worker, so
+    # this asks the other side: a tab is opened at httpbin's own header echo with a rule that sets the referer, and the
+    # document that tab is showing is read back over CDP.
+    try {
+        $rid = 999010
+        $open = Worker-Eval @"
+(async () => {
+  const rid = $rid;
+  try {
+    await chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: [rid], addRules: [{ id: rid, priority: 1,
+      action: { type: 'modifyHeaders', requestHeaders: [{ header: 'referer', operation: 'set', value: 'https://myseed.sbs/' }] },
+      condition: { urlFilter: '|https://httpbin.org/headers|', resourceTypes: ['main_frame'] } }] });
+  } catch (e) { return JSON.stringify({ ok: false, why: String((e && e.message) || e) }); }
+  try { const t = await chrome.tabs.create({ url: 'https://httpbin.org/headers', active: false }); return JSON.stringify({ ok: true, tabId: t.id }); }
+  catch (e) { return JSON.stringify({ ok: false, why: String((e && e.message) || e) }); }
+})()
+"@
+        Say ("PROOF referer-maintab open={0}" -f $open)
+        $openInfo = $null
+        try { $openInfo = $open | ConvertFrom-Json } catch { $openInfo = $null }
+        $mtws = $null
+        $mtbody = ""
+        for ($i = 0; $i -lt 12; $i++) {
+            Start-Sleep -Milliseconds 1000
+            foreach ($t in (Get-Targets)) { if ($t.url -like '*httpbin.org/headers*') { $mtws = [string]$t.webSocketDebuggerUrl } }
+            if ($mtws) {
+                try { $mtbody = [string](Invoke-CdpEval $mtws "document.body.innerText") } catch { $mtbody = "" }
+                if ($mtbody -and $mtbody -match 'Referer') { break }
+            }
+        }
+        $ref = "no-document"
+        if ($mtbody) {
+            $ref = "absent"
+            try {
+                $doc = $mtbody | ConvertFrom-Json
+                if ($doc.headers.Referer) { $ref = [string]$doc.headers.Referer }
+            } catch { $ref = "unreadable" }
+            $flat = ($mtbody -replace '[\r\n]+', ' ')
+            Say ("PROOF referer-maintab body={0}" -f $flat.Substring(0, [Math]::Min(300, $flat.Length)))
+        }
+        Say ("PROOF referer-maintab referer={0}" -f $ref)
+        if ($ref -like '*myseed.sbs*') { $refererMainOk = $true }
+        try { $null = Worker-Eval ("chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: [" + $rid + "] }).then(() => 'rule-removed')") } catch { }
+        if ($openInfo -and $openInfo.tabId) { try { $null = Worker-Eval ("chrome.tabs.remove(" + [int]$openInfo.tabId + ").then(() => 'tab-closed')") } catch { } }
+    } catch {
+        Say ("PROOF referer-maintab error={0}" -f ($_.Exception.Message -replace '[\r\n]+', ' '))
+    }
+
     # --- a series episode, the way a person reaches one ----------------------------------------------------------
     Phase 'series' {
         $filmId = $filmDownloadId
@@ -1058,57 +1123,6 @@ try {
         Say ("PROOF series second-press states={0} saved-pages={1}" -f $secondSaid, $savedPages.Count)
         if ($grewA -and ($grewB -or ($refusedPage -and $savedPages.Count -eq 0))) { $script:twoOk = $true }
         if (-not $OneDownload) { Say ("PROOF series two-at-once both-arrived={0} second-refused-page={1}" -f $(if ($twoOk) { 'yes' } else { 'no' }), $(if ($refusedPage) { 'yes' } else { 'no' })) }
-    # -----------------------------------------------------------------------------------------------------------
-    # The referer, on the request the browser itself makes.
-    #
-    # Every referer proof so far was taken from a fetch inside the extension, which is not the request a tab makes. A
-    # rule that is right and a browser that drops it on a main_frame request look the same from inside the worker, so
-    # this asks the other side: a tab is opened at httpbin's own header echo with a rule that sets the referer, and the
-    # document that tab is showing is read back over CDP.
-    try {
-        $rid = 999010
-        $open = Worker-Eval @"
-(async () => {
-  const rid = $rid;
-  try {
-    await chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: [rid], addRules: [{ id: rid, priority: 1,
-      action: { type: 'modifyHeaders', requestHeaders: [{ header: 'referer', operation: 'set', value: 'https://myseed.sbs/' }] },
-      condition: { urlFilter: '|https://httpbin.org/headers|', resourceTypes: ['main_frame'] } }] });
-  } catch (e) { return JSON.stringify({ ok: false, why: String((e && e.message) || e) }); }
-  try { const t = await chrome.tabs.create({ url: 'https://httpbin.org/headers', active: false }); return JSON.stringify({ ok: true, tabId: t.id }); }
-  catch (e) { return JSON.stringify({ ok: false, why: String((e && e.message) || e) }); }
-})()
-"@
-        Say ("PROOF referer-maintab open={0}" -f $open)
-        $openInfo = $null
-        try { $openInfo = $open | ConvertFrom-Json } catch { $openInfo = $null }
-        $mtws = $null
-        $mtbody = ""
-        for ($i = 0; $i -lt 12; $i++) {
-            Start-Sleep -Milliseconds 1000
-            foreach ($t in (Get-Targets)) { if ($t.url -like '*httpbin.org/headers*') { $mtws = [string]$t.webSocketDebuggerUrl } }
-            if ($mtws) {
-                try { $mtbody = [string](Invoke-CdpEval $mtws "document.body.innerText") } catch { $mtbody = "" }
-                if ($mtbody -and $mtbody -match 'Referer') { break }
-            }
-        }
-        $ref = "no-document"
-        if ($mtbody) {
-            $ref = "absent"
-            try {
-                $doc = $mtbody | ConvertFrom-Json
-                if ($doc.headers.Referer) { $ref = [string]$doc.headers.Referer }
-            } catch { $ref = "unreadable" }
-            $flat = ($mtbody -replace '[\r\n]+', ' ')
-            Say ("PROOF referer-maintab body={0}" -f $flat.Substring(0, [Math]::Min(300, $flat.Length)))
-        }
-        Say ("PROOF referer-maintab referer={0}" -f $ref)
-        if ($ref -like '*myseed.sbs*') { $refererMainOk = $true }
-        try { $null = Worker-Eval ("chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: [" + $rid + "] }).then(() => 'rule-removed')") } catch { }
-        if ($openInfo -and $openInfo.tabId) { try { $null = Worker-Eval ("chrome.tabs.remove(" + [int]$openInfo.tabId + ").then(() => 'tab-closed')") } catch { } }
-    } catch {
-        Say ("PROOF referer-maintab error={0}" -f ($_.Exception.Message -replace '[\r\n]+', ' '))
-    }
     }
 }
 catch {
