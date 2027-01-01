@@ -371,6 +371,7 @@ function Test-PageIsNotADelivery([string]$PageWs, [string]$PageUrl) {
   } catch (e) { return 'failed: ' + String((e && e.message) || e); }
 })()
 "@
+    $proofStart = Get-Date
     $said = ""
     try { $said = Worker-Eval $inject } catch { $said = "unreadable: " + (($_.Exception.Message) -replace '[\r\n]+', ' ') }
     Say ("PROOF pageproof inject={0}" -f $said)
@@ -406,12 +407,26 @@ function Test-PageIsNotADelivery([string]$PageWs, [string]$PageUrl) {
             $null = Wait-Page $fws "document.querySelectorAll('.ds-ep-row').length" 20
             $epRows = Invoke-CdpEval $fws "document.querySelectorAll('.ds-ep-row').length"
             if ([int]$epRows -gt 0) { $null = Invoke-CdpEval $fws "(() => { const b = document.querySelector('.ds-ep-row .ds-go'); if (b) b.click(); return 'picked'; })()" }
-            for ($k = 0; $k -lt 20; $k++) {
-                Start-Sleep -Milliseconds 700
+            # What the fresh page actually offers, said out loud: a press that finds nothing is a fact about the walk,
+            # and the next row should say which step of it came up empty instead of just "no-button".
+            $walk = Invoke-CdpEval $fws "JSON.stringify({ marks: document.querySelectorAll('.ds-mark').length, epRows: document.querySelectorAll('.ds-ep-row').length, rows: document.querySelectorAll('.ds-row').length, go: document.querySelectorAll('.ds-go').length, enabled: [...document.querySelectorAll('.ds-go')].filter(b => !b.disabled).length, states: [...document.querySelectorAll('.ds-state')].map(s => s.textContent).filter(Boolean).slice(0, 4) })"
+            Say ("PROOF pageproof walk={0}" -f $walk)
+            for ($k = 0; $k -lt 10; $k++) {
+                Start-Sleep -Milliseconds 900
                 try {
-                    $pressed = Invoke-CdpEval $fws "(() => { const rows = [...document.querySelectorAll('.ds-row:not(.ds-ep-row)')]; for (let i = rows.length - 1; i >= 0; i--) { const b = rows[i].querySelector('.ds-go'); if (b && !b.disabled) { b.click(); return 'pressed ' + (((rows[i].querySelector('.ds-q b') || {}).textContent) || ''); } } return 'no-button'; })()"
+                    # A person presses the last thing that is pressable. Disabled buttons are skipped, never counted as
+                    # a refusal, and the panel's own answer is what says the press landed.
+                    $pressed = Invoke-CdpEval $fws "(() => { const go = [...document.querySelectorAll('.ds-go')].filter(b => !b.disabled); if (!go.length) return 'no-button'; const b = go[go.length - 1]; b.click(); return 'pressed ' + ((b.textContent || '').trim().slice(0, 24)); })()"
                 } catch { $pressed = "unreadable: " + (($_.Exception.Message) -replace '[\r\n]+', ' ') }
-                if ($pressed -like 'pressed*') { break }
+                if ($pressed -like 'pressed*') {
+                    Start-Sleep -Milliseconds 1200
+                    $reacted = ""
+                    try { $reacted = Invoke-CdpEval $fws "JSON.stringify([...document.querySelectorAll('.ds-state')].map(s => s.textContent).filter(Boolean))" } catch { $reacted = "" }
+                    Say ("PROOF pageproof press-{0}={1} states={2}" -f $k, $pressed, $reacted)
+                    if ($reacted -match 'بندوّر|راح|اتسلم|مش ملف|مفيش') { break }
+                } else {
+                    Say ("PROOF pageproof press-{0}={1}" -f $k, $pressed)
+                }
             }
             Say ("PROOF pageproof fresh-tab={0} press={1}" -f ([string]$fresh.id), $pressed)
             try { $null = Invoke-RestMethod -Uri ("http://127.0.0.1:$Port/json/close/" + [string]$fresh.id) -TimeoutSec 5 } catch { }
@@ -426,8 +441,8 @@ function Test-PageIsNotADelivery([string]$PageWs, [string]$PageUrl) {
   const out = {};
   try {
     const all = await chrome.storage.session.get(null);
-    const keys = Object.keys(all).filter((k) => k.indexOf('handoff:') === 0).sort();
-    const last = keys.length ? all[keys[keys.length - 1]] : null;
+    const entries = Object.keys(all).filter((k) => k.indexOf('handoff:') === 0).map((k) => all[k]).filter(Boolean);
+    const last = entries.length ? entries.reduce((a, b) => (Number(b.at || 0) > Number(a.at || 0) ? b : a)) : null;
     out.handoff = last ? { phase: last.phase, message: last.message, reason: last.reason || '', detail: last.detail || '', url: last.url || '' } : null;
   } catch (e) { out.handoff = 'unreadable'; }
   try { out.downloads = (await chrome.downloads.search({})).map((x) => ({ state: x.state, name: x.filename || '', bytes: x.bytesReceived, total: x.totalBytes, mime: x.mime || '', url: (x.url || '').slice(0, 80) })); }
@@ -448,7 +463,10 @@ function Test-PageIsNotADelivery([string]$PageWs, [string]$PageUrl) {
         $left = @($info.downloads | Where-Object { $_.name -match 'ep\.mp4' -or $_.url -match 'httpbin' })
         Say ("PROOF pageproof entries-left={0}" -f $left.Count)
         $disk = @()
-        try { $disk = @(Get-ChildItem -Path $dl -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^ep\.mp4' -or $_.Name -match 'ep\.mp4\.crdownload' }) } catch { }
+        try { $disk = @(Get-ChildItem -Path $dl -File -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -gt $proofStart -and $_.Name -notmatch '\.crdownload$' }) } catch { }
+        $cr = @()
+        try { $cr = @(Get-ChildItem -Path $dl -File -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -gt $proofStart -and $_.Name -match '\.crdownload$' }) } catch { }
+        Say ("PROOF pageproof disk-crdownload={0} {1}" -f $cr.Count, (($cr | ForEach-Object { $_.Name + ':' + $_.Length }) -join ','))
         Say ("PROOF pageproof disk-left={0} {1}" -f $disk.Count, (($disk | ForEach-Object { $_.Name + ':' + $_.Length }) -join ','))
         if ($refused -and $left.Count -eq 0 -and $disk.Count -eq 0) { $script:pageProofOk = $true }
     } else {
