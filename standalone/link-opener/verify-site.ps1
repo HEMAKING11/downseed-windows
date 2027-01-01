@@ -120,7 +120,12 @@ function Invoke-Cdp([string]$wsUrl, [string]$method, [hashtable]$params) {
             for ($i = 0; $i -lt 400; $i++) {
                 $sb = [Text.StringBuilder]::new()
                 while ($true) {
-                    $res = $ws.ReceiveAsync([ArraySegment[byte]]::new($buf), $ct).GetAwaiter().GetResult()
+                    # A wait with a ceiling. Without one, a question asked of a target that has gone quiet - an MV3
+                    # worker asleep, a tab closed under us - blocks for ever, and the row hangs instead of saying it got
+                    # no answer. Eight seconds is far longer than a local answer takes and far shorter than a run.
+                    $rx = $ws.ReceiveAsync([ArraySegment[byte]]::new($buf), $ct)
+                    if (-not $rx.Wait(8000)) { throw "no answer to $method within 8s" }
+                    $res = $rx.Result
                     [void]$sb.Append([Text.Encoding]::UTF8.GetString($buf, 0, $res.Count))
                     if ($res.EndOfMessage) { break }
                 }
@@ -1166,6 +1171,8 @@ function Worker-Eval-Async([string]$expr) {
     try { $started = Worker-Eval $kick } catch { $started = '' }
     for ($i = 0; $i -lt 40; $i++) {
         Start-Sleep -Milliseconds 250
+        # No worker, no question: reading a global in a target that is gone is how a poll becomes a hang.
+        if (-not (Get-OurWorker)) { return ("worker-gone started=" + $started) }
         $v = ''
         try { $v = Worker-Eval "globalThis.__p" } catch { $v = '' }
         if ($v -and $v -ne 'pending') { return $v }
