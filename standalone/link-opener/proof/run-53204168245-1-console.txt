@@ -1,0 +1,281 @@
+PROOF runtime ps=7.6.11 clr=10.0.16 os=Microsoft Windows NT 10.0.26100.0
+PROOF zip name=downseed-link-opener-2.1.18.zip bytes=58564 sha256=cc1d079070faee77f08c4742c9f6844a4c1132bdc9447f58ce6d03ee22e7faa3 entries=15 extension-name=Downseed Link Opener
+PROOF app installed=no processes=0
+PROOF browser=C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe pid=808 downloads=D:\a\_temp\link-opener-site-dl-2fe4b712019c4cfc8200635ffb7052b9
+PROOF worker url=chrome-extension://hmcgmocfgobadmffglepblbnbpfiljeo/background.js name=Downseed Link Opener
+PROOF downloads set=D:\a\_temp\link-opener-site-dl-2fe4b712019c4cfc8200635ffb7052b9 by=browser
+PROOF header-probe {"ruleBeforeFetch":1,"fetchReferer":"https://myseed.sbs/","ruleAfterFetch":1}
+PROOF header-probe-fetch-referer https://myseed.sbs/
+PROOF dlprobe httpbin {"ruleId":999001,"asked":"https://httpbin.org/headers","steps":["rule-added"],"ruleBefore":1,"id":1,"ruleAfter":1,"state":"complete","bytes":414,"finalUrl":"https://httpbin.org/headers","askedUrl":"https://httpbin.org/headers","file":"D:\\a\\_temp\\link-opener-site-dl-2fe4b712019c4cfc8200635ffb7052b9\\headers.json","redirected":false}
+PROOF dlprobe-result httpbin state=complete bytes=414 error= redirected=no rule-before=1 rule-after=1
+PROOF dlprobe-address httpbin asked=https://httpbin.org/headers final=https://httpbin.org/headers
+PROOF header-probe-body {   "headers": {     "Accept-Encoding": "gzip, deflate, br, zstd",     "Accept-Language": "en-US,en;q=0.9",     "Host": "httpbin.org",     "Priority": "u=4, i",     "Sec-Fetch-Dest": "empty",     "Sec-Fetch-Mode": "navigate",     "Sec-Fetch-Site": "cross-site",     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0"   } } 
+PROOF header-probe-download-referer absent
+PROOF activation worker-nav body={"url":"https://httpbin.org/headers","has":false,"body":"{\n  \"headers\": {\n    \"Accept\": \"text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7\",\n    \"Accept-Encoding\": \"gzip, deflate, br, zstd\",\n    \"Accept-Language\": \"en-US,en;q=0.9\",\n    \"Host\": \"httpbin.org\",\n    \"Priority\": \"u=0, i\",\n    \"Sec-Ch-Ua\": \"\\\"Microsoft Edge\\\";v=\\\"159\\\", \\\"Not/A)Brand\\\";v=\\\"8\\\", \\\"Chromium\\\";v=\\\"159\\\"\",\n    \"Sec-Ch-Ua-Mobile\": \"?0\",\n    \"Sec-Ch-Ua-Platform\": \"\\\"Windows\\\"\",\n    \"Sec-Fetch-Dest\": \"document\",\n    \"Sec-Fetch-Mode\": \"navigate\",\n    \"Sec-Fetch-Site\": \"none\",\n    \"Upgrade-Insecure-Requests\": \"1\",\n    \"User-Agent\": \"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 ("}
+PROOF activation worker-nav sec-fetch-user=no
+PROOF activation script-click sec-fetch-user=no landed=yes
+PROOF activation script-click body={"url":"https://httpbin.org/headers","has":false,"body":"{\n  \"headers\": {\n    \"Accept\": \"text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7\",\n    \"Accept-Encoding\": \"gzip, deflate, br, zstd\",\n    \"Accept-Language\": \"en-US,en;q=0.9\",\n    \"Host\": \"httpbin.org\",\n    \"Priority\": \"u=0, i\",\n    \"Sec-Ch-Ua\": \"\\\"Microsoft Edge\\\";v=\\\"159\\\", \\\"Not/A)Brand\\\";v=\\\"8\\\", \\\"Chromium\\\";v=\\\"159\\\"\",\n    \"Sec-Ch-Ua-Mobile\": \"?0\",\n    \"Sec-Ch-Ua-Platform\": \"\\\"Windows\\\"\",\n    \"Sec-Fetch-Dest\": \"document\",\n    \"Sec-Fetch-Mode\": \"navigate\",\n    \"Sec-Fetch-Site\": \"cross-site\",\n    \"Upgrade-Insecure-Requests\": \"1\",\n    \"User-Agent\": \"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/53"}
+PROOF activation mouse-click sec-fetch-user=yes landed=yes
+PROOF activation mouse-click body={"url":"https://httpbin.org/headers","has":true,"body":"{\n  \"headers\": {\n    \"Accept\": \"text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7\",\n    \"Accept-Encoding\": \"gzip, deflate, br, zstd\",\n    \"Accept-Language\": \"en-US,en;q=0.9\",\n    \"Host\": \"httpbin.org\",\n    \"Priority\": \"u=0, i\",\n    \"Sec-Ch-Ua\": \"\\\"Microsoft Edge\\\";v=\\\"159\\\", \\\"Not/A)Brand\\\";v=\\\"8\\\", \\\"Chromium\\\";v=\\\"159\\\"\",\n    \"Sec-Ch-Ua-Mobile\": \"?0\",\n    \"Sec-Ch-Ua-Platform\": \"\\\"Windows\\\"\",\n    \"Sec-Fetch-Dest\": \"document\",\n    \"Sec-Fetch-Mode\": \"navigate\",\n    \"Sec-Fetch-Site\": \"cross-site\",\n    \"Sec-Fetch-User\": \"?1\",\n    \"Upgrade-Insecure-Requests\": \"1\",\n    \"User-Agent\": \"Mozilla/5.0 (Windows NT 10.0"}
+PROOF predicate case=1 want=refuse got=refuse why=name ok=yes
+PROOF predicate case=2 want=refuse got=refuse why=type ok=yes
+PROOF predicate case=3 want=refuse got=refuse why=size ok=yes
+PROOF predicate case=4 want=pass got=pass why=none ok=yes
+PROOF predicate case=5 want=pass got=pass why=none ok=yes
+PROOF predicate case=6 want=pass got=pass why=none ok=yes
+PROOF predicate case=7 want=pass got=pass why=none ok=yes
+PROOF predicate case=8 want=pass got=pass why=none ok=yes
+PROOF predicate all=yes
+PROOF site domain=https://myseed.sbs/
+PROOF site search=https://myseed.sbs/find/?word=%D9%81%D9%8A%D9%84%D9%85&type=movies cards=24
+PROOF site page=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-mayan-chapter-1-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/ mark=1 cards-tried=1
+PROOF site download-href=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-mayan-chapter-1-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/download/
+PROOF site content-script=no-note body-children=37
+PROOF site mark-state exists=1 visible=1 rect=935,1160,36,36
+PROOF frame site-page path=D:\a\_temp\runs-53204168245\run-1\frame-site-page.png bytes=428586
+PROOF trace site-button sel=a[href*=download] x=852 y=304
+PROOF trace site #1 POST https://luugy.com/5/10957516/?oo=1&js_build=iclick-v1.2046.0&userId=08041e8f723f4520ee99562dd1ef072d&fsa=3&dmn=bvtpk.com&tt=2&ix=0&tspl=371&cslt=0 type=XHR init=script status=204 target=page https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-mayan-chapter-1-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/ from=-
+PROOF trace-hdr site #1 referer=https://myseed.sbs/ | origin=https://myseed.sbs | sec-fetch-dest=empty | sec-fetch-mode=cors | sec-fetch-site=cross-site | content-type=text/plain;charset=UTF-8 | accept=*/*
+PROOF trace site #2 GET chrome-extension://hmcgmocfgobadmffglepblbnbpfiljeo/icons/icon32.png type=Image init=script status=200 target=page https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-mayan-chapter-1-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/ from=-
+PROOF trace-hdr site #2 referer=
+PROOF trace site total=2
+PROOF trace site file=D:\a\_temp\runs-53204168245\run-1\trace-site.json
+PROOF site qualities=[{"q":"تحميل 1080p","size":"1.45 GB · 4 سيرفرات"},{"q":"تحميل 720p","size":"774.73 MB · 4 سيرفرات"},{"q":"تحميل 480p","size":"440.65 MB · 4 سيرفرات"}]
+PROOF frame site-panel path=D:\a\_temp\runs-53204168245\run-1\frame-site-panel.png bytes=147058
+PROOF trace ours #1 POST https://d.arabseed.top/b92fm12v99ur type=Fetch init=script status=200 target=service_worker chrome-extension://hmcgmocfgobadmffglepblbnbpfiljeo/background.js from=-
+PROOF trace-hdr ours #1 referer=https://myseed.sbs/ | origin=chrome-extension://hmcgmocfgobadmffglepblbnbpfiljeo | sec-fetch-dest=empty | sec-fetch-mode=cors | sec-fetch-site=none | content-type=application/x-www-form-urlencoded | accept=*/* | cookie=yes
+PROOF trace ours #2 POST https://d.arabseed.top/b92fm12v99ur type=Fetch init=script status=200 target=service_worker chrome-extension://hmcgmocfgobadmffglepblbnbpfiljeo/background.js from=-
+PROOF trace-hdr ours #2 referer=https://myseed.sbs/ | origin=chrome-extension://hmcgmocfgobadmffglepblbnbpfiljeo | sec-fetch-dest=empty | sec-fetch-mode=cors | sec-fetch-site=none | content-type=application/x-www-form-urlencoded | accept=*/* | cookie=yes
+PROOF trace ours #3 GET https://cdnfdcp2505.myseed.cfd/d/cqqzgavtfsrnuwfuyj6ijm5wvgfmmv6so2ohhef2gf6xzfvnbtwskc67gtjmlgvm4qf3va6r/[myseed].Mayan.Chapter.1.Beyond.The.Shadows.2026.480p.WEB-DL.mp4 type=Fetch init=script status=206 target=service_worker chrome-extension://hmcgmocfgobadmffglepblbnbpfiljeo/background.js from=-
+PROOF trace-hdr ours #3 referer=https://myseed.sbs/ | sec-fetch-dest=empty | sec-fetch-mode=cors | sec-fetch-site=none | range=bytes=0-1023 | accept=*/*
+PROOF trace ours #4 GET https://cdnfdcp2505.myseed.cfd/d/cqqzgavtfsrnuwfuyj6ijm5wvgfmmv6so2ohhef2gf6xzfvnbtwskc67gtjmlgvm4qf3va6r/[myseed].Mayan.Chapter.1.Beyond.The.Shadows.2026.480p.WEB-DL.mp4 type=Fetch init=script status=206 target=service_worker chrome-extension://hmcgmocfgobadmffglepblbnbpfiljeo/background.js from=-
+PROOF trace-hdr ours #4 referer=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-mayan-chapter-1-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/download/ | sec-fetch-dest=empty | sec-fetch-mode=cors | sec-fetch-site=none | range=bytes=0-1023 | accept=*/*
+PROOF trace ours #5 GET edge://downloads-hub/icons.svg type=Other init=parser status=200 target=page  from=-
+PROOF trace-hdr ours #5 referer=
+PROOF trace ours #6 GET edge://downloads-hub/icons.svg type=Other init=parser status=200 target=page  from=-
+PROOF trace-hdr ours #6 referer=
+PROOF trace ours #7 GET edge://downloads-hub/icons.svg type=Other init=parser status=200 target=page  from=-
+PROOF trace-hdr ours #7 referer=
+PROOF trace ours #8 GET edge://downloads-hub/chunk-5SF7USVZ.js type=Script init=script status=200 target=page  from=-
+PROOF trace-hdr ours #8 referer= | origin=edge://downloads-hub
+PROOF trace ours #9 GET edge://downloads-hub/chunk-WGPAGSZ6.js type=Script init=script status=200 target=page  from=-
+PROOF trace-hdr ours #9 referer= | origin=edge://downloads-hub
+PROOF trace ours #10 GET edge://resources/js/edge-error-reporting.js type=Script init=script status=200 target=page  from=-
+PROOF trace-hdr ours #10 referer= | origin=edge://downloads-hub
+PROOF trace ours #11 GET edge://resources/js/edge_color_change_listener_browser_proxy-EZAAQDOH.js type=Script init=script status=200 target=page  from=-
+PROOF trace-hdr ours #11 referer= | origin=edge://downloads-hub
+PROOF trace ours #12 GET edge://resources/js/edge_color_change_listener.mojom-webui.js type=Script init=script status=200 target=page  from=-
+PROOF trace-hdr ours #12 referer= | origin=edge://downloads-hub
+PROOF trace ours #13 GET edge://resources/js/load_time_data.js type=Script init=script status=200 target=page  from=-
+PROOF trace-hdr ours #13 referer= | origin=edge://downloads-hub
+PROOF trace ours #14 GET edge://resources/mojo/mojo/public/js/bindings.js type=Script init=script status=200 target=page  from=-
+PROOF trace-hdr ours #14 referer= | origin=edge://downloads-hub
+PROOF trace ours #15 GET edge://resources/mojo/mojo_browser_proxy.js type=Script init=script status=200 target=page  from=-
+PROOF trace-hdr ours #15 referer= | origin=edge://downloads-hub
+PROOF trace ours #16 GET edge://resources/js/assert.js type=Script init=script status=200 target=page  from=-
+PROOF trace-hdr ours #16 referer= | origin=edge://downloads-hub
+PROOF trace ours #17 GET edge://downloads-hub/icons.svg type=Other init=script status=200 target=page  from=-
+PROOF trace-hdr ours #17 referer=
+PROOF trace ours #18 GET edge://downloads-hub/edge_downloads.mojom-webui.js type=Script init=script status=200 target=page  from=-
+PROOF trace-hdr ours #18 referer= | origin=edge://downloads-hub
+PROOF trace ours #19 GET edge://resources/mojo/mojo/public/mojom/base/string16.mojom-webui.js type=Script init=script status=200 target=page  from=-
+PROOF trace-hdr ours #19 referer= | origin=edge://downloads-hub
+PROOF trace ours #20 GET edge://resources/mojo/url/mojom/url.mojom-webui.js type=Script init=script status=200 target=page  from=-
+PROOF trace-hdr ours #20 referer= | origin=edge://downloads-hub
+PROOF trace ours #21 GET edge://resources/mojo/mojo/public/mojom/base/big_buffer.mojom-webui.js type=Script init=script status=200 target=page  from=-
+PROOF trace-hdr ours #21 referer= | origin=edge://downloads-hub
+PROOF trace ours #22 GET edge://resources/mojo/mojo/public/mojom/base/string16.mojom-converters.js type=Script init=script status=200 target=page  from=-
+PROOF trace-hdr ours #22 referer= | origin=edge://downloads-hub
+PROOF trace ours #23 GET edge://resources/mojo/mojo/public/mojom/base/string16_converter.js type=Script init=script status=200 target=page  from=-
+PROOF trace-hdr ours #23 referer= | origin=edge://downloads-hub
+PROOF trace ours #24 GET edge://resources/mojo/url/mojom/url.mojom-converters.js type=Script init=script status=200 target=page  from=-
+PROOF trace-hdr ours #24 referer= | origin=edge://downloads-hub
+PROOF trace ours #25 GET edge://resources/mojo/url/mojom/url_converter.js type=Script init=script status=200 target=page  from=-
+PROOF trace-hdr ours #25 referer= | origin=edge://downloads-hub
+PROOF trace ours #26 GET edge://downloads-hub/edge_downloads_btr.mojom-webui.js type=Script init=script status=200 target=page  from=-
+PROOF trace-hdr ours #26 referer= | origin=edge://downloads-hub
+PROOF trace ours total=26
+PROOF trace ours file=D:\a\_temp\runs-53204168245\run-1\trace-ours.json
+PROOF trace-diff press site=2 ours=26 only-site=2 only-ours=21
+PROOF trace-diff press only-site POST https://luugy.com/5/10957516/?oo=1&js_build=iclick-v1.2046.0&userId=08041e8f723f4520ee99562dd1ef072d&fsa=3&dmn=bvtpk.com&tt=2&ix=0&tspl=371&cslt=0
+PROOF trace-diff press only-site GET chrome-extension://hmcgmocfgobadmffglepblbnbpfiljeo/icons/icon32.png
+PROOF trace-diff press only-ours GET edge://resources/mojo/mojo/public/js/bindings.js
+PROOF trace-diff press only-ours GET edge://resources/mojo/mojo_browser_proxy.js
+PROOF trace-diff press only-ours GET edge://resources/js/edge_color_change_listener.mojom-webui.js
+PROOF trace-diff press only-ours GET edge://resources/js/edge-error-reporting.js
+PROOF trace-diff press only-ours GET edge://resources/mojo/mojo/public/mojom/base/string16.mojom-converters.js
+PROOF trace-diff press only-ours GET edge://resources/js/edge_color_change_listener_browser_proxy-EZAAQDOH.js
+PROOF trace-diff press only-ours GET edge://downloads-hub/chunk-5SF7USVZ.js
+PROOF trace-diff press only-ours GET edge://resources/mojo/mojo/public/mojom/base/big_buffer.mojom-webui.js
+PROOF trace-diff press only-ours GET edge://resources/js/load_time_data.js
+PROOF trace-diff press only-ours POST https://d.arabseed.top/b92fm12v99ur
+PROOF trace-diff press only-ours GET edge://resources/mojo/mojo/public/mojom/base/string16.mojom-webui.js
+PROOF trace-diff press only-ours GET edge://resources/js/assert.js
+PROOF trace-diff press only-ours GET https://cdnfdcp2505.myseed.cfd/d/cqqzgavtfsrnuwfuyj6ijm5wvgfmmv6so2ohhef2gf6xzfvnbtwskc67gtjmlgvm4qf3va6r/[myseed].Mayan.Chapter.1.Beyond.The.Shadows.2026.480p.WEB-DL.mp4
+PROOF trace-diff press only-ours GET edge://resources/mojo/url/mojom/url.mojom-converters.js
+PROOF trace-diff press only-ours GET edge://downloads-hub/chunk-WGPAGSZ6.js
+PROOF trace-diff press only-ours GET edge://resources/mojo/url/mojom/url_converter.js
+PROOF trace-diff press only-ours GET edge://downloads-hub/edge_downloads.mojom-webui.js
+PROOF trace-diff press only-ours GET edge://resources/mojo/url/mojom/url.mojom-webui.js
+PROOF trace-diff press only-ours GET edge://downloads-hub/icons.svg
+PROOF trace-diff press only-ours GET edge://downloads-hub/edge_downloads_btr.mojom-webui.js
+PROOF trace-diff press only-ours GET edge://resources/mojo/mojo/public/mojom/base/string16_converter.js
+PROOF trace-diff press differing=0
+PROOF chain landed=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-mayan-chapter-1-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/download/
+PROOF host-html url=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-mayan-chapter-1-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/download/ bytes=20000 file=D:\a\_temp\runs-53204168245\run-1\host-page.html
+PROOF host-shape div | سيرفرات التحميل | 
+PROOF host-shape div | سيرفرات التحميل | 
+PROOF host-shape span | سيرفرات التحميل | 
+PROOF host-shape div | تحميل بجودة 1080p تحميل 1080p  | 
+PROOF host-shape div | تحميل بجودة 1080p تحميل 1080p  | 
+PROOF host-shape span | تحميل بجودة 1080p | 
+PROOF host-shape div | تحميل بجودة 720p تحميل 720p -  | 
+PROOF host-shape div | تحميل بجودة 720p تحميل 720p -  | 
+PROOF host-shape span | تحميل بجودة 720p | 
+PROOF host-shape div | تحميل بجودة 480p تحميل 480p -  | 
+PROOF host-shape div | تحميل بجودة 480p تحميل 480p -  | 
+PROOF host-shape span | تحميل بجودة 480p | 
+PROOF host-shape div | جودة التحميلتحميل 1080p | 
+PROOF host-shape span | جودة التحميل | 
+PROOF host-shape a | سيرفر 1 التحميل الآن - 1080p | https://myseed.sbs/l/aHR0cHM6Ly9mcmRsLmlvL2FoZnp3M3l6eDhmOA==
+PROOF host-shape div | سيرفر 1 التحميل الآن - 1080p | 
+PROOF host-shape a | سيرفر 3 التحميل الآن - 1080p | https://myseed.sbs/l/aHR0cHM6Ly91c2Vyc2RyaXZlLmNvbS93Zm1zMzFoeTJ2b2cua
+PROOF host-shape div | سيرفر 3 التحميل الآن - 1080p | 
+PROOF host-shape a | سيرفر 4 التحميل الآن - 1080p | https://myseed.sbs/l/aHR0cHM6Ly9uaXRyb2ZsYXJlLmNvbS92aWV3L0FGMjBCNkU2N
+PROOF host-shape div | سيرفر 4 التحميل الآن - 1080p | 
+PROOF host-shape div | جودة التحميلتحميل 720p | 
+PROOF host-shape span | جودة التحميل | 
+PROOF host-shape a | سيرفر 1 التحميل الآن - 720p | https://myseed.sbs/l/aHR0cHM6Ly9mcmRsLmlvLzBpa3B4a3VyMXl4Zg==
+PROOF host-shape div | سيرفر 1 التحميل الآن - 720p | 
+PROOF host-shape a | سيرفر 3 التحميل الآن - 720p | https://myseed.sbs/l/aHR0cHM6Ly91c2Vyc2RyaXZlLmNvbS93MGFrNXFjMmpieXgua
+PROOF host-shape div | سيرفر 3 التحميل الآن - 720p | 
+PROOF echo base=http://127.0.0.1:9447 referer=http://127.0.0.1:9447/page
+PROOF echo browser-cmdline="C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe" --load-extension=D:\a\_temp\link-opener-site-3d38597e2aa14eeaba2fe03e0138cf7c --disable-extensions-except=D:\a\_temp\link-opener-site-3d38597e2aa14eeaba2fe03e0138cf7c --user-data-dir=D:\a\_temp\link-opener-site-profile-9d23e5d8ae134e62bdcf2e9f10e13c64 --remote-debugging-port=9347 --no-first-run --no-default-browser-check --disable-component-update --remote-allow-origins=* --enable-logging=stderr about:blank
+PROOF echo listening=9447
+PROOF primed gate=no probe=none
+PROOF echo site-path page=1 link=box-ok
+PROOF echo site-path after=http://127.0.0.1:9447/page
+PROOF echo rule=armed
+PROOF echo our-path button={"primed":true,"probe":"none","label":"افتح","x":605,"y":1088,"w":51,"h":32,"vh":608}
+PROOF echo our-path after=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-mayan-chapter-1-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/
+PROOF activation primed-click sec-fetch-user=no landed=no
+PROOF echo table=incomplete site-arrived=yes ours-arrived=no paths=[/favicon.ico,/site,/ping,/page]
+PROOF site press=pressed تحميل 480p
+PROOF site card-after-press=["","","اللينك راح للمتصفح كتحميل عادي. لو عندك برنامج بيستلم التحميلات، هو اللي هياخده. إحنا مش شايفين اللي بيحصل بعد كده."] tab=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-mayan-chapter-1-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/download/ rows=3
+PROOF activation site-press=unknown
+PROOF site kept card=yes tab=no rows=yes expected-tab=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-mayan-chapter-1-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/
+PROOF site page-kept=no
+PROOF site tabs before=1 after=1 restored-after=0s
+PROOF site resolved host=127.0.0.1 name=echo-4.txt
+PROOF download file=echo-4.txt state=complete bytes=707 total=707 url=http://127.0.0.1:9447/site
+PROOF diag site [["diag:406092310",{"at":1798840509277,"id":406092310,"referer":"https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-mayan-chapter-1-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/download/","ruleId":406092324,"rules":[{"filter":"|https://cdnfdcp2505.myseed.cfd/d/cqqzgavtfsrnuwfuyj6ijm5wvgfmmv6so2ohhef2gf6xzfvnbtwskc67gtjmlgvm4qf3va6r/[myseed].Mayan.Chapter.1.Beyond.The.Shadows.2026.480p.WEB-DL.mp4|","id":406092324,"types":["main_frame","sub_frame","xmlhttprequest","other","media"]}],"url":"https://cdnfdcp2505.myseed.cfd/d/cqqzgavtfsrnuwfuyj6ijm5wvgfmmv6so2ohhef2gf6xzfvnbtwskc67gtjmlgvm4qf3va6r/[myseed].Mayan.Chapter.1.Beyond.The.Shadows.2026.480p.WEB-DL.mp4"}]]
+PROOF addrprobe film {"ruleId":999004,"asked":"http://127.0.0.1:9447/site","bare":{"status":0,"error":"Failed to fetch"},"ruled":{"status":0,"error":"Failed to fetch"}}
+PROOF addrprobe-bare film status=0 headers=null
+PROOF addrprobe-bare-body film 
+PROOF addrprobe-ruled film status=0
+PROOF dlprobe film {"ruleId":999002,"asked":"http://127.0.0.1:9447/site","steps":["rule-added"],"ruleBefore":1,"id":4,"ruleAfter":1,"state":"interrupted","error":"NETWORK_FAILED","bytes":0,"finalUrl":"http://127.0.0.1:9447/site","askedUrl":"http://127.0.0.1:9447/site","file":"D:\\a\\_temp\\link-opener-site-dl-2fe4b712019c4cfc8200635ffb7052b9\\site","redirected":false}
+PROOF dlprobe-result film state=interrupted bytes=0 error=NETWORK_FAILED redirected=no rule-before=1 rule-after=1
+PROOF dlprobe-address film asked=http://127.0.0.1:9447/site final=http://127.0.0.1:9447/site
+PROOF frame site-download path=D:\a\_temp\runs-53204168245\run-1\frame-site-download.png bytes=153753
+PROOF site card-final=["","","اللينك راح للمتصفح كتحميل عادي. لو عندك برنامج بيستلم التحميلات، هو اللي هياخده. إحنا مش شايفين اللي بيحصل بعد كده."]
+PROOF worker awake=yes
+PROOF guard inject=worker-gone started= url=http://127.0.0.1:9452/liar.mp4
+PROOF guard press=pressed
+PROOF guard card=["","اللينك راح للمتصفح كتحميل عادي. لو عندك برنامج بيستلم التحميلات، هو اللي هياخده. إحنا مش شايفين اللي بيحصل بعد كده.","اللينك راح للمتصفح كتحميل عادي. لو عندك برنامج بيستلم التحميلات، هو اللي هياخده. إحنا مش شايفين اللي بيحصل بعد كده."]
+PROOF guard downloads=
+PROOF guard disk=nothing
+PROOF worker awake=yes
+PROOF nodl inject=worker-gone started= url=http://127.0.0.1:9451/hang
+PROOF nodl press=pressed
+PROOF nodl card=["اللينك راح للمتصفح كتحميل عادي. لو عندك برنامج بيستلم التحميلات، هو اللي هياخده. إحنا مش شايفين اللي بيحصل بعد كده.","اللينك راح للمتصفح كتحميل عادي. لو عندك برنامج بيستلم التحميلات، هو اللي هياخده. إحنا مش شايفين اللي بيحصل بعد كده.","اللينك راح للمتصفح كتحميل عادي. لو عندك برنامج بيستلم التحميلات، هو اللي هياخده. إحنا مش شايفين اللي بيحصل بعد كده."]
+PROOF nodl tab=closed
+PROOF worker awake=yes
+PROOF cancel inject=worker-gone started= url=http://127.0.0.1:9453/slow.bin
+PROOF cancel press=no-button
+PROOF cancel t8=
+PROOF cancel download=
+PROOF cancel card=["اللينك راح للمتصفح كتحميل عادي. لو عندك برنامج بيستلم التحميلات، هو اللي هياخده. إحنا مش شايفين اللي بيحصل بعد كده.","اللينك راح للمتصفح كتحميل عادي. لو عندك برنامج بيستلم التحميلات، هو اللي هياخده. إحنا مش شايفين اللي بيحصل بعد كده.","اللينك راح للمتصفح كتحميل عادي. لو عندك برنامج بيستلم التحميلات، هو اللي هياخده. إحنا مش شايفين اللي بيحصل بعد كده."]
+PROOF cancel disk=nothing
+PROOF download ui=closed
+PROOF download after-tab-closed state=complete bytes=1552461705 before=707 grew=yes alive=yes
+PROOF disk file=[myseed].Mayan.Chapter.1.Beyond.The.Shadows.2026.1080p.WEB-DL.mp4 bytes=1552461705
+PROOF disk file=[myseed].Mayan.Chapter.1.Beyond.The.Shadows.2026.480p.WEB-DL.mp4 bytes=462051914
+PROOF disk file=[myseed].Mayan.Chapter.1.Beyond.The.Shadows.2026.720p.WEB-DL.mp4 bytes=812368340
+PROOF disk file=echo-4.txt bytes=707
+PROOF referer-maintab open={"ok":true,"tabId":1311757390}
+PROOF referer-maintab body={   "headers": {     "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",     "Accept-Encoding": "gzip, deflate, br, zstd",     "Accept-Language": "en-US,en;q=0.9",     "Host": "httpbin.org",     "Priorit
+PROOF referer-maintab referer=https://myseed.sbs/
+PROOF series search=https://myseed.sbs/find/?word=%D9%85%D8%B3%D9%84%D8%B3%D9%84&type=series episodes=20
+PROOF series page=https://myseed.sbs/%d9%85%d8%b3%d9%84%d8%b3%d9%84-%d8%a8%d8%b1%d9%86%d8%a7%d9%85%d8%ac-%d8%ad%d9%84%d9%88%d8%a9-%d8%a7%d9%84%d8%af%d9%86%d9%8a%d8%a7-%d8%b3%d9%83%d8%b1-s1-eps2/ mark=1 title=مسلسل برنامج حلوة الدنيا سكر الحلقة 2 الثانية
+PROOF frame series-page path=D:\a\_temp\runs-53204168245\run-1\frame-series-page.png bytes=475905
+PROOF series episode where=التحميل المباشر · Downseed qualities=[{"q":"تحميل","size":"صفحة التحميل"}]
+PROOF frame series-panel path=D:\a\_temp\runs-53204168245\run-1\frame-series-panel.png bytes=475905
+PROOF series back=no-back
+PROOF series list count= rows=[]
+PROOF series list none-on-page qualities=yes
+PROOF frame series-list path=D:\a\_temp\runs-53204168245\run-1\frame-series-list.png bytes=475905
+PROOF series pick=no-rows
+PROOF series picked where=التحميل المباشر · Downseed qualities=[{"q":"تحميل","size":"صفحة التحميل"}]
+PROOF frame series-picked path=D:\a\_temp\runs-53204168245\run-1\frame-series-picked.png bytes=475905
+PROOF series press=pressed تحميل
+PROOF series card-after-press=[] tab=https://myseed.sbs/%d9%85%d8%b3%d9%84%d8%b3%d9%84-%d8%a8%d8%b1%d9%86%d8%a7%d9%85%d8%ac-%d8%ad%d9%84%d9%88%d8%a9-%d8%a7%d9%84%d8%af%d9%86%d9%8a%d8%a7-%d8%b3%d9%83%d8%b1-s1-eps2/download/ rows=0 picked-rows=0 expected-tab=https://myseed.sbs/%d9%85%d8%b3%d9%84%d8%b3%d9%84-%d8%a8%d8%b1%d9%86%d8%a7%d9%85%d8%ac-%d8%ad%d9%84%d9%88%d8%a9-%d8%a7%d9%84%d8%af%d9%86%d9%8a%d8%a7-%d8%b3%d9%83%d8%b1-s1-eps2/
+PROOF activation series-press=unknown
+PROOF series kept card=no tab=no rows=no
+PROOF series page-kept=no
+PROOF series tabs before=2 after=2 restored-after=0s
+PROOF series resolved host=cdnfdcp2505.myseed.cfd name=[myseed].Mayan.Chapter.1.Beyond.The.Shadows.2026.1080p.WEB-DL.mp4
+PROOF series download file=[myseed].Mayan.Chapter.1.Beyond.The.Shadows.2026.1080p.WEB-DL.mp4 state=complete bytes=1552461705 total=1552461705 url=https://cdnfdcp2505.myseed.cfd/d/cqqzcavtfsrnuwfuyj6jp2hkxvrn7s42swfzmrxukc35kifm7bkhybngkqag67qlemaw2nb7/[myseed].Mayan.Chapter.1.Beyond.The.Shadows.2026.1080p.WEB-DL.mp4
+PROOF frame series-download path=D:\a\_temp\runs-53204168245\run-1\frame-series-download.png bytes=167121
+PROOF series second-press=fewer-than-two
+PROOF series two-at-once second=none
+PROOF frame series-two path=D:\a\_temp\runs-53204168245\run-1\frame-series-two.png bytes=167121
+PROOF series ui=closed
+PROOF series after-tab-closed first state=complete/1552461705b/ before=1552461705 grew=yes alive=yes
+PROOF diag series [["diag:406092310",{"at":1798840509277,"id":406092310,"referer":"https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-mayan-chapter-1-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/download/","ruleId":406092324,"rules":[{"filter":"|https://cdnfdcp2505.myseed.cfd/d/cqqzgavtfsrnuwfuyj6ijm5wvgfmmv6so2ohhef2gf6xzfvnbtwskc67gtjmlgvm4qf3va6r/[myseed].Mayan.Chapter.1.Beyond.The.Shadows.2026.480p.WEB-DL.mp4|","id":406092324,"types":["main_frame","sub_frame","xmlhttprequest","other","media"]}],"url":"https://cdnfdcp2505.myseed.cfd/d/cqqzgavtfsrnuwfuyj6ijm5wvgfmmv6so2ohhef2gf6xzfvnbtwskc67gtjmlgvm4qf3va6r/[myseed].Mayan.Chapter.1.Beyond.The.Shadows.2026.480p.WEB-DL.mp4"}],["diag:408113201",{"at":1798840711797,"id":408113201,"referer":"https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-mayan-chapter-1-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/download/","ruleId":408113209,"rules":[{"filter":"|http://127.0.0.1:9447/ours|","id":900777,"types":["main_frame"]},{"filter":"|https://cdnfdcp2505.myseed.cfd/d/cqqzeavtfsrnuwfuyj6jzyhxx4qe2sd6ox6rrwbdwfx5dlv63gorucf3pgfblwdx6tyvvtzh/[myseed].Mayan.Chapter.1.Beyond.The.Shadows.2026.720p.WEB-DL.mp4|","id":408113209,"types":["main_frame","sub_frame","xmlhttprequest","other","media"]}],"url":"https://cdnfdcp2505.myseed.cfd/d/cqqzeavtfsrnuwfuyj6jzyhxx4qe2sd6ox6rrwbdwfx5dlv63gorucf3pgfblwdx6tyvvtzh/[myseed].Mayan.Chapter.1.Beyond.The.Shadows.2026.720p.WEB-DL.mp4"}],["diag:409939182",{"at":1798840894224,"id":409939182,"referer":"https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-mayan-chapter-1-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/download/","ruleId":409939184,"rules":[{"filter":"|http://127.0.0.1:9447/ours|","id":900777,"types":["main_frame"]},{"filter":"|https://cdnfdcp2505.myseed.cfd/d/cqqzcavtfsrnuwfuyj6jp2hkxvrn7s42swfzmrxukc35kifm7bkhybngkqag67qlemaw2nb7/[myseed].Mayan.Chapter.1.Beyond.The.Shadows.2026.1080p.WEB-DL.mp4|","id":409939184,"types":["main_frame","sub_frame","xmlhttprequest","other","media"]}],"url":"https://cdnfdcp2505.myseed.cfd/d/cqqzcavtfsrnuwfuyj6jp2hkxvrn7s42swfzmrxukc35kifm7bkhybngkqag67qlemaw2nb7/[myseed].Mayan.Chapter.1.Beyond.The.Shadows.2026.1080p.WEB-DL.mp4"}]]
+PROOF cdp socket lost during Runtime.evaluate attempt=1 no answer to Runtime.evaluate within 8s
+PROOF cdp socket lost during Runtime.evaluate attempt=2 no answer to Runtime.evaluate within 8s
+PROOF cdp socket lost during Runtime.evaluate attempt=1 no answer to Runtime.evaluate within 8s
+PROOF cdp socket lost during Runtime.evaluate attempt=2 no answer to Runtime.evaluate within 8s
+PROOF cdp socket lost during Runtime.evaluate attempt=1 no answer to Runtime.evaluate within 8s
+PROOF cdp socket lost during Runtime.evaluate attempt=2 no answer to Runtime.evaluate within 8s
+PROOF cdp socket lost during Runtime.evaluate attempt=1 no answer to Runtime.evaluate within 8s
+PROOF cdp socket lost during Runtime.evaluate attempt=2 no answer to Runtime.evaluate within 8s
+PROOF addrprobe series unreadable
+PROOF dlprobe series {"ruleId":999005,"asked":"https://cdnfdcp2505.myseed.cfd/d/cqqzcavtfsrnuwfuyj6jp2hkxvrn7s42swfzmrxukc35kifm7bkhybngkqag67qlemaw2nb7/[myseed].Mayan.Chapter.1.Beyond.The.Shadows.2026.1080p.WEB-DL.mp4","steps":["rule-added"],"ruleBefore":1,"id":7,"ruleAfter":1,"state":"interrupted","error":"SERVER_FORBIDDEN","bytes":0,"finalUrl":"https://cdnfdcp2505.myseed.cfd/d/cqqzcavtfsrnuwfuyj6jp2hkxvrn7s42swfzmrxukc35kifm7bkhybngkqag67qlemaw2nb7/[myseed].Mayan.Chapter.1.Beyond.The.Shadows.2026.1080p.WEB-DL.mp4","askedUrl":"https://cdnfdcp2505.myseed.cfd/d/cqqzcavtfsrnuwfuyj6jp2hkxvrn7s42swfzmrxukc35kifm7bkhybngkqag67qlemaw2nb7/[myseed].Mayan.Chapter.1.Beyond.The.Shadows.2026.1080p.WEB-DL.mp4","file":"D:\\a\\_temp\\link-opener-site-dl-2fe4b712019c4cfc8200635ffb7052b9\\[myseed].Mayan.Chapter.1.Beyond.The.Shadows.2026.1080p.WEB-DL.mp4","redirected":false}
+PROOF dlprobe-result series state=interrupted bytes=0 error=SERVER_FORBIDDEN redirected=no rule-before=1 rule-after=1
+PROOF dlprobe-address series asked=https://cdnfdcp2505.myseed.cfd/d/cqqzcavtfsrnuwfuyj6jp2hkxvrn7s42swfzmrxukc35kifm7bkhybngkqag67qlemaw2nb7/[myseed].Mayan.Chapter.1.Beyond.The.Shadows.2026.1080p.WEB-DL.mp4 final=https://cdnfdcp2505.myseed.cfd/d/cqqzcavtfsrnuwfuyj6jp2hkxvrn7s42swfzmrxukc35kifm7bkhybngkqag67qlemaw2nb7/[myseed].Mayan.Chapter.1.Beyond.The.Shadows.2026.1080p.WEB-DL.mp4
+PROOF pageproof inject=injected
+PROOF cdp socket lost during Runtime.evaluate attempt=1 Exception calling "GetResult" with "0" argument(s): "The remote party closed the WebSocket connection without completing the close handshake."
+PROOF cdp connect attempt=1 url=ws://127.0.0.1:9347/devtools/page/CE133CE9B18761A0DF4ABFE7B75273C9 error=Exception calling "GetResult" with "0" argument(s): "The server returned status code '500' when status code '101' was expected."
+PROOF cdp connect attempt=2 url=ws://127.0.0.1:9347/devtools/page/CE133CE9B18761A0DF4ABFE7B75273C9 error=Exception calling "GetResult" with "0" argument(s): "The server returned status code '500' when status code '101' was expected."
+PROOF cdp connect attempt=3 url=ws://127.0.0.1:9347/devtools/page/CE133CE9B18761A0DF4ABFE7B75273C9 error=Exception calling "GetResult" with "0" argument(s): "The server returned status code '500' when status code '101' was expected."
+PROOF pageproof walk={"marks":1,"epRows":0,"rows":1,"go":1,"enabled":1,"states":[]}
+PROOF pageproof press-0=pressed افتح states=[]
+PROOF pageproof press-1=no-button
+PROOF pageproof press-2=no-button
+PROOF pageproof press-3=no-button
+PROOF pageproof press-4=no-button
+PROOF pageproof press-5=no-button
+PROOF pageproof press-6=no-button
+PROOF pageproof press-7=no-button
+PROOF pageproof press-8=no-button
+PROOF pageproof press-9=no-button
+PROOF pageproof fresh-tab=6AE74F46F81147291B26963CA2362698 press=no-button
+PROOF pageproof press=no-button
+PROOF pageproof read={"handoff":{"phase":"saved","message":"اللينك راح للمتصفح كتحميل عادي. لو عندك برنامج بيستلم التحميلات، هو اللي هياخده. إحنا مش شايفين اللي بيحصل بعد كده.","reason":"","detail":"","url":"https://cdnfdcp2505.myseed.cfd/d/cqqzcavtfsrnuwfuyj6jp2hkxvrn7s42swfzmrxukc35kifm7bkhybngkqag67qlemaw2nb7/[myseed].Mayan.Chapter.1.Beyond.The.Shadows.2026.1080p.WEB-DL.mp4"},"downloads":[{"state":"complete","name":"D:\\a\\_temp\\link-opener-site-dl-2fe4b712019c4cfc8200635ffb7052b9\\[myseed].Mayan.Chapter.1.Beyond.The.Shadows.2026.1080p.WEB-DL.mp4","bytes":1552461705,"total":1552461705,"mime":"application/octet-stream","url":"https://cdnfdcp2505.myseed.cfd/d/cqqzcavtfsrnuwfuyj6jp2hkxvrn7s42swfzmrxukc35kif"},{"state":"complete","name":"D:\\a\\_temp\\link-opener-site-dl-2fe4b712019c4cfc8200635ffb7052b9\\echo-4.txt","bytes":707,"total":707,"mime":"application/octet-stream","url":"http://127.0.0.1:9447/site"},{"state":"complete","name":"D:\\a\\_temp\\link-opener-site-dl-2fe4b712019c4cfc8200635ffb7052b9\\[myseed].Mayan.Chapter.1.Beyond.The.Shadows.2026.720p.WEB-DL.mp4","bytes":812368340,"total":812368340,"mime":"application/octet-stream","url":"https://cdnfdcp2505.myseed.cfd/d/cqqzeavtfsrnuwfuyj6jzyhxx4qe2sd6ox6rrwbdwfx5dlv"},{"state":"complete","name":"D:\\a\\_temp\\link-opener-site-dl-2fe4b712019c4cfc8200635ffb7052b9\\[myseed].Mayan.Chapter.1.Beyond.The.Shadows.2026.480p.WEB-DL.mp4","bytes":462051914,"total":462051914,"mime":"application/octet-stream","url":"https://cdnfdcp2505.myseed.cfd/d/cqqzgavtfsrnuwfuyj6ijm5wvgfmmv6so2ohhef2gf6xzfv"}],"removed":true}
+PROOF pageproof card=saved phase=saved detail=
+PROOF pageproof entries-left=0
+PROOF pageproof disk-crdownload=0 
+PROOF pageproof disk-left=0 
+PROOF cdp connect attempt=1 url=ws://127.0.0.1:9347/devtools/page/CE133CE9B18761A0DF4ABFE7B75273C9 error=Exception calling "GetResult" with "0" argument(s): "The server returned status code '500' when status code '101' was expected."
+PROOF cdp connect attempt=2 url=ws://127.0.0.1:9347/devtools/page/CE133CE9B18761A0DF4ABFE7B75273C9 error=Exception calling "GetResult" with "0" argument(s): "The server returned status code '500' when status code '101' was expected."
+PROOF cdp connect attempt=3 url=ws://127.0.0.1:9347/devtools/page/CE133CE9B18761A0DF4ABFE7B75273C9 error=Exception calling "GetResult" with "0" argument(s): "The server returned status code '500' when status code '101' was expected."
+PROOF series second-press states=unreadable could not open a devtools socket to ws://127.0.0.1:9347/devtools/page/CE133CE9B18761A0DF4ABFE7B75273C9 after 3 attempts
+PROOF series second-press states= saved-pages=0
+PROOF series two-at-once both-arrived=no second-refused-page=no grewA=yes grewB=no both-named=no second=none
+PROOF result domain=yes mark=yes qualities=yes resolved=yes download=yes kept-after-close=yes
+PROOF result series mark=yes episode-qualities=yes episode-list=yes picked=yes download=yes kept-after-close=yes two-at-once=no card=yes page-kept=no tabs-restored=yes page-proof=no
+PROOF result page-guard=no
+PROOF result referer-maintab referer=yes
+PROOF result no-download card=no tab=no wire=no
+PROOF: FAIL - see the lines above for which fact did not hold
