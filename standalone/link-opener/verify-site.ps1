@@ -133,6 +133,161 @@ function Inject-Rule([string]$expr) {
     if (-not $said) { try { $said = Worker-Eval-Async $expr } catch { $said = 'unreadable' } }
     return $said
 }
+# A press, recorded as the network saw it. Chrome's own debugging protocol reports every request a page makes: who
+# started it, what was actually sent, what came back, and every redirect in between. This exists to answer one question
+# with facts - is our chain the same chain the site makes - instead of comparing the headers we happened to think of.
+# The socket is its own: events and command replies share a pipe, and the harness's cached socket is busy answering
+# questions elsewhere.
+function Trace-Press([string]$wsUrl, [int]$Seconds, [string]$Label, [double]$X = -1, [double]$Y = -1, [string]$Js = '') {
+    $ct = [System.Threading.CancellationToken]::None
+    $ws = [System.Net.WebSockets.ClientWebSocket]::new()
+    try { $null = $ws.ConnectAsync([Uri]$wsUrl, $ct).GetAwaiter().GetResult() } catch {
+        Say ("PROOF trace {0} connect=no {1}" -f $Label, (($_.Exception.Message) -replace '[\r\n]+', ' '))
+        return
+    }
+    $script:__traceId = 0
+    $send = {
+        param($method, $params)
+        $script:__traceId++
+        $msg = @{ id = $script:__traceId; method = $method; params = $params } | ConvertTo-Json -Depth 12 -Compress
+        $b = [Text.Encoding]::UTF8.GetBytes($msg)
+        $null = $ws.SendAsync([ArraySegment[byte]]::new($b), [System.Net.WebSockets.WebSocketMessageType]::Text, $true, $ct).GetAwaiter().GetResult()
+        return $script:__traceId
+    }
+    $requests = [ordered]@{}
+    $order = @()
+    $got = @{}
+    $clickId = 0
+    try {
+        $null = & $send 'Network.enable' @{ maxTotalBufferSize = 104857600; maxResourceBufferSize = 52428800 }
+        $null = & $send 'Page.enable' @{}
+        Start-Sleep -Milliseconds 250
+        if ($X -ge 0 -and $Y -ge 0) {
+            # A press a person could make: the pointer arrives, the button goes down, the button comes up.
+            $null = & $send 'Input.dispatchMouseEvent' @{ type = 'mouseMoved'; x = $X; y = $Y; button = 'none' }
+            Start-Sleep -Milliseconds 120
+            $clickId = & $send 'Input.dispatchMouseEvent' @{ type = 'mousePressed'; x = $X; y = $Y; button = 'left'; clickCount = 1 }
+            Start-Sleep -Milliseconds 90
+            $null = & $send 'Input.dispatchMouseEvent' @{ type = 'mouseReleased'; x = $X; y = $Y; button = 'left'; clickCount = 1 }
+        } else {
+            $clickId = & $send 'Runtime.evaluate' @{ expression = $Js; awaitPromise = $true; returnByValue = $true }
+        }
+        $deadline = (Get-Date).AddSeconds($Seconds)
+        $buf = New-Object byte[] 524288
+        while ((Get-Date) -lt $deadline) {
+            $rx = $ws.ReceiveAsync([ArraySegment[byte]]::new($buf), $ct)
+            if (-not $rx.Wait(1000)) { continue }
+            $res = $rx.Result
+            $sb = [Text.StringBuilder]::new()
+            while ($true) {
+                [void]$sb.Append([Text.Encoding]::UTF8.GetString($buf, 0, $res.Count))
+                if ($res.EndOfMessage) { break }
+                $rx = $ws.ReceiveAsync([ArraySegment[byte]]::new($buf), $ct)
+                if (-not $rx.Wait(1000)) { break }
+                $res = $rx.Result
+            }
+            $text = $sb.ToString()
+            if (-not $text) { continue }
+            $msg = $null
+            try { $msg = $text | ConvertFrom-Json } catch { continue }
+            if (-not $msg.method) { continue }
+            $rid = [string]$msg.params.requestId
+            switch ($msg.method) {
+                'Network.requestWillBeSent' {
+                    if (-not $requests.Contains($rid)) {
+                        $requests[$rid] = [pscustomobject]@{ id = $rid; url = [string]$msg.params.request.url; method = [string]$msg.params.request.method; type = [string]$msg.params.type; initiator = ''; initiatorUrl = ''; status = 0; from = ''; sent = @{}; got = @{} }
+                        $order += $rid
+                    }
+                    $it = $msg.params.initiator
+                    if ($it) {
+                        $requests[$rid].initiator = [string]$it.type
+                        if ($it.url) { $requests[$rid].initiatorUrl = [string]$it.url }
+                        elseif ($it.stack -and $it.stack.callFrames -and $it.stack.callFrames.Count -gt 0) { $requests[$rid].initiatorUrl = [string]$it.stack.callFrames[0].url }
+                    }
+                    if ($msg.params.redirectResponse) {
+                        $requests[$rid].from = [string]$msg.params.redirectResponse.url
+                        $requests[$rid].got['redirect-status'] = [string]$msg.params.redirectResponse.status
+                        $loc = ''
+                        try { $loc = [string]$msg.params.redirectResponse.headers.Location } catch { $loc = '' }
+                        if ($loc) { $requests[$rid].got['redirect-location'] = $loc }
+                    }
+                    foreach ($k in $msg.params.request.headers.PSObject.Properties.Name) {
+                        $requests[$rid].sent[$k.ToLower()] = [string]$msg.params.request.headers.$k
+                    }
+                }
+                'Network.requestWillBeSentExtraInfo' {
+                    if ($requests.Contains($rid)) {
+                        foreach ($k in $msg.params.headers.PSObject.Properties.Name) {
+                            $requests[$rid].sent[$k.ToLower()] = [string]$msg.params.headers.$k
+                        }
+                    }
+                }
+                'Network.responseReceived' {
+                    if ($requests.Contains($rid)) {
+                        $requests[$rid].status = [int]$msg.params.response.status
+                        foreach ($k in $msg.params.response.headers.PSObject.Properties.Name) {
+                            $requests[$rid].got[$k.ToLower()] = [string]$msg.params.response.headers.$k
+                        }
+                    }
+                }
+                'Network.loadingFailed' {
+                    if ($requests.Contains($rid)) { $requests[$rid].got['failed'] = [string]$msg.params.errorText + $(if ($msg.params.canceled) { ' canceled' } else { '' }) }
+                }
+            }
+        }
+    } catch {
+        Say ("PROOF trace {0} read=no {1}" -f $Label, (($_.Exception.Message) -replace '[\r\n]+', ' '))
+    }
+    try { $ws.Dispose() } catch { }
+
+    $list = @()
+    $n = 0
+    foreach ($rid in $order) {
+        $n++
+        $r = $requests[$rid]
+        $list += [pscustomobject]@{ n = $n; method = $r.method; url = $r.url; type = $r.type; initiator = $r.initiator; initiatorUrl = $r.initiatorUrl; status = $r.status; from = $r.from; sent = $r.sent; got = $r.got }
+        Say ("PROOF trace {0} #{1} {2} {3} type={4} init={5} status={6} from={7}" -f $Label, $n, $r.method, $r.url, $r.type, $r.initiator, $r.status, $(if ($r.from) { $r.from } else { '-' }))
+        $show = @('referer', 'origin', 'sec-fetch-user', 'sec-fetch-dest', 'sec-fetch-mode', 'sec-fetch-site', 'range', 'content-type', 'accept')
+        $parts = @()
+        foreach ($h in $show) { if ($r.sent.ContainsKey($h)) { $parts += ($h + '=' + $r.sent[$h]) } }
+        if ($r.sent.ContainsKey('cookie')) { $parts += 'cookie=yes' }
+        Say ("PROOF trace-hdr {0} #{1} {2}" -f $Label, $n, ($parts -join ' | '))
+    }
+    Say ("PROOF trace {0} total={1} click={2}" -f $Label, $list.Count, $clickId)
+    $file = Join-Path $OutDir ("trace-" + $Label + ".json")
+    try { $list | ConvertTo-Json -Depth 8 | Set-Content -Path $file -Encoding utf8; Say ("PROOF trace {0} file={1}" -f $Label, $file) } catch { }
+    return $list
+}
+
+# What one press did that the other did not: a request we make and the site does not, a request it makes and we do not,
+# a header that differs on the same request, or the same request started a different way.
+function Compare-Traces($SiteTrace, $OurTrace, [string]$Label) {
+    if (-not $SiteTrace -or -not $OurTrace) { Say ("PROOF trace-diff {0} missing=site:{1} ours:{2}" -f $Label, [bool]$SiteTrace, [bool]$OurTrace); return }
+    $key = { param($r) ([string]$r.method) + ' ' + ([string]$r.url) }
+    $siteMap = @{}; $ourMap = @{}
+    foreach ($r in $SiteTrace) { $k = & $key $r; if (-not $siteMap.ContainsKey($k)) { $siteMap[$k] = $r } }
+    foreach ($r in $OurTrace) { $k = & $key $r; if (-not $ourMap.ContainsKey($k)) { $ourMap[$k] = $r } }
+    $onlySite = @($siteMap.Keys | Where-Object { -not $ourMap.ContainsKey($_) })
+    $onlyOurs = @($ourMap.Keys | Where-Object { -not $siteMap.ContainsKey($_) })
+    Say ("PROOF trace-diff {0} site={1} ours={2} only-site={3} only-ours={4}" -f $Label, $SiteTrace.Count, $OurTrace.Count, $onlySite.Count, $onlyOurs.Count)
+    foreach ($k in $onlySite) { Say ("PROOF trace-diff {0} only-site {1}" -f $Label, $k) }
+    foreach ($k in $onlyOurs) { Say ("PROOF trace-diff {0} only-ours {1}" -f $Label, $k) }
+    $diffHeaders = @()
+    foreach ($k in @($siteMap.Keys)) {
+        if (-not $ourMap.ContainsKey($k)) { continue }
+        $a = $siteMap[$k].sent; $b = $ourMap[$k].sent
+        foreach ($h in @(@($a.Keys) + @($b.Keys) | Sort-Object -Unique)) {
+            $av = if ($a.ContainsKey($h)) { [string]$a[$h] } else { '<absent>' }
+            $bv = if ($b.ContainsKey($h)) { [string]$b[$h] } else { '<absent>' }
+            if ($av -ne $bv) { $diffHeaders += ("{0} :: {1} :: site={2} :: ours={3}" -f $k, $h, $av, $bv) }
+        }
+        if ([string]$siteMap[$k].initiator -ne [string]$ourMap[$k].initiator) {
+            $diffHeaders += ("{0} :: initiator :: site={1} :: ours={2}" -f $k, $siteMap[$k].initiator, $ourMap[$k].initiator)
+        }
+    }
+    foreach ($d in $diffHeaders) { Say ("PROOF trace-diff {0} differs {1}" -f $Label, $d) }
+    Say ("PROOF trace-diff {0} differing={1}" -f $Label, $diffHeaders.Count)
+}
 
 function Drop-CdpSocket([string]$wsUrl) {
     $ws = $null
@@ -1452,6 +1607,23 @@ try {
     Start-Sleep -Seconds 1
     Save-Page $ws 'site-page'
 
+    # --- the site's own press, recorded ---------------------------------------------------------------------------
+    # Before the panel exists and before anything of ours is pressed: what the site's own download button does on the
+    # network, who starts each request, and what each one carries.
+    Phase 'trace-site' {
+        $bj = ''
+        try { $bj = Invoke-CdpEval $ws "(() => { const sels = ['.as-download a', '.as-download', '.download__item a', '[data-quality] a', 'a[href*=download]']; for (const sel of sels) { const e = document.querySelector(sel); if (e) { e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return JSON.stringify({ sel: sel, x: r.x + r.width / 2, y: r.y + r.height / 2 }); } } return ''; })()" } catch { $bj = '' }
+        if ($bj) {
+            $bb = $null
+            try { $bb = $bj | ConvertFrom-Json } catch { $bb = $null }
+            if ($bb) {
+                Say ("PROOF trace site-button sel={0} x={1} y={2}" -f $bb.sel, [int]$bb.x, [int]$bb.y)
+                Start-Sleep -Milliseconds 500
+                $script:siteTrace = Trace-Press $ws 25 'site' ([double]$bb.x) ([double]$bb.y) ''
+            }
+        } else { Say 'PROOF trace site-button none' }
+    }
+
     # --- the panel ------------------------------------------------------------------------------------------------
     Phase 'panel' {
         $null = Invoke-CdpEval $ws "document.querySelector('.ds-mark').click(); 'opened'"
@@ -1463,6 +1635,20 @@ try {
         } else { Say "PROOF site qualities=[] note=$((Invoke-CdpEval $ws "document.querySelector('.ds-note') ? document.querySelector('.ds-note').textContent : ''"))" }
         Start-Sleep -Seconds 1
         Save-Page $ws 'site-panel'
+        # --- our press, recorded the same way ---------------------------------------------------------------------
+        Phase 'trace-ours' {
+            $bj = ''
+            try { $bj = Invoke-CdpEval $ws "(() => { const rows = [...document.querySelectorAll('.ds-row')]; if (!rows.length) return ''; const b = rows[rows.length - 1].querySelector('.ds-go'); b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect(); return JSON.stringify({ x: r.x + r.width / 2, y: r.y + r.height / 2 }); })()" } catch { $bj = '' }
+            if ($bj) {
+                $bb = $null
+                try { $bb = $bj | ConvertFrom-Json } catch { $bb = $null }
+                if ($bb) {
+                    Start-Sleep -Milliseconds 500
+                    $script:ourTrace = Trace-Press $ws 25 'ours' ([double]$bb.x) ([double]$bb.y) ''
+                }
+            } else { Say 'PROOF trace ours-button none' }
+            Compare-Traces $script:siteTrace $script:ourTrace 'press'
+        }
         Phase 'echo' {
             try { Test-PrimedPress $ws ($Port + 100) (Join-Path $OutDir 'echo') $pageUrl }
             catch { Say ("PROOF echo failed " + (($_.Exception.Message) -replace '[\r\n]+', ' ')) }
