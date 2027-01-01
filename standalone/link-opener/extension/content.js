@@ -633,7 +633,9 @@
         // The site's own download page is recognised by its server links, not by the shape of its blocks: the blocks
         // have been rearranged before. On that page the press only ever clicks a link - it never resolves, never hands
         // over, never opens a tab of its own. Anything else there is the old route sneaking back in.
-        const onSiteChainPage = onDownloadPage() || !!document.querySelector('a[href*="/l/"]');
+        // Only the site's own redirector marks its chain page. A page with quality blocks but no /l/ links is somebody
+        // else's - the fixture that proves the foreign path, a mirror - and it must keep the route it always had.
+        const onSiteChainPage = !!document.querySelector('a[href*="/l/"]');
         if (onSiteChainPage) {
           const link = serverLinkFor(q.title);
           if (link) {
