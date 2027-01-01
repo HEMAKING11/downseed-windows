@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Downseed Link Opener",
-  "version": "2.1.10",
+  "version": "2.1.11",
   "description": "Takes a Downseed external download, sends the referer the file host expects, and saves the file instead of opening it.",
   "minimum_chrome_version": "116",
   "icons": {

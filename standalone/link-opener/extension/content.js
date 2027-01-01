@@ -403,13 +403,16 @@
   // Resolving a quality's address, in one place: the press uses it, and so does the priming that runs before the press.
   // Priming exists for one reason: the referer rule has to be in place before the click, and the click has to navigate
   // the page it was made on, synchronously, so the browser sends it as a gesture of his rather than as an extension's.
-  async function resolveForQuality(q, button, state) {
+  async function resolveForQuality(q, button, state, quiet) {
     // The site marks its own server on the page, so that marking decides first. The old rule matched the host
     // against "arabseed." and nothing else, which is a domain pinned into a product that must not know one: the
     // day the files move to another host the card would have pressed a stranger's server instead.
     const site = q.servers.find((s) => s.recommended) ||
       q.servers.find((s) => /(^|\.)arabseed\./i.test(hostOf(decodeWrapper(s.href))));
     if (!site) {
+      // Priming runs on a hover and must leave the card exactly as it found it: the button becomes «افتح» on a press,
+      // never under a moving mouse.
+      if (quiet) return;
       button.dataset.open = decodeWrapper(q.servers[0].href);
       button.innerHTML = "افتح";
       button.disabled = false;
@@ -466,7 +469,7 @@
         if (typeof chrome === "undefined" || !chrome.runtime || !chrome.runtime.id) return;
         priming = true;
         try {
-          const r = await resolveForQuality(q, button, state);
+          const r = await resolveForQuality(q, button, state, true);
           if (!r || !r.addr) return;
           // Not optional: the page he is reading is only given up for a file that proved it is one. A page, an unclear
           // answer, or anything that is not 200/206 leaves the button unprimed, and the press falls back to the route it
@@ -527,7 +530,12 @@
         }, 45000);
         try {
           if (typeof chrome === "undefined" || !chrome.runtime || !chrome.runtime.id) throw new Error("no-extension-context");
-          const file = (await resolveForQuality(q, button, state)).addr;
+          // This function answers with an address and the evidence for it - or with nothing at all, when the quality
+          // has no server of the site's own: that branch has already turned the button into «افتح» and finished the
+          // press. Reading .addr off that nothing is what turned a foreign page's one-quality card into «مش عارفين».
+          const resolved = await resolveForQuality(q, button, state);
+          if (!resolved) return;
+          const file = resolved.addr;
           // One check that the address answers with a file and not a page, and then the tab is pointed at it: the
           // download is the browser's from that moment - its folder, its name, its own download manager. Nothing here
           // watches it, renames it, moves it or keeps a second progress bar for it.
