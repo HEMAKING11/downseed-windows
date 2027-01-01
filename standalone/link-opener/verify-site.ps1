@@ -189,20 +189,35 @@ function Say-Diag([string]$label) {
 # Does a download the browser makes carry a header a rule sets for it? The worker's own fetch carries it - that is how
 # the probe that resolves an address answers 206 - and the download of that same address then comes back 403 from a
 # host that only wants a referer. This asks a service that answers with the headers the request actually received, so
-# the answer is in the saved file and not in a guess. It runs once per row, before the site is touched, sets one rule
-# for one address, and puts everything back afterwards. Nothing of it is in the shipped extension.
+# the answer is in the saved file and not in a guess, and it asks twice in the same breath: once through the worker's
+# own fetch as a control, once through chrome.downloads.download. It also records whether the rule was still there
+# before each request and after the download settled, because a rule that a worker restart removed would look exactly
+# like a header the download cannot carry. It runs once per row, before the site is touched. Nothing of it is in the
+# shipped extension.
 function Test-DownloadReferer() {
     $rid = 999001
     $expr = @"
 (async () => {
+  const rid = $rid;
+  const url = 'https://httpbin.org/headers';
+  const out = { ruleId: rid, steps: [] };
+  const live = async () => { try { const rs = await chrome.declarativeNetRequest.getSessionRules(); return rs.filter((r) => r.id === rid).length; } catch (e) { return -1; } };
   try {
-    await chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: [$rid], addRules: [{ id: $rid, priority: 1,
+    await chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: [rid], addRules: [{ id: rid, priority: 1,
       action: { type: 'modifyHeaders', requestHeaders: [{ header: 'referer', operation: 'set', value: 'https://myseed.sbs/' }] },
-      condition: { urlFilter: '|https://httpbin.org/headers|', resourceTypes: ['main_frame', 'sub_frame', 'xmlhttprequest', 'other', 'media'] } }] });
-  } catch (e) { return JSON.stringify({ ok: false, why: 'rule', detail: String((e && e.message) || e) }); }
+      condition: { urlFilter: '|' + url + '|', resourceTypes: ['main_frame', 'sub_frame', 'xmlhttprequest', 'other', 'media'] } }] });
+    out.steps.push('rule-added');
+  } catch (e) { out.steps.push('rule-failed: ' + String((e && e.message) || e)); return JSON.stringify(out); }
+  out.ruleBeforeFetch = await live();
+  let control = '';
+  try { control = await (await fetch(url, { cache: 'no-store' })).text(); out.steps.push('fetch-done'); }
+  catch (e) { control = ''; out.steps.push('fetch-failed: ' + String((e && e.message) || e)); }
+  const cm = /"Referer"\s*:\s*"([^"]*)"/.exec(control);
+  out.fetchReferer = cm ? cm[1] : (control ? 'absent' : 'no-answer');
+  out.ruleBeforeDownload = await live();
   let dl;
-  try { dl = await chrome.downloads.download({ url: 'https://httpbin.org/headers', filename: 'ds-header-probe.json', conflictAction: 'overwrite' }); }
-  catch (e) { return JSON.stringify({ ok: false, why: 'download', detail: String((e && e.message) || e) }); }
+  try { dl = await chrome.downloads.download({ url: url, filename: 'ds-header-probe.json', conflictAction: 'overwrite' }); }
+  catch (e) { out.steps.push('download-failed: ' + String((e && e.message) || e)); return JSON.stringify(out); }
   let item = null;
   for (let i = 0; i < 40; i++) {
     await new Promise((r) => setTimeout(r, 500));
@@ -210,27 +225,31 @@ function Test-DownloadReferer() {
     item = got && got[0];
     if (item && (item.state === 'complete' || item.state === 'interrupted')) break;
   }
-  try { await chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: [$rid] }); } catch (e) { }
-  return JSON.stringify({ ok: !!(item && item.state === 'complete'), id: dl, state: item && item.state, error: item && item.error, file: item && item.filename, bytes: item && item.bytesReceived });
+  out.ruleAfterDownload = await live();
+  out.download = { id: dl, state: item && item.state, error: item && item.error, file: item && item.filename, bytes: item && item.bytesReceived };
+  try { await chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: [rid] }); } catch (e) { }
+  return JSON.stringify(out);
 })()
 "@
     $raw = ""
     try { $raw = Worker-Eval $expr } catch { $raw = "" }
-    if (-not $raw) { Say "PROOF header-probe unreadable"; Say "PROOF header-probe-referer unknown"; return }
+    if (-not $raw) { Say "PROOF header-probe unreadable"; return }
     Say ("PROOF header-probe {0}" -f $raw)
     $info = $null
     try { $info = $raw | ConvertFrom-Json } catch { $info = $null }
-    if ($info -and $info.ok -and $info.file -and (Test-Path -LiteralPath $info.file)) {
+    Say ("PROOF header-probe-fetch-referer {0}" -f $(if ($info) { $info.fetchReferer } else { 'unknown' }))
+    if ($info -and $info.download -and $info.download.state -eq 'complete' -and $info.download.file -and (Test-Path -LiteralPath $info.download.file)) {
         $body = ""
-        try { $body = (Get-Content -Raw -LiteralPath $info.file) -replace '[\r\n]+', ' ' } catch { $body = "unreadable: " + $_.Exception.Message }
+        try { $body = (Get-Content -Raw -LiteralPath $info.download.file) -replace '[\r\n]+', ' ' } catch { $body = "unreadable: " + $_.Exception.Message }
         Say ("PROOF header-probe-body {0}" -f $body)
-        $said = if ($body -match '(?i)referer') { 'yes' } else { 'no' }
-        Say ("PROOF header-probe-referer {0}" -f $said)
-        try { Remove-Item -LiteralPath $info.file -Force } catch { }
+        $m = [regex]::Match($body, '"Referer"\s*:\s*"([^"]*)"')
+        $said = if ($m.Success) { $m.Groups[1].Value } else { 'absent' }
+        Say ("PROOF header-probe-download-referer {0}" -f $said)
+        try { Remove-Item -LiteralPath $info.download.file -Force } catch { }
     } else {
-        Say "PROOF header-probe-referer unknown"
+        Say ("PROOF header-probe-download-referer unknown state={0} error={1}" -f $(if ($info -and $info.download) { $info.download.state } else { 'none' }), $(if ($info -and $info.download) { $info.download.error } else { '' }))
     }
-    if ($info -and $info.id) { try { $null = Worker-Eval ("chrome.downloads.erase({ id: " + [int]$info.id + " }).then(() => 'erased')") } catch { } }
+    if ($info -and $info.download -and $info.download.id) { try { $null = Worker-Eval ("chrome.downloads.erase({ id: " + [int]$info.download.id + " }).then(() => 'erased')") } catch { } }
 }
 
 function Get-PageUrl([string]$wsUrl) {
