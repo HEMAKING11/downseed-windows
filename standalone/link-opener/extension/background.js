@@ -326,7 +326,9 @@ async function run(id) {
   }
 
   const name = pickName(st.name, head.disposition, head.url);
-  state(id, { phase: "downloading", name, bytes: head.length });
+  // What the host said the file weighs, kept so the download can be held against it: a page served as a download is
+  // a few hundred bytes where the file is hundreds of megabytes, whatever type the server claims for it.
+  state(id, { phase: "downloading", name, bytes: head.length, expect: head.length });
   // The tab is about to become the download; it must not be pulled back to the status page by the restore watch.
   if (st.tabId) waiting.delete(st.tabId);
   pendingByUrl.set(st.url, id);
@@ -471,33 +473,52 @@ function handOverByNavigation(id, url) {
     }
     state(id, { tabId: tab.id, phase: "downloading", handed: true, message: HANDED_MESSAGE });
     const started = Date.now();
+    let committedAt = 0;
+    // A tab that commits a document at the file's own address is a tab showing a page: the browser renders what the
+    // server answered, and a 403 renders at the very address that was asked for, so the tab's address cannot tell a
+    // page from a file. The commit can.
+    const onCommit = (d) => { if (d.tabId === tab.id && d.frameId === 0) committedAt = Date.now(); };
+    try { chrome.webNavigation.onCommitted.addListener(onCommit); } catch { /* the rest still runs */ }
     const watch = setInterval(async () => {
       const cur = handoffs.get(id);
-      if (!cur) { clearInterval(watch); return; }
+      if (!cur) { stop(); return; }
       let seen = null;
       try { const items = await chrome.downloads.search({ url: url }); seen = items && items.length ? items[0] : null; } catch { seen = null; }
       if (seen) {
-        // The browser took it: ours or the download manager's, whichever it reports. The tab has done its job.
-        clearInterval(watch);
-        finish(id, "saved", HANDED_MESSAGE, "handed", 0);
+        // The browser took it. The tab has done its job, and the tab is all this watch is for: what was saved is
+        // decided by the download itself, which is read for its type before anything is called delivered. Declaring
+        // it here is what told a person his episode was on its way while a refusal page was being written to disk.
+        stop();
+        try { await chrome.tabs.remove(tab.id); } catch { /* already gone */ }
+        state(id, { tabId: 0 });
+        return;
+      }
+      if (committedAt && Date.now() - committedAt > 4000) {
+        // Four seconds after the document landed and still no download: what he is looking at is a page, so the tab
+        // is closed and the card says the server answered with a page. Nothing was saved.
+        stop();
+        finish(id, "refused", "السيرفر رد بصفحة مش ملف، فمفيش حاجة اتحفظت", "page", 200);
         return;
       }
       let at = "";
       try { const t = await chrome.tabs.get(tab.id); at = t.url || ""; } catch { at = "gone"; }
-      if (at === "gone") { clearInterval(watch); return; }
+      if (at === "gone") { stop(); return; }
       if (at && at !== "about:blank" && !at.startsWith("chrome-extension://") && !at.startsWith(url)) {
-        // The address answered with a page after all. Closed, and said in the card, before he ever sees it.
-        clearInterval(watch);
-        finish(id, "refused", "السيرفر رد بصفحة مش ملف، فمفيش حاجة اتحفظت. جرّب جودة تانية.", "page", 200);
+        stop();
+        finish(id, "refused", "السيرفر رد بصفحة مش ملف، فمفيش حاجة اتحفظت", "page", 200);
         return;
       }
       if (Date.now() - started > 25000) {
-        // No download the browser will admit to and no page committed: the tab is closed and the card says what
-        // actually happened rather than claiming a delivery it cannot see.
-        clearInterval(watch);
+        // No download the browser will admit to and no page: the tab is closed and the card says what actually
+        // happened rather than claiming a delivery it cannot see.
+        stop();
         finish(id, "saved", HANDED_MESSAGE, "handed", 0);
       }
     }, 400);
+    function stop() {
+      try { chrome.webNavigation.onCommitted.removeListener(onCommit); } catch { /* never added */ }
+      clearInterval(watch);
+    }
     return { ok: true, message: HANDED_MESSAGE };
   })();
 }
@@ -568,22 +589,36 @@ chrome.downloads.onCreated.addListener(async (item) => {
   // person would wait, and what cannot be proved is not claimed.
   let itemName = item.filename || "";
   let itemBytes = Number(item.bytesReceived || 0);
+  let itemMime = (item.mime || "").toLowerCase();
   const deadline = Date.now() + 12000;
   while ((!itemName || itemBytes <= 0) && Date.now() < deadline) {
     await new Promise((r) => setTimeout(r, 400));
     try {
       const got = await chrome.downloads.search({ id: item.id });
       const d = got && got[0];
-      if (d) { itemName = d.filename || itemName; itemBytes = Number(d.bytesReceived || 0); }
+      if (d) { itemName = d.filename || itemName; itemBytes = Number(d.bytesReceived || 0); itemMime = (d.mime || itemMime).toLowerCase(); }
     } catch { break; }
   }
   // A page saved under a film's name is worse than no download: it looks done and plays nothing. The file host
   // names such an answer `.htm`, so a download carrying that name is stopped and removed before he ever opens it, and
   // the card says what happened. Nothing else about a download is ever touched.
-  if (/\.html?$/i.test(itemName)) {
-    chrome.downloads.cancel(item.id).catch(() => {});
-    chrome.downloads.erase({ id: item.id }).catch(() => {});
-    finish(id, "refused", "السيرفر رد بصفحة مش ملف، فمفيش حاجة اتحفظت", "page", 0, "saved-name=" + itemName);
+  // The name is not the only thing that says what came back. A refusal page served under the file's own name - which
+  // is what a file host does when it answers a download with its 403 page - carries an .mp4 name and a text/html
+  // type, so the name check walked straight past it and the person got a page called like his episode. The type the
+  // browser was given is checked first now, and the bytes of a page are deleted rather than left on disk.
+  const itemTotal = Number(item.totalBytes || 0);
+  const tinyAgainstFile = Number(st.expect || 0) > 1048576 && itemTotal > 0 && itemTotal < 65536;
+  const savedPage = /\.html?$/i.test(itemName) || /^text\/html/.test(itemMime) || /xhtml/.test(itemMime) || tinyAgainstFile;
+  if (savedPage) {
+    // In order, and awaited: a file can only be removed once the download has stopped, and erasing the entry first
+    // would leave the page on his disk with nothing in the browser to point at it.
+    (async () => {
+      try { await chrome.downloads.cancel(item.id); } catch { /* already stopped */ }
+      try { await chrome.downloads.removeFile(item.id); } catch { /* nothing written yet */ }
+      try { await chrome.downloads.erase({ id: item.id }); } catch { /* already gone */ }
+    })();
+    finish(id, "refused", "السيرفر رد بصفحة مش ملف، فمفيش حاجة اتحفظت", "page", 0,
+      "saved-name=" + itemName + " type=" + (itemMime || "none") + " total=" + itemTotal + " expected=" + (st.expect || 0));
     const said = verdicts.get(id);
     verdicts.delete(id);
     if (said) said({ ok: false, why: "page" });
