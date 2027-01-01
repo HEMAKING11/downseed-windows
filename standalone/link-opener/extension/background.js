@@ -576,6 +576,22 @@ function finish(id, phase, message, reason, status, detail) {
   }
 }
 
+// Is this download a page rather than the file it is named after? Four facts and nothing else, so the decision can be
+// tested on its own: the name the browser gave it, the type the browser reported, the size the browser has for it, and
+// the size the probe measured for the file. A refusal page arrives under the file's own name and can even arrive typed
+// as a binary, so the size is the check that cannot be talked around: a file host that told us 715 MB and then handed
+// the browser 564 bytes handed it a page. Returns which check fired, or "" when the download looks like a file.
+function looksLikePageDownload(name, mime, totalBytes, expectedBytes) {
+  const n = String(name || "").toLowerCase();
+  const m = String(mime || "").toLowerCase();
+  const total = Number(totalBytes || 0);
+  const expect = Number(expectedBytes || 0);
+  if (/\.html?$/.test(n)) return "name";
+  if (/^text\/html/.test(m) || /xhtml/.test(m)) return "type";
+  if (expect > 1048576 && total > 0 && total < 65536) return "size";
+  return "";
+}
+
 chrome.downloads.onCreated.addListener(async (item) => {
   const id = pendingByUrl.get(item.url) || pendingByUrl.get(item.finalUrl || "");
   if (!id) return;
@@ -607,9 +623,8 @@ chrome.downloads.onCreated.addListener(async (item) => {
   // type, so the name check walked straight past it and the person got a page called like his episode. The type the
   // browser was given is checked first now, and the bytes of a page are deleted rather than left on disk.
   const itemTotal = Number(item.totalBytes || 0);
-  const tinyAgainstFile = Number(st.expect || 0) > 1048576 && itemTotal > 0 && itemTotal < 65536;
-  const savedPage = /\.html?$/i.test(itemName) || /^text\/html/.test(itemMime) || /xhtml/.test(itemMime) || tinyAgainstFile;
-  if (savedPage) {
+  const pageReason = looksLikePageDownload(itemName, itemMime, itemTotal, st.expect);
+  if (pageReason) {
     // In order, and awaited: a file can only be removed once the download has stopped, and erasing the entry first
     // would leave the page on his disk with nothing in the browser to point at it.
     (async () => {
@@ -618,7 +633,7 @@ chrome.downloads.onCreated.addListener(async (item) => {
       try { await chrome.downloads.erase({ id: item.id }); } catch { /* already gone */ }
     })();
     finish(id, "refused", "السيرفر رد بصفحة مش ملف، فمفيش حاجة اتحفظت", "page", 0,
-      "saved-name=" + itemName + " type=" + (itemMime || "none") + " total=" + itemTotal + " expected=" + (st.expect || 0));
+      "why=" + pageReason + " saved-name=" + itemName + " type=" + (itemMime || "none") + " total=" + itemTotal + " expected=" + (st.expect || 0));
     const said = verdicts.get(id);
     verdicts.delete(id);
     if (said) said({ ok: false, why: "page" });

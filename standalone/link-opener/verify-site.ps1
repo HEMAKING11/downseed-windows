@@ -305,6 +305,40 @@ function Test-Address([string]$Address, [string]$Label, [int]$Rid) {
 # This asks a service that answers with the headers the request actually received, so the answer is in the saved file
 # and not in a guess, and it asks twice in the same breath: once through the worker's own fetch as a control, once
 # through chrome.downloads.download. It runs once per row, before the site is touched. Nothing of it is shipped.
+# The guard that decides whether a download is a page, tested as what it is: a function of four facts, run inside the
+# shipped worker, one line per case. Hema's case is case 2 - the file's own name, an HTML type, 564 bytes where the probe
+# measured 715 MB - and case 3 is the same page typed as a binary, which is the liar that beats a name check and a type
+# check both. Cases 4 and 5 are real downloads and must never be cancelled. This proves the logic; it cannot prove that
+# Chrome on his machine reports a refusal page the way we expect, and that is said rather than implied.
+function Test-PagePredicate() {
+    $expr = @"
+(() => {
+  const cases = [
+    { n: 'ep.html', m: 'text/html', t: 564, e: 715088099, want: 'refuse' },
+    { n: '[myseed].X.480p.mp4', m: 'text/html', t: 564, e: 715088099, want: 'refuse' },
+    { n: '[myseed].X.480p.mp4', m: 'application/octet-stream', t: 564, e: 715088099, want: 'refuse' },
+    { n: '[myseed].X.480p.mp4', m: 'application/octet-stream', t: 348747548, e: 715088099, want: 'pass' },
+    { n: '[myseed].X.480p.mp4', m: 'application/octet-stream', t: 700000000, e: 715088099, want: 'pass' }
+  ];
+  if (typeof looksLikePageDownload !== 'function') return JSON.stringify({ missing: true });
+  return JSON.stringify({ cases: cases.map((c, i) => { const reason = looksLikePageDownload(c.n, c.m, c.t, c.e); const got = reason ? 'refuse' : 'pass'; return { case: i + 1, want: c.want, got: got, reason: reason, ok: got === c.want }; }) });
+})()
+"@
+    $raw = ""
+    try { $raw = Worker-Eval $expr } catch { $raw = "" }
+    if (-not $raw) { Say "PROOF predicate unreadable"; return }
+    $info = $null
+    try { $info = $raw | ConvertFrom-Json } catch { $info = $null }
+    if (-not $info -or $info.missing) { Say ("PROOF predicate missing={0}" -f $raw); return }
+    $all = $true
+    foreach ($c in $info.cases) {
+        if (-not $c.ok) { $all = $false }
+        Say ("PROOF predicate case={0} want={1} got={2} why={3} ok={4}" -f $c.case, $c.want, $c.got, $(if ($c.reason) { $c.reason } else { 'none' }), $(if ($c.ok) { 'yes' } else { 'no' }))
+    }
+    Say ("PROOF predicate all={0}" -f $(if ($all) { 'yes' } else { 'no' }))
+    if ($all) { $script:predicateOk = $true }
+}
+
 function Test-DownloadReferer() {
     $rid = 999001
     $url = 'https://httpbin.org/headers'
@@ -678,6 +712,8 @@ try {
     # --- can a download carry the referer at all ---------------------------------------------------------------
     # Asked before the site is touched, and answered by a file rather than by an opinion: see Test-DownloadReferer.
     Test-DownloadReferer
+    # The guard that refuses a page arriving as a download, tested as a function of four facts, five lines per row.
+    Test-PagePredicate
 
     # --- the site, as a person reaches it -------------------------------------------------------------------------
     $tab = $null
