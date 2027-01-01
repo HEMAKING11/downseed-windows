@@ -1,0 +1,56 @@
+run-id=53063025483 index=2 started=2027-01-01T00:48:18.2759115Z secs=201.7 exit=1 verdict=FAIL zip=downseed-link-opener-2.1.0.zip
+# Downseed Link Opener - on the site's own pages
+run 2027-01-01 00:48:18 on runnervm8z2it
+
+PROOF runtime ps=7.6.11 clr=10.0.16 os=Microsoft Windows NT 10.0.26100.0
+PROOF zip name=downseed-link-opener-2.1.0.zip bytes=47989 sha256=d11409ea7af48002e1ef0c3984a6e26ed6202153d4256430294572548e7e0a7e entries=15 extension-name=Downseed Link Opener
+PROOF app installed=no processes=0
+PROOF browser=C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe pid=5176 downloads=D:\a\_temp\link-opener-site-dl-c2770eef560049ff9801f75eb0faaac1
+PROOF worker url=chrome-extension://ghmeoieafpnafgjkegfcaibeddfdilep/background.js name=Downseed Link Opener
+PROOF downloads set=D:\a\_temp\link-opener-site-dl-c2770eef560049ff9801f75eb0faaac1 by=browser
+PROOF header-probe {"ruleId":999001,"steps":["rule-added","fetch-done"],"ruleBeforeFetch":1,"fetchReferer":"https://myseed.sbs/","ruleBeforeDownload":1,"ruleAfterDownload":1,"download":{"id":1,"state":"complete","file":"D:\\a\\_temp\\link-opener-site-dl-c2770eef560049ff9801f75eb0faaac1\\headers.json","bytes":414}}
+PROOF header-probe-fetch-referer https://myseed.sbs/
+PROOF header-probe-body {   "headers": {     "Accept-Encoding": "gzip, deflate, br, zstd",     "Accept-Language": "en-US,en;q=0.9",     "Host": "httpbin.org",     "Priority": "u=4, i",     "Sec-Fetch-Dest": "empty",     "Sec-Fetch-Mode": "navigate",     "Sec-Fetch-Site": "cross-site",     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0"   } } 
+PROOF header-probe-download-referer absent
+PROOF site domain=https://myseed.sbs/
+PROOF site search=https://myseed.sbs/find/?word=%D9%81%D9%8A%D9%84%D9%85&type=movies cards=24
+PROOF site page=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-the-rope-curse-4-kuntilanak-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/ mark=1 cards-tried=1
+PROOF frame site-page path=D:\a\_temp\runs-53063025483\run-2\frame-site-page.png bytes=462235
+PROOF site qualities=[{"q":"تحميل 1080p","size":"1.64 GB · 4 سيرفرات"},{"q":"تحميل 720p","size":"802.61 MB · 4 سيرفرات"},{"q":"تحميل 480p","size":"436.49 MB · 4 سيرفرات"}]
+PROOF frame site-panel path=D:\a\_temp\runs-53063025483\run-2\frame-site-panel.png bytes=401587
+PROOF site press=pressed تحميل 480p
+PROOF site card-after-press=["","","اللينك اتسلم للمتصفح. التحميل في مدير التنزيلات."] tab=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-the-rope-curse-4-kuntilanak-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/ rows=3
+PROOF site kept card=yes tab=yes rows=yes expected-tab=https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-the-rope-curse-4-kuntilanak-2026-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/
+PROOF site page-kept=yes
+PROOF site tabs before=1 after=1 restored-after=0s
+PROOF site resolved host=cdnfdcp2505.myseed.cfd name=[myseed].The.Rope.Curse.4.Kuntilanak.2026.480p.WEB-DL.mp4
+PROOF download file=[myseed].The.Rope.Curse.4.Kuntilanak.2026.480p.WEB-DL.mp4 state=in_progress bytes=27418624 total=457695382 url=https://cdnfdcp2505.myseed.cfd/d/cqq6aantfsrnuwfuyj6nj67c7bhrjrokhb7x73cbypvca5npclrm2zqwznskck4kx3yyxhcj/[myseed].The.Rope.Curse.4.Kuntilanak.2026.480p.WEB-DL.mp4
+PROOF diag site [["diag:646145610",{"at":1798764514617,"id":646145610,"referer":"https://myseed.sbs/","ruleId":646145614,"rules":[{"filter":"|https://cdnfdcp2505.myseed.cfd/d/cqq6aantfsrnuwfuyj6nj67c7bhrjrokhb7x73cbypvca5npclrm2zqwznskck4kx3yyxhcj/[myseed].The.Rope.Curse.4.Kuntilanak.2026.480p.WEB-DL.mp4|","id":646145614,"types":["main_frame","sub_frame","xmlhttprequest","other","media"]}],"url":"https://cdnfdcp2505.myseed.cfd/d/cqq6aantfsrnuwfuyj6nj67c7bhrjrokhb7x73cbypvca5npclrm2zqwznskck4kx3yyxhcj/[myseed].The.Rope.Curse.4.Kuntilanak.2026.480p.WEB-DL.mp4"}]]
+PROOF frame site-download path=D:\a\_temp\runs-53063025483\run-2\frame-site-download.png bytes=401509
+PROOF site card-final=["","","اللينك اتسلم للمتصفح. التحميل في مدير التنزيلات."]
+PROOF download ui=closed
+PROOF download after-tab-closed state=in_progress bytes=283115520 before=27418624 grew=yes
+PROOF disk file=[myseed].The.Rope.Curse.4.Kuntilanak.2026.480p.WEB-DL.mp4.crdownload bytes=36311
+PROOF series search=https://myseed.sbs/find/?word=%D9%85%D8%B3%D9%84%D8%B3%D9%84&type=series episodes=20
+PROOF series page=https://myseed.sbs/%d9%85%d8%b3%d8%b1%d8%ad%d9%8a%d8%a9-%d8%a7%d9%84%d8%a8%d8%a7%d8%b4%d8%a7-2024/ mark=1 title=مسرحية الباشا 2024
+PROOF frame series-page path=D:\a\_temp\runs-53063025483\run-2\frame-series-page.png bytes=439881
+PROOF series episode where=التحميل المباشر · Downseed qualities=[{"q":"تحميل 1080p","size":"2 سيرفر · 2 سيرفر"},{"q":"تحميل 720p","size":"2 سيرفر · 2 سيرفر"},{"q":"تحميل 480p","size":"2 سيرفر · 2 سيرفر"},{"q":"تحميل 360p","size":"2 سيرفر · 2 سيرفر"}]
+PROOF frame series-panel path=D:\a\_temp\runs-53063025483\run-2\frame-series-panel.png bytes=374815
+PROOF series back=no-back
+PROOF series list count= rows=[]
+PROOF frame series-list path=D:\a\_temp\runs-53063025483\run-2\frame-series-list.png bytes=374815
+PROOF series pick=no-rows
+PROOF series picked where=التحميل المباشر · Downseed qualities=[{"q":"تحميل 1080p","size":"2 سيرفر · 2 سيرفر"},{"q":"تحميل 720p","size":"2 سيرفر · 2 سيرفر"},{"q":"تحميل 480p","size":"2 سيرفر · 2 سيرفر"},{"q":"تحميل 360p","size":"2 سيرفر · 2 سيرفر"}]
+PROOF frame series-picked path=D:\a\_temp\runs-53063025483\run-2\frame-series-picked.png bytes=374815
+PROOF series press=pressed تحميل 360p
+PROOF series card-after-press=["","","","السيرفر ده مش بتاع الموقع، فمش بنقدر نجيب منه لينك مباشر."] tab=https://myseed.sbs/%d9%85%d8%b3%d8%b1%d8%ad%d9%8a%d8%a9-%d8%a7%d9%84%d8%a8%d8%a7%d8%b4%d8%a7-2024/ rows=4 picked-rows=4 expected-tab=https://myseed.sbs/%d9%85%d8%b3%d8%b1%d8%ad%d9%8a%d8%a9-%d8%a7%d9%84%d8%a8%d8%a7%d8%b4%d8%a7-2024/
+PROOF series kept card=no tab=yes rows=yes
+PROOF series page-kept=no
+PROOF series tabs before=2 after=2 restored-after=0s
+PROOF series waiting states=["","","","السيرفر ده مش بتاع الموقع، فمش بنقدر نجيب منه لينك مباشر."]
+PROOF downloads-all=[{"id":2,"state":"complete","bytes":457695382,"name":"D:\\a\\_temp\\link-opener-site-dl-c2770eef560049ff9801f75eb0faaac1\\[myseed].The.Rope.Curse.4.Kuntilanak.2026.480p.WEB-DL.mp4","url":"https://cdnfdcp2505.myseed.cfd/d/cqq6aantfsrnuwfuyj6nj67c7bhrjrokhb7x73cbypvca5npclrm2zqwz"}]
+PROOF on-disk=D:\a\_temp\link-opener-site-dl-c2770eef560049ff9801f75eb0faaac1\[myseed].The.Rope.Curse.4.Kuntilanak.2026.480p.WEB-DL.mp4:457695382
+PROOF series error=no series download appeared in the browser (panel says: ["","","","السيرفر ده مش بتاع الموقع، فمش بنقدر نجيب منه لينك مباشر."]) (worker says: null) (worker-target: yes)
+PROOF result domain=yes mark=yes qualities=yes resolved=yes download=yes kept-after-close=yes
+PROOF result series mark=yes episode-qualities=yes episode-list=no picked=yes download=no kept-after-close=no two-at-once=no card=yes page-kept=no tabs-restored=yes
+PROOF: FAIL - see the lines above for which fact did not hold
