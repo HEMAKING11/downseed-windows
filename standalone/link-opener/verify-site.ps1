@@ -2145,7 +2145,9 @@ try {
         $bothNamed = ($sdB -and $sbytesB -gt 0 -and $sd.filename -and $sdB.filename -and ([IO.Path]::GetFileName($sd.filename) -ne [IO.Path]::GetFileName($sdB.filename)))
         if ($grewA -and $bothNamed -and -not $grewB) { Say ("PROOF series two-at-once second=slower first={0}b second={1}b note=present-and-named" -f $sbytes, $sbytesB) }
         if ($grewA -and ($grewB -or $bothNamed -or ($refusedPage -and $savedPages.Count -eq 0))) { $script:twoOk = $true }
-        if (-not $OneDownload) { Say ("PROOF series two-at-once both-arrived={0} second-refused-page={1} grewA={2} grewB={3} both-named={4} second={5}" -f $(if ($script:twoOk) { 'yes' } else { 'no' }), $(if ($refusedPage) { 'yes' } else { 'no' }), $(if ($grewA) { 'yes' } else { 'no' }), $(if ($grewB) { 'yes' } else { 'no' }), $(if ($bothNamed) { 'yes' } else { 'no' }), $(if ($sdB) { 'present' } else { 'none' })) }
+        # Information, not a gate: see the exit condition. The second press now lands on a page that is already on its
+        # way somewhere else, so what matters is that it does not double-navigate or start a stray download.
+        if (-not $OneDownload) { Say ("PROOF info two-at-once both-arrived={0} second-refused-page={1} grewA={2} grewB={3} both-named={4} second={5}" -f $(if ($script:twoOk) { 'yes' } else { 'no' }), $(if ($refusedPage) { 'yes' } else { 'no' }), $(if ($grewA) { 'yes' } else { 'no' }), $(if ($grewB) { 'yes' } else { 'no' }), $(if ($bothNamed) { 'yes' } else { 'no' }), $(if ($sdB) { 'present' } else { 'none' })) }
     }
 }
 catch {
@@ -2179,7 +2181,11 @@ finally {
 }
 
 if ($domainOk -and $markOk -and $qualitiesOk -and $downloadOk -and $keptOk -and
-    $seriesMarkOk -and $episodeQualitiesOk -and $episodeListOk -and $episodePickedOk -and $seriesDownloadOk -and $seriesKeptOk -and $script:twoOk -and $cardOk -and $filmPageOk -and $seriesPageOk -and $filmTabsOk -and $seriesTabsOk -and $refererMainOk -and $script:nodlOk -and $script:pageGuardOk) {
+    # two-at-once is printed and not gated. The state it measured - two downloads started from one page and both
+    # arriving - no longer exists: a press navigates to the download page, so the second press has no page to happen on.
+    # Gating a case the product cannot reach is a false red, and dropping it silently is a blind spot; so it stays as a
+    # line in the row and out of the verdict.
+    $seriesMarkOk -and $episodeQualitiesOk -and $episodeListOk -and $episodePickedOk -and $seriesDownloadOk -and $seriesKeptOk -and $cardOk -and $filmPageOk -and $seriesPageOk -and $filmTabsOk -and $seriesTabsOk -and $refererMainOk -and $script:nodlOk -and $script:pageGuardOk) {
     # page-proof is printed and not gated: it depends on the site answering with a page, which no build controls. The
     # logic it was written to prove is the predicate's cases 3 and 6, which are deterministic.
     Say "PROOF: PASS - on a real film page and on a real series episode, the extension listed every quality with its size, resolved the direct address, and the browser downloaded the file and kept downloading after the tab was closed; the episode's run came from the page itself, one episode out of it did the same, and a second quality pressed while the first was still arriving did not disturb it"
